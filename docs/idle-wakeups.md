@@ -39,8 +39,8 @@ and `setRouteChecksPaused(true)` (what `HostConnection.setVisible(false)` does t
 
 ## Counts over five simulated minutes
 
-Timer rows count fires; transport rows count calls. Hidden shows the base commit (`b555fd4`) →
-the fixed worktree, so the changed value is visible in one cell.
+Timer rows count fires; transport rows count calls. Hidden shows the base commit (`b555fd4` for
+T4, `a1a1a21` for T4b) → the fixed worktree, so the changed value is visible in one cell.
 
 | Source                                                               | Kind, period                                | Visible, idle | Hidden (base → fixed) | Visible, chat open |
 | -------------------------------------------------------------------- | ------------------------------------------- | ------------- | --------------------- | ------------------ |
@@ -50,8 +50,8 @@ the fixed worktree, so the changed value is visible in one cell.
 | Diff stat backstop (`diff-stat.tsx`)                                 | `interval 300000 ms`                        | not mounted   | not mounted           | 1                  |
 | `ownedCheck` (`features/system/local-daemon/local-daemon-native.ts`) | `interval 5000 ms`                          | 60            | 60                    | 60                 |
 | Usage minute clock (`features/usage/state.ts`)                       | `timeout 60000 ms` then `interval 60000 ms` | 5 (1 + 4)     | 0                     | 5 (1 + 4)          |
-| `core/time.ts` minute clock (skipped)                                | `interval 60000 ms`                         | 5             | 5                     | 5                  |
-| Host transport: `GET /api/vcs` (branch labels)                       | calls                                       | 20            | 20                    | 20                 |
+| `core/time.ts` minute clock (left running)                           | `interval 60000 ms`                         | 5             | 5 → 5                 | 5                  |
+| Host transport: `GET /api/vcs` (branch labels)                       | calls                                       | 20            | 20 → 0                | 20                 |
 | Host transport: `GET /api/vcs/status` (diff pill probe)              | calls                                       | 0             | 0                     | 150                |
 | Host transport: `GET /api/vcs/diff` (diff pill backstop)             | calls                                       | 0             | 0                     | 1                  |
 | Host store publications                                              | signal writes                               | 0             | 0                     | 0                  |
@@ -64,11 +64,18 @@ diff-stat pill's 2 s status probe (150 `GET /api/vcs/status` calls) plus its 5-m
 are zero in all three states; the one publication seen before the six-second settle came from a
 startup folder-identity timeout.
 
-Hidden also makes 20 `GET /api/vcs` calls. They are branch label reads: each minute
-`core/time.ts`'s `nowMinute` updates and re-renders session rows, `features/sidebar/branch-reader.ts`
-sees its 5 s freshness expired, and the four Git folders (aurora, the aurora worktree, harbor and
-lab) are read once per minute. That hidden transport wakeup is outside this task's owned files
-(sidebar and `core/time.ts`); it is recorded here, not changed.
+Hidden made 20 `GET /api/vcs` calls on the base: branch label reads. Each minute `core/time.ts`'s
+`nowMinute` updated and re-rendered session rows, `features/sidebar/branch-reader.ts` saw its 5 s
+freshness expired, and the four Git folders (aurora, the aurora worktree, harbor and lab) were
+read once per minute. T4b gates those reads on data demand: `branch-reader.ts` checks
+`appDataActive()` and starts no read while hidden, keeping the last known label, and
+`features/sidebar/state.ts` invalidates every host when the app returns so the rows showing
+re-read once, at once. Branch events (`vcs.branch.updated`, `plugin.updated`,
+`worktree.updated`, `worktree.resolved`, a stream gap) while hidden mark their folders stale
+without a read, and the return read picks them up. Hidden now makes 0 `GET /api/vcs` calls and
+visible stays at 20. The `core/time.ts` minute clock is left running (5 fires hidden) because
+`nowMinute()` has a logic consumer: `core/stores/host-store.ts`'s `sessionIsDone` uses it for the
+24-hour idle auto-Done rule.
 
 ## What each source does hidden
 
@@ -108,9 +115,21 @@ lab) are read once per minute. That hidden transport wakeup is outside this task
   retained reader holds it (sidebar pinned Azure window) through `useRetainedRead` /
   `retainWhileAppDataActive`; it is not retained in the default fixture, so its count is 0 here,
   and source review confirms it is released while hidden.
-- **`core/time.ts` minute clock**: skipped, measured only, not touched. Its module-level 60 s
-  interval starts on the first relative-time read and fires 5 times in every state, including
-  hidden, and its `nowMinute` updates drive the 20 hidden `GET /api/vcs` branch reads above.
+- **`core/time.ts` minute clock**: left running, not paused. Its module-level 60 s interval
+  starts on the first relative-time read and fires 5 times in every state, including hidden.
+  Pausing it while hidden was rejected because `nowMinute()` has a logic consumer:
+  `core/stores/host-store.ts`'s `sessionIsDone()` reads it for the 24-hour idle auto-Done rule
+  (`IDLE_DONE_AFTER_MS`); its other readers (`SessionRow` timestamps, History rows, timeline
+  message timestamps, palette rows, host-settings devices) are display-only. Its hidden minute
+  re-renders no longer cause `GET /api/vcs` reads: `branch-reader.ts` gates on
+  `appDataActive()`.
+- **Branch labels** (`features/sidebar/branch-reader.ts` and its wiring in
+  `features/sidebar/state.ts`): reads only while `appDataActive()`; hidden returns the last known
+  branch and starts none; `state.ts` invalidates every host on return so the visible rows re-read
+  once, at once. The branch events above still mark folders stale while hidden and the return read
+  picks them up. Hidden `GET /api/vcs` 20 → 0, visible 20 unchanged; tests in
+  `src/app/idle-wakeups.test.tsx` (hidden, return and event cases) and
+  `src/features/sidebar/branch-reader.test.ts`.
 
 ## Heartbeat and the daemon lease
 
@@ -191,6 +210,12 @@ Run through the build runner (`rb.sh`) with `RB_NSH=nightly-ec27ee3`:
 
 - `nsh test src/app/idle-wakeups.test.tsx`: base `b555fd4` 2 passed, 2 failed (hidden timer
   fired 1 instead of 0; History age-clock test failed the same assertion); fixed 4 passed.
+- T4b: `nsh test src/app/idle-wakeups.test.tsx` on `a1a1a21` 3 passed, 3 failed (hidden
+  `GET /api/vcs` 20 instead of 0; return case also 20 hidden reads and the hidden branch change
+  showed; the event case made 24 calls hidden instead of 0); fixed 6 passed (hidden 0, visible 20,
+  return and event each read the four Git folders once on return). `nsh test
+  src/features/sidebar/branch-reader.test.ts`: base 9 passed, 1 failed (hidden stale ask read);
+  fixed 10 passed.
 - `nsh test src/features/history/model.test.ts`: 3 passed; `nsh test
   src/features/history/dev/history.test.tsx`: 26 passed; `nsh test
   src/features/composer/dev/tracks.test.tsx`: 33 passed; `nsh test
@@ -208,6 +233,7 @@ Unverified and out of scope: the fixture runs on a manual clock and the fake tra
 live daemon WebSocket; the shared heartbeat is measured on a scripted transport, not against a
 real server; the hidden state in the new fixture is the History route (hidden chat behavior for
 Elapsed and diff stat is covered by the existing `tracks.test.tsx` checks, not re-measured
-here); the 20 hidden `GET /api/vcs` branch reads and `ownedCheck`'s always-on 5 s interval are
-left as findings rather than changed; no heartbeat/lease behavior was changed; Android numbers are
-from the emulator with no host saved, not a physical phone or a connected daemon.
+here); `ownedCheck`'s always-on 5 s interval is left as a finding rather than changed; the
+`core/time.ts` minute clock is left running because `sessionIsDone` reads it for the auto-Done
+rule; no heartbeat/lease behavior was changed; Android numbers are from the emulator with no host
+saved, not a physical phone or a connected daemon.

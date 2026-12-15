@@ -2,7 +2,7 @@
 // with one fake host connected, timers counted by idle-instrument.ts. Route, visibility and clock
 // are driven by src/app/idle-wakeups.test.tsx.
 import "./idle-instrument"; // must stay first: wraps setTimeout/setInterval before other modules load
-import { effect, mount, signal, Text, View } from "nsh";
+import { effect, host, mount, signal, Text, View } from "nsh";
 import { watchAppState } from "../../core";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
 import { loadLocalDaemonNativeModule } from "../../core/native";
@@ -40,6 +40,14 @@ fake.sendHeartbeat = (payload: Parameters<typeof fake.sendHeartbeat>[0]) => {
   bump("transport.heartbeats");
   rawHeartbeat(payload);
 };
+
+// A folder's repository changes branch; by default the daemon announces it with vcs.branch.updated.
+// `event: false` changes it without telling anyone (branch-reader.test's hidden/return checks).
+host.on("dev.idle.branch", (payload) => {
+  const input = payload as { directory: string; branch: string; event?: boolean };
+  fake.git.repo(input.directory).branch.current = input.branch;
+  if (input.event !== false) fake.emit("vcs.branch.updated", {}, { location: { directory: input.directory } });
+});
 
 registerFeatures(core, { localDaemon });
 // ownedCheck (local-daemon-native.ts) is scheduled once getLocalDaemon()'s promise resolves.

@@ -14,7 +14,7 @@ import {
   type SidebarProject,
   type SidebarStatusGroup,
 } from "../../core";
-import { route } from "../../app";
+import { appDataActive, route } from "../../app";
 import { sessionNotificationsBadgeOwner } from "../system/notifications";
 import { branchReaderFor } from "./branch-reader";
 import {
@@ -214,6 +214,14 @@ export function createSidebarState(core: Core): SidebarState {
       }),
     );
     return () => offs.forEach((off) => off());
+  });
+  // Branch reads pause while the app is hidden (branch-reader.ts). On return every host's folders are
+  // stale, so the rows on screen re-read once, at once (an event while hidden left them stale too).
+  let dataWasActive = untracked(appDataActive);
+  effect(() => {
+    const active = appDataActive();
+    if (active && !dataWasActive) for (const host of untracked(() => core.hosts())) branches.invalidate(host.id);
+    dataWasActive = active;
   });
 
   // Diff totals per folder (sidebarDiffQuery): branch mode, untracked files, no context; 5 s stale.

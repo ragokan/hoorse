@@ -54,6 +54,9 @@ async function settle(app: App): Promise<void> {
   for (let elapsed = 0; elapsed < 6_000; elapsed += STEP_MS) await app.clock!.fastForward(STEP_MS);
 }
 
+/** `GET /api/vcs` calls (branch labels) counted by the fixture transport since Mark. */
+const vcsCalls = (current: Snapshot) => current.counters["transport.call GET /api/vcs"] ?? 0;
+
 function timerFires(current: Snapshot, match: { file?: string; delay?: number; kind?: "timeout" | "interval" }): number {
   let total = 0;
   for (const [key, entry] of Object.entries(current.timers)) {
@@ -106,6 +109,9 @@ test("idle wakeups: visible and idle for five simulated minutes", async () => {
   const current = await snapshot(app);
   logMeasure("visible-idle", current);
   expect(timerFires(current, { delay: 300_000 })).toBe(1);
+  // Visible: same branch-read cadence and the row still shows its branch.
+  expect(vcsCalls(current)).toBe(20);
+  expect(app.layout("id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:main")).not.toBeNull();
   app.dispose();
 }, 240_000);
 
@@ -120,6 +126,8 @@ test("idle wakeups: hidden for five simulated minutes", async () => {
   const current = await snapshot(app);
   logMeasure("hidden", current);
   expect(timerFires(current, { delay: 300_000 })).toBe(0);
+  // Hidden: the minute clock still re-renders the rows, but a stale branch is not read.
+  expect(vcsCalls(current)).toBe(0);
   app.dispose();
 }, 240_000);
 
@@ -165,5 +173,53 @@ test("History's age clock stops hidden, is current at once on return, and keeps 
   await runFiveMinutes(app);
   const visible = await snapshot(app);
   expect(timerFires(visible, { delay: 300_000 })).toBe(1);
+  app.dispose();
+}, 240_000);
+
+test("branch labels: a change while hidden is not read until the return, then each shown Git folder is read once", async () => {
+  const app = await openFixture(HISTORY);
+  await readyHistory(app, "3 of 4 sessions");
+  await waitForLocalDaemon(app);
+  const branchShown = (branch: string) =>
+    app.count(`id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:${branch}`) > 0;
+  await app.waitUntil(() => branchShown("main"));
+  await settle(app);
+  await mark(app);
+  await app.setLifecycle("background");
+  // The repository changes branch while hidden without an event: the row would read it on its next ask if visible.
+  await app.host.send("dev.idle.branch", { directory: "/Users/demo/code/aurora", branch: "hidden-change", event: false });
+  await runFiveMinutes(app);
+  const hidden = await snapshot(app);
+  // Red on the base: the minute clock re-rendered the rows, they asked, and four folders were read every minute (20).
+  expect(vcsCalls(hidden)).toBe(0);
+  expect(branchShown("hidden-change")).toBe(false);
+  await app.setLifecycle("active");
+  await app.waitUntil(() => branchShown("hidden-change"));
+  const back = await snapshot(app);
+  // The return invalidates the host: each of the four Git folders the rows show is read once.
+  expect(vcsCalls(back)).toBe(4);
+  app.dispose();
+}, 240_000);
+
+test("branch labels: an event while hidden marks the folder stale, reads nothing, and the return reads each shown Git folder once", async () => {
+  const app = await openFixture(HISTORY);
+  await readyHistory(app, "3 of 4 sessions");
+  await waitForLocalDaemon(app);
+  const branchShown = (branch: string) =>
+    app.count(`id:sidebar-session-row-ses_fx_idle >> id:sidebar-workspace-branch >> text:${branch}`) > 0;
+  await app.waitUntil(() => branchShown("main"));
+  await settle(app);
+  await mark(app);
+  await app.setLifecycle("background");
+  // vcs.branch.updated while hidden: the folder is stale, no read runs.
+  await app.host.send("dev.idle.branch", { directory: "/Users/demo/code/aurora", branch: "event-change" });
+  await runFiveMinutes(app);
+  const hidden = await snapshot(app);
+  expect(vcsCalls(hidden)).toBe(0);
+  expect(branchShown("event-change")).toBe(false);
+  await app.setLifecycle("active");
+  await app.waitUntil(() => branchShown("event-change"));
+  const back = await snapshot(app);
+  expect(vcsCalls(back)).toBe(4);
   app.dispose();
 }, 240_000);
