@@ -17,7 +17,7 @@ async function start(
 ): Promise<App | null> {
   let app: App;
   try {
-    const storage = { [ROUTE_KEY]: DASHBOARD };
+    const storage = { [ROUTE_KEY]: DASHBOARD, "@hoorse:dev/trustme-share-probe": "1" };
     app =
       options.platform === "macos"
         ? await open(ENTRY, {

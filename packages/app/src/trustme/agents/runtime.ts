@@ -5,6 +5,7 @@ import { SidebarSlot } from "../../app";
 import type { Core } from "../../core";
 import { registerDashboardScreen } from "../dashboard/register";
 import { registerUserMessageAuthor } from "../people/author";
+import { registerAgentRead } from "../shell/read";
 import { registerHeaderLeading } from "./header";
 import { registerShareOverlay } from "./share";
 import { TrustmeSidebar } from "./sidebar";
@@ -25,6 +26,7 @@ export function registerTrustme(core: Core): () => void {
     registerUserMessageAuthor(),
     registerHeaderLeading(),
     registerShareOverlay(),
+    registerAgentRead(),
   ];
   return () => {
     if (currentCore === core) currentCore = null;

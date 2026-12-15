@@ -11,6 +11,7 @@ const SCENARIO_KEY = "@hoorse:dev/trustme-scenario";
 const ROUTE_NOW_KEY = "@hoorse:dev/trustme-route-now";
 const SHARES_KEY = "@hoorse:dev/trustme-shares";
 const MAINS_KEY = "@hoorse:dev/trustme-mains";
+const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
 const at = (storage: Record<string, string> = {}, window: { platform: "macos" | "android"; width: number; height: number } = WINDOW) => ({
   ...window,
@@ -25,7 +26,7 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   const app = await open(ENTRY, at());
   await app.waitFor("id:trustme-sidebar");
   await app.waitFor("id:trustme-agent-row-aurora");
-  for (const label of ["Dashboard", "Agents", "Aurora Helper", "Harbor Assistant", "Signal Lab", "Notes Keeper", "Settings"]) {
+  for (const label of ["Trustme", "Dashboard", "New agent", "Needs you", "Aurora Helper", "Harbor Assistant", "Signal Lab", "Notes Keeper", "Alex"]) {
     expect(app.texts()).toContain(label);
   }
   const dashboard = app.layout("id:trustme-sidebar-dashboard")!;
@@ -34,23 +35,24 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   const signal = app.layout("id:trustme-agent-row-signal-lab")!;
   const notes = app.layout("id:trustme-agent-row-notes")!;
   const footer = app.layout("id:trustme-sidebar-footer")!;
-  expect(dashboard.y).toBeLessThan(aurora.y);
-  expect(aurora.y).toBeLessThan(harbor.y);
-  expect(harbor.y).toBeLessThan(signal.y);
-  expect(signal.y).toBeLessThan(notes.y);
-  expect(notes.y).toBeLessThan(footer.y);
+  // Groups: Needs you (Harbor), In progress (Signal Lab), Ready to review (Notes, 2 unread), Available (Aurora).
+  const order = [harbor, notes, signal, aurora];
+  expect(dashboard.y).toBeLessThan(harbor.y);
+  for (let i = 1; i < order.length; i++) expect(order[i - 1]!.y).toBeLessThan(order[i]!.y);
+  expect(aurora.y).toBeLessThan(footer.y);
   expect(app.accessibility("id:trustme-sidebar-dashboard")?.selected).toBe(true);
-  expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper, Idle");
-  expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, Needs input");
-  expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, Working");
+  expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper");
+  expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, needs you");
+  expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, working");
+  expect(app.accessibility("id:trustme-agent-row-notes")?.label).toBe("Notes Keeper, 2 unread");
   expect(app.shows("id:trustme-agent-row-aurora >> id:project-icon-fallback")).toBe(true);
   expect(app.shows("id:trustme-agent-row-signal-lab >> id:project-icon-image")).toBe(true);
-  expect(app.shows("id:trustme-agent-status-harbor-api")).toBe(true);
-  expect(app.shows("id:trustme-agent-status-signal-lab")).toBe(true);
+  expect(app.shows("id:trustme-agent-marks-harbor-api")).toBe(true);
+  expect(app.shows("id:trustme-agent-marks-signal-lab")).toBe(true);
   expect(app.shows("id:sidebar-close")).toBe(false);
-  // The desktop row reaches the 30 pt row height (press area >= 28) and the share button is present.
-  expect(app.layout("id:trustme-agent-row-aurora")!.height).toBeGreaterThanOrEqual(30);
-  expect(app.shows("id:trustme-agent-share-aurora")).toBe(true);
+  // The desktop row is taller than the 28 pt press area; the second line is Sam's message or the assistant's text.
+  expect(app.layout("id:trustme-agent-row-aurora")!.height).toBeGreaterThanOrEqual(48);
+  expect(app.texts()).toContain("Sam: Book the table for Friday?");
   app.dispose();
 });
 
@@ -101,33 +103,29 @@ test("on a phone the sidebar is a drawer with a close button and the side panel 
   app.dispose();
 });
 
-test("sharing sheet: private switch and people checkboxes save through trustme.agent.share and reopen updated", async () => {
-  const app = await open(ENTRY, at());
+test("sharing sheet: people checkboxes save through trustme.agent.share and reopen updated", async () => {
+  const app = await open(ENTRY, at({ [SHARE_PROBE_KEY]: "1" }));
   await app.waitFor("id:trustme-agent-share-harbor-api");
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
   await app.waitFor("id:trustme-share-person-robin");
   const texts = app.texts();
-  for (const label of ["Sharing · Harbor Assistant", "Private", "People", "Alex (you)", "Sam", "Robin"]) {
+  for (const label of ["Sharing · Harbor Assistant", "People", "Alex (you)", "Sam", "Robin"]) {
     expect(texts).toContain(label);
   }
-  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("true");
   expect(String(app.accessibility("id:trustme-share-person-alex")?.checked)).toBe("true");
-  expect(String(app.accessibility("id:trustme-share-person-sam")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-person-sam")?.checked)).toBe("false");
   expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("false");
   await app.press("id:trustme-share-person-robin");
-  await app.press("id:trustme-share-private");
   expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
-  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("false");
   await app.press("id:trustme-share-save");
   await app.waitFor("id:trustme-share-dialog", { state: "gone" });
   await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);
-  expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, private: false, sharedWith: ["alex", "sam", "robin"] }]);
+  expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, sharedWith: ["alex", "robin"] }]);
   // Reopening reads the agent back from the store (the daemon's saved reply).
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
   await app.waitFor("id:trustme-share-person-robin");
-  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("false");
   expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
   await app.press("id:trustme-share-cancel");
   await app.waitFor("id:trustme-share-dialog", { state: "gone" });
@@ -135,7 +133,7 @@ test("sharing sheet: private switch and people checkboxes save through trustme.a
 });
 
 test("a refused share shows the error inline and stays open; saving again succeeds", async () => {
-  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error" }));
+  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error", [SHARE_PROBE_KEY]: "1" }));
   await app.waitFor("id:trustme-agent-share-harbor-api");
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
@@ -150,7 +148,7 @@ test("a refused share shows the error inline and stays open; saving again succee
   app.dispose();
 });
 
-test("the UI reflects the daemon's list: Robin sees only the public agents", async () => {
+test("the UI reflects the daemon's list: Robin sees only the agents shared with Robin", async () => {
   const app = await open(ENTRY, at({ [SCENARIO_KEY]: "robin" }));
   await app.waitFor("id:trustme-sidebar");
   await app.waitFor("id:trustme-agent-row-aurora");

@@ -2,18 +2,23 @@
 // resolve #trustme to off.ts, so this entry registers the Trustme runtime directly (as index.ts does in a Trustme
 // build), on top of Hoorse's features so the shell, session screen and side panel are present.
 // Storage "@hoorse:dev/trustme-scenario":
-//   "default"      Alex (seesAll), four agents (two private shared with Alex and Sam)
-//   "robin"        Robin connects: seesAll false, the daemon's list omits the private agents not shared with Robin
+//   "default"      Alex, four agents (two owned by Sam and shared with Alex)
+//   "robin"        Robin connects: the daemon's list holds only the agents Robin owns or is shared on (none)
 //   "share-error"  the first trustme.agent.share is refused; the next succeeds
 //   "late"         the Trustme runtime registers 80 ms after mount (as index.ts's dynamic import does in a build)
+// Storage "@hoorse:dev/trustme-share-probe": "1" shows a button per agent that opens its sharing sheet (the sidebar rows have
+// no share button any more; agent settings open it in the app).
 // Storage "@hoorse:dev/trustme-route-now": the current route as JSON.
 // Storage "@hoorse:dev/trustme-shares" / "-mains": the share inputs and opened directories (JSON).
-import { effect, mount, platform, Storage } from "nsh";
+import { effect, mount, platform, Storage, View } from "nsh";
 import { HoorseApp, route } from "../../../app";
 import { FOLDERS, FakeCallError, createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../runtime";
+import { openShare } from "../share";
+import { agentKey } from "../types";
+import { Pressable, UiText } from "../../../ui";
 import type { AgentView } from "../types";
 import type { PersonView } from "../../people/types";
 
@@ -50,7 +55,23 @@ function RouteRecorder() {
   return null;
 }
 
-function start(scenario: string): void {
+export const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
+
+function ShareProbe(props: { agents: () => AgentView[]; host: Parameters<typeof openShare>[0] }) {
+  return (
+    <View class="absolute right-2 top-2 flex-row gap-1" testID="trustme-share-probe">
+      <Each of={props.agents()} key={(agent) => agent.directory}>
+        {(agent) => (
+          <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded bg-surface2" onPress={() => openShare(props.host, agent())}>
+            <UiText size="xs">{"S"}</UiText>
+          </Pressable>
+        )}
+      </Each>
+    </View>
+  );
+}
+
+function start(scenario: string, probe: boolean): void {
   // The real target this run uses ("web", "android", "ios", "macos" or "headless"), for frame harnesses.
   void Storage.setItem("harness.platform", platform.os);
   const core = createFixtureCore();
@@ -81,9 +102,9 @@ function start(scenario: string): void {
   retitle(fixtureIds.notes, "Notes Keeper");
 
   const people: PersonView[] = [
-    { id: "alex", name: "Alex", seesAll: true },
-    { id: "sam", name: "Sam", avatar: avatar("#0f766e", "S"), seesAll: false },
-    { id: "robin", name: "Robin", avatar: avatar("#b45309", "R"), seesAll: false },
+    { id: "alex", name: "Alex" },
+    { id: "sam", name: "Sam", avatar: avatar("#0f766e", "S") },
+    { id: "robin", name: "Robin", avatar: avatar("#b45309", "R") },
   ];
   const meId = scenario === "robin" ? "robin" : "alex";
   const agents: AgentView[] = [
@@ -91,40 +112,44 @@ function start(scenario: string): void {
       directory: FOLDERS.aurora,
       name: "Aurora Helper",
       icon: { color: "orange" },
-      private: false,
-      sharedWith: [],
+      owner: "alex",
+      sharedWith: ["sam", "robin"],
       mainSessionId: fixtureIds.idle,
+      activity: { lastMessage: { text: "Your week is planned.", time: Date.now() - 5 * 60_000, role: "assistant" }, running: false, needsYou: 0, unread: 0 },
     },
     {
       directory: FOLDERS.harbor,
       name: "Harbor Assistant",
       icon: { color: "teal" },
-      private: true,
-      sharedWith: ["alex", "sam"],
+      owner: "sam",
+      sharedWith: ["alex"],
       mainSessionId: fixtureIds.needsPermission,
+      activity: { lastMessage: { text: "Book the table for Friday?", time: Date.now() - 2 * 3_600_000, role: "user", author: "sam" }, running: false, needsYou: 1, unread: 0 },
     },
     {
       directory: FOLDERS.lab,
       name: "Signal Lab",
-      icon: { color: "violet", override: signalIcon() },
-      private: false,
-      sharedWith: [],
+      icon: { color: "violet", image: signalIcon() },
+      owner: "alex",
+      sharedWith: ["sam", "robin"],
       mainSessionId: fixtureIds.working,
+      activity: { lastMessage: { text: "Checking the signal logs", time: Date.now() - 60_000, role: "assistant" }, running: true, needsYou: 0, unread: 0 },
     },
     {
       directory: FOLDERS.notes,
       name: "Notes Keeper",
       icon: { color: "rose" },
-      private: true,
-      sharedWith: ["alex", "sam"],
+      owner: "sam",
+      sharedWith: ["alex"],
+      activity: { running: false, needsYou: 0, unread: 2 },
     },
   ];
   const copyAgent = (agent: AgentView): AgentView => ({ ...agent, ...(agent.icon ? { icon: { ...agent.icon } } : {}), sharedWith: [...agent.sharedWith] });
   const visible = () => {
     const person = people.find((entry) => entry.id === meId)!;
-    return agents.filter((agent) => person.seesAll || !agent.private || agent.sharedWith.includes(person.id)).map(copyAgent);
+    return agents.filter((agent) => agent.owner === person.id || agent.sharedWith.includes(person.id)).map(copyAgent);
   };
-  const shares: { directory: string; private: boolean; sharedWith: string[] }[] = [];
+  const shares: { directory: string; sharedWith: string[] }[] = [];
   const mains: string[] = [];
   let listReads = 0;
   let shareFailed = false;
@@ -144,11 +169,10 @@ function start(scenario: string): void {
         }
         const target = agents.find((agent) => agent.directory === input?.directory);
         if (!target) throw new FakeCallError(404, { message: "That agent is not on this host." });
-        target.private = input?.private === true;
         target.sharedWith = Array.isArray(input?.sharedWith)
           ? input.sharedWith.filter((id: unknown): id is string => typeof id === "string")
           : [];
-        shares.push({ directory: target.directory, private: target.private, sharedWith: [...target.sharedWith] });
+        shares.push({ directory: target.directory, sharedWith: [...target.sharedWith] });
         await Storage.setItem(SHARES_KEY, JSON.stringify(shares));
         transport.emit("trustme.agents.changed", {});
         return { output: { payload: { agent: copyAgent(target) } } };
@@ -180,10 +204,11 @@ function start(scenario: string): void {
   mount(() => (
     <HoorseApp core={core}>
       <RouteRecorder />
+      {probe ? <ShareProbe agents={visible} host={core.host("local")!} /> : null}
     </HoorseApp>
   ));
 }
 
-void Promise.all([Storage.getItem(SCENARIO_KEY)])
-  .catch(() => [null] as const)
-  .then(([scenario]) => start(scenario ?? "default"));
+void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(SHARE_PROBE_KEY)])
+  .catch(() => [null, null] as const)
+  .then(([scenario, probe]) => start(scenario ?? "default", probe === "1"));

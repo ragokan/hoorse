@@ -10,7 +10,6 @@ import {
   Icon,
   Pressable,
   sizingClass,
-  Switch,
   UiText,
 } from "../../ui";
 import { PersonAvatar } from "../people/avatar";
@@ -72,7 +71,6 @@ function ShareDialog(props: {
   const peopleStore = trustmePeople(props.host);
   cleanup(peopleStore.retain());
   const initial = agents.find(props.directory);
-  const draftPrivate = signal(initial?.private ?? false);
   const draftShared = signal<readonly string[]>(initial?.sharedWith ?? []);
   const saving = signal(false);
   const error = signal<string | null>(null);
@@ -97,7 +95,6 @@ function ShareDialog(props: {
         const unknown = draftShared().filter((id) => !people().some((person) => person.id === id));
         await agents.share({
           directory: props.directory,
-          private: draftPrivate(),
           sharedWith: [...known, ...unknown],
         });
         props.onClose();
@@ -132,22 +129,6 @@ function ShareDialog(props: {
       }
     >
       <View class="gap-4">
-        <View class="flex-row items-center justify-between gap-3">
-          <View class="min-w-0 flex-1 gap-0.5">
-            <UiText size="base" weight="medium">
-              Private
-            </UiText>
-            <UiText size="sm" color="foreground-muted">
-              {draftPrivate() ? "Only the people you choose can see this agent." : "Everyone in the household can see this agent."}
-            </UiText>
-          </View>
-          <Switch
-            checked={draftPrivate()}
-            onChange={(checked) => draftPrivate.set(checked)}
-            accessibilityLabel="Private"
-            testID="trustme-share-private"
-          />
-        </View>
         <View class="gap-1">
           <UiText size="sm" weight="medium" color="foreground-secondary">
             People
