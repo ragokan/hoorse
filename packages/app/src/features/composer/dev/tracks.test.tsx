@@ -412,6 +412,30 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   app.dispose();
 });
 
+test("the elapsed timer pauses while the app is hidden and catches up on return", async () => {
+  const START = 1_800_000_000_000;
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: { time: START },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+    },
+  });
+  await app.waitFor("id:background-work-pill");
+  await app.press("id:background-work-pill");
+  await app.waitFor("text:bun run dev");
+  const elapsed = () => app.texts().find((text) => text.startsWith("Shell · ")) ?? "";
+  await app.clock!.runFor(1000);
+  await app.waitUntil(() => elapsed().includes("1m 36s"));
+  await app.setLifecycle("background");
+  await app.clock!.runFor(5000);
+  expect(elapsed()).toContain("1m 36s");
+  await app.setLifecycle("active");
+  await app.waitUntil(() => elapsed().includes("1m 41s"));
+  app.dispose();
+});
+
 test("move to background: the pill waits for OpenCode's 3 s threshold on a controlled clock and sits at the right of the row", async () => {
   const START = 1_800_000_000_000;
   const app = await open(ENTRY, {
