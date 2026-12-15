@@ -108,7 +108,7 @@ test("the launcher's composer and fields use the session dock column: centred on
 });
 
 test("the launcher's composer and fields follow the chat width setting at every width, Full window included", async () => {
-  const choices = [["standard", 860], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
+  const choices = [["standard", 880], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
   for (const wide of [700, 900, 1100, 1280, 1600, 2560]) {
     for (const [chatWidth, cap] of choices) {
       const app = await open(ENTRY, {

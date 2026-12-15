@@ -663,18 +663,18 @@ describe("session.tracks.test", () => {
   });
 
   test("while the outline rail shows, the composer's lane takes the chat column's gutters", async () => {
-    // A 946 pane (past the 304 sidebar): the rail's gutters are 60 on the left and 26 on the right (what the 860
-    // column leaves), and the column fills what is left.
+    // A 946 pane (past the 304 sidebar): the rail's gutters are 60 on the left and 16 on the right (the 16 pt
+    // floor; the 880 column leaves only 6), and the column fills the 870 that is left.
     const app = await session(MEDIA, 1250);
     await app.waitFor("id:chat-outline-rail");
     await app.waitFor("id:composer-mcp-pill");
     const list = app.layout("id:agent-stream-list")!;
     expect(list.width).toBe(946);
     const composer = app.layout("id:session-composer")!;
-    // The composer keeps its own 16 inside the lane: 60 - 16 on the left, 26 - 16 on the right.
+    // The composer keeps its own 16 inside the lane: 60 - 16 on the left, 16 - 16 on the right.
     expect(composer.x - list.x).toBe(44);
-    expect(list.x + list.width - (composer.x + composer.width)).toBe(10);
-    // Its column (the tracks' pills) is the dock's 860, the chat's own column, edge to edge.
+    expect(list.x + list.width - (composer.x + composer.width)).toBe(0);
+    // Its column (the tracks' pills) is the chat's own 880 column in the 870 the pane leaves, edge to edge.
     const message = last(app, "id:assistant-message");
     expect(message.x - list.x).toBe(60);
     expect(app.layout("id:composer-mcp-pill")!.x).toBe(message.x);
@@ -690,8 +690,8 @@ describe("session.tracks.test", () => {
       await app.waitFor("id:assistant-message");
       const content = last(app, "id:assistant-message");
       const surface = app.layout("id:message-input-surface")!;
-      // The transcript is one 860 pt column; the composer is that same column now, not a narrower dock.
-      expect(content.width).toBe(860);
+      // The transcript is one 880 pt column; the composer is that same column now, not a narrower dock.
+      expect(content.width).toBe(880);
       expect(surface.width).toBe(content.width);
       expect(surface.x).toBe(content.x);
       app.dispose();
@@ -757,7 +757,7 @@ describe("session.chat-width.test", () => {
   const PANEL_KEY = "@hoorse:app/panel-state";
   const MEDIA = TIMELINE_FIXTURE_IDS.media;
   const CHOICES = [
-    { id: "standard", width: 860 },
+    { id: "standard", width: 880 },
     { id: "wide", width: 1040 },
     { id: "wider", width: 1240 },
     { id: "full", width: null },
@@ -835,7 +835,7 @@ describe("session.chat-width.test", () => {
     expect(column.x).toBe(want.x);
     expect(column.width).toBe(want.width);
     // Centred in the pane when the column has its chosen width and the rail's 60 on the left leaves 60 on the right
-    // too; past that the right gutter gives way first (1280 with the 304 sidebar: 56), so the column sits that far off.
+    // too; past that the right gutter gives way first (1280 with the 304 sidebar: 36), so the column sits that far off.
     if (choice.width !== null && want.width === choice.width && (!rail || list.width - choice.width >= 120)) {
       expect(Math.abs(column.x + column.width / 2 - (list.x + list.width / 2))).toBeLessThanOrEqual(1);
     }
