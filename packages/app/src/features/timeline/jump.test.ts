@@ -7,7 +7,9 @@ import {
   isJumpMessage,
   isJumpToolCall,
   jumpToMessage,
+  registerStreamEnd,
   registerStreamJumper,
+  scrollStreamToEnd,
   STREAM_JUMP_WAIT_MS,
   toolCallIdMatches,
 } from "./jump";
@@ -99,6 +101,48 @@ describe("jump registry", () => {
     // Both gone: the wait runs out to false rather than throwing.
     expect(await jumpToMessage({ ...KEY, messageID: "msg_1" })).toBe(false);
   }, 10_000);
+});
+
+describe("stream end", () => {
+  test("scrollStreamToEnd runs the mounted stream's scroll and answers true", () => {
+    let scrolls = 0;
+    const off = registerStreamEnd(KEY, () => {
+      scrolls++;
+    });
+    try {
+      expect(scrollStreamToEnd(KEY.hostId, KEY.sessionId)).toBe(true);
+      expect(scrolls).toBe(1);
+    } finally {
+      off();
+    }
+  });
+
+  test("a session with no mounted stream answers false and scrolls nothing", () => {
+    let scrolls = 0;
+    const off = registerStreamEnd(KEY, () => {
+      scrolls++;
+    });
+    try {
+      expect(scrollStreamToEnd(KEY.hostId, "ses_other")).toBe(false);
+      expect(scrollStreamToEnd("host-b", KEY.sessionId)).toBe(false);
+      expect(scrolls).toBe(0);
+    } finally {
+      off();
+    }
+  });
+
+  test("the cleanup unregisters only its own end, so a stale cleanup keeps the newer stream", () => {
+    let scrolls = 0;
+    const first = registerStreamEnd(KEY, () => {});
+    const second = registerStreamEnd(KEY, () => {
+      scrolls++;
+    });
+    first(); // A stale cleanup must not remove the newer stream's end.
+    expect(scrollStreamToEnd(KEY.hostId, KEY.sessionId)).toBe(true);
+    expect(scrolls).toBe(1);
+    second();
+    expect(scrollStreamToEnd(KEY.hostId, KEY.sessionId)).toBe(false);
+  });
 });
 
 describe("jump target matching", () => {

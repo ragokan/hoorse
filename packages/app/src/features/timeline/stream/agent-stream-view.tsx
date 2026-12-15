@@ -98,7 +98,7 @@ import { QuestionAnswerCard } from "../rows/question-answer";
 import { GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT, ThoughtRow, ToolCall, type ToolCallProps } from "../rows/tool-call";
 import { ToolCallSheet } from "../rows/tool-call-sheet";
 import { NeedsUserRow, needsUserOfItem } from "../rows/needs-user";
-import { isJumpMessage, isJumpToolCall, registerStreamJumper } from "../jump";
+import { isJumpMessage, isJumpToolCall, registerStreamEnd, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
 import { TurnStatsButton } from "../rows/turn-stats";
@@ -1264,6 +1264,14 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   };
   cleanup(registerStreamJumper({ hostId: env.host.id, sessionId: timeline.sessionID }, jumpToMessage));
 
+  // Follows the stream to its end: a prompt went out, or the work dock jumps here (registerStreamEnd).
+  const scrollToEnd = (animated = true) => {
+    cancelRestore();
+    sendFollow = sendScrollToEnd();
+    list?.scrollToEnd({ animated });
+  };
+  cleanup(registerStreamEnd({ hostId: env.host.id, sessionId: timeline.sessionID }, scrollToEnd));
+
   // A prompt went out: follow the transcript to its very end. The List drops an animated scrollToEnd's end target when
   // its rows change (NSH core/list.rs `ListState::splice`) and follows a growing end only from the end itself, so the
   // prompt's row or the reply's first rows arriving while the scroll still moves left it short of them. Until the list
@@ -1282,11 +1290,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   });
 
   props.controller?.({
-    scrollToEnd: (animated = true) => {
-      cancelRestore();
-      sendFollow = sendScrollToEnd();
-      list?.scrollToEnd({ animated });
-    },
+    scrollToEnd,
     openPromptJump: () => pickerOpen.set(true),
     jumpToMessage,
   });

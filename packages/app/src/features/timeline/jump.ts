@@ -77,6 +77,29 @@ export function registerStreamJumper(key: { hostId: string; sessionId: string },
   };
 }
 
+/**
+ * The end-of-stream scroll of each mounted stream, for the work dock's jump to a session's end. Synchronous: it
+ * answers false when no stream of the session is mounted, and does not wait as a jump does.
+ */
+const streamEnds = new Map<string, () => void>();
+
+/** Registers a mounted stream's scroll to its end; the cleanup unregisters it, and only its own entry. */
+export function registerStreamEnd(key: { hostId: string; sessionId: string }, scrollToEnd: () => void): () => void {
+  const id = keyOf(key);
+  streamEnds.set(id, scrollToEnd);
+  return () => {
+    if (streamEnds.get(id) === scrollToEnd) streamEnds.delete(id);
+  };
+}
+
+/** Scrolls a session's mounted stream to its end; false when no stream of the session is mounted. */
+export function scrollStreamToEnd(hostId: string, sessionId: string): boolean {
+  const scroll = streamEnds.get(keyOf({ hostId, sessionId }));
+  if (!scroll) return false;
+  scroll();
+  return true;
+}
+
 /** Jumps a session's mounted stream to a message or tool row; false when no stream is there after 3 s or the row is not there. */
 export async function jumpToMessage(target: JumpTarget): Promise<boolean> {
   const id = keyOf(target);
