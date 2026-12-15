@@ -424,6 +424,8 @@ export class HostStore {
     for (const todos of this.todoReads.values()) todos.dispose();
     this.timelines.clear();
     this.pageLimits.clear();
+    this.catalogs.clear();
+    this.commandCatalogs.clear();
     this.poolResumes.dispose();
     this.events.stop();
   }
@@ -1721,6 +1723,19 @@ export class HostStore {
     return this.timelines.get(sessionID)?.timeline;
   }
 
+  /** The folders this host still knows: projects, their worktrees, sessions and the control folder. */
+  private activeCatalogFolders(): ReadonlySet<string> {
+    const folders = new Set<string>();
+    for (const project of this.projectsSignal()) {
+      folders.add(project.canonical);
+      for (const sandbox of project.sandboxes) folders.add(sandbox);
+    }
+    for (const session of this.sessionsSignal().values()) folders.add(session.location.directory);
+    const control = this.controlFolderSignal();
+    if (control) folders.add(control);
+    return folders;
+  }
+
   /** Agents/models/providers/default model of a folder (cached; loads on first use). */
   catalog(directory: string): FolderCatalog {
     let catalog = this.catalogs.get(directory);
@@ -2210,7 +2225,8 @@ export class HostStore {
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);
       void this.sync();
-      for (const catalog of this.catalogs.values()) void catalog.refresh();
+      const activeFolders = this.activeCatalogFolders();
+      for (const [dir, catalog] of this.catalogs) if (activeFolders.has(dir)) void catalog.refresh();
       this.refreshCommandCatalogs();
       if (!this.stopTunnel && this.link.transport.onEventsState)
         this.stopTunnel = this.link.transport.onEventsState((state) => {
@@ -2352,7 +2368,9 @@ export class HostStore {
       case "credential.switched":
       case "models-dev.refreshed": {
         const directory = event.location?.directory;
-        for (const [dir, catalog] of this.catalogs) if (!directory || dir === directory) void catalog.refresh();
+        const activeFolders = this.activeCatalogFolders();
+        for (const [dir, catalog] of this.catalogs)
+          if (activeFolders.has(dir) && (!directory || dir === directory)) void catalog.refresh();
         return;
       }
     }
@@ -3322,11 +3340,12 @@ export class HostStore {
     };
   }
 
-  /** Reads the held command catalogs again (of `directory`, or all); the others go stale. */
+  /** Reads the held command catalogs of folders the host still knows (of `directory`, or all); the others go stale. */
   private refreshCommandCatalogs(directory?: string) {
+    const activeFolders = this.activeCatalogFolders();
     for (const [dir, catalog] of this.commandCatalogs) {
       if (directory && dir !== directory) continue;
-      if (catalog.holds > 0 && this.connected()) void catalog.refresh();
+      if (catalog.holds > 0 && this.connected() && activeFolders.has(dir)) void catalog.refresh();
       else catalog.stale = true;
     }
   }

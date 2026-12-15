@@ -665,6 +665,35 @@ describe("actions", () => {
     core.dispose();
   });
 
+  test("catalog events refresh only folders still in projects or sessions", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    const known = host.catalog(FOLDERS.harbor);
+    await until(() => known.state() === "ready", "the known catalog");
+    const abandonedDirectory = "/tmp/hoorse-abandoned-folder";
+    const abandoned = host.catalog(abandonedDirectory);
+    await until(() => abandoned.state() === "ready", "the abandoned catalog");
+    const catalogReads = (directory: string) =>
+      fake.calls.filter(
+        (call) =>
+          call.path === "/api/rpc/opencode-improved/catalog.model.list" &&
+          call.query?.["location[directory]"] === directory,
+      ).length;
+    const knownBefore = catalogReads(FOLDERS.harbor);
+    const abandonedBefore = catalogReads(abandonedDirectory);
+    fake.emit("model.updated", {});
+    await until(() => catalogReads(FOLDERS.harbor) > knownBefore, "the known folder's refresh");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(catalogReads(abandonedDirectory)).toBe(abandonedBefore);
+    const link = fixtureLink(core);
+    link.setStatus("offline");
+    link.setStatus("online");
+    await until(() => catalogReads(FOLDERS.harbor) > knownBefore + 1, "the known folder's reconnect refresh");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(catalogReads(abandonedDirectory)).toBe(abandonedBefore);
+    core.dispose();
+  });
+
   // An external model/agent switch patches the session from the event payload at once,
   // then re-reads it; a malformed payload cannot stick.
   test("an external model/agent switch patches at once and re-reads; malformed payloads are ignored", async () => {
