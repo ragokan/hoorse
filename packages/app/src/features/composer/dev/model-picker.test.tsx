@@ -274,7 +274,9 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
 });
 
 test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {
+  // A macOS window keeps its own size whatever `open` asks (--target macos); setViewport resizes it in both forms.
   using app = await open(ENTRY, MANY_PROVIDERS(400));
+  await app.setViewport(1200, 400);
   await openPicker(app);
   const chip = app.layout("id:combined-model-selector")!;
   const picker = app.layout("id:model-picker")!;
