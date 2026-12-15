@@ -498,18 +498,11 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -accel on
           disable-animations: true
+          # The emulator action runs script lines one by one, each in its own
+          # sh (cd does not persist, and a multi-line for loop is a syntax
+          # error: run 49527504622 failed that way). Keep this a single line.
           script: |
-            set -euo pipefail
-            cd packages/app
-            mkdir -p artifacts/mobile/android
-            for test in \
-              src/core/cache/tail-storage.device.test.ts \
-              src/core/hosts/ws-backpressure.device.test.ts \
-              src/features/composer/draft-image.device.test.ts \
-              src/features/composer/draft-restart.device.test.ts
-            do
-              nsh test --target android --device emulator-5554 "$test"
-            done
+            set -euo pipefail; cd packages/app && mkdir -p artifacts/mobile/android && for test in src/core/cache/tail-storage.device.test.ts src/core/hosts/ws-backpressure.device.test.ts src/features/composer/draft-image.device.test.ts src/features/composer/draft-restart.device.test.ts; do nsh test --target android --device emulator-5554 "$test"; done
 
       - name: Prune cargo incremental artifacts before caching
         if: github.event_name == 'push'
