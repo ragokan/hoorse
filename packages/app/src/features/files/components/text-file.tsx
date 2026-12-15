@@ -1,20 +1,19 @@
 // Adapted from Apache-2.0 licensed code; see LICENSE. It covers the text file panel (too large,
 // the Preview and Source views, the code pages and the line target), the toolbar (TextFileToolbar),
 // the code view (FileCodeView) and the text read hook (useFileText).
-// Files only reads. The source is a read-only native Editor over the page's text, highlighted by the
-// file's name, on desktop, the whole file in one Editor; on iOS and Android (where a tap on the Editor raises the
-// soft keyboard) it is the Markdown fenced code block, as before the Editor, one page of up to 1,000 lines at a time.
-import { cleanup, computed, effect, signal, untracked, View, type JSX, type ScrollRef } from "nsh";
+// Files only reads. The source is a read-only native Editor over the file's whole text, highlighted by the
+// file's name, on every platform: the Editor makes only the rows in view, and a tap on it does not raise the
+// soft keyboard.
+
+import { cleanup, computed, effect, signal, untracked, View, type JSX } from "nsh";
 import type { EditorRef } from "nsh/base";
-import { fileCodeViewMetrics, ReadOnlyCodeView, ScrollArea, SegmentedControl, toast, UiText } from "../../../ui";
-import { Markdown } from "../../timeline";
+import { fileCodeViewMetrics, ReadOnlyCodeView, SegmentedControl, toast, UiText } from "../../../ui";
 import { copyText } from "../state/host-actions";
-import { codeFenceLanguage, fencedCode } from "../logic/code-fence";
 import { codePageForLine, splitCodePages, WHOLE_FILE_LIMITS, type CodePage } from "../logic/code-pages";
 import type { PanelFile } from "../logic/file-handle";
 import { formatFileSize } from "../../../core/ext/format";
 import { MAX_PREVIEW_BYTES, MAX_VIEWABLE_BYTES } from "../logic/format";
-import { isCompact, isNative, type SidePanelScope } from "../../../app";
+import { isCompact, type SidePanelScope } from "../../../app";
 import { resolveIconButtonGapHitSlop } from "../../../ui/controls/icon-button";
 import { controlSizingForLayout, type ControlSizing } from "../../../ui/mobile/sizing";
 import { createFileRead } from "./file-read";
@@ -149,14 +148,11 @@ interface CodeScrollTarget {
   revision: number;
 }
 
-/** How long the block's height must stay as it is before the target stops being applied again (the Mac). */
-const SETTLE_MS = 400;
-
 /**
- * Read-only code in nsh's native Editor (desktop): the file's text, highlighted by the
- * file's name, wrapping as the chat's code block wrapped it, with the Editor's selection and copy. The
- * Editor owns the scroll (sized by the panel, not grown to the page and scrolled outside), and a
- * line target is revealed in it by line. No line numbers, as the block had none.
+ * Read-only code in nsh's native Editor: the file's text, highlighted by the file's name, wrapping as the
+ * chat's code block wrapped it, with the Editor's selection and copy. The Editor owns the scroll (sized by the
+ * panel, not grown to the page and scrolled outside), and a line target is revealed in it by line. The code
+ * sits on the panel's surface, with no card around it. No line numbers yet.
  */
 function FileCodeViewEditor(props: { code: string; path: string; scrollTarget: CodeScrollTarget | null }) {
   const metrics = () => fileCodeViewMetrics();
@@ -172,9 +168,10 @@ function FileCodeViewEditor(props: { code: string; path: string; scrollTarget: C
     // The Editor's lines are from 0; the reveal waits for its first layout if it has none yet.
     editor.revealPosition({ line: target.line - 1, column: 0 }, true);
   });
+  // The Editor's text sits 4 pt inside its edge, so 8 pt here puts the code on the header's 12 pt (pl-3).
   return (
-    <View class="min-h-0 flex-1 p-3" testID="file-code-viewer">
-      <View class="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface-well p-3" testID="file-code-block">
+    <View class="min-h-0 flex-1 py-3 pl-2 pr-3" testID="file-code-viewer">
+      <View class="min-h-0 flex-1" testID="file-code-block">
         <ReadOnlyCodeView
           code={props.code}
           language={props.path}
@@ -193,57 +190,6 @@ function FileCodeViewEditor(props: { code: string; path: string; scrollTarget: C
       </View>
     </View>
   );
-}
-
-/**
- * Read-only code as a chat reply renders a fenced code block (iOS/Android): the timeline's Markdown
- * block, highlighted by the file's extension, with its wrapping, selection and copy. Phones keep
- * this rendering because a tap on the read-only Editor raises the soft keyboard there.
- */
-function FileCodeViewMobile(props: { code: string; path: string; lineCount: number; scrollTarget: CodeScrollTarget | null }) {
-  const markdown = computed(() => fencedCode(props.code, codeFenceLanguage(props.path, isNative ? "native" : "web")));
-  let scroll: ScrollRef | undefined;
-  const viewportHeight = signal(0);
-  const contentHeight = signal(0);
-  // The engine lays a block out after mounting (iOS and Android after an asynchronous parse), so the
-  // target is applied again as the height settles: on iOS and Android until the reader scrolls, on the Mac
-  // until the height has been still for a moment (the source settles at once on the web).
-  let settled: number | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  cleanup(() => clearTimeout(timer));
-  effect(() => {
-    const target = props.scrollTarget;
-    const height = contentHeight();
-    const viewport = viewportHeight();
-    if (!target || height === 0 || settled === target.revision) return;
-    // The block does not number its lines, so place the line by its share of the block's height.
-    const lineTop = ((target.line - 1) / Math.max(1, props.lineCount)) * height;
-    scroll?.scrollTo({ y: Math.max(0, lineTop - viewport / 3), animated: false });
-    if (isNative) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      settled = target.revision;
-    }, SETTLE_MS);
-  });
-  // The reader took over (handleScrollBegin).
-  const handleDragStart = () => {
-    settled = props.scrollTarget?.revision ?? null;
-  };
-  return (
-    <View class="min-h-0 flex-1" onLayout={(event) => viewportHeight.set(event.bounds.size.height)}>
-      <ScrollArea ref={(node) => (scroll = node)} class="min-h-0 flex-1" contentClass="p-3" onScrollDragStart={handleDragStart} testID="file-code-viewer">
-        <View onLayout={(event) => contentHeight.set(event.bounds.size.height)}>
-          <Markdown text={markdown()} testID="file-code-block" />
-        </View>
-      </ScrollArea>
-    </View>
-  );
-}
-
-/** The file Source view: the Editor on desktop, the Markdown code block on iOS/Android (`isNative`). */
-function FileCodeView(props: { code: string; path: string; lineCount: number; scrollTarget: CodeScrollTarget | null }) {
-  if (isNative) return <FileCodeViewMobile code={props.code} path={props.path} lineCount={props.lineCount} scrollTarget={props.scrollTarget} />;
-  return <FileCodeViewEditor code={props.code} path={props.path} scrollTarget={props.scrollTarget} />;
 }
 
 /**
@@ -355,8 +301,8 @@ function CodeFile(props: {
   preview?: "markdown";
   view: ReturnType<typeof createTextFileView>;
 }) {
-  // The desktop Editor reads the whole file; phones page it.
-  const pages = computed<CodePage[]>(() => (isNative ? splitCodePages(props.text()) : splitCodePages(props.text(), WHOLE_FILE_LIMITS)));
+  // The Editor makes only the rows in view, so the whole file is one page on every platform.
+  const pages = computed<CodePage[]>(() => splitCodePages(props.text(), WHOLE_FILE_LIMITS));
   const target = computed(() => {
     const line = props.location().lineStart;
     return line ? { line, revision: props.revision() } : null;
@@ -402,10 +348,9 @@ function CodeFile(props: {
     // A new page starts at its top.
     <Each of={[String(page().start)]} key={(start: string) => start}>
       {() => (
-        <FileCodeView
+        <FileCodeViewEditor
           code={props.text().slice(page().start, page().end)}
           path={props.path}
-          lineCount={page().lastLine - page().firstLine + 1}
           scrollTarget={scrollTarget()}
         />
       )}

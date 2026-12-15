@@ -1,5 +1,5 @@
 // The Files feature headless: the explorer (tree, expand, hidden files, refresh, filter, context menu),
-// the read-only file viewer (source in the chat's code block, paged every 1,000 lines, following
+// the read-only file viewer (source in one read-only Editor, following
 // changes on disk; the Markdown preview with Preview | Source, a line target, a file over 1 MiB) and
 // the panel's tab row ("+" menu, file tab icon and menu). Runs against the fixture app with extra files
 // (dev/fixture-files.ts).

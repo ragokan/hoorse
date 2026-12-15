@@ -117,6 +117,24 @@ describe("file-views.editor.test", () => {
     expect(writeDelta).toBeLessThan(12_000);
     app.dispose();
   });
+
+  test("the code sits on the panel's surface: no card or border around the Editor", async () => {
+    const app = await openPage();
+    await app.waitFor("id:file-code-editor");
+    // The old card was a surface-well fill with rounded corners around the Editor: no layer of the file view paints or rounds now.
+    for (const id of ["id:file-code-viewer", "id:file-code-block", "id:file-code-editor"]) {
+      const style = app.viewStyle(id);
+      expect(style).not.toBeNull();
+      expect(style!.backgroundColor ?? null).toBeNull();
+      expect(style!.cornerRadii ?? null).toBeNull();
+      expect(style!.borderWidths ?? null).toBeNull();
+    }
+    // Line 2 sits 12 pt inside the viewer: the header's left edge (pl-3).
+    const viewer = app.layout("id:file-code-viewer");
+    const secondRow = app.layout("id:file-code-editor >> text:export function backoff(attempt: number, base = 100): number {");
+    expect(viewer && secondRow ? secondRow.x - viewer.x : Number.NaN).toBe(12);
+    app.dispose();
+  });
 });
 
 describe("file-views.platform.test", () => {
@@ -132,13 +150,13 @@ describe("file-views.platform.test", () => {
   }
 
   for (const platform of ["android", "ios"] as const) {
-    test(`${platform}: the file view and tool code render no Editor`, async () => {
+    test(`${platform}: the file view is the read-only Editor; a tool detail renders no Editor`, async () => {
       const app = await openPage(platform);
-      // No Editor anywhere: not the file Source view, not a Read/Write tool detail.
-      expect(app.count("id:file-code-editor")).toBe(0);
+      // The file Source view is the native Editor on phones too: no fenced block and no card around it.
+      await app.waitFor("id:file-code-editor");
+      expect(app.shows("id:file-code-block")).toBe(true);
+      // No Editor in a Read/Write tool detail on phones.
       expect(app.count("id:tool-code-editor")).toBe(0);
-      // 08837a5's file view: the Markdown fenced code frame, with the file's code in it.
-      await app.waitFor("id:file-code-block");
       const joined = app.texts().join("\n");
       expect(joined).toContain("findneedle-file");
       // The Read/Write tool code: the built-in code block, with no line-number gutter on phones.

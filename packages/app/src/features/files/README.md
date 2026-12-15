@@ -19,17 +19,13 @@ file tabs this way.
 - **Tree**: folders first, then by name (`compareExplorerEntries`, `logic/tree.ts`), listed through core
   `files.list` (OpenCode's own file listing). No Size or Modified sort: a sort an earlier version saved is
   ignored. The header has Show hidden files and Refresh only. Show hidden files defaults to on (only a stored `false` hides them).
-- **Text files** show highlighted source in a read-only native Editor on desktop (`ReadOnlyCodeView` in
-  `src/ui`, on the theme's code well (`surface-well`) and coloured by the theme's syntax group; the Editor resolves every name,
-  alias and extension itself, so `mjs` and `h` colour as JavaScript and C); on iOS and Android they keep
-  the pre-Editor rendering (the Markdown fenced code block through `codeFenceLanguage`), because a tap
-  on nsh 0.9's read-only Editor raises the soft keyboard there with nothing supported to stop it.
-  On desktop the Editor holds the whole file (the toolbar counts its lines). On iOS and Android the source is
-  **paged every 1,000 lines** (and every 64 KiB: `logic/code-pages.ts`), with `<  1–1,000  >` in the toolbar. On desktop there is no copy button:
-  selection copies (`mod+c`, the context menu), as in any Editor. The file follows changes on disk
-  (core `files.watch`); a deleted file says so. A line target (`lineStart`) opens the page that holds
-  the line and scrolls to it (desktop: revealed once per request, so a re-read does not undo the
-  reader's scroll; iOS/Android: re-applied as the content height settles until the reader scrolls).
+- **Text files** show highlighted source in a read-only native Editor on every platform (`ReadOnlyCodeView` in
+  `src/ui`, drawn on the side panel's own surface with no card around it, coloured by the theme's syntax group; the Editor
+  resolves every name, alias and extension itself, so `mjs` and `h` colour as JavaScript and C). The Editor holds the whole
+  file (the toolbar counts its lines). `logic/code-pages.ts` still splits pages, but a whole file is one page, so the pager
+  never shows. Selection copies (`mod+c`, the context menu), as in any Editor. The file follows changes on disk
+  (core `files.watch`); a deleted file says so. A line target (`lineStart`) scrolls the Editor to the line once per
+  request, so a re-read does not undo the reader's scroll.
 - **Markdown** has a **Preview | Source** control in the toolbar (test ids `file-mode-preview` and
   `file-mode-source`); each view keeps its scroll position while the other shows (`RetainedView`). Preview:
   - YAML front matter as a table; over 64 KiB (`MAX_FRONT_MATTER_LENGTH`) it stays in the text. The parser is
@@ -77,7 +73,7 @@ panel around it is the shell's: a column on the Mac and a wide iPad, a bottom sh
 | Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / pager / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
 | Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones; no Reveal in Finder, Open in default app or editors (no desktop host) |
 | Filter field | stays focused | `releaseFilterKeyboard` (`logic/filter-keyboard.ts`): a file opened from the tree or the results first blurs the filter if it has the focus, so its software keyboard goes |
-| Source viewer | line target re-applied until the height is still for 400 ms | re-applied each time the height settles (the engine parses on iOS after mounting) until the reader drags (`ScrollArea` `onScrollDragStart`) |
+| Source viewer | the read-only Editor, one per file; a line target is revealed once per request | the same Editor (a tap does not raise the soft keyboard); its sideways scroll reaches the drawer (`ReadOnlyCodeView`) |
 | Markdown preview | 16 pt side margins | 12 pt below 600 pt (`px-3 md:px-4`) |
 | Scrollbars | the app's overlay bar | the system's indicator (ui `ScrollArea`) |
 | Explorer toolbar buttons | take presses up to 8 pt outside their frame | the same, over the 44 pt frame: an 8 pt `hitSlop` on Show hidden files and Refresh (`ToolbarButton` `hitSlop`, ui `IconButton` `hitSlop`), now on the outer side and vertically only so the pair 1 pt apart does not overlap; the file's toolbar uses the small button's default 4 pt slop, capped to half its 4 pt gaps |
@@ -140,7 +136,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
   the field is gone either way; the function has its own test).
 - Real rendering (`dev/mobile.screens.test.tsx`, one run each on the Android emulator and the iPad simulator):
   `artifacts/mobile/android/files-*.png` and `artifacts/mobile/ios/files-*.png`: the file in the sheet, the "…" menu,
-  a `.mjs` file colored through the native table (`files-native-colors.png`, Android emulator only: keywords, strings and
+  a `.mjs` file coloured by the Editor (`files-native-colors.png`, Android emulator only: keywords, strings and
   the comment have colors; `src/retry/index.mjs` is in `dev/fixture-files.ts` for it), the tree with 44 pt toolbar buttons, a row's long-press menu (Open file, Copy path, Copy relative path, Add to
   chat: no Finder or default app) and the Markdown preview (12 pt margins on the phone, 16 pt on the iPad).
 - Not checked by a test through `press`: the headless `press` delivers a press to the view it names wherever the position falls (the same result with the slop taken out), and no ancestor of the toolbar hears presses to aim at it from beside the button. The resolved `hitSlop` values are checked in `src/ui/controls/icon-button.test.ts`; it is NSH's documented `Button` `hitSlop`, passed through; typed and built.
@@ -162,8 +158,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
 - `components/keyed.tsx` (`Keyed`) mounts content once per key. A branch inside a reactive expression is
   rebuilt whenever anything it reads changes, including signals read while its children render.
 - `RetainedView` mounts only while its tab is active and keeps the view's scroll position while the other
-  mode shows. The line target is re-applied as the content height settles: on iOS and Android until the reader
-  starts dragging, on the Mac until the height has been still for 400 ms (`SETTLE_MS`).
+  mode shows. The Editor reveals a line target once per request (`FileCodeViewEditor`), so a re-read does not undo the reader's scroll.
 - The shell mounts the active tab's body only, so opening a file unmounts the Files pane (and its filter, which
   starts empty when Files comes back). `releaseFilterKeyboard` still blurs the field first.
 - The tree's `List` recycles row views for other items, so each row reads its item through its accessor.
