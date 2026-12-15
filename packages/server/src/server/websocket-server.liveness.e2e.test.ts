@@ -445,6 +445,40 @@ test(
   },
   TEST_TIMEOUT_MS,
 );
+test(
+  "inbound text frames skip the Buffer round trip",
+  async () => {
+    const daemon = await createTestHoorseDaemon();
+    const socket = await connectSocket(daemon.port, "text-frame-client");
+    try {
+      const message = { type: "session", message: { type: "ping", requestId: "plain-text" } };
+      const text = JSON.stringify(message);
+      const from = spyOn(Buffer, "from");
+      let copies = 0;
+      try {
+        for (let n = 0; n < 10; n++) {
+          await sendAndWait(
+            socket,
+            message,
+            (response) =>
+              response.type === "session" &&
+              response.message.type === "pong" &&
+              response.message.payload.requestId === "plain-text",
+          );
+        }
+        copies = from.mock.calls.filter(([value]) => value === text).length;
+      } finally {
+        from.mockRestore();
+      }
+      expect(copies).toBe(0);
+    } finally {
+      socket.terminate();
+      await daemon.close();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
 interface SessionSocket {
   socket: BunWebSocket;
   /** The permissions the daemon granted in this socket's `server_info`. */
