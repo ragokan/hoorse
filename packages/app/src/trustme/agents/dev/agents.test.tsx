@@ -54,7 +54,7 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   app.dispose();
 });
 
-test("opening an agent shows its main conversation; the side panel opens as a column on a wide window", async () => {
+test("opening an agent shows its main conversation with the chat tabs, and no side panel", async () => {
   const app = await open(ENTRY, at());
   await app.waitFor("id:trustme-agent-row-signal-lab");
   await app.press("id:trustme-agent-row-signal-lab");
@@ -62,14 +62,13 @@ test("opening an agent shows its main conversation; the side panel opens as a co
   await app.waitUntil(() => json(app, MAINS_KEY)?.length === 1);
   expect(json(app, MAINS_KEY)).toEqual([FOLDERS.lab]);
   await app.waitFor("id:workspace-header-agent-icon");
-  await app.waitFor("id:side-panel-toggle");
+  await app.waitFor("id:trustme-chat-tabs");
   await app.waitUntil(() => app.accessibility("id:trustme-agent-row-signal-lab")?.selected === true);
-  expect(app.shows("id:side-chat-availability")).toBe(true);
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel-column");
-  expect(app.shows("id:side-panel-sheet")).toBe(false);
-  expect(app.layout("id:side-panel-column")!.width).toBeGreaterThanOrEqual(320);
-  expect(app.layout("id:main-column")!.width).toBeGreaterThanOrEqual(400);
+  // A Trustme chat has no side panel or side chat: its header holds Files and Settings.
+  expect(app.shows("id:side-panel-toggle")).toBe(false);
+  expect(app.shows("id:side-chat-availability")).toBe(false);
+  await app.waitFor("id:trustme-chat-files");
+  await app.waitFor("id:trustme-chat-settings");
   // Notes Keeper has no main session yet: opening it asks the daemon to create (here: return) one.
   await app.press("id:trustme-agent-row-notes");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_notes");
@@ -80,7 +79,7 @@ test("opening an agent shows its main conversation; the side panel opens as a co
   app.dispose();
 });
 
-test("on a phone the sidebar is a drawer with a close button and the side panel is a sheet, not a column", async () => {
+test("on a phone the sidebar is a drawer with a close button, and a chat's header opens the chats sheet", async () => {
   const app = await open(ENTRY, at({}, PHONE));
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:launch-cover", { state: "gone" });
@@ -93,11 +92,11 @@ test("on a phone the sidebar is a drawer with a close button and the side panel 
   await app.press("id:trustme-agent-row-harbor-api");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
   await app.waitFor("id:workspace-header-agent-icon");
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel-sheet-header");
-  expect(app.shows("id:side-panel-column")).toBe(false);
-  await app.press("id:side-panel-sheet-close");
-  await app.waitUntil(() => !app.shows("id:side-panel-sheet-header"));
+  expect(app.shows("id:side-panel-toggle")).toBe(false);
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-dialog");
+  await app.press("id:trustme-chats-dialog-close");
+  await app.waitUntil(() => !app.shows("id:trustme-chats-dialog"));
   app.dispose();
 });
 

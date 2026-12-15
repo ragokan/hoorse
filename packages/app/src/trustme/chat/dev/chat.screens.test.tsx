@@ -1,0 +1,68 @@
+// Frames of Trustme's agent page (src/trustme/chat/dev/Entry.tsx): the Mac window at 1200 pt, and the same page at
+// phone width (390 pt, the compact layout) with the chats sheet and Files open. Headless runs draw nothing (they only
+// walk the screens); on the desktop host:
+//   nsh test --target macos src/trustme/chat/dev/chat.screens.test.tsx   → artifacts/agent-page/*.png
+import { type App, open, test } from "nsh/test";
+import { GROCERIES_SESSION_ID, MAIN_SESSION_ID, WIDGET_PART_ID } from "./fixture";
+
+const ENTRY = "./Entry.tsx";
+const ROUTE_KEY = "@hoorse:app/last-route";
+const ATTACH_KEY = "@hoorse:dev/chat-attach";
+
+async function start(options: { width: number; height: number; sessionId?: string }): Promise<App> {
+  const app = await open(ENTRY, {
+    platform: "macos",
+    width: options.width,
+    height: options.height,
+    storage: {
+      [ROUTE_KEY]: JSON.stringify({ kind: "session", hostId: "local", sessionId: options.sessionId ?? MAIN_SESSION_ID }),
+      [ATTACH_KEY]: "1",
+    },
+    colorScheme: "dark",
+  });
+  await app.waitFor("id:session-header", { timeout: 20_000 });
+  if (app.count("id:launch-cover") > 0) await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
+  return app;
+}
+
+async function shot(app: App, name: string) {
+  await app.wait(450);
+  await app.screenshot("artifacts/agent-page/" + name + ".png");
+}
+
+test("desktop: the main chat with its tabs, a checklist, a widget, a permission card and an attachment", async () => {
+  using app = await start({ width: 1200, height: 800 });
+  await app.waitFor("id:trustme-chat-tabs");
+  await app.waitFor("id:trustme-chat-tab-" + GROCERIES_SESSION_ID);
+  await app.waitFor("id:permission-request-card");
+  await app.waitFor("id:genui-widget-" + WIDGET_PART_ID, { timeout: 15_000 });
+  await app.waitFor("id:composer-attachment-tray");
+  await shot(app, "mac-desktop-main");
+});
+
+test("desktop: an extra chat opened from its tab", async () => {
+  using app = await start({ width: 1200, height: 800 });
+  await app.waitFor("id:trustme-chat-tab-" + GROCERIES_SESSION_ID);
+  await app.press("id:trustme-chat-tab-" + GROCERIES_SESSION_ID);
+  await app.waitFor("text:Added oat milk and two lemons.");
+  await shot(app, "mac-desktop-extra-chat");
+});
+
+test("desktop: Files lists the agent's folder, read only", async () => {
+  using app = await start({ width: 1200, height: 800 });
+  await app.waitFor("id:trustme-chat-files");
+  await app.press("id:trustme-chat-files");
+  await app.waitFor("id:trustme-files-dialog");
+  await app.waitFor("text:shopping-list.md");
+  await shot(app, "mac-desktop-files");
+});
+
+test("phone width: the main chat with the chats switcher open", async () => {
+  using app = await start({ width: 390, height: 844 });
+  await app.waitFor("id:trustme-chat-switch");
+  await app.waitFor("id:genui-widget-" + WIDGET_PART_ID, { timeout: 15_000 });
+  await shot(app, "mac-phone-main");
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-dialog");
+  await shot(app, "mac-phone-chats");
+});
