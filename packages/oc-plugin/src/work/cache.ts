@@ -6,18 +6,31 @@ export interface Cached<T> {
   stale: boolean;
 }
 
+/** How long a failed read is not retried; the stale value (or absence) is served meanwhile. */
+export const FAILURE_BACKOFF_MS = 15_000;
+
+/** How many keys the cache keeps before dropping the oldest settled ones. */
+export const WORK_CACHE_MAX_ENTRIES = 2_000;
+
 interface Entry {
   hasValue: boolean;
   value: unknown;
-  /** When the value was last read successfully; a failure leaves it alone so the next read retries. */
+  /** When the value was last read successfully; 0 when it has never had a value. */
   at: number;
+  /** The last attempt failed: the value, if any, is the previous good one. */
   stale: boolean;
+  /** When the last attempt failed; undefined after a success. */
+  failedAt?: number;
   pending?: Promise<void>;
+  /** Monotonic settle order: the smallest settled entries are evicted first. */
+  order: number;
 }
 
 export interface WorkCacheOptions {
   now?: () => number;
   ttlMs?: () => number;
+  backoffMs?: () => number;
+  maxEntries?: number;
 }
 
 /** The link cache lifetime; tests shorten it through the environment. */
@@ -28,20 +41,50 @@ export function linkCacheMs(): number {
 
 /**
  * A process-wide cache for work.state reads. Keys are namespaced by the caller (links, branch
- * pull requests, checkouts, discovery); each holds at most one value. Only keys that are missing,
- * marked stale, or older than the TTL are passed to load, all in one call; concurrent readers of a
- * key being loaded wait for that load instead of starting another. A failed refresh keeps the last
- * value marked stale, or leaves a key with no value absent. Because a failure does not refresh the
- * value's time, the next read tries again.
+ * pull requests, checkouts, discovery); each holds at most one value, and a key that failed
+ * holds a negative entry until it succeeds. Only keys that are missing or older than the TTL
+ * are passed to load, all in one call; concurrent readers of a key being loaded wait for that
+ * load instead of starting another. A failed refresh keeps the last value marked stale, or
+ * leaves a key with no value absent, and neither is retried for FAILURE_BACKOFF_MS. The cache
+ * holds at most WORK_CACHE_MAX_ENTRIES keys: the oldest settled entries are dropped first, and
+ * an entry that is loading is never dropped.
  */
+type Decision<T> =
+  | { kind: "wait"; pending: Promise<void> }
+  | { kind: "answer"; cached?: Cached<T> }
+  | { kind: "due" };
+
+/**
+ * Whether a key can be answered from the cache: wait for an in-flight load, answer with a fresh or
+ * stale value (none for a failed key with no value inside the backoff), or load it again.
+ */
+function decide<T>(
+  entry: Entry | undefined,
+  startedAt: number,
+  lifetime: number,
+  backoff: number,
+): Decision<T> {
+  if (entry?.pending) return { kind: "wait", pending: entry.pending };
+  if (entry?.failedAt !== undefined && startedAt - entry.failedAt < backoff)
+    return entry.hasValue
+      ? { kind: "answer", cached: { value: entry.value as T, stale: true } }
+      : { kind: "answer" };
+  if (entry?.hasValue && !entry.stale && startedAt - entry.at < lifetime)
+    return { kind: "answer", cached: { value: entry.value as T, stale: false } };
+  return { kind: "due" };
+}
+
 export function createWorkCache(options: WorkCacheOptions = {}) {
   const now = options.now ?? Date.now;
   const defaultTtl = options.ttlMs ?? linkCacheMs;
+  const backoffMs = options.backoffMs ?? (() => FAILURE_BACKOFF_MS);
+  const maxEntries = options.maxEntries ?? WORK_CACHE_MAX_ENTRIES;
   const entries = new Map<string, Entry>();
+  let nextOrder = 0;
 
   /**
    * Read the values for keys. load returns a value for every key it could read; a key without a
-   * value in the returned map keeps its previous value as stale.
+   * value in the returned map keeps its previous value as stale, or is remembered as failed.
    */
   async function read<T>(
     keys: readonly string[],
@@ -51,20 +94,15 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
     const unique = [...new Set(keys)];
     const startedAt = now();
     const lifetime = ttlMs ?? defaultTtl();
+    const backoff = backoffMs();
     const result = new Map<string, Cached<T>>();
     const waits: Promise<void>[] = [];
     const missing: string[] = [];
     for (const key of unique) {
-      const entry = entries.get(key);
-      if (entry?.pending) {
-        waits.push(entry.pending);
-        continue;
-      }
-      if (entry?.hasValue && !entry.stale && startedAt - entry.at < lifetime) {
-        result.set(key, { value: entry.value as T, stale: false });
-        continue;
-      }
-      missing.push(key);
+      const decision = decide<T>(entries.get(key), startedAt, lifetime, backoff);
+      if (decision.kind === "wait") waits.push(decision.pending);
+      else if (decision.kind === "due") missing.push(key);
+      else if (decision.cached) result.set(key, decision.cached);
     }
     if (missing.length > 0) {
       let pendingLoad: Promise<Map<string, T>>;
@@ -87,8 +125,9 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
         const entry = entries.get(key) ?? {
           hasValue: false,
           value: undefined,
-          at: startedAt,
+          at: 0,
           stale: false,
+          order: 0,
         };
         entry.pending = settle;
         entries.set(key, entry);
@@ -108,24 +147,53 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
 
   function apply(keys: readonly string[], values: Map<string, unknown> | undefined, done: number) {
     for (const key of keys) {
-      const entry = entries.get(key);
       if (values?.has(key)) {
         entries.set(key, {
           hasValue: true,
           value: values.get(key),
           at: done,
           stale: false,
+          order: nextOrder++,
         });
         continue;
       }
-      if (!entry?.hasValue) {
-        entries.delete(key);
-        continue;
+      const entry = entries.get(key);
+      if (entry?.hasValue) {
+        // A failed refresh keeps the previous value and its read time, marked stale.
+        entry.stale = true;
+        entry.failedAt = done;
+        delete entry.pending;
+        entry.order = nextOrder++;
+        entries.set(key, entry);
+      } else {
+        // No value yet: a negative entry, so the failed key is not asked for again within the backoff.
+        entries.set(key, {
+          hasValue: false,
+          value: undefined,
+          at: 0,
+          stale: false,
+          failedAt: done,
+          order: nextOrder++,
+        });
       }
-      // A failed refresh keeps the previous value and its read time, marked stale.
-      entry.stale = true;
-      delete entry.pending;
-      entries.set(key, entry);
+    }
+    enforceCap();
+  }
+
+  /** Drop the oldest settled entries while the cache is over its cap; loading entries stay. */
+  function enforceCap() {
+    while (entries.size > maxEntries) {
+      let victimKey: string | undefined;
+      let victimOrder = Number.POSITIVE_INFINITY;
+      for (const [key, entry] of entries) {
+        if (entry.pending !== undefined) continue;
+        if (entry.order < victimOrder) {
+          victimOrder = entry.order;
+          victimKey = key;
+        }
+      }
+      if (victimKey === undefined) return;
+      entries.delete(victimKey);
     }
   }
 
