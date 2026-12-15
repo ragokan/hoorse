@@ -1,11 +1,12 @@
 // The Trustme runtime: what index.ts loads once a Trustme build starts (notifying the shared hooks), and what
 // Trustme tests import directly (test runs resolve #trustme to off.ts). Kept tiny: the Dashboard screen is its own
 // dynamic import (dashboard/register.tsx) on first use.
-import { SidebarSlot } from "../../app";
+import { CODING_CHROME, householdChrome, SessionChatHeaderSlot, SidebarSlot } from "../../app";
 import type { Core } from "../../core";
+import { TRUSTME_CHROME } from "../chrome";
 import { registerDashboardScreen } from "../dashboard/register";
 import { registerUserMessageAuthor } from "../people/author";
-import { registerHeaderLeading } from "./header";
+import { AgentChatHeader, registerHeaderLeading } from "./header";
 import { registerShareOverlay } from "./share";
 import { TrustmeSidebar } from "./sidebar";
 import { trustmeAgents } from "./store";
@@ -20,14 +21,17 @@ let currentCore: Core | null = null;
 
 export function registerTrustme(core: Core): () => void {
   currentCore = core;
+  householdChrome.set(TRUSTME_CHROME);
   const disposers = [
     registerDashboardScreen(),
     registerUserMessageAuthor(),
     registerHeaderLeading(),
     registerShareOverlay(),
+    SessionChatHeaderSlot.register(AgentChatHeader),
   ];
   return () => {
     if (currentCore === core) currentCore = null;
+    householdChrome.set(CODING_CHROME);
     for (const dispose of disposers.reverse()) dispose();
   };
 }
