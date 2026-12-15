@@ -190,6 +190,38 @@ describe("running jobs of any kind", () => {
     core.dispose();
   });
 
+  test("the catalog index is built once per sessions snapshot for subtreeWorking and settledActivities", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const catalog = host.sessions();
+    const probe = catalog.find((session) => session.id === fixtureIds.notes)!;
+    // Warm both paths so the snapshot's ids and children indexes exist.
+    expect(host.subtreeWorking(fixtureIds.idle)).toBe(false);
+    expect(host.settledActivities([])).toEqual([]);
+    let parentReads = 0;
+    let idReads = 0;
+    const parentID = probe.parentID;
+    const id = probe.id;
+    Object.defineProperty(probe, "parentID", {
+      configurable: true,
+      get() {
+        parentReads += 1;
+        return parentID;
+      },
+    });
+    Object.defineProperty(probe, "id", {
+      configurable: true,
+      get() {
+        idReads += 1;
+        return id;
+      },
+    });
+    for (let index = 0; index < 50; index++) expect(host.subtreeWorking(fixtureIds.idle)).toBe(false);
+    expect(parentReads).toBe(0);
+    for (let index = 0; index < 20; index++) expect(host.settledActivities([])).toEqual([]);
+    expect(idReads).toBe(0);
+    core.dispose();
+  });
+
   test("a parent works while a descendant does, through withDescendants for a folder", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const catalog = host.sessions();

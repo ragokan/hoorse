@@ -268,11 +268,21 @@ export function settleActivities(entries: readonly SettlingActivity[]): (Activit
 }
 
 /** `roots` and every unarchived catalog descendant of theirs, roots first (`withDescendants`). */
-export function withDescendants(catalog: readonly SessionInfo[], roots: readonly SessionInfo[]): SessionInfo[] {
-  const byParent = new Map<string, SessionInfo[]>();
-  for (const session of catalog) {
-    if (!session.parentID || session.time.archived) continue;
-    byParent.set(session.parentID, [...(byParent.get(session.parentID) ?? []), session]);
+export function withDescendants(
+  catalog: readonly SessionInfo[],
+  roots: readonly SessionInfo[],
+  childrenByParent?: ReadonlyMap<string, readonly SessionInfo[]>,
+): SessionInfo[] {
+  let byParent = childrenByParent;
+  if (!byParent) {
+    const built = new Map<string, SessionInfo[]>();
+    for (const session of catalog) {
+      if (!session.parentID || session.time.archived) continue;
+      const list = built.get(session.parentID);
+      if (list) list.push(session);
+      else built.set(session.parentID, [session]);
+    }
+    byParent = built;
   }
   const members = [...roots];
   const seen = new Set(members.map((session) => session.id));

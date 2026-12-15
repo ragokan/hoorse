@@ -1185,11 +1185,38 @@ export class HostStore {
    * folder, and read the first entries back. Tracked. The dock badge is `dockBadgeCount` of every
    * host's.
    */
+  private catalogIndexSource: readonly SessionInfo[] | null = null;
+  private catalogIndexIds: ReadonlySet<string> = EMPTY_SET;
+  private catalogIndexChildren: ReadonlyMap<string, readonly SessionInfo[]> = new Map();
+
+  private syncCatalogIndex(catalog: readonly SessionInfo[]): void {
+    if (catalog === this.catalogIndexSource) return;
+    const ids = new Set<string>();
+    const children = new Map<string, SessionInfo[]>();
+    for (const session of catalog) {
+      ids.add(session.id);
+      if (!session.parentID || session.time.archived) continue;
+      const list = children.get(session.parentID);
+      if (list) list.push(session);
+      else children.set(session.parentID, [session]);
+    }
+    this.catalogIndexSource = catalog;
+    this.catalogIndexIds = ids;
+    this.catalogIndexChildren = children;
+  }
+
+  /** `withDescendants` over this host's catalog snapshot (tracked), reusing its children index. */
+  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
+    const catalog = this.sessions();
+    this.syncCatalogIndex(catalog);
+    return withDescendants(catalog, roots, this.catalogIndexChildren);
+  }
+
   settledActivities(sessions?: readonly SessionInfo[]): (ActivityState | null)[] {
     const catalog = this.sessions();
-    const ids = new Set(catalog.map((session) => session.id));
+    this.syncCatalogIndex(catalog);
     const entries = (sessions ?? catalog.filter((session) => !session.time.archived)).map((session) =>
-      this.settlingActivity(session, ids),
+      this.settlingActivity(session, this.catalogIndexIds),
     );
     return settleActivities(entries);
   }
@@ -1197,10 +1224,12 @@ export class HostStore {
   /** Whether a session or a catalog descendant of its still works (`subtreeWorkingSource`; tracked). */
   subtreeWorking(sessionID: string): boolean {
     const catalog = this.sessions();
-    const session = catalog.find((candidate) => candidate.id === sessionID);
+    const session = this.session(sessionID);
     if (!session) return false;
-    const ids = new Set(catalog.map((candidate) => candidate.id));
-    const members = withDescendants(catalog, [session]).map((member) => this.settlingActivity(member, ids));
+    this.syncCatalogIndex(catalog);
+    const members = withDescendants(catalog, [session], this.catalogIndexChildren).map((member) =>
+      this.settlingActivity(member, this.catalogIndexIds),
+    );
     return subtreesWorking(members)[0] ?? false;
   }
 
