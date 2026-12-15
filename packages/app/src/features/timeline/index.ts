@@ -10,6 +10,7 @@ export { TaskListRow } from "./rows/messages";
 export { DiffViewer } from "./rows/diff-viewer";
 export { RewindMenu, type RewindMenuProps } from "./rows/rewind-menu";
 export { AssistantForkMenu, type AssistantForkMenuProps, type AssistantForkMode } from "./rows/assistant-fork-menu";
+export { jumpToMessage, registerStreamEnd, scrollStreamToEnd, type JumpTarget } from "./jump";
 export { describeTranscriptTool } from "./logic/transcript-tools";
 export { matchCommandLink, type CommandHints } from "./markdown/command-links";
 export {
