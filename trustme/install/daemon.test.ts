@@ -139,6 +139,11 @@ describe("trustme daemon install", () => {
       expect(plist).toContain(
         "<key>XDG_STATE_HOME</key><string>" + join(opts.root, "opencode/state") + "</string>",
       );
+      expect(plist).toContain(
+        "<key>WorkingDirectory</key><string>" +
+          join(f.checkout, "packages", "server") +
+          "</string>",
+      );
       expect(plist).toContain("<key>Umask</key><integer>63</integer>");
       expect(plist).toContain("<key>RunAtLoad</key><true/>");
       expect(plist).toContain("<key>KeepAlive</key><true/>");

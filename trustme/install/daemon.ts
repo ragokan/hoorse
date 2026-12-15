@@ -141,6 +141,7 @@ export function daemonPaths(
   };
 }
 
+// The daemon runs from packages/server, whose bunfig preloads ArkType's precompiler (trustme/daemon/main.ts).
 export function daemonPlist(options: DaemonOptions): string {
   const paths = daemonPaths(options);
   const label = options.label ?? DAEMON_LABEL;
@@ -165,7 +166,7 @@ export function daemonPlist(options: DaemonOptions): string {
 <key>EnvironmentVariables</key><dict>
 ${environment}
 </dict>
-<key>WorkingDirectory</key><string>${escapeXml(options.checkout)}</string>
+<key>WorkingDirectory</key><string>${escapeXml(join(options.checkout, "packages", "server"))}</string>
 <key>Umask</key><integer>63</integer>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
