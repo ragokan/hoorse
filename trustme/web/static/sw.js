@@ -5,9 +5,26 @@
 // is no-cache and hashed files are immutable, so the network is the source of truth.
 const ICON_192 = "__ICON_192__";
 const ICON_512 = "__ICON_512__";
+// The daemon's payload is already bounded and redacted; the worker bounds it again before it reaches
+// the browser's notification UI.
+const LIMITS = { title: 200, body: 2000, field: 256 };
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+function bounded(value, max) {
+  return value.length > max ? value.slice(0, max) : value;
+}
+
+function readData(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const data = {};
+  for (const key of ["serverId", "sessionID"]) {
+    const raw = typeof value[key] === "string" ? value[key].trim() : "";
+    if (raw) data[key] = bounded(raw, LIMITS.field);
+  }
+  return data;
+}
 
 function readPayload(event) {
   const fallback = { title: "Trustme", body: "New activity in Trustme.", data: {} };
@@ -15,14 +32,16 @@ function readPayload(event) {
   try {
     const parsed = event.data.json();
     if (!parsed || typeof parsed !== "object") return fallback;
+    const title = typeof parsed.title === "string" && parsed.title ? parsed.title : fallback.title;
+    const body = typeof parsed.body === "string" ? parsed.body : fallback.body;
     return {
-      title: typeof parsed.title === "string" && parsed.title ? parsed.title : fallback.title,
-      body: typeof parsed.body === "string" ? parsed.body : fallback.body,
-      data: parsed.data && typeof parsed.data === "object" ? parsed.data : {},
+      title: bounded(title, LIMITS.title),
+      body: bounded(body, LIMITS.body),
+      data: readData(parsed.data),
     };
   } catch {
     try {
-      return { ...fallback, body: event.data.text() || fallback.body };
+      return { ...fallback, body: bounded(event.data.text() || fallback.body, LIMITS.body) };
     } catch {
       return fallback;
     }
@@ -38,24 +57,20 @@ function sessionPath(data) {
 
 self.addEventListener("push", (event) => {
   const payload = readPayload(event);
-  const data = payload.data && typeof payload.data === "object" ? payload.data : {};
+  const data = payload.data;
   const options = {
     body: payload.body,
     data,
     icon: ICON_512,
     badge: ICON_192,
   };
-  if (typeof data.sessionID === "string" && data.sessionID.trim())
-    options.tag = `session:${data.sessionID.trim()}`;
+  if (data.sessionID) options.tag = `session:${data.sessionID}`;
   event.waitUntil(self.registration.showNotification(payload.title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const data =
-    event.notification.data && typeof event.notification.data === "object"
-      ? event.notification.data
-      : {};
+  const data = readData(event.notification.data);
   const target = new URL(sessionPath(data), self.location.origin).href;
   event.waitUntil(
     (async () => {
