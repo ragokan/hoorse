@@ -58,16 +58,14 @@ function ChatTab(props: {
   testID: string;
 }) {
   return (
-    <View
-      class={cx("h-7 min-w-0 shrink flex-row items-center rounded-md", props.selected() ? "bg-surface2" : "hover:bg-surface1")}
-      testID={props.testID}
-    >
+    <View class={cx("h-7 min-w-0 shrink flex-row items-center rounded-md", props.selected() ? "bg-surface2" : "hover:bg-surface1")}>
       <Pressable
         role="tab"
         accessibilityLabel={props.label}
         accessibilityState={{ selected: props.selected() }}
         class="h-7 min-w-0 shrink flex-row items-center gap-2 pl-2.5 pr-1.5"
         onPress={props.onPress}
+        testID={props.testID}
       >
         {props.bucket ? <StatusIndicator bucket={props.bucket()} /> : null}
         <UiText size="sm" weight="book" color={props.selected() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">

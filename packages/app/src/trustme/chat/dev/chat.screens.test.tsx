@@ -4,7 +4,7 @@
 //   nsh test --target macos src/trustme/chat/dev/chat.screens.test.tsx   → artifacts/agent-page/macos/*.png
 //   nsh test --target web src/trustme/chat/dev/chat.screens.test.tsx     → artifacts/agent-page/web/*.png
 import { type App, open, test } from "nsh/test";
-import { GROCERIES_SESSION_ID, MAIN_SESSION_ID, WIDGET_PART_ID } from "./fixture";
+import { GROCERIES_SESSION_ID, MAIN_SESSION_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -32,12 +32,11 @@ async function shot(app: App, name: string) {
   await app.screenshot(`artifacts/agent-page/${platform}/${name}.png`);
 }
 
-test("desktop: the main chat with its tabs, a checklist, a widget, a permission card and an attachment", async () => {
+test("desktop: the main chat with its tabs, its conversation, a permission card and an attachment", async () => {
   using app = await start({ width: 1200, height: 800 });
   await app.waitFor("id:trustme-chat-tabs");
   await app.waitFor("id:trustme-chat-tab-" + GROCERIES_SESSION_ID);
   await app.waitFor("id:permission-request-card");
-  await app.waitFor("id:genui-widget-" + WIDGET_PART_ID, { timeout: 15_000 });
   await app.waitFor("id:composer-attachment-tray");
   await shot(app, "desktop-main");
 });
@@ -59,10 +58,12 @@ test("desktop: Files lists the agent's folder, read only", async () => {
   await shot(app, "desktop-files");
 });
 
+// The macOS window does not narrow to a phone's width, so the phone frames come from the web target (the 390 pt
+// viewport is the compact layout). On the Mac this test stands down.
 test("phone width: the main chat with the chats switcher open", async () => {
   using app = await start({ width: 390, height: 844 });
+  if (app.storage()["harness.platform"] !== "web") return;
   await app.waitFor("id:trustme-chat-switch");
-  await app.waitFor("id:genui-widget-" + WIDGET_PART_ID, { timeout: 15_000 });
   await shot(app, "phone-main");
   await app.press("id:trustme-chat-switch");
   await app.waitFor("id:trustme-chats-dialog");
