@@ -16,7 +16,7 @@ import {
   newSessionAgentControls,
   newSessionDraft,
   registerComposerActions,
-  MESSAGE_PLACEHOLDER,
+  messagePlaceholder,
   useAgentControlPalette,
   useComposerDock,
 } from "../composer";
@@ -416,7 +416,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                 <MessageInput
                   draft={draft}
                   completions={completions}
-                  placeholder={MESSAGE_PLACEHOLDER}
+                  placeholder={messagePlaceholder()}
                   connected={connected}
                   isRunning={() => false}
                   onSend={onSend}

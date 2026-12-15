@@ -7,6 +7,8 @@ import { TRUSTME_DAEMON_PORT } from "@hoorse/protocol/daemon-endpoints";
 import type { Core } from "../core";
 import type { TrustmeRuntime } from "./agents/runtime";
 import { genuiBuild } from "./genui/slot";
+import { householdChrome } from "../app/layout/household-chrome";
+import { TRUSTME_CHROME } from "./chrome";
 import type { TrustmeBuild } from "./types";
 
 // Trustme's UI modules are loaded when this build starts (not while the theme module evaluates this file: the dynamic
@@ -24,6 +26,8 @@ function loadRuntime(): Promise<TrustmeRuntime> {
   return loading;
 }
 void loadRuntime().catch((error) => console.warn("Trustme's UI could not load", error));
+// The household chrome from the first render: no coding tools, before the runtime registers.
+householdChrome.set(TRUSTME_CHROME);
 
 function whenLoaded(run: (module: TrustmeRuntime) => () => void): () => void {
   let dispose: (() => void) | null = null;

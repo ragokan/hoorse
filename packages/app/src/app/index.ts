@@ -183,6 +183,8 @@ export {
   ServiceLayer,
   WorkspaceHeaderEditorSlot,
   WorkspaceHeaderLeadingSlot,
+  SessionChatHeaderSlot,
+  type SessionChatHeaderProps,
   UserMessageAuthorSlot,
   type Slot,
   type WorkspaceHeaderSlotProps,
@@ -521,3 +523,4 @@ export {
   type DesktopDivisionLayout,
   type WindowLayout,
 } from "./platform/window-layout";
+export { householdChrome, CODING_CHROME, type HouseholdChrome } from "./layout/household-chrome";

@@ -10,8 +10,10 @@ import {
   ScreenTitle,
   setFocusMode,
   SidebarMenuToggle,
+  SessionChatHeaderSlot,
   SidePanelToggle,
   type SidePanelScope,
+  householdChrome,
   WorkspaceHeaderEditorSlot,
   WorkspaceHeaderLeadingSlot,
 } from "../../app";
@@ -295,7 +297,7 @@ function CompactWorkspaceHeader(props: WorkspaceHeaderProps) {
             {/* frame.tsx `styles.actions`: row, gap 4. On the phone the 44 pt buttons abut: the mockup's 42 pt buttons have a 2 pt gap. */}
             <View class={compactHeaderFloats() ? "flex-row items-center" : "flex-row items-center gap-1"}>
               {props.panelActions}
-              <If when={props.scope}>{(scope) => <SidePanelToggle scope={scope()} />}</If>
+              <If when={householdChrome().codingTools ? props.scope : null}>{(scope) => <SidePanelToggle scope={scope()} />}</If>
             </View>
           </>
         }
@@ -343,10 +345,16 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
             {(scope) => (
               <>
                 <WorkspaceHeaderEditorSlot.Outlet scope={scope()} session={props.session} />
-                {/* The mockup's `.vr`: a 1 × 16 hairline before the panel actions (12 pt each side of it). */}
-                <View class="mx-1 h-4 w-px bg-border-accent" />
-                {props.panelActions}
-                <SidePanelToggle scope={scope()} />
+                <If when={householdChrome().codingTools}>
+                  {() => (
+                    <>
+                      {/* The mockup's `.vr`: a 1 × 16 hairline before the panel actions (12 pt each side of it). */}
+                      <View class="mx-1 h-4 w-px bg-border-accent" />
+                      {props.panelActions}
+                      <SidePanelToggle scope={scope()} />
+                    </>
+                  )}
+                </If>
               </>
             )}
           </If>
@@ -373,8 +381,26 @@ export interface SessionHeaderProps {
   archiving?: () => boolean;
 }
 
-/** `WorkspaceHeader` over the session's header model. */
+/** The session's header: the household chat header when a build registers one (SessionChatHeaderSlot), else the workspace header. */
 export function SessionHeader(props: SessionHeaderProps) {
+  return (
+    <If when={SessionChatHeaderSlot.current()} else={<WorkspaceSessionHeader {...props} />}>
+      {() => (
+        <SessionChatHeaderSlot.Outlet
+          host={props.host}
+          hostId={props.hostId}
+          sessionId={props.sessionId}
+          info={props.info}
+          scope={props.scope}
+          loading={props.loading}
+        />
+      )}
+    </If>
+  );
+}
+
+/** `WorkspaceHeader` over the session's header model. */
+function WorkspaceSessionHeader(props: SessionHeaderProps) {
   const session = { hostId: props.hostId, sessionId: props.sessionId };
   const directory = props.scope()?.folder ?? props.info()?.location.directory;
   return (

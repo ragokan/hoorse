@@ -11,7 +11,7 @@ import { createCompletions } from "./completions";
 import { sessionAgentControls } from "./controls";
 import { useAgentControlPalette } from "./palette-actions";
 import { type Admit, type Submission, sessionDraft } from "./draft";
-import { MESSAGE_PLACEHOLDER } from "./logic/labels";
+import { messagePlaceholder } from "./logic/labels";
 import { QUEUE_EDIT_DISABLED_REASON, queuedMessagesFromInbox, queueSendDisabledReason, sentMessageTexts } from "./logic/queue";
 import { AgentControls } from "./ui/agent-controls";
 import { SendError } from "./ui/attachments";
@@ -435,7 +435,7 @@ function SessionComposer(props: ComposerProps) {
           <MessageInput
             draft={draft}
             completions={completions}
-            placeholder={MESSAGE_PLACEHOLDER}
+            placeholder={messagePlaceholder()}
             connected={connected}
             isRunning={canStop}
             onSend={onSend}

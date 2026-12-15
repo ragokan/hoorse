@@ -24,5 +24,5 @@ export {
   sessionDraft,
   draftForAttachment,
 } from "./draft";
-export { MESSAGE_PLACEHOLDER } from "./logic/labels";
+export { messagePlaceholder } from "./logic/labels";
 export { composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance } from "./tracks/bar";
