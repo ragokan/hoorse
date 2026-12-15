@@ -227,14 +227,14 @@ type Item =
   | { kind: "event"; epoch: string; event: OpenCodeNativeEvent; bytes: number; id: number }
   | { kind: "gap"; epoch: string; reason: OpenCodeGapReason; stream: OpenCodeStreamPosition };
 
-type ReplayEntry = {
+interface ReplayEntry {
   id: number;
   event: OpenCodeNativeEvent;
   // The event's raw text length, which bounds a subscription queue.
   length: number;
   // Its UTF-8 byte length, which bounds the replay log.
   bytes: number;
-};
+}
 
 // The bounded suffix of the shared upstream stream that reconnecting apps resume from. Each
 // connection to OpenCode's `/api/event` starts a new epoch: that stream has no resume cursor,
