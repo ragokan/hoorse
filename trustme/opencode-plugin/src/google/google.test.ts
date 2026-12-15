@@ -267,7 +267,7 @@ beforeAll(async () => {
   await writeFile(
     settingsFile,
     JSON.stringify({
-      [agentDir]: { google: { gmail: true, calendar: true } },
+      agents: { [agentDir]: { google: { gmail: true, calendar: true } } },
     }),
     { mode: 0o600 },
   );
@@ -458,8 +458,8 @@ test("Google tool availability follows trustme-agents.json per agent folder", as
   const otherAgent = join(root, "agents", "job-research");
   await mkdir(otherAgent, { recursive: true });
   const settingsText = await readFile(settingsFile, "utf8");
-  const parsed = JSON.parse(settingsText) as Record<string, unknown>;
-  parsed[otherAgent] = { google: { gmail: false, calendar: true } };
+  const parsed = JSON.parse(settingsText) as { agents: Record<string, unknown> };
+  parsed.agents[otherAgent] = { google: { gmail: false, calendar: true } };
   await writeFile(settingsFile, JSON.stringify(parsed), { mode: 0o600 });
   const state = fakeContext("alex");
   const original = state.ctx.location.directory;
@@ -475,11 +475,28 @@ test("Google tool availability follows trustme-agents.json per agent folder", as
   (state.ctx as unknown as { location: { directory: string } }).location.directory = original;
   await writeFile(
     settingsFile,
-    JSON.stringify({ [agentDir]: { google: { gmail: true, calendar: true } } }),
+    JSON.stringify({ agents: { [agentDir]: { google: { gmail: true, calendar: true } } } }),
     {
       mode: 0o600,
     },
   );
+});
+
+test("an authorless turn uses the agent's designated Google person", async () => {
+  const saved = await readFile(settingsFile, "utf8");
+  try {
+    await writeFile(
+      settingsFile,
+      JSON.stringify({ agents: { [agentDir]: { google: { gmail: true, calendar: true, person: "alex" } } } }),
+      { mode: 0o600 },
+    );
+    const authorless = createGoogleTools(fakeContext(undefined).ctx, options);
+    calls.length = 0;
+    await toolFor(authorless, "gmail_list_labels").execute({}, toolContext());
+    expect(calls.at(-1)).toMatchObject({ endpoint: "gmail", name: "list_labels" });
+  } finally {
+    await writeFile(settingsFile, saved, { mode: 0o600 });
+  }
 });
 
 test("an authorless turn has no Google account, an expired grant asks to reconnect, and errors are readable", async () => {

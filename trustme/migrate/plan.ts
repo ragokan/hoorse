@@ -124,7 +124,7 @@ export interface AgentPlan {
   instructions: string;
   permissions: PermissionRule[];
   browser: boolean;
-  google: { gmail: boolean; calendar: boolean };
+  google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
   private: boolean;
   sharedWith: string[];
@@ -229,7 +229,10 @@ export const CALENDAR_TOOLS = [
   "calendar_create_event",
 ] as const;
 
-const GOOGLE_SEND_TOOLS = new Set<string>(["gmail_send_draft", "gmail_send_message"]);
+/** Google tools that act for the person: always asked (the instance config asks for the same three). */
+const GOOGLE_ACTING_TOOLS = new Set<string>(["gmail_send_draft", "gmail_send_message", "calendar_create_event"]);
+/** Files an agent may not change (PLAN §2 rule 1), refused for both of OpenCode's file-writing actions. */
+const PROTECTED_FILES = ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"];
 
 export function parseTools(json: string): AgentTools {
   const parsed: unknown = JSON.parse(json);
@@ -255,32 +258,38 @@ export function parseAppearance(json: string | null): {
   return { color, icon: { kind, name } };
 }
 
-/** OpenCode permission rules: last matching rule wins, so the default ask comes first and denials after allows. */
+/**
+ * OpenCode permission rules; the last matching rule wins. Old Trustme pre-allowed its built-in tools and asked only for
+ * paths outside the folder and for acting tools, so the default is allow, with the old per-agent toggles after it.
+ * Action names are OpenCode 2.5's own: `shell` (not bash), `edit` and `write`, `external_directory`, `webfetch`,
+ * `websearch`; Trustme's plugin tools use their tool names.
+ */
 export function buildPermissions(input: {
   tools: AgentTools;
   browser: boolean;
-  google: { gmail: boolean; calendar: boolean };
+  google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
 }): PermissionRule[] {
   const { tools, browser, google } = input;
-  const rules: PermissionRule[] = [{ action: "*", resource: "*", effect: "ask" }];
-  for (const action of ["read", "edit", "list", "glob", "grep"])
-    rules.push({ action, resource: "*", effect: "allow" });
+  const rules: PermissionRule[] = [{ action: "*", resource: "*", effect: "allow" }];
   rules.push({ action: "external_directory", resource: "*", effect: "ask" });
-  for (const resource of ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"])
-    rules.push({ action: "edit", resource, effect: "deny" });
-  rules.push({ action: "bash", resource: "*", effect: tools.bash === true ? "allow" : "deny" });
+  for (const resource of PROTECTED_FILES)
+    for (const action of ["edit", "write"]) rules.push({ action, resource, effect: "deny" });
+  rules.push({ action: "shell", resource: "*", effect: tools.bash === true ? "allow" : "deny" });
   const web: PermissionEffect = tools.web === true ? "allow" : "deny";
   rules.push({ action: "webfetch", resource: "*", effect: web });
   rules.push({ action: "websearch", resource: "*", effect: web });
   rules.push({ action: "browser_act", resource: "*", effect: browser ? "allow" : "deny" });
   for (const tool of GMAIL_TOOLS) {
     let effect: PermissionEffect = "deny";
-    if (google.gmail) effect = GOOGLE_SEND_TOOLS.has(tool) ? "ask" : "allow";
+    if (google.gmail) effect = GOOGLE_ACTING_TOOLS.has(tool) ? "ask" : "allow";
     rules.push({ action: tool, resource: "*", effect });
   }
-  for (const tool of CALENDAR_TOOLS)
-    rules.push({ action: tool, resource: "*", effect: google.calendar ? "allow" : "deny" });
+  for (const tool of CALENDAR_TOOLS) {
+    let effect: PermissionEffect = "deny";
+    if (google.calendar) effect = GOOGLE_ACTING_TOOLS.has(tool) ? "ask" : "allow";
+    rules.push({ action: tool, resource: "*", effect });
+  }
   rules.push({ action: "execute", resource: "*", effect: tools.codeMode === true ? "allow" : "deny" });
   rules.push({
     action: "generate_image",
@@ -526,7 +535,6 @@ function parseJsonArray(value: string, field: string): string[] {
 function unmappedAgentFields(row: AgentRow, tools: AgentTools, unmapped: string[]): void {
   if (row.compact_window !== 300000) unmapped.push(`compact_window=${row.compact_window}`);
   if (row.max_subagents !== 4) unmapped.push(`max_subagents=${row.max_subagents}`);
-  if (row.google_confirms_by) unmapped.push("google_confirms_by (plugin option / settings)");
   if (row.permission_mode !== "default") unmapped.push(`permission_mode=${row.permission_mode}`);
   if (row.avatar) unmapped.push(`avatar=${row.avatar}`);
   if (row.archived_at !== null) unmapped.push(`archived_at=${row.archived_at}`);
@@ -597,8 +605,15 @@ function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
   const tools = parseTools(row.tools_json);
   const appearance = parseAppearance(row.appearance_json);
   const browser = tools.browser?.enabled === true;
-  const google = { gmail: tools.google?.gmail === true, calendar: tools.google?.calendar === true };
   const agentUnmapped: string[] = [];
+  // The old "Google confirms by" person becomes the agent's Google person: whose account its automations use.
+  const googlePerson = row.google_confirms_by ? context.personIdByUser.get(row.google_confirms_by) : undefined;
+  if (row.google_confirms_by && !googlePerson) agentUnmapped.push(`google_confirms_by ${row.google_confirms_by} not found`);
+  const google = {
+    gmail: tools.google?.gmail === true,
+    calendar: tools.google?.calendar === true,
+    ...(googlePerson ? { person: googlePerson } : {}),
+  };
   if (row.archived_at !== null) agentUnmapped.push(`archived_at=${row.archived_at} still migrated`);
   const ownerIds = parseJsonArray(row.owner_ids, "owner_ids");
   const sharedWith: string[] = [];

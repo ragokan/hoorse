@@ -156,7 +156,7 @@ beforeAll(async () => {
   await mkdir(join(agentDir, "files"), { recursive: true });
   await writeFile(join(agentDir, "files", "cv.pdf"), "cv-content");
   settingsFile = join(root, "trustme-agents.json");
-  await writeFile(settingsFile, JSON.stringify({ [agentDir]: { browser: true } }), {
+  await writeFile(settingsFile, JSON.stringify({ agents: { [agentDir]: { browser: true } } }), {
     mode: 0o600,
   });
   ardiaBinary = join(root, "ardia");

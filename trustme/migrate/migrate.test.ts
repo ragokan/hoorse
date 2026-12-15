@@ -192,7 +192,8 @@ test("dry-run builds the complete plan, writes nothing, and reports counts and u
     expect(text).toContain("memoryEntries=2");
     expect(text).toContain("compact_window=650000");
     expect(text).toContain("max_subagents=1");
-    expect(text).toContain("google_confirms_by");
+    // Carried over as google.person, so no longer listed as unmapped.
+    expect(text).not.toContain("google_confirms_by");
     expect(text).toContain("missed_policy=run-once");
     expect(text).not.toContain("alex@example.test");
     expect(outcome.plan.people.data.people.map((person) => person.id)).toEqual(["alex", "sam", "robin", "e2e"]);
@@ -220,7 +221,7 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
       instructions: string;
       permissions: Array<{ action: string; resource: string; effect: string }>;
       browser: boolean;
-      google: { gmail: boolean; calendar: boolean };
+      google: { gmail: boolean; calendar: boolean; person?: string };
       messageAgents: string[];
     }
     const entries = JSON.parse(readFileSync(join(root, "opencode", "config", "opencode", "trustme-agents.json"), "utf8")) as { agents: Record<string, FixtureEntry> };
@@ -243,8 +244,10 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(healthAlex.browser).toBe(true);
     expect(healthAlex.google).toEqual({ gmail: false, calendar: false });
     expect(healthAlex.messageAgents).toEqual([]);
-    expect(rule(healthAlex.permissions, "*")).toBe("ask");
-    expect(rule(healthAlex.permissions, "bash")).toBe("allow");
+    expect(rule(healthAlex.permissions, "*")).toBe("allow");
+    expect(rule(healthAlex.permissions, "shell")).toBe("allow");
+    expect(rule(healthAlex.permissions, "external_directory")).toBe("ask");
+    for (const action of ["edit", "write"]) expect(rule(healthAlex.permissions, action, "AGENTS.md")).toBe("deny");
     expect(rule(healthAlex.permissions, "browser_act")).toBe("allow");
     expect(rule(healthAlex.permissions, "webfetch")).toBe("allow");
     expect(rule(healthAlex.permissions, "websearch")).toBe("allow");
@@ -256,7 +259,7 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     for (const resource of ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"]) expect(rule(healthAlex.permissions, "edit", resource)).toBe("deny");
     const healthSam = entries.agents[dirOf("health-sam")];
     expect(healthSam.model).toBe("google/gemini-4-neon");
-    expect(rule(healthSam.permissions, "bash")).toBe("deny");
+    expect(rule(healthSam.permissions, "shell")).toBe("deny");
     expect(rule(healthSam.permissions, "browser_act")).toBe("deny");
     expect(rule(healthSam.permissions, "execute")).toBe("deny");
     expect(rule(healthSam.permissions, "generate_image")).toBe("allow");
@@ -271,8 +274,9 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(jobs.google).toEqual({ gmail: true, calendar: false });
     const mail = entries.agents[dirOf("mail-sam")];
     expect(mail.messageAgents).toEqual([dirOf("jobs-alex")]);
-    expect(mail.google).toEqual({ gmail: true, calendar: true });
-    expect(rule(mail.permissions, "calendar_create_event")).toBe("allow");
+    expect(mail.google).toEqual({ gmail: true, calendar: true, person: "alex" });
+    expect(rule(mail.permissions, "calendar_create_event")).toBe("ask");
+    expect(rule(mail.permissions, "calendar_list_events")).toBe("allow");
     const testBot = entries.agents[dirOf("test-bot")];
     expect(testBot.model).toBe("azure/gpt-6.2-sol#high");
     expect(testBot.browser).toBe(false);

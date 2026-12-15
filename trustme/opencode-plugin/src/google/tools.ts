@@ -323,9 +323,13 @@ export function createGoogleTools(ctx: Plugin.Context, options: TrustmeToolsOpti
             ? "Gmail is off for this agent."
             : "Google Calendar is off for this agent.",
         );
-      const author = await resolveAuthor(ctx, context.sessionID);
+      // The person who started the turn uses their own account; a turn no person started (an automation) uses the
+      // agent's designated Google person, if it has one.
+      const author = (await resolveAuthor(ctx, context.sessionID)) ?? settings.google?.person;
       if (author === undefined)
-        throw new Error("This turn has no person's name, so no Google account can be used.");
+        throw new Error(
+          "This turn has no person's name and the agent names no Google person, so no Google account can be used.",
+        );
       if (spec.confirm) {
         await ctx.permission.assert({
           sessionID: context.sessionID,

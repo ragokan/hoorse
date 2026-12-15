@@ -178,10 +178,12 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     await writeFile(
       join(service.root, "config/opencode/trustme-agents.json"),
       JSON.stringify({
-        [sender]: {
-          browser: true,
-          google: { gmail: true, calendar: true },
-          messageAgents: [targetDir],
+        agents: {
+          [sender]: {
+            browser: true,
+            google: { gmail: true, calendar: true },
+            messageAgents: [targetDir],
+          },
         },
       }),
       { mode: 0o600 },

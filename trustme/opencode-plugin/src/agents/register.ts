@@ -26,7 +26,7 @@ export interface TrustmeAgentEntry {
   instructions: string;
   permissions: TrustmePermission[];
   browser: boolean;
-  google: { gmail: boolean; calendar: boolean };
+  google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
 }
 
@@ -93,14 +93,17 @@ function parsePermissions(value: unknown): TrustmePermission[] | string {
   return rules;
 }
 
-function parseGoogle(value: unknown): { gmail: boolean; calendar: boolean } | string {
+function parseGoogle(value: unknown): { gmail: boolean; calendar: boolean; person?: string } | string {
   if (value === undefined) return { gmail: false, calendar: false };
   if (!isRecord(value)) return "google must be an object";
   const gmail = value.gmail ?? false;
   const calendar = value.calendar ?? false;
   if (typeof gmail !== "boolean") return "google.gmail must be boolean";
   if (typeof calendar !== "boolean") return "google.calendar must be boolean";
-  return { gmail, calendar };
+  const person = value.person;
+  if (person !== undefined && (typeof person !== "string" || !/^[a-z0-9-]{1,32}$/.test(person)))
+    return "google.person must be a person id";
+  return { gmail, calendar, ...(person === undefined ? {} : { person }) };
 }
 
 function parseMessageAgents(value: unknown): string[] | string {
