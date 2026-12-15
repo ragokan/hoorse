@@ -140,10 +140,11 @@ test("phone: the repo row's Branch and sync controls fit inside the Changes shee
     // The repository name and branch name are not squeezed to an ellipsis by the controls.
     expect(app.layout("id:git-repo-single")!.width).toBeGreaterThan(30);
     expect(app.layout("id:git-branch-button")!.width).toBeGreaterThan(70);
-    // Push and Pull keep their names for screen readers on the icon-only touch buttons.
-    expect(a11y(app, "git-sync-push")).toContain("Push main in aurora");
+    // This fixture's aurora has no upstream, so the readout says "Not published" (never "Up to date") and
+    // Push reads as a publish. Push and Pull keep their names for screen readers on the icon-only touch buttons.
+    expect(a11y(app, "git-sync-push")).toContain("Publish main in aurora to origin");
     expect(a11y(app, "git-sync-pull")).toContain("Pull main in aurora");
-    expect(a11y(app, "git-sync-counts")).toBe("Up to date in aurora");
+    expect(a11y(app, "git-sync-counts")).toBe("Not published in aurora");
   } finally {
     app.dispose();
   }

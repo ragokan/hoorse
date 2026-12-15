@@ -2,7 +2,7 @@
 // (Fetch, Refresh). The Changes tab's repo row already shows the repository name, so the readout
 // keeps it in its accessible names ("↑2 ↓1 in aurora", "Sync aurora") without repeating it on
 // screen. Pull is fast-forward only and push never forces: the daemon refuses both and this UI
-// offers neither. A missing upstream or a detached HEAD is explained inline; when an action fails
+// offers neither. A missing upstream reads "Not published" in the readout (Push's tooltip and hint say it publishes to origin); a detached HEAD is explained inline; when an action fails
 // the daemon's own text is shown. Every host.git.* call passes `props.selectedRepoRoot()` as its
 // directory, never the session folder.
 
@@ -102,7 +102,12 @@ export function SyncActions(props: SyncActionsProps) {
     const op = operation();
     return op ? `${op[0]!.toUpperCase()}${op.slice(1)}` : "";
   };
-  const noUpstream = () => loaded() && branch() !== null && upstream() === null;
+  const noUpstream = () => loaded() && branch() !== null && !detached() && upstream() === null;
+  /** The readout: counts, else "Not published" for a branch with no upstream (it is not "up to date" with nothing), else up to date. */
+  const readout = () => counts() || (noUpstream() ? "Not published" : touch() ? "✓" : "Up to date");
+  const readoutName = () => counts() || (noUpstream() ? "Not published" : "Up to date");
+  const pushLabel = () =>
+    noUpstream() ? `Publish ${branch() ?? ""} in ${repo()} to origin` : `Push ${branch() ?? ""} in ${repo()}`;
 
   const run = async (kind: SyncKind) => {
     const host = props.host();
@@ -143,10 +148,10 @@ export function SyncActions(props: SyncActionsProps) {
             color={ahead() > 0 || behind() > 0 ? "foreground-secondary" : "foreground-muted"}
             numberOfLines={1}
             class="min-w-0 shrink"
-            accessibilityLabel={`${counts() || "Up to date"} in ${repo()}`}
+            accessibilityLabel={`${readoutName()} in ${repo()}`}
             testID="git-sync-counts"
           >
-            {counts() || (touch() ? "✓" : "Up to date")}
+            {readout()}
           </UiText>
         </If>
         <If when={compactIcons()}>
@@ -154,8 +159,8 @@ export function SyncActions(props: SyncActionsProps) {
             icon="arrow-up"
             size="large"
             color="foreground-secondary"
-            accessibilityLabel={`Push ${branch() ?? ""} in ${repo()}`}
-            tooltip={`Push ${branch() ?? ""} in ${repo()}`}
+            accessibilityLabel={pushLabel()}
+            tooltip={pushLabel()}
             tooltipDelay={TOOLTIP_DELAY.toolbar}
             disabled={busy() || pushBlocked() !== null}
             testID="git-sync-push"
@@ -180,7 +185,7 @@ export function SyncActions(props: SyncActionsProps) {
             leftIcon="arrow-up"
             loading={pending() === "push"}
             disabled={busy() || pushBlocked() !== null}
-            accessibilityHint={pushBlocked() ?? `Push ${branch() ?? ""} in ${repo()} to ${upstream() ?? "origin"}`}
+            accessibilityHint={pushBlocked() ?? (noUpstream() ? pushLabel() : `Push ${branch() ?? ""} in ${repo()} to ${upstream() ?? "origin"}`)}
             testID="git-sync-push"
             onPress={() => void run("push")}
           >
@@ -256,11 +261,6 @@ export function SyncActions(props: SyncActionsProps) {
       <If when={loaded() && (detached() || !branch()) && !error() && !readError()}>
         <UiText size="sm" color="foreground-muted" numberOfLines={2} class={statusTextClass()} testID="git-sync-detached">
           {"Detached HEAD. Switch to a branch to push or pull."}
-        </UiText>
-      </If>
-      <If when={noUpstream() && !error() && !readError()}>
-        <UiText size="sm" color="foreground-muted" numberOfLines={2} class={statusTextClass()} testID="git-sync-notice">
-          {`${branch() ?? "This branch"} has no upstream yet. Push to publish it to origin.`}
         </UiText>
       </If>
       <If when={error() || readError()}>

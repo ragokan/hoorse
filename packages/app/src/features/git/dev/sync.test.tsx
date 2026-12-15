@@ -140,8 +140,11 @@ test("a repository with no upstream explains why Pull is disabled and offers Pus
   try {
     await app.host.send("git.select", { root: HARBOR });
     // harbor-api is on release with no upstream and is up to date (the readout names the repo).
-    await app.waitUntil(() => text(app, "git-sync-counts") === "Up to date in harbor-api");
-    expect(text(app, "git-sync-notice")).toBe("release has no upstream yet. Push to publish it to origin.");
+    await app.waitUntil(() => app.accessibility("id:git-sync-counts")?.name === "Not published in harbor-api");
+    // It never says "Up to date" with no upstream, and the old two-line notice is gone from the header.
+    expect(app.texts()).toContain("Not published");
+    expect(app.texts()).not.toContain("Up to date");
+    expect(app.shows("id:git-sync-notice")).toBe(false);
     expect(app.enabled("id:git-sync-pull")).toBe(false);
     expect(app.enabled("id:git-sync-push")).toBe(true);
     // Push publishes the branch; the notice goes away and Pull becomes available.
@@ -152,7 +155,7 @@ test("a repository with no upstream explains why Pull is disabled and offers Pus
     expect(pushes[0]!.directory).toBe(HARBOR);
     expect(pushes[0]!.state.upstream).toBe("origin/release");
     expect(text(app, "git-sync-success")).toBe("Pushed harbor-api · Published release to origin");
-    await app.waitUntil(() => app.shows("id:git-sync-notice") === false);
+    await app.waitUntil(() => text(app, "git-sync-counts") === "Up to date in harbor-api");
     expect(app.enabled("id:git-sync-pull")).toBe(true);
     // Every call used the selected root (aurora calls happened only before the switch).
     const lastAurora = calls(app).findLastIndex((call) => call.directory === AU);
@@ -308,9 +311,10 @@ test("switching the selected repository resets the readout and clears the previo
     expect(text(app, "git-sync-success")).toBe("Fetched aurora · Fetched from origin");
     // Switch: the success belongs to aurora and must not linger over harbor-api.
     await app.host.send("git.select", { root: HARBOR });
-    await app.waitUntil(() => text(app, "git-sync-counts") === "Up to date in harbor-api");
+    await app.waitUntil(() => app.accessibility("id:git-sync-counts")?.name === "Not published in harbor-api");
     expect(app.shows("id:git-sync-success")).toBe(false);
-    expect(text(app, "git-sync-notice")).toBe("release has no upstream yet. Push to publish it to origin.");
+    expect(app.texts()).toContain("Not published");
+    expect(app.texts()).not.toContain("Up to date");
     // And back: aurora's counts return.
     await app.host.send("git.select", { root: AU });
     await app.waitUntil(() => text(app, "git-sync-counts") === "↑2 ↓1 in aurora");
