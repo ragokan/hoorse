@@ -11,7 +11,7 @@ import { ScrollArea, UiText, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { SHADOW_CLASS } from "../../ui/tokens";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
-import { jumpToMessage } from "./jump";
+import { jumpToMessage } from "../timeline";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";

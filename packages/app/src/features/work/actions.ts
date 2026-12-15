@@ -4,7 +4,7 @@ import { openUrl } from "nsh";
 import type { CheckoutState } from "@hoorse/protocol/work";
 import { navigate, openSessionInSidePanel, type SidePanelScope } from "../../app";
 import { openRepository } from "./open-repository";
-import { jumpToMessage, scrollWorkStreamToEnd, type JumpTarget } from "./jump";
+import { jumpToMessage, scrollStreamToEnd, type JumpTarget } from "../timeline";
 import type { Need } from "./needs";
 
 /** What a Repository row opens through: the seam first, the branch pull request URL when the seam declines. */
@@ -39,7 +39,7 @@ async function jumpToDescendant(target: JumpTarget): Promise<void> {
 export function jumpToNeed(hostId: string, cardSessionId: string, need: Need): void {
   const jump = need.jump;
   if (jump.kind === "dock") {
-    scrollWorkStreamToEnd(hostId, cardSessionId);
+    scrollStreamToEnd(hostId, cardSessionId);
     return;
   }
   if (jump.kind === "session") {
