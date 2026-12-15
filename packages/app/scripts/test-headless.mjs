@@ -1,7 +1,7 @@
-// The headless test sweep CI runs (packages/app/AGENTS.md): every *.test.ts(x) under src/,
-// ext/ and dev/, each on its own engine in its own process (`nsh test -j 1 <file>`) — the
-// isolation the serial runner gave, with several files in flight at once (
-// HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own,
+// The headless test sweep CI runs (packages/app/AGENTS.md): every *.test.ts(x) under the app
+// (src/, ext/, dev/, native/harness/ and the app root), each on its own engine in its own process
+// (`nsh test -j 1 <file>`) — the isolation the serial runner gave, with several files in flight
+// at once (HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own,
 // but the Rust builds in target/ are shared: see the warm-up below.
 // Left out, as before: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs
 // those on the simulator and emulator), the live tests (network: "live", which talk to the
@@ -82,12 +82,14 @@ const prepared = Bun.spawnSync(["bun", "run", "prepare:protocol"], {
 });
 if (prepared.exitCode !== 0) process.exit(prepared.exitCode);
 
-// The same selection the shell runner made: find, the exclusions, sort.
+// Every *.test.ts(x) in the app except the device, screens and reread files. The prune keeps
+// node_modules, target, .nsh and artifacts (which hold vendored test files) out of the walk.
 const listed = Bun.spawnSync(
   [
     "/bin/sh",
     "-c",
-    "find src ext dev \\( -name '*.test.ts' -o -name '*.test.tsx' \\) | " +
+    "find . \\( -name node_modules -o -name target -o -name .nsh -o -name .git -o -name artifacts \\) -prune -o " +
+      "\\( -name '*.test.ts' -o -name '*.test.tsx' \\) -print | sed 's|^\\./||' | " +
       "grep -v -E '\\.(device|screens)\\.test\\.|file-views\\.reread\\.test\\.' | sort",
   ],
   { cwd: appDir, stdout: "pipe", stderr: "inherit" },

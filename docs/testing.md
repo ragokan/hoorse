@@ -447,8 +447,9 @@ still needs a root-cause fix.
   to oc-plugin reruns every package job too: the protocol imports it.
 - `app` runs the NSH app: its own install, `nsh check`, the release-bundle check
   (`packages/app/scripts/check-release-bundle.mjs`) and the headless sweep
-  (`packages/app/scripts/test-headless.sh`: each test file in its own process, up to four at a
-  time, device and screens tests left out; unchanged files are skipped by the result cache).
+  (`packages/app/scripts/test-headless.sh`: every `*.test.ts(x)` in the app — `src/`, `ext/`,
+  `dev/`, `native/harness/` and `App.test.tsx` — each test file in its own process, up to four at
+  a time, device and screens tests left out; unchanged files are skipped by the result cache).
 
 A job runs its later steps after a failed one, so one run shows every red step. A new workspace
 package needs a job, or a step and its path in an existing job, in `JOBS`. A server test file that

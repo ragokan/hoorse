@@ -11,7 +11,9 @@ test("App.tsx opens the main window with the three-column shell", async () => {
   await app.waitFor("id:app-shell");
   expect(app.windowIds()).toContain("main");
   expect(app.shows("id:sidebar-frame")).toBe(true);
-  expect(app.shows("id:window-sidebar-toggle")).toBe(true);
+  // The docked sidebar owns the top-left corner: its chrome row carries the toggle, not the window's.
+  expect(app.shows("id:sidebar-chrome-row")).toBe(true);
+  expect(app.shows("id:window-sidebar-toggle")).toBe(false);
   app.dispose();
 });
 
@@ -44,8 +46,9 @@ test("startup opens New session on the first host, then the last route on the ne
 test("the sidebar collapses and expands from its toggle and Ctrl+B, and keeps its state", async () => {
   const app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:placeholder-new");
-  // 320 with its right border: the panel is 319, the border the 1 pt of NSH's split handle (layout/Shell.tsx).
-  expect(app.layout("id:sidebar")?.width).toBe(319);
+  // 304 (DEFAULT_SIDEBAR_WIDTH) with its right border: the panel is 303, the border the 1 pt of NSH's split handle
+  // (layout/Shell.tsx).
+  expect(app.layout("id:sidebar")?.width).toBe(303);
   // Docked: the header leaves the traffic lights to the sidebar.
   expect(app.shows("id:sidebar-chrome-row")).toBe(true);
 
@@ -57,7 +60,7 @@ test("the sidebar collapses and expands from its toggle and Ctrl+B, and keeps it
 
   await app.keyboard.press("ctrl+b");
   await app.waitFor("id:sidebar-frame");
-  expect(app.layout("id:sidebar")?.width).toBe(319);
+  expect(app.layout("id:sidebar")?.width).toBe(303);
   app.dispose();
 });
 
