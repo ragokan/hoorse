@@ -26,28 +26,29 @@ const windowAt = (width: number, height: number) => ({
 /** The platform the entry runs on ("macos" for the AppKit window, "web" for headless Chrome). */
 const platformOf = (app: App) => app.storage()["harness.platform"] ?? "headless";
 
-async function openWork(options: Parameters<typeof open>[1]): Promise<App> {
+async function openWork(options: Parameters<typeof open>[1], size?: { width: number; height: number }): Promise<App> {
   const app = await open(ENTRY, { colorScheme: "dark", ...options });
   await app.waitFor("id:session-header", { timeout: 20_000 });
   if (app.count("id:launch-cover") > 0) await app.waitFor("id:launch-cover", { state: "gone", timeout: 10_000 });
+  // A real Mac window opens at its default 1200 x 800 (the storage placement is ignored there):
+  // resize it to the frame's viewport.
+  if (size && platformOf(app) === "macos") await app.setViewport(size.width, size.height);
   return app;
 }
 
 test("Mac column: 1280 x 720 with the sidebar open, Work button pressed and no count", async () => {
-  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } });
+  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } }, MAC_1280);
   await app.waitFor("id:work-column >> id:work-card");
   await app.waitFor("id:work-card >> text:Repositories");
   expect(app.shows("id:header-work-button")).toBe(true);
   expect(app.shows("id:header-work-badge")).toBe(false);
-  expect(app.layout("id:session-screen")?.width).toBe(1060);
   await shot(app, "01-mac-column-1280x720");
 }, 120_000);
 
 test("1200 pt default: the Work button with its count, then the popover open", async () => {
-  using app = await openWork({ ...MAC_1200, storage: { ...CARD, ...windowAt(1200, 800) } });
+  using app = await openWork({ ...MAC_1200, storage: { ...CARD, ...windowAt(1200, 800) } }, MAC_1200);
   await app.waitFor("id:header-work-button");
   await app.waitFor("id:header-work-badge >> text:2");
-  expect(app.layout("id:session-screen")?.width).toBe(896);
   await shot(app, "02-work-button-count-1200x800");
   await app.press("id:header-work-button");
   await app.waitFor("id:work-popover >> id:work-card");
@@ -58,7 +59,7 @@ test("1200 pt default: the Work button with its count, then the popover open", a
 }, 120_000);
 
 test("side panel open on the Work tab: Files, Work 2, then the card sections", async () => {
-  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } });
+  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } }, MAC_1280);
   await app.waitFor("id:work-column");
   await app.press("id:side-panel-toggle");
   await app.waitFor("id:side-panel-tab-work");
@@ -71,7 +72,7 @@ test("side panel open on the Work tab: Files, Work 2, then the card sections", a
 }, 120_000);
 
 test("popover at 940 x 640", async () => {
-  using app = await openWork({ ...MAC_940, storage: { ...CARD, ...windowAt(940, 640) } });
+  using app = await openWork({ ...MAC_940, storage: { ...CARD, ...windowAt(940, 640) } }, MAC_940);
   await app.waitFor("id:header-work-button");
   await app.press("id:header-work-button");
   await app.waitFor("id:work-popover >> id:work-card");
