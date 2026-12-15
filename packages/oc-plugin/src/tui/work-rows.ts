@@ -1,5 +1,5 @@
-// Pure row layout for the TUI sidebar's Work section: rows in, strings out. The sidebar is 42
-// columns wide; every row fits it, truncating with "…" by display width so a row never wraps.
+// Pure row layout for the TUI sidebar's Work section: rows in, strings out. Every row fits
+// ROW_WIDTH columns, truncating with "…" by display width so a row never wraps.
 import {
   checksLabel,
   shortRef,
@@ -13,8 +13,12 @@ import {
   type WorkStateResponse,
 } from "../work/shared";
 
-/** The sidebar's width in columns. */
-export const ROW_WIDTH = 42;
+/**
+ * The inner width a Work row can use, in columns. The sidebar box is 42 wide with paddingLeft 2 and
+ * paddingRight 2, and the slot content box adds paddingRight 1, leaving 37; a scrollbar track may
+ * take one more, so rows are laid out to 36.
+ */
+export const ROW_WIDTH = 36;
 
 /** A colour role; the sidebar maps it to a theme token. */
 export type Tone = "primary" | "muted" | "warning" | "success" | "danger" | "dim";

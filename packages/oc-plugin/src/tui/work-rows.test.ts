@@ -28,7 +28,7 @@ test("display width counts CJK and emoji as two columns", () => {
   expect(displayWidth("😀")).toBe(2);
 });
 
-test("a full sidebar lays out Needs you, Links and Repositories in 42 columns", () => {
+test("a full sidebar lays out Needs you, Links and Repositories in 36 columns", () => {
   const rec = record({
     needs: [
       {
@@ -136,16 +136,16 @@ test("a full sidebar lays out Needs you, Links and Repositories in 42 columns", 
   const out = lines(workSections({ sessionID: "ses_1", record: rec, state, now: NOW }));
   expect(out).toEqual([
     "Needs you",
-    "● Pick the admin route slug            12m",
-    "● Permission · Review PR 2 of 3         2m",
+    "● Pick the admin route slug      12m",
+    "● Permission · Review PR 2 of 3   2m",
     "Links",
-    "#675 Better Auth reads                 0/3",
-    "  #677 The shared checks             ● 9/9",
-    "  #679 The common kinds              ◌ 6/9",
-    "  #680 Sign-in and admin search      ● 8/9",
+    "#675 Better Auth reads           0/3",
+    "  #677 The shared checks       ● 9/9",
+    "  #679 The common kinds        ◌ 6/9",
+    "  #680 Sign-in and admin sear… ● 8/9",
     "Repositories in rendair",
-    "rendair-next-v1 ↑2                  +18 −6",
+    "rendair-next-v1 ↑2            +18 −6",
     "6 more",
   ]);
-  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(42);
+  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
 });

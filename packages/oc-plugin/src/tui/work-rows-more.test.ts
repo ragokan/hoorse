@@ -14,7 +14,7 @@ const record = (over: Partial<WorkRecord> = {}): WorkRecord => ({
 const lines = (sections: ReturnType<typeof workSections>) =>
   sections.flatMap((s) => [s.title, ...s.rows.map((r) => r.segments.map((x) => x.text).join(""))]);
 
-test("truncation counts wide characters and keeps every row inside 42 columns", () => {
+test("truncation counts wide characters and keeps every row inside 36 columns", () => {
   const rec = record({
     needs: [
       {
@@ -36,13 +36,13 @@ test("truncation counts wide characters and keeps every row inside 42 columns", 
       {
         ref: "o/r#1",
         kind: "pr",
-        title: "A very long pull request title that will not fit 42 columns",
+        title: "A very long pull request title that will not fit 36 columns",
         added: NOW,
       },
     ],
   });
   const out = lines(workSections({ sessionID: "ses_1", record: rec, state: null, now: NOW }));
-  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(42);
+  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
   expect(out.find((line) => line.startsWith("● 修复"))).toContain("…");
   expect(out.find((line) => line.startsWith("● 🚀"))).toContain("…");
   expect(out.find((line) => line.startsWith("#1 "))!.endsWith("…")).toBe(true);
@@ -126,7 +126,7 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
   expect(out[3]).toContain("#681");
   expect(out[3]).toContain("● 9/9");
   expect(out[4]).toBe("8789c9c Tidy the shared checks row");
-  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(42);
+  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
 
   const empty: WorkStateResponse = {
     gh: "missing",

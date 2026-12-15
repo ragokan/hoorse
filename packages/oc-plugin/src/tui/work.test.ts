@@ -1,5 +1,5 @@
 // The Work sections through the sidebar's real slot wiring: section order in both Context
-// configurations, the 42-column truncation, click handlers through the fake DOM, polling only while
+// configurations, the 36-column truncation, click handlers through the fake DOM, polling only while
 // the shown session has links or a repository, and rebuilds only when the drawn text changes.
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
@@ -236,10 +236,10 @@ test("the prepend draws Needs you and Links, then the live work.state adds the c
   // The first read has no live state yet: stored titles, no status.
   expect(lines(view())).toEqual([
     "Needs you",
-    "● Pick the admin route slug            12m",
-    "● Permission · Review PR 2 of 3         2m",
+    "● Pick the admin route slug      12m",
+    "● Permission · Review PR 2 of 3   2m",
     "Links",
-    "#675 Better Auth reads                 0/1",
+    "#675 Better Auth reads           0/1",
     "  #677 Reads: The shared checks",
   ]);
   // work.state was read on the first draw; its answer rebuilds the rows with the links status.
@@ -247,11 +247,11 @@ test("the prepend draws Needs you and Links, then the live work.state adds the c
   const second = view();
   expect(lines(second)).toEqual([
     "Needs you",
-    "● Pick the admin route slug            12m",
-    "● Permission · Review PR 2 of 3         2m",
+    "● Pick the admin route slug      12m",
+    "● Permission · Review PR 2 of 3   2m",
     "Links",
-    "#675 Better Auth reads                 0/1",
-    "  #677 The shared checks             ● 9/9",
+    "#675 Better Auth reads           0/1",
+    "  #677 The shared checks       ● 9/9",
   ]);
   // Nothing drawn changed: the same nodes are returned.
   expect(view()).toBe(second);
@@ -306,7 +306,7 @@ test("with the built-in Context on, the prepend draws Work first and Usage stays
   const append = fake.claims.find((claim) => claim.placement === "append")!;
   expect(lines(mount(prepend)!()).slice(0, 2)).toEqual([
     "Needs you",
-    "● Pick the admin route slug            12m",
+    "● Pick the admin route slug      12m",
   ]);
   // Usage is appended by the old claim when sources exist; no sources here.
   expect(lines(mount(append)!())).toEqual([]);
