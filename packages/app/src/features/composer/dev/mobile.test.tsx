@@ -520,3 +520,13 @@ test("the device fixture entry writes its platform to storage for the phone scre
   await app.waitUntil(() => app.storage()["harness.platform"] !== undefined);
   expect(app.storage()["harness.platform"]).toBe("android");
 });
+
+test("weights: the phone agent settings sheet's regular labels are 500; the toolbar model label stays 500", async () => {
+  const app = await newSession(PHONE);
+  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontWeight).toBe(500);
+  await app.press("id:combined-model-selector");
+  await app.waitFor("id:agent-settings-bottom-sheet");
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Model").fontWeight).toBe(500);
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Low").fontWeight).toBe(500);
+  app.dispose();
+});

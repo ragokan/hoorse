@@ -3,7 +3,7 @@
 import { type Accessor, cleanup, computed, effect, fontScale, safeAreaInsets, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
-import { appearanceSettings, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
+import { appearanceSettings, BookTextProvider, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
 import {
   agentModeIcon,
   effortOptions,
@@ -85,6 +85,7 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
     density.set(next);
   });
   return (
+    <BookTextProvider>
     <View
       class="min-w-0 grow shrink flex-row items-center overflow-hidden"
       style={{ gap: geometry().gap }}
@@ -145,6 +146,7 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
         </If>
       </If>
     </View>
+    </BookTextProvider>
   );
 }
 

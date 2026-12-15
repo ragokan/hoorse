@@ -411,3 +411,10 @@ test("panel: Files is the only fixed tab, and the + menu offers New Side chat on
   await app.waitUntil(() => !app.shows("role:menu"));
   app.dispose();
 });
+
+test("weights: file row names and the side panel tab label are 500", async () => {
+  const app = await openFiles();
+  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(500);
+  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(500);
+  app.dispose();
+});

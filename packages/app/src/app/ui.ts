@@ -1,5 +1,6 @@
 // The src/ui controls the shell uses, in one place (re-exported from src/ui's barrel).
 export {
+  BookTextProvider,
   Button,
   confirmDialog,
   cx,

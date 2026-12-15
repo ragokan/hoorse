@@ -112,9 +112,11 @@ const BookTextContext = context<boolean>(false);
 /**
  * Asks the texts inside to draw regular text (400) at the book reading weight (500), and nothing else: a weight a text
  * set itself (550 labels, 600 headings, 650 strong text) stays, and so does every control label (buttons, menus,
- * tabs, segmented controls), set or not. The settings-like views (Choose host,
- * Add project, Usage, Hosts, Settings, Machine, Automations, History) ask, so their reading text matches the chat's
- * 500 without the rest of the app moving. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
+ * segmented controls), set or not. The settings-like views (Choose host,
+ * Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
+ * side panel's tab labels and the Files panel ask, so their reading text matches the chat's
+ * 500 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
+ * wrappers can lift it, and unwrapped `Tabs` keep 400. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
  */
 export function BookTextProvider(props: { children?: JSX.Element }) {
   return <BookTextContext.Provider value>{props.children}</BookTextContext.Provider>;
