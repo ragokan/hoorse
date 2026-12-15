@@ -2,6 +2,7 @@
 // unsupported OpenCode version, a refused event subscription, a failed session read) and the
 // daemon-outdated callout. Covers the sidebar availability logic, the OpenCode unavailable/starting
 // error check, and the daemon-outdated callout resolution.
+import { APP_NAME } from "../native/app-channel";
 import type { EventsTunnelState } from "../transport";
 
 export type HostAvailability =
@@ -185,7 +186,7 @@ export function resolveDaemonOutdatedCallout(input: {
     title: "Daemon out of date",
     description: [
       `${input.hostLabel} runs daemon v${formatVersion(daemon)}. This app is v${formatVersion(app)}.`,
-      "Update the Hoorse binary on that computer, then restart the daemon.",
+      `Update the ${APP_NAME} binary on that computer, then restart the daemon.`,
     ],
     testID: "daemon-outdated-callout",
   };

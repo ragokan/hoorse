@@ -3,6 +3,7 @@
 // method sheet are gone.
 import { batch, cleanup, platform, signal, untracked, View } from "nsh";
 import { CoreContext, type Core } from "../../core";
+import { APP_NAME } from "../../app/constants";
 import { cx, FormDialog, Icon, TextField, UiText } from "../../ui";
 import {
   currentHostProber,
@@ -163,7 +164,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
       testID="add-host-modal"
     >
       <UiText size="base" color="foreground-muted">
-        Enter the address of a Hoorse server.
+        Enter the address of a {APP_NAME} server.
       </UiText>
       <View class="flex-row gap-3">
         <View class="min-w-0 flex-1 gap-2">
