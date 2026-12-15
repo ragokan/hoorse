@@ -2,8 +2,8 @@
 // built site same-origin, the contract's /trustme/bootstrap.json (INTERFACES.md §2) and an encrypted
 // /ws/e2ee route that speaks the real Noise handshake and server_info exchange. A headless browser
 // loads the page in a phone viewport; the test checks that the shell saves the host, completes the
-// encrypted route with the noble primitives (no plaintext /ws fallback), shows the host Online and
-// registers its PWA pieces (manifest, icons, service worker and theme).
+// encrypted route with the noble primitives (no plaintext /ws fallback), lists the agent the daemon
+// answers trustme.agents.list with and registers its PWA pieces (manifest, icons, service worker and theme).
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -23,6 +23,13 @@ const SERVER_ID = "test-trustme-host";
 const HOSTNAME = "trustme-test-host";
 const DAEMON_VERSION = "0.1.0";
 const PERSON = { id: "alex", name: "Alex", seesAll: true };
+const AGENT = {
+  directory: "/srv/agents/garden",
+  name: "Garden Planner",
+  private: false,
+  sharedWith: [],
+};
+const AGENTS_LIST_PATH = "/api/rpc/opencode-improved/trustme.agents.list";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -43,6 +50,7 @@ interface WireMessage {
   type?: unknown;
   requestId?: unknown;
   clientSentAt?: unknown;
+  message?: { type?: unknown; requestId?: unknown; path?: unknown };
 }
 
 interface PageSnapshot {
@@ -55,7 +63,7 @@ interface PageSnapshot {
   sw: Array<{ scriptURL: string; scope: string }> | string;
   themeColor: string | null;
   appleIcon: string | null;
-  online: boolean;
+  agentShown: boolean;
 }
 
 function browserCandidates(): string[] {
@@ -108,6 +116,7 @@ interface FakeDaemonState {
   rejected: string[];
   closed: Array<{ code: number; reason: string }>;
   bootstrapRequests: number;
+  agentLists: number;
   staticMisses: string[];
   requests: string[];
 }
@@ -342,6 +351,20 @@ function handleDaemonRecord(
       }
       state.pings += 1;
     }
+    const call = message.type === "session" ? message.message : undefined;
+    if (call?.type === "opencode.call.request" && call.path === AGENTS_LIST_PATH) {
+      state.agentLists += 1;
+      sendSession({
+        type: "opencode.call.response",
+        payload: {
+          requestId: call.requestId,
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: { encoding: "json", data: { output: { agents: [AGENT] } } },
+          error: null,
+        },
+      });
+    }
     // Other RPCs are outside this test's scope; the shell renders its loading state for them.
   } catch (error) {
     state.rejected.push(`record: ${error instanceof Error ? error.message : String(error)}`);
@@ -526,7 +549,7 @@ function readPage(cdp: Cdp): Promise<PageSnapshot> {
         sw,
         themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute("content") ?? null,
         appleIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href") ?? null,
-        online: Boolean(document.querySelector('[aria-label="Online"]')),
+        agentShown: document.body.innerText.includes(${JSON.stringify(AGENT.name)}),
       };
     })()`,
   );
@@ -552,6 +575,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
       rejected: [],
       closed: [],
       bootstrapRequests: 0,
+      agentLists: 0,
       staticMisses: [],
       requests: [],
     };
@@ -609,13 +633,13 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(storageText).toContain(publicKey);
     expect(storageText).toContain("Trustme");
 
-    // 6. The page is the Trustme PWA, shows the host Online and registered /sw.js; it fits the phone viewport.
+    // 6. The page is the Trustme PWA, lists the daemon's agent and registered /sw.js; it fits the phone viewport.
     const page = await waitFor(
       "the Trustme page to settle",
       () => readPage(pageCdp),
       (value) =>
         value.ready === "complete" &&
-        value.online &&
+        value.agentShown &&
         !!value.manifest &&
         (Array.isArray(value.sw)
           ? value.sw.some((entry) => entry.scriptURL.endsWith("/sw.js"))
@@ -646,6 +670,8 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(state.requests).toContain("/trustme-pwa.js");
     expect(page.body).toContain("Trustme");
     expect(page.body).not.toMatch(/could not read its bootstrap/i);
+    expect(page.body).not.toContain("Could not load agents");
+    expect(state.agentLists).toBeGreaterThanOrEqual(1);
     // Phone browser first: no horizontal overflow at 390 px.
     expect(page.width).toBeLessThanOrEqual(page.innerWidth);
     expect(page.innerWidth).toBe(390);
