@@ -1,7 +1,7 @@
 // The Inbox card on the Dashboard: the first items, answered in place; the Inbox view has them all.
 import { View } from "nsh";
 import type { HostStore } from "../../core";
-import { DashCard, Quiet } from "../dashboard/card";
+import { CardNote, DashCard } from "../dashboard/card";
 import { InboxRow } from "./items";
 import type { InboxItem } from "./model";
 import { openInbox } from "./open";
@@ -18,16 +18,17 @@ export function InboxCard(props: { host: HostStore; items: () => InboxItem[] }) 
       testID="trustme-inbox-card"
       action={{ label: "Open inbox", testID: "trustme-inbox-open", onPress: () => openInbox() }}
     >
-      <If when={props.items().length > 0} else={<Quiet testID="trustme-inbox-empty">Nothing is waiting for you.</Quiet>}>
+      <If
+        when={props.items().length > 0}
+        else={<CardNote testID="trustme-inbox-empty">Nothing is waiting for you.</CardNote>}
+      >
         <View>
           <Each of={shown()} key={(item) => item.key}>
             {(item) => <InboxRow host={props.host} item={item()} />}
           </Each>
         </View>
         <If when={hidden() > 0}>
-          <View class="px-4">
-            <Quiet testID="trustme-inbox-more">{hidden() + " more in the Inbox"}</Quiet>
-          </View>
+          <CardNote testID="trustme-inbox-more">{hidden() + " more in the Inbox"}</CardNote>
         </If>
       </If>
     </DashCard>

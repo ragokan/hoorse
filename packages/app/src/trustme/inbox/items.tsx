@@ -1,5 +1,6 @@
 // One Inbox item. An approval and a question are answered in place with Hoorse's own cards; a finished turn shows its
 // reply with Mark read. Each row names its agent, and the name opens the agent's conversation.
+import { PRESS_SLOP } from "../dashboard/card";
 import { signal, View } from "nsh";
 import { describeCompactTimeAgo, errorMessage, type HostStore } from "../../core";
 import { formDraftSlot } from "../../features/timeline/cards/form-drafts";
@@ -44,11 +45,23 @@ export function InboxRow(props: { host: HostStore; item: InboxItem }) {
         </UiText>
       </Pressable>
       <If when={approvalOf(item())}>
-        {(value) => <PermissionRequestCard request={value().request} host={props.host} messages={() => []} writable={writable()} />}
+        {(value) => (
+          <PermissionRequestCard
+            request={value().request}
+            host={props.host}
+            messages={() => []}
+            writable={writable()}
+          />
+        )}
       </If>
       <If when={questionOf(item())}>
         {(value) => (
-          <QuestionFormCard form={value().form} host={props.host} draft={formDraftSlot(props.host.id, value().form)} writable={writable()} />
+          <QuestionFormCard
+            form={value().form}
+            host={props.host}
+            draft={formDraftSlot(props.host.id, value().form)}
+            writable={writable()}
+          />
         )}
       </If>
       <If when={noticeOf(item())}>{(value) => <NoticeBody notice={value()} host={props.host} />}</If>
@@ -81,10 +94,22 @@ function NoticeBody(props: { host: HostStore; notice: Notice }) {
           {describeCompactTimeAgo(props.notice.time).label}
         </UiText>
       </View>
-      <Button size="sm" variant="ghost" testID={"trustme-inbox-read-" + props.notice.agent.directory.split("/").pop()} onPress={() => markRead()}>
+      <Button
+        hitSlop={PRESS_SLOP}
+        size="sm"
+        variant="ghost"
+        testID={"trustme-inbox-read-" + props.notice.agent.directory.split("/").pop()}
+        onPress={() => markRead()}
+      >
         Mark read
       </Button>
-      <If when={failure()}>{(message) => <UiText size="sm" color="destructive-text">{message()}</UiText>}</If>
+      <If when={failure()}>
+        {(message) => (
+          <UiText size="sm" color="destructive-text">
+            {message()}
+          </UiText>
+        )}
+      </If>
     </View>
   );
 }

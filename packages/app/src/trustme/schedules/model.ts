@@ -9,17 +9,24 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 /** The visible agent a schedule runs in, or undefined (a folder the caller can't see). */
-export function agentOfSchedule(automation: AutomationInfo, agents: readonly DashboardAgent[]): DashboardAgent | undefined {
+export function agentOfSchedule(
+  automation: AutomationInfo,
+  agents: readonly DashboardAgent[],
+): DashboardAgent | undefined {
   return agents.find((agent) => sameFolder(agent.directory, automation.directory));
 }
 
 /** Active first, soonest next run first; then paused ones by name. Schedules that have ended are left out. */
-export function schedulesFor(automations: readonly AutomationInfo[], agents: readonly DashboardAgent[]): AutomationInfo[] {
+export function schedulesFor(
+  automations: readonly AutomationInfo[],
+  agents: readonly DashboardAgent[],
+): AutomationInfo[] {
   return automations
     .filter((automation) => automation.status !== "done" && agentOfSchedule(automation, agents) !== undefined)
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === "active" ? -1 : 1;
-      if (a.status === "active") return (a.nextDueAt ?? Number.MAX_SAFE_INTEGER) - (b.nextDueAt ?? Number.MAX_SAFE_INTEGER);
+      if (a.status === "active")
+        return (a.nextDueAt ?? Number.MAX_SAFE_INTEGER) - (b.nextDueAt ?? Number.MAX_SAFE_INTEGER);
       return compareText(a.name, b.name);
     });
 }
@@ -27,11 +34,19 @@ export function schedulesFor(automations: readonly AutomationInfo[], agents: rea
 function sameLocalDay(a: number, b: number): boolean {
   const left = new Date(a);
   const right = new Date(b);
-  return left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  );
 }
 
 /** Schedules of visible agents that ran today (local time), most recent first. */
-export function todayRuns(automations: readonly AutomationInfo[], agents: readonly DashboardAgent[], now: number): AutomationInfo[] {
+export function todayRuns(
+  automations: readonly AutomationInfo[],
+  agents: readonly DashboardAgent[],
+  now: number,
+): AutomationInfo[] {
   return automations
     .filter((automation) => typeof automation.lastRunAt === "number" && sameLocalDay(automation.lastRunAt, now))
     .filter((automation) => agentOfSchedule(automation, agents) !== undefined)
@@ -65,6 +80,9 @@ export function dueLabel(at: number, now: number): string {
 
 /** The schedule's row line: when it runs (or that it is paused), in its own zone. */
 export function scheduleWhen(automation: AutomationInfo, now: number): string {
-  if (automation.status === "paused") return "Paused · " + describeTrigger(automation.trigger, automation.tz);
-  return describeTrigger(automation.trigger, automation.tz) + (automation.nextDueAt !== undefined ? " · " + dueLabel(automation.nextDueAt, now) : "");
+  if (automation.status === "paused") return describeTrigger(automation.trigger, automation.tz);
+  return (
+    describeTrigger(automation.trigger, automation.tz) +
+    (automation.nextDueAt !== undefined ? " · " + dueLabel(automation.nextDueAt, now) : "")
+  );
 }

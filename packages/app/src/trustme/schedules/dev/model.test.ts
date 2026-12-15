@@ -62,16 +62,23 @@ test("today's runs are the visible agents' runs from today, most recent first", 
 
 test("a run's session: its subagent, the prompt's target, or the agent's main conversation", () => {
   const harbor = agents[0];
-  const prompted = schedule("s", "/a/harbor", { action: { type: "prompt", prompt: "x", to: { session: "ses_other" } } as AutomationInfo["action"] });
+  const prompted = schedule("s", "/a/harbor", {
+    action: { type: "prompt", prompt: "x", to: { session: "ses_other" } } as AutomationInfo["action"],
+  });
   expect(runSessionId(prompted, harbor)).toBe("ses_other");
-  const subagent = schedule("sub", "/a/harbor", { action: { type: "prompt", prompt: "x", to: { subagent: "general" } } as AutomationInfo["action"], runCount: 2 });
+  const subagent = schedule("sub", "/a/harbor", {
+    action: { type: "prompt", prompt: "x", to: { subagent: "general" } } as AutomationInfo["action"],
+    runCount: 2,
+  });
   expect(runSessionId(subagent, harbor)).toBe("ses_sub_2");
   const shell = schedule("sh", "/a/harbor", { action: { type: "shell", command: "ls" } as AutomationInfo["action"] });
   expect(runSessionId(shell, harbor)).toBe("ses_harbor");
 });
 
 test("a run reads as its outcome, with the first line of its output", () => {
-  expect(runResult(schedule("a", "/a/lab", { lastOutcome: "fired", lastOutput: "Two commits\nmore" }))).toBe("Fired · Two commits");
+  expect(runResult(schedule("a", "/a/lab", { lastOutcome: "fired", lastOutput: "Two commits\nmore" }))).toBe(
+    "Fired · Two commits",
+  );
   expect(runResult(schedule("b", "/a/lab", { lastOutcome: "failed" }))).toBe("Failed");
   expect(runResult(schedule("c", "/a/lab", {}))).toBe("Ran");
 });
@@ -80,6 +87,10 @@ test("next-run labels and a paused schedule's line", () => {
   expect(dueLabel(NOW - 1, NOW)).toBe("Due now");
   expect(dueLabel(NOW + 5 * 60_000, NOW)).toBe("in 5m");
   expect(dueLabel(NOW + 5 * HOUR, NOW)).toBe("in 5h");
-  expect(scheduleWhen(schedule("p", "/a/lab", { status: "paused", trigger: { type: "every", every: "6 hours" } }), NOW)).toBe("Paused · Every 6 hours");
-  expect(scheduleWhen(schedule("n", "/a/lab", { nextDueAt: NOW + 5 * HOUR }), NOW)).toBe("Weekdays at 09:00 UTC · in 5h");
+  expect(
+    scheduleWhen(schedule("p", "/a/lab", { status: "paused", trigger: { type: "every", every: "6 hours" } }), NOW),
+  ).toBe("Every 6 hours");
+  expect(scheduleWhen(schedule("n", "/a/lab", { nextDueAt: NOW + 5 * HOUR }), NOW)).toBe(
+    "Weekdays at 09:00 UTC · in 5h",
+  );
 });

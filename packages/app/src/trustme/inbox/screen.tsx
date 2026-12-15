@@ -16,7 +16,10 @@ export function InboxScreen(props: { host: HostStore; items: () => InboxItem[] }
         </UiText>
         <Quiet>Approvals and questions from your agents, and finished turns to review.</Quiet>
       </View>
-      <If when={props.items().length > 0} else={<Quiet testID="trustme-inbox-empty">Nothing is waiting for you.</Quiet>}>
+      <If
+        when={props.items().length > 0}
+        else={<Quiet testID="trustme-inbox-empty">Nothing is waiting for you.</Quiet>}
+      >
         <View class="overflow-hidden rounded-xl border border-border bg-surface1" testID="trustme-inbox-list">
           <Each of={props.items()} key={(item) => item.key}>
             {(item) => <InboxRow host={props.host} item={item()} />}

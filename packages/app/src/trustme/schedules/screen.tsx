@@ -5,7 +5,7 @@ import type { HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo, type AutomationList } from "../../core/ext";
 import { Button, Spinner, UiText } from "../../ui";
 import type { DashboardAgent } from "../dashboard/agents";
-import { BackToDashboard, Quiet } from "../dashboard/card";
+import { PRESS_SLOP, BackToDashboard, Quiet } from "../dashboard/card";
 import { ScheduleEditor } from "./editor";
 import { agentOfSchedule, schedulesFor } from "./model";
 import { ScheduleRow } from "./row";
@@ -24,7 +24,14 @@ export function SchedulesScreen(props: { host: HostStore; agents: () => Dashboar
           Schedules
         </UiText>
         <If when={!editing()}>
-          <Button size="sm" variant="outline" leftIcon="plus" testID="trustme-schedules-new" onPress={() => editing.set({ mode: "new" })}>
+          <Button
+            hitSlop={PRESS_SLOP}
+            size="sm"
+            variant="outline"
+            leftIcon="plus"
+            testID="trustme-schedules-new"
+            onPress={() => editing.set({ mode: "new" })}
+          >
             New schedule
           </Button>
         </If>
@@ -96,7 +103,10 @@ function ScheduleWaiting(props: { host: HostStore; list: AutomationList }) {
     <If
       when={props.list.phase() === "error"}
       else={
-        <If when={props.host.connected()} else={<Quiet testID="trustme-schedules-offline">Your host is offline.</Quiet>}>
+        <If
+          when={props.host.connected()}
+          else={<Quiet testID="trustme-schedules-offline">Your host is offline.</Quiet>}
+        >
           <View class="flex-row items-center gap-2">
             <Spinner size={16} />
             <Quiet>Loading schedules…</Quiet>
@@ -106,7 +116,13 @@ function ScheduleWaiting(props: { host: HostStore; list: AutomationList }) {
     >
       <View class="flex-row items-center gap-2">
         <Quiet>Could not load schedules.</Quiet>
-        <Button size="sm" variant="ghost" testID="trustme-schedules-retry" onPress={() => void props.list.refresh()}>
+        <Button
+          hitSlop={PRESS_SLOP}
+          size="sm"
+          variant="ghost"
+          testID="trustme-schedules-retry"
+          onPress={() => void props.list.refresh()}
+        >
           Retry
         </Button>
       </View>

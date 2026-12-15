@@ -1,4 +1,5 @@
 // One schedule: its agent, when it runs, and what the caller does with it (run now, pause or resume, edit).
+import { PRESS_SLOP } from "../dashboard/card";
 import { signal, View } from "nsh";
 import { errorMessage, type HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo } from "../../core/ext";
@@ -9,7 +10,12 @@ import { formFromTrigger } from "./draft";
 import { scheduleWhen } from "./model";
 import { runSchedule } from "./rpc";
 
-export function ScheduleRow(props: { host: HostStore; automation: AutomationInfo; agent?: DashboardAgent; onEdit: (automation: AutomationInfo) => void }) {
+export function ScheduleRow(props: {
+  host: HostStore;
+  automation: AutomationInfo;
+  agent?: DashboardAgent;
+  onEdit: (automation: AutomationInfo) => void;
+}) {
   const failure = signal<string | null>(null);
   const busy = signal(false);
   const automation = () => props.automation;
@@ -24,7 +30,12 @@ export function ScheduleRow(props: { host: HostStore; automation: AutomationInfo
       finish();
     });
   };
-  const toggle = () => act(() => (paused() ? hostAutomations(props.host).resume(automation().id) : hostAutomations(props.host).pause(automation().id)));
+  const toggle = () =>
+    act(() =>
+      paused()
+        ? hostAutomations(props.host).resume(automation().id)
+        : hostAutomations(props.host).pause(automation().id),
+    );
   const canEdit = () => formFromTrigger(automation().trigger, new Date()) !== undefined;
   return (
     <View class="gap-2 border-b border-border px-4 py-3" testID={"trustme-schedule-" + automation().id}>
@@ -45,14 +56,35 @@ export function ScheduleRow(props: { host: HostStore; automation: AutomationInfo
         </If>
       </View>
       <View class="flex-row flex-wrap items-center gap-1">
-        <Button size="sm" variant="ghost" leftIcon="play" loading={busy()} testID={"trustme-schedule-run-" + automation().id} onPress={() => act(() => runSchedule(props.host, automation().id))}>
+        <Button
+          hitSlop={PRESS_SLOP}
+          size="sm"
+          variant="ghost"
+          leftIcon="play"
+          loading={busy()}
+          testID={"trustme-schedule-run-" + automation().id}
+          onPress={() => act(() => runSchedule(props.host, automation().id))}
+        >
           Run now
         </Button>
-        <Button size="sm" variant="ghost" testID={"trustme-schedule-toggle-" + automation().id} onPress={() => toggle()}>
+        <Button
+          hitSlop={PRESS_SLOP}
+          size="sm"
+          variant="ghost"
+          testID={"trustme-schedule-toggle-" + automation().id}
+          onPress={() => toggle()}
+        >
           {paused() ? "Resume" : "Pause"}
         </Button>
         <If when={canEdit()}>
-          <Button size="sm" variant="ghost" leftIcon="pencil" testID={"trustme-schedule-edit-" + automation().id} onPress={() => props.onEdit(automation())}>
+          <Button
+            hitSlop={PRESS_SLOP}
+            size="sm"
+            variant="ghost"
+            leftIcon="pencil"
+            testID={"trustme-schedule-edit-" + automation().id}
+            onPress={() => props.onEdit(automation())}
+          >
             Edit
           </Button>
         </If>

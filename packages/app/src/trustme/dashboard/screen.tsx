@@ -72,7 +72,14 @@ function DashboardBody(props: { host: HostStore }) {
         <SchedulesScreen host={props.host} agents={agents} />
       </If>
       <If when={dashboardView() === "home"}>
-        <HomePage host={props.host} agents={agents} schedules={schedules} runs={runs} people={peopleStore} agentsStore={agentsStore} />
+        <HomePage
+          host={props.host}
+          agents={agents}
+          schedules={schedules}
+          runs={runs}
+          people={peopleStore}
+          agentsStore={agentsStore}
+        />
       </If>
     </>
   );
@@ -104,7 +111,7 @@ function HomePage(props: {
         </View>
       </View>
       <InboxCard host={props.host} items={() => hostInboxItems(props.host)} />
-      <View class="flex-row flex-wrap gap-4" testID="trustme-dashboard-columns">
+      <View class="flex-row flex-wrap items-stretch gap-4" testID="trustme-dashboard-columns">
         <View class="min-w-0" style={{ flexGrow: 1, flexBasis: 320 }}>
           <SchedulesCard host={props.host} schedules={props.schedules} agents={props.agents} />
         </View>

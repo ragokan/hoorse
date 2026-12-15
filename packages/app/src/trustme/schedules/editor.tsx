@@ -1,5 +1,6 @@
 // The schedule editor: create one, or edit an existing one (saved as a replacement). The prompt goes to the agent's main
 // conversation; the trigger comes from the repeat choice and its times (draft.ts).
+import { PRESS_SLOP } from "../dashboard/card";
 import { signal, View } from "nsh";
 import { errorMessage, type HostStore } from "../../core";
 import type { AutomationInfo } from "../../core/ext";
@@ -20,7 +21,12 @@ const UNITS = [
   { value: "hours" as const, label: "hours" },
 ];
 
-export function ScheduleEditor(props: { host: HostStore; agents: readonly DashboardAgent[]; editing?: AutomationInfo; onDone: () => void }) {
+export function ScheduleEditor(props: {
+  host: HostStore;
+  agents: readonly DashboardAgent[];
+  editing?: AutomationInfo;
+  onDone: () => void;
+}) {
   const editing = props.editing;
   const now = new Date();
   const name = signal(editing?.name ?? "");
@@ -45,7 +51,13 @@ export function ScheduleEditor(props: { host: HostStore; agents: readonly Dashbo
     saving.set(true);
     try {
       const mainSessionId = await trustmeAgents(props.host).main(agent.directory);
-      const input: ScheduleInput = { name: title, directory: agent.directory, mainSessionId, trigger: trigger.trigger, prompt: body };
+      const input: ScheduleInput = {
+        name: title,
+        directory: agent.directory,
+        mainSessionId,
+        trigger: trigger.trigger,
+        prompt: body,
+      };
       if (editing) await replaceSchedule(props.host, editing, input);
       else await createSchedule(props.host, input);
       props.onDone();
@@ -62,7 +74,12 @@ export function ScheduleEditor(props: { host: HostStore; agents: readonly Dashbo
         {editing ? "Edit schedule" : "New schedule"}
       </UiText>
       <FormField label="Name">
-        <TextField value={name()} placeholder="Morning summary" onChange={(value) => name.set(value)} testID="trustme-schedule-name" />
+        <TextField
+          value={name()}
+          placeholder="Morning summary"
+          onChange={(value) => name.set(value)}
+          testID="trustme-schedule-name"
+        />
       </FormField>
       <If when={!editing}>
         <FormField label="Agent">
@@ -75,28 +92,59 @@ export function ScheduleEditor(props: { host: HostStore; agents: readonly Dashbo
         </FormField>
       </If>
       <FormField label="Repeats">
-        <SegmentedControl options={REPEATS} value={form().repeat} onChange={(value: Repeat) => patch({ repeat: value })} wrap testID="trustme-schedule-repeat" />
+        <SegmentedControl
+          options={REPEATS}
+          value={form().repeat}
+          onChange={(value: Repeat) => patch({ repeat: value })}
+          wrap
+          testID="trustme-schedule-repeat"
+        />
       </FormField>
       <If when={form().repeat === "every"}>
         <FormField label="Every" hint="A whole number, from 1 to 1440 minutes or 168 hours.">
           <View class="flex-row items-center gap-2">
-            <TextField value={form().every} onChange={(value) => patch({ every: value })} testID="trustme-schedule-every" chrome="field" />
-            <SegmentedControl options={UNITS} value={form().unit} onChange={(value: EveryUnit) => patch({ unit: value })} />
+            <TextField
+              value={form().every}
+              onChange={(value) => patch({ every: value })}
+              testID="trustme-schedule-every"
+              chrome="field"
+            />
+            <SegmentedControl
+              options={UNITS}
+              value={form().unit}
+              onChange={(value: EveryUnit) => patch({ unit: value })}
+            />
           </View>
         </FormField>
       </If>
       <If when={form().repeat !== "every"}>
         <FormField label="Time" hint="24-hour, HH:MM, on this device's clock.">
-          <TextField value={form().time} placeholder="09:00" onChange={(value) => patch({ time: value })} testID="trustme-schedule-time" />
+          <TextField
+            value={form().time}
+            placeholder="09:00"
+            onChange={(value) => patch({ time: value })}
+            testID="trustme-schedule-time"
+          />
         </FormField>
       </If>
       <If when={form().repeat === "once"}>
         <FormField label="Date" hint="YYYY-MM-DD.">
-          <TextField value={form().date} placeholder="2026-12-20" onChange={(value) => patch({ date: value })} testID="trustme-schedule-date" />
+          <TextField
+            value={form().date}
+            placeholder="2026-12-20"
+            onChange={(value) => patch({ date: value })}
+            testID="trustme-schedule-date"
+          />
         </FormField>
       </If>
       <FormField label="Prompt" hint="Sent to the agent's main conversation when it runs.">
-        <TextField value={prompt()} multiline placeholder="What should the agent do?" onChange={(value) => prompt.set(value)} testID="trustme-schedule-prompt" />
+        <TextField
+          value={prompt()}
+          multiline
+          placeholder="What should the agent do?"
+          onChange={(value) => prompt.set(value)}
+          testID="trustme-schedule-prompt"
+        />
       </FormField>
       <If when={error()}>
         {(message) => (
@@ -106,10 +154,16 @@ export function ScheduleEditor(props: { host: HostStore; agents: readonly Dashbo
         )}
       </If>
       <View class="flex-row flex-wrap items-center justify-end gap-2">
-        <Button variant="ghost" testID="trustme-schedule-cancel" onPress={() => props.onDone()}>
+        <Button hitSlop={PRESS_SLOP} variant="ghost" testID="trustme-schedule-cancel" onPress={() => props.onDone()}>
           Cancel
         </Button>
-        <Button variant="default" loading={saving()} testID="trustme-schedule-save" onPress={() => void save()}>
+        <Button
+          hitSlop={PRESS_SLOP}
+          variant="default"
+          loading={saving()}
+          testID="trustme-schedule-save"
+          onPress={() => void save()}
+        >
           {editing ? "Save changes" : "Create schedule"}
         </Button>
       </View>
