@@ -45,10 +45,13 @@ export function workTheme(context: Pick<Plugin.Context, "theme">): WorkTheme {
     base: theme.text.base,
     muted: theme.text.muted,
     warning: theme.text.feedback.warning.base,
-    success: theme.text.feedback.success.base,
+    success: theme.text.feedback.success?.base ?? theme.text.muted,
     danger: theme.text.feedback.error.base,
-    border: theme.border.base,
-    hover: theme.background.action.primary.$hovered ?? theme.background.raised.base,
+    border: theme.border?.base ?? theme.text.muted,
+    hover:
+      theme.background?.action?.primary?.$hovered ??
+      theme.background?.raised?.base ??
+      theme.text.muted,
   };
 }
 
