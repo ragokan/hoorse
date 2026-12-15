@@ -1415,6 +1415,8 @@ describe("notification catch-up", () => {
       pendingGate?: Promise<void>;
       /** Holds this session's message reads, each answered from the state it was asked in. */
       messageGate?: { sessionID: string; gate: Promise<void> };
+      /** Runs inside every idle-marker read, with the read's abort signal. */
+      messageHook?: (sessionID: string, signal?: AbortSignal) => Promise<void> | void;
     },
   ) {
     const home = options.home ?? newHome();
@@ -1448,7 +1450,7 @@ describe("notification catch-up", () => {
               listener = undefined;
             };
           },
-          async call(_permissions, request) {
+          async call(_permissions, request, signal) {
             if (request.path === "/api/session") {
               if (++lists <= (options.failLists ?? 0))
                 return respond(request.requestId, { error: "busy" }, 500);
@@ -1512,6 +1514,7 @@ describe("notification catch-up", () => {
                 messageReads++;
                 await options.messageGate.gate;
               }
+              await options.messageHook?.(session.id, signal);
               return response;
             }
             return respond(request.requestId, { data: sessions.get(parts.at(-1)!) });
@@ -1924,6 +1927,85 @@ describe("notification catch-up", () => {
     await push.caughtUp(connected + 60_000);
     await push.quiet();
     expect(push.delivered).toEqual(["done recent"]);
+  });
+
+  test("catch-up reads ended turns four at a time", async () => {
+    const clock = clockAt();
+    const sessions = new Map<string, FakeSession>();
+    const pending: Pending = { permissions: [], forms: [] };
+    const home = savedHome(clock.now());
+    clock.advance(60_000);
+    const base = clock.now();
+    const ids = Array.from({ length: 12 }, (_, n) => "done-" + String(n).padStart(2, "0"));
+    for (const [n, id] of ids.entries()) {
+      sessions.set(id, finished(id, base - 1_000 - n));
+    }
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const push = host(sessions, {
+      clock,
+      pending,
+      home,
+      messageHook: async () => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await Bun.sleep(15);
+        inFlight--;
+      },
+    });
+    const connected = push.connect();
+    await push.caughtUp(connected);
+    await waitFor(() => expect(push.delivered).toHaveLength(12), { timeout: 5_000 });
+    expect(maxInFlight).toBe(4);
+    expect(sorted(push.delivered)).toEqual(sorted(ids.map((id) => "done " + id)));
+  });
+
+  test("a failed catch-up read aborts the other reads in flight", async () => {
+    const clock = clockAt();
+    const sessions = new Map<string, FakeSession>();
+    const pending: Pending = { permissions: [], forms: [] };
+    const aborted: string[] = [];
+    let maxInFlight = 0;
+    let inFlight = 0;
+    const home = savedHome(clock.now());
+    clock.advance(60_000);
+    const base = clock.now();
+    sessions.set(
+      "boom",
+      finished("boom", base - 1_000, { time: { updated: base + 10 } as FakeSession["time"] }),
+    );
+    for (let n = 0; n < 6; n++) sessions.set("held-" + n, finished("held-" + n, base - 2_000 - n));
+    const push = host(sessions, {
+      clock,
+      pending,
+      home,
+      messageHook: async (sessionID, signal) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        if (sessionID === "boom") {
+          await Bun.sleep(15);
+          inFlight--;
+          throw new Error("marker read failed");
+        }
+        await new Promise<void>((_resolve, reject) => {
+          const abort = () => {
+            inFlight--;
+            aborted.push(sessionID);
+            reject(signal?.reason ?? new Error("aborted"));
+          };
+          if (signal?.aborted) abort();
+          else signal?.addEventListener("abort", abort, { once: true });
+        });
+      },
+    });
+    try {
+      push.connect();
+      await waitFor(() => expect(aborted.length).toBeGreaterThanOrEqual(3), { timeout: 1_000 });
+      expect(maxInFlight).toBe(4);
+      expect(aborted.length).toBeLessThanOrEqual(3);
+    } finally {
+      await push.notifications.close();
+    }
   });
 
   test("a turn the catch-up read yields to the session's newer live turn", async () => {

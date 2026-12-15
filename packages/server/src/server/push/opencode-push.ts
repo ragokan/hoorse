@@ -7,6 +7,7 @@ import {
   type SessionInfo,
 } from "@opencode/client";
 import { setTimeout as delay } from "node:timers/promises";
+import pLimit from "p-limit";
 import { PendingCompletions } from "./pending-completions.js";
 import {
   MAX_OBSERVED_REQUESTS,
@@ -45,6 +46,7 @@ const MAX_PENDING_PUSHES = 128;
 const CATCH_UP_MARGIN_MS = 10_000;
 // Only a turn that ended this long before the reconnect notifies; an older one is passed over.
 const CATCH_UP_WINDOW_MS = 15 * 60 * 1_000;
+const CATCH_UP_READ_CONCURRENCY = 4;
 const SETTLED_REQUESTS_KEPT = 2_048;
 
 export type PushHeartbeat = Pick<
@@ -312,21 +314,44 @@ export class OpenCodePush {
     since: number,
     signal: AbortSignal,
   ): Promise<{ sessionID: string; event: OpenCodeNativeEvent }[]> {
-    const ended: { sessionID: string; event: OpenCodeNativeEvent }[] = [];
-    for (const session of sessions) {
+    const candidates = sessions.filter((session) => {
       const idle = session.time.idle;
-      if (
-        idle === undefined ||
-        idle <= since ||
-        (session.outcome !== "succeeded" && session.outcome !== "failed") ||
-        (session.time.busy ?? 0) > idle ||
-        this.acknowledged(session)
-      )
-        continue;
-      const event = await endedTurn(this.opencode, session, since, signal);
-      if (event) ended.push({ sessionID: session.id, event });
+      return (
+        idle !== undefined &&
+        idle > since &&
+        (session.outcome === "succeeded" || session.outcome === "failed") &&
+        (session.time.busy ?? 0) <= idle &&
+        !this.acknowledged(session)
+      );
+    });
+    if (candidates.length === 0) return [];
+    // One failing read stops its siblings in flight, just as one failing read ended the loop.
+    const batch = new AbortController();
+    const abortBatch = () => batch.abort(signal.reason);
+    if (signal.aborted) abortBatch();
+    else signal.addEventListener("abort", abortBatch, { once: true });
+    const read = pLimit(CATCH_UP_READ_CONCURRENCY);
+    try {
+      const turns = await Promise.all(
+        candidates.map((session) =>
+          read(async () => {
+            batch.signal.throwIfAborted();
+            try {
+              const event = await endedTurn(this.opencode, session, since, batch.signal);
+              return event ? { sessionID: session.id, event } : undefined;
+            } catch (error) {
+              batch.abort(error);
+              throw error;
+            }
+          }),
+        ),
+      );
+      return turns.filter(
+        (turn): turn is { sessionID: string; event: OpenCodeNativeEvent } => turn !== undefined,
+      );
+    } finally {
+      signal.removeEventListener("abort", abortBatch);
     }
-    return ended;
   }
 
   private observePending(events: OpenCodeNativeEvent[], readAt: number): void {
