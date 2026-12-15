@@ -41,4 +41,15 @@ export const trustme: TrustmeBuild | null = {
     accentForeground: "#ffffff",
     destructive: "#c64f43",
   },
+  // Dynamic imports: native Trustme builds never load the web shell's JavaScript E2EE primitives.
+  web: {
+    async installE2ee() {
+      const { installWebE2ee } = await import("./web/e2ee");
+      installWebE2ee();
+    },
+    async adopt(core) {
+      const { adoptBootstrap } = await import("./web/host");
+      await adoptBootstrap(core);
+    },
+  },
 };

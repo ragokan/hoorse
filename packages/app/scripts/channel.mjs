@@ -74,6 +74,11 @@ export const CHANNELS = {
     theme: "trustme-theme.json",
     conditions: ["hoorse-trustme"],
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
+    /** The web shell (trustme/web/build.mjs): its own icon source and a site at the host's root, for index.html fallback at app routes. */
+    web: {
+      icon: "assets/images/trustme/icon.png",
+      base: "/",
+    },
   },
 };
 
@@ -152,6 +157,10 @@ export function channelManifest(base, name, n) {
   if (channel.theme) manifest.theme = channel.theme;
   if (channel.conditions) manifest.resolve.conditions = [...manifest.resolve.conditions, ...channel.conditions];
   if (channel.localNetworkUsage) manifest.ios.infoPlist.NSLocalNetworkUsageDescription = channel.localNetworkUsage;
+  if (channel.web) {
+    if (channel.web.icon) manifest.icon.web = channel.web.icon;
+    manifest.web = { ...(manifest.web ?? {}), base: channel.web.base };
+  }
   return manifest;
 }
 

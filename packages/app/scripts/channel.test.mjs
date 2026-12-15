@@ -13,10 +13,13 @@ const app = (path) => new URL(`../${path}`, import.meta.url);
 const script = new URL("./channel.mjs", import.meta.url).pathname;
 const get = (...args) => execFileSync("node", [script, ...args], { encoding: "utf8" }).trim();
 
-/** `manifest` with every key a channel may change put back to Hoorse's. */
+/** `manifest` with every key a channel may change put back to Hoorse's (keys Hoorse lacks are removed). */
 function restore(manifest) {
   const restored = structuredClone(manifest);
-  for (const key of ["name", "id", "version", "build", "dataDir", "schemes", "icon", "theme", "resolve"]) restored[key] = base[key];
+  for (const key of ["name", "id", "version", "build", "dataDir", "schemes", "icon", "theme", "resolve", "web"]) {
+    if (key in base) restored[key] = structuredClone(base[key]);
+    else delete restored[key];
+  }
   restored.window.title = base.window.title;
   restored.ios.launchScreen = base.ios.launchScreen;
   restored.android.launchScreen = base.android.launchScreen;
@@ -48,6 +51,8 @@ test("the beta's manifest changes the identity keys and nothing else", () => {
   assert.equal(manifest.icon.android.foreground, base.icon.android.foreground);
   assert.equal(manifest.icon.android.background, "#3B82F6");
   assert.equal(manifest.icon.ios, "assets/images/beta/icon.png");
+  assert.equal("web" in manifest.icon, false);
+  assert.equal("web" in manifest, false);
   // Hoorse's theme, launch screen and resolve conditions: the beta is Hoorse's code as it is.
   assert.equal(manifest.theme, base.theme);
   assert.deepEqual(manifest.resolve, base.resolve);
@@ -74,7 +79,9 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
       monochrome: "assets/images/trustme/android-icon-foreground.png",
     },
     macos: "assets/images/trustme/icon-macos.png",
+    web: "assets/images/trustme/icon.png",
   });
+  assert.deepEqual(manifest.web, { base: "/" });
   assert.equal(manifest.theme, "trustme-theme.json");
   assert.deepEqual(manifest.resolve.conditions, [...base.resolve.conditions, "hoorse-trustme"]);
   assert.deepEqual(manifest.resolve.alias, base.resolve.alias);
@@ -98,7 +105,7 @@ test("Trustme carries Hoorse's version and build, or the beta train's with a bet
 test("the files the manifests name exist, and the schemes are ones nsh accepts", () => {
   for (const name of Object.keys(CHANNELS)) {
     const manifest = channelManifest(base, name);
-    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.ios.launchScreen.image, manifest.theme, CHANNELS[name].icons.macosMark];
+    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.icon.web, manifest.ios.launchScreen.image, manifest.theme, CHANNELS[name].icons.macosMark];
     for (const file of files.filter(Boolean)) assert.ok(existsSync(app(file)), `${name}: ${file}`);
     assert.match(CHANNELS[name].scheme, /^[a-z][a-z0-9+.-]*$/);
     assert.notEqual(CHANNELS[name].scheme, base.schemes[0]);
