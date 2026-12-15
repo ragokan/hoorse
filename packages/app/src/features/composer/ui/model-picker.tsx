@@ -107,21 +107,28 @@ export function buildPickerInput(catalog: PickerCatalog): ComposerPickerInput {
 }
 
 /**
- * The picker's chrome (the title and the search) and a row's height as last drawn (ModelPickerBody measures them): they
- * follow the type scale and the platform's line. Until the first draw, the Mac's at its default size.
+ * The picker's chrome (the title and the search), a row's height and the rail's width as last drawn (ModelPickerBody
+ * measures them): they follow the type scale, the platform's line and the longest provider name. Until the first draw,
+ * the Mac's at its default size.
  */
-const drawn = signal({ chrome: 80, row: 36 });
-const setDrawn = (next: { chrome?: number; row?: number }) => {
+const drawn = signal({ chrome: 80, row: 36, rail: RAIL_WIDTH });
+const setDrawn = (next: { chrome?: number; row?: number; rail?: number }) => {
   const current = untracked(drawn);
-  const chrome = Math.round(next.chrome ?? current.chrome);
-  const row = Math.round(next.row ?? current.row);
-  if (chrome > 0 && row > 0 && (chrome !== current.chrome || row !== current.row)) drawn.set({ chrome, row });
+  const measured = {
+    chrome: Math.round(next.chrome ?? current.chrome),
+    row: Math.round(next.row ?? current.row),
+    rail: Math.round(next.rail ?? current.rail),
+  };
+  if (measured.chrome > 0 && measured.row > 0 && measured.rail > 0 && (measured.chrome !== current.chrome || measured.row !== current.row || measured.rail !== current.rail)) {
+    drawn.set(measured);
+  }
 };
 
 /** The popover's one size while it is open (resolveModelPickerLayout / resolveModelPickerHeight), within `room` once measured. */
 export function modelPickerSize(input: ComposerPickerInput, room?: number) {
   return {
-    width: resolveModelPickerLayout(input) === "twoPane" ? TWO_PANE_WIDTH : SINGLE_PANE_WIDTH,
+    // Two panes: the rail as wide as its longest provider name (min-w-48 to max-w-64), then the list's 368.
+    width: resolveModelPickerLayout(input) === "twoPane" ? TWO_PANE_WIDTH - RAIL_WIDTH + drawn().rail : SINGLE_PANE_WIDTH,
     height: resolveModelPickerHeight(input, { ...drawn(), room }),
   };
 }
@@ -289,7 +296,14 @@ export function ModelPickerBody(props: {
     if (!showRail()) return list();
     return (
       <View class="min-h-0 flex-1 flex-row">
-        <View class="shrink-0 border-r border-border" style={{ width: RAIL_WIDTH }} role="tablist" accessibilityLabel="Providers" testID="model-picker-rail">
+        {/* As wide as its longest name, from 192 (RAIL_WIDTH) to 256, where a longer name truncates; the popover adds it to the list's width. */}
+        <View
+          class="min-w-48 max-w-64 shrink-0 border-r border-border"
+          role="tablist"
+          accessibilityLabel="Providers"
+          testID="model-picker-rail"
+          onLayout={(e) => setDrawn({ rail: e.bounds.size.width })}
+        >
           <Scroll class="flex-1" contentClass="py-1">
             <Each of={projection().rail} key={(item) => item.key}>
               {(item) => (
@@ -424,9 +438,10 @@ function RailRow(props: {
       testID={props.testID}
       onPress={props.onPress}
     >
-      <View class="flex-1 flex-row items-center gap-2 px-3">
+      {/* grow, not flex-1: the row keeps its name's width, so the rail can size to the longest one. */}
+      <View class="grow flex-row items-center gap-2 px-3">
         <View class="w-4 items-center justify-center">{props.leading}</View>
-        <UiText size="base" numberOfLines={1} class="min-w-0 flex-1 shrink">
+        <UiText size="base" numberOfLines={1} class="min-w-0 shrink">
           {props.label}
         </UiText>
         <UiText size="sm" color="foreground-muted" class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>

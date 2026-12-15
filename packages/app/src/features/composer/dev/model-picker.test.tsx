@@ -268,9 +268,33 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
     return { id, whole: row.y >= rail.y && row.y + row.height <= rail.y + rail.height };
   });
   expect(whole).toEqual(RAIL.map((id) => ({ id, whole: true })));
+  // Short names: the rail keeps its 192 and the popover its 560.
+  expect(app.layout("id:model-picker-rail")!.width).toBe(192);
   const chip = app.layout("id:combined-model-selector")!;
   const picker = app.layout("id:model-picker")!;
   expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
+});
+
+// The user's own list ("five"): Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
+const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
+const FIVE_RAIL = ["anthropic", "architect", "openai", "opencode-api", "opencode-go", "opendesign"];
+
+test("the rail widens to its longest provider name and the popover with it; every row of both panes shows whole", async () => {
+  using app = await open(ENTRY, FIVE);
+  await openPicker(app);
+  await app.waitFor(railRow("architect"));
+  await app.wait(200);
+  const picker = app.layout("id:model-picker")!;
+  const rail = app.layout("id:model-picker-rail")!;
+  const list = app.layout("id:model-picker-list")!;
+  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): under the cap, so "Architect Inference" is whole.
+  expect(rail.width > 192 && rail.width < 256).toBe(true);
+  // The list keeps its 368; the popover grows by the rail's growth.
+  expect(list.width).toBe(368);
+  expect(picker.width).toBe(rail.width + 368);
+  const whole = (box: { y: number; height: number }, pane: { y: number; height: number }) => box.y >= pane.y && box.y + box.height <= pane.y + pane.height;
+  expect(FIVE_RAIL.filter((id) => !whole(app.layout(railRow(id))!, rail))).toEqual([]);
+  expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!, list))).toEqual([]);
 });
 
 test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {

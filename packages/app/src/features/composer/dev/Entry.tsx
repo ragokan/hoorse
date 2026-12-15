@@ -11,7 +11,8 @@
 // the model picker does not list). = "long" adds a "Bulk" provider of 300 models (the picker's long-list
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
-// (the picker's height). Core's ext fixtures answer config and MCP. Storage
+// (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
@@ -62,6 +63,7 @@ let failCreateDelay = 0;
 let extendedCatalog = false;
 let longCatalog = false;
 let manyProviders = false;
+let fiveProviders = false;
 let agentReadFixture: string | null = null;
 let missingCatalogFolder = false;
 const MODEL_CATALOG = "/api/rpc/opencode-improved/catalog.model.list";
@@ -114,6 +116,22 @@ const MORE_MODELS = [
   ["xai", "grok-5-mini", "Grok 5 Mini"],
   ["groq", "llama-5-70b", "Llama 5 70B"],
   ["together", "qwen-4-coder", "Qwen 4 Coder"],
+].map(([providerID, id, name]) => ({ id, providerID, name, family: id, enabled: true, variants: [], limit: { context: 200_000, output: 32_000 } }));
+
+/** "five": the user's providers (see above); Anthropic shows as Claude Agent. */
+const FIVE_PROVIDERS = [
+  { id: "architect", name: "Architect Inference" },
+  { id: "opencode-api", name: "OpenCode API" },
+  { id: "opencode-go", name: "OpenCode Go" },
+  OPENDESIGN,
+];
+const FIVE_MODELS = [
+  ["architect", "architect-large", "Architect Large"],
+  ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
+  ["opencode-api", "big-pickle", "Big Pickle"],
+  ["opencode-go", "kimi-k3", "Kimi K3"],
+  ["opencode-go", "glm-5.4", "GLM 5.4"],
+  ["opendesign", "glm-5.4", "GLM 5.4"],
 ].map(([providerID, id, name]) => ({ id, providerID, name, family: id, enabled: true, variants: [], limit: { context: 200_000, output: 32_000 } }));
 
 /** The long catalog's provider and its 300 models (see "long" above). */
@@ -224,6 +242,14 @@ function recordCalls(core: Core) {
       if (agentReadFixture === "offline") return json({ message: "Agent catalog unavailable." }, 503);
     }
     const result = await call(input);
+    if (fiveProviders && result.body?.encoding === "json") {
+      const data = result.body.data as { output: { data: Record<string, unknown>[] } };
+      if (input.path === MODEL_CATALOG) return json({ output: { data: [...data.output.data, OPENDESIGN_MODEL, ...FIVE_MODELS] } });
+      if (input.path === "/api/rpc/opencode-improved/catalog.provider.list") {
+        const providers = data.output.data.map((provider) => (provider.id === "anthropic" ? { ...provider, name: "Claude Agent" } : provider));
+        return json({ output: { data: [...providers, ...FIVE_PROVIDERS] } });
+      }
+    }
     if ((extendedCatalog || longCatalog) && input.path === MODEL_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
       const models = extendedCatalog ? extendModels(data.output.data) : data.output.data;
@@ -514,6 +540,7 @@ const flags = Promise.all([
     .catch(() => null)
     .then((value) => {
       manyProviders = value === "providers";
+      fiveProviders = value === "five";
       extendedCatalog = value === "extended" || manyProviders;
       longCatalog = value === "long";
     }),
