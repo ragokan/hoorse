@@ -28,8 +28,13 @@ export interface AgentAppearance {
 }
 
 export interface HostConfig {
-  /** Per-agent privacy, keyed by old slug; absent or false means shared with everyone. */
+  /**
+   * Per-agent privacy, keyed by old slug. Every agent belongs to its creator (its first old owner); a private one stays
+   * shared with its other old owners, any other starts shared with no one.
+   */
   private?: Record<string, boolean>;
+  /** Owners by old slug (new person ids), for agents whose creator shouldn't own them (a test account's). */
+  owners?: Record<string, string>;
 }
 
 export interface AgentRow {
@@ -91,7 +96,6 @@ export interface PersonEntry {
   name: string;
   email?: string;
   avatar?: string;
-  seesAll?: boolean;
   serviceTokens?: string[];
 }
 
@@ -127,6 +131,7 @@ export interface AgentPlan {
   google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
   private: boolean;
+  owner: string;
   sharedWith: string[];
   icon: string;
   color: string;
@@ -453,7 +458,6 @@ export function buildPeople(options: {
     options.users[0];
   if (!localUser) throw new Error("snapshot has no users");
   const local = idByUser.get(localUser.id)!;
-  for (const person of people) if (person.id === local) person.seesAll = true;
   const latest = new Map<string, InstructionRow>();
   for (const row of options.instructions) {
     const previous = latest.get(row.user_id);
@@ -635,6 +639,30 @@ interface AgentPlanContext {
   config: HostConfig;
   personIdByUser: Map<string, string>;
   agentsById: Map<string, AgentRow>;
+  /** Owns an agent whose old owners map to nobody. */
+  local: string;
+}
+
+/**
+ * The agent's owner: the config's choice, else its creator (its first old owner), else the local person. A private
+ * agent stays shared with its other old owners; any other starts shared with no one.
+ */
+function agentOwnership(row: AgentRow, context: AgentPlanContext, unmapped: string[]) {
+  const oldOwners: string[] = [];
+  for (const ownerId of parseJsonArray(row.owner_ids, "owner_ids")) {
+    const personId = context.personIdByUser.get(ownerId);
+    if (!personId) {
+      unmapped.push(`owner ${ownerId} not found`);
+      continue;
+    }
+    if (!oldOwners.includes(personId)) oldOwners.push(personId);
+  }
+  const isPrivate = context.config.private?.[row.slug] === true;
+  const chosen = context.config.owners?.[row.slug];
+  if (chosen && ![...context.personIdByUser.values()].includes(chosen))
+    throw new Error(`host config owners.${row.slug}: ${chosen} is not one of the people`);
+  const owner = chosen ?? oldOwners[0] ?? context.local;
+  return { isPrivate, owner, sharedWith: isPrivate ? oldOwners.filter((id) => id !== owner) : [] };
 }
 
 function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
@@ -656,16 +684,7 @@ function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
     ...(googlePerson ? { person: googlePerson } : {}),
   };
   if (row.archived_at !== null) agentUnmapped.push(`archived_at=${row.archived_at} still migrated`);
-  const ownerIds = parseJsonArray(row.owner_ids, "owner_ids");
-  const sharedWith: string[] = [];
-  for (const ownerId of ownerIds) {
-    const personId = context.personIdByUser.get(ownerId);
-    if (!personId) {
-      agentUnmapped.push(`owner ${ownerId} not found`);
-      continue;
-    }
-    if (!sharedWith.includes(personId)) sharedWith.push(personId);
-  }
+  const { isPrivate, owner, sharedWith } = agentOwnership(row, context, agentUnmapped);
   const messageAgents: string[] = [];
   for (const targetId of tools.agents ?? []) {
     const target = context.agentsById.get(targetId);
@@ -691,7 +710,8 @@ function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
     browser,
     google,
     messageAgents,
-    private: context.config.private?.[row.slug] === true,
+    private: isPrivate,
+    owner,
     sharedWith,
     icon: appearance.icon.name,
     color: appearance.color,
@@ -752,6 +772,7 @@ export function buildPlan(options: PlanOptions): MigrationPlan {
     config: options.config,
     personIdByUser: derivePersonIds(snapshotData.users),
     agentsById,
+    local: people.data.local,
   };
   const agents = snapshotData.agents.map((row) => planAgent(row, context));
   for (const agent of agents)
@@ -778,9 +799,9 @@ export function trustmeAgentsDocument(plan: MigrationPlan): string {
 }
 
 export function daemonAgentsDocument(plan: MigrationPlan): string {
-  const agents: Record<string, { private: boolean; sharedWith: string[] }> = {};
+  const agents: Record<string, { owner: string; sharedWith: string[] }> = {};
   for (const agent of [...plan.agents].sort((a, b) => a.slug.localeCompare(b.slug))) {
-    agents[agent.dir] = { private: agent.private, sharedWith: agent.sharedWith };
+    agents[agent.dir] = { owner: agent.owner, sharedWith: agent.sharedWith };
   }
   return `${JSON.stringify({ agents }, null, 2)}\n`;
 }
