@@ -6,7 +6,7 @@ import { emptyWorkModel, workModel, type WorkModel } from "./store";
 export { WorkCard } from "./card";
 export type { WorkCardProps, WorkVariant } from "./card";
 export type { WorkModel } from "./store";
-export { cardHidden, setCardHidden, WORK_CARD_HIDDEN_KEY } from "./hidden";
+export { cardHidden, setCardHidden } from "./hidden";
 export { openRepository } from "./actions";
 export {
   workPlacement,

@@ -152,7 +152,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
         session: member,
         permissions: host.sessionPermissions(member.id),
         forms: humanForms(member, host.sessionForms(member.id)),
-        ...(member.outcome === "failed" ? { error } : {}),
+        // The error row clears as soon as the next run starts (the outcome stays "failed" while busy).
+        ...(isFailedIdle(host, member) ? { error } : {}),
       };
     });
   });
@@ -190,53 +191,57 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     return request;
   };
 
-  /** Reads the failing session's last idle message once per execution boundary. */
-  const readFailure = (member: SessionInfo): void => {
+  /** Reads the failing session's last idle message once per execution boundary (a loaded transcript answers directly). */
+  const readFailure = (member: SessionInfo, loaded: FailedRun | null | undefined): void => {
     const boundary = executionBoundary(member);
     const reads = untracked(failedReads);
-    const known = reads.get(member.id);
-    if (known?.boundary === boundary) return;
-    if (untracked(() => host.timeline(member.id)?.state()) === "loading") return;
-    const current = host.timeline(member.id);
-    if (current && failedFromMessages(current.messages()) !== undefined) {
-      // A loaded timeline already answers: remember it against the boundary.
-      const next = new Map(reads);
-      next.set(member.id, { boundary, run: failedFromMessages(current.messages()) ?? null });
+    if (reads.get(member.id)?.boundary === boundary) return;
+    const remember = (run: FailedRun | null) => {
+      if (disposed) return;
+      const next = new Map(untracked(failedReads));
+      next.set(member.id, { boundary, run });
       failedReads.set(next);
+    };
+    if (loaded !== undefined) {
+      remember(loaded);
       return;
     }
     host.api
       .listMessages(member.id, { limit: 1, order: "desc", type: "idle" })
-      .then((page) => {
-        if (disposed) return;
-        const next = new Map(untracked(failedReads));
-        next.set(member.id, { boundary, run: idleFailure(page) });
-        failedReads.set(next);
-      })
+      .then((page) => remember(idleFailure(page)))
       .catch(() => {
         // A failed read leaves the row out until the next observation.
       });
   };
 
-  /** Follows the session family's failed runs: reads a failed member's last idle message. */
+  /** Follows the session family's failed runs (tracked: descendants, their timelines and their outcomes). */
   const watchFailures = (): void => {
     const info = session();
     if (!info) return;
     for (const member of host.descendants([info])) {
-      if (member.outcome !== "failed") continue;
-      readFailure(member);
+      if (!isFailedIdle(host, member)) continue;
+      const timeline = host.timeline(member.id);
+      if (timeline?.state() === "loading") continue;
+      const loaded = timeline ? untracked(() => failedFromMessages(timeline.messages())) : undefined;
+      untracked(() => readFailure(member, loaded));
     }
   };
 
-  /** Refetches `work.state` whenever the record's links change; follows the session family's failed runs. */
+  /**
+   * Reads `work.state` once when first observed (so a repository-only session knows it has content)
+   * and again whenever the record's links change; polls only while some placement shows the card.
+   */
   let lastLinks = "";
-  let primed = false;
+  let loaded = false;
   const observe = (): void => {
     const key = linkKey(links());
+    const online = host.connected();
     watchFailures();
-    if (primed && key !== lastLinks) void refresh();
+    if (online && (!loaded || key !== lastLinks)) {
+      loaded = true;
+      void refresh();
+    }
     lastLinks = key;
-    primed = true;
   };
 
   const show = (): (() => void) => {
@@ -284,6 +289,13 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
 
 function executionBoundary(session: SessionInfo): string {
   return JSON.stringify([session.outcome ?? "", session.time.busy ?? null, session.time.idle ?? null]);
+}
+
+/** Whether the session's last run stopped on an error and no new run has started since. */
+function isFailedIdle(host: HostStore, session: SessionInfo): boolean {
+  if (session.outcome !== "failed") return false;
+  const status = host.sessionStatus(session.id);
+  return status === undefined || status.type === "idle";
 }
 
 
