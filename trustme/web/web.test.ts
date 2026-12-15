@@ -668,7 +668,7 @@ test("the Trustme web shell reads its bootstrap, connects over /ws/e2ee and regi
     expect(registration?.scope).toBe(origin + "/");
     expect(state.requests).toContain("/sw.js");
     expect(state.requests).toContain("/trustme-pwa.js");
-    expect(page.body).toContain("Trustme");
+    expect(page.body).toContain("Here's what's happening across your agents today.");
     expect(page.body).not.toMatch(/could not read its bootstrap/i);
     expect(page.body).not.toContain("Could not load agents");
     expect(state.agentLists).toBeGreaterThanOrEqual(1);
