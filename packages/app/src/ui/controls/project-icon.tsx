@@ -20,12 +20,12 @@ export function projectIconRadius(size: number): number {
 }
 
 /**
- * The generated initial's point size for an icon of `size` points: `round(size × 0.5 + 4)`, never under 12 (the
- * type floor). Gives 15 on the 22 pt desktop sidebar badge, 17 on the 26 pt phone one, 12 on 16 pt tiles and 24 on
- * the 40 pt edit preview. Every surface sizes its initial from the tile alone.
+ * The generated initial's point size for an icon of `size` points: `size × 0.5 + 2.5`, never under 12 (the type
+ * floor), not rounded to whole points. Gives 13.5 on the 22 pt desktop sidebar badge, 15.5 on the 26 pt phone one, 12 on
+ * 16 pt tiles and 22.5 on the 40 pt edit preview. Every surface sizes its initial from the tile alone.
  */
 export function projectIconTextSize(size: number): number {
-  return Math.max(12, Math.round(size * 0.5 + 4));
+  return Math.max(12, size * 0.5 + 2.5);
 }
 
 /**

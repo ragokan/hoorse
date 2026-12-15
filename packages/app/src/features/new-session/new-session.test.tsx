@@ -30,7 +30,7 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   await app.waitFor("text:studio");
   await app.waitFor("text:Aurora");
   const projectInitial = app.spanStyle("id:new-workspace-project-picker-trigger >> id:project-icon-fallback >> text:A");
-  // 16 pt tile: round(16 × 0.5 + 4) = 12, the type floor.
+  // 16 pt tile: 16 × 0.5 + 2.5 = 10.5, lifted to the 12 pt type floor.
   expect(projectInitial.fontSize).toBe(12);
   expect(projectInitial.fontWeight).toBe(600);
   await app.waitFor("id:new-session-title-input");
