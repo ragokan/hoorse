@@ -208,12 +208,6 @@ export type ConnectionState =
   | { status: "disconnected"; reason?: string; nextRetryAt?: string; failureCode?: string }
   | { status: "disposed" };
 
-export type DaemonEvent =
-  | { type: "status"; payload: { status: string } & Record<string, unknown> }
-  | { type: "error"; message: string };
-
-export type DaemonEventHandler = (event: DaemonEvent) => void;
-
 export type ConnectionAttemptReason =
   | "launch"
   | "foreground"
@@ -640,7 +634,6 @@ export class DaemonClient {
     SessionOutboundMessage["type"],
     Set<(message: SessionOutboundMessage) => void>
   > = new Map();
-  private eventListeners: Set<DaemonEventHandler> = new Set();
   private readonly waiters = new MessageWaiters({
     timeoutError: (message) =>
       new DaemonConnectionError(message, "DAEMON_REQUEST_TIMEOUT", {
@@ -1504,12 +1497,6 @@ export class DaemonClient {
   get lastCloseCode(): number | null {
     return this.lastCloseCodeValue;
   }
-  subscribe(handler: DaemonEventHandler): () => void {
-    this.eventListeners.add(handler);
-    return () => {
-      this.eventListeners.delete(handler);
-    };
-  }
   subscribeRawMessages(handler: (message: SessionOutboundMessage) => void): () => void {
     this.rawMessageListeners.add(handler);
     return () => {
@@ -1520,18 +1507,10 @@ export class DaemonClient {
     type: TType,
     handler: (message: Extract<SessionOutboundMessage, { type: TType }>) => void,
   ): () => void;
-  on(handler: DaemonEventHandler): () => void;
   on(
-    arg1: SessionOutboundMessage["type"] | DaemonEventHandler,
-    arg2?: (message: SessionOutboundMessage) => void,
+    type: SessionOutboundMessage["type"],
+    handler: (message: SessionOutboundMessage) => void,
   ): () => void {
-    if (typeof arg1 === "function") {
-      return this.subscribe(arg1);
-    }
-
-    const type = arg1;
-    const handler = arg2!;
-
     if (!this.messageHandlers.has(type)) {
       this.messageHandlers.set(type, new Set());
     }
@@ -3309,20 +3288,10 @@ export class DaemonClient {
       }
     }
 
-    const event = this.toEvent(consumerMessage);
-    if (event) {
-      for (const handler of this.eventListeners) {
-        handler(event);
-      }
-    }
-
     const service = answeredUpstream(consumerMessage);
     if (service !== null) this.logger.debug({ service }, "Upstream answered");
     this.waiters.resolve(consumerMessage);
     this.owned.receive(consumerMessage);
-  }
-  private toEvent(msg: SessionOutboundMessage): DaemonEvent | null {
-    return msg.type === "status" ? { type: "status", payload: msg.payload } : null;
   }
 }
 
