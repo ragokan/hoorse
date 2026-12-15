@@ -11,6 +11,8 @@ import type { OpenCodeScope } from "../../packages/server/src/opencode/scope";
 import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorization/index";
 import { AccessCerts, verifyAccess } from "./access";
 import { Activity, type ActivityBackend } from "./activity";
+import { instanceProjects } from "./agent-project";
+import { AgentSettings } from "./agent-settings";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
 import { DEVICE_WS_PATH, REDEEM_PATH, serveRedeem } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
@@ -162,6 +164,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   let backend: (AgentsBackend & ActivityBackend) | undefined;
   let activity: Activity | undefined;
   let stopEvents: (() => void) | undefined;
+  let settings: AgentSettings | undefined;
   // Each session's latest author through this daemon: its turn's notifications go to them.
   const authors = new Map<string, string>();
 
@@ -228,6 +231,16 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       case "trustme.agent.read":
         store.read(person, input);
         return { ok: true };
+      case "trustme.agent.create":
+        return await settings!.create(person, input);
+      case "trustme.agent.settings":
+        return settings!.settings(person, input);
+      case "trustme.agent.update":
+        return await settings!.update(person, input);
+      case "trustme.agent.archive":
+        return settings!.archive(person, input);
+      case "trustme.agent.archived":
+        return settings!.archived(person);
       default:
         throw new AgentError(`method not found: ${method}`);
     }
@@ -288,6 +301,13 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       agents = new Agents(options.root, people, backend, activity);
       const seen = activity;
       stopEvents = started.bridge.observeEvents((event) => seen.observe(event));
+      settings = new AgentSettings({
+        root: options.root,
+        people,
+        projects: instanceProjects(options.root),
+        changed: () => backend!.changed(),
+        log: (message) => started.logger.warn(message),
+      });
       people.current();
     },
     e2eePaths: [DEVICE_WS_PATH],

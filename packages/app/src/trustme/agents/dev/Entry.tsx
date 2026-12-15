@@ -2,7 +2,7 @@
 // resolve #trustme to off.ts, so this entry registers the Trustme runtime directly (as index.ts does in a Trustme
 // build), on top of Hoorse's features so the shell, session screen and side panel are present.
 // Storage "@hoorse:dev/trustme-scenario":
-//   "default"      Alex, four agents (two owned by Sam and shared with Alex)
+//   "default"      Alex, four agents (Notes Keeper owned by Sam and shared with Alex)
 //   "robin"        Robin connects: the daemon's list holds only the agents Robin owns or is shared on (none)
 //   "share-error"  the first trustme.agent.share is refused; the next succeeds
 //   "late"         the Trustme runtime registers 80 ms after mount (as index.ts's dynamic import does in a build)
@@ -10,6 +10,7 @@
 // no share button any more; agent settings open it in the app).
 // Storage "@hoorse:dev/trustme-route-now": the current route as JSON.
 // Storage "@hoorse:dev/trustme-shares" / "-mains": the share inputs and opened directories (JSON).
+// Alex's agents answer trustme.agent.settings for the sharing dialog; Sam's open read-only.
 import { effect, mount, platform, Storage, View } from "nsh";
 import { HoorseApp, route } from "../../../app";
 import { FOLDERS, FakeCallError, createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
@@ -121,8 +122,8 @@ function start(scenario: string, probe: boolean): void {
       directory: FOLDERS.harbor,
       name: "Harbor Assistant",
       icon: { color: "teal" },
-      owner: "sam",
-      sharedWith: ["alex"],
+      owner: "alex",
+      sharedWith: ["sam"],
       mainSessionId: fixtureIds.needsPermission,
       activity: { lastMessage: { text: "Book the table for Friday?", time: Date.now() - 2 * 3_600_000, role: "user", author: "sam" }, running: false, needsYou: 1, unread: 0 },
     },
@@ -176,6 +177,33 @@ function start(scenario: string, probe: boolean): void {
         await Storage.setItem(SHARES_KEY, JSON.stringify(shares));
         transport.emit("trustme.agents.changed", {});
         return { output: { payload: { agent: copyAgent(target) } } };
+      }
+      case "trustme.agent.settings": {
+        const target = agents.find((agent) => agent.directory === input?.directory);
+        if (!target) throw new FakeCallError(400, { message: "No such agent" });
+        // The agent's own owner and sharing; the rest of its settings are the defaults.
+        return {
+          output: {
+            payload: {
+              settings: {
+                directory: target.directory,
+                name: target.name,
+                owner: target.owner,
+                sharedWith: target.sharedWith.filter((id) => id !== target.owner),
+                archived: false,
+                model: "claude-agent/claude-sonnet-5-5#high",
+                instructions: "",
+                instructionsSource: "file",
+                browser: false,
+                google: { gmail: false, calendar: false },
+                messageAgents: [],
+                canEdit: meId === target.owner,
+                canShare: meId === target.owner,
+                canArchive: meId === target.owner,
+              },
+            },
+          },
+        };
       }
       case "trustme.agent.main": {
         const target = agents.find((agent) => agent.directory === input?.directory);

@@ -103,48 +103,46 @@ test("on a phone the sidebar is a drawer with a close button and the side panel 
   app.dispose();
 });
 
-test("sharing sheet: people checkboxes save through trustme.agent.share and reopen updated", async () => {
+test("sharing sheet: the owner switches people on and off, each saved through trustme.agent.share at once", async () => {
   const app = await open(ENTRY, at({ [SHARE_PROBE_KEY]: "1" }));
   await app.waitFor("id:trustme-agent-share-harbor-api");
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
   await app.waitFor("id:trustme-share-person-robin");
   const texts = app.texts();
-  for (const label of ["Sharing · Harbor Assistant", "People", "Alex (you)", "Sam", "Robin"]) {
+  for (const label of ["Sharing · Harbor Assistant", "Alex (you)", "Owner", "Sam", "Robin"]) {
     expect(texts).toContain(label);
   }
-  expect(String(app.accessibility("id:trustme-share-person-alex")?.checked)).toBe("true");
-  expect(String(app.accessibility("id:trustme-share-person-sam")?.checked)).toBe("false");
-  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("false");
-  await app.press("id:trustme-share-person-robin");
-  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
-  await app.press("id:trustme-share-save");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  expect(String(app.accessibility("id:trustme-share-switch-sam")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-switch-robin")?.checked)).toBe("false");
+  await app.press("id:trustme-share-switch-robin");
   await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);
-  expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, sharedWith: ["alex", "robin"] }]);
-  // Reopening reads the agent back from the store (the daemon's saved reply).
+  expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, sharedWith: ["sam", "robin"] }]);
+  await app.press("id:trustme-share-done");
+  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  // Reopening reads the agent back from the daemon.
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
   await app.waitFor("id:trustme-share-person-robin");
-  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
-  await app.press("id:trustme-share-cancel");
+  expect(String(app.accessibility("id:trustme-share-switch-robin")?.checked)).toBe("true");
+  await app.press("id:trustme-share-done");
   await app.waitFor("id:trustme-share-dialog", { state: "gone" });
   app.dispose();
 });
 
-test("a refused share shows the error inline and stays open; saving again succeeds", async () => {
+test("a refused share shows the error inline, puts the switch back and stays open; trying again succeeds", async () => {
   const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error", [SHARE_PROBE_KEY]: "1" }));
   await app.waitFor("id:trustme-agent-share-harbor-api");
   await app.press("id:trustme-agent-share-harbor-api");
   await app.waitFor("id:trustme-share-dialog");
-  await app.press("id:trustme-share-save");
+  await app.waitFor("id:trustme-share-person-robin");
+  await app.press("id:trustme-share-switch-robin");
   await app.waitFor("id:trustme-share-error");
   expect(app.texts()).toContain("Could not save sharing.");
   expect(app.shows("id:trustme-share-dialog")).toBe(true);
-  expect(app.enabled("id:trustme-share-save")).toBe(true);
-  await app.press("id:trustme-share-save");
-  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
-  expect(json(app, SHARES_KEY)?.length).toBe(1);
+  expect(String(app.accessibility("id:trustme-share-switch-robin")?.checked)).toBe("false");
+  await app.press("id:trustme-share-switch-robin");
+  await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);
   app.dispose();
 });
 
