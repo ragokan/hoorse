@@ -152,7 +152,7 @@ describe("trustme instance bootstrap", () => {
       const result = await bootstrapInstance(optionsFor(f, { dryRun: true }));
       expect(result.code).toBe(0);
       const text = result.lines.join("\n");
-      expect(text).toContain("[dry-run] would missing");
+      expect(text).toContain("would write ");
       expect(text).toContain("launchctl bootstrap");
       expect(existsSync(f.prefix)).toBe(false);
       // Only the read-only launchctl print probe ran; nothing was bootstrapped.

@@ -206,8 +206,10 @@ export function emitResult(
     );
     return;
   }
-  const prefix = options.dryRun ? "[dry-run] " : "";
-  for (const line of result.lines) log(`${prefix}${line}`);
+  for (const line of result.lines) {
+    const prefix = options.dryRun && !line.startsWith("[dry-run]") ? "[dry-run] " : "";
+    log(`${prefix}${line}`);
+  }
 }
 
 /** Reads and parses a JSON file synchronously; undefined when missing or malformed. */

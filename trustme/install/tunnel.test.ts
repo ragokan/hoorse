@@ -164,7 +164,7 @@ describe("trustme tunnel switch", () => {
     try {
       const result = await switchTunnel(options(cloudflare.url, { dryRun: true }));
       expect(result.code).toBe(0);
-      expect(result.lines.join("\n")).toContain("[dry-run] would PUT the configuration");
+      expect(result.lines.join("\n")).toContain("would PUT the configuration");
       expect(cloudflare.calls.map((call) => call.method)).toEqual(["GET"]);
     } finally {
       cloudflare.stop();

@@ -290,11 +290,18 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
   return lines;
 }
 
+function verbLine(line: string): string {
+  if (line.startsWith("missing ")) return `write ${line.slice(8)}`;
+  if (line.startsWith("differs ")) return `rewrite ${line.slice(8)}`;
+  if (line.startsWith("mode ")) return `chmod 0600 ${line.split(" ")[1]}`;
+  return line;
+}
+
 function planLines(up: boolean, label: string, differences: string[], dry: boolean): string[] {
-  const action = dry ? "[dry-run] would" : "will";
+  const action = dry ? "would" : "will";
   const lines: string[] = [];
-  if (up) lines.push(`${dry ? "[dry-run] would stop" : "stopping"} ${label} (--restart)`);
-  for (const line of differences) lines.push(`${action} ${line}`);
+  if (up) lines.push(`${dry ? "would stop" : "stopping"} ${label} (--restart)`);
+  for (const line of differences) lines.push(`${action} ${verbLine(line)}`);
   lines.push(
     `${action} write the instance files under this root, install the launch agent and launchctl bootstrap ${label}`,
   );
@@ -347,7 +354,7 @@ export async function bootstrapInstance(options: BootstrapOptions): Promise<Boot
       return {
         code: EXIT_OK,
         lines: [
-          `[dry-run] files match; ${label} is not loaded: would run launchctl bootstrap gui/${uid()} ${agentPlist}`,
+          `files match; ${label} is not loaded: would run launchctl bootstrap gui/${uid()} ${agentPlist}`,
         ],
       };
     }

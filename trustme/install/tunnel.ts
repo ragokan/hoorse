@@ -295,8 +295,8 @@ export async function switchTunnel(options: TunnelOptions): Promise<TunnelResult
   if (options.dryRun) {
     lines.push(
       plan.changed
-        ? `[dry-run] would PUT the configuration with the one service changed to ${to}; ${currentIngress.length - 1} other rules unchanged`
-        : "[dry-run] configuration already at the target; PUT would change nothing",
+        ? `would PUT the configuration with the one service changed to ${to}; ${currentIngress.length - 1} other rules unchanged`
+        : "configuration already at the target; PUT would change nothing",
     );
     return { code: EXIT_OK, lines };
   }

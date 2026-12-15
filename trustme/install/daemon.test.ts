@@ -103,7 +103,7 @@ describe("trustme daemon install", () => {
       const result = await installDaemon(opts);
       expect(result.code).toBe(0);
       const text = result.lines.join("\\n");
-      expect(text).toContain("[dry-run] would write ");
+      expect(text).toContain("would write ");
       expect(text).toContain("127.0.0.1:3739");
       expect(text).toContain("app.example.test");
       expect(text).toContain("launchctl bootstrap");

@@ -375,16 +375,23 @@ function writeDaemonFiles(plan: DaemonPlan): void {
   plan.differences = lines;
 }
 
+function verbLine(line: string): string {
+  if (line.startsWith("missing ")) return `write ${line.slice(8)}`;
+  if (line.startsWith("differs ")) return `rewrite ${line.slice(8)}`;
+  if (line.startsWith("mode ")) return `chmod 0600 ${line.split(" ")[1]}`;
+  return line;
+}
+
 function planSummary(
   options: DaemonOptions,
   plan: DaemonPlan,
   up: boolean,
   dry: boolean,
 ): string[] {
-  const prefix = dry ? "[dry-run] would" : "will";
+  const prefix = dry ? "would" : "will";
   const lines: string[] = [];
-  if (up) lines.push(`${dry ? "[dry-run] would stop" : "stopping"} ${plan.label} (--restart)`);
-  for (const line of plan.differences) lines.push(`${prefix} ${line}`);
+  if (up) lines.push(`${dry ? "would stop" : "stopping"} ${plan.label} (--restart)`);
+  for (const line of plan.differences) lines.push(`${prefix} ${verbLine(line)}`);
   lines.push(
     `${prefix} write config for ${options.hostname} on 127.0.0.1:${options.port}, install ${plan.paths.agentPlist} and launchctl bootstrap ${plan.label}`,
   );
@@ -465,7 +472,7 @@ export async function installDaemon(options: DaemonOptions): Promise<DaemonResul
   if (plan.differences.length === 0 && !up) {
     if (dry) {
       lines.push(
-        `[dry-run] files match; ${label} is not loaded: would run launchctl bootstrap gui/${uid()} ${paths.agentPlist}`,
+        `files match; ${label} is not loaded: would run launchctl bootstrap gui/${uid()} ${paths.agentPlist}`,
       );
       return { code: EXIT_OK, lines };
     }
