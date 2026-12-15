@@ -4,6 +4,7 @@
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
 import { registerTrustmeAgents } from "./agents/register";
+import { registerGenui } from "./genui/tools";
 import { register } from "./settings/index";
 
 const plugin: Plugin.Plugin = {
@@ -21,6 +22,7 @@ const plugin: Plugin.Plugin = {
       registerTrustmeAgents(editor);
       editor.default(TRUSTME_AGENT.id);
     });
+    await registerGenui(ctx);
     return await register(ctx);
   },
 };
