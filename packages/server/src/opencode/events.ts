@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { sseReader } from "opencode-improved/sse";
+import { sseReader } from "hoorse-oc-plugin/sse";
 import { passiveCompletionNotice } from "@hoorse/protocol/completion-delivery";
 import {
   OPENCODE_DEMAND_LIMITS,

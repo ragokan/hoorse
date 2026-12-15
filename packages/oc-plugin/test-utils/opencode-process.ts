@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { writeSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { REGISTRY, ciCommand } from "../scripts/ci-registry";
+import { REGISTRY, ciCommand } from "./ci-registry";
 
 export interface TestProcess {
   readonly pid: number;

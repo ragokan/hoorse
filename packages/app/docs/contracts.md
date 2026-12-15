@@ -24,7 +24,7 @@ Hoorse requires a daemon: the app has no mode that talks to OpenCode directly. T
 
 ## Session pins
 
-opencode-improved keeps up to 20 shared pins per OpenCode database ([data model](../../../docs/data-model.md#done-and-pins)). Pin appears only after the first snapshot, and reconnects or subscription failures keep the last pins. Archived sessions are excluded. Pinned rows lead the sidebar and its numbered shortcuts, newest pin first, without **Show more**. Pinning an already pinned chat does not move it. The indicator is labeled **Pinned** for screen readers. Use the row menu, the pointer-only hover button or the **Pin chat** shortcut; there is no Pin action in the session header or Command Center.
+hoorse-oc-plugin (oc-plugin) keeps up to 20 shared pins per OpenCode database ([data model](../../../docs/data-model.md#done-and-pins)). Pin appears only after the first snapshot, and reconnects or subscription failures keep the last pins. Archived sessions are excluded. Pinned rows lead the sidebar and its numbered shortcuts, newest pin first, without **Show more**. Pinning an already pinned chat does not move it. The indicator is labeled **Pinned** for screen readers. Use the row menu, the pointer-only hover button or the **Pin chat** shortcut; there is no Pin action in the session header or Command Center.
 
 ## Usage
 

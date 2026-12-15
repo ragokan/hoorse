@@ -46,13 +46,13 @@ Claude placement and process handoff follow the [cc-proxy launch contract](accou
 ### Peer messages
 
 Agents can send or check a peer session in another project on the same OpenCode service. The
-[plugin](https://github.com/ragokan/opencode-improved#same-host-peer-messages) owns authorization,
+[plugin](../packages/oc-plugin/README.md#same-host-peer-messages) owns authorization,
 inbox admission, and reply limits; Hoorse only displays the native result. Select **Message from**
 to open the sender or **Sent to** to open the receiver. The details button beside **Sent to**
 opens the tool call. Peer input has no user
 bubble, History preview, unread entry, or notification of its own. A receiver's later turn follows
 the normal completion rules.
-See the [plugin's peer messaging contract](https://github.com/ragokan/opencode-improved#peer-messages)
+See the [plugin's peer messaging contract](../packages/oc-plugin/README.md#same-host-peer-messages)
 for receipt retention and the native cancellation race: a cancel after the final inbox check can
 be undone by the wake request. If the note is then delivered, it can be replied to.
 
@@ -96,7 +96,7 @@ session from its first prompt. OpenCode sets no length limit.
 
 ## Delegation
 
-opencode-improved wraps the native `subagent` tool under the same name, and ordinary calls
+hoorse-oc-plugin (oc-plugin) wraps the native `subagent` tool under the same name, and ordinary calls
 continue through its captured executor. A child runs on its parent's host. OpenCode always returns
 immediately and reports each idle period to the parent, including later prompts and scheduled
 resumes. Restart recovery and undelivered-report replay require native `serve --service`, the
@@ -167,8 +167,8 @@ result immediately. These tools retain the composite pending-input and descendan
 native descendants. A snapshot describes the tree at observation time; new input
 can arrive later. Do not create another child to retry ambiguous admission.
 
-See [src/delegation/tools.ts](https://github.com/ragokan/opencode-improved/blob/main/src/delegation/tools.ts) and
-[src/delegation/wake.ts](https://github.com/ragokan/opencode-improved/blob/main/src/delegation/wake.ts).
+See [src/delegation/tools.ts](../packages/oc-plugin/src/delegation/tools.ts) and
+[src/delegation/wake.ts](../packages/oc-plugin/src/delegation/wake.ts).
 
 ## Archive and automatic archive
 

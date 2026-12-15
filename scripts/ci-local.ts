@@ -18,11 +18,10 @@
 // --force ignores job-level passes only. A red on an identical key deletes that key's green and appends to
 // ~/.cache/hoorse/test-results/flakes.log.
 
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { DAEMON_E2E_FILES } from "../test-utils/opencode-ci";
 import { CI_CACHE, cacheRoot } from "./cache-root";
@@ -45,7 +44,8 @@ import {
   scaledSleep,
 } from "./ci-local-guard";
 
-import { REGISTRY, registered } from "./ci-registry";
+import { REGISTRY, registered } from "../packages/oc-plugin/test-utils/ci-registry";
+import { privateHome } from "../packages/oc-plugin/test-utils/private-home";
 import { deleteStage, readStage, recordStage, stageKey } from "./test-cache";
 import { reach } from "./ci-reach";
 import { loadDevicesEnv } from "./devices-env";
@@ -72,24 +72,11 @@ export function reserveRunDirectory(dir: string, now = new Date()) {
   return out;
 }
 
-export function companionPlugin(root = process.env.HOORSE_TEST_PLUGIN_ROOT) {
-  if (!root) return null;
-  const path = resolve(root);
-  const sha = execFileSync("git", ["-C", path, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  return { path, sha };
-}
-
 /** Bind inputs to the reserved run directory. */
-export function recordRunInputs(
-  out: string,
-  sha: string,
-  pluginOverride: ReturnType<typeof companionPlugin>,
-) {
-  fs.writeFileSync(
-    join(out, "inputs.json"),
-    JSON.stringify({ sha, runId: basename(out), pluginOverride }),
-    { flag: "wx" },
-  );
+export function recordRunInputs(out: string, sha: string) {
+  fs.writeFileSync(join(out, "inputs.json"), JSON.stringify({ sha, runId: basename(out) }), {
+    flag: "wx",
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -233,7 +220,10 @@ function changesJob(job: Job, changed: readonly string[]) {
 
 // A job reads its packages, and whatever scripts/, test-utils/ or other files their code
 // reaches (reach()); the gate's own script changes a job only through its definition.
-const PACKAGES = ["packages/protocol/", "packages/client/"];
+/** oc-plugin, the OpenCode plugin (packages/oc-plugin): Hoorse depends on it, never the reverse. */
+export const PLUGIN = "packages/oc-plugin";
+// The protocol imports oc-plugin, so every package job reads it too.
+const PACKAGES = ["packages/protocol/", "packages/client/", `${PLUGIN}/`];
 const SERVER = [...PACKAGES, "packages/server/"];
 const CLI = [...SERVER, "packages/cli/"];
 const APP = [...PACKAGES, "packages/app/"];
@@ -263,12 +253,32 @@ const SERVER_UNITS = [
 const HARNESS = `${UNIT} --parallel=3 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
 // The daemon files mostly wait on real services (0.8 cores at three at a time), so eight at a time.
 const DAEMON_E2E = `${UNIT} --parallel=8 ${DAEMON_E2E_FILES.join(" ")}`;
+/** Plugin test files that start OpenCode services, beside its *.e2e.test.ts files: plugin-e2e runs them. */
+// prettier-ignore
+const PLUGIN_SERVICE = ["src/accounts/claude/automation-native.test.ts", "src/accounts/claude/exhaustion.test.ts",
+  "src/accounts/claude/models.test.ts", "src/accounts/claude/opencode.test.ts", "src/accounts/claude/websearch.test.ts",
+  "src/delegation-catalog/catalog-policy.test.ts", "src/delegation-catalog/catalog.test.ts",
+  "src/delegation-catalog/clients.test.ts", "src/delegation-catalog/code-mode.test.ts",
+  "src/delegation-catalog/loading.test.ts", "src/delegation/cleanup.test.ts", "src/mcp/folder.test.ts",
+  "src/mcp/folder-identity.test.ts", "src/skills/bundled.test.ts", "test-utils/opencode.test.ts"];
+const PLUGIN_E2E_FILES = [
+  ...new Bun.Glob("src/**/*.e2e.test.ts").scanSync({ cwd: join(import.meta.dir, "..", PLUGIN) }),
+  ...PLUGIN_SERVICE,
+].sort();
+const PLUGIN_UNITS = [
+  `${UNIT} --parallel=3 ./src ./scripts ./test-utils --path-ignore-patterns=**/*.e2e.test.ts`,
+  ...PLUGIN_SERVICE.map((file) => `--path-ignore-patterns=${file}`),
+].join(" ");
+const PLUGIN_E2E = `${UNIT} --parallel=3 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
 export const JOBS: Job[] = [
   { name: "format", inputs: "every file", steps: [["format", "", 0, "bun fmt --check"]] },
   {
     name: "checks",
     inputs: "code",
-    steps: ["typecheck", "lint", "knip"].map((s): Step => [s, "", 0, `bun run ${s}`]),
+    steps: [
+      ...["typecheck", "lint", "knip"].map((s): Step => [s, "", 0, `bun run ${s}`]),
+      ...["typecheck", "lint"].map((s): Step => [`plugin ${s}`, PLUGIN, 0, `bun run ${s}`]),
+    ],
   },
   { name: "scripts", inputs: "code", steps: [["root scripts", "", 1, ROOT_SCRIPTS]] },
   {
@@ -281,6 +291,17 @@ export const JOBS: Job[] = [
     name: "server-units",
     inputs: SERVER,
     steps: [["server units", "packages/server", 1, SERVER_UNITS]],
+  },
+  {
+    name: "plugin-units",
+    inputs: [`${PLUGIN}/`],
+    steps: [["plugin units", PLUGIN, 1, PLUGIN_UNITS]],
+  },
+  {
+    name: "plugin-e2e",
+    inputs: [`${PLUGIN}/`],
+    minutes: 40,
+    steps: [["plugin e2e", PLUGIN, 2, PLUGIN_E2E]],
   },
   {
     name: "harness",
@@ -393,6 +414,10 @@ export function jobEnv(tmp: string, opencode: Record<string, string> = {}) {
     ...opencode,
   };
 }
+
+/** oc-plugin's steps run under its private home, in the job's temp, with CI's Bun by default. */
+export const pluginEnv = (tmp: string, bun = join(TOOL_DIRS.bun, "bun")) =>
+  privateHome(join(tmp, "private"), bun);
 
 interface KeyOptions {
   tools?: string;
@@ -696,7 +721,7 @@ class JobRun {
       const [argv, dir] = [this.stopped ? ["false"] : command.split(" "), join(this.run.tree, cwd)];
       const child = guarded(["/bin/sh", join(this.run.tree, BACKGROUND_SCRIPT), ...argv], {
         cwd: dir,
-        env: { ...this.env, ...env },
+        env: { ...this.env, ...(cwd === PLUGIN ? pluginEnv(this.tmp) : {}), ...env },
         log,
         join: this.run.join,
       });
@@ -758,12 +783,12 @@ export async function nshCheckStep(
 /** Once per run, before the other jobs: dependencies and the tested OpenCode. */
 export async function install(j: JobRun) {
   const leaks = ["claude"].filter((cli) => Bun.which(cli, { PATH: j.env.PATH }));
-  const plugin = "git ls-remote https://github.com/ragokan/opencode-improved.git HEAD";
+  const pool = "git ls-remote https://ragokan@github.com/ragokan/cc-proxy.git HEAD";
   const envFile = join(j.tmp, "opencode.env");
   const ready =
     (await j.task("runner isolation", () => !leaks.length || j.write(`on PATH: ${leaks}`))) &&
-    // The private plugin dependency authenticates through the existing HTTPS credential helper.
-    (await j.step("plugin access", plugin)) &&
+    // oc-plugin's private cc-proxy dependency authenticates through the HTTPS credential helper.
+    (await j.step("cc-proxy access", pool)) &&
     (await j.step("dependencies", "bun install --frozen-lockfile")) &&
     // The app's own install, here rather than only in its job: the checks job's knip scans the
     // tree concurrently, and a half-installed packages/app reads as a workspace with unlisted
@@ -1060,11 +1085,7 @@ async function orchestrate(o: Run & { runId: string }) {
   const entries = commitEntries(o.common, o.sha);
   const tree = join(CACHE, "trees", o.sha.slice(0, 12), "gate");
   const texts = new Map<string, string>();
-  // Test a companion checkout before changing the workspace pin. Keep that result out of
-  // the normal gate's cache, including when switching between companion commits.
-  const companion = companionPlugin();
-  const gateTools = companion ? `${TOOLS}, plugin ${companion.sha}` : TOOLS;
-  const k = keyer(tree, entries, gateTools);
+  const k = keyer(tree, entries, TOOLS);
   const { paths, extra } = k;
   const nshVersion = output([join(TOOL_DIRS.nsh, "nsh"), "--version"]);
   const key = (unit: string, sources = false) =>
@@ -1100,7 +1121,7 @@ async function orchestrate(o: Run & { runId: string }) {
     out,
     tree,
     nsh: nshVersion,
-    opencode: companion ? { HOORSE_TEST_PLUGIN_ROOT: companion.path } : {},
+    opencode: {},
   } as Required<Run>;
   const failure = (unit: string) =>
     readJson<{ run?: string; steps: Steps }>(join(keyDir(unit), "fail"));
@@ -1216,9 +1237,6 @@ async function launch(argv: string[]) {
     noCache: has("--no-cache"),
   };
   options.full = has("--full");
-  // A companion plugin checkout (orchestrate()) reaches the run through the environment.
-  const plugin = process.env.HOORSE_TEST_PLUGIN_ROOT;
-  if (plugin) process.env.HOORSE_TEST_PLUGIN_ROOT = resolve(plugin);
   // One run at a time: lockf holds the lock while hold() lives, and hold() outlives every job of the
   // run. Its stdin is this process's lifetime, so the run stops when the launcher dies.
   fs.mkdirSync(join(CACHE, "trees"), { recursive: true });
@@ -1293,7 +1311,6 @@ async function hold(o: Run) {
   const theirs = sh(`git --git-dir=${o.common} show ${o.sha}:scripts/ci-local-guard.ts`).out;
   if (!theirs.includes(`export const PROTOCOL = ${PROTOCOL};`))
     die(`${o.sha.slice(0, 12)} predates the run-record protocol: run its own scripts/ci-local.ts`);
-  const companion = companionPlugin();
   // The launcher's end, this stdin closing, stops the run, and a wait for a heavy slot before it.
   const stdin = Bun.stdin.stream().getReader();
   let gone = false;
@@ -1354,7 +1371,7 @@ async function hold(o: Run) {
   if (!o.keep) remove(root);
   sh(`git --git-dir=${o.common} worktree prune`);
   clearRun(record);
-  recordRunInputs(out, o.sha, companion);
+  recordRunInputs(out, o.sha);
   process.exit(code);
 }
 

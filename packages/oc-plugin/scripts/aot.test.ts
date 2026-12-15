@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { linkInstalled } from "../test-utils/installed";
 
 const root = join(import.meta.dir, "..");
 
@@ -24,9 +25,11 @@ test("prepare emits runnable validators when the plugin is installed under node_
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(join(root, name), target);
     }
-    for (const name of ["arktype", "@ark", "@types", "cc-proxy", "typescript"]) {
-      symlinkSync(join(root, "node_modules", name), join(modules, name));
-    }
+    linkInstalled(
+      modules,
+      ["arktype", "@ark/aot", "@types/bun", "@types/node", "cc-proxy", "typescript"],
+      root,
+    );
 
     const run = (...args: string[]) => {
       const result = Bun.spawnSync([process.execPath, "--no-env-file", ...args], { cwd: plugin });

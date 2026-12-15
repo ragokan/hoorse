@@ -163,7 +163,7 @@ See [connected clients](permissions.md#connected-clients).
 
 ## RPC names
 
-Use the admitted OpenCode call tunnel for native APIs and opencode-improved RPCs: a new session or
+Use the admitted OpenCode call tunnel for native APIs and oc-plugin RPCs (ID `opencode-improved`): a new session or
 settings feature does not need another daemon RPC. Native paths, event names and plugin method
 names keep their upstream spelling; this rule covers the surrounding Hoorse frames. Read
 [architecture](architecture.md) for ownership.

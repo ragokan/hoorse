@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { ciCommand } from "../../scripts/ci-registry";
+import { ciCommand } from "../../test-utils/ci-registry";
 import { awaitLocationPlugins } from "../runtime/activation";
 
 interface TestOptions {
@@ -47,7 +47,7 @@ export async function startOpenCode(options: TestOptions = {}) {
     const binary = service.binary;
     const command = terminal ? "python3" : binary;
     const argv = terminal ? [path.join(import.meta.dir, "fixtures/tui.py"), binary, ...args] : args;
-    // A group of its own. In CI it registers itself before it runs (scripts/ci-registry.ts), and
+    // A group of its own. In CI it registers itself before it runs (test-utils/ci-registry.ts), and
     // the gate stops it by that when a run is cut short.
     const [file, ...clientArgs] = ciCommand([command, ...argv, "--server", service.url]);
     const client = spawn(file!, clientArgs, {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readBoundedJson } from "./http";
+import { readBoundedBytes, readBoundedJson } from "./http";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -43,4 +43,19 @@ test("an oversized reply raises the caller's own error and releases the reader",
 
 test("a reply with no body is empty", async () => {
   await expect(readBoundedJson(new Response(null), 25)).rejects.toThrow("Empty reply");
+});
+
+test("a declared length over the cap fails before the body is read, and cancels it", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull: (controller) => controller.enqueue(encode("ab")),
+    cancel: () => void (cancelled = true),
+  });
+  const response = new Response(stream, { headers: { "content-length": "100" } });
+  await expect(readBoundedBytes(response, 10)).rejects.toThrow("Reply is too large");
+  expect(cancelled).toBe(true);
+});
+
+test("bytes under the cap come back as they arrived", async () => {
+  expect((await readBoundedBytes(new Response("abc"), 3)).toString()).toBe("abc");
 });

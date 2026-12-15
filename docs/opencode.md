@@ -180,43 +180,45 @@ The in-process cc-proxy follows its owning OpenCode server. See [Claude launch](
 ## Config and plugin
 
 Global config is `~/.config/opencode/opencode.jsonc` (under `XDG_CONFIG_HOME` when set).
-The plugin lives in the [opencode-improved repository](https://github.com/ragokan/opencode-improved).
-Each host keeps its own clone at `~/coding/opencode-improved`, and `plugins[].package` is the
-absolute path of that clone.
-`scripts/opencode/config.ts` writes the entry and refuses unless the clone is a clean, installed
-checkout of ragokan/opencode-improved at the commit Hoorse pins. It resolves the cc-proxy runtime
-exports in that checkout and checks the installed tag against its lockfile. The root pin is also
-the pin used by the daemon and shared protocol package; Hoorse's tests use it in place of a host
-clone. The plugin pins cc-proxy as a private dependency and its prepare script generates the
-validators for both packages. There is no second plugin entry. Build the matching
+The plugin is hoorse-oc-plugin ([oc-plugin](../packages/oc-plugin/README.md)), the workspace package
+`packages/oc-plugin`. It works in any OpenCode on its own and never imports Hoorse; the daemon and
+the shared protocol import it, and Hoorse's tests load it from the repository. Each host keeps its
+own clone of Hoorse at `~/coding/hoorse-live` (the live checkout), and `plugins[].package` is the
+absolute path of `packages/oc-plugin` in it.
+`scripts/opencode/config.ts` writes the entry and refuses unless the live checkout is a clean,
+installed checkout of ragokan/hoorse (at the commit given, if any). It resolves the cc-proxy runtime
+exports from oc-plugin, checks the installed tag against the root lockfile and requires oc-plugin's
+generated validators. oc-plugin pins cc-proxy as a private dependency and its prepare script
+generates the validators for both packages. There is no second plugin entry. Build the matching
 [cc-proxy](../UPDATE.md#build-cc-proxy), never in the loaded checkout. Keep the user-qualified
-Git HTTPS URLs in the manifests:
+Git HTTPS URL in the manifest:
 Bun 1.4.4 routes `github:` and plain GitHub HTTPS URLs through an unauthenticated tarball fetch;
-`git+https://ragokan@github.com/ragokan/opencode-improved.git#<full-sha>` uses the existing Git
+`git+https://ragokan@github.com/ragokan/cc-proxy.git#<full-sha>` uses the existing Git
 credential helper. No token belongs in the manifest or lockfile.
-Run `bun install --frozen-lockfile` before fixtures. Plugin tests and CI belong to that
-repository; Hoorse keeps its daemon and app acceptance checks against the pinned package.
+Run `bun install --frozen-lockfile` before fixtures. oc-plugin's checks and tests run in Hoorse's
+gate ([jobs](testing.md#jobs)).
 The standalone app install has its own manifest, lockfile, and vendored protocol.
 Installing the daemon and protocol requires access to the private dependency and runs its trusted
 prepare script.
-[UPDATE.md](../UPDATE.md#plugin-checkout) owns moving a host's clone to a new pin.
+[UPDATE.md](../UPDATE.md#plugin-checkout) owns moving a host's live checkout to a new commit.
 
 What OpenCode does with a plugin directory:
 
 - **Load.** Nothing installs or downloads. OpenCode imports the package's `./src/index.ts` and
-  resolves dependencies from the clone's own `node_modules`, so `bun install --frozen-lockfile`
-  there pins them to `bun.lock`, the tree Hoorse's tests ran. The catalog entry reports `source`
-  type `local` and the path, with no version: read the commit from the clone.
+  resolves dependencies from the checkout's root `node_modules` (Bun's hoisted install), so
+  `bun install --frozen-lockfile` there pins them to `bun.lock`, the tree Hoorse's tests ran. The
+  catalog entry reports `source` type `local` and the path, with no version: read the commit from
+  the checkout.
 - **Reload.** OpenCode watches the plugin's entry and the local files it imports (not
   `node_modules`) and, when one changes, re-evaluates the plugin in every loaded Location about 0.1
   to 0.2 seconds later, with no request and no restart. A Location loaded later imports whatever is
   on disk. A reload that cannot import keeps running the previous
-  code. Every edit, checkout, pull, rebase and stash in the clone is therefore a live change to the
-  running server's plugin, and an idle server reloads too. The user's own OpenCode Desktop and TUI
-  servers read the same global config, so they hot-reload from that clone as well. A partly
+  code. Every edit, checkout, pull, rebase and stash in the live checkout is therefore a live change
+  to the running server's plugin, and an idle server reloads too. The user's own OpenCode Desktop and
+  TUI servers read the same global config, so they hot-reload from that checkout as well. A partly
   written checkout or an install in progress can activate new source against the old
   `node_modules`. **Change the plugin only in a worktree or another clone, never in
-  `~/coding/opencode-improved`.** Only the bump procedure touches that clone, with every server that loads it stopped.
+  `~/coding/hoorse-live`.** Only the bump procedure touches that checkout, with every server that loads it stopped.
 - **Failure.** A plugin that cannot be imported at start (for example a missing `node_modules`) is a
   `failed` catalog entry with no ID. Sessions keep working; subagents, accounts and the RPC
   namespace are gone, and the server's password variables stay in its environment. Nothing retries
@@ -281,7 +283,7 @@ Plugin locks are per process while its storage is the shared database, so two se
 instances share edges and receipts but not locks.
 
 Compose plugin areas through the single registration in
-[plugin setup](https://github.com/ragokan/opencode-improved/blob/main/src/index.ts). Registering the same RPC ID twice replaces its
+[plugin setup](../packages/oc-plugin/src/index.ts). Registering the same RPC ID twice replaces its
 method map. Handler lifetime follows a Location; work that must survive unload needs the
 existing process coordinators and durable receipts.
 
@@ -379,10 +381,10 @@ storage. Hoorse does not show or edit it; a saved non-default value keeps applyi
 General and Explore are OpenCode's native subagents. Subagent pickers include them without
 model-pinned presets. Their config and Markdown definitions keep their normal provenance and
 editability rules. Native `disabled: true` controls availability.
-See the [plugin model contract](https://github.com/ragokan/opencode-improved#readme) for
+See the [plugin model contract](../packages/oc-plugin/README.md) for
 inherited, configured and caller-provided models.
 
 Keep the native config-command plugin disabled (`-opencode.config.command`) so authored
 commands cannot open another subagent path. Set `experimental.subagent_depth` for the required
-nesting depth. Agent definitions do not bypass OpenCode permissions. See [catalog policy](https://github.com/ragokan/opencode-improved/blob/main/src/delegation-catalog/register.ts)
+nesting depth. Agent definitions do not bypass OpenCode permissions. See [catalog policy](../packages/oc-plugin/src/delegation-catalog/register.ts)
 and [delegation](agent-lifecycle.md#delegation).

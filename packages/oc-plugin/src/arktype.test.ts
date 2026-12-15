@@ -1,17 +1,10 @@
 import { expect, test } from "bun:test";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { ArkErrors } from "arktype/runtime";
 import { StoredEdge } from "#aot/src/delegation/delegation.schema.js";
+import { linkInstalled } from "../test-utils/installed";
 
 const root = resolve(import.meta.dir, "..");
 const aot = join(root, "aot");
@@ -54,8 +47,11 @@ test("prepare emits both packages' precompiled validators from a dependent insta
       recursive: true,
       filter: (source) => !/^(?:aot|node_modules)(?:\/|$)/.test(relative(ccProxy, source)),
     });
-    for (const name of ["@ark", "@types", "arktype", "typescript"])
-      symlinkSync(join(root, "node_modules", name), join(modules, name), "dir");
+    linkInstalled(
+      modules,
+      ["@ark/aot", "@types/bun", "@types/node", "arktype", "typescript"],
+      root,
+    );
 
     const result = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/aot.ts"], {
       cwd: plugin,
@@ -102,7 +98,7 @@ test("precompiled modules import arktype/runtime, Node built-ins and each other 
 // ArkType keeps one configuration per process and throws on a second, different one. cc-proxy's
 // pool loads in this process, and Hoorse's daemon shares the same file.
 test("the ArkType configuration is cc-proxy's", () => {
-  const cc = join(root, "node_modules/cc-proxy");
+  const cc = dirname(Bun.resolveSync("cc-proxy/package.json", root));
   expect(readFileSync(join(root, "arktype.config.ts"), "utf8")).toBe(
     readFileSync(join(cc, "arktype.config.ts"), "utf8"),
   );

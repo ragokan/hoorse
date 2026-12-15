@@ -1,27 +1,42 @@
-# opencode-improved
+# hoorse-oc-plugin (oc-plugin)
 
-Private OpenCode V2 plugin for delegation and accounts.
-[cc-proxy](https://github.com/ragokan/cc-proxy) supplies the Claude subscription pool as a pinned
-private dependency and builds its own account and launch CLI. Do not build it in a checkout
-OpenCode loads.
+OpenCode V2 plugin for delegation and accounts, in the Hoorse repository as `packages/oc-plugin`.
+It works on its own in any OpenCode (TUI, Desktop or another instance) and never imports Hoorse:
+dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test.ts` and
+`.oxlintrc.json` enforce it. [cc-proxy](https://github.com/ragokan/cc-proxy) supplies the Claude
+subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
+build it in a checkout OpenCode loads.
 
 Requires OpenCode 2.5.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
-load its source entry without bundling a second runtime. Plugin ID and RPC namespace
-remain `opencode-improved`.
+load its source entry without bundling a second runtime.
 
-Run `bun install --frozen-lockfile`, then `npm run typecheck`, `npm run lint`,
-`npm run format:check` and `npm test`. The test script runs each file in a separate process with private OpenCode services and a fake
-model. The cached test binary is installed by `bun test-utils/opencode-binary.ts`.
+**Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
+cc-proxy and runs this package's `prepare`. Then set an OpenCode `plugins[].package` to the
+absolute path of `packages/oc-plugin`. Hoorse hosts load it from their live checkout
+([plugin checkout](../../UPDATE.md#plugin-checkout)).
+
+**Runtime identities.** oc-plugin keeps the identities of its earlier name, opencode-improved, so
+installed hosts, stored data and clients keep working: the plugin and RPC ID `opencode-improved`,
+`rpc.opencode-improved.*` events, session `metadata["opencode-improved"]`, the
+`opencode-improved.peer` message marker, `${XDG_DATA_HOME:-~/.local/share}/opencode-improved/`
+(`control`, `marks`, `btop`), the `OPENCODE_IMPROVED_*` environment variables, the
+`Symbol.for("opencode-improved.…")` process-wide state and the plugin option keys. Renaming one
+needs a migration.
+
+**Checks.** `bun run typecheck`, `bun run lint` and `bun run test` here, and `bun fmt --check`
+from the repository root. `bun run test [<bun test arguments>]` (`scripts/test.ts`) runs the tests
+under a private home and PATH (`test-utils/private-home.ts`), with private OpenCode services and a
+fake model; pass a file to run one. The cached test binary is installed by
+`bun test-utils/opencode-binary.ts`.
 
 **Validation.** ArkType Types in `src/**/*.schema.ts` check outside input: plugin storage,
 `opencode.jsonc` edits, RPC requests, OpenCode's service registration, replies and events, and
 cc-proxy's switch event. `ark emit` precompiles them into `aot/`, which is generated and gitignored:
-`bun install` runs it as `prepare` (a no-op while the schemas are unchanged), and `npm run aot` forces it.
-Git dependency consumers must list `opencode-improved` in their root `trustedDependencies` so Bun
-runs `prepare`.
+Hoorse's root `bun install` runs it as this workspace member's `prepare` (a no-op while the schemas
+are unchanged), and `bun run aot` forces it.
 Runtime code imports the validators from `#aot/…` and `ArkErrors` from `arktype/runtime`, so the plugin
 never loads ArkType's parser. Run `bun install` after a checkout that changes a schema, before
-OpenCode loads the clone. `arktype.config.ts` must stay identical to
+OpenCode loads the checkout. `arktype.config.ts` must stay identical to
 cc-proxy's, whose pool loads in the same process. `src/golden/` holds the outcomes the
 hand-written parsers returned; a validator change that alters one fails `golden.test.ts`.
 `.allows()` skips morphs, and with undeclared keys deleted ArkType 3.0.4 turns a narrow written
@@ -32,46 +47,11 @@ or tuple narrows. `src/arktype-allows.test.ts` covers every `.allows()` call.
 Tool input OpenCode already checked against its JSON Schema, option scalars and the side-chat
 and pending-form readers stay hand-written.
 
-**Local CI.** Run `bun scripts/ci-local.ts [<commit-ish>]` on an Apple Silicon Mac.
-CI runs on demand; GitHub Actions is retired. The gate uses the target commit's own script in a
-detached worktree, with a single run lock, pinned Bun, a private home and temp directory, and no
-provider CLI or credentials. Run it from a clone OpenCode does not load.
-
-- The default gate runs typecheck, lint, code formatting, the binary build and unit tests.
-- Before pinning a release, run `bun scripts/ci-local.ts --full <commit-ish>`. This adds six
-  service and integration shards balanced by `test-utils/ci-timings.json`.
-- Use `--jobs` to list jobs or `--only <job>,...` to select them. `--keep` leaves the
-  worktrees in `~/.cache/oi-ci/trees/` for inspection. Remove them with `git worktree remove --force`
-  once done.
-- Passing jobs are reused on identical inputs, including across commits. Docs and research notes
-  do not invalidate a pass; bundled skill Markdown is a runtime asset. CI does not format docs.
-  Use `--force` to run every selected job again.
-
-**Run records.** Each run writes a record in `~/.cache/oi-ci/runs/<id>/` under the lock before it
-starts anything. Step guardians, steps and the processes `spawnTestProcess` and the delegation
-catalog's test server detach register their PID and start time there before they run (`scripts/ci-registry.ts`), and the lock's holder clears
-the record only once `reap()` confirms all of them gone. Before its checkout, a run settles every
-record not cleared: it waits while that run's holder still runs (its `lockf` was killed), stops its
-processes, and refuses with exit 75, naming them, when they are not confirmed gone.
-`--clear-run-records` forgets such records without stopping anything. A run refuses a commit whose
-`scripts/ci-local-guard.ts` lacks its `PROTOCOL`; test that commit with its own script. The
-guardian is the same file in Hoorse. Its limits:
-
-- `~/.cache/oi-ci` is the gate's one authority. Do not delete or replace the lock or a record during
-  a run, and never clear a record by deleting the lock; another HOME is another gate, and a launcher
-  older than the run record ignores records.
-- A detached process nothing registered, and that the reaper did not see under a registered one
-  before its parent exited, is only reported: detached Git or Claude renewal helpers once launchd
-  adopts them, say.
-- A registered group whose leader is gone stays the run's while it has members, also in a later
-  run's recovery: a group ID reused after its group emptied unseen is taken for the run's. A PID
-  reused within the same second, or between the last check and `kill()`, can be signalled.
-- CI is no sandbox: a job's code runs as you.
-
-Read `~/.local/state/oi-ci/<full-sha>/result` for the last complete default verdict, or
-`result-full` for the last full verdict. Each run has a timestamped subdirectory with
-`summary.txt` (wall time, CPU-seconds and reuse), `result` and a log per executed job.
-`--only` does not update the complete verdicts.
+**CI.** Hoorse's gate (`bun scripts/ci-local.ts` at the repository root) runs this package's
+typecheck and lint in its `checks` job and its tests in the `plugin-units` and `plugin-e2e` jobs,
+under the same private home ([jobs](../../docs/testing.md#jobs)); GitHub CI's `plugin` job runs
+them too. The gate's run records and step guardian are Hoorse's; `test-utils/ci-registry.ts` is the
+process registry both use.
 
 Private test servers, including plain/managed replacements, must use the harness's
 `spawnTestProcess` guardian. Native managed services ignore stdin closure, so caller
@@ -272,7 +252,9 @@ failure toast is unchanged: OpenCode shows it for any session and offers to open
 It is not part of `./tui`, so it loads only where `cli.json` lists it after disabling the built-in:
 
 ```json
-{ "plugins": ["-opencode.notifications", "/path/to/opencode-improved/src/session-attention"] }
+{
+  "plugins": ["-opencode.notifications", "/path/to/hoorse/packages/oc-plugin/src/session-attention"]
+}
 ```
 
 Without the disable directive, the open session alerts twice. It copies OpenCode 2.5.1's plugin.
@@ -295,7 +277,7 @@ standalone stdio supervisor, not part of the plugin; put it in front of the serv
           "/path/to/bun",
           "--no-env-file",
           "--config=/dev/null",
-          "/path/to/opencode-improved/src/mcp-supervise/mcp-supervise.ts",
+          "/path/to/hoorse/packages/oc-plugin/src/mcp-supervise/mcp-supervise.ts",
           "cua-driver",
           "mcp"
         ]
@@ -328,7 +310,7 @@ order:
 
 ```json
 {
-  "package": "/path/to/opencode-improved",
+  "package": "/path/to/hoorse/packages/oc-plugin",
   "options": {
     "modelFallback": {
       "chains": [

@@ -6,15 +6,15 @@ its schema and migrations. Hoorse does not import legacy agent records.
 
 ## Storage owners
 
-| Owner                     | Data                                                                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenCode                  | Sessions, messages, titles, projects, worktrees, credentials, automations and viewed watermarks                                                       |
-| OpenCode config           | Agents, models, MCP definitions, instructions and runtime flags; see [OpenCode](opencode.md)                                                          |
-| opencode-improved storage | Host policy, accounts, delegation edges and links, Side chat reverse references, MCP choices/names, git receipts, hidden projects and plugin problems |
-| Session metadata          | The plugin's presentation annotations                                                                                                                 |
-| SQLite marks sidecar      | Pin ranks and explicit Done acknowledgements per OpenCode database                                                                                    |
-| Hoorse daemon files       | Admission/config, daemon identity, push tokens, uploads, logs and managed-service ownership                                                           |
-| Device storage            | Saved hosts, UI state, composer drafts, new-session preferences and the [host cache](timeline-sync.md#persisted-cache); addresses include the host    |
+| Owner                                | Data                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode                             | Sessions, messages, titles, projects, worktrees, credentials, automations and viewed watermarks                                                       |
+| OpenCode config                      | Agents, models, MCP definitions, instructions and runtime flags; see [OpenCode](opencode.md)                                                          |
+| hoorse-oc-plugin (oc-plugin) storage | Host policy, accounts, delegation edges and links, Side chat reverse references, MCP choices/names, git receipts, hidden projects and plugin problems |
+| Session metadata                     | The plugin's presentation annotations                                                                                                                 |
+| SQLite marks sidecar                 | Pin ranks and explicit Done acknowledgements per OpenCode database                                                                                    |
+| Hoorse daemon files                  | Admission/config, daemon identity, push tokens, uploads, logs and managed-service ownership                                                           |
+| Device storage                       | Saved hosts, UI state, composer drafts, new-session preferences and the [host cache](timeline-sync.md#persisted-cache); addresses include the host    |
 
 Plugin storage is in OpenCode's DB under the plugin ID. Folder identity is not uniform across
 these boundaries: native Locations retain their reported directory, and so does the app's folder
@@ -105,8 +105,8 @@ can race it.
 
 OpenCode copies metadata into children and forks. Versioned annotation readers require the
 owner ID to match the session; the first edit starts a record under the new owner. See the
-[annotation contract](https://github.com/ragokan/opencode-improved/blob/main/src/annotations/record.ts) and
-[serialized edits](https://github.com/ragokan/opencode-improved/blob/main/src/annotations/register.ts).
+[annotation contract](../packages/oc-plugin/src/annotations/record.ts) and
+[serialized edits](../packages/oc-plugin/src/annotations/register.ts).
 
 ## Unread
 
@@ -136,7 +136,7 @@ See [read-session.ts](../packages/app/src/core/stores/read-session.ts).
 
 ## Done and Pins
 
-opencode-improved keeps explicit Done acknowledgements and Pin ranks in its own SQLite file
+oc-plugin keeps explicit Done acknowledgements and Pin ranks in its own SQLite file
 under its data directory, scoped to the canonical OpenCode database. Marking a chat never
 writes native session metadata or changes its activity time. The app reads a snapshot on
 connection and applies revisioned row changes from OpenCode discovery. See

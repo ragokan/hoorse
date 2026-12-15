@@ -47,7 +47,7 @@ component body is `createSidebarModel`.
 | `collate.ts` | `compareText(a, b, { numeric?, sensitivity? })`: ICU-like ordering (see Notes) |
 | `version.ts` | `MIN_DAEMON_VERSION`: the oldest daemon release this app accepts (older ones get the daemon-outdated callout) (re-exported by `src/app/app-info.ts`); the hello's `APP_VERSION` (`hosts/connection.ts`) falls back to it |
 | `transport.ts` | `HostTransport` (what stores talk to), `daemonTransport(client)`, call/event/file types, `EventsTunnelState` (the daemon tunnel's event-stream state) |
-| `api.ts` | `OpenCodeApi` (typed native routes + `opencode-improved` RPCs), `ApiError`, `UnsupportedPluginMethodError`, `isNotFound`, `isConnectionEnded`, `errorMessage`, `isFolderMissingError`, `FOLDER_MISSING_MESSAGE` |
+| `api.ts` | `OpenCodeApi` (typed native routes + oc-plugin's `opencode-improved` RPCs), `ApiError`, `UnsupportedPluginMethodError`, `isNotFound`, `isConnectionEnded`, `errorMessage`, `isFolderMissingError`, `FOLDER_MISSING_MESSAGE` |
 | `events.ts` | `EventHub`: one resumable event subscription per host, demand leases, fan-out |
 | `hosts/discovery.ts` | `discoverLocalDaemon()`, `readLocalCredential()`, `hoorseHome()`, `parseListen()`, `localDaemonServerId()` (tracked pid-file serverId), `refreshLocalDaemonServerId()` |
 | `hosts/registry.ts` | `HostRegistry`: local host + saved remotes (probe/upsert by serverId, remove incl. local; `HostIdentityClaimRefusedError`) (Storage `core.hosts.v1`), per-host clientIds (`core.clientIds.v1`), per-host color/badge/local name on this device (`core.hostAppearance.v1`) |
@@ -403,7 +403,7 @@ class HostStore {
   refreshControlFolder(signal?): Promise<string | null>;        // info.get
   projectsError(): unknown;                      // "Couldn't load projects": projects list, else control folder, else hidden list (null: all read)
   retryProjects(): Promise<void>;                // the banner's Retry: reads all three again
-  edges(): { edges; currentOperationIDs };        // delegation edges (opencode-improved)
+  edges(): { edges; currentOperationIDs };        // delegation edges (oc-plugin)
   archivedSessions(): SessionInfo[] | undefined; loadArchived(): Promise<void>;   // once read, sync/archive/unarchive keep it current
 
   // Timelines and per-folder catalogs
@@ -478,7 +478,7 @@ class HostStore {
 - **Status.** `busy` while the session is in the host's active set (`GET /api/session/active` plus
   `session.execution.*` events). It is `retry` instead only while the session's timeline is open and
   its last assistant message carries `retry` (the app's `nativeStatus`). Otherwise it is `idle`.
-- **Unread.** True when `time.idle > time.viewed`, or when the opencode-improved annotation's
+- **Unread.** True when `time.idle > time.viewed`, or when the oc-plugin annotation's
   `unread.at` is at or after `time.viewed`. A nested child is never unread; its parent owns read state.
 - **Needs input.** A pending permission, or a pending form. A `question` form a delegated child
   asks is routed to its parent agent instead: `sessions.question_audience` (re-read when a

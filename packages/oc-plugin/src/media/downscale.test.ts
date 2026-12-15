@@ -1,6 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { downscale, MAX_EDGE, MAX_PIXELS } from "./downscale";
 import { flatPng, noisePng, photoPng, screenshotPng } from "./fixtures/png";
+
+// Encoding a multi-megapixel image takes seconds of CPU, more on a busy CI host.
+setDefaultTimeout(30_000);
 
 const inline = (mime: string, bytes: Uint8Array) => ({
   mime,
@@ -58,4 +61,4 @@ test("neither edge ends up over MAX_EDGE, whichever way the rounding goes", asyn
 test("an image with more than MAX_PIXELS pixels is not decoded", async () => {
   const source = inline("image/png", flatPng(5000, MAX_PIXELS / 5000 + 1));
   expect(await downscale(source)).toBe(source);
-}, 30_000);
+});

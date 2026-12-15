@@ -1,6 +1,6 @@
 import type { OpenCodeCallResponse } from "@hoorse/protocol/opencode";
 import { MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/protocol/opencode/tool-attachment";
-import { readBoundedBytes } from "../utils/bounded-response.js";
+import { readBoundedBytes } from "hoorse-oc-plugin/http";
 import { OpenCodeFault } from "./connection.js";
 
 // Larger files and media are read in Range pages.

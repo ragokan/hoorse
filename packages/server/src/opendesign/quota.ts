@@ -4,9 +4,9 @@ import {
   type OpenDesignConfig,
   type OpenDesignQuota as Usage,
   type OpenDesignWindow as Window,
-} from "opencode-improved/opendesign-usage";
+} from "hoorse-oc-plugin/opendesign-usage";
 
-export { OpenDesignUnavailable, readOpenDesignConfig } from "opencode-improved/opendesign-usage";
+export { OpenDesignUnavailable, readOpenDesignConfig } from "hoorse-oc-plugin/opendesign-usage";
 
 // The card reader leaves out a window it cannot read, so every window here is complete.
 // The plugin owns that rule; quota.test.ts guards it through the card path.

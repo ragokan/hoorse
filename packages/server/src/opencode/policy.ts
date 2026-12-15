@@ -3,7 +3,7 @@ import { lstat, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { type } from "arktype";
-import { withinRoot } from "opencode-improved/path";
+import { withinRoot } from "hoorse-oc-plugin/path";
 import {
   OPENCODE_FOLDER_MISSING_MESSAGE,
   type OpenCodeCallRequest,

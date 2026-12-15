@@ -13,7 +13,7 @@ subagents and automations support that workflow. A familiar feature earns its
 place by improving it; familiarity alone is not a requirement.
 
 OpenCode V2 is the only runtime. A session created in its TUI or Desktop belongs in the same list as one
-created through Hoorse. opencode-improved supplies host policy. [Architecture](architecture.md)
+created through Hoorse. hoorse-oc-plugin (oc-plugin) supplies host policy. [Architecture](architecture.md)
 owns the boundaries.
 
 ## Your environment

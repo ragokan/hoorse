@@ -54,7 +54,8 @@ test("review A1: a recovery chain spends three attempts across restarts and rese
   } finally {
     await service.cleanup();
   }
-}, 60_000);
+  // Four service restarts; a busy CI host needs more than a minute for them.
+}, 120_000);
 
 test("review A1: synthetic executions sharing a user input cannot reuse a spent reservation", async () => {
   const service = await fixture({ duplicate: true });

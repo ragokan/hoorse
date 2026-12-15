@@ -1,8 +1,8 @@
-import { projectRows } from "opencode-improved/project-projection";
+import { projectRows } from "hoorse-oc-plugin/project-projection";
 import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
 import { nativeResponse } from "./response.js";
 
-export { createProjectFolderProbe } from "opencode-improved/project-projection";
+export { createProjectFolderProbe } from "hoorse-oc-plugin/project-projection";
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)

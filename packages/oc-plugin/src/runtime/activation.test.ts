@@ -103,9 +103,11 @@ test("an anonymous import failure is terminal only for the known plugin source",
     ],
   });
   const local = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
-  const requested = [local, "/home/peer/coding/opencode-improved"].map((path) =>
-    peer(() => Response.json(failed(path))),
-  );
+  const requested = [
+    local,
+    "/home/peer/coding/hoorse-live/packages/oc-plugin",
+    "/home/peer/coding/opencode-improved",
+  ].map((path) => peer(() => Response.json(failed(path))));
   const unrelated = peer(() => Response.json(failed(`${local}/other`)));
   try {
     await expect(call(unrelated.server.url.href)).rejects.toMatchObject({

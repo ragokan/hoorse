@@ -1,7 +1,7 @@
 # Architecture
 
 Hoorse is a UI for OpenCode V2. Put execution behavior in OpenCode, then its config, then
-opencode-improved. The Hoorse daemon supplies the app's connection and host services.
+hoorse-oc-plugin (oc-plugin). The Hoorse daemon supplies the app's connection and host services.
 
 ```text
 Mac / iPad / Android
@@ -11,7 +11,7 @@ Hoorse daemon
   └─ files, push, problem log
         ↕ HTTP / SSE on loopback
 OpenCode shared service (launchd agent; default port 49374) ← TUI / Desktop
-  └─ opencode-improved: subagents, cc-proxy, accounts, annotations
+  └─ oc-plugin: subagents, cc-proxy, accounts, annotations
 ```
 
 OpenCode never calls a Hoorse daemon. Sessions and subagents work without one. A host's
@@ -20,14 +20,14 @@ app connects to each host directly ([connected hosts](connected-hosts.md)).
 
 ## Owners
 
-| Package                                                           | Boundary                                                                                                                       |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/server`                                                 | Hoorse admission, OpenCode bridge and service ownership, retained host services                                                |
-| [opencode-improved](https://github.com/ragokan/opencode-improved) | OpenCode plugin: subagents, in-process cc-proxy Claude pool, accounts, annotations, config, MCP folder choices and git actions |
-| `packages/protocol`                                               | Hoorse envelopes, permission names and binary framing; native payloads remain OpenCode's                                       |
-| `packages/client`                                                 | The daemon client; `opencode.call`, event demand and the [worktree project fold](data-model.md#plugin-storage)                 |
-| `packages/app`                                                    | The Hoorse app (NSH): Mac, iPad and Android phone client over the daemon protocol                                              |
-| `packages/cli`                                                    | Daemon, host and OpenCode-service administration; use OpenCode for session commands                                            |
+| Package                                                 | Boundary                                                                                                                                             |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/server`                                       | Hoorse admission, OpenCode bridge and service ownership, retained host services                                                                      |
+| [`packages/oc-plugin`](../packages/oc-plugin/README.md) | OpenCode plugin: subagents, in-process cc-proxy Claude pool, accounts, annotations, config, MCP folder choices and git actions; never imports Hoorse |
+| `packages/protocol`                                     | Hoorse envelopes, permission names and binary framing; native payloads remain OpenCode's                                                             |
+| `packages/client`                                       | The daemon client; `opencode.call`, event demand and the [worktree project fold](data-model.md#plugin-storage)                                       |
+| `packages/app`                                          | The Hoorse app (NSH): Mac, iPad and Android phone client over the daemon protocol                                                                    |
+| `packages/cli`                                          | Daemon, host and OpenCode-service administration; use OpenCode for session commands                                                                  |
 
 Read [OpenCode](opencode.md) for service hosting, [session lifecycle](agent-lifecycle.md) for
 execution, and [data model](data-model.md) for persistence.

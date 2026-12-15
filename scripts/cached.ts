@@ -8,7 +8,7 @@
 import * as fs from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { ensureTools, jobEnv } from "./ci-local";
+import { PLUGIN, ensureTools, jobEnv, pluginEnv } from "./ci-local";
 import { admitAdvisory } from "./heavy-slots";
 import { junitPasses } from "./test-reports";
 
@@ -156,10 +156,10 @@ async function runFiles(
 ) {
   const bun = tools?.bun;
   const env = testEnvironment(tmp, !!bun);
-  const runHeavy = async (label: string, argv: string[], cwd: string) => {
+  const runHeavy = async (label: string, argv: string[], cwd: string, own = {}) => {
     const slot = await admitAdvisory(label);
     try {
-      return await run(argv, cwd, { ...env, HOORSE_HEAVY_ADMITTED: "1" });
+      return await run(argv, cwd, { ...env, ...own, HOORSE_HEAVY_ADMITTED: "1" });
     } finally {
       slot.release();
     }
@@ -175,6 +175,7 @@ async function runFiles(
       t.file,
       [...argv, "--reporter=junit", `--reporter-outfile=${junit}`, ...args],
       join(root, t.cwd),
+      t.cwd === PLUGIN ? pluginEnv(tmp, argv[0]) : {},
     );
     if (!ok || !junitPasses(readText(junit)).includes(target)) failed.add(t.file);
   }

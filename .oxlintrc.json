@@ -3,7 +3,9 @@
   "options": {
     "typeAware": false
   },
-  "ignorePatterns": [".tmp/**", "packages/app/**"], // packages/app is the NSH app: `nsh check/build/test` there owns its checks, not root oxlint.
+  // packages/app is the NSH app: `nsh check/build/test` there owns its checks, not root oxlint.
+  // packages/oc-plugin lints with its own config (`bun run lint` there; the checks job runs it).
+  "ignorePatterns": [".tmp/**", "packages/app/**", "packages/oc-plugin/**"],
   "plugins": ["unicorn", "typescript", "oxc", "import", "promise"],
   "jsPlugins": ["./scripts/oxlint/hoorse-plugin.mjs"],
   "categories": {

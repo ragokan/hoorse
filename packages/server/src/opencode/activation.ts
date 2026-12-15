@@ -2,7 +2,7 @@ import {
   awaitLocationPlugins,
   LocationActivationTimeoutError,
   type ActivationClock,
-} from "opencode-improved/activation";
+} from "hoorse-oc-plugin/activation";
 import { OpenCodeFault, type OpenCodeConnection, type OpenCodeEndpoint } from "./connection.js";
 
 // Observed activation is 2 to 10 s on a loaded single core. The wait ends there; the call that

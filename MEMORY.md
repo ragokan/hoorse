@@ -13,11 +13,11 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   worktrees and more) without asking.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
-- **Never edit, switch branches, pull, rebase, reset or stash in the plugin checkout** that OpenCode
-  loads (`~/coding/opencode-improved`). OpenCode reloads the plugin on any file change, so a
-  checkout there changes the running server's plugin. Work on the plugin in a worktree or another
-  clone. Only the [bump procedure](UPDATE.md#plugin-checkout) moves that clone, with every server
-  that loads it stopped.
+- **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that
+  OpenCode loads oc-plugin from (`~/coding/hoorse-live`). OpenCode reloads the plugin on any file
+  change, so a checkout there changes the running server's plugin. Work in a worktree or another
+  clone. Only the [bump procedure](UPDATE.md#plugin-checkout) moves that checkout, with every
+  server that loads it stopped.
 - Never stop, restart or probe an installed Hoorse daemon (port 3737) without the machine owner's
   authorization. Approval to install Hoorse doesn't cover quitting other apps or stopping a shared
   OpenCode; [UPDATE.md](UPDATE.md#deployment-execution) owns the execution plan.

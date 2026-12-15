@@ -18,7 +18,7 @@ and delegated Agent policy.
 A release touches up to four hosts: a build host, the machines that run OpenCode and Hoorse, the
 host that serves the Claude pool (if any), and the devices. Do not assume a path or credential from
 one host exists on another. A host that serves the [Claude pool](docs/accounts.md#remote-pool-host)
-serves every other host, so every plugin pin and cc-proxy build reaches it too, its OpenCode
+serves every other host, so every plugin move and cc-proxy build reaches it too, its OpenCode
 restarts first, and restarting it interrupts Claude turns everywhere: include their activity in its
 window.
 
@@ -26,12 +26,12 @@ window.
    [`result-full`](docs/testing.md#reading-a-result) from `bun scripts/ci-local.ts --full <sha>` on that
    exact commit. [QA](docs/qa.md) owns required evidence and platform coverage. Once frozen, queue
    later reviewed branches for the next release. A source change creates a new candidate: repeat
-   exact-head CI and the artifact builds. Advance the plugin pin only to its exact green commit.
+   exact-head CI and the artifact builds. Move a live checkout only to an exact green commit.
 2. Build the selected artifacts from that tree using the [shared-machine priority](docs/testing.md#shared-machine).
-   Each host loads the plugin source from its own checkout at the root pin
+   Each host loads oc-plugin from its own live checkout at the release commit
    ([plugin checkout](#plugin-checkout)); build [cc-proxy](#build-cc-proxy) from a separate clone.
    Keep hashes, signatures, logs, the previous release set and manager/config backups, and record
-   each host's plugin checkout SHA.
+   each host's live checkout SHA.
 3. Install the release on one machine first, note its version in the release evidence and let the maintainer try
    it there as [Hoorse Beta](#hoorse-beta). The other machines and the devices follow only after the
    maintainer accepts it.
@@ -291,7 +291,7 @@ a parent process. Keep the smoke deadlines unchanged.
 | Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                             |
 | ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission |
 | Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                              |
-| opencode-improved source     | Each host loads its own checkout at the root pin ([plugin checkout](#plugin-checkout))                                                                                                                           |
+| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                     |
 | `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                              |
 
 The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
@@ -302,14 +302,14 @@ The Mac packaging verifies the signature and designated requirement (`codesign -
 Before shipping a release that raises the [tested OpenCode version](docs/opencode.md#version-rule),
 confirm each host runs at least that version; older hosts lose writes.
 
-The plugin loads source. Its root pin ([config and plugin](docs/opencode.md#config-and-plugin)) feeds
-fixtures, CI, the cc-proxy pin and each host's [checkout](#plugin-checkout).
-`bun install --frozen-lockfile` needs read access to both git dependencies, opencode-improved and
-cc-proxy, through your GitHub HTTPS credential helper. Do not put a token in a dependency URL or
-lockfile.
+The plugin loads source: hoorse-oc-plugin (oc-plugin) is the workspace package `packages/oc-plugin`
+([config and plugin](docs/opencode.md#config-and-plugin)), and each host runs it from its own
+[live checkout](#plugin-checkout). `bun install --frozen-lockfile` needs read access to its private
+git dependency, cc-proxy, through your GitHub HTTPS credential helper. Do not put a token in a
+dependency URL or lockfile.
 
 Neither the binary nor the Mac app bundles OpenCode or the plugin. Each host needs its own OpenCode,
-cc-proxy and a plugin checkout. The service resolves the installed binary on each launch; never
+cc-proxy and a live checkout. The service resolves the installed binary on each launch; never
 substitute a CI-cache binary for production.
 
 In an SSH build shell put the CI-pinned Bun (`scripts/bun-version.txt`) on PATH and set
@@ -326,9 +326,9 @@ artifacts and build logs.
 
 ### Build cc-proxy
 
-Build from a separate clone before downtime, at the cc-proxy pin in the root plugin pin's lockfile.
-Use the [Mac GUI Git context](#plugin-checkout) for private repository access. Never build in the
-loaded plugin checkout.
+Build from a separate clone before downtime, at the cc-proxy pin in the release commit's root
+lockfile. Use the [Mac GUI Git context](#plugin-checkout) for private repository access. Never build
+in the live checkout.
 
 ```bash
 git clone --no-checkout https://<github-user>@github.com/ragokan/cc-proxy.git <cc-proxy-build>
@@ -390,7 +390,7 @@ external mode; where the Mac app owns the daemon, it is the desktop-owned daemon
 Configure each host's global OpenCode JSONC with the plugin checkout, native todos and the
 ten-minute Location idle timeout. Generate the snippet with `bun scripts/opencode/config.ts` on the
 destination host and merge it into the existing config. It sets `package` to the absolute path of
-`~/coding/opencode-improved` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
+`~/coding/hoorse-live/packages/oc-plugin` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
 `ccProxyRoot` to `~/.cc-proxy`, `ccProxyPath` to `~/.local/bin/cc-proxy`, `ccProxyHelperHome` to
 `~/.cc-proxy/helper`, and sets `ccProxyUrl` to `http://127.0.0.1:7474`. The snippet also supplies the
 todo/idle timeout, MCP startup/catalog timeouts and the
@@ -420,7 +420,7 @@ Readiness on each machine:
 - The registered loopback URL answers authenticated `/api/info` with the native PID, and returns 401
   without authentication. Repeat after a native replacement.
 - `opencode service status` reports the PID shown by `launchctl print gui/<uid>/<label>`.
-- opencode-improved is active from the [pinned checkout](#plugin-checkout). CLI/TUI discovery reuses
+- oc-plugin (plugin ID `opencode-improved`) is active from the [live checkout](#plugin-checkout). CLI/TUI discovery reuses
   that PID; Desktop reaches This computer.
 - A TUI-originated turn shows live in Hoorse. A Hoorse restart or quit leaves the native PID and turn
   running.
@@ -481,11 +481,14 @@ whole environment. Allow ordinary launchd additions (`XPC_*`, `OSLogRateLimit`, 
 
 ### Plugin checkout
 
-Each host's OpenCode loads the plugin from `~/coding/opencode-improved`, that host's own clone, by
-absolute path. The config names a directory, not a SHA, so a pin-only bump edits neither config nor
-dotfiles. The generator (`bun scripts/opencode/config.ts`) prints the entry and exits non-zero unless
-the directory is a clone of ragokan/opencode-improved, has a clean tree and `node_modules`, and has
-HEAD equal to the root pin. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
+Each host's OpenCode loads oc-plugin from `~/coding/hoorse-live/packages/oc-plugin`, in that host's
+own clone of ragokan/hoorse (the live checkout), by absolute path. The config names a directory, not
+a SHA, so moving the checkout edits neither config nor dotfiles. The generator
+(`bun scripts/opencode/config.ts [<commit>]`) prints the entry and exits non-zero unless the live
+checkout is a clone of ragokan/hoorse with a clean tree, cc-proxy installed at the root lockfile's
+pin and oc-plugin's generated validators (`packages/oc-plugin/aot/`), and, when a commit is given,
+HEAD at that commit. Commits from before oc-plugin moved into this repository have no
+`packages/oc-plugin`: never move the live checkout back past it. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
 does with that directory, including that it reloads the plugin when its files change.
 
 **Bump, per host.** The checkout is live code for every OpenCode server that loads it, and a loaded
@@ -494,7 +497,7 @@ server activates new or half-written source against the old `node_modules`. Keep
 stopped from the first change until the checkout is installed and validated. Begin with no subagent,
 automation or turn running.
 
-1. **Preflight, servers still running.** `git -C ~/coding/opencode-improved fetch` changes only `.git`
+1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`
    and needs the GitHub credential. `gh` keeps its token in the login Keychain, which an SSH shell
    cannot use. Run the fetch from a terminal in the logged-in GUI session on that Mac, or as a
    one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute `ProgramArguments` are
@@ -504,17 +507,16 @@ automation or turn running.
    must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
    for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
    never print a token. Then, without touching the working tree, check that `git status --porcelain`
-   prints nothing (stop on a dirty tree) and `git cat-file -e <pin>^{commit}` succeeds. Choose the
-   move: if `main` is an ancestor of the pin (`git merge-base --is-ancestor main <pin>`), fast-forward
-   main to the pin; if the pin is an ancestor of `origin/main`, check out the pin. Otherwise stop;
-   never reset, stash or discard here. Record the move, the current checkout HEAD, the previous
-   matched Hoorse release and plugin pin, and private backups of the live config, its dotfiles source
-   and the cc-proxy binary. A checkout-only rollback uses that previous release's pin.
+   prints nothing (stop on a dirty tree) and `git cat-file -e <commit>^{commit}` succeeds for the
+   release commit. The move is `git checkout --detach <commit>`; never reset, stash or discard here.
+   Record the current checkout HEAD, the previous matched Hoorse release and private backups of the
+   live config, its dotfiles source and the cc-proxy binary. A checkout-only rollback uses that
+   previous release's commit.
 
-   On **each machine**, rehearse the exact plugin pin in a disposable checkout with a fresh Bun cache
+   On **each machine**, rehearse the exact commit in a disposable checkout with a fresh Bun cache
    and the same GUI Git credential helper. Run the CI-pinned Bun's `bun install --frozen-lockfile`,
-   check `node_modules/cc-proxy/.bun-tag` against the plugin lockfile, and check the cc-proxy
-   artifact's SHA-256 against the build record. A warm cache or a plugin-only fetch does not prove
+   check `node_modules/cc-proxy/.bun-tag` against the root lockfile, and check the cc-proxy
+   artifact's SHA-256 against the build record. A warm cache or a Hoorse-only fetch does not prove
    access to cc-proxy. Stop before downtime if any rehearsal fails; never put credentials in URLs or
    logs.
 
@@ -533,8 +535,8 @@ automation or turn running.
    3. Run the CI-pinned Bun's `bun install --frozen-lockfile` in the checkout using the rehearsed GUI
       Git context.
    4. Install the matching [cc-proxy build](#build-cc-proxy).
-   5. `bun scripts/opencode/config.ts`, from a Hoorse checkout at the release commit, passes. On a
-      pin-only bump its snippet equals the config's entry. Merge it on first provisioning or if the
+   5. `bun scripts/opencode/config.ts <commit>`, run in the live checkout, passes. On a move
+      that changes no option its snippet equals the config's entry. Merge it on first provisioning or if the
       release changes an option such as `ccProxyPath`.
 
    If any of these fails, stay stopped and roll back (step 5) before any restart.
@@ -542,9 +544,9 @@ automation or turn running.
 4. **Restart and accept.** `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist` starts
    the service. A laptop must be awake with its lid open. Then:
    - Poll `GET /api/plugin` with a normal folder's `location[directory]` on the server URL,
-     authenticated as for `/api/info`, until `opencode-improved` is `active`. Require `source` of type
-     `local` and the checkout's path. A local source reports no version; check that `rev-parse HEAD`
-     in the checkout equals the root pin. A `failed` entry for the checkout's path has no ID. A plugin
+     authenticated as for `/api/info`, until `opencode-improved` (oc-plugin's plugin ID) is `active`.
+     Require `source` of type `local` and the path of `packages/oc-plugin` in the checkout. A local
+     source reports no version; check that `rev-parse HEAD` in the checkout equals the release commit. A `failed` entry for the checkout's path has no ID. A plugin
      that is not `active` never removed the server password from the environment: stop the server
      again and fix it or roll back before it runs agents.
    - During [Location activation](packages/server/src/opencode/activation.ts), retry a read-only
@@ -563,19 +565,19 @@ automation or turn running.
      `opencode-pty` child, its extracted binary and socket. Archive acceptance sessions through
      OpenCode on every exit path; leave a seed open only until its continuation check.
 5. **Roll back the matched previous release with every server still stopped.** Restore the previous
-   Hoorse release, live OpenCode config, managed dotfiles source, the cc-proxy binary and plugin pin
-   together: `git -C ~/coding/opencode-improved checkout --detach <previous release pin>` and
+   Hoorse release, live OpenCode config, managed dotfiles source, the cc-proxy binary and live checkout
+   together: `git -C ~/coding/hoorse-live checkout --detach <previous release commit>` and
    `bun install --frozen-lockfile` using the same GUI Git context, then run the previous Hoorse
    release's generator and acceptance checks. Restart only after restoring and validating the matched
    set, then recheck host connectivity and Claude readiness. A rollback after acceptance begins with
    step 2 again.
 
-Agents change the plugin in a worktree or another clone, never in this checkout
+Agents change oc-plugin in a worktree or another clone, never in the live checkout
 ([the rule](docs/opencode.md#config-and-plugin)).
 
 ## Deploy a daemon
 
-Updating the Hoorse binary does not require restarting OpenCode. A plugin pin bump follows
+Updating the Hoorse binary does not require restarting OpenCode. Moving the live plugin follows
 [plugin checkout](#plugin-checkout). If the deploying agent runs on the host, use the
 [detached/other-host execution plan](#deployment-execution).
 

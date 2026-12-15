@@ -64,9 +64,7 @@ function subject(options: Partial<AzureCostsOptions> = {}) {
 
 describe("proxyOrigin and proxyStats", () => {
   test("take the origin of an http(s) base URL and nothing else", () => {
-    expect(proxyOrigin("http://100.64.0.10:7475/example-eastus")).toBe(
-      "http://100.64.0.10:7475",
-    );
+    expect(proxyOrigin("http://100.64.0.10:7475/example-eastus")).toBe("http://100.64.0.10:7475");
     expect(proxyOrigin("https://proxy.example:8443/a/b?x=1")).toBe("https://proxy.example:8443");
     for (const none of [null, undefined, "", "not a url", "file:///etc/passwd"])
       expect(proxyOrigin(none)).toBeNull();

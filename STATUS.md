@@ -9,18 +9,18 @@ history keeps earlier states.
 Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 ([changelog](CHANGELOG.md)). Nothing is published or released from this repository.
 
-| Part                 | State                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version              | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                      |
-| NSH                  | Nightly `ec27ee3`, pinned in `packages/app/nsh.lock` ([app guide](packages/app/AGENTS.md#nsh-version))                                                              |
-| OpenCode             | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                |
-| Bun                  | `scripts/bun-version.txt`                                                                                                                                           |
-| CI                   | GitHub-hosted: scrub guard, then the app jobs once opencode-improved and cc-proxy are readable; the root jobs run in the local gate ([testing](docs/testing.md#ci)) |
-| NSH issues in flight | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                          |
+| Part                 | State                                                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version              | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                             |
+| NSH                  | Nightly `ec27ee3`, pinned in `packages/app/nsh.lock` ([app guide](packages/app/AGENTS.md#nsh-version))                                                     |
+| OpenCode             | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                       |
+| Bun                  | `scripts/bun-version.txt`                                                                                                                                  |
+| CI                   | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci)) |
+| NSH issues in flight | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                 |
 
 ## Open decisions
 
-- **Quiet single-session archive RPC:** a new additive opencode-improved method could inspect and
+- **Quiet single-session archive RPC:** a new additive oc-plugin method could inspect and
   commit a quiet single session under the same archive/admission locks, removing one round trip and
   the duplicate inspection when no confirmation is needed; the app would use it only when the
   inspection requires no confirmation and keep `sessions.archive` for confirmed paths. Not

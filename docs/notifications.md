@@ -59,7 +59,7 @@ identifies its exact parent as missing. Timeouts, aborts and invalid replies do 
 deletion. An invalidation that aborts an ancestry read does not make the session an independent
 root; the next completion attempt reads the parent again. Settlement and delivery share the ancestry
 result. The matching plugin's
-[notification-settlement policy](https://github.com/ragokan/opencode-improved#notification-settlement)
+[notification-settlement policy](../packages/oc-plugin/README.md#notification-settlement)
 owns missing-folder retirement and proof diagnostics.
 
 A parent-routable question on a native child (one with `parentID`) goes to its parent agent, so the

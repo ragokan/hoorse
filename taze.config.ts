@@ -9,7 +9,7 @@ export default defineConfig({
   nodeVersion: false,
   exclude: [
     "@opencode/client", // Matches the tested OpenCode runtime.
-    "opencode-improved", // Matches the reviewed OpenCode plugin commit.
+    "cc-proxy", // The plugin pins the reviewed cc-proxy commit.
     "react-native@>=0.89", // Allow patches on Expo SDK 58's React Native 0.88 line.
     "react-native-enriched-markdown", // Stable replaced the MD4C parser and codegen our patch uses.
     "solid-js@>=2", // @opencode/client 2.4.4 imports the Solid 1 solid-js/store entry point.

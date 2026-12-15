@@ -1,7 +1,7 @@
 import { vi } from "bun:test";
 import { setImmediate } from "node:timers/promises";
 
-export { waitFor } from "opencode-improved/test-utils/bun";
+export { waitFor } from "hoorse-oc-plugin/test-utils/bun";
 
 /** Advances fake timers a millisecond at a time, yielding between ticks so promise continuations can schedule the next timer before the clock passes its deadline. */
 export async function advanceTimersByTimeAsync(milliseconds: number): Promise<void> {

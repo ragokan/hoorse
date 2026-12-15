@@ -1,11 +1,12 @@
 {
-  "name": "opencode-improved",
+  "name": "hoorse-oc-plugin",
   "version": "0.8.1",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ragokan/opencode-improved.git"
+    "url": "https://github.com/ragokan/hoorse.git",
+    "directory": "packages/oc-plugin"
   },
   "type": "module",
   "imports": {
@@ -21,12 +22,14 @@
     "./ccproxy-schema": "./aot/src/accounts/claude/ccproxy.schema.js",
     "./bounded-probe": "./src/shared/bounded-probe.ts",
     "./control-folder": "./src/shared/control-folder.ts",
+    "./http": "./src/shared/http.ts",
     "./opendesign-usage": "./src/usage-sidebar/opendesign.ts",
     "./opencode-version": "./src/opencode-version.ts",
     "./path": "./src/shared/path.ts",
     "./pool-refusal": "./src/accounts/claude/pool-refusal.ts",
     "./pool-resume": "./src/accounts/claude/pool-resume.ts",
     "./project-projection": "./src/projects/projection.ts",
+    "./record": "./src/shared/record.ts",
     "./registration-file": "./src/runtime/registration-file.ts",
     "./settlement-schema": "./aot/src/delegation/settlement.schema.js",
     "./sse": "./src/runtime/sse.ts",
@@ -35,12 +38,8 @@
   },
   "scripts": {
     "test": "bun --no-env-file scripts/test.ts",
-    "ci": "bun --no-env-file scripts/ci-local.ts",
     "typecheck": "bun check -p tsconfig.json",
     "lint": "oxlint",
-    "format": "bun fmt",
-    "format:files": "bun fmt",
-    "format:check": "bun fmt --check",
     "prepare": "bun scripts/aot.ts",
     "aot": "bun scripts/aot.ts --force"
   },
@@ -58,9 +57,6 @@
   },
   "devDependencies": {
     "@opencode/client": "2.5.1",
-    "oxlint": "1.90.0"
-  },
-  "trustedDependencies": [
-    "cc-proxy"
-  ]
+    "oxlint": "1.95.0"
+  }
 }

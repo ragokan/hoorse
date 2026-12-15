@@ -34,7 +34,7 @@ import { projectListProjection } from "./project-projection.js";
 import { NativeCallDiagnostics } from "./diagnostics.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
 import { field, isRecord } from "@hoorse/protocol/guards";
-import { readRegisteredMarks } from "opencode-improved/src/annotations/marks-local.js";
+import { readRegisteredMarks } from "hoorse-oc-plugin/src/annotations/marks-local.js";
 import { Registration } from "../opencode-service/discovery.js";
 import { privateRegistration } from "../opencode-service/external.js";
 import type { UsageCache } from "../utils/usage-cache.js";

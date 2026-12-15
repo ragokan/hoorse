@@ -56,7 +56,7 @@ export interface SessionAttention {
 }
 
 // The plugin owns the proof that a session and its descendants have settled.
-export { SessionSettlement } from "opencode-improved/settlement-schema";
+export { SessionSettlement } from "hoorse-oc-plugin/settlement-schema";
 
 export function readSessionAttention(event: OpenCodeNativeEvent): SessionAttention | null {
   if (!isAttentionType(event.type)) return null;

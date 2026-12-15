@@ -1,19 +1,19 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { TESTED_OPENCODE_VERSION } from "opencode-improved/opencode-version";
+import { TESTED_OPENCODE_VERSION } from "hoorse-oc-plugin/opencode-version";
 import {
   exportTestOpenCode,
   installTestOpenCode as installBinary,
   latestOpenCodeVersion,
   type OpenCodeInstallOptions,
-} from "opencode-improved/test-utils/opencode-binary";
+} from "hoorse-oc-plugin/test-utils/opencode-binary";
 import { cacheRoot } from "../scripts/cache-root";
 
 export { exportTestOpenCode, latestOpenCodeVersion };
 export {
   OpenCodeInstallError,
   testOpenCodeVersion,
-} from "opencode-improved/test-utils/opencode-binary";
+} from "hoorse-oc-plugin/test-utils/opencode-binary";
 
 export function installTestOpenCode(options: OpenCodeInstallOptions = {}) {
   return installBinary({

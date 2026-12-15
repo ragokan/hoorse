@@ -23,7 +23,13 @@ import {
   reapRun,
   recoverRuns,
 } from "./ci-local-guard";
-import { ciCommand, exists, registered, startedAt, type Identity } from "./ci-registry";
+import {
+  ciCommand,
+  exists,
+  registered,
+  startedAt,
+  type Identity,
+} from "../packages/oc-plugin/test-utils/ci-registry";
 
 // These tests start real processes and reap them; a loaded host can stretch a case past Bun's 5 s default.
 setDefaultTimeout(60_000);
@@ -65,7 +71,7 @@ const detached = ["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV", "/bin/sh", "-c
 spawn("/usr/bin/perl", detached, { stdio: "ignore" });
 setInterval(() => {}, 1000);
 `;
-const wrapped = `import { spawnTestProcess } from ${JSON.stringify(fileURLToPath(import.meta.resolve("opencode-improved/test-utils/opencode-process")))};
+const wrapped = `import { spawnTestProcess } from ${JSON.stringify(fileURLToPath(import.meta.resolve("hoorse-oc-plugin/test-utils/opencode-process")))};
 const fixture = "trap '' TERM; ${mark("wrapped")}; exec /bin/sleep 60";
 const launch = { binary: "/bin/sh", args: ["-c", fixture], stdio: false };
 await spawnTestProcess(launch, { env: { PATH: "/usr/bin:/bin" }, cwd: process.cwd() });
@@ -143,12 +149,20 @@ function collect(stream: ReadableStream<Uint8Array>) {
 }
 
 beforeAll(() => {
-  for (const dir of [join(repo, "scripts"), home, pids]) fs.mkdirSync(dir, { recursive: true });
+  const registry = "packages/oc-plugin/test-utils";
+  for (const dir of [join(repo, "scripts"), join(repo, registry), home, pids])
+    fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(join(repo, "scripts/ci-local.ts"), orchestrator);
   fs.writeFileSync(join(repo, "scripts/wrapped.ts"), wrapped);
   fs.writeFileSync(join(repo, "scripts/parent.ts"), parent);
-  for (const name of ["ci-local-guard.ts", "ci-registry.ts"])
-    fs.copyFileSync(join(import.meta.dirname, name), join(repo, "scripts", name));
+  fs.copyFileSync(
+    join(import.meta.dirname, "ci-local-guard.ts"),
+    join(repo, "scripts/ci-local-guard.ts"),
+  );
+  fs.copyFileSync(
+    join(import.meta.dirname, "..", registry, "ci-registry.ts"),
+    join(repo, registry, "ci-registry.ts"),
+  );
   git("init", "-q");
   git("add", ".");
   git("commit", "-qm", "fixture");

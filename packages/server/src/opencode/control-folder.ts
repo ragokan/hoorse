@@ -1,6 +1,6 @@
 import { mkdir, realpath } from "node:fs/promises";
 
-export { controlFolder as defaultControlFolder } from "opencode-improved/control-folder";
+export { controlFolder as defaultControlFolder } from "hoorse-oc-plugin/control-folder";
 
 // Unlike user-selected Locations, this private Location must match the plugin's physical
 // control directory. OpenCode keys Locations by their exact path, including symlink aliases.

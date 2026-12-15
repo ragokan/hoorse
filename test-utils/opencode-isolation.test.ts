@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openCodeEnvironment, startOpenCode } from "./opencode.js";
 import { startFakeModel } from "./opencode-model.js";
-import { OPENCODE_IMPROVED_ROOT } from "./opencode-plugin.js";
+import { OC_PLUGIN_ROOT } from "./opencode-plugin.js";
 import { waitFor } from "./bun.js";
 import { testOpenCodeVersion } from "./opencode-binary.js";
 import { signalGroup, spawnTestProcess } from "./opencode-process.js";
@@ -49,8 +49,8 @@ test.each(["cc-proxy", "oci"])(
       config: model.config,
       plugins: [
         command === "cc-proxy"
-          ? OPENCODE_IMPROVED_ROOT
-          : { package: OPENCODE_IMPROVED_ROOT, options: { ccProxyPath: command } },
+          ? OC_PLUGIN_ROOT
+          : { package: OC_PLUGIN_ROOT, options: { ccProxyPath: command } },
       ],
     });
     cleanup.defer(() => service.stop());

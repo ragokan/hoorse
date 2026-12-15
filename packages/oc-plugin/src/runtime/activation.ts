@@ -9,6 +9,8 @@ const WAIT_MS = 20_000;
 const POLL_MS = 250;
 const PLUGIN_ID = "opencode-improved";
 const checkout = resolve(import.meta.dir, "../..");
+/** Where hosts load the plugin from: the live Hoorse checkout, and the clone it replaced. */
+const HOST_CHECKOUTS = ["/coding/hoorse-live/packages/oc-plugin", "/coding/opencode-improved"];
 
 export class LocationActivationTimeoutError extends Error {
   constructor() {
@@ -142,9 +144,11 @@ export function pending(body: unknown, pluginID: string | null): boolean {
 
 function terminal(item: unknown, pluginID: string): boolean {
   if (DeclaredPlugin.allows(item) && item.id === pluginID) return true;
-  // Import failures have no declared ID. Match this checkout or the standard
-  // absolute Hoorse checkout, which can live under another home.
+  // Import failures have no declared ID. Match this checkout or a host's standard absolute
+  // one, which can live under another home.
   if (pluginID !== PLUGIN_ID || !FailedImport.allows(item)) return false;
   const path = item.source.path;
-  return path === checkout || (isAbsolute(path) && path.endsWith("/coding/opencode-improved"));
+  return (
+    path === checkout || (isAbsolute(path) && HOST_CHECKOUTS.some((end) => path.endsWith(end)))
+  );
 }

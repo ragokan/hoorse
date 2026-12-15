@@ -30,7 +30,7 @@ function unreachable() {
       type: "error",
       error: {
         type: "api_error",
-        message: "opencode-improved: the remote pool host is unreachable",
+        message: "oc-plugin: the remote pool host is unreachable",
       },
     },
     { status: 502 },

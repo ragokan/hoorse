@@ -2,7 +2,7 @@ import { readBoundedJson } from "../shared/http.js";
 import { isRecord } from "../shared/record.js";
 
 // The one reader of azure-usage-proxy's cost estimate: the plugin's usage sidebar and Hoorse's
-// daemon (which imports it as "opencode-improved/azure-costs") both use it, with their own cache
+// daemon (which imports it as "hoorse-oc-plugin/azure-costs") both use it, with their own cache
 // ages. It imports nothing beyond node builtins and two shared helpers.
 
 const FETCH_TIMEOUT_MS = 8_000;

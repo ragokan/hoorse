@@ -1,11 +1,12 @@
-/** Reads a JSON reply of at most `limit` bytes, by its stated length and then by counting. */
-export async function readBoundedJson(
+/** Reads a reply body of at most `limit` bytes, by its stated length and then by counting. */
+export async function readBoundedBytes(
   response: Response,
   limit: number,
   tooLarge: () => Error = () => new Error("Reply is too large"),
-): Promise<unknown> {
+): Promise<Buffer> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) {
+    // Cancelling only releases the unread body; the size error thrown next is the failure that counts.
     await response.body?.cancel().catch(() => undefined);
     throw tooLarge();
   }
@@ -18,6 +19,7 @@ export async function readBoundedJson(
       const chunk = await reader.read();
       if (chunk.done) break;
       if (chunk.value.byteLength > limit - size) {
+        // Cancelling only releases the rest of the body; the size error thrown next is the failure that counts.
         await reader.cancel().catch(() => undefined);
         throw tooLarge();
       }
@@ -27,5 +29,14 @@ export async function readBoundedJson(
   } finally {
     reader.releaseLock();
   }
-  return JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
+  return Buffer.concat(chunks, size);
+}
+
+/** Reads a JSON reply of at most `limit` bytes. */
+export async function readBoundedJson(
+  response: Response,
+  limit: number,
+  tooLarge?: () => Error,
+): Promise<unknown> {
+  return JSON.parse((await readBoundedBytes(response, limit, tooLarge)).toString("utf8"));
 }

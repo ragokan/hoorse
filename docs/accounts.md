@@ -1,6 +1,6 @@
 # Accounts
 
-Claude accounts live in [cc-proxy](https://github.com/ragokan/cc-proxy), inside opencode-improved.
+Claude accounts live in [cc-proxy](https://github.com/ragokan/cc-proxy), inside hoorse-oc-plugin (oc-plugin).
 Hoorse reads the Claude pool through the plugin's `ccproxy.*` RPCs. Claude Code and OpenCode own
 their respective credentials; Hoorse does not select accounts. For OpenAI models see [OpenAI](#openai).
 OpenDesign quota comes from the Hoorse daemon itself, through `usage.opendesign.get`. OpenCode Go quota comes from OpenCode's native `experimental.usage.limits` at the host's control folder, read by the app through the tunnel it already has, so no Hoorse message carries it.
@@ -28,7 +28,7 @@ the sidebar; with no source at all the meter is hidden.
 The app reads `ccproxy.quota.get` and calls `ccproxy.accounts.check` through the OpenCode tunnel. The daemon
 keeps the quota in its [usage cache](../packages/app/src/features/usage/README.md#the-daemons-usage-cache),
 so a reading under 5 minutes old is not asked of OpenCode again, and a Check drops it.
-opencode-improved answers both from the pool running in its own process, so neither the daemon nor
+oc-plugin answers both from the pool running in its own process, so neither the daemon nor
 the app touches cc-proxy's API token. The plugin relays each pool event once as
 `rpc.opencode-improved.ccproxy.event`, which reaches host discovery.
 The plugin sends a quota event when its pool starts, so an unavailable read can refresh immediately.
@@ -68,7 +68,7 @@ plugin, because native durable automations survive the code that created them.
 
 ## Claude launch
 
-OpenCode uses opencode-improved's thin launcher, which calls `cc-proxy run` to start Claude Code.
+OpenCode uses oc-plugin's thin launcher, which calls `cc-proxy run` to start Claude Code.
 Configure the plugin with these resolved host-local paths:
 
 | Option              | Release configuration   |

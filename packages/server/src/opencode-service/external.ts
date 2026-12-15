@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Service, type Endpoint } from "@opencode/client/service";
-import { registrationFile } from "opencode-improved/registration-file";
+import { registrationFile } from "hoorse-oc-plugin/registration-file";
 import { Registration } from "./discovery.js";
 import { type } from "arktype";
 import { loopbackListener } from "./listener.js";

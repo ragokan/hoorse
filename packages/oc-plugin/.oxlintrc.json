@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
   "options": {
     "typeAware": false
   },
@@ -101,6 +101,12 @@
             "message": "Define the Type in a *.schema.ts module and import its validator from #aot/. ArkErrors comes from arktype/runtime."
           },
           { "name": "arktype/config", "message": "Only arktype.config.ts configures ArkType." }
+        ],
+        "patterns": [
+          {
+            "group": ["@hoorse/*", "hoorse", "hoorse/*"],
+            "message": "oc-plugin never imports Hoorse: Hoorse depends on it (AGENTS.md)."
+          }
         ]
       }
     ]

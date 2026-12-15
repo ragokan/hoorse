@@ -20,6 +20,10 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.
 - **A daemon and a CLI** (`hoorse`): the Bun daemon bridges OpenCode to the apps over an
   authenticated WebSocket, and the CLI administers it.
+- **oc-plugin** (hoorse-oc-plugin), the OpenCode plugin for subagents, the Claude pool and accounts,
+  ships in this repository as `packages/oc-plugin`; each host's OpenCode loads it from its own
+  Hoorse checkout. Subagents no longer take a `permanent` option: every finished child can be
+  archived automatically after ten idle minutes, and a follow-up revives it.
 - **Hoorse Beta** installs beside Hoorse with its own identity, data folder and daemon.
 - **Appearance:** on the Mac, text sizes default to Interface 15, Content 15.5 and Code 15, and line
   heights follow the Interface size. Six dark themes, including Monokai Pro Dark. Error and

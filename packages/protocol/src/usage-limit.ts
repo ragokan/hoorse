@@ -1,4 +1,4 @@
-export { parsePoolRefusal as poolUsageLimit } from "opencode-improved/pool-refusal";
+export { parsePoolRefusal as poolUsageLimit } from "hoorse-oc-plugin/pool-refusal";
 
 export interface PoolUsageLimit {
   retryAfterMs: number | null;

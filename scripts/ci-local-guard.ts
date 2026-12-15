@@ -15,8 +15,15 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { REGISTRY, START, ciCommand, exists, registered, startedAt } from "./ci-registry";
-import type { Identity } from "./ci-registry";
+import {
+  REGISTRY,
+  START,
+  ciCommand,
+  exists,
+  registered,
+  startedAt,
+} from "../packages/oc-plugin/test-utils/ci-registry";
+import type { Identity } from "../packages/oc-plugin/test-utils/ci-registry";
 
 /** The run-record protocol: a launcher runs only a commit whose runner speaks the same one. */
 export const PROTOCOL = 1;
