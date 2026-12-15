@@ -227,6 +227,56 @@ describe("FileObserver", () => {
     }
   });
 
+  test("shares one watcher and one fallback interval across files in a folder", async () => {
+    const root = await workspace();
+    await writeFile(path.join(root, "other.txt"), "two", "utf8");
+    const controls = new ObservationControls();
+    const observer = new FileObserver(controls);
+    const firstUpdates: string[] = [];
+    const secondUpdates: string[] = [];
+    const first = await observer.subscribe({ cwd: root, path: "file.txt" }, (version) =>
+      firstUpdates.push(version.status),
+    );
+    const second = await observer.subscribe({ cwd: root, path: "other.txt" }, (version) =>
+      secondUpdates.push(version.status),
+    );
+
+    expect(controls.watches).toBe(1);
+    await writeFile(path.join(root, "file.txt"), "changed", "utf8");
+    await controls.fileChanged("file.txt");
+    expect(firstUpdates).toEqual(["ready"]);
+    expect(secondUpdates).toEqual([]);
+    await writeFile(path.join(root, "other.txt"), "changed two", "utf8");
+    await controls.fileChanged("other.txt");
+    expect(secondUpdates).toEqual(["ready"]);
+    first.unsubscribe();
+    expect(controls.closes).toBe(0);
+    second.unsubscribe();
+    expect(controls.closes).toBe(1);
+
+    const fallbacks = new ObservationControls();
+    fallbacks.watchDirectory = () => {
+      fallbacks.watches += 1;
+      throw new Error("private detail");
+    };
+    const polling = new FileObserver(fallbacks);
+    const updates: string[] = [];
+    const third = await polling.subscribe({ cwd: root, path: "file.txt" }, (version) =>
+      updates.push(version.status),
+    );
+    const fourth = await polling.subscribe({ cwd: root, path: "other.txt" }, (version) =>
+      updates.push(version.status),
+    );
+    expect(fallbacks.watches).toBe(1);
+    expect(fallbacks.intervals).toBe(1);
+    await writeFile(path.join(root, "file.txt"), "changed again", "utf8");
+    await writeFile(path.join(root, "other.txt"), "changed too", "utf8");
+    await fallbacks.tickIntervals();
+    expect(updates).toEqual(["ready", "ready"]);
+    third.unsubscribe();
+    fourth.unsubscribe();
+  });
+
   test("publishes deletion without dropping the subscription", async () => {
     const root = await workspace();
     const controls = new ObservationControls();

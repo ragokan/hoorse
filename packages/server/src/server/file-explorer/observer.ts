@@ -32,14 +32,20 @@ interface ObservedFile {
   cwd: string;
   path: string;
   basename: string;
+  directory: string;
   listeners: Map<
     (version: FileVersion) => void,
     { cwd: string; path: string; fingerprint: string }
   >;
-  watcher: FileWatch | null;
   debounce: ReturnType<typeof setTimeout> | null;
+  logger?: Logger;
+}
+
+interface ObservedDirectory {
+  watcher: FileWatch | null;
   fallback: ReturnType<typeof setInterval> | null;
   logger?: Logger;
+  files: Map<string, ObservedFile>;
 }
 
 const nodeDependencies: FileObserverDependencies = {
@@ -59,6 +65,7 @@ const nodeDependencies: FileObserverDependencies = {
 export class FileObserver {
   private readonly dependencies: FileObserverDependencies;
   private readonly observed = new Map<string, ObservedFile>();
+  private readonly directories = new Map<string, ObservedDirectory>();
   private fallbacks = 0;
 
   constructor(dependencies: FileObserverDependencies = nodeDependencies) {
@@ -77,14 +84,13 @@ export class FileObserver {
         cwd: input.cwd,
         path: input.path,
         basename: path.basename(target),
+        directory: path.dirname(target),
         listeners: new Map(),
-        watcher: null,
         debounce: null,
-        fallback: null,
         logger,
       };
       this.observed.set(target, observed);
-      this.startWatching(target, path.dirname(target), observed);
+      this.watchFile(target, observed);
     }
     const initial = await getExplorerFileVersion({
       root: input.cwd,
@@ -104,7 +110,7 @@ export class FileObserver {
         active = false;
         observed?.listeners.delete(listener);
         if (observed && observed.listeners.size === 0) {
-          this.stopWatching(observed);
+          this.stopWatching(target, observed);
           this.observed.delete(target);
         }
       },
@@ -112,38 +118,75 @@ export class FileObserver {
   }
 
   dispose(): void {
+    for (const directory of this.directories.values()) {
+      directory.watcher?.close();
+      if (directory.fallback) {
+        this.dependencies.clearInterval(directory.fallback);
+        this.fallbacks--;
+        directory.logger?.debug(
+          { code: "files.observation.polling_stopped", fallbackActive: this.fallbacks },
+          "File observation polling stopped",
+        );
+      }
+    }
     for (const observed of this.observed.values()) {
-      this.stopWatching(observed);
+      if (observed.debounce) this.dependencies.clearTimeout(observed.debounce);
     }
     this.observed.clear();
+    this.directories.clear();
   }
 
-  private startWatching(target: string, directory: string, observed: ObservedFile): void {
+  private watchFile(target: string, observed: ObservedFile): void {
+    let directory = this.directories.get(observed.directory);
+    if (!directory) {
+      directory = {
+        watcher: null,
+        fallback: null,
+        logger: observed.logger,
+        files: new Map(),
+      };
+      this.directories.set(observed.directory, directory);
+      this.startWatching(observed.directory, directory);
+    }
+    directory.files.set(target, observed);
+  }
+
+  private startWatching(directoryPath: string, directory: ObservedDirectory): void {
     try {
-      observed.watcher = this.dependencies.watchDirectory(
-        directory,
+      directory.watcher = this.dependencies.watchDirectory(
+        directoryPath,
         (filename) => {
-          if (filename === null || filename === observed.basename) {
-            this.scheduleRestat(target, observed);
+          for (const [target, observed] of directory.files) {
+            if (filename === null || filename === observed.basename) {
+              this.scheduleRestat(target, observed);
+            }
           }
         },
-        () => this.useFallback(target, observed),
+        () => this.useFallback(directoryPath),
       );
     } catch {
-      this.useFallback(target, observed);
+      this.useFallback(directoryPath);
     }
   }
 
-  private useFallback(target: string, observed: ObservedFile): void {
-    observed.watcher?.close();
-    observed.watcher = null;
-    if (observed.fallback) return;
+  private useFallback(directoryPath: string): void {
+    const directory = this.directories.get(directoryPath);
+    if (!directory) return;
+    directory.watcher?.close();
+    directory.watcher = null;
+    if (directory.fallback) return;
     this.fallbacks++;
-    observed.logger?.info(
+    directory.logger?.info(
       { code: "files.observation.polling", fallbackActive: this.fallbacks, intervalMs: 5000 },
       "File observation switched to polling",
     );
-    observed.fallback = this.dependencies.setInterval(() => this.restate(target, observed), 5_000);
+    directory.fallback = this.dependencies.setInterval(async () => {
+      const current = this.directories.get(directoryPath);
+      if (!current) return;
+      await Promise.all(
+        [...current.files].map(([target, observed]) => this.restate(target, observed)),
+      );
+    }, 5_000);
   }
 
   private scheduleRestat(target: string, observed: ObservedFile): void {
@@ -177,20 +220,25 @@ export class FileObserver {
     }
   }
 
-  private stopWatching(observed: ObservedFile): void {
-    observed.watcher?.close();
+  private stopWatching(target: string, observed: ObservedFile): void {
     if (observed.debounce) this.dependencies.clearTimeout(observed.debounce);
-    if (observed.fallback) {
-      this.dependencies.clearInterval(observed.fallback);
+    observed.debounce = null;
+    const directory = this.directories.get(observed.directory);
+    if (!directory) return;
+    directory.files.delete(target);
+    if (directory.files.size > 0) return;
+    directory.watcher?.close();
+    if (directory.fallback) {
+      this.dependencies.clearInterval(directory.fallback);
       this.fallbacks--;
-      observed.logger?.debug(
+      directory.logger?.debug(
         { code: "files.observation.polling_stopped", fallbackActive: this.fallbacks },
         "File observation polling stopped",
       );
     }
-    observed.watcher = null;
-    observed.debounce = null;
-    observed.fallback = null;
+    directory.watcher = null;
+    directory.fallback = null;
+    this.directories.delete(observed.directory);
   }
 }
 
