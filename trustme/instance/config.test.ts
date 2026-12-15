@@ -69,7 +69,7 @@ test("the instance wires image generation to the Azure image model and asks befo
     todo: true,
     image_generate: { model: IMAGE_MODEL },
   });
-  expect(IMAGE_MODEL).toBe("azure-image/gpt-image-2.5-sunburst");
+  expect(IMAGE_MODEL).toBe("azure-image/mai-image-2.7");
   for (const action of CONFIRM_TOOL_ACTIONS)
     expect(config.permissions).toContainEqual({ action, resource: "*", effect: "ask" });
   expect(config.permissions).toContainEqual({
@@ -138,7 +138,17 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
         apiKey: "fixture-image-key",
       },
       models: {
-        "fixture-image-deployment": { type: "image", name: "GPT Image 2.5 Sunburst" },
+        "fixture-image-deployment": {
+          type: "image",
+          name: "fixture-image-deployment",
+          capabilities: {
+            tools: false,
+            input: ["text", "image"],
+            output: ["image"],
+            temperature: false,
+          },
+          limit: { context: 0, output: 0 },
+        },
       },
     },
   });
@@ -146,6 +156,46 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
     openCodeConfig({ ...configured, imageModel: "azure-image/custom" }).experimental.image_generate
       .model,
   ).toBe("azure-image/custom");
+});
+
+test("the default image model is MAI-Image 2.7 through the Azure images package", () => {
+  const config = openCodeConfig({
+    ...options,
+    imageProvider: {
+      baseURL: "http://proxy.example.test/mai/resource",
+      apiKey: "fixture-image-key",
+    },
+  });
+  expect(config.experimental.image_generate.model).toBe("azure-image/mai-image-2.7");
+  const provider = config.providers?.["azure-image"];
+  expect(provider?.package).toBe("@opencode/ai/providers/azure/images");
+  expect(provider?.models).toEqual({
+    "mai-image-2.7": {
+      modelID: "MAI-Image-2.7",
+      type: "image",
+      name: "MAI Image 2.7",
+      capabilities: {
+        tools: false,
+        input: ["text", "image"],
+        output: ["image"],
+        temperature: false,
+      },
+      limit: { context: 0, output: 0 },
+    },
+  });
+  const named = openCodeConfig({
+    ...options,
+    imageProvider: {
+      baseURL: "http://proxy.example.test/mai/resource",
+      apiKey: "fixture-image-key",
+      model: "fixture-image",
+      modelID: "Fixture-Image-1",
+      modelName: "Fixture Image",
+    },
+  }).providers?.["azure-image"]?.models;
+  expect(named).toEqual({
+    "fixture-image": expect.objectContaining({ modelID: "Fixture-Image-1", name: "Fixture Image" }),
+  });
 });
 
 test("readImageProvider reads the host's azure-image entry and refuses a half-filled one", async () => {
@@ -159,6 +209,25 @@ test("readImageProvider reads the host's azure-image entry and refuses a half-fi
     expect(readImageProvider(root)).toEqual({
       baseURL: "https://a.example.test/v1",
       apiKey: "k",
+    });
+    await Bun.write(
+      join(root, "providers.json"),
+      JSON.stringify({
+        "azure-image": {
+          baseURL: "https://a.example.test/v1",
+          apiKey: "k",
+          model: "m",
+          modelID: "M-1",
+          modelName: "M one",
+        },
+      }),
+    );
+    expect(readImageProvider(root)).toEqual({
+      baseURL: "https://a.example.test/v1",
+      apiKey: "k",
+      model: "m",
+      modelID: "M-1",
+      modelName: "M one",
     });
     await Bun.write(
       join(root, "providers.json"),

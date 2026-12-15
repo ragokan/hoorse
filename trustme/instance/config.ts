@@ -8,7 +8,8 @@
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
 // launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
-// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "gpt-image-2.5-sunburst" } }.
+// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "mai-image-2.7",
+// "modelID": "MAI-Image-2.7" } }.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,12 +22,14 @@ export const HOST_POOL_URL = "http://127.0.0.1:7476";
 /** The host's live opencode-improved, under the login home: the plugin of the checkout its coding OpenCode loads. */
 export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
 
-/** The image model image generation uses (AGENTS-MIGRATION.md: azure-image, gpt-image-2.5-sunburst). */
+/** The image model image generation uses (the user, 2026-12-15: azure-image on MAI-Image 2.7). */
 export const IMAGE_PROVIDER_ID = "azure-image";
-export const IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
+export const IMAGE_MODEL_ID = "mai-image-2.7";
+/** The Azure deployment the default image model calls. */
+export const IMAGE_MODEL_DEPLOYMENT = "MAI-Image-2.7";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
-/** OpenCode's Azure OpenAI provider package (api-key auth, images API). */
-export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure";
+/** OpenCode's Azure images provider package (api-key auth, images API; MAI's endpoint too). */
+export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure/images";
 /** Neon: OpenCode's own Google Gemini provider (gemini-4-neon is in its catalog), with the old Trustme's key. */
 export const NEON_PROVIDER_ID = "google";
 /** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Neon. */
@@ -41,8 +44,12 @@ export const CONFIRM_TOOL_ACTIONS = [
 export interface ImageProviderOptions {
   baseURL: string;
   apiKey: string;
-  /** Deployment/model name; defaults to gpt-image-2.5-sunburst. */
+  /** The model's id in OpenCode; defaults to mai-image-2.7. */
   model?: string;
+  /** The Azure deployment it calls when that differs from `model`; MAI-Image-2.7 for the default model. */
+  modelID?: string;
+  /** The model's display name. */
+  modelName?: string;
   package?: string;
   name?: string;
 }
@@ -167,21 +174,35 @@ export function openCodeConfig(options: InstanceOptions) {
             ...(options.neon
               ? { [NEON_PROVIDER_ID]: { name: "Neon", settings: { apiKey: options.neon.apiKey } } }
               : {}),
-            ...(provider
-              ? {
-                  [IMAGE_PROVIDER_ID]: {
-                    package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
-                    name: provider.name ?? "Azure image",
-                    settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
-                    models: {
-                      [imageModelId]: { type: "image", name: "GPT Image 2.5 Sunburst" },
-                    },
-                  },
-                }
-              : {}),
+            ...(provider ? { [IMAGE_PROVIDER_ID]: imageProviderEntry(provider) } : {}),
           },
         }
       : {}),
+  };
+}
+
+/** The azure-image provider: the host's endpoint and key, and its one image model. */
+function imageProviderEntry(provider: ImageProviderOptions) {
+  const id = provider.model ?? IMAGE_MODEL_ID;
+  const deployment = provider.modelID ?? (provider.model ? undefined : IMAGE_MODEL_DEPLOYMENT);
+  return {
+    package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
+    name: provider.name ?? "Azure image",
+    settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
+    models: {
+      [id]: {
+        ...(deployment ? { modelID: deployment } : {}),
+        type: "image",
+        name: provider.modelName ?? (provider.model ? id : "MAI Image 2.7"),
+        capabilities: {
+          tools: false,
+          input: ["text", "image"],
+          output: ["image"],
+          temperature: false,
+        },
+        limit: { context: 0, output: 0 },
+      },
+    },
   };
 }
 
@@ -299,6 +320,8 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
     baseURL: value.baseURL,
     apiKey: value.apiKey,
     ...(optional("model") ? { model: optional("model") } : {}),
+    ...(optional("modelID") ? { modelID: optional("modelID") } : {}),
+    ...(optional("modelName") ? { modelName: optional("modelName") } : {}),
     ...(optional("package") ? { package: optional("package") } : {}),
     ...(optional("name") ? { name: optional("name") } : {}),
   };
