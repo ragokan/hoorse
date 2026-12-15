@@ -1,7 +1,7 @@
 // Each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown.test.ts
 import { expect, test, describe } from "nsh/test";
-import { parseMarkdownDocument } from "./markdown";
+import { markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf } from "./markdown";
 import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
@@ -1002,5 +1002,24 @@ describe("tilde-oracle.test", () => {
         expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
       });
     }
+  });
+});
+
+describe("standalone image parse reuse", () => {
+  test("a settled text with images derives them from its single parse", () => {
+    const text = "Here is the chart:\n\n![Retries](test/fixtures/logo.png)\n\nInline ![logo](test/fixtures/logo.png) text.";
+    const before = markdownWork.parses;
+    const parsed = parseSettledMarkdown(text);
+    expect(markdownWork.parses - before).toBe(1);
+    expect([...parsed.standaloneImages]).toEqual(["test/fixtures/logo.png"]);
+  });
+
+  test("a linked document hands over its standalone images without parsing again", () => {
+    const before = markdownWork.parses;
+    const linked = { standaloneImages: new Set(["chart.png"]) };
+    expect(standaloneImagesOf("![chart](chart.png)", linked)).toBe(linked.standaloneImages);
+    expect(markdownWork.parses).toBe(before);
+    expect([...standaloneImagesOf("![chart](chart.png)", null)]).toEqual(["chart.png"]);
+    expect(markdownWork.parses).toBe(before + 1);
   });
 });

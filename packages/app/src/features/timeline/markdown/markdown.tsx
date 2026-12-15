@@ -143,11 +143,46 @@ const PARSE_OPTIONS = { math: false, alerts: true, html: false, preserveLineBrea
 
 // The engine source (engine-source.ts): that pipeline, memoised per text for recycled cells.
 
+/** Test hook: how many Markdown parses the timeline performed. */
+export const markdownWork = { parses: 0 };
+
+function parseTextView(text: string, options: typeof PARSE_OPTIONS): TextViewDocument {
+  markdownWork.parses += 1;
+  return TextView.parse(text, options);
+}
+
 /** The document a (settled) Markdown text renders: quotes and alerts as the port's custom nodes. */
 export function parseMarkdownDocument(text: string): TextViewDocument {
   const source = engineSource(text);
-  const document = TextView.parse(source, PARSE_OPTIONS);
+  const document = parseTextView(source, PARSE_OPTIONS);
   return hasQuoteBlocks(source) ? withQuoteNodes(document) : document;
+}
+
+export interface SettledMarkdown {
+  document: TextViewDocument;
+  /** The images that stand in a block of their own, read from the same parse. */
+  standaloneImages: ReadonlySet<string>;
+}
+
+/** Parses a settled Markdown text once: its reply post-pass and standalone images share the document. */
+export function parseSettledMarkdown(text: string, find = false): SettledMarkdown {
+  const source = engineSource(text);
+  const document = find ? parseMarkdownDocument(text) : parseTextView(source, PARSE_OPTIONS);
+  return {
+    document,
+    standaloneImages: source.includes("![") ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
+  };
+}
+
+/** The standalone images of a text: the linked document's own when one exists, else a direct parse. */
+export function standaloneImagesOf(
+  source: string,
+  linked: { standaloneImages: ReadonlySet<string> } | null,
+): ReadonlySet<string> {
+  if (linked) return linked.standaloneImages;
+  return source.includes("![")
+    ? standaloneImages(parseTextView(source, PARSE_OPTIONS).blocks)
+    : NO_STANDALONE_IMAGES;
 }
 
 /** How often Find in chat's query occurs in the text as it renders. */
@@ -488,12 +523,13 @@ export function Markdown(props: MarkdownProps) {
     // Standalone reply images become thumbnail rows; a caller with its own renderImage (Files preview) keeps its layout.
     const images = !props.renderImage && source().includes("![");
     if (!props.find && !quotes && !links && !prose && !restyle && !fences && !authored && !images) return null;
-    let document = props.find ? parseMarkdownDocument(props.text) : TextView.parse(source(), PARSE_OPTIONS);
+    const parsed = parseSettledMarkdown(props.text, !!props.find);
+    let document = parsed.document;
     if (!props.find && quotes) document = withQuoteNodes(document);
     const result =
       links || prose || authored
-        ? linkBlocks(document, paths, prose, folder, titles())
-        : { document, urls: new Set<string>(), authored: new Set<string>(), mentions: new Set<string>(), files: new Set<string>() };
+        ? { ...linkBlocks(document, paths, prose, folder, titles()), standaloneImages: parsed.standaloneImages }
+        : { document, urls: new Set<string>(), authored: new Set<string>(), mentions: new Set<string>(), files: new Set<string>(), standaloneImages: parsed.standaloneImages };
     if (restyle) result.document = restyleInlineCode(result.document);
     if (props.find) result.document = markDocumentOccurrence(result.document, props.find.query, props.find.occurrence).document;
     result.document = prepareCodeBlocks(result.document);
@@ -614,7 +650,7 @@ export function Markdown(props: MarkdownProps) {
       else env?.openFile?.(target.path);
     };
     // Native asks before a web link whose label hides where it goes.
-    if (isNative && !inlineCode && target.kind === "web" && shouldConfirmExternalLink(TextView.parse(source(), PARSE_OPTIONS), url)) {
+    if (isNative && !inlineCode && target.kind === "web" && shouldConfirmExternalLink(parseTextView(source(), PARSE_OPTIONS), url)) {
       void AlertDialog.show({
         title: "Open external link?",
         description: showHiddenCharacters(url),
@@ -651,7 +687,7 @@ export function Markdown(props: MarkdownProps) {
   // is parsed for them: normalize-html writes every <img> as `![`, so a text without it has no image to classify.
   // The equality keeps an image's layout from re-running on a change that leaves the set as it was.
   const standalone = computed(
-    () => (source().includes("![") ? standaloneImages(TextView.parse(source(), PARSE_OPTIONS).blocks) : NO_STANDALONE_IMAGES),
+    () => standaloneImagesOf(source(), linked()),
     { equals: sameMembers },
   );
   // Install the renderer before giving TextView any source. HTML conversion and newly streamed
