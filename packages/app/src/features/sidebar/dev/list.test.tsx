@@ -14,7 +14,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
   expect(app.shows("id:sidebar-nav-rows")).toBe(true);
   expect(app.shows("id:sidebar-sessions-header")).toBe(true);
   expect(app.shows("id:sidebar-footer")).toBe(true);
-  // The remote host's row sits well below the fold (62 pt rows); the list mounts it after the first frame.
+  // The remote host's row sits well below the fold (65 pt rows); the list mounts it after the first frame.
   await app.waitUntil(() => app.texts().includes("Build box"), { timeout: 5_000 });
   const texts = app.texts();
   for (const text of ["New session", "History", "Search", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
@@ -53,10 +53,10 @@ test("a generated initial scales from its badge: 15 pt on the 22 pt pointer badg
   }
 });
 
-test("a row is 10 + two lines of the base step's line height + 10: 62 at the 15 default, 60 at 14.5, 70 at 18", async () => {
-  // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for ~10 % more room between sessions, so 10: the lines follow
+test("a row is 11.5 + two lines of the base step's line height + 11.5: 65 at the 15 default, 63 at 14.5, 73 at 18", async () => {
+  // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for more room between sessions, so 11.5: the lines follow
   // the Interface size, and rows sit edge to edge.
-  for (const [size, line, height] of [[15, 21, 62], [14.5, 20, 60], [18, 25, 70]] as const) {
+  for (const [size, line, height] of [[15, 21, 65], [14.5, 20, 63], [18, 25, 73]] as const) {
     const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }), "@hoorse:type-scale": "4" } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const row = app.layout("id:sidebar-session-row-ses_fx_idle");
@@ -66,19 +66,20 @@ test("a row is 10 + two lines of the base step's line height + 10: 62 at the 15 
   }
 });
 
-test("rows in a group follow each other at their own height (the 62 pitch), the lines centred in the row", async () => {
+test("rows in a group follow each other at their own height (the 65 pitch), the lines centred in the row", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
   const ids = ["ses_fx_timeline", "ses_fx_permission", "ses_fx_question"];
   const rows = ids.map((id) => app.layout(`id:sidebar-session-row-${id}`)!).sort((a, b) => a.y - b.y);
-  for (const row of rows) expect(row.height).toBe(62);
-  for (let i = 1; i < rows.length; i++) expect(rows[i]!.y - rows[i - 1]!.y).toBe(62);
-  // The title line 10 below the row's top, the meta line 10 above its bottom: the hover and selected fill is even.
+  for (const row of rows) expect(row.height).toBe(65);
+  for (let i = 1; i < rows.length; i++) expect(rows[i]!.y - rows[i - 1]!.y).toBe(65);
+  // The title line 11.5 below the row's top, the meta line 11.5 above its bottom: the hover and selected fill is even.
   const row = app.layout("id:sidebar-session-row-ses_fx_permission")!;
   const title = app.layout("id:sidebar-session-row-ses_fx_permission >> id:sidebar-session-title-ses_fx_permission")!;
   const meta = app.layout("id:sidebar-session-row-ses_fx_permission >> id:sidebar-workspace-meta-line")!;
-  expect(Math.round(title.y - row.y)).toBe(10);
-  expect(Math.round(row.y + row.height - (meta.y + meta.height))).toBe(10);
+  expect(Math.round(title.y - row.y)).toBe(12);
+  expect(Math.abs(title.y - row.y - 11.5)).toBeLessThan(1);
+  expect(Math.abs(row.y + row.height - (meta.y + meta.height) - 11.5)).toBeLessThan(1);
   app.dispose();
 });
 

@@ -50,13 +50,13 @@ const KEBAB_CLASS = cx("group ml-0.5 hover:bg-surface2", KEBAB_BOX_CLASS);
 const KEBAB_GLYPH = { touch: 18, pointer: 14 };
 
 /**
- * A row (the mockup's `.srow`, its 7 pt raised to 10 for ~10 % more room between sessions): 10 pt above and below the
- * two 21 pt lines (62 pt at 15), 8 pt at the right, radius 9; on touch 9 pt around two 22 pt lines (62 pt), 6 pt at the
- * right, radius 12. The badge sits on its left rail.
+ * A row (the mockup's `.srow`, its 7 pt raised for more room between sessions): 11.5 pt above and below the
+ * two 21 pt lines (65 pt at 15), 8 pt at the right, radius 9; on touch 10.5 pt around two 22 pt lines (65 pt), 6 pt at
+ * the right, radius 12. The badge sits on its left rail. Text, icons and fonts are unchanged: only the padding grows.
  */
 const ROW_CLASS = cx(
   "justify-start active:bg-surface2",
-  sizingClass("py", { touch: 9, pointer: 10 }),
+  sizingClass("py", { touch: 10.5, pointer: 11.5 }),
   sizingClass("pr", { touch: 6, pointer: 8 }),
   sizingClass("rounded", { touch: 12, pointer: 9 }),
   ROW_PAD_CLASS,
@@ -74,9 +74,9 @@ function rowLine(): number {
   return stepLineHeight("base") + (controlSizing() === "touch" ? 1 : 0);
 }
 
-/** A row's estimated height: its two lines and the row's padding (62 at 15 on a pointer, 62 on touch). */
+/** A row's estimated height: its two lines and the row's padding (65 at 15 on a pointer, 65 on touch). */
 export function sessionRowHeight(): number {
-  return 2 * rowLine() + sizedValue({ touch: 18, pointer: 20 });
+  return 2 * rowLine() + sizedValue({ touch: 21, pointer: 23 });
 }
 
 /** The trailing slot: the age's width at least on a pointer; the kebab's 28 (32 less its 4 pt overhang) on touch. */
