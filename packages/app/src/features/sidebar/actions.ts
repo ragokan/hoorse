@@ -117,11 +117,8 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
     pinnedAt,
     pinned: () => pinnedAt() !== null,
     pinPending: () => state.operation(node()) === "pin",
-    /** Archiving or marking done: the row shows the running ring and refuses presses. */
-    rowPending: () => {
-      const op = state.operation(node());
-      return op === "archive" || op === "done";
-    },
+    /** Archiving: the row shows the running ring and refuses presses. Marking done shows Done at once. */
+    rowPending: () => state.operation(node()) === "archive",
     archiving: () => state.operation(node()) === "archive",
     markingDone: () => state.operation(node()) === "done",
     canMarkRead: () => {

@@ -326,7 +326,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                         <If when={!(touchLayout() && props.statusGrouped)}>
                           <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
                             <StatusBadge
-                              label={actions.markingDone() ? "Marking as done..." : model().label}
+                              label={model().label}
                               variant={model().variant}
                             />
                           </View>

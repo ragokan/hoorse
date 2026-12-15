@@ -22,7 +22,7 @@ import { HoorseApp, showSidebarCallout } from "../../../app";
 import { coreFromStores, HostStore, SidebarPrefs, type Core, type SessionInfo } from "../../../core";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
 import type { AzureCostReport } from "@hoorse/protocol/azure-costs";
-import { buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../../../core/fixtures";
+import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { registerAddProjectFeature } from "../../add-project";
 import { registerPaletteFeature } from "../../palette";
 import { registerUsageFeature } from "../../usage";
@@ -165,6 +165,32 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
     });
     // `app.host.send("dev.sidebar.branch", { directory, branch })`: the folder's repository changes branch, and the
     // daemon says so with vcs.branch.updated (`event: false` changes it without telling anyone).
+    // Test/screenshot gates: `app.host.send("dev.sidebar.hold-rpc", { method, fail? })` holds
+    // the next plugin RPC of that name until `dev.sidebar.release-rpc`, refusing with `fail` when given.
+    const held = new Map<string, () => void>();
+    host.on("dev.sidebar.hold-rpc", (payload) => {
+      const input = payload as { method?: string; fail?: string };
+      if (!input.method) return;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      held.set(input.method, release);
+      let armed = true;
+      fixtureTransport(core).addRpcHandler(async (method) => {
+        if (!armed || method !== input.method) return undefined;
+        armed = false;
+        await gate;
+        if (input.fail) throw new FakeCallError(500, { message: input.fail });
+        return undefined;
+      });
+    });
+    host.on("dev.sidebar.release-rpc", (payload) => {
+      const input = payload as { method?: string };
+      if (!input.method) return;
+      const release = held.get(input.method);
+      if (!release) return;
+      held.delete(input.method);
+      release();
+    });
     host.on("dev.sidebar.branch", (payload) => {
       const input = payload as { directory: string; branch: string; event?: boolean };
       const transport = fixtureTransport(core);

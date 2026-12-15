@@ -146,6 +146,10 @@ Done acknowledges one quiet, settled execution stay. Native execution, unread or
 input invalidates that mark. A quiet, read session also ages to Done after 24 hours from its
 last execution boundary.
 
+The app shows Mark as done immediately and holds the optimistic mark until the marks event or
+snapshot confirms it; a refused `marks.apply` clears it. A later marks event for that session
+supersedes the optimistic mark.
+
 ### Pins
 
 Every device sees the same pins for a host. At most 20 top-level chats can be pinned.

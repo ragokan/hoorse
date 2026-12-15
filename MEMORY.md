@@ -107,6 +107,10 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - Measure a speed-up before building it: estimates from reading the code have been off by orders of
   magnitude. Ship a change only when it is faster than before or no worse, and accept a larger
   artifact when it lowers runtime CPU, memory, startup time or requests.
+- Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
+  RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
+  ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
+  the plugin can do a quiet single-session archive without repeating its inspection.
 - A `slice`/`endsWith` check on an append-built string flattens it, which makes the work O(n)
   again. Length plus resets is the design.
 - Correlate a remote Mac's `pmset -g log` with its daemon's listen and accept times before timing

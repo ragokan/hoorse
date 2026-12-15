@@ -4,12 +4,13 @@
 // re-subscribes and a removed host takes its pins with it. Runs the real HostStore over the in-memory FakeTransport.
 import { describe, expect, test } from "nsh/test";
 import type { SessionNode } from "../model/tree";
-import { buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
+import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
 import { testNode } from "../fixtures/test-helpers";
 import { MAX_PINS } from "../fixtures/fake-transport";
 import { buildSidebarProjects, buildStatusGroups, createSidebarModel, SidebarPrefs, splitPinned, type SidebarModel } from "./sidebar";
 import { coreFromStores, type Core } from "../core";
 import { HostStore } from "./host-store";
+import { sessionDoneStay } from "../model/status";
 
 async function until(condition: () => boolean, what: string, timeout = 3000) {
   const start = Date.now();
@@ -338,6 +339,79 @@ describe("session pins", () => {
     release();
     await until(() => host.sessionPinnedAt(fixtureIds.idle) === 17, "the new snapshot");
     expect(fake.marksSnapshotReads).toBe(count + 2);
+    core.dispose();
+  });
+});
+
+function flatNodes(nodes: readonly SessionNode[]): SessionNode[] {
+  return nodes.flatMap((node) => [node, ...flatNodes(node.children)]);
+}
+
+describe("optimistic Mark as done", () => {
+  test("the row shows Done before marks.apply resolves, and the later marks event confirms it without a flicker", async () => {
+    const { core, host } = await pinned();
+    const fake = fixtureTransport(core);
+    const sidebar = model(core);
+    const node = flatNodes(sidebar.tree()).find((entry) => entry.session.id === fixtureIds.idle)!;
+    await until(() => sidebar.bucket(node) === "idle", "the idle row");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const applied: unknown[] = [];
+    fake.addRpcHandler(async (method, input) => {
+      if (method !== "marks.apply") return undefined;
+      applied.push(input);
+      await held;
+      return { output: {} };
+    });
+    const pending = host.markDone(fixtureIds.idle);
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    expect(sidebar.bucket(node)).toBe("done");
+    expect(sidebar.statusGroups().some((group) => group.key === "done" && group.nodes.some((entry) => entry.session.id === fixtureIds.idle))).toBe(true);
+    expect(host.canMarkDone(fixtureIds.idle)).toBe(false);
+    await until(() => applied.length === 1, "the held marks.apply");
+    expect(sidebar.bucket(node)).toBe("done");
+    release();
+    await pending;
+    expect(applied).toEqual([{ sessionID: fixtureIds.idle, action: { op: "done.set", stay: sessionDoneStay(node.session) } }]);
+    // The host's event has not arrived yet: the row stays Done.
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    expect(sidebar.bucket(node)).toBe("done");
+    // The server's own event confirms the mark: same state, no flicker.
+    fake.emit("rpc.opencode-improved.marks.changed", {
+      epoch: fake.serverId,
+      revision: 1,
+      change: { sessionID: fixtureIds.idle, pinnedAt: null, doneStay: sessionDoneStay(node.session) },
+    });
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    expect(sidebar.bucket(node)).toBe("done");
+    // A later clear is authoritative: the optimistic mark did not outlive its event.
+    fake.emit("rpc.opencode-improved.marks.changed", {
+      epoch: fake.serverId,
+      revision: 2,
+      change: { sessionID: fixtureIds.idle, pinnedAt: null, doneStay: null },
+    });
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(false);
+    expect(sidebar.bucket(node)).toBe("idle");
+    core.dispose();
+  });
+
+  test("a refused marks.apply rolls the row back to Idle", async () => {
+    const { core, host } = await pinned();
+    const fake = fixtureTransport(core);
+    const sidebar = model(core);
+    const node = flatNodes(sidebar.tree()).find((entry) => entry.session.id === fixtureIds.idle)!;
+    await until(() => sidebar.bucket(node) === "idle", "the idle row");
+    fake.addRpcHandler((method) => {
+      if (method !== "marks.apply") return undefined;
+      throw new FakeCallError(400, { message: "The session changed; try again when it is Idle" });
+    });
+    const pending = host.markDone(fixtureIds.idle);
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    expect(sidebar.bucket(node)).toBe("done");
+    await expect(pending).rejects.toThrow("The session changed");
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(false);
+    expect(sidebar.bucket(node)).toBe("idle");
+    expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     core.dispose();
   });
 });

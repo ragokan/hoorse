@@ -215,3 +215,55 @@ test("a left click elsewhere closes an open kebab menu", async () => {
   await app.waitUntil(() => !app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle"));
   app.dispose();
 });
+
+test("Mark as done shows Done before the host answers, and a refusal restores Idle", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.hold-rpc", { method: "marks.apply" });
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("role:menuitem[Mark as done]");
+  await app.press("role:menuitem[Mark as done]");
+  // The host has not answered yet: the row already says Done and no slow pending label shows.
+  await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
+  expect(app.texts()).not.toContain("Marking as done...");
+  await app.host.send("dev.sidebar.release-rpc", { method: "marks.apply" });
+  await app.wait(100);
+  expect((app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done")).toBe(true);
+  app.dispose();
+
+  const failing = await open(ENTRY, WINDOW);
+  await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await failing.host.send("dev.sidebar.hold-rpc", { method: "marks.apply", fail: "The session changed; try again when it is Idle" });
+  await failing.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await failing.waitFor("role:menuitem[Mark as done]");
+  await failing.press("role:menuitem[Mark as done]");
+  await failing.waitUntil(() => (failing.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
+  await failing.host.send("dev.sidebar.release-rpc", { method: "marks.apply" });
+  await failing.waitUntil(() => (failing.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Idle"));
+  failing.dispose();
+});
+
+test("Archive drops the row before the inspection answers, and a refusal brings it back", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.hold-rpc", { method: "sessions.inspect_archive" });
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("role:menuitem[Archive]");
+  await app.press("role:menuitem[Archive]");
+  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_idle"));
+  await app.host.send("dev.sidebar.release-rpc", { method: "sessions.inspect_archive" });
+  await app.wait(100);
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(false);
+  app.dispose();
+
+  const failing = await open(ENTRY, WINDOW);
+  await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await failing.host.send("dev.sidebar.hold-rpc", { method: "sessions.archive", fail: "The sessions changed. Inspect them again before archiving." });
+  await failing.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await failing.waitFor("role:menuitem[Archive]");
+  await failing.press("role:menuitem[Archive]");
+  await failing.waitUntil(() => !failing.shows("id:sidebar-session-row-ses_fx_idle"));
+  await failing.host.send("dev.sidebar.release-rpc", { method: "sessions.archive" });
+  await failing.waitUntil(() => failing.shows("id:sidebar-session-row-ses_fx_idle"));
+  failing.dispose();
+});

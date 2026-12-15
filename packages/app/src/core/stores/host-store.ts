@@ -155,6 +155,14 @@ export interface HiddenProjectList {
 /** The inspection `archive` commits: what `inspectArchive` showed, nothing added. */
 export type ArchiveCheck = ArchiveInspection;
 
+/** An optimistic Done mark: the intended stay and whether the host has accepted the write. */
+interface PendingDone {
+  stay: number;
+  accepted: boolean;
+  /** When the host accepted the write; a snapshot started after it may clear the overlay. */
+  acceptedAt: number | null;
+}
+
 const PROJECTS_PLUGIN_DEADLINE_MS = 1500;
 /** How long sidebar rows wait for their folder's identity before showing anyway. */
 export const FOLDER_HOLD_MS = 5000;
@@ -223,6 +231,8 @@ export class HostStore {
   });
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
+  /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
+  private readonly pendingDone = signal<ReadonlyMap<string, PendingDone>>(emptyMap());
   private marksRead: AbortController | null = null;
   private marksDuringRead: MarkVersion | null = null;
   private readonly phaseSignal = signal<HostPhase>("disconnected");
@@ -1055,7 +1065,9 @@ export class HostStore {
   sessionIsDone(id: string): boolean {
     const session = this.session(id);
     const marks = this.marks();
-    return !!session && isDone(session, this.marksReady() ? (marks?.rows.get(id)?.doneStay ?? null) : undefined, nowMinute());
+    const pending = this.pendingDone().get(id);
+    const markedStay = pending ? pending.stay : this.marksReady() ? (marks?.rows.get(id)?.doneStay ?? null) : undefined;
+    return !!session && isDone(session, markedStay, nowMinute());
   }
 
   /** The inputs of the status model for one session. */
@@ -2059,14 +2071,17 @@ export class HostStore {
     try {
       for (;;) {
         this.marksDuringRead = null;
+        const startedAt = Date.now();
         const snapshot = await this.api.marksSnapshot(controller.signal);
         if (controller.signal.aborted) return;
         const pending = this.marksDuringRead as MarkVersion | null;
         // If discovery outran the snapshot, read again rather than publishing stale order.
         if (pending && (pending.epoch !== snapshot.epoch || pending.revision > snapshot.revision)) continue;
         batch(() => {
-          this.marks.set({ epoch: snapshot.epoch, revision: snapshot.revision, rows: new Map(snapshot.rows.map((row) => [row.sessionID, row])) });
+          const rows = new Map(snapshot.rows.map((row) => [row.sessionID, row]));
+          this.marks.set({ epoch: snapshot.epoch, revision: snapshot.revision, rows });
           this.marksReady.set(true);
+          this.settlePendingDone({ rows }, { snapshotStartedAt: startedAt });
         });
         return;
       }
@@ -2093,7 +2108,47 @@ export class HostStore {
     const rows = new Map(current.rows);
     if (pinnedAt === null && doneStay === null) rows.delete(sessionID);
     else rows.set(sessionID, event.change);
-    this.marks.set({ epoch: event.epoch, revision: event.revision, rows });
+    batch(() => {
+      this.marks.set({ epoch: event.epoch, revision: event.revision, rows });
+      this.settlePendingDone({ rows }, { eventSessionID: sessionID });
+    });
+  }
+
+  private settlePendingDone(
+    state: { rows: ReadonlyMap<string, MarkRow> },
+    source: { eventSessionID: string } | { snapshotStartedAt: number },
+  ) {
+    const pending = this.pendingDone();
+    if (pending.size === 0) return;
+    const next = new Map(pending);
+    let changed = false;
+    for (const [sessionID, entry] of pending) {
+      const markedStay = state.rows.get(sessionID)?.doneStay ?? null;
+      if (markedStay === entry.stay) {
+        next.delete(sessionID);
+        changed = true;
+        continue;
+      }
+      if (!entry.accepted) continue;
+      // A snapshot started after the accepted write, or a later event about this session, is authoritative.
+      if ("eventSessionID" in source) {
+        if (source.eventSessionID !== sessionID) continue;
+      } else if (entry.acceptedAt === null || source.snapshotStartedAt < entry.acceptedAt) {
+        continue;
+      }
+      next.delete(sessionID);
+      changed = true;
+    }
+    if (changed) this.pendingDone.set(next);
+  }
+
+  private clearPendingDone(sessionID: string) {
+    if (!this.pendingDone().has(sessionID)) return;
+    this.pendingDone.update((map) => {
+      const next = new Map(map);
+      next.delete(sessionID);
+      return next;
+    });
   }
 
   private onStatus(status: string) {
@@ -2600,7 +2655,30 @@ export class HostStore {
    * inspection archives with `scope: "local"`. A loaded archive is read again.
    */
   async archive(sessionID: string, check: ArchiveCheck): Promise<void> {
-    await this.archiveChecked(sessionID, check);
+    const token = this.beginOptimisticArchive(sessionID);
+    try {
+      await this.archiveChecked(sessionID, check);
+    } catch (error) {
+      this.rollbackOptimisticArchive(token);
+      throw error;
+    }
+  }
+
+  /** Hides the session at once: the tree drops it while its archive is confirmed and committed. */
+  private beginOptimisticArchive(sessionID: string): string | null {
+    const info = this.session(sessionID);
+    if (!info || info.time.archived !== undefined) return null;
+    this.patchSession(sessionID, (current) => ({ ...current, time: { ...current.time, archived: Date.now() } }));
+    return sessionID;
+  }
+
+  private rollbackOptimisticArchive(sessionID: string | null): void {
+    if (sessionID === null) return;
+    this.patchSession(sessionID, (info) => {
+      if (info.time.archived === undefined) return info;
+      const { archived: _archived, ...time } = info.time;
+      return { ...info, time };
+    });
   }
 
   /** `archive`, with `verify` given the host's reply before the catalog changes. */
@@ -2630,14 +2708,23 @@ export class HostStore {
     confirm: (inspection: ArchiveCheck["inspection"]) => boolean | Promise<boolean>,
     verify?: (result: unknown) => void,
   ): Promise<boolean> {
-    let check = await this.inspectArchive(sessionID);
-    if (check.inspection?.recovery?.available) {
-      check = await this.inspectArchive(sessionID, { scope: "local" });
-      if (check.inspection?.scope !== "local") throw new ApiError("Local archive recovery is unavailable.", 409);
+    const token = this.beginOptimisticArchive(sessionID);
+    try {
+      let check = await this.inspectArchive(sessionID);
+      if (check.inspection?.recovery?.available) {
+        check = await this.inspectArchive(sessionID, { scope: "local" });
+        if (check.inspection?.scope !== "local") throw new ApiError("Local archive recovery is unavailable.", 409);
+      }
+      if (!(await confirm(check.inspection))) {
+        this.rollbackOptimisticArchive(token);
+        return false;
+      }
+      await this.archiveChecked(sessionID, check, verify);
+      return true;
+    } catch (error) {
+      this.rollbackOptimisticArchive(token);
+      throw error;
     }
-    if (!(await confirm(check.inspection))) return false;
-    await this.archiveChecked(sessionID, check, verify);
-    return true;
   }
 
   async unarchive(sessionID: string): Promise<void> {
@@ -3449,7 +3536,27 @@ export class HostStore {
     const session = this.session(sessionID);
     if (!session) throw new ApiError("Unknown session.", 404);
     if (!this.doneSupported()) throw new ApiError("This host does not support Mark as done.", 400);
-    await this.api.applyMark(sessionID, { op: "done.set", stay: sessionDoneStay(session) });
+    if (this.pendingDone().has(sessionID)) return;
+    const stay = sessionDoneStay(session);
+    this.pendingDone.update((map) => {
+      const next = new Map(map);
+      next.set(sessionID, { stay, accepted: false, acceptedAt: null });
+      return next;
+    });
+    try {
+      await this.api.applyMark(sessionID, { op: "done.set", stay });
+    } catch (error) {
+      this.clearPendingDone(sessionID);
+      throw error;
+    }
+    const entry = this.pendingDone().get(sessionID);
+    if (entry?.stay === stay) {
+      this.pendingDone.update((map) => {
+        const next = new Map(map);
+        next.set(sessionID, { ...entry, accepted: true, acceptedAt: Date.now() });
+        return next;
+      });
+    }
   }
 }
 

@@ -20,6 +20,12 @@ Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 
 ## Open decisions
 
+- **Quiet single-session archive RPC:** a new additive opencode-improved method could inspect and
+  commit a quiet single session under the same archive/admission locks, removing one round trip and
+  the duplicate inspection when no confirmation is needed; the app would use it only when the
+  inspection requires no confirmation and keep `sessions.archive` for confirmed paths. Not
+  implemented: it needs a coordinated plugin, protocol allowlist and app change across the pinned
+  dependency.
 - **Predictive back (Android):** opting in alone did not show back-to-home. Verify on NSH before
   deciding whether to add a native toggle.
 - **Keyboard dismissal on touch:** verify the intended behavior on NSH (a fast flick dismisses the
