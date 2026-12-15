@@ -1,4 +1,5 @@
 import { type Accessor, type JSX, resource, signal, View } from "nsh";
+import { trustme } from "#trustme";
 import {
   CompactHeader,
   FocusModeHeader,
@@ -12,11 +13,15 @@ import {
   SidePanelToggle,
   type SidePanelScope,
   WorkspaceHeaderEditorSlot,
+  WorkspaceHeaderLeadingSlot,
 } from "../../app";
 import { hostBadges, type HostStore, type SessionInfo, useCore } from "../../core";
 import { Icon, IconButton, Menu, MenuItem, MenuSeparator, toast, UiText } from "../../ui";
 import { HostBadge } from "../hosts";
 import { copyToClipboard } from "../timeline/markdown/copy";
+
+/** Trustme's agent title hook, read once at module load (null in Hoorse and the beta). */
+const trustmeSessionTitle = trustme?.sessionTitle ?? null;
 
 /**
  * `supportsStreamTopOverlay` in the compact layout: on iOS and Android the compact
@@ -226,6 +231,8 @@ export interface WorkspaceHeaderProps {
   /** The host the workspace runs on: the compact project row's host badge. */
   hostId: string | null;
   title: string;
+  /** Before the title: the agent icon in Trustme builds. */
+  leading?: JSX.Element;
   /** The folder's name, shown after the title when it says something else. */
   subtitle: string;
   /** A skeleton in place of the title and menu. */
@@ -278,6 +285,7 @@ function CompactWorkspaceHeader(props: WorkspaceHeaderProps) {
       <CompactHeader
         navigation="menu"
         title={props.title}
+        leading={props.leading}
         titleTestID="workspace-header-title"
         subtitle={<WorkspaceHeaderProjectRow subtitle={props.subtitle} distinct={distinct()} hostId={props.hostId} />}
         loading={props.loading}
@@ -318,6 +326,9 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
               }
             >
               <View class="min-w-0 shrink flex-row items-center justify-start gap-2 overflow-hidden">
+                <If when={props.leading}>
+                  <View class="mr-1.5 shrink-0">{props.leading}</View>
+                </If>
                 <ScreenTitle testID="workspace-header-title">{props.title}</ScreenTitle>
                 <WorkspaceHeaderProjectRow subtitle={props.subtitle} distinct={distinct()} hostId={props.hostId} />
               </View>
@@ -365,11 +376,17 @@ export interface SessionHeaderProps {
 /** `WorkspaceHeader` over the session's header model. */
 export function SessionHeader(props: SessionHeaderProps) {
   const session = { hostId: props.hostId, sessionId: props.sessionId };
+  const directory = props.scope()?.folder ?? props.info()?.location.directory;
   return (
     <WorkspaceHeader
       testID="session-header"
       hostId={props.hostId}
-      title={props.info()?.title || "Session"}
+      title={trustmeSessionTitle?.(props.hostId, directory, props.sessionId) ?? (props.info()?.title || "Session")}
+      leading={
+        WorkspaceHeaderLeadingSlot.current() ? (
+          <WorkspaceHeaderLeadingSlot.Outlet hostId={props.hostId} directory={directory} scope={props.scope()} />
+        ) : undefined
+      }
       subtitle={sessionSubtitle(props.info(), props.scope()?.folder)}
       loading={props.loading()}
       scope={props.scope()}

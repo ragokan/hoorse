@@ -23,4 +23,10 @@ export interface TrustmeBuild {
   readonly ink: InkPalette;
   /** The web shell's startup hooks (the only platform where Trustme replaces pairing with /trustme/bootstrap.json). */
   readonly web: TrustmeWebShell;
+  /** Registers Trustme's screens, slots and overlays (features/index.ts, at startup). */
+  readonly registerFeatures?: (core: Core) => () => void;
+  /** Registers Trustme's agents sidebar in the shell's sidebar slot (features/sidebar/register.ts). */
+  readonly registerSidebar?: () => () => void;
+  /** The agent's name for its main conversation (or any session in its folder when no main id is known yet). */
+  readonly sessionTitle?: (hostId: string, directory: string | undefined, sessionId?: string) => string | null;
 }
