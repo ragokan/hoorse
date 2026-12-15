@@ -6,7 +6,8 @@ import { InboxRow } from "./items";
 import type { InboxItem } from "./model";
 import { openInbox } from "./open";
 
-export const HOME_INBOX_ROWS = 4;
+/** The rows the home page shows before "more in the Inbox": a typical day's approvals, questions and replies. */
+export const HOME_INBOX_ROWS = 6;
 
 export function InboxCard(props: { host: HostStore; items: () => InboxItem[] }) {
   const shown = () => props.items().slice(0, HOME_INBOX_ROWS);
