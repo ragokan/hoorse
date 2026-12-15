@@ -26,7 +26,7 @@
 //                        Composer icon on `iconFill` and the iOS app a dark icon of its own (scripts/app-icon.mjs, run by
 //                        the package scripts): the .icns, or iOS's single image, alone is drawn black in the Dark icon
 //                        style of macOS and iPadOS. Trustme's PNGs are made by scripts/channel-icons.mjs
-//   launch screen, theme, resolve.conditions, the local network text: Trustme only
+//   launch screen, theme, resolve.conditions, the local network text, Android notification resources: Trustme only
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -73,6 +73,8 @@ export const CHANNELS = {
     /** Written by `bun --conditions hoorse-trustme src/ui/appearance/generate-theme-json.ts`. */
     theme: "trustme-theme.json",
     conditions: ["hoorse-trustme"],
+    /** The Trustme pair in ext/hoorse-push's notification resources (android/libs/hoorse-push-res.aar): white looped t, blue. */
+    manifestPlaceholders: { push_icon: "trustme_notification_icon", push_icon_color: "trustme_notification_icon_color" },
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
     /** The web shell (trustme/web/build.mjs): its own icon source and a site at the host's root, for index.html fallback at app routes. */
     web: {
@@ -157,6 +159,12 @@ export function channelManifest(base, name, n) {
   if (channel.theme) manifest.theme = channel.theme;
   if (channel.conditions) manifest.resolve.conditions = [...manifest.resolve.conditions, ...channel.conditions];
   if (channel.localNetworkUsage) manifest.ios.infoPlist.NSLocalNetworkUsageDescription = channel.localNetworkUsage;
+  if (channel.manifestPlaceholders) {
+    manifest.android = {
+      ...manifest.android,
+      manifestPlaceholders: { ...(manifest.android?.manifestPlaceholders ?? {}), ...channel.manifestPlaceholders },
+    };
+  }
   if (channel.web) {
     if (channel.web.icon) manifest.icon.web = channel.web.icon;
     manifest.web = { ...(manifest.web ?? {}), base: channel.web.base };

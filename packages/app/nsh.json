@@ -146,6 +146,10 @@
     "usesCleartextTraffic": true,
     "allowBackup": false,
     "permissions": ["ACCESS_LOCAL_NETWORK"],
+    "manifestPlaceholders": {
+      "push_icon": "notification_icon",
+      "push_icon_color": "notification_icon_color"
+    },
     "launchScreen": {
       "background": "#000000",
       "image": "assets/images/splash-icon-3x.png"

@@ -19,9 +19,11 @@ ndk-context = "0.1.1"
 application = [
   '<service android:name="com.ragokan.hoorse.push.HoorseMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>',
   # What FCM shows by itself in the background (Expo sends notification messages): the channel, icon and color values.
+  # The icon and color resource names are the app's placeholders (nsh.json android.manifestPlaceholders); a channel's
+  # manifest selects its own (scripts/channel.mjs trustme: trustme_notification_icon / trustme_notification_icon_color).
   '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default"/>',
-  '<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notification_icon"/>',
-  '<meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_icon_color"/>',
+  '<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/${push_icon}"/>',
+  '<meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/${push_icon_color}"/>',
 ]
 libraries = [
     "android/libs/hoorse-push-glue.jar",

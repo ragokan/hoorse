@@ -46,3 +46,51 @@ that root's `secrets/` at install; the generator never copies secrets.
 `trustme/opencode-plugin` is the one Trustme plugin. It adds the `trustme` Agent and makes it the default, and
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
 `scripts/opencode/`'s coding config. Its tests and the generator's run in the local gate's OpenCode harness job.
+
+## Web shell and PWA
+
+Trustme's web shell is the same app built for NSH's web target with `scripts/channel.mjs trustme`; it is served
+same-origin by the Trustme daemon behind Access instead of pairing:
+
+- `trustme/web/build.mjs` runs `nsh package App.tsx --target web` with the Trustme manifest, checks the bundle's
+  Trustme marker, normalizes `manifest.webmanifest` (`start_url`/`scope` `/`, Ink background `#1b1c1e`, theme colour
+  `#1a73e8`), injects `/trustme-pwa.js` into `index.html` and writes `sw.js` with the Trustme 192/512 icons. The
+  default output is `packages/app/artifacts/web/trustme`; the early deploy uses `--out ~/.trustme/web`.
+- The app side lives only under `packages/app/src/trustme/web/` and is reached through the `#trustme` import's
+  `web` hooks (`installE2ee`, `adopt`). `installE2ee` hands the shared encrypted-route code the pure-JS
+  `nobleE2eePrimitives`; `adoptBootstrap` reads `/trustme/bootstrap.json` and upserts the same-origin host
+  (`ws(s)://<page host>/ws`, key, `serverId`, label `Trustme`) before the first frame. The encrypted route dials
+  `/ws/e2ee`; there is no plaintext fallback.
+- `trustme/web/static/trustme-pwa.js` runs in the page's own realm and registers `/sw.js` on load. Registration from
+  the NSH web app module fails with `InvalidStateError`, so keep it in this external deferred script.
+- `trustme/web/static/sw.js` handles `push` (`{ title, body, data: { serverId, sessionID } }`, bounded fields, 512/192
+  icons as icon/badge, tag per session) and `notificationclick` (focus or open `/h/<serverId>/s/<sessionID>`). It does
+  not cache the shell; `index.html` is served no-cache and hashed assets are immutable.
+- `trustme/web/web.test.ts` builds the real site into a temp directory and runs a fake daemon (static files,
+  `/trustme/bootstrap.json`, encrypted `/ws/e2ee` using the shared server handshake and noble primitives) against
+  headless Chrome at a phone viewport. It asserts the encrypted handshake, no plaintext `/ws`, the bootstrap request,
+  the saved host, manifest/icons/theme, service-worker registration and no horizontal overflow.
+
+Browser Web Push subscription is waiting on contract additions: a VAPID public key in `/trustme/bootstrap.json` (or a
+sibling endpoint) and a Web Push subscription register/unregister RPC carrying `{ endpoint, keys: { p256dh, auth } }`,
+separate from the Expo push token messages. The notification permission prompt, subscription refresh and unregister
+hook in `trustme/daemon`'s push storage follow those additions. Existing VAPID keys must be preserved outside the repo;
+none live in this repository. The early deploy's UI is Hoorse's own projects-as-agents shell; the Trustme Dashboard and
+builder Agent screens are separate tracks, and the sealed `/genui/frame` widget page is not part of this shell yet.
+
+## Packaging and notification resources
+
+`scripts/channel.mjs trustme` supplies the identity, icons, theme, Android launch screen, local-network text and the
+`hoorse-trustme` condition to every package target. `scripts/package-macos.sh --trustme`, and
+`scripts/package-mobile.sh {android,ios-device,ios-simulator} --trustme` take `--beta-build N` to follow the beta train;
+without it they carry Hoorse's version and build. Mac and iOS get their own dark icon variants through
+`scripts/app-icon.mjs`; Android's adaptive and monochrome icons come from the manifest.
+
+Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` packs both channels'
+drawables and colours into `android/libs/hoorse-push-res.aar`, `Cargo.toml` refers to them through the app manifest
+placeholders `${push_icon}` and `${push_icon_color}`, `nsh.json` sets Hoorse's values and the Trustme channel
+manifest overrides them with `trustme_notification_icon` and `trustme_notification_icon_color`. `HoorsePush.java` reads
+those manifest meta-data resource ids for both FCM's background display and its foreground builder, so no channel colour
+is hardcoded; `android/build-glue.sh` rebuilds the jar. `scripts/channel.test.mjs` checks the AAR contents, the colour
+values and the placeholder wiring. The Android package script compares the installed package's signing certificate
+before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.

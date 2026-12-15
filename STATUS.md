@@ -19,6 +19,23 @@ Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 | CI                    | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci))                                                                                 |
 | NSH issues in flight  | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                                                                                                 |
 
+## Trustme
+
+Trustme is the household's build of the app, built from the same commit as Hoorse with its own identity
+([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-web`, not yet merged
+or released:
+
+- **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
+  `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
+  headless test against a fake daemon passes. The early deploy ships Hoorse's projects-as-agents UI.
+- **Packaging:** `--trustme` works for macOS, Android, iOS device and iOS simulator, with optional `--beta-build N`;
+  Android install-over checks the signing certificate first and never uninstalls, and the iOS script never installs on
+  the iPad. Android notification icon and colour for both channels are in `ext/hoorse-push`.
+- **Open:** Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
+  subscription register/unregister RPC; the Expo token RPCs do not fit). The shell awaits the daemon static route and
+  CSP from the daemon track; the Dashboard/agents UI and `/genui/frame` widgets come from their tracks. The
+  beta-train wiring for Trustme is proposed but not applied to the Hoorse Beta train scripts.
+
 ## Open decisions
 
 - **Quiet single-session archive RPC:** a new additive oc-plugin method could inspect and

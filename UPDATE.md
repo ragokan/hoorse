@@ -125,7 +125,61 @@ version and build, or the beta train's (`--beta-build N`) while the household ru
 
 `scripts/channel.mjs trustme` makes its manifest from `nsh.json`, including the `hoorse-trustme` resolve condition that
 puts `src/trustme/` in the bundle. `node scripts/channel-icons.mjs trustme` renders its PNGs into `assets/images/trustme/`
-from `assets/images/source/trustme-mark.svg` (macOS: it uses `sips`). The package scripts don't build Trustme yet.
+from `assets/images/source/trustme-mark.svg` (macOS: it uses `sips`). Android notification resources also have a
+Trustme pair in `ext/hoorse-push/android/libs/hoorse-push-res.aar` (white looped t, `#1A73E8`): the crate's manifest
+meta-data uses the app placeholders `push_icon` / `push_icon_color`, and Trustme's manifest selects
+`trustme_notification_icon` / `trustme_notification_icon_color` (Hoorse and the beta keep `notification_icon` /
+`#20744A`). Rebuild the resources and Java glue with `ext/hoorse-push/android/build-res.sh` and `build-glue.sh` after
+changing them.
+
+Packaging, from `packages/app`:
+
+- **Mac:** `scripts/package-macos.sh --trustme [--beta-build N]` writes `artifacts/packages/macos-trustme/Trustme.app`,
+  signed with the same Developer ID and given its own dark icon (`scripts/app-icon.mjs`). It carries no bundled
+  `hoorse-beta` CLI. Replacing an old `Trustme.app` in place archives the old app and its data folder first, keeps the
+  same bundle ID and data folder, and leaves the app quit unless it was open. `--sign-only` finishes an unsigned build
+  on the host that holds the identity.
+- **Android:** `scripts/package-mobile.sh android --trustme [--beta-build N] [--no-install]` writes
+  `artifacts/mobile/package/android-trustme/*.apk`. `google-services.json` must hold an Android client for
+  `com.ragokan.trustme.nsh`; `HOORSE_NSH_ALLOW_NO_PUSH=1` builds without push for benches only. Before installing over an
+  existing `com.ragokan.trustme.nsh`, the script compares the installed APK's signing certificate with the new APK's
+  (`apksigner`); a mismatch or unreadable certificate refuses, uninstalls nothing and leaves the old app untouched (ask the
+  manager before replacing a differently signed install). Never uninstall the app.
+- **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
+  `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
+  simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
+- `--trustme --beta-build N` puts Trustme on the beta train (version `0.1.0` beta `N`, build `1010000NN`). `--beta`
+  and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
+
+The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static
+site from the repo root with:
+
+```sh
+node trustme/web/build.mjs --out ~/.trustme/web
+```
+
+The builder runs `nsh package App.tsx --target web` with the Trustme manifest and needs `nsh` (the pinned nightly) and
+the app's dependencies; on a build host run it through `rb.sh`. It writes the site to `~/.trustme/web` (or `--out`):
+`index.html`, hashed assets, `manifest.webmanifest`, Trustme icons, `trustme-pwa.js` and `sw.js`. The manifest uses
+the Trustme identity, `start_url`/`scope` `/`, Ink background `#1b1c1e` and theme colour `#1a73e8`. The daemon's
+static route must serve every file there, fall back to `index.html` for app routes, send `Cache-Control: no-cache` on
+`index.html` and `sw.js` and immutable caching for hashed assets, and allow the shell's CSP:
+`script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:` (plus `connect-src 'self'` and `worker-src 'self'`
+when a CSP is sent).
+
+The shell reads `/trustme/bootstrap.json` instead of pairing: it saves the same-origin host (`ws://`/`wss://<page
+host>/ws`, the daemon key and server id, label "Trustme") and dials the encrypted route `/ws/e2ee` with the pure-JS
+noble primitives. It never falls back to plaintext `/ws` on the tunnel host and needs no daemon password behind Access.
+The early deploy ships Hoorse's own UI (projects are agents); the Dashboard/agents home, the builder Agent UI and the
+`/genui/frame` widget page come from their own tracks.
+
+PWA pieces are in place: the manifest, icons and an external `/trustme-pwa.js` register `/sw.js` (registration from the
+NSH app module fails in the web runtime); `sw.js` displays `{ title, body, data: { serverId, sessionID } }` push payloads
+with the 512/192 icons and opens `/h/<serverId>/s/<sessionID>` on a tap, without caching the shell. Browser Web Push
+subscription is not wired yet: the contract still lacks a bootstrap VAPID public key and a Web Push subscription
+register/unregister RPC (the existing push token RPCs carry Expo tokens). The old VAPID keys must be preserved when the
+contract lands and never committed. Trustme's beta-train wiring (build/verify roles and install guards for Trustme on Mac
+and Android, no iPad install) is proposed separately; the Hoorse Beta train scripts are unchanged.
 
 ## Deployment execution
 
