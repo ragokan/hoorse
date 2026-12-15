@@ -19,8 +19,20 @@ export async function resolveSessionAdmission(input: {
   localCredential: string | null;
   /** The remote address, or `local` for a Unix socket. */
   peer: string;
+  /** The daemon extension's own credentials (extension.ts `admitPassword`), checked before the daemon's password. */
+  extensionPassword?: (password: string) => { principalId: string } | undefined;
+  /** The upgrade admits by the extension's credentials alone: never the daemon's password or local credential. */
+  extensionOnly?: boolean;
 }): Promise<AdmissionResolution> {
   const { credential, passwordCheck, localCredential, peer } = input;
+  const byExtension =
+    credential?.kind === "password" ? input.extensionPassword?.(credential.password) : undefined;
+  if (byExtension) {
+    return { admission: { principalId: byExtension.principalId, permissions: OWNER_PERMISSIONS } };
+  }
+  if (input.extensionOnly) {
+    return { rejection: credential ? "incorrect_password" : "password_required" };
+  }
   if (!passwordCheck) {
     return { admission: { principalId: "owner", permissions: OWNER_PERMISSIONS } };
   }

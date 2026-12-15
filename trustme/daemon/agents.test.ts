@@ -292,6 +292,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       e2eePublicKey: null,
       bridge: bridge as unknown as DaemonExtensionContext["bridge"],
       logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+      disconnect() {},
     });
     const robin = extension.openCodeScope!("robin")!;
     const owner = extension.openCodeScope!("owner")!;

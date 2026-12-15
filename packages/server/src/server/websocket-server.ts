@@ -91,6 +91,9 @@ interface PendingConnection {
   admission: SessionAdmission | null;
   // The person the daemon's extension identified at the upgrade, admitted without the password.
   principalId?: string;
+  // Admitted by the extension's credentials alone (SocketRequestMetadata.extensionOnly).
+  extensionOnly?: boolean;
+  releaseHandshake?: () => void;
   authenticating: boolean;
   /** `performance.now()` when the socket opened, when its hello arrived and when it was admitted. */
   acceptedAt: number;
@@ -115,6 +118,8 @@ interface WebSocketServerConfig {
   sessionReconnectGraceMs?: number;
   /** A principal's view of the OpenCode tunnel when the daemon serves several people; undefined sees everything. */
   openCodeScope?: (principalId: string) => OpenCodeScope | undefined;
+  /** The extension's own credentials for a hello's password (extension.ts `admitPassword`). */
+  admitPassword?: (password: string) => { principalId: string } | undefined;
   /** Who may hear about a session when the daemon serves several people; absent, every device does. */
   pushAudience?: PushAudience;
 }
@@ -246,6 +251,11 @@ const DEFAULT_SESSION_RECONNECT_GRACE_MS = 90_000;
 const DEFAULT_HELLO_TIMEOUT_MS = 15_000;
 
 const WS_CLOSE_HELLO_TIMEOUT = 4001;
+/**
+ * Extension-only upgrades (a Trustme device path, open to the internet) not yet admitted: each holds a place from its
+ * upgrade through the encrypted handshake and hello (both under the hello timeout) until it is admitted or closed.
+ */
+const MAX_EXTENSION_ONLY_HANDSHAKES = 32;
 
 const WS_CLOSE_INVALID_HELLO = 4002;
 
@@ -283,6 +293,7 @@ export class HoorseWebSocketServer {
   private readonly allowSlowRequest = createSlowRequestLimiter();
   private readonly pendingConnections: Map<WebSocketLike, PendingConnection> = new Map();
   private readonly sessions: Map<WebSocketLike, SessionConnection> = new Map();
+  private extensionOnlyHandshakes = 0;
   private readonly socketIdentities: Map<WebSocketLike, WebSocketConnectionIdentity> = new Map();
   private readonly externalSessionsByKey: Map<string, SessionConnection> = new Map();
   private readonly serverId: string;
@@ -376,6 +387,7 @@ export class HoorseWebSocketServer {
       raw.data.socket?.handleDrain();
     },
     close: (raw, code, reason) => {
+      raw.data.metadata.releaseHandshake?.();
       raw.data.socket?.handleClose(code, reason);
     },
     error: (error, raw) => {
@@ -386,7 +398,7 @@ export class HoorseWebSocketServer {
   public upgrade(
     request: Request,
     server: Server<PhysicalSocketData>,
-    options: { encrypted?: boolean; principalId?: string } = {},
+    options: { encrypted?: boolean; principalId?: string; extensionOnly?: boolean } = {},
   ): Response | undefined {
     if (options.encrypted && !this.wsConfig.e2eeKeyPair) {
       return new Response("Not found", { status: 404 });
@@ -405,6 +417,22 @@ export class HoorseWebSocketServer {
       this.wsConfig.getHostnames?.() ?? this.wsConfig.hostnames,
     );
     if (rejection) return rejection;
+    return this.completeUpgrade(request, server, metadata, options.extensionOnly === true);
+  }
+  private completeUpgrade(
+    request: Request,
+    server: Server<PhysicalSocketData>,
+    metadata: SocketRequestMetadata,
+    extensionOnly: boolean,
+  ): Response | undefined {
+    if (extensionOnly) {
+      if (this.extensionOnlyHandshakes >= MAX_EXTENSION_ONLY_HANDSHAKES) {
+        this.logger.warn("Refused an upgrade while too many unadmitted device connections wait");
+        return new Response("Try again later", { status: 503 });
+      }
+      metadata.extensionOnly = true;
+      metadata.releaseHandshake = this.holdExtensionHandshake();
+    }
     const protocol = extractWsBearerProtocol(
       request.headers.get("sec-websocket-protocol") ?? undefined,
     );
@@ -415,7 +443,24 @@ export class HoorseWebSocketServer {
       })
     )
       return;
+    metadata.releaseHandshake?.();
     return new Response("WebSocket upgrade failed", { status: 400 });
+  }
+  private holdExtensionHandshake(): () => void {
+    this.extensionOnlyHandshakes++;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.extensionOnlyHandshakes--;
+    };
+  }
+  /** Closes every connection a principal holds: a Trustme device signed out from elsewhere. */
+  public closePrincipal(principalId: string): void {
+    for (const [ws, connection] of this.sessions) {
+      if (connection.principalId === principalId)
+        closeSocketQuietly(ws, WS_CLOSE_DAEMON_AUTH_FAILED, "Signed out");
+    }
   }
   private acceptEncrypted(socket: BunPhysicalSocket, metadata: SocketRequestMetadata): void {
     const keyPair = this.wsConfig.e2eeKeyPair;
@@ -711,6 +756,10 @@ export class HoorseWebSocketServer {
       identity,
       admission: null,
       ...(requestMetadata.principalId ? { principalId: requestMetadata.principalId } : {}),
+      ...(requestMetadata.extensionOnly ? { extensionOnly: true } : {}),
+      ...(requestMetadata.releaseHandshake
+        ? { releaseHandshake: requestMetadata.releaseHandshake }
+        : {}),
       authenticating: false,
       acceptedAt: performance.now(),
     };
@@ -1016,6 +1065,8 @@ export class HoorseWebSocketServer {
         passwordCheck: this.auth?.passwordCheck ?? null,
         localCredential: this.auth?.localCredential() ?? null,
         peer: pending.identity.remoteAddress ?? "local",
+        ...(this.wsConfig.admitPassword ? { extensionPassword: this.wsConfig.admitPassword } : {}),
+        ...(pending.extensionOnly ? { extensionOnly: true } : {}),
       });
       if ("rejection" in resolved) {
         logRejectedHello(pending, message, resolved.rejection);
@@ -1031,6 +1082,7 @@ export class HoorseWebSocketServer {
       }
       if (this.pendingConnections.get(ws) !== pending) return false;
       pending.admission = resolved.admission;
+      pending.releaseHandshake?.();
       return true;
     } catch (error) {
       pending.connectionLogger.error({ err: error }, "Failed to resolve hello credential");

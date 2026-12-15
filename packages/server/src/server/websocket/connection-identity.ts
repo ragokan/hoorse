@@ -25,6 +25,10 @@ export interface SocketRequestMetadata {
   encrypted?: boolean;
   // A person the daemon's extension identified at the upgrade (an Access identity); admitted without the password.
   principalId?: string;
+  // The upgrade is admitted by the extension's credentials alone (a Trustme device path): no daemon password.
+  extensionOnly?: boolean;
+  // Frees this socket's place among the unadmitted extension-only sockets; called once it is admitted or closed.
+  releaseHandshake?: () => void;
 }
 
 export function createWebSocketConnectionIdentity(
