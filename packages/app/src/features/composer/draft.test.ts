@@ -379,6 +379,54 @@ describe("draft-prompt.test", () => {
     expect(draft.getSnapshot().text).toBe("");
   });
 
+  // Typing while a send is in flight: the send drops exactly the text it sent and keeps what was typed after it.
+  function gated() {
+    let release!: () => void;
+    let fail = false;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const admit: Admit = async () => {
+      await gate;
+      if (fail) throw new Error("boom");
+    };
+    return { admit, succeed: () => release(), fail: () => ((fail = true), release()) };
+  }
+
+  test("text typed after the sent text while the send is in flight stays, without the sent text", async () => {
+    const send = gated();
+    const draft = sendable(send.admit);
+    const off = draft.mountPrompt(send.admit);
+    const sent = draft.send();
+    draft.setText("helloSecond line");
+    send.succeed();
+    await expect(sent).resolves.toBe(true);
+    expect(draft.getSnapshot().text).toBe("Second line");
+    off();
+  });
+
+  test("an edit inside the sent text while the send is in flight keeps the whole draft", async () => {
+    const send = gated();
+    const draft = sendable(send.admit);
+    const off = draft.mountPrompt(send.admit);
+    const sent = draft.send();
+    draft.setText("hullo");
+    send.succeed();
+    await expect(sent).resolves.toBe(true);
+    expect(draft.getSnapshot().text).toBe("hullo");
+    off();
+  });
+
+  test("a failed send keeps the sent text and what was typed during it, for a retry", async () => {
+    const send = gated();
+    const draft = sendable(send.admit);
+    const off = draft.mountPrompt(send.admit);
+    const sent = draft.send();
+    draft.setText("hello world");
+    send.fail();
+    await expect(sent).resolves.toBe(false);
+    expect(draft.getSnapshot().text).toBe("hello world");
+    off();
+  });
+
   test("a failed send retries through the composer that adopted the draft", async () => {
     let ok = 0;
     const failing: Admit = async () => {

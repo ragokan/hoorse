@@ -60,6 +60,8 @@ interface Attempt {
   input: Submission;
   revision: number;
   textRevision: number;
+  /** The draft's text when it was sent, untrimmed: what a successful send drops from the front of the draft. */
+  text: string;
   fileIDs: string[];
 }
 
@@ -430,7 +432,9 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
       await (attempt.admit ?? prompt)(attempt.input, { signal: controller.signal });
       if (closed) return false;
       failed = undefined;
+      // Text typed while the send was in flight stays, without the sent text in front of it; an edit inside the sent text keeps all.
       if (textRevision === attempt.textRevision) replaceText("");
+      else if (attempt.text && snapshot.text.startsWith(attempt.text)) replaceText(snapshot.text.slice(attempt.text.length));
       const sentFiles = new Set(attempt.fileIDs);
       publish({
         ...snapshot,
@@ -595,6 +599,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
         },
         revision,
         textRevision,
+        text: snapshot.text,
         beforeSend,
         admit,
         fileIDs: snapshot.files.map((file) => file.id),
