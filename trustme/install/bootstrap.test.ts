@@ -115,7 +115,6 @@ function fixture(): Fixture {
       },
     },
     fakeGenerator,
-    savedHome: process.env.HOME,
   };
 }
 
@@ -132,6 +131,7 @@ function optionsFor(f: Fixture, extra: Partial<BootstrapOptions> = {}): Bootstra
     dryRun: false,
     home: f.home,
     launchAgentsDir: join(f.home, "Library/LaunchAgents"),
+    env: f.fake.env,
     ...extra,
   };
 }
@@ -156,7 +156,8 @@ describe("trustme instance bootstrap", () => {
       expect(text).toContain("[dry-run] would missing");
       expect(text).toContain("launchctl bootstrap");
       expect(existsSync(f.prefix)).toBe(false);
-      expect(f.fake.commands().length).toBe(0);
+      // Only the read-only launchctl print probe ran; nothing was bootstrapped.
+      expect(f.fake.commands().every((line) => line.startsWith("print "))).toBe(true);
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }
@@ -164,9 +165,6 @@ describe("trustme instance bootstrap", () => {
 
   test("fresh install writes files (0600), copies the pool key, installs the plist, starts the job; a second run is a no-op", async () => {
     const f = fixture();
-    process.env.HOME = f.home;
-    process.env.PATH = f.fake.env.PATH;
-    process.env.FAKE_LAUNCHCTL_DIR = f.fake.stateDir;
     try {
       const opts = optionsFor(f);
       const first = await bootstrapInstance(opts);
@@ -198,16 +196,12 @@ describe("trustme instance bootstrap", () => {
       expect(added.every((line) => line.startsWith("print "))).toBe(true);
       expect(added.length).toBe(1);
     } finally {
-      process.env.HOME = f.savedHome;
       rmSync(f.root, { recursive: true, force: true });
     }
   });
 
   test("a changed option is refused while running unless --restart", async () => {
     const f = fixture();
-    process.env.HOME = f.home;
-    process.env.PATH = f.fake.env.PATH;
-    process.env.FAKE_LAUNCHCTL_DIR = f.fake.stateDir;
     try {
       const opts = optionsFor(f);
       expect((await bootstrapInstance(opts)).code).toBe(0);
@@ -227,16 +221,12 @@ describe("trustme instance bootstrap", () => {
       ).toBe(changed.ccProxyPath);
       expect(f.fake.running("com.ragokan.trustme-opencode")).toBe(true);
     } finally {
-      process.env.HOME = f.savedHome;
       rmSync(f.root, { recursive: true, force: true });
     }
   });
 
   test("files that match while not loaded start the job without rewriting; no pool key source warns", async () => {
     const f = fixture();
-    process.env.HOME = f.home;
-    process.env.PATH = f.fake.env.PATH;
-    process.env.FAKE_LAUNCHCTL_DIR = f.fake.stateDir;
     try {
       const opts = optionsFor(f, { poolKeySource: join(f.root, "missing-key") });
       const first = await bootstrapInstance(opts);
@@ -252,7 +242,6 @@ describe("trustme instance bootstrap", () => {
       expect(second.lines.join("\n")).toContain("started com.ragokan.trustme-opencode");
       expect(f.fake.commands().slice(before).join("\n")).toContain("bootstrap");
     } finally {
-      process.env.HOME = f.savedHome;
       rmSync(f.root, { recursive: true, force: true });
     }
   });
