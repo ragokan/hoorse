@@ -545,8 +545,11 @@ jobs:
           # The emulator action runs script lines one by one, each in its own
           # sh (cd does not persist, and a multi-line for loop is a syntax
           # error: run 49527504622 failed that way). Keep this a single line.
+          # The script starts the two loopback fixture servers ws-backpressure
+          # dials and forwards them with adb reverse (run 49531190390 failed on
+          # connection refused without them).
           script: |
-            set -euo pipefail; cd packages/app && mkdir -p artifacts/mobile/android && for test in src/core/cache/tail-storage.device.test.ts src/core/hosts/ws-backpressure.device.test.ts src/features/composer/draft-image.device.test.ts src/features/composer/draft-restart.device.test.ts; do nsh test --target android --device emulator-5554 "$test"; done
+            sh packages/app/scripts/ci-android-device.sh
 
       - name: Prune cargo incremental artifacts before caching
         if: github.event_name == 'push'
