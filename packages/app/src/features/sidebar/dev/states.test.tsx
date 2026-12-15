@@ -71,7 +71,7 @@ test("a host whose sessions fail to load gets a callout with Retry and Host sett
   const app = await open(ENTRY, scenario("sync-error"));
   await app.waitFor("id:sidebar-host-callout");
   expect(app.texts()).toContain("studio");
-  expect(app.spanStyle("id:sidebar-host-callout >> text:studio").fontWeight).toBe(450);
+  expect(app.spanStyle("id:sidebar-host-callout >> text:studio").fontWeight).toBe(500);
   expect(app.texts()).toContain("Could not load sessions");
   expect(app.shows("role:button[Retry]")).toBe(true);
   await app.press("role:button[Retry]");

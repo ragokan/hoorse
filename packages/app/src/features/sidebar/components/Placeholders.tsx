@@ -119,7 +119,7 @@ export interface CalloutAction {
  */
 export function SidebarCallout(props: {
   title: string;
-  /** The title's weight, when it names a host or folder: `book` (450), like the sidebar rows' names. */
+  /** The title's weight, when it names a host or folder: `book` (500), like the sidebar rows' names. */
   titleWeight?: TextWeight;
   description?: string | readonly string[];
   actions?: readonly CalloutAction[];

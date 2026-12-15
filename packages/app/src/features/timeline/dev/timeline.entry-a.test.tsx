@@ -154,10 +154,10 @@ describe("timeline.cards.test", () => {
     expect(card.width - details.width).toBe(2);
   });
 
-  test("the question's title is book at the role's size (15 on the Mac): 450 here, 550 in the stream (card-weights.test.tsx)", async () => {
+  test("the question's title is book at the role's size (15 on the Mac): 500 here, 550 in the stream (card-weights.test.tsx)", async () => {
     const app = await cards({ platform: "macos" });
     const title = app.spanStyle("id:question-form-current-question >> text:/\\S/ >> nth=0");
-    expect(title.fontWeight).toBe(450);
+    expect(title.fontWeight).toBe(500);
     expect(title.fontSize).toBe(15);
   });
 

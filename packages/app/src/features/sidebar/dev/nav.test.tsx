@@ -75,7 +75,7 @@ test("the New session row is styled exactly like Search's: same height, inset, g
   expect(freshLabel.color).toBe(searchLabel.color);
   expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(500);
   // Hovered, both brighten the same way.
   await app.hover("id:sidebar-new-agent");
   await app.waitUntil(() => labelStyle("sidebar-new-agent", "New session").color !== freshLabel.color);
@@ -105,7 +105,7 @@ test("on a phone, New session matches Search inside the shared line, and the clo
   expect(freshLabel.color).toBe(searchLabel.color);
   expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(500);
   const close = app.layout("id:sidebar-close")!;
   expect(close.width).toBe(44);
   expect(close.x).toBeGreaterThanOrEqual(fresh.x + fresh.width);

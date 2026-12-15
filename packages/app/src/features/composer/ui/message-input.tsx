@@ -413,7 +413,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={showFocusHint()}>
             <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
               <Text
-                class={cx(textSize.content, lineHeight.content, "invisible self-start")}
+                class={cx(textSize.content, lineHeight.content, "invisible self-start font-book")}
                 onTextLayout={(e) => placeholderLine.set({ lines: e.lines.length, width: e.lines[0]?.bounds.size.width ?? 0 })}
               >
                 {props.placeholder}
@@ -423,7 +423,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
-                class={cx("invisible", textSize.content, !isNative && lineHeight.content)}
+                class={cx("invisible font-book", textSize.content, !isNative && lineHeight.content)}
                 onTextLayout={(e) => {
                   if (untracked(text)) renderedLines.set(e.lines.length);
                   else renderedLines.set(0);
@@ -474,7 +474,7 @@ export function MessageInput(props: MessageInputProps) {
             accessibilityLabel="Message input"
             testID="message-input"
             size="content"
-            class={cx("w-full shrink", !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
+            class={cx("w-full shrink font-book", !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
             style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : { height: inlineHeight(), textAlignVertical: isNative ? "top" : undefined }}
           />
           <If when={canExpand()}>

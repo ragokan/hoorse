@@ -6,11 +6,12 @@ import { expect, open, test } from "nsh/test";
 const ENTRY = "./WeightEntry.tsx";
 
 for (const platform of ["macos", "ios", "android"] as const) {
-  test(`${platform}: a text with no weight is 400; normal, medium, semibold, bold are 400, 550, 600, 650`, async () => {
+  test(`${platform}: a text with no weight is 400; normal, book, medium, semibold, bold are 400, 500, 550, 600, 650`, async () => {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Plain page text");
     expect(app.spanStyle("text:Plain page text").fontWeight).toBe(400);
     expect(app.spanStyle("text:Normal text").fontWeight).toBe(400);
+    expect(app.spanStyle("text:Book text").fontWeight).toBe(500);
     expect(app.spanStyle("text:Medium text").fontWeight).toBe(550);
     expect(app.spanStyle("text:Semibold text").fontWeight).toBe(600);
     expect(app.spanStyle("text:Bold text").fontWeight).toBe(650);

@@ -1,8 +1,8 @@
-// The session stream draws one weight step (50) heavier: chat and Markdown body 400 -> 450, headings and
-// strong text 650 -> 700; code stays regular (400, the mono faces snap 600 to bold),
-// thinking and turn meta 450, the permission card's question 450. Controls in the stream (the cards' buttons, the
-// question tabs) keep their control weights: Accept and Next 650, Deny and Dismiss 550. The composer under the stream and
-// the header above it keep their weights.
+// The session stream draws at the reading weights: chat and Markdown body, thinking, turn meta, tool rows, todo
+// rows and the cards' labels at book (500); headings and strong text at 650 -> 700; code stays regular (400, the
+// mono faces snap 600 to bold). The cards' titles and buttons stay at 550 (a step over the 500 body), the question
+// tabs at 500, and the header title at 650. The composer under the stream is outside the stream's lift: its toolbar
+// label draws at book (500) and its typed text and placeholder at book (500) too.
 //   nsh test src/features/timeline/dev/session-heavier-weights.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -24,26 +24,26 @@ async function openSession(platform: "android" | "macos", width: number, session
 }
 
 for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
-  test(platform + ": stream text one step heavier, composer and header unchanged", async () => {
+  test(platform + ": stream text at book (500), headings 700, code 400, composer label 500, header title 650", async () => {
     const app = await openSession(platform, width);
     const weight = (selector: string) => app.spanStyle(selector).fontWeight;
     // Markdown body, a heading, strong text.
-    expect(weight("text:Here's the plan for hardening the dispatcher: >> nth=0")).toBe(450);
+    expect(weight("text:Here's the plan for hardening the dispatcher: >> nth=0")).toBe(500);
     expect(weight("text:What changes >> nth=0")).toBe(700);
     expect(weight("text:Backoff gets full jitter, so retries from many deliveries don't line up. >> nth=0")).toBe(700);
     // Your own message's bubble and the turn footer's meta.
-    expect(weight("text:The webhook dispatcher retries in lockstep after an outage. Add jitter and tests. >> nth=0")).toBe(450);
-    expect(weight("text:Let me look at how retries are scheduled. >> nth=0")).toBe(450);
-    expect(weight("text:Read 1 file and searched 2 times >> nth=0")).toBe(450);
+    expect(weight("text:The webhook dispatcher retries in lockstep after an outage. Add jitter and tests. >> nth=0")).toBe(500);
+    expect(weight("text:Let me look at how retries are scheduled. >> nth=0")).toBe(500);
+    expect(weight("text:Read 1 file and searched 2 times >> nth=0")).toBe(500);
     // A code block and inline code: the code face at its regular weight.
     const code = app.spanStyle("text:export function backoff(attempt: number): number { >> nth=0");
     expect(code.fontWeight).toBe(400);
     // The permission card at the stream's end.
-    expect(weight("text:How would you like to proceed? >> nth=0")).toBe(450);
+    expect(weight("text:How would you like to proceed? >> nth=0")).toBe(500);
     expect(weight("id:permission-request-accept >> text:Accept >> nth=0")).toBe(550);
     expect(weight("id:permission-request-deny >> text:Deny >> nth=0")).toBe(550);
-    // Outside the stream: the composer chip and the header title keep their weights.
-    expect(weight("text:Claude Sonnet 5.5 >> nth=0")).toBe(400);
+    // Outside the stream: the composer chip takes the new book weight, the header title stays 650.
+    expect(weight("text:Claude Sonnet 5.5 >> nth=0")).toBe(500);
     expect(weight("id:session-header >> text:Harden the webhook dispatcher >> nth=0")).toBe(650);
     app.dispose();
   });
@@ -57,12 +57,12 @@ test("macos: the question card's buttons keep their control weight in the stream
   app.dispose();
 });
 
-test("macos: an expanded todo list's task rows draw at the stream's weight (450)", async () => {
+test("macos: an expanded todo list's task rows draw at the stream's weight (500)", async () => {
   const app = await openSession("macos", 1280);
   await app.press("id:todo-list-card >> nth=0 >> id:tool-call-badge-header");
   await app.waitFor("id:task-list-row", { timeout: 10000 });
   for (const [index, label] of ["Add full jitter to backoff()", "Cap dispatcher attempts", "Write tests for the jitter range"].entries()) {
-    expect([label, app.spanStyle(`id:task-list-row >> nth=${index} >> text:${label}`).fontWeight]).toEqual([label, 450]);
+    expect([label, app.spanStyle(`id:task-list-row >> nth=${index} >> text:${label}`).fontWeight]).toEqual([label, 500]);
   }
   app.dispose();
 });

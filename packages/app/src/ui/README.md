@@ -118,9 +118,11 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 `round(base × 1.4)`), `content` 1.62 (prose), `bubble` 1.55, `code` 1.6 (a code block's 22 px lines at 13.5 px). `leading` on a
 `UiText` takes `sm`, `base`, `content`, `bubble` or `code`.
 
-**Weights** are `nsh.json` `tailwind.fontWeight`: normal 400, medium 550, semibold 600, bold 650. The mockup's other weights take the nearest
-token (`MOCKUP_WEIGHT`): 450 → normal, 500 → medium, 550 → medium, 620 → semibold, 650 → bold. Chat and Markdown text is 400; bold, headings
-and labels keep theirs. Code is the regular weight (the default stack is `SFMono-Regular`): a role asks for bold with `weight="bold"`.
+**Weights** are `nsh.json` `tailwind.fontWeight`: normal 400, book 500, medium 550, semibold 600, bold 650, extrabold 700. The sidebar rows,
+chat and Markdown body, the cards' labels and the composer's text and toolbar labels draw at book (500); in the stream the
+cards' titles and buttons keep medium (550) and headings and strong text go to extrabold (700). The mockup's weights take the
+nearest token (`MOCKUP_WEIGHT`): 450 → normal, 500 → medium, 550 → medium, 620 → semibold, 650 → bold. Code is the regular
+weight (the default stack is `SFMono-Regular`): a role asks for bold with `weight="bold"`.
 
 **Tracking** is the `tracking` prop of `UiText` (`TRACKING`, em of the size, drawn as points): `snug` −0.005em (the Mac's header title), `tight`
 −0.01em (titles, headings), `wide` 0.08em (uppercase section labels).

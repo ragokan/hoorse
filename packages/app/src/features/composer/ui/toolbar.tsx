@@ -12,18 +12,19 @@ export function toolbarLabelSize(): "note" | "compact" {
 }
 
 /**
- * The toolbar pickers' one shared label style (the reasoning picker's): picker size, normal weight, `foreground-secondary`,
- * untracked. Model, reasoning and access values all take it, so none stands out or looks heavier than another.
+ * The toolbar pickers' one shared label style (the reasoning picker's): picker size, book weight (500),
+ * `foreground-secondary`, untracked. Model, reasoning and access values all take it, so none stands out or looks
+ * heavier than another.
  */
 export function toolbarLabelProps(): Pick<UiTextProps, "size" | "color" | "weight"> {
-  return { size: toolbarLabelSize(), color: "foreground-secondary", weight: "normal" };
+  return { size: toolbarLabelSize(), color: "foreground-secondary", weight: "book" };
 }
 
 /**
  * The toolbar control (toolbarControl, the mockup's `.pk`): 28 tall pointer-sized, 32 touch-sized, 8 px label padding,
  * gap 6, radius 8, `surface2` while hovered, pressed or open; the glyph 14 `foreground-muted` (Claude's mark in the
- * orange), the value and its thinking suffix in `toolbarLabelProps()` (the reasoning picker's style: `foreground-secondary`,
- * normal, picker size), the caret 12 `foreground-muted`. It takes its press from the Select or
+ * orange), the value and its thinking suffix in `toolbarLabelProps()` (the shared picker style: `foreground-secondary`,
+ * book (500), picker size), the caret 12 `foreground-muted`. It takes its press from the Select or
  * Popover unless it opens the compact dialog itself. Its touch press area is 44 pt tall (6 pt of slop above and below);
  * no side slop, so neighbouring pills' slops stay clear.
  */

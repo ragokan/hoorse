@@ -116,8 +116,8 @@ export function codeFontStyle(): { fontFamily: string; fontWeight?: `${number}` 
     : { fontFamily: font.family, fontWeight: `${font.weight}` };
 }
 
-/** The four weights as `nsh.json`'s `tailwind.fontWeight` sets them (the mockup's 550 labels and 650 strong text). */
-const WEIGHT_NUMBER = { normal: 400, book: 450, medium: 550, semibold: 600, bold: 650, extrabold: 700 } as const;
+/** The weight tokens as `nsh.json`'s `tailwind.fontWeight` sets them (book 500, the mockup's 550 labels and 650 strong text). */
+const WEIGHT_NUMBER = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 650, extrabold: 700 } as const;
 
 /**
  * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one

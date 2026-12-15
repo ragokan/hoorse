@@ -164,7 +164,7 @@ const NAV_ROW_CONTENT_CLASS = cx(
   sizingClass("px", { touch: 12, pointer: 10 }),
 );
 
-/** A nav row: book (450), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
+/** A nav row: book (500), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
 function NavRow(props: { id: SidebarNavId; onPress: () => void }) {
   const hovered = signal(false);
   const active = () => navActive(props.id);

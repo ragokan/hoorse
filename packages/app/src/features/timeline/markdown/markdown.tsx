@@ -68,7 +68,7 @@ export interface MarkdownProps {
   text: string;
   /**
    * Base size instead of the content size (cards, details); `"compact"` the `compact` step (13, a phone's 14: the answered
-   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (550 in the stream), its line).
+   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (500, 550 in the stream), its line).
    */
   compact?: boolean | "compact" | "question";
   /** Muted text color (`"secondary"`: one step under the text, the answered question's). Compact surfaces only. */

@@ -8,7 +8,7 @@ import { type App, expect, open, test } from "nsh/test";
 const ENTRY = "../../../../dev/FixtureApp.tsx";
 const ROUTE = "@hoorse:app/last-route";
 const SESSION = JSON.stringify({ kind: "session", sessionId: "ses_fx_timeline", hostId: "local" });
-const WEIGHT_STEPS = [400, 450, 550, 600, 650, 700];
+const WEIGHT_STEPS = [400, 500, 550, 600, 650, 700];
 const SUMMARY = "Thought 1 time and ran 1 command";
 
 function headerIndex(app: App, startsWith: string): number {

@@ -1,7 +1,7 @@
 // The question and permission cards' weights in the session stream (Mac, 15 / 15.5 / 15): the user's card read
-// "some texts too bold, some too thin". Two steps carry the card: 450 for what is read (tabs, option labels,
-// descriptions, the hint, the permission's question) and 550 for its heading (the question, the permission's title)
-// and its buttons, the primary too (the user: "also lighten Next"; its fill marks it). Sizes do not change.
+// "some texts too bold, some too thin". Two weights carry the card: book (500) for what is read (tabs, option
+// labels, descriptions, the hint, the permission's question) and medium (550) for its heading (the question, the
+// permission's title) and its buttons, the primary too (the user: "also lighten Next"; its fill marks it). Sizes do not change.
 //   nsh test src/features/session/dev/card-weights.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -25,7 +25,7 @@ async function start(route: string, fixture: object = {}): Promise<App> {
 
 const weight = (app: App, selector: string) => app.spanStyle(selector).fontWeight;
 
-test("the question card: the question 550, tabs, labels, descriptions and the hint 450, Dismiss and Next 550", async () => {
+test("the question card: the question 550, tabs, labels, descriptions and the hint 500, Dismiss and Next 550", async () => {
   using app = await start("ses_fx_question", { weightCard: true });
   await app.waitFor("id:question-form-card", { timeout: 20_000 });
   const hint = weight(app, "id:question-form-status >> text:/\\S/ >> nth=0");
@@ -45,25 +45,25 @@ test("the question card: the question 550, tabs, labels, descriptions and the hi
   };
   expect(weights).toEqual({
     question: 550,
-    activeTab: 450,
-    tab: 450,
-    chosenLabel: 450,
-    label: 450,
-    chosenDescription: 450,
-    description: 450,
-    hint: 450,
+    activeTab: 500,
+    tab: 500,
+    chosenLabel: 500,
+    label: 500,
+    chosenDescription: 500,
+    description: 500,
+    hint: 500,
     dismiss: 550,
     next: 550,
   });
   // Two weights across the card.
-  expect([...new Set(Object.values(weights))].sort()).toEqual([450, 550]);
+  expect([...new Set(Object.values(weights))].sort()).toEqual([500, 550]);
   // The labels read in the normal colour; the descriptions muted (the chosen one a step up on the accent fill).
   const foreground = app.spanStyle("text:Heavier, like the old icon").color;
   expect(app.spanStyle("text:As picked, thinner (Recommended)").color).toBe(foreground);
   expect(app.spanStyle("id:question-form-option-description >> nth=1 >> text:/\\S/ >> nth=0").color).not.toBe(foreground);
 });
 
-test("the permission card: its title 550 like the question, its question and hint 450, its buttons 550", async () => {
+test("the permission card: its title 550 like the question, its question and hint 500, its buttons 550", async () => {
   using app = await start("ses_fx_permission");
   await app.waitFor("id:permission-request-card", { timeout: 20_000 });
   const card = "id:permission-request-card";
@@ -75,7 +75,7 @@ test("the permission card: its title 550 like the question, its question and hin
     deny: weight(app, `${card} >> text:Deny`),
     allowAlways: weight(app, `${card} >> text:/^Allow always$/`),
     accept: weight(app, `${card} >> text:Accept`),
-  }).toEqual({ title: 550, question: 450, scope: 450, hint: 450, deny: 550, allowAlways: 550, accept: 550 });
+  }).toEqual({ title: 550, question: 500, scope: 500, hint: 500, deny: 550, allowAlways: 550, accept: 550 });
 });
 
 // A primary button elsewhere keeps its 650: font-weight.test.tsx ("a button's label") and button-variants.test.tsx pin it.

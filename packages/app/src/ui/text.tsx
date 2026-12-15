@@ -40,7 +40,7 @@ export type ColorToken = {
   [K in keyof Tokens]: Tokens[K] extends string ? (K extends `font-${string}` ? never : K) : never;
 }[keyof Tokens];
 
-/** The weights (`nsh.json` `tailwind.fontWeight`: normal 400, book 450, medium 550, semibold 600, bold 650, extrabold 700). */
+/** The weights (`nsh.json` `tailwind.fontWeight`: normal 400, book 500, medium 550, semibold 600, bold 650, extrabold 700). */
 export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold" | "extrabold";
 
 /**
@@ -66,7 +66,7 @@ const WEIGHT_CLASS: Record<TextWeight, string> = {
   extrabold: "font-extrabold",
 };
 
-/** One weight step (50) heavier, per weight. */
+/** The stream's lift per weight: regular text to the book (500) reading weight, then a step (50) up. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
   normal: "book",
   book: "medium",
@@ -79,15 +79,16 @@ const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
 const HeavierTextContext = context<boolean>(false);
 
 /**
- * Asks the texts inside to draw one weight step (50) heavier. The session stream asks, so its chat, tool rows
- * and cards read bolder without the rest of the app moving; a weight a text set itself moves with it. Code (`mono`)
- * keeps its regular weight: the mono faces snap a step up to bold.
+ * Asks the texts inside to draw heavier: regular text (400) at the book reading weight (500), and a weight a text
+ * set itself a step heavier (book 500 -> medium 550, bold 650 -> extrabold 700). The session stream asks, so its
+ * chat, tool rows and cards read bolder without the rest of the app moving. Code (`mono`) keeps its regular
+ * weight: the mono faces snap a step up to bold.
  */
 export function HeavierTextProvider(props: { children?: JSX.Element }) {
   return <HeavierTextContext.Provider value>{props.children}</HeavierTextContext.Provider>;
 }
 
-/** Whether the surrounding container asks for one weight step heavier (`HeavierTextProvider`). Read it in a component's body. */
+/** Whether the surrounding container asks for the heavier stream weight (`HeavierTextProvider`). Read it in a component's body. */
 export function heavierText(): boolean {
   return HeavierTextContext();
 }
@@ -154,7 +155,7 @@ const TEXT_ROLES = {
     pointer: { size: "base", weight: "bold", tracking: "snug" },
     touch: { size: "lg", weight: "bold", tracking: "tight" },
   },
-  // Book, so the stream's step draws it at 550: the question leads its card a step over the choices (450), not bold.
+  // Book (500), so the stream's step draws it at 550: the question leads its card a step over the choices (500), not bold.
   question: {
     pointer: { size: "base", weight: "book" },
     touch: { size: "base", weight: "book", leading: "base" },
