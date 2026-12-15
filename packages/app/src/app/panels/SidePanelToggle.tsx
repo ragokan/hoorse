@@ -2,9 +2,11 @@
 // (resolveSidePanelToggleOwner): with the window's traffic lights, the column draws its own at the
 // right of its tab rail while it shows, and a screen header draws one only while the panel is
 // hidden; without them, the header always does.
-import { type JSX } from "nsh";
+import { type JSX, View } from "nsh";
 import { HeaderToggleButton, tooltipKeys } from "../headers";
 import { focusModeActive } from "../layout/panel-state";
+import { isCompact } from "../platform/form-factor";
+import { UiText } from "../ui";
 import { hasTopLeftWindowControls } from "../window/chrome";
 import { isSidePanelShowing, sidePanelPresentation } from "./presentation";
 import { sidePanelSuppressed } from "./active";
@@ -25,26 +27,45 @@ export interface SidePanelToggleProps {
   scope: SidePanelScope;
   /** `"header"` (default): a screen header's. `"column"`: the column's own, which the shell draws. */
   placement?: "header" | "column";
+  /** The Work count shown in the accent badge on a phone (hidden when 0 or on wider layouts). */
+  count?: () => number;
+}
+
+/** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, 2 pt surface0 ring. */
+function ToggleCountBadge(props: { count: () => number }): JSX.Element {
+  return (
+    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-full bg-surface0 p-0.5" testID="side-panel-toggle-badge-ring">
+      <View class="h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1" testID="side-panel-toggle-badge">
+        <UiText control size="xs" leading="tight-xs" weight="bold" color="accent-foreground" numberOfLines={1} style={{ fontVariant: ["tabular-nums" as const] }} testID="side-panel-toggle-count">
+          {String(props.count())}
+        </UiText>
+      </View>
+    </View>
+  );
 }
 
 /** The toggle (`panel`, "Toggle side panel" with ⌘L), drawn where its owner says. */
 export function SidePanelToggle(props: SidePanelToggleProps): JSX.Element {
   const expanded = () => sidePanelShowing(props.scope);
+  const count = () => (isCompact() && props.placement !== "column" ? (props.count?.() ?? 0) : 0);
   // None while a screen suppresses the panel.
   const shown = () =>
     !sidePanelSuppressed() &&
     (props.placement === "column" ? hasTopLeftWindowControls() : !(hasTopLeftWindowControls() && expanded()));
   return (
     <If when={shown()}>
-      <HeaderToggleButton
-        icon="panel"
-        tooltipLabel="Toggle side panel"
-        tooltipKeys={tooltipKeys("sidebar.toggle.right")}
-        tooltipSide="left"
-        accessibilityLabel={expanded() ? "Hide side panel" : "Show side panel"}
-        testID="side-panel-toggle"
-        onPress={() => (expanded() ? hideSidePanel(props.scope) : revealSidePanel(props.scope))}
-      />
+      <View class="relative items-center justify-center">
+        <HeaderToggleButton
+          icon="panel"
+          tooltipLabel="Toggle side panel"
+          tooltipKeys={tooltipKeys("sidebar.toggle.right")}
+          tooltipSide="left"
+          accessibilityLabel={expanded() ? "Hide side panel" : "Show side panel"}
+          testID="side-panel-toggle"
+          onPress={() => (expanded() ? hideSidePanel(props.scope) : revealSidePanel(props.scope))}
+        />
+        <If when={count()}>{(value) => <ToggleCountBadge count={value} />}</If>
+      </View>
     </If>
   );
 }

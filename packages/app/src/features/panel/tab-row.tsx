@@ -3,7 +3,7 @@
 // tooltip. The row
 // is the ui `Tabs`; a tab kind's own presentation comes from the shell's tab-kind registry, and
 // closing goes through the shell (a kind's `beforeClose` may keep the tab).
-import { signal, View } from "nsh";
+import { signal, View, type JSX } from "nsh";
 import {
   action,
   FILES_TAB_ID,
@@ -22,8 +22,10 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem } from "../../ui";
+import { fixedTabsShown, WORK_TAB_ID } from "../../app/panels/side-panel-store";
+import { FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText } from "../../ui";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
+import { useWorkSummary } from "../work";
 
 /** PanelTabIcon's size. */
 const TAB_ICON_SIZE = 14;
@@ -33,7 +35,27 @@ const MENU_ICON_SIZE = 14;
 
 function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === WORK_TAB_ID) return { kind: "work" };
   return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
+}
+
+/** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. */
+function WorkTabCount(props: { count: number }): JSX.Element {
+  return (
+    <View class="flex-row items-center" testID="side-panel-work-count">
+      <UiText
+        control
+        size="xs"
+        leading="tight-xs"
+        weight="bold"
+        color="status-pill-idle"
+        numberOfLines={1}
+        style={{ fontVariant: ["tabular-nums" as const] }}
+      >
+        {String(props.count)}
+      </UiText>
+    </View>
+  );
 }
 
 function filePath(target: PanelTarget | null): string | null {
@@ -45,13 +67,16 @@ function fileName(path: string): string {
 }
 
 export function SidePanelTabRow(props: { scope: SidePanelScope }) {
+  const work = useWorkSummary(props.scope.hostId, props.scope.sessionId ?? "");
   const items = (): TabItem[] =>
-    orderedTabIds(sidePanel(props.scope)).map((id) => {
+    orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       const path = filePath(target);
+      const count = work.count();
       return {
         id,
         label: tabTitle(target),
+        trailing: id === WORK_TAB_ID && count > 0 ? <WorkTabCount count={count} /> : undefined,
         icon: path !== null ? undefined : tabIcon(target),
         leading: path !== null ? <FileIcon fileName={fileName(path)} size={TAB_ICON_SIZE} /> : undefined,
         tooltip: tabTooltip(target),
