@@ -10,7 +10,7 @@
 // Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, signal, untracked, View } from "nsh";
 import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -586,7 +586,46 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       timingByItemId: timing(),
     }),
   );
-  const rows = computed(() => [...layout().history, ...layout().liveHead]);
+  type RowSource = ReadonlyListSource<StreamLayoutItem>;
+  const rowParts = new WeakMap<RowSource, { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[] }>();
+  const rows = computed((previous?: RowSource): RowSource => {
+    const history = layout().history;
+    const head = layout().liveHead;
+    const prior = previous ? rowParts.get(previous) : undefined;
+    if (previous && prior && prior.history === history && sameElements(prior.head, head)) return previous;
+    const length = history.length + head.length;
+    const source: RowSource = {
+      length,
+      at: (index) => {
+        const offset = index < 0 ? index + length : index;
+        return offset < history.length ? history[offset]! : head[offset - history.length]!;
+      },
+      spliceFrom: (before) => {
+        if (!before.length) return undefined;
+        const parts = rowParts.get(before as RowSource);
+        if (!parts) return undefined;
+        if (parts.history !== history && !(parts.history.length === 0 && history.length === 0)) return undefined;
+        return [history.length, parts.head.length, head.length];
+      },
+    };
+    rowParts.set(source, { history, head });
+    return source;
+  });
+  const rowIndex = (match: (row: StreamLayoutItem) => boolean): number => {
+    const source = rows();
+    for (let index = 0; index < source.length; index++) {
+      if (match(source.at(index)!)) return index;
+    }
+    return -1;
+  };
+  const findRow = (match: (row: StreamLayoutItem) => boolean): StreamLayoutItem | undefined => {
+    const source = rows();
+    for (let index = 0; index < source.length; index++) {
+      const row = source.at(index)!;
+      if (match(row)) return row;
+    }
+    return undefined;
+  };
   const model: StreamModel = { env, presentation, stats: createTurnStats(timeline) };
 
   let list: ListRef | undefined;
@@ -703,7 +742,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
 
   /** Shows a loaded item: scrolls its row into view. */
   const revealItem = (itemId: string, viewPosition = 0.3, viewOffset = 0): boolean => {
-    const index = rows().findIndex((row) => row.item.id === itemId);
+    const index = rowIndex((row) => row.item.id === itemId);
     if (index < 0) return false;
     sendFollow = cancelSendFollow();
     list?.scrollToIndex({ index, animated: false, viewPosition, viewOffset });
@@ -996,9 +1035,11 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   });
 
   // ---- Reading position ----
-  const restoreRow = computed(() => restoring() && rows().find(
-    (row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget,
-  ));
+  const restoreRow = computed(
+    () =>
+      restoring() &&
+      findRow((row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget),
+  );
   let restoreStarted = false;
   let restoreDeadline: ReturnType<typeof setTimeout> | undefined;
   const finishRestore = () => {

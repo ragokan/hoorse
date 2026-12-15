@@ -856,7 +856,6 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
   let messages: readonly MessageInfo[] = [];
   let snapshot: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
   let rows: ChatRow[] = [];
-  let previousProjected: StreamItem[] = [];
   let previousBoundary = -1;
   const messageRows: MessageRowCache = new WeakMap();
   const itemCache = new WeakMap<ChatRow, { turnId: string | undefined; item: StreamItem }>();
@@ -965,11 +964,9 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
       while (first < nextRows.length && !changed.has(nextRows[first]!.messageID)) first++;
       if (first < rowPrefix) rowPrefix = first;
     }
-    let projected: StreamItem[];
-    if (rowPrefix === nextRows.length && rowPrefix === rows.length && previousProjected.length === rows.length) {
-      projected = previousProjected;
-    } else {
-      projected = previousProjected.slice(0, rowPrefix);
+    // Resolve only the changed rows' items; unchanged rows keep their cached items.
+    const changedItems: StreamItem[] = [];
+    {
       let messageAt = prefix;
       for (let index = rowPrefix; index < nextRows.length; index++) {
         const row = nextRows[index]!;
@@ -987,21 +984,37 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
           cached = { turnId: turn, item: streamItem(row, created, turn) };
           itemCache.set(row, cached);
         }
-        projected.push(cached.item);
+        changedItems.push(cached.item);
       }
     }
+    const previousRowsLength = rows.length;
     rows = nextRows;
+    const itemAt = (index: number): StreamItem =>
+      index >= rowPrefix ? changedItems[index - rowPrefix]! : itemCache.get(nextRows[index]!)!.item;
     const currentTurn = turnId ?? (snapshot.running ? snapshot.turnId : undefined);
     const boundary = liveHeadBoundary(next, rows, turnOf, currentTurn);
     const same = (left: StreamItem[], right: StreamItem[]) =>
       left.length === right.length && left.every((item, index) => item === right[index]);
-    const tail = boundary === previousBoundary && rowPrefix >= boundary ? snapshot.items : projected.slice(0, boundary);
-    const head = boundary === previousBoundary && rowPrefix >= rows.length && previousProjected.length === rows.length ? snapshot.head : projected.slice(boundary);
+    let tail: StreamItem[];
+    if (boundary === previousBoundary && rowPrefix >= boundary) {
+      tail = snapshot.items;
+    } else {
+      tail = [];
+      for (let index = 0; index < boundary; index++) tail.push(itemAt(index));
+      if (same(tail, snapshot.items)) tail = snapshot.items;
+    }
+    let head: StreamItem[];
+    if (boundary === previousBoundary && rowPrefix === nextRows.length && previousRowsLength === nextRows.length) {
+      head = snapshot.head;
+    } else {
+      head = [];
+      for (let index = boundary; index < nextRows.length; index++) head.push(itemAt(index));
+      if (same(head, snapshot.head)) head = snapshot.head;
+    }
     previousBoundary = boundary;
-    previousProjected = projected;
     snapshot = {
-      items: same(tail, snapshot.items) ? snapshot.items : tail,
-      head: same(head, snapshot.head) ? snapshot.head : head,
+      items: tail,
+      head,
       running: turnId !== undefined && !failed,
       turnId: failed ? null : (turnId ?? null),
     };

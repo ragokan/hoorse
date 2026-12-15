@@ -16,6 +16,12 @@ export const NEAR_BOTTOM_THRESHOLD = 64;
 /** How far below the viewport's top the outline rail's reading line sits. */
 export const READING_LINE_FRACTION = 0.25;
 
+/** A sequence of rows to read by index: an array or a List source. */
+export interface RowSequence<T> {
+  readonly length: number;
+  at(index: number): T | undefined;
+}
+
 /** The least of a row the reading scan needs. */
 export interface ReadingRowLike {
   readonly item: { readonly messageId?: string };
@@ -53,9 +59,9 @@ export function nearBottomWrite(
  * The last message-bearing row at or above `index` (clamped to the rows), or `null` when none of
  * them carries a message: the caller then keeps the reading it already has.
  */
-export function readingMessageIDAtOrBefore(rows: readonly ReadingRowLike[], index: number): string | null {
+export function readingMessageIDAtOrBefore(rows: RowSequence<ReadingRowLike>, index: number): string | null {
   for (let i = Math.min(index, rows.length - 1); i >= 0; i--) {
-    const messageId = rows[i]!.item.messageId;
+    const messageId = rows.at(i)!.item.messageId;
     if (messageId) return messageId;
   }
   return null;
@@ -63,7 +69,7 @@ export function readingMessageIDAtOrBefore(rows: readonly ReadingRowLike[], inde
 
 /** The same scan from a viewability report: the smallest viewable index is the topmost visible row. */
 export function readingMessageIDFromViewable(
-  rows: readonly ReadingRowLike[],
+  rows: RowSequence<ReadingRowLike>,
   viewableItems: readonly ViewableIndexLike[],
 ): string | null {
   let first: number | null = null;
@@ -120,7 +126,7 @@ export interface LastRowLike {
 }
 
 /** The transcript's last row identity: changes when a row is added or the last row is replaced (`lastRow`). */
-export function lastRowKey(rows: readonly LastRowLike[]): string {
+export function lastRowKey(rows: RowSequence<LastRowLike>): string {
   const last = rows.at(-1);
   return `${rows.length}:${last?.item.id ?? ""}`;
 }
@@ -134,7 +140,7 @@ export function lastRowKey(rows: readonly LastRowLike[]): string {
  * than the line), the last message at or before `firstIndex` stands in.
  */
 export function readingMessageIDAtLine(
-  rows: readonly ReadingLineRowLike[],
+  rows: RowSequence<ReadingLineRowLike>,
   heightOf: (row: ReadingLineRowLike) => number | undefined,
   firstIndex: number,
   offsetIntoFirst: number,
@@ -145,7 +151,7 @@ export function readingMessageIDAtLine(
   let top = -offsetIntoFirst;
   let messageId: string | null = null;
   for (let index = first; index < rows.length && top <= lineY; index++) {
-    const row = rows[index]!;
+    const row = rows.at(index)!;
     if (row.item.messageId) messageId = row.item.messageId;
     const height = heightOf(row);
     if (height === undefined || !(height > 0)) break;
