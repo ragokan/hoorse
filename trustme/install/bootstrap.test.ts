@@ -30,11 +30,21 @@ export function instanceFiles(options) {
   const paths = instancePaths(options.root);
   const json = (value) => JSON.stringify(value, null, 2) + "\\n";
   return {
-    [join(paths.configDir, "opencode.json")]: json({ plugins: [options.ocPlugin, join(options.checkout, "trustme/opencode-plugin")], ccProxyPath: options.ccProxyPath ?? null }),
+    [join(paths.configDir, "opencode.json")]: json({ plugins: [options.ocPlugin, join(options.checkout, "trustme/opencode-plugin")], ccProxyPath: options.ccProxyPath ?? null, neon: options.neon ?? null, imageProvider: options.imageProvider ?? null }),
     [join(paths.configDir, "service.json")]: json({ hostname: "127.0.0.1", port: 49375, password: options.password }),
     [join(paths.ccProxyRoot, "config.json")]: json({ remotePool: { url: "http://127.0.0.1:7476" } }),
     [paths.plist]: "<plist><dict><key>Label</key><string>" + TRUSTME_OPENCODE_LABEL + "</string><key>OC</key><string>" + (options.ccProxyPath ?? "") + "</string><key>CL</key><string>" + (options.claudePath ?? "") + "</string></dict></plist>\\n",
   };
+}
+function providers(root) {
+  const path = join(root, "providers.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+}
+export function readNeonProvider(root) {
+  return providers(root).google;
+}
+export function readImageProvider(root) {
+  return providers(root)["azure-image"];
 }
 export function writeInstance(options) {
   const paths = instancePaths(options.root);
@@ -194,6 +204,32 @@ describe("trustme instance bootstrap", () => {
       const added = f.fake.commands().slice(commandsAfterFirst.length);
       expect(added.every((line) => line.startsWith("print "))).toBe(true);
       expect(added.length).toBe(1);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("Neon and the image provider in providers.json reach the generator", async () => {
+    const f = fixture();
+    try {
+      const opts = optionsFor(f);
+      mkdirSync(opts.root, { recursive: true });
+      writeFileSync(
+        join(opts.root, "providers.json"),
+        JSON.stringify({
+          google: { apiKey: "neon-key" },
+          "azure-image": { baseURL: "https://image.example.test", apiKey: "image-key" },
+        }),
+      );
+      expect((await bootstrapInstance(opts)).code).toBe(0);
+      const config = JSON.parse(
+        readFileSync(join(opts.root, "opencode/config/opencode/opencode.json"), "utf8"),
+      );
+      expect(config.neon).toEqual({ apiKey: "neon-key" });
+      expect(config.imageProvider).toEqual({
+        baseURL: "https://image.example.test",
+        apiKey: "image-key",
+      });
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

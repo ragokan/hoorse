@@ -51,6 +51,14 @@ export interface InstanceGenerator {
   instanceFiles(options: Record<string, unknown>): Record<string, string>;
   writeInstance(options: Record<string, unknown>): Record<string, string>;
   readImageProvider?(root: string): unknown;
+  readNeonProvider?(root: string): unknown;
+}
+
+/** The model providers <root>/providers.json connects (image generation, Neon), as the generator reads them. */
+function providerOptions(generator: InstanceGenerator, root: string): Record<string, unknown> {
+  const imageProvider = generator.readImageProvider?.(root);
+  const neon = generator.readNeonProvider?.(root);
+  return { ...(imageProvider ? { imageProvider } : {}), ...(neon ? { neon } : {}) };
 }
 
 export interface BootstrapOptions {
@@ -174,9 +182,7 @@ export function instanceOptionsFrom(
     ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
-    ...(generator.readImageProvider
-      ? { imageProvider: generator.readImageProvider(options.root) }
-      : {}),
+    ...providerOptions(generator, options.root),
   };
 }
 
@@ -262,9 +268,7 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
     ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
     ...(options.claudePath ? { claudePath: options.claudePath } : {}),
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
-    ...(generator.readImageProvider
-      ? { imageProvider: generator.readImageProvider(options.root) }
-      : {}),
+    ...providerOptions(generator, options.root),
   } as Record<string, unknown>);
 
   const poolKey = poolKeyPath(paths);
