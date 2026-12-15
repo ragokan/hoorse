@@ -297,6 +297,17 @@ test("the rail widens to its longest provider name and the popover with it; ever
   expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!, list))).toEqual([]);
 });
 
+test("Architect Inference's rail entry and model row show its own mark", async () => {
+  using app = await open(ENTRY, FIVE);
+  await openPicker(app);
+  await app.waitFor(railRow("architect"));
+  // The icon's testID names the brand it draws: OpenCode before the mapping, Architect Inference's mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-architect")).toBe(true);
+  await app.press(railRow("architect"));
+  await app.waitFor("id:model-row-architect-architect-large");
+  expect(app.shows("id:model-row-provider-icon-architect")).toBe(true);
+});
+
 test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {
   // A macOS window keeps its own size whatever `open` asks (--target macos); setViewport resizes it in both forms.
   using app = await open(ENTRY, MANY_PROVIDERS(400));

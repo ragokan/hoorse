@@ -9,5 +9,10 @@
 - `custom/opendesign.svg` is OpenDesign's own mark, `/favicon.svg` from
   [open-design.ai](https://open-design.ai) (read 2026-12-08). The project's files are Apache-2.0;
   "OpenDesign" and its logo belong to the project's owners.
+- `custom/architect.svg` is Architect Inference's own mark, `/favicon.svg` from
+  [inference.ai.exchange](https://inference.ai.exchange) (read 2026-12-15), drawn as one evenodd path:
+  the tile with the prompt cut out. The brand kit at architect.co/brand states no licence and asks
+  that marks be used as provided; "Architect Inference" and its logo belong to Architect Financial
+  Technologies Inc.
 - `files/`: the Material file icons, toned by OKLab desaturation, picked by `src/ui/icons/file-icon-registry.ts`.
   See [file icons](../../../../docs/file-icons.md) for maintenance rules.
