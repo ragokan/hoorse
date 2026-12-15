@@ -253,6 +253,12 @@ jobs:
     needs: app-checks
     strategy:
       fail-fast: false
+      # Cap concurrent macOS runners. On run 49527504622 both macOS jobs
+      # queued 15 minutes and were cancelled unacquired ("not acquired by
+      # Runner of type hosted even after multiple attempts"; GitHub cited
+      # macOS arm64 capacity). Five shards landing at once, beside app-checks
+      # and the iOS job, is exactly the burst that loses that lottery.
+      max-parallel: 3
       matrix:
         shard: [1, 2, 3, 4, 5]
     runs-on: macos-15
