@@ -94,7 +94,11 @@ function hostCatalog(store: BulkStore): HostCatalog {
   for (const session of sessions) {
     if (byID.has(session.id)) continue;
     byID.set(session.id, session);
-    if (session.parentID) children.set(session.parentID, [...(children.get(session.parentID) ?? []), session.id]);
+    if (session.parentID) {
+      const list = children.get(session.parentID);
+      if (list) list.push(session.id);
+      else children.set(session.parentID, [session.id]);
+    }
   }
   return { byID, children };
 }
@@ -121,7 +125,11 @@ function selectedAncestor(catalog: HostCatalog, id: string, selected: ReadonlyMa
 
 function byHost(nodes: readonly SessionNode[]) {
   const hosts = new Map<string, SessionNode[]>();
-  for (const node of nodes) hosts.set(node.serverId, [...(hosts.get(node.serverId) ?? []), node]);
+  for (const node of nodes) {
+    const list = hosts.get(node.serverId);
+    if (list) list.push(node);
+    else hosts.set(node.serverId, [node]);
+  }
   return hosts;
 }
 

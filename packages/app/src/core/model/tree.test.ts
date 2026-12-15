@@ -124,6 +124,37 @@ describe("session tree", () => {
     expect(ids(child.children)).toEqual(["native"]);
   });
 
+  test("memoizes hidden ancestors once per node on a deep chain", () => {
+    const count = 40;
+    const catalog: SessionInfo[] = [];
+    let idReads = 0;
+    let previous: string | undefined;
+    for (let index = 0; index < count; index++) {
+      const id = `node-${index}`;
+      const item = session(id, { parentID: previous, time: { created: index, updated: count - index } });
+      Object.defineProperty(item, "id", {
+        configurable: true,
+        get() {
+          idReads += 1;
+          return id;
+        },
+      });
+      catalog.push(item);
+      previous = id;
+    }
+    const tree = projectSessionTree([{ serverId: "a", catalog }]);
+    expect(tree).toHaveLength(1);
+    let depth = 0;
+    let node = tree[0]!;
+    while (node.children.length) {
+      node = node.children[0]!;
+      depth += 1;
+    }
+    expect(depth).toBe(count - 1);
+    // The old per-node walk read every ancestor's id; the memo reads each node's id a small constant.
+    expect(idReads).toBeLessThanOrEqual(count * 4);
+  });
+
   test("keeps orphan children visible, hides descendants of archived parents, and exposes cycles once", () => {
     const catalog = [
       session("archived", { time: { created: 1, updated: 1, archived: 2 } }),

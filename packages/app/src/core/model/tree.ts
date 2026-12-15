@@ -45,13 +45,14 @@ const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId
 /** Every session's native parent, and whether a session is hidden (a cycle's newest member roots it). */
 function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean; keepSideChats?: boolean }) {
   const nodes = new Map<string, SessionNode>();
-  const hidden = new Set<string>();
+  const directHidden = new Set<SessionNode>();
   for (const host of hosts) {
     const sideChats = sideChatsToHide(host, options.keepSideChats);
     for (const session of host.catalog) {
       const id = nodeKey(host.serverId, session.id);
-      if (hiddenFromTree(session, options.archived, sideChats)) hidden.add(id);
-      nodes.set(id, { serverId: host.serverId, session, children: [] });
+      const node: SessionNode = { serverId: host.serverId, session, children: [] };
+      if (hiddenFromTree(session, options.archived, sideChats)) directHidden.add(node);
+      nodes.set(id, node);
     }
   }
   const parents = new Map<SessionNode, SessionNode>();
@@ -78,15 +79,31 @@ function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean
     }
     path.forEach((node) => settled.add(node));
   }
-  function isHidden(node: SessionNode) {
-    const seen = new Set<SessionNode>();
+  // Bottom-up with path compression: a parent's answer is reused by every descendant, and the
+  // cycle pass above left parents a forest.
+  const hiddenByNode = new Map<SessionNode, boolean>();
+  function isHidden(node: SessionNode): boolean {
+    const known = hiddenByNode.get(node);
+    if (known !== undefined) return known;
+    const path: SessionNode[] = [];
     let current: SessionNode | undefined = node;
-    while (current && !seen.has(current)) {
-      if (hidden.has(nodeKey(current.serverId, current.session.id))) return true;
-      seen.add(current);
+    let result = false;
+    while (current) {
+      const cached = hiddenByNode.get(current);
+      if (cached !== undefined) {
+        result = cached;
+        break;
+      }
+      if (directHidden.has(current)) {
+        result = true;
+        hiddenByNode.set(current, true);
+        break;
+      }
+      path.push(current);
       current = parents.get(current);
     }
-    return false;
+    for (const visited of path) hiddenByNode.set(visited, result);
+    return result;
   }
   return { nodes, parents, isHidden };
 }
