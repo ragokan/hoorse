@@ -35,13 +35,23 @@ expect_rc() { # expect_rc <label> <want: zero|two> <rc> <output>
     [ "$3" = 2 ] && ok "$1" || { bad "$1 (rc=$3, want 2)"; echo "  output: $(echo "$4" | head -3)"; }
   fi
 }
+expect_nonzero() { # expect_nonzero <label> <rc> <output>
+  if [ "$2" != 0 ]; then ok "$1"; else bad "$1 (rc=0)"; echo "  output: $(echo "$3" | head -3)"; fi
+}
 
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/hoorse-package-local-test.XXXXXX") || exit 1
 trap 'rm -rf "$sandbox"' EXIT INT TERM
 tree="$sandbox/tree"
 bin="$sandbox/bin"
 mkdir -p "$tree/scripts" "$sandbox/client/src" "$bin" "$sandbox/home"
-cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$tree/scripts/"
+cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
+cp "$root/nsh.json" "$root/trustme-theme.json" "$tree/"
+base_build=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$tree/nsh.json")
+beta_build_default=$(cd "$tree" && node scripts/channel.mjs beta --get build)
+trustme_beta7=$(cd "$tree" && node scripts/channel.mjs trustme --get build --beta-build 7)
+cat > "$tree/scripts/app-icon.mjs" <<'STUB'
+console.log("APP_ICON_ARGS: " + process.argv.slice(2).join(" "));
+STUB
 printf 'export const fromSharedClient = true;\n' > "$sandbox/client/src/daemon-client.ts"
 
 cat > "$bin/nsh" <<'STUB'
@@ -53,6 +63,14 @@ case " $* " in
 esac
 echo "NSH_ARGS: $*"
 echo "NSH_ENV LTO=${CARGO_PROFILE_RUNNER_LTO-} CGU=${CARGO_PROFILE_RUNNER_CODEGEN_UNITS-} INC=${CARGO_INCREMENTAL-}"
+if [ -f nsh.json ]; then
+  python3 -c 'import json
+try:
+  j = json.load(open("nsh.json"))
+  print("NSH_MANIFEST:", j.get("name"), j.get("id"), j.get("build"))
+except Exception:
+  print("NSH_MANIFEST: unreadable")'
+fi
 # Leave a fake package for the scripts' post-package check (check-package-fakes.mjs): a bundle whose
 # executable is the name the stubbed plutil reports, and for Android an APK holding libnsh.so.
 out= target= prev=
@@ -83,6 +101,15 @@ echo '  1) TESTIDENTITY123 "Apple Development: Test"'
 STUB
 cat > "$bin/bun" <<'STUB'
 #!/bin/sh
+case " $* " in
+  *" build:binaries "*)
+    target=
+    for a in "$@"; do target=$a; done
+    mkdir -p "$HOORSE_BINARY_OUT_DIR"
+    printf 'stub' > "$HOORSE_BINARY_OUT_DIR/hoorse-$target"
+    exit 0 ;;
+  *" prepare:protocol "*) exit 0 ;;
+esac
 echo "TESTIDENTITY123"
 STUB
 cat > "$bin/codesign" <<'STUB'
@@ -116,7 +143,7 @@ run_case() {
     -u HOORSE_PHONE_ADB -u HOORSE_PHONE_WINDOW_END \
     PATH="$bin:$PATH" TMPDIR="$sandbox" HOME="$sandbox/home" HOORSE_NSH_MIRRORS="$sandbox/mirrors" HOORSE_NSH_ALLOW_NO_PUSH=1 \
     HOORSE_MAC_SIGN_IDENTITY=TESTIDENTITY123 HOORSE_IPAD_UDID=TESTIPAD HOORSE_APPLE_TEAM=TESTTEAM01 \
-    IOS_PROFILE=/nonexistent/profile IOS_SIGN_IDENTITY=TESTIDENTITY123 $extra_env \
+    IOS_PROFILE=/nonexistent/profile IOS_SIGN_IDENTITY=TESTIDENTITY123 LAUNCH_WAIT=0 $extra_env \
     sh "$@" 2>&1)
   rc=$?
 }
@@ -209,6 +236,125 @@ expect_rc "package-mobile --device phone without a window exits 2" two "$rc" "$o
 extra_env="HOORSE_PHONE_ADB=adb-TEST._adb-tls-connect._tcp HOORSE_PHONE_WINDOW_END=1"
 run_case scripts/package-mobile.sh android --no-install --device phone
 [ "$rc" = 3 ] && ok "package-mobile --device phone after its window exits 3" || { bad "package-mobile --device phone after its window (rc=$rc, want 3)"; echo "  output: $(echo "$out" | head -3)"; }
+
+# --- package-macos.sh: --beta and --trustme channels ---------------------------------------------------------
+run_case scripts/package-macos.sh --beta --no-sign
+expect_rc "macos --beta --no-sign succeeds" zero "$rc" "$out"
+expect_contains "macos --beta defaults to macos-beta" "$out" "--out artifacts/packages/macos-beta"
+expect_contains "macos --beta uses the beta manifest" "$out" "NSH_MANIFEST: Hoorse Beta com.ragokan.hoorse.beta $beta_build_default"
+expect_contains "macos --beta passes its bundle id" "$out" "--id com.ragokan.hoorse.beta"
+expect_contains "macos --beta gives the app its own dark icon" "$out" "APP_ICON_ARGS: artifacts/packages/macos-beta/Fake.app #3B82F6 assets/images/source/hoorse-mark.svg"
+expect_contains "macos --beta restores nsh.json" "$(cat "$tree/nsh.json")" '"name": "Hoorse"'
+
+run_case scripts/package-macos.sh --trustme --no-sign
+expect_rc "macos --trustme --no-sign succeeds" zero "$rc" "$out"
+expect_contains "macos --trustme defaults to macos-trustme" "$out" "--out artifacts/packages/macos-trustme"
+expect_contains "macos --trustme uses Hoorse's build" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
+expect_contains "macos --trustme passes its bundle id" "$out" "--id com.ragokan.trustme.nsh"
+expect_contains "macos --trustme gives the app the Trustme dark icon" "$out" "APP_ICON_ARGS: artifacts/packages/macos-trustme/Fake.app #1A73E8 assets/images/source/trustme-mark.svg"
+expect_contains "macos --trustme restores nsh.json" "$(cat "$tree/nsh.json")" '"name": "Hoorse"'
+
+run_case scripts/package-macos.sh --trustme --beta-build 7 --no-sign
+expect_rc "macos --trustme --beta-build succeeds" zero "$rc" "$out"
+expect_contains "macos --trustme --beta-build takes the beta build" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $trustme_beta7"
+
+run_case scripts/package-macos.sh --beta --trustme
+expect_rc "macos --beta --trustme is refused" two "$rc" "$out"
+expect_not_contains "macos --beta --trustme refuses before nsh" "$out" "NSH_ARGS:"
+
+# --- package-mobile.sh: --beta and --trustme channels --------------------------------------------------------
+run_case scripts/package-mobile.sh android --beta --no-install
+expect_rc "android --beta succeeds" zero "$rc" "$out"
+expect_contains "android --beta writes to android-beta" "$out" "artifacts/mobile/package/android-beta"
+expect_contains "android --beta uses the beta manifest" "$out" "NSH_MANIFEST: Hoorse Beta com.ragokan.hoorse.beta $beta_build_default"
+
+run_case scripts/package-mobile.sh android --trustme --no-install
+expect_rc "android --trustme --no-install succeeds" zero "$rc" "$out"
+expect_contains "android --trustme writes to android-trustme" "$out" "artifacts/mobile/package/android-trustme"
+expect_contains "android --trustme uses the Trustme manifest" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
+
+run_case scripts/package-mobile.sh ios-device --trustme --no-sign --no-install
+expect_rc "ios-device --trustme --no-sign succeeds" zero "$rc" "$out"
+expect_contains "ios-device --trustme writes to ios-device-trustme" "$out" "artifacts/mobile/package/ios-device-trustme/Fake.app"
+expect_contains "ios-device --trustme uses the Trustme manifest" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
+expect_contains "ios-device --trustme gives the iOS app a dark icon" "$out" "APP_ICON_ARGS: --ios "
+
+run_case scripts/package-mobile.sh ios-simulator --trustme --no-install
+expect_rc "ios-simulator --trustme succeeds" zero "$rc" "$out"
+expect_contains "ios-simulator --trustme writes to ios-simulator-trustme" "$out" "artifacts/mobile/package/ios-simulator-trustme"
+expect_contains "ios-simulator --trustme uses the Trustme manifest" "$out" "NSH_MANIFEST: Trustme com.ragokan.trustme.nsh $base_build"
+expect_contains "ios-simulator --trustme gives the iOS app a dark icon" "$out" "APP_ICON_ARGS: --ios "
+
+run_case scripts/package-mobile.sh ios-device --trustme --install
+expect_rc "ios-device --trustme --install is refused" two "$rc" "$out"
+expect_contains "ios-device --trustme refusal names the iPad" "$out" "not installed on the iPad"
+expect_not_contains "ios-device --trustme refusal happens before nsh" "$out" "NSH_ARGS:"
+
+run_case scripts/package-mobile.sh ios-simulator --beta --no-install
+expect_rc "ios-simulator --beta remains refused" two "$rc" "$out"
+
+run_case scripts/package-mobile.sh all --trustme --no-install
+expect_rc "all --trustme --no-install succeeds" zero "$rc" "$out"
+expect_contains "all --trustme builds the iOS simulator" "$out" "artifacts/mobile/package/ios-simulator-trustme"
+expect_contains "all --trustme builds Android" "$out" "artifacts/mobile/package/android-trustme"
+
+# --- Trustme Android signing-certificate guard (stubbed adb + apksigner; nothing real runs) -------------------
+fake_sdk="$sandbox/home/Library/Android/sdk"
+mkdir -p "$fake_sdk/platform-tools"
+cat > "$fake_sdk/platform-tools/adb" <<'STUB'
+#!/bin/sh
+echo "ADB: $*" >&2
+if [ "${FAKE_ADB_ALLOWED:-}" != 1 ]; then echo "FORBIDDEN: adb $*" >&2; exit 99; fi
+case "$*" in
+  *"shell pm path "*)
+    [ "${FAKE_ADB_INSTALLED:-1}" = 1 ] && echo "package:/data/app/test/base.apk"
+    exit 0 ;;
+  *" pull "*)
+    dest=
+    for a in "$@"; do dest=$a; done
+    printf 'installed-cert' > "$dest"
+    exit 0 ;;
+  *"get-state"*) echo device; exit 0 ;;
+  *"shell getprop sys.boot_completed"*) echo 1; exit 0 ;;
+  *" install -r "*) exit 0 ;;
+  *"shell am force-stop"*) exit 0 ;;
+  *"shell monkey"*) exit 0 ;;
+  *"exec-out screencap"*) printf 'png'; exit 0 ;;
+  *"shell pidof"*) echo 1234; exit 0 ;;
+esac
+exit 0
+STUB
+cat > "$bin/apksigner" <<'STUB'
+#!/bin/sh
+last=
+for a in "$@"; do last=$a; done
+case "$last" in
+  *installed.apk) echo "Signer #1 certificate SHA-256 digest: ${FAKE_INSTALLED_CERT:-newcert}" ;;
+  *) echo "Signer #1 certificate SHA-256 digest: newcert" ;;
+esac
+STUB
+chmod +x "$fake_sdk/platform-tools/adb" "$bin/apksigner"
+
+extra_env="FAKE_ADB_ALLOWED=1"
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_rc "android --trustme installs over a matching certificate" zero "$rc" "$out"
+expect_contains "matching certificate runs adb install -r" "$out" "ADB: -s emulator-5560 install -r"
+expect_not_contains "matching certificate never uninstalls" "$out" "ADB: -s emulator-5560 uninstall"
+
+extra_env="FAKE_ADB_ALLOWED=1 FAKE_INSTALLED_CERT=oldcert"
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_nonzero "android --trustme refuses a mismatched certificate" "$rc" "$out"
+expect_contains "mismatched certificate names the certificate" "$out" "signing certificate"
+expect_contains "mismatched certificate leaves the old app untouched" "$out" "never uninstalls an app"
+expect_not_contains "mismatched certificate never runs install" "$out" "ADB: -s emulator-5560 install -r"
+expect_not_contains "mismatched certificate never runs uninstall" "$out" "ADB: -s emulator-5560 uninstall"
+
+extra_env="FAKE_ADB_ALLOWED=1 FAKE_ADB_INSTALLED=0"
+run_case scripts/package-mobile.sh android --trustme --device emulator-5560
+expect_rc "android --trustme installs cleanly when no old app exists" zero "$rc" "$out"
+expect_contains "fresh install runs adb install -r" "$out" "ADB: -s emulator-5560 install -r"
+expect_not_contains "fresh install never uninstalls" "$out" "ADB: -s emulator-5560 uninstall"
+
 extra_env=
 if [ "$fail" = 0 ]; then echo "package-local-test: PASS"; else echo "package-local-test: FAIL"; fi
 exit "$fail"

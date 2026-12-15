@@ -131,10 +131,15 @@ test("the Mac bundle ids, and the scripts take them from here", () => {
   const stable = /^mac_id=(com\.ragokan\.hoorse)$/m.exec(macos)?.[1];
   assert.equal(stable, "com.ragokan.hoorse");
   assert.equal(CHANNELS.beta.macosId, `${stable}.beta`);
-  assert.match(macos, /channel\.mjs beta --get macosId/);
+  // Both channels go through scripts/channel.mjs: beta and Trustme are built from the same manifest generator.
+  assert.match(macos, /--beta\) \[ -z "\$channel" \] \|\| usage; channel=beta/);
+  assert.match(macos, /--trustme\) \[ -z "\$channel" \] \|\| usage; channel=trustme/);
+  assert.match(macos, /channel\.mjs "\$channel" --get macosId/);
   const mobile = readFileSync(new URL("./package-mobile.sh", import.meta.url), "utf8");
-  assert.match(mobile, /channel\.mjs beta --get androidId/);
-  assert.match(mobile, /channel\.mjs beta --get iosId/);
+  assert.match(mobile, /--trustme\) \[ -z "\$channel" \] \|\| usage; channel=trustme/);
+  assert.match(mobile, /channel\.mjs "\$channel" --get androidId/);
+  assert.match(mobile, /channel\.mjs "\$channel" --get iosId/);
+  assert.match(mobile, /channel\.mjs "\$channel" nsh\.json "\$1"/);
 });
 
 test("a changed Hoorse manifest stops a channel instead of mixing identities", () => {

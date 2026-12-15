@@ -79,22 +79,25 @@ test("the Mac manifest fills the default and the dark appearance alike, and has 
   assert.equal(manifest.groups[0].layers[0]["image-name"], "mark.svg");
 });
 
-test("the beta package scripts put the icon in before they sign, in the channel's colour", () => {
+test("the channel package scripts put the icon in before they sign, in the channel's colour", () => {
   const macos = readFileSync(new URL("./package-macos.sh", import.meta.url), "utf8");
-  const icon = macos.indexOf('node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs beta --get iconFill)"');
+  const icon = macos.indexOf('node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs "$channel" --get iconFill)" "$(node scripts/channel.mjs "$channel" --get iconMark)"');
   const sign = macos.indexOf('sign_app "$app"');
-  assert.ok(icon > 0, "package-macos.sh does not run app-icon.mjs for the beta");
+  assert.ok(icon > 0, "package-macos.sh does not run app-icon.mjs for the channel");
   assert.ok(sign > icon, "the icon has to be in the bundle before it is signed");
   assert.equal(BETA.icons.macosFill, "#3B82F6");
+  assert.equal(CHANNELS.trustme.icons.macosFill, "#1A73E8");
+  assert.equal(CHANNELS.trustme.icons.macosMark, "assets/images/source/trustme-mark.svg");
+  assert.equal(CHANNELS.trustme.icons.ios, "assets/images/trustme/icon.png");
 
   const mobile = readFileSync(new URL("./package-mobile.sh", import.meta.url), "utf8");
   assert.match(mobile, /node scripts\/app-icon\.mjs --ios "\$1" "\$mirror\/nsh\.json"/);
   // Unsigned: after nsh package, before the lock is let go. Signed: before the second signature.
   const unsigned = mobile.indexOf('mirror_nsh_package --target ios --out "$ios_out"');
-  assert.ok(mobile.indexOf('ios_beta_icon "$(first_app "$ios_out")"', unsigned) > unsigned);
+  assert.ok(mobile.indexOf('ios_channel_icon "$(first_app "$ios_out")"', unsigned) > unsigned);
   const signed = mobile.indexOf('mirror_nsh_package --target ios --sign "$identity"');
   const resign = mobile.indexOf('codesign --force --sign "$identity" --entitlements', signed);
-  assert.ok(mobile.indexOf("ios_beta_icon", signed) > signed && resign > mobile.indexOf("ios_beta_icon", signed));
+  assert.ok(mobile.indexOf("ios_channel_icon", signed) > signed && resign > mobile.indexOf("ios_channel_icon", signed));
 });
 
 test("a Mac app with only AppIcon.icns is refused: that is the icon macOS made black", { skip: needsXcode }, () => {

@@ -6,7 +6,8 @@
 #
 #   scripts/package-macos.sh [OUT] [--local]   OUT defaults to artifacts/packages/macos-next (macos-local with --local)
 #   scripts/package-macos.sh --beta [--beta-build N] [OUT]   Hoorse Beta (see below); OUT defaults to artifacts/packages/macos-beta
-#   scripts/package-macos.sh [--beta ...] --no-sign [OUT]    build without signing (a host with no Developer ID)
+#   scripts/package-macos.sh --trustme [--beta-build N] [OUT]   Trustme (UPDATE.md#trustme); OUT defaults to artifacts/packages/macos-trustme
+#   scripts/package-macos.sh [--beta|--trustme ...] --no-sign [OUT]    build without signing (a host with no Developer ID)
 #   scripts/package-macos.sh --sign-only APP                 sign and verify a built app (the host that holds the Developer ID)
 #
 # --beta: Hoorse Beta, a second app that runs beside Hoorse: bundle id com.ragokan.hoorse.beta, name and window title
@@ -15,8 +16,14 @@
 # scripts/channel.mjs for the length of the build (the file is restored on exit; there is no second manifest to keep). N is the
 # beta's number: version 0.1.0 beta 1 is build 101000001 (the default), 101000999 is the release's.
 #
+# --trustme: Trustme, the household's app: bundle id com.ragokan.trustme.nsh, name and window title "Trustme", URL scheme
+# trustme, its own data folder (~/Library/Application Support/Trustme) and Keychain names, and the hoorse-trustme resolve
+# condition. Its nsh.json is made by scripts/channel.mjs from nsh.json for the build only, as the beta's is. It carries
+# Hoorse's version and build unless --beta-build N puts it on the beta train. Trustme has no bundled hoorse-beta CLI.
+#
 # A host with no Developer ID builds with --no-sign (an ad hoc signature) and the app is signed where the identity is:
 #   scripts/package-macos.sh --sign-only "Hoorse Beta.app"
+#   scripts/package-macos.sh --sign-only "Trustme.app"
 #
 # --local (opt-in, for local rebuilds only): package with CARGO_PROFILE_RUNNER_LTO=off,
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1, which rebuild much faster than the
@@ -36,23 +43,26 @@
 set -e
 cd "$(dirname "$0")/.."
 usage() {
-  echo "usage: scripts/package-macos.sh [OUT] [--local] [--beta [--beta-build N]] [--no-sign]" >&2
+  echo "usage: scripts/package-macos.sh [OUT] [--local] [--beta|--trustme [--beta-build N]] [--no-sign]" >&2
   echo "       scripts/package-macos.sh --sign-only APP" >&2
   exit 2
 }
 out=
 local_profile=
-beta=
+channel=
 beta_build=1
+has_beta_build=
 sign=1
 sign_only=
 while [ $# -gt 0 ]; do
   case "$1" in
     --local) local_profile=1 ;;
-    --beta) beta=1 ;;
+    --beta) [ -z "$channel" ] || usage; channel=beta ;;
+    --trustme) [ -z "$channel" ] || usage; channel=trustme ;;
     --beta-build)
       [ $# -ge 2 ] || usage
       beta_build=$2
+      has_beta_build=1
       shift ;;
     --no-sign) sign= ;;
     --sign-only)
@@ -66,9 +76,9 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-if [ -n "$sign_only" ] && { [ -n "$out" ] || [ -n "$beta" ] || [ -n "$local_profile" ] || [ -z "$sign" ]; }; then usage; fi
+if [ -n "$sign_only" ] && { [ -n "$out" ] || [ -n "$channel" ] || [ -n "$local_profile" ] || [ -z "$sign" ]; }; then usage; fi
 if [ -z "$out" ]; then
-  if [ -n "$beta" ]; then out=artifacts/packages/macos-beta
+  if [ -n "$channel" ]; then out=artifacts/packages/macos-$channel
   elif [ -n "$local_profile" ]; then out=artifacts/packages/macos-local
   else out=artifacts/packages/macos-next; fi
 fi
@@ -110,9 +120,9 @@ if [ -n "$sign_only" ]; then
 fi
 bun run prepare:protocol
 mac_id=com.ragokan.hoorse
-if [ -n "$beta" ]; then
-  mac_id=$(node scripts/channel.mjs beta --get macosId)
-  # The beta's manifest replaces nsh.json for this build only; it is put back on every way out.
+if [ -n "$channel" ]; then
+  mac_id=$(node scripts/channel.mjs "$channel" --get macosId)
+  # The channel's manifest replaces nsh.json for this build only; it is put back on every way out.
   manifest_backup=$(mktemp)
   cp nsh.json "$manifest_backup"
   restore_manifest() {
@@ -122,25 +132,31 @@ if [ -n "$beta" ]; then
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  node scripts/channel.mjs beta "$manifest_backup" nsh.json --beta-build "$beta_build"
+  if [ -n "$has_beta_build" ] || [ "$channel" = beta ]; then
+    node scripts/channel.mjs "$channel" "$manifest_backup" nsh.json --beta-build "$beta_build"
+  else
+    node scripts/channel.mjs "$channel" "$manifest_backup" nsh.json
+  fi
 fi
 rm -rf "$out"
-if [ -n "$identity" ] && [ -z "$beta" ]; then
+if [ -n "$identity" ] && [ -z "$channel" ]; then
   nsh package --target macos --id "$mac_id" --sign "$identity" --out "$out"
 else
   nsh package --target macos --id "$mac_id" --out "$out"
 fi
 app=$(ls -d "$out"/*.app | head -1)
 node scripts/check-package-fakes.mjs "$app"
-if [ -n "$beta" ]; then
-  # The azure tile is also an Icon Composer icon, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
-  node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs beta --get iconFill)"
-  bin_dir=$(cd "$app/Contents/MacOS" && pwd)
-  target=darwin-$(node -p 'process.arch')
-  version=$(node scripts/channel.mjs beta --get version)
-  (cd ../.. && HOORSE_BETA_BINARY_VERSION="$version" HOORSE_BINARY_OUT_DIR="$bin_dir" \
-    bun run build:binaries --ad-hoc "$target")
-  mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
+if [ -n "$channel" ]; then
+  # The tile is also an Icon Composer icon of the channel's colour and mark, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
+  node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs "$channel" --get iconFill)" "$(node scripts/channel.mjs "$channel" --get iconMark)"
+  if [ "$channel" = beta ]; then
+    bin_dir=$(cd "$app/Contents/MacOS" && pwd)
+    target=darwin-$(node -p 'process.arch')
+    version=$(node scripts/channel.mjs beta --get version)
+    (cd ../.. && HOORSE_BETA_BINARY_VERSION="$version" HOORSE_BINARY_OUT_DIR="$bin_dir" \
+      bun run build:binaries --ad-hoc "$target")
+    mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
+  fi
   if [ -n "$identity" ]; then sign_app "$app"; else codesign --force --sign - "$app"; fi
 fi
 if [ -n "$identity" ]; then
