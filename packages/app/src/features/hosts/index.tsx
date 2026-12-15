@@ -3,6 +3,7 @@
 // the add host flow.
 // `registerHostsFeature()` registers the "hosts" page and the shell's `hosts.open` (host-picker.tsx);
 // src/features/index.ts calls it once at startup.
+import { trustme } from "#trustme";
 import { isDesktop, landingRoute, navigate, registerAction, registerSettingsPage, route, settingsPage } from "../../app";
 import { CoreContext } from "../../core";
 import { openAddHost } from "./add-host";
@@ -64,7 +65,9 @@ let removers: (() => void)[] | null = null;
  * Registers Settings › Saved hosts and the shell's `hosts.open` (the host picker against the sidebar's Hosts
  * button, the Hosts sheet from the Command Center).
  */
-export function registerHostsFeature(): () => void {
+export function registerHostsFeature(build: object | null = trustme): () => void {
+  // A Trustme app has one server of its own: no Saved hosts page, host picker or Direct connection (src/trustme/connect).
+  if (build) return () => {};
   if (!removers) {
     const base = settingsPage("hosts");
     removers = [

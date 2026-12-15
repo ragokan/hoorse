@@ -1,6 +1,9 @@
+import type { JSX } from "nsh";
 import type { Core } from "../core";
+import type { BuiltInHost } from "../core/hosts/registry";
 import type { DesktopProfile } from "../features/system/local-daemon/desktop-profile";
 import type { InkPalette } from "../ui/tokens";
+import type { TrustmeServer } from "./connect/types";
 import type { GenuiBuild } from "./genui/contract";
 
 /** Trustme's browser shell (src/trustme/web/): the page is served by the Trustme daemon behind Access. */
@@ -17,6 +20,12 @@ export interface TrustmeBuild {
   readonly marker: string;
   /** The URL scheme the app claims (scripts/channel.mjs trustme), for its session links. */
   readonly scheme: string;
+  /** The Trustme server this build carries (scripts/channel.mjs fills it at packaging), or null when it names none. */
+  readonly server: TrustmeServer | null;
+  /** `server` as the one host core registers (id `trustme`), or null without a usable server. */
+  readonly builtInHost: BuiltInHost | null;
+  /** The welcome route's content: "Sign in to Trustme" (the web page says when the server can't be reached). */
+  readonly signIn: () => JSX.Element;
   /** The Trustme daemon's address on its own host. */
   readonly daemonListen: string;
   readonly desktopProfile: DesktopProfile;
