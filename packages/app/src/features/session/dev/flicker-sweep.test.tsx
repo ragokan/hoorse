@@ -54,10 +54,9 @@ function report(scenario: string, frames: Frame[], flickers: unknown[]) {
   console.log("SWEEP " + JSON.stringify({ scenario, frames: frames.length, flickers, idleRowY: trail }));
 }
 
-// Red on base (evidence: the idle row overshoots at the idle event, 704 -> 1024 -> 508 on frames 56-57, and moves in two
-// steps at the busy event, frames 6-7). The sort key (core/stores/sidebar.ts: busy ?? idle ?? created) reads fields that
-// land in separate commits. The sidebar owner (sidebar-done-2) ships the fix: un-skip this test with it.
-test.skip("sidebar: a session turns busy and idle; the session screen holds, its row moves into its group and then settles", async () => {
+// Was red (the idle row overshot at the idle event, 704 -> 1024 -> 508, and moved in two steps at the busy event): the
+// execution event flipped the busy flag, and the row's time and outcome landed a frame later with the re-read.
+test("sidebar: a session turns busy and idle; the session screen holds, its row moves into its group and then settles", async () => {
   const app = await openSwept();
   const probe = probeOf(app);
   const rec = recorder(app, probe);
