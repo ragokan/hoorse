@@ -117,3 +117,16 @@ devices, and writes a receipt. They are separate from the Hoorse Beta train scri
   serials, Firebase config path) are read from `TRUSTME_TRAIN_ENV` outside the repo; nothing real is committed.
   `trustme/web/beta-train/sandbox.test.sh` exercises the Android certificate guard and the train's guards with
   stubs and touches no device; the real train has not been run.
+
+## Install
+
+The install scripts live in `trustme/install/` and run with Bun from Trustme's checkout before its dependencies are
+installed; [the README there](../trustme/install/README.md) lists each script's flags, exit codes and checks. The
+shared exit codes are 0 ok, 1 failed, 2 usage, 3 refused and 4 no tunnel API token (dashboard steps follow).
+
+Fresh host order: clone Hoorse into `~/.trustme/hoorse` at the release SHA, `refresh.ts --sha <sha>`, `bootstrap.ts`
+(the instance), `daemon.ts --hostname <host>` once the daemon entry exists, `checks.ts --hostname <host>` (all checks
+must pass), then `tunnel.ts --to-daemon --hostname <host>` with account and tunnel ids from the host config.
+`tunnel.ts --rollback` points the same rule back at the old daemon. `bootstrap.ts` and `daemon.ts` compare generated
+files with the installed ones: with the same inputs they change nothing, and a difference while the job is loaded
+is refused unless `--restart`.

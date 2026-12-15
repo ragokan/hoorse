@@ -1,0 +1,146 @@
+# Trustme install scripts
+
+Bun scripts that install and operate the Trustme host: the Hoorse checkout at `~/.trustme/hoorse`, the
+OpenCode instance, the Hoorse daemon and its launchd agent, the Cloudflare tunnel route switch, and the
+acceptance checks. They run from Trustme's Hoorse checkout with Bun only (no repo dependencies), take
+`--dry-run`, and share exit codes:
+
+| code | meaning                                                          |
+| ---- | ---------------------------------------------------------------- |
+| 0    | success (or nothing to do)                                       |
+| 1    | failed                                                           |
+| 2    | usage error                                                      |
+| 3    | refused: services running, dirty checkout, unexpected live state |
+| 4    | tunnel only: no tunnel-edit API token; dashboard steps follow    |
+
+Every script accepts `--json` and prints `{ ok, code, lines }` instead of lines. `--dry-run` prints the
+plan and changes nothing (read-only probes such as `launchctl print` and the tunnel GET still run).
+
+## refresh.ts
+
+```
+bun trustme/install/refresh.ts --sha <40-hex> [--checkout DIR] [--remote origin] [--web DIR]
+     [--root DIR] [--restart] [--dry-run] [--json]
+```
+
+Moves the checkout to the commit (`git fetch` when the commit is not local, then detached
+`git checkout`), installs with the CI Bun for `scripts/bun-version.txt` (`bun install --frozen-lockfile`),
+and replaces `<root>/web` with the built web shell (`packages/app/artifacts/web/trustme` in the
+checkout, or `--web`). The checkout must be clean and its remote must look like `ragokan/hoorse`.
+While `com.ragokan.trustme-opencode` or `com.ragokan.trustme-daemon` is loaded, it refuses unless
+`--restart`: with `--restart` it boots both out, refreshes, and bootstraps each installed plist again
+(instance first).
+
+## bootstrap.ts
+
+```
+bun trustme/install/bootstrap.ts [--root DIR] [--checkout DIR] [--oc-plugin DIR] [--opencode BIN]
+     [--cc-proxy-path BIN] [--claude-path BIN] [--browser-person ID] [--pool-key-source FILE]
+     [--restart] [--dry-run] [--json]
+```
+
+Generates the instance files with the checkout's `trustme/instance/config.ts` (`writeInstance`), copies
+the host's pool key once to `<root>/cc-proxy/secrets/pool-key` (0600, byte-for-byte; default source
+`~/.cc-proxy/secrets/remote-key`), installs the plist into `~/Library/LaunchAgents/` and bootstraps
+`com.ragokan.trustme-opencode`. Defaults mirror the host: checkout `<root>/hoorse`, live
+opencode-improved `~/coding/hoorse-live/packages/oc-plugin`, OpenCode `~/.opencode/bin/opencode`,
+`cc-proxy`/`claude` under `~/.local/bin` when present. It compares the generated files against the
+installed ones: a second run with the same inputs is a no-op (no writes, no launchctl change), and a
+difference while the instance is loaded is refused unless `--restart`.
+
+## daemon.ts
+
+```
+bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
+     [--bun BIN] [--port 3739] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
+```
+
+Writes `~/.trustme/daemon/config.json` per `INTERFACES.md` §9 (listen `127.0.0.1:3739`, the host in
+`hostnames` and `encryptedHostnames`, bcrypt cost-12 password hash, external OpenCode service with
+`passwordSource: "native"`), keeps `~/.trustme/daemon/password` (0600) as the plain source the checks
+read, and installs/bootstraps the `com.ragokan.trustme-daemon` launchd agent with a reviewed
+environment (login `HOME`, `HOORSE_HOME=~/.trustme/daemon`,
+`XDG_STATE_HOME=~/.trustme/opencode/state`, reviewed `PATH`, `LANG=en_US.UTF-8`,
+`NODE_ENV=production`, `Umask 63`, `RunAtLoad`, `KeepAlive`, logs in `~/.trustme/daemon/`).
+A matching install is a no-op; a changed config while loaded is refused unless `--restart`. If the
+config has a hash but the plain password file is gone it refuses unless `--reset-password`. The
+daemon entry defaults to `<checkout>/trustme/daemon/main.ts`; until that file exists, dry-run warns
+and a real run fails with a clear message.
+
+## checks.ts
+
+```
+bun trustme/install/checks.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--oc-plugin DIR]
+     [--daemon-port 3739] [--daemon-password-file FILE] [--expected-coding-pid N]
+     [--coding-registration FILE] [--web-root DIR] [--model claude-haiku-5-5]
+     [--jwt TOKEN | --jwt-file FILE | --tunnel-url URL] [--turn-timeout-ms N] [--keep-session] [--dry-run] [--json]
+```
+
+Prints PASS/FAIL for each cutover check and exits 0 only when all pass (1 otherwise):
+
+- `instance-registered`: `~/.trustme/opencode/state/opencode/service.json` is 0600, the pid is alive,
+  the URL is `http://127.0.0.1:49375`, and `/api/info` with Basic auth matches pid and version.
+- `plugins-active`: `/api/plugin?location[directory]=<root>/home` lists active local
+  `opencode-improved` (from `--oc-plugin`) and `trustme` (from `<checkout>/trustme/opencode-plugin`).
+- `no-own-cc-proxy-listener`: the instance pid listens on 49375 and at most opencode-improved's
+  in-process loopback relay (an extra loopback port that answers 401 from cc-proxy); never 7474/7476,
+  never a non-loopback address. The instance plist sets `OPENCODE_IMPROVED_CC_PROXY_OWNER=0` and
+  `cc-proxy/config.json` names a remote pool.
+- `claude-turn`: creates a scratch session in `<root>/home` (the instance's project folder; other
+  folders list no models), switches to `claude-agent/<model>`, prompts "Reply with exactly:
+  TRUSTME-OK", waits and reads the assistant text; passes only when `claude-agent` answered without a
+  failed/interrupted outcome. The session is deleted unless `--keep-session`.
+- `coding-pid-unchanged`: the coding service registration's PID is alive, matches
+  `--expected-coding-pid` when given, did not change during the run, and `/api/info` answers as it.
+- `daemon-answers-locally`: loopback `/api/health` is ok and `/api/status` accepts
+  `Authorization: Bearer <~/.trustme/daemon/password>` and reports the daemon port.
+- `tunnel-host-no-jwt-403`: requests on the tunnel `Host` header without a JWT to
+  `/trustme/bootstrap.json` and `/` get 403.
+- `tunnel-plain-routes-refused`: on the tunnel host, `/api/health`, `/api/status`,
+  `/api/files/download`, plain `WS /ws`, and (when a JWT is supplied) those routes with
+  `CF-Access-Jwt-Assertion` all get 403; only GET/HEAD `/` and bootstrap are opened by Access.
+- `bootstrap-and-shell-with-jwt`: with an Access JWT, `/trustme/bootstrap.json` returns
+  `{ serverId, e2eePublicKey, daemonVersion, me: { id, name } }` and `/` returns the web shell
+  (text/html, byte-identical to `<root>/web/index.html`).
+
+For the JWT: pass `--jwt` / `--jwt-file`, or `--tunnel-url https://<host>` together with
+`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (an Access service token); the script reads the
+`CF_Authorization` cookie Access sets on a service-token request. Without any JWT the last check
+fails with that explanation while the tunnel probes still run.
+
+## tunnel.ts
+
+```
+bun trustme/install/tunnel.ts (--to-daemon | --rollback) --hostname HOST [--old-url URL] [--new-url URL]
+     [--account-id ID] [--tunnel-id ID] [--token-file FILE] [--api-base URL]
+     [--skip-reachability] [--dry-run] [--json]
+```
+
+Repoints the one ingress rule whose hostname matches `--hostname` from `--old-url`
+(default `http://127.0.0.1:8787`) to `--new-url` (default `http://127.0.0.1:3739`) or back
+(`--rollback`). It reads the remote-managed tunnel configuration with
+`GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations`, changes only that rule's
+`service` and PUTs the whole config back unchanged otherwise (other rules, Access `originRequest`,
+other top-level keys), then reads back and verifies the target and that other rules are intact.
+It refuses when the rule is missing/duplicated or currently points at neither URL; it refuses when
+either local URL is not reachable unless `--skip-reachability`. The old daemon is never stopped.
+
+The API token comes from `CLOUDFLARE_API_TOKEN` or a private (0600) file `--token-file` (default
+`~/.trustme/cloudflare-api-token`); it is never printed. Without a token, or on a 401/403, it prints
+the exact dashboard steps (Networks → Tunnels → tunnel → Public Hostnames → host → Edit → set the
+Service URL) and exits 4 (no token) or 3 (token rejected). Account and tunnel ids come from
+`--account-id` / `--tunnel-id` (or `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_TUNNEL_ID`).
+
+## Tests
+
+Fakes live in `trustme/install/test/fakes/`: a `launchctl` and CI `bun` executable (state under
+`FAKE_LAUNCHCTL_DIR`), a fake Cloudflare configurations API, a fake Trustme daemon, a fake OpenCode
+instance and a fake coding service. Each script's `*.test.ts` runs against those fakes; run only
+these files (not the full suite):
+
+```
+bun test --isolate ./trustme/install
+```
+
+Tests using the fake `launchctl` put it first on `PATH`; tests that spawn the fake Bun replace its
+shebang with the current Bun so the fake never calls itself.
