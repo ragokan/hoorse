@@ -133,6 +133,20 @@ describe("controls.test", () => {
     app.dispose();
   });
 
+  test("the model, reasoning and access labels share the reasoning picker's text style", async () => {
+    const app = await open(ENTRY, WINDOW);
+    await app.waitFor("id:agent-thinking-selector");
+    await app.waitFor("id:mode-control");
+    const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
+    const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
+    const access = app.spanStyle("id:mode-control >> text:Full access");
+    const expected = { color: "#b6b2bcff", fontSize: 13, fontWeight: 400, letterSpacing: 0 };
+    expect(model).toMatchObject(expected);
+    expect(thinking).toEqual(model);
+    expect(access).toEqual(model);
+    app.dispose();
+  });
+
   test("Add image attaches the picked image; it goes out with the prompt", async () => {
     const app = await open(ENTRY, WINDOW);
     const picks: string[] = [];

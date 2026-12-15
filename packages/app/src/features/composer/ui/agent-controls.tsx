@@ -18,7 +18,7 @@ import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, touch
 import { rememberedModelSpeed, rememberModelSpeed } from "../speed-preferences";
 import { buildPickerInput, MODEL_PICKER_RAIL_WIDTH, ModelPickerBody, modelPickerSize } from "./model-picker";
 import { CompactAgentSettings } from "./compact-agent-settings";
-import { toolbarLabelSize, ToolbarPill, ToolbarSelect } from "./toolbar";
+import { toolbarLabelProps, ToolbarPill, ToolbarSelect } from "./toolbar";
 
 export interface AgentControlsModel {
   agents: Accessor<readonly Agent[]>;
@@ -231,7 +231,6 @@ function CompactModelTrigger(props: {
         icon={props.icon}
         value={props.label}
         thinking={!props.iconOnly && width() > 0 && width() < props.availableWidth ? thinking() : undefined}
-        primary
         iconOnly={props.iconOnly}
         open={m.modelPickerOpen()}
         disabled={m.disabled()}
@@ -253,8 +252,8 @@ function CompactModelTrigger(props: {
               accessibilityElementsHidden
               onLayout={(event) => width.set(event.bounds.size.width)}
             >
-              <UiText size={toolbarLabelSize()}>{props.label}</UiText>
-              <UiText size={toolbarLabelSize()}>{thinking()}</UiText>
+              <UiText {...toolbarLabelProps()}>{props.label}</UiText>
+              <UiText {...toolbarLabelProps()}>{thinking()}</UiText>
             </View>
           )}
         </Each>
@@ -322,7 +321,6 @@ function WideModelControl(props: {
         <ToolbarPill
           icon={modelProviderBrand(m.selectedModel()?.providerID)}
           value={props.label}
-          primary
           showCaret={props.showCaret}
           accessibilityLabel={`Select model (${props.label})`}
           tooltip={getAgentControlHint("model")}

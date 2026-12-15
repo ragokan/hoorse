@@ -3,19 +3,27 @@
 // glyph, ComboboxItem).
 import { type JSX, View, type ViewRef } from "nsh";
 import { isCompact, isNative } from "../../../app";
-import { cx, Icon, type IconName, Select, TooltipContent, UiText } from "../../../ui";
+import { cx, Icon, type IconName, Select, TooltipContent, UiText, type UiTextProps } from "../../../ui";
 import { composerToolbarGeometry, TOOLBAR_CARET_SIZE, TOOLBAR_PILL_GAP, touchComposerControls } from "../logic/geometry";
 
-/** A picker's value: the mockup's 12.5 pt on the Mac (`sm`, 12, is the nearest step), 14 on the phone (`base`). */
+/** A picker's value: 13 pt (`note`) on pointer layouts, 14.5 (`compact`) on touch. */
 export function toolbarLabelSize(): "note" | "compact" {
   return touchComposerControls() ? "compact" : "note";
 }
 
 /**
+ * The toolbar pickers' one shared label style (the reasoning picker's): picker size, normal weight, `foreground-secondary`,
+ * untracked. Model, reasoning and access values all take it, so none stands out or looks heavier than another.
+ */
+export function toolbarLabelProps(): Pick<UiTextProps, "size" | "color" | "weight"> {
+  return { size: toolbarLabelSize(), color: "foreground-secondary", weight: "normal" };
+}
+
+/**
  * The toolbar control (toolbarControl, the mockup's `.pk`): 28 tall pointer-sized, 32 touch-sized, 8 px label padding,
  * gap 6, radius 8, `surface2` while hovered, pressed or open; the glyph 14 `foreground-muted` (Claude's mark in the
- * orange), the value `note` (the mockup's 12.5) `foreground-secondary` (`foreground` for the model, `primary`;
- * `compact` touch-sized, 14), the thinking label `foreground-muted`, the caret 12. It takes its press from the Select or
+ * orange), the value and its thinking suffix in `toolbarLabelProps()` (the reasoning picker's style: `foreground-secondary`,
+ * normal, picker size), the caret 12 `foreground-muted`. It takes its press from the Select or
  * Popover unless it opens the compact dialog itself. Its touch press area is 44 pt tall (6 pt of slop above and below);
  * no side slop, so neighbouring pills' slops stay clear.
  */
@@ -28,8 +36,6 @@ export function ToolbarPill(props: {
   open?: boolean;
   disabled?: boolean;
   iconOnly?: boolean;
-  /** The model's pill: its name in `foreground`. */
-  primary?: boolean;
   showCaret?: boolean;
   thinking?: string;
   onPress?: () => void;
@@ -71,11 +77,11 @@ export function ToolbarPill(props: {
         {(icon) => <Icon name={icon()} size={glyph()} color={icon() === "claude" ? "status-warning" : touch() && props.iconOnly ? "foreground" : "foreground-muted"} class="shrink-0" />}
       </If>
       <If when={!props.iconOnly}>
-        <UiText size={toolbarLabelSize()} color={props.primary ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 shrink">
+        <UiText {...toolbarLabelProps()} numberOfLines={1} class="min-w-0 shrink">
           {props.value}
         </UiText>
         <If when={props.thinking}>
-          <UiText size={toolbarLabelSize()} color="foreground-muted" numberOfLines={1} class="shrink-0" testID="combined-model-selector-thinking-label">
+          <UiText {...toolbarLabelProps()} numberOfLines={1} class="shrink-0" testID="combined-model-selector-thinking-label">
             {props.thinking}
           </UiText>
         </If>
