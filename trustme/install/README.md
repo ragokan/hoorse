@@ -63,7 +63,8 @@ environment (login `HOME`, `HOORSE_HOME=~/.trustme/daemon`,
 `XDG_STATE_HOME=~/.trustme/opencode/state`, reviewed `PATH`, `LANG=en_US.UTF-8`,
 `NODE_ENV=production`, `Umask 63`, `RunAtLoad`, `KeepAlive`, logs in `~/.trustme/daemon/`).
 A matching install is a no-op; a changed config while loaded is refused unless `--restart`. If the
-config has a hash but the plain password file is gone it refuses unless `--reset-password`. The
+config has a hash but the plain password file is gone it refuses unless `--reset-password`. Bun defaults to `~/.bun/bin/bun`, not the CI Bun under `~/.cache`, which may sit on an external volume
+that launchd jobs can't open. The
 daemon entry defaults to `<checkout>/trustme/daemon/main.ts`; until that file exists, dry-run warns
 and a real run fails with a clear message.
 

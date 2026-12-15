@@ -50,17 +50,15 @@ function fixture() {
   const entry = join(checkout, "trustme/daemon/main.ts");
   mkdirSync(join(checkout, "trustme/daemon"), { recursive: true });
   writeFileSync(entry, "// fake daemon entry\n");
-  mkdirSync(join(checkout, "scripts"), { recursive: true });
-  writeFileSync(join(checkout, "scripts/bun-version.txt"), "1.4.4\n");
   const home = join(root, "home");
-  mkdirSync(join(home, ".cache/hoorse/tools/bun-1.4.4"), { recursive: true });
+  mkdirSync(join(home, ".bun/bin"), { recursive: true });
   const fakeBun = join(root, "fake-bun");
   writeFileSync(
     fakeBun,
     `#!/usr/bin/env bun\nif (process.argv.includes("--version")) { console.log("1.4.4"); process.exit(0); }\n`,
   );
   chmodSync(fakeBun, 0o755);
-  const bunLink = join(home, ".cache/hoorse/tools/bun-1.4.4/bun");
+  const bunLink = join(home, ".bun/bin/bun");
   writeFileSync(bunLink, readFileSync(fakeBun, "utf8"));
   chmodSync(bunLink, 0o755);
   return { root, fake, checkout, entry, home };

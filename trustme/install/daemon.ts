@@ -23,7 +23,6 @@ import {
   UsageError,
   bootstrap,
   bootout,
-  ciBun,
   emitResult,
   ensurePrivateDir,
   expandHome,
@@ -271,16 +270,16 @@ interface DaemonPlan {
   differences: string[];
 }
 
+/**
+ * The daemon's Bun: `--bun`, else the user's install at ~/.bun/bin/bun. Not the CI Bun under ~/.cache: where
+ * that cache sits on an external volume, a launchd job can't open it without a privacy prompt nobody sees, and the
+ * daemon hangs before it starts.
+ */
 function resolveBun(options: DaemonOptions): string {
   if (options.bun) return options.bun;
-  const versionFile = join(options.checkout, "scripts/bun-version.txt");
-  const version = existsSync(versionFile) ? readFileSync(versionFile, "utf8").trim() : "";
-  if (!version) return process.execPath;
-  const pinned = ciBun(version);
-  if (pinned) return pinned;
-  throw new Error(
-    `CI Bun ${version} is not installed at ${join(options.home, ".cache/hoorse/tools", `bun-${version}`, "bun")}; run the CI tool setup, or pass --bun`,
-  );
+  const installed = join(options.home, ".bun/bin/bun");
+  if (existsSync(installed)) return installed;
+  throw new Error(`Bun is not installed at ${installed}; install it, or pass --bun`);
 }
 
 interface PasswordState {
