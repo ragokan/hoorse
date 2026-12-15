@@ -77,10 +77,10 @@ function measure(set: (value: { x: number; width: number }) => void) {
     set({ x: event.bounds.origin.x, width: event.bounds.size.width });
 }
 
-/** An edit's counts in the session pill's colours, pinned after the file name. `hidden` is the open-file overlay's copy. */
-function DiffCounts(props: { counts: EditLineCounts; hidden?: boolean }) {
+/** An edit's counts in the session pill's colours, pinned after the file name. */
+function DiffCounts(props: { counts: EditLineCounts; onLayout?: (box: { x: number; width: number }) => void }) {
   return (
-    <View class={cx("ml-2 shrink-0 flex-row items-center gap-[5px]", props.hidden && "opacity-0")} accessibilityElementsHidden={props.hidden}>
+    <View class="ml-2 shrink-0 flex-row items-center gap-[5px]" onLayout={props.onLayout ? measure(props.onLayout) : undefined}>
       <UiText size="meta" mono color="status-success">{`+${formatDiffCount(props.counts.additions)}`}</UiText>
       <UiText size="meta" mono color="status-danger-text">{`−${formatDiffCount(props.counts.deletions)}`}</UiText>
     </View>
@@ -198,7 +198,18 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
   const lines = (): LabelLines | undefined => (props.summary ? { style: [{ lineHeight: line() }, SUMMARY_LINES], pad: (frame() - line()) / 2 } : undefined);
   const labelBox = signal({ x: 0, width: 0 });
   const secondaryBox = signal<{ x: number; width: number } | null>(null);
+  const diffBox = signal({ x: 0, width: 0 });
   const rowWidth = signal(0);
+  /** Where the open-file control sits over the header: after the last label part, else clamped to the row's end. */
+  const openFileLeft = () => {
+    const row = rowWidth();
+    if (row <= 0) return 0;
+    let right = 0;
+    for (const box of [labelBox(), secondaryBox(), props.diffCounts ? diffBox() : null]) {
+      if (box && box.width > 0) right = Math.max(right, box.x + box.width);
+    }
+    return Math.max(0, Math.min(right + 4, row - 22));
+  };
 
   // A group's summary and a tool call (verb then target) read alike: muted, the row's face and weight; a task's row is
   // a muted verb then its text in foreground.
@@ -299,7 +310,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
               {props.secondaryLabel}
             </Text>
           ) : null}
-          {props.diffCounts ? <DiffCounts counts={props.diffCounts} /> : null}
+          {props.diffCounts ? <DiffCounts counts={props.diffCounts} onLayout={(box) => diffBox.set(box)} /> : null}
           {props.onOpenFile ? <View class="w-0 shrink-0 group-hover:w-[26px]" style={{ height: 1 }} /> : null}
           {props.result ? <ResultMark result={props.result} /> : null}
           <If when={(props.isLoading || props.isLive) && rowWidth() > 0 && labelBox().width > 0}>
@@ -341,32 +352,25 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
         header
       )}
       {props.onOpenFile ? (
-        // Laid over the header with its border and padding, so the button lands after the labels.
+        // Laid over the header with its border and padding; the button sits after the measured labels.
         <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-[7px] border border-transparent pl-0 pr-2.5">
           <View class={cx("flex-row items-center", TOOL_HEIGHT)}>
             <View class="mr-1 w-[22px]" />
-            <View class="flex-1 flex-row items-center overflow-hidden">
-              <Text class={cx(labelClass(), "opacity-0")} style={{ numberOfLines: 1 }} accessibilityElementsHidden>
-                {props.label}
-              </Text>
-              {props.secondaryLabel ? (
-                <Text class={cx(secondaryClass(), "opacity-0")} style={secondaryStyle()} accessibilityElementsHidden>
-                  {props.secondaryLabel}
-                </Text>
-              ) : null}
-              {props.diffCounts ? <DiffCounts counts={props.diffCounts} hidden /> : null}
-              <Pressable
-                class="group pointer-events-none ml-1 shrink-0 rounded-md p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
-                accessibilityLabel="Open file"
-                accessibilityElementsHidden={touchPrimaryPointer}
-                testID="tool-call-open-file"
-                onPress={() => props.onOpenFile?.()}
-              >
-                {/* The button is the glyph's group: it brightens while the button is hovered. */}
-                <View class="h-[14px] w-[14px]">
-                  <Icon name="file-symlink" size={14} color="foreground-muted" hoverColor="foreground" />
-                </View>
-              </Pressable>
+            <View class="relative flex-1 self-stretch overflow-hidden">
+              <View class="absolute bottom-0 top-0 flex-row items-center" style={{ left: openFileLeft() }}>
+                <Pressable
+                  class="group pointer-events-none shrink-0 rounded-md p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
+                  accessibilityLabel="Open file"
+                  accessibilityElementsHidden={touchPrimaryPointer}
+                  testID="tool-call-open-file"
+                  onPress={() => props.onOpenFile?.()}
+                >
+                  {/* The button is the glyph's group: it brightens while the button is hovered. */}
+                  <View class="h-[14px] w-[14px]">
+                    <Icon name="file-symlink" size={14} color="foreground-muted" hoverColor="foreground" />
+                  </View>
+                </Pressable>
+              </View>
             </View>
           </View>
         </View>
