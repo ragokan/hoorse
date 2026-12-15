@@ -16,6 +16,7 @@ import {
   instancePaths,
   openCodeConfig,
   readImageProvider,
+  readNeonProvider,
   writeInstance,
 } from "./config";
 
@@ -77,6 +78,35 @@ test("the instance wires image generation to the Azure image model and asks befo
     effect: "allow",
   });
   expect(config.providers).toBeUndefined();
+  // Only Claude and Neon serve chat models.
+  expect(config.enabled_providers).toEqual(["claude-agent", "google"]);
+});
+
+test("Neon is OpenCode's own Google provider with the host's key, beside the image provider", () => {
+  const config = openCodeConfig({
+    ...options,
+    neon: { apiKey: "fixture-neon-key" },
+    imageProvider: { baseURL: "https://image.example.test/openai/v1", apiKey: "fixture-image-key" },
+  });
+  expect(config.enabled_providers).toEqual(["claude-agent", "google", "azure-image"]);
+  expect(config.providers?.google).toEqual({
+    name: "Neon",
+    settings: { apiKey: "fixture-neon-key" },
+  });
+  expect(Object.keys(config.providers ?? {})).toEqual(["google", "azure-image"]);
+});
+
+test("readNeonProvider reads the host's google entry and refuses one without a key", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trustme-neon-"));
+  try {
+    expect(readNeonProvider(root)).toBeUndefined();
+    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: { apiKey: "k" } }));
+    expect(readNeonProvider(root)).toEqual({ apiKey: "k" });
+    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: {} }));
+    expect(() => readNeonProvider(root)).toThrow(/google needs apiKey/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("plugin options carry the browser person, Ardia paths, and host image provider settings", () => {

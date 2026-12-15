@@ -7,8 +7,8 @@
 //     [--browser-person <person id>] [--ardia-binary <path>] [--ardia-home <dir>]
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
-// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects the image
-// model: { "azure-image": { "baseURL": "...", "apiKey": "...", "model": "gpt-image-2.5-sunburst" } }.
+// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
+// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "gpt-image-2.5-sunburst" } }.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -27,6 +27,10 @@ export const IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
 /** OpenCode's Azure OpenAI provider package (api-key auth, images API). */
 export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure";
+/** Neon: OpenCode's own Google Gemini provider (gemini-4-neon is in its catalog), with the old Trustme's key. */
+export const NEON_PROVIDER_ID = "google";
+/** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Neon. */
+export const CHAT_PROVIDER_IDS = ["claude-agent", NEON_PROVIDER_ID] as const;
 /** Google tools that act through OpenCode's permission prompt (ask, never silently allowed by the instance). */
 export const CONFIRM_TOOL_ACTIONS = [
   "gmail_send_draft",
@@ -72,6 +76,8 @@ export interface InstanceOptions {
   imageModel?: string;
   /** The Azure image provider settings from host config; absent leaves image generation unwired. */
   imageProvider?: ImageProviderOptions;
+  /** Neon's Gemini API key from host config; absent leaves the Neon agents without a model. */
+  neon?: { apiKey: string };
 }
 
 /** Where everything of an instance at `root` lives. */
@@ -153,17 +159,26 @@ export function openCodeConfig(options: InstanceOptions) {
         model: options.imageModel ?? IMAGE_PROVIDER_ID + "/" + imageModelId,
       },
     },
-    ...(provider
+    // Models come only from Trustme's providers, whatever else OpenCode's catalog or the environment offers.
+    enabled_providers: [...CHAT_PROVIDER_IDS, ...(provider ? [IMAGE_PROVIDER_ID] : [])],
+    ...(provider || options.neon
       ? {
           providers: {
-            [IMAGE_PROVIDER_ID]: {
-              package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
-              name: provider.name ?? "Azure image",
-              settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
-              models: {
-                [imageModelId]: { type: "image", name: "GPT Image 2.5 Sunburst" },
-              },
-            },
+            ...(options.neon
+              ? { [NEON_PROVIDER_ID]: { name: "Neon", settings: { apiKey: options.neon.apiKey } } }
+              : {}),
+            ...(provider
+              ? {
+                  [IMAGE_PROVIDER_ID]: {
+                    package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
+                    name: provider.name ?? "Azure image",
+                    settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
+                    models: {
+                      [imageModelId]: { type: "image", name: "GPT Image 2.5 Sunburst" },
+                    },
+                  },
+                }
+              : {}),
           },
         }
       : {}),
@@ -251,6 +266,18 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
   return files;
 }
 
+/** Host config <root>/providers.json's google (Neon) entry, when present. */
+export function readNeonProvider(root: string): { apiKey: string } | undefined {
+  const path = join(root, "providers.json");
+  if (!existsSync(path)) return undefined;
+  const entry = (JSON.parse(readFileSync(path, "utf8")) as { google?: unknown }).google;
+  if (!entry || typeof entry !== "object") return undefined;
+  const apiKey = (entry as Record<string, unknown>).apiKey;
+  if (typeof apiKey !== "string" || !apiKey)
+    throw new Error("trustme instance: providers.json google needs apiKey");
+  return { apiKey };
+}
+
 /** Host config <root>/providers.json's azure-image entry, when present. */
 export function readImageProvider(root: string): ImageProviderOptions | undefined {
   const path = join(root, "providers.json");
@@ -297,6 +324,7 @@ if (import.meta.main) {
   const ardiaHome = resolve(flag("ardia-home") ?? home);
   const ardiaBinary = resolve(flag("ardia-binary") ?? join(ardiaHome, ".local", "bin", "ardia"));
   const imageProvider = readImageProvider(resolve(root)) ?? undefined;
+  const neon = readNeonProvider(resolve(root));
   const files = writeInstance({
     root: resolve(root),
     checkout: resolve(checkout),
@@ -310,6 +338,7 @@ if (import.meta.main) {
     ardiaBinary,
     ardiaHome,
     ...(imageProvider ? { imageProvider } : {}),
+    ...(neon ? { neon } : {}),
   });
   for (const path of Object.keys(files)) console.log(`wrote ${path}`);
   const plist = instancePaths(resolve(root)).plist;

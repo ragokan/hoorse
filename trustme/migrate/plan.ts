@@ -189,6 +189,14 @@ const CLAUDE_MODEL_ALIASES: Readonly<Record<string, string>> = {
   sonnet: "claude-sonnet-5-5",
 };
 
+/** The instance's only chat providers (the user, 2026-12-15): Claude through the cc-proxy pool, and Neon (Google's Gemini API). */
+export const CHAT_PROVIDERS: readonly string[] = ["claude-agent", "google"];
+
+/** Old models whose provider the instance doesn't have, moved to a Claude model (the user, 2026-12-15). */
+const REMAPPED_MODELS: Readonly<Record<string, string>> = {
+  "azure:gpt-6.2-sol": "claude-sonnet-5-5",
+};
+
 /** Old model + engine + effort -> OpenCode model ref (providerID/modelID#variant), per AGENTS-MIGRATION.md. */
 export function mapModel(engine: string, model: string, effort: string): string {
   if (engine === "claude") {
@@ -198,15 +206,31 @@ export function mapModel(engine: string, model: string, effort: string): string 
     return `claude-agent/${modelId}#${effort}`;
   }
   if (engine === "aisdk") {
+    const remapped = REMAPPED_MODELS[model];
+    if (remapped) return `claude-agent/${remapped}#${effort}`;
     const colon = model.indexOf(":");
     if (colon <= 0 || colon === model.length - 1)
       throw new Error(`unmapped aisdk model ${JSON.stringify(model)}: expected provider:model`);
     const provider = model.slice(0, colon);
-    const modelId = model.slice(colon + 1);
-    // The mapping leaves Gemini without its thinking variant; Azure carries the effort variant.
-    return provider === "google" ? `${provider}/${modelId}` : `${provider}/${modelId}#${effort}`;
+    if (provider !== "google")
+      throw new Error(
+        `unmapped aisdk model ${JSON.stringify(model)}: the instance has no ${provider} provider`,
+      );
+    // Neon's thinking level stays OpenCode's default for the model.
+    return `google/${model.slice(colon + 1)}`;
   }
   throw new Error(`unmapped engine ${JSON.stringify(engine)} for model ${JSON.stringify(model)}`);
+}
+
+/** The report's note for a model the migration moved to another provider, if any. */
+export function remappedModelNote(
+  engine: string,
+  model: string,
+  mapped: string,
+): string | undefined {
+  return engine === "aisdk" && REMAPPED_MODELS[model]
+    ? `model ${model} has no provider on the new instance; it runs ${mapped}`
+    : undefined;
 }
 
 export const GMAIL_TOOLS = [
@@ -652,13 +676,16 @@ function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
     messageAgents.push(join(context.root, "agents", target.slug));
   }
   unmappedAgentFields(row, tools, agentUnmapped);
+  const model = mapModel(row.engine, row.model, row.effort);
+  const remapped = remappedModelNote(row.engine, row.model, model);
+  if (remapped) agentUnmapped.push(remapped);
   return {
     slug: row.slug,
     id: row.slug,
     name: row.name,
     sourceDir,
     dir,
-    model: mapModel(row.engine, row.model, row.effort),
+    model,
     instructions: readInstructions(sourceDir, agentUnmapped),
     permissions: buildPermissions({ tools, browser, google, messageAgents }),
     browser,

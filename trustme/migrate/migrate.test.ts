@@ -14,7 +14,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { buildPlan, createScheduleAutomation, mapModel, parseAppearance } from "./plan";
+import {
+  buildPlan,
+  CHAT_PROVIDERS,
+  createScheduleAutomation,
+  mapModel,
+  parseAppearance,
+} from "./plan";
 import { formatPlan, readHostConfig, runMigration } from "./migrate";
 import { hasLucideIcon, LUCIDE_ICON_NAMES, lucideIconSvg, renderLucideIconPng } from "./icons";
 
@@ -382,7 +388,10 @@ test("model, person and permission mappings follow the migration contract", () =
     "claude-agent/claude-sonnet-5-5#high",
   );
   expect(mapModel("aisdk", "google:gemini-4-neon", "high")).toBe("google/gemini-4-neon");
-  expect(mapModel("aisdk", "azure:gpt-6.2-sol", "high")).toBe("azure/gpt-6.2-sol#high");
+  expect(mapModel("aisdk", "azure:gpt-6.2-sol", "high")).toBe(
+    "claude-agent/claude-sonnet-5-5#high",
+  );
+  expect(() => mapModel("aisdk", "azure:gpt-other", "high")).toThrow(/no azure provider/);
   expect(() => mapModel("aisdk", "no-colon", "high")).toThrow();
   expect(() => mapModel("unknown", "x", "high")).toThrow();
   expect(
@@ -440,6 +449,12 @@ test("dry-run builds the complete plan, writes nothing, and reports counts and u
     // Carried over as google.person, so no longer listed as unmapped.
     expect(text).not.toContain("google_confirms_by");
     expect(text).toContain("missed_policy=run-once");
+    // The instance has no Azure chat provider: the report names the model the agent moved to.
+    expect(text).toContain(
+      "model azure:gpt-6.2-sol has no provider on the new instance; it runs claude-agent/claude-sonnet-5-5#high",
+    );
+    for (const agent of outcome.plan.agents)
+      expect(CHAT_PROVIDERS).toContain(agent.model.split("/")[0]);
     expect(text).not.toContain("alex@example.test");
     expect(outcome.plan.people.data.people.map((person) => person.id)).toEqual([
       "alex",
@@ -546,7 +561,10 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(mail.permissions, "calendar_create_event")).toBe("ask");
     expect(rule(mail.permissions, "calendar_list_events")).toBe("allow");
     const testBot = entries.agents[dirOf("test-bot")];
-    expect(testBot.model).toBe("azure/gpt-6.2-sol#high");
+    expect(testBot.model).toBe("claude-agent/claude-sonnet-5-5#high");
+    // Every agent runs on one of the instance's two chat providers.
+    for (const entry of Object.values(entries.agents) as { model: string }[])
+      expect(CHAT_PROVIDERS).toContain(entry.model.split("/")[0]);
     expect(testBot.browser).toBe(false);
     expect(rule(testBot.permissions, "execute")).toBe("deny");
     const study = entries.agents[dirOf("study-robin")];
