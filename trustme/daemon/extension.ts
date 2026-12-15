@@ -1,5 +1,6 @@
-// Trustme's daemon extension (docs/trustme.md): the household's Access identities, agent visibility in the OpenCode
-// tunnel, the agents RPCs, the author stamp on prompts and the web shell on the tunnel host.
+// Trustme's daemon extension (docs/trustme.md): the household's Access identities and signed-in devices, agent
+// visibility in the OpenCode tunnel, the agents and devices RPCs, the author stamp on prompts and the web shell on the
+// tunnel host.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type {
@@ -11,12 +12,16 @@ import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorizatio
 import { AccessCerts, verifyAccess } from "./access";
 import { Activity, type ActivityBackend } from "./activity";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
+import { DEVICE_WS_PATH, REDEEM_PATH, serveRedeem } from "./device-http";
+import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
 import { serveTunnelHttp } from "./http";
 import { People, type Person } from "./people";
 
 export const AGENTS_CHANGED_EVENT = "trustme.agents.changed";
 const RPC_PREFIX = "/api/rpc/opencode-improved/trustme.";
 const ACCESS_HEADER = "cf-access-jwt-assertion";
+/** A signed-out device's own connection hears its answer before it closes. */
+const SIGN_OUT_DELAY_MS = 250;
 
 export interface TrustmeExtensionOptions {
   /** The instance root, e.g. ~/.trustme (people and agents under daemon/, the web shell under web/). */
@@ -150,6 +155,7 @@ function backendFor(context: DaemonExtensionContext): AgentsBackend & ActivityBa
 
 export function createTrustmeExtension(options: TrustmeExtensionOptions): DaemonExtension {
   const people = new People(join(options.root, "daemon", "people.json"));
+  const devices = new Devices(options.root);
   const certs = options.certs ?? new AccessCerts();
   let context: DaemonExtensionContext | undefined;
   let agents: Agents | undefined;
@@ -169,8 +175,44 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     return result;
   };
 
-  const rpc = async (person: Person, method: string, input: unknown): Promise<unknown> => {
+  /** The person behind a principal: a device's, else the household's rule (`owner` is the local person). */
+  const personFor = (principalId: string): Person | undefined => {
+    if (!principalId.startsWith(DEVICE_PRINCIPAL)) return people.forPrincipal(principalId);
+    const device = devices.byId(principalId.slice(DEVICE_PRINCIPAL.length));
+    return device ? people.byId(device.person) : undefined;
+  };
+
+  const deviceRpc = (person: Person, principalId: string, method: string, input: unknown) => {
+    switch (method) {
+      case "trustme.devices.pair":
+        return devices.pair(person.id);
+      case "trustme.devices.list": {
+        const current = principalId.startsWith(DEVICE_PRINCIPAL)
+          ? principalId.slice(DEVICE_PRINCIPAL.length)
+          : undefined;
+        return { devices: devices.list(person.id, current) };
+      }
+      case "trustme.devices.revoke": {
+        const id = devices.revoke(person.id, input);
+        setTimeout(() => context?.disconnect(DEVICE_PRINCIPAL + id), SIGN_OUT_DELAY_MS).unref?.();
+        return { ok: true };
+      }
+      default:
+        return undefined;
+    }
+  };
+
+  const rpc = async (
+    person: Person,
+    principalId: string,
+    method: string,
+    input: unknown,
+  ): Promise<unknown> => {
     const store = agents!;
+    if (method.startsWith("trustme.devices.")) {
+      const answer = deviceRpc(person, principalId, method, input);
+      if (answer !== undefined) return answer;
+    }
     switch (method) {
       case "trustme.agents.list":
         return { agents: await store.list(person) };
@@ -194,7 +236,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   const scopeFor = (principalId: string): OpenCodeScope => {
     const person = () => {
       try {
-        return people.forPrincipal(principalId);
+        return personFor(principalId);
       } catch {
         return undefined;
       }
@@ -211,10 +253,11 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         try {
           return {
             status: 200,
-            body: { output: await rpc(who, method, record(call.body)?.input) },
+            body: { output: await rpc(who, principalId, method, record(call.body)?.input) },
           };
         } catch (error) {
-          if (error instanceof AgentError) return { status: 400, body: { error: error.message } };
+          if (error instanceof AgentError || error instanceof DeviceError)
+            return { status: 400, body: { error: error.message } };
           throw error;
         }
       },
@@ -247,14 +290,24 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       stopEvents = started.bridge.observeEvents((event) => seen.observe(event));
       people.current();
     },
+    e2eePaths: [DEVICE_WS_PATH],
     async identify(request, encryptedHost) {
+      // The device path takes a device token and nothing else, on every hostname: no Access, no daemon password.
+      if (new URL(request.url).pathname === DEVICE_WS_PATH) return { extensionOnly: true };
       if (!encryptedHost) return undefined;
       const result = await identify(request);
       return "person" in result
         ? { principalId: result.person.id }
         : new Response("Forbidden", { status: 403 });
     },
-    async http(request, encryptedHost) {
+    admitPassword(password) {
+      const device = devices.authenticate(password);
+      if (!device || !people.byId(device.person)) return undefined;
+      return { principalId: DEVICE_PRINCIPAL + device.id };
+    },
+    async http(request, encryptedHost, peer) {
+      if (new URL(request.url).pathname === REDEEM_PATH)
+        return serveRedeem(request, { devices, peer });
       if (!encryptedHost || !context || !agents) return undefined;
       return serveTunnelHttp(request, {
         root: options.root,
@@ -278,7 +331,7 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       const folder = await backend!.sessionFolder(sessionID);
       const recipients = agents!.audience(folder, authors.get(sessionID));
       return (principalId) => {
-        const person = people.forPrincipal(principalId);
+        const person = personFor(principalId);
         return person !== undefined && recipients.has(person.id);
       };
     },
