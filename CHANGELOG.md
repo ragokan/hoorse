@@ -26,6 +26,7 @@ phone, tablet and desktop. Your code stays on your machines.
   whole first line. Tool rows read like group summaries. A composer starts two lines tall, under a
   fading pill rail. Question tabs wrap on wide layouts, and permission cards show their saved scope
   on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
+  Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.
 - **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
   buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
   above its chip. A running tool group does about half the work per call. Streaming code blocks wrap
