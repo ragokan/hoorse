@@ -139,7 +139,7 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         }
       >
         {(settings) => (
-          <If when={settings().canEdit && draft()} else={<ReadOnlySettings host={props.host} settings={settings()} />}>
+          <If when={settings().canEdit ? draft() : null} else={<ReadOnlySettings host={props.host} settings={settings()} />}>
             {(current) => (
               <EditBody
                 host={props.host}

@@ -145,3 +145,16 @@ test("on a phone the sheet opens full height with 44 pt press areas", async () =
   expect(short).toEqual([]);
   app.dispose();
 });
+
+// KNOWN VIOLATION (app-wide, reported to the manager): the shared TextField (src/ui/controls/fields.tsx) is a 44 pt
+// box on touch, but only its inner Input (one 21 pt line) takes a tap; the box has no press handler and the field
+// chrome passes no hitSlop (only chrome="settings" does). The agent-name field is that shared field, unchanged.
+// This test pins the 21 pt so it fails the day the shared field is fixed; then move "trustme-settings-name" into the
+// 44 pt list above and delete this test.
+test("KNOWN VIOLATION: the name field's tap target is the shared field's 21 pt input, not 44 pt", async () => {
+  const app = await open(ENTRY, at("owner", PHONE));
+  await app.waitFor("id:trustme-settings-dialog");
+  await app.waitFor("id:trustme-settings-general");
+  expect(app.layout("id:trustme-settings-name")!.height).toBeLessThan(44);
+  app.dispose();
+});
