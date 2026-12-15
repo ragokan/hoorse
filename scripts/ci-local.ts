@@ -105,7 +105,7 @@ const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b
 
 // rb.sh sets NSH_HOME and puts its selected nightly on PATH.
 const selectedNsh = process.env.NSH_HOME ? Bun.which("nsh") : null;
-const TOOL_DIRS = {
+export const TOOL_DIRS = {
   bun: join(SHARED, `tools/bun-${BUN}`),
   node: join(SHARED, `tools/node-v${NODE}-darwin-arm64`),
   // The NSH toolchain the app job runs: a symlink to this machine's own install, made by
@@ -756,7 +756,7 @@ export async function nshCheckStep(
 }
 
 /** Once per run, before the other jobs: dependencies and the tested OpenCode. */
-async function install(j: JobRun) {
+export async function install(j: JobRun) {
   const leaks = ["claude"].filter((cli) => Bun.which(cli, { PATH: j.env.PATH }));
   const plugin = "git ls-remote https://github.com/ragokan/opencode-improved.git HEAD";
   const envFile = join(j.tmp, "opencode.env");
@@ -772,9 +772,10 @@ async function install(j: JobRun) {
     (await j.step("shared build", "bun run build:shared")) &&
     // Generate the app's `.nsh/tsconfig.json` here, before any job starts: the checks job's
     // knip resolves the app's `nsh` imports through it, and on a fresh tree without it knip
-    // reports 412 unlisted deps from the app. The app job's own check then runs warm.
+    // reports 412 unlisted deps from the app. Never from the stage cache: a cached green writes
+    // no files, and every run's tree is fresh. The app job's own check then runs warm.
     (output([join(TOOL_DIRS.nsh, "nsh"), "--version"]) === undefined ||
-      (await nshCheckStep(j, "app generated types", "packages/app", 0, {}))) &&
+      (await j.step("app generated types", "nsh check", "packages/app"))) &&
     (await j.step("tested OpenCode", `bun test-utils/opencode-binary.ts --env-file ${envFile}`));
   if (!ready) return;
   // The variables opencode-binary.ts writes reach every later job.

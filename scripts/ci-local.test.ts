@@ -23,6 +23,7 @@ import {
   cpuSlots,
   gateJob,
   inputKey,
+  install,
   isDocsOnly,
   keyer,
   planGate,
@@ -32,11 +33,13 @@ import {
   retry,
   runJob,
   unitKey,
+  TOOL_DIRS,
   verdict,
 } from "./ci-local";
 import { killGroups, runGroup, track } from "../test-utils/process-groups";
 import { junitFailures, junitPasses } from "./test-reports";
-import { readStage, stageKey } from "./test-cache";
+import { output as commandOutput } from "./heavy-slots";
+import { readStage, recordStage, stageKey } from "./test-cache";
 
 test("same-second CI runs keep separate IDs and bind their inputs", () => {
   const root = mkdtempSync(join(tmpdir(), "hoorse-ci-inputs-"));
@@ -800,3 +803,55 @@ test("nsh check reuses a cached green by content key, and any red deletes it", a
   expect(await step()).toBe(true);
   expect(calls).toBe(3);
 });
+
+// Without nsh the install has no app types to generate, and skips the step.
+const nshFound = commandOutput([join(TOOL_DIRS.nsh, "nsh"), "--version"]) !== undefined;
+
+test.skipIf(!nshFound)(
+  "the install generates the app's types on a fresh tree whose nsh check is green in the cache",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "hoorse-install-"));
+    roots.push(root);
+    write(root, {
+      "packages/app/nsh.json": '{"name":"app"}\n',
+      "packages/app/src/a.ts": "export const a = 1;\n",
+      "packages/protocol/src/x.ts": "export const x = 1;\n",
+    });
+    const tmp = join(root, ".tmp");
+    mkdirSync(tmp);
+    const nshVersion = "nsh 0.9.0 (aaaaaaa nightly 2026-12-14)";
+    const env = {
+      PATH: tmp,
+      HOORSE_CACHE_DIR: join(root, ".cache"),
+      HOORSE_TEST_CACHE_DIR: join(root, ".cache"),
+      HOORSE_TEST_RESULTS_SHARED: "off",
+    };
+    // An earlier commit with the same app sources went green: the key this tree reads.
+    const key = await stageKey("nsh check", root, { nshVersion, env });
+    recordStage("nsh check", { key, sha: "sha-earlier", ms: 1 }, env);
+    const generated = join(root, "packages/app/.nsh/tsconfig.json");
+    // Only what install reads of a job run; a step leaves what its command would.
+    const j = {
+      tmp,
+      env,
+      run: { sha: "sha-now", tree: root, nsh: nshVersion, noCache: false, opencode: {} },
+      outcome: {},
+      failed: [],
+      write: () => true,
+      task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
+      step: async (_label: string, command: string) => {
+        if (command === "nsh check") {
+          mkdirSync(dirname(generated), { recursive: true });
+          writeFileSync(generated, "{}\n");
+        }
+        if (command.startsWith("bun test-utils/opencode-binary.ts"))
+          writeFileSync(join(tmp, "opencode.env"), "OPENCODE_BIN=/opencode\n");
+        return true;
+      },
+    };
+    await install(j as unknown as Parameters<typeof install>[0]);
+    // knip, in the checks job, resolves the app's nsh imports through the generated tsconfig.
+    expect(existsSync(generated)).toBe(true);
+    expect(j.run.opencode).toEqual({ OPENCODE_BIN: "/opencode" });
+  },
+);
