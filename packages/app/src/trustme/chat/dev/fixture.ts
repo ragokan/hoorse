@@ -1,16 +1,14 @@
-// The agent page's fixture: Harbor Assistant's folder with its main chat (a checklist, a widget, a permission card
-// pending) and two extra chats, one with a reply. Pure data over the fixture core; the dev entry and the screens tests share it.
+// The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a permission card pending)
+// and two extra chats, one with a reply. Pure data over the fixture core; the dev entry and the screens tests share it.
+// The main chat's GenUI tool parts are left out: a test run resolves #trustme to off.ts, so the timeline draws no widgets.
 import type { SessionInfo } from "../../../core";
 import { FOLDERS, fixtureIds, type FakeTransport } from "../../../core/fixtures";
 import type { MessageInfo } from "../../../core/types";
-import { SCENARIOS } from "../../genui/dev/scenarios";
 
 export const AGENT_DIRECTORY = FOLDERS.harbor;
 export const MAIN_SESSION_ID = fixtureIds.needsPermission;
 export const GROCERIES_SESSION_ID = "ses_fx_chat_groceries";
 export const PACKING_SESSION_ID = "ses_fx_chat_packing";
-/** The split-cost widget's part id: its timeline card is `genui-widget-<id>`. */
-export const WIDGET_PART_ID = SCENARIOS.widgets![0]!.parts[0]!.id;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -32,37 +30,14 @@ function textMessage(id: string, at: number, type: "user" | "assistant", body: s
   } as MessageInfo;
 }
 
-function toolMessage(id: string, at: number, parts: { id: string; name: string; input: Record<string, unknown> }[]): MessageInfo {
-  return {
-    id,
-    type: "assistant",
-    agent: "build",
-    model: { providerID: "claude-agent", id: "claude-sonnet-5-5" },
-    content: parts.map((part) => ({
-      type: "tool",
-      id: part.id,
-      name: part.name,
-      state: { status: "completed", input: part.input, content: [{ type: "text", text: "ok" }], metadata: {} },
-      time: { created: at, ran: at + 100, completed: at + 200 },
-    })),
-    cost: 0,
-    tokens: { input: 1, output: 1 },
-    time: { created: at, firstToken: at + 10, completed: at + 300 },
-    finish: "stop",
-  } as MessageInfo;
-}
-
-/** The main chat's conversation: a household question, a checklist and a split-cost widget, then the open permission. */
+/** The main chat's conversation: a household question and its answers (Sam asked the first), then the open permission. */
 export function mainMessages(now: number): MessageInfo[] {
   const at = now - 2 * HOUR;
-  const checklist = SCENARIOS.checklist![0]!.parts[0]!;
-  const widget = SCENARIOS.widgets![0]!.parts[0]!;
   return [
     textMessage("msg_fx_main_1", at, "user", "What is on for the weekend? Keep it short.", "sam"),
     textMessage("msg_fx_main_2", at + MIN, "assistant", "Two errands and one trip. Tick what is done."),
-    toolMessage("msg_fx_main_3", at + 2 * MIN, [{ id: checklist.id, name: "render_spec", input: checklist.input }]),
-    textMessage("msg_fx_main_4", at + 4 * MIN, "user", "Can you split the dinner bill three ways?"),
-    toolMessage("msg_fx_main_5", at + 5 * MIN, [{ id: widget.id, name: "show_widget", input: widget.input }]),
+    textMessage("msg_fx_main_3", at + 4 * MIN, "user", "Can you split the dinner bill three ways?"),
+    textMessage("msg_fx_main_4", at + 5 * MIN, "assistant", "Three ways it is 14 each, with the tip in."),
   ];
 }
 
@@ -81,7 +56,7 @@ export function chatSession(id: string, title: string, created: number, updated:
   } as SessionInfo;
 }
 
-/** Installs the agent's folder into a fake transport: the two extra chats, and the main chat's conversation. */
+/** Installs the agent's folder into a fake transport: the two extra chats, the main chat's conversation and the shopping list. */
 export function installAgentFixture(transport: FakeTransport, now: number): void {
   const groceries = chatSession(GROCERIES_SESSION_ID, "Weekend groceries", now - 3 * HOUR, now - 20 * MIN);
   const packing = chatSession(PACKING_SESSION_ID, "Packing list", now - 26 * HOUR, now - 5 * HOUR);
@@ -100,7 +75,10 @@ export function installAgentFixture(transport: FakeTransport, now: number): void
     pending: [],
   });
   transport.timelines.set(PACKING_SESSION_ID, { ...base, messages: [], pending: [] });
+  // The permission fixture has no timeline of its own (data.messages lacks it), so the main chat's timeline is made here.
+  // The chat waits on its permission, so it is not running.
   const main = transport.timelines.get(MAIN_SESSION_ID);
-  if (main) transport.timelines.set(MAIN_SESSION_ID, { ...main, messages: mainMessages(now) });
+  transport.timelines.set(MAIN_SESSION_ID, { messages: mainMessages(now), pending: main?.pending ?? [], info: transport.sessions.get(MAIN_SESSION_ID) });
+  transport.active.delete(MAIN_SESSION_ID);
   transport.data.files[`${AGENT_DIRECTORY}/shopping-list.md`] = "- Oat milk\n- Two lemons\n";
 }
