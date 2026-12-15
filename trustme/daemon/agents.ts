@@ -133,6 +133,26 @@ export class Agents {
     return this.state().rules.get(directory);
   }
 
+  /**
+   * Who hears about a session in this folder (INTERFACES.md §4): its turn's author when they still see the agent;
+   * otherwise the agent's sharing list, or everyone who sees it when the list is empty. A folder that is no agent's
+   * is everyone's.
+   */
+  audience(directory: string | null, author: string | undefined): Set<string> {
+    const people = this.people.current().people;
+    const owner = directory
+      ? [...this.state().rules].find(
+          ([folder]) => directory === folder || directory.startsWith(folder + "/"),
+        )
+      : undefined;
+    if (!owner) return new Set(people.map((person) => person.id));
+    const rule = owner[1];
+    const seeing = people.filter((person) => canSee(person, rule)).map((person) => person.id);
+    if (author && seeing.includes(author)) return new Set([author]);
+    const listed = rule.sharedWith.filter((id) => seeing.includes(id));
+    return new Set(listed.length > 0 ? listed : seeing);
+  }
+
   /** The agent folders a person may not see. */
   hiddenFor(person: Person | undefined): ReadonlySet<string> {
     const { rules } = this.state();

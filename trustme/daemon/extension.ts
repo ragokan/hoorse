@@ -101,7 +101,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   const certs = options.certs ?? new AccessCerts();
   let context: DaemonExtensionContext | undefined;
   let agents: Agents | undefined;
-  // Prompts each session's latest author sent through this daemon (pushes go to them, Phase 2b).
+  let backend: AgentsBackend | undefined;
+  // Each session's latest author through this daemon: its turn's notifications go to them.
   const authors = new Map<string, string>();
 
   const identify = async (request: Request) => {
@@ -174,7 +175,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
   return {
     start(started) {
       context = started;
-      agents = new Agents(options.root, people, backendFor(started));
+      backend = backendFor(started);
+      agents = new Agents(options.root, people, backend);
       people.current();
     },
     async identify(request, encryptedHost) {
@@ -199,5 +201,14 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       });
     },
     openCodeScope: scopeFor,
+    async pushAudience(sessionID) {
+      // A session OpenCode can't place now throws, and the notification waits for its next attempt.
+      const folder = await backend!.sessionFolder(sessionID);
+      const recipients = agents!.audience(folder, authors.get(sessionID));
+      return (principalId) => {
+        const person = people.forPrincipal(principalId);
+        return person !== undefined && recipients.has(person.id);
+      };
+    },
   };
 }

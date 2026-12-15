@@ -167,6 +167,7 @@ test("the extension answers the agents RPCs as the connection's person and stamp
   const h = await household();
   try {
     const published: unknown[] = [];
+    const folders = new Map<string, string>();
     const extension = createTrustmeExtension({ root: h.root });
     const bridge = {
       async forward(
@@ -185,6 +186,9 @@ test("the extension answers the agents RPCs as the connection's person and stamp
         if (input.path.endsWith("/projects.list")) return ok({ output: [] });
         if (input.method === "POST" && input.path === "/api/session")
           return ok({ data: { id: "ses_main1" } });
+        const sessionID = /^\/api\/session\/(ses_[A-Za-z0-9]+)$/.exec(input.path)?.[1];
+        if (sessionID && folders.has(sessionID))
+          return ok({ data: { id: sessionID, location: { directory: folders.get(sessionID) } } });
         return {
           payload: {
             requestId: "",
@@ -259,6 +263,33 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       id: "m",
       metadata: { trustme: { author: "robin" }, other: 1 },
     });
+    // Robin's turn in notes notifies Robin's devices only; "owner" (the password) is Alex.
+    folders.set("ses_1", h.agent("notes"));
+    const hears = await extension.pushAudience!("ses_1");
+    expect(["robin", "sam", "owner"].map(hears)).toEqual([true, false, false]);
+    folders.set("ses_2", h.agent("jobs-alex"));
+    expect(["robin", "owner"].map(await extension.pushAudience!("ses_2"))).toEqual([false, true]);
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
+
+test("a session's notifications go to its author, else the agent's list, else everyone who sees it", async () => {
+  const h = await household();
+  try {
+    const health = h.agent("health-sam");
+    expect([...h.agents.audience(health, "sam")]).toEqual(["sam"]);
+    // An author who can no longer see the agent hears nothing; its list does.
+    expect([...h.agents.audience(health, "robin")]).toEqual(["sam"]);
+    expect([...h.agents.audience(health, undefined)]).toEqual(["sam"]);
+    expect([...h.agents.audience(h.agent("notes"), undefined)].sort()).toEqual([
+      "alex",
+      "robin",
+      "sam",
+    ]);
+    expect([...h.agents.audience(h.agent("jobs-alex"), undefined)]).toEqual(["alex"]);
+    expect([...h.agents.audience(join(health, "worktree"), undefined)]).toEqual(["sam"]);
+    expect([...h.agents.audience(null, undefined)].sort()).toEqual(["alex", "robin", "sam"]);
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
