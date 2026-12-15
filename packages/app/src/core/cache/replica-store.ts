@@ -4,8 +4,9 @@
 // The chat pages are the tail store's (cache/tail-store.ts): with the catalog seeded, a kept
 // page's `time.updated` confirms at once and the page shows. The first real sync replaces the
 // seed wholesale; changing the host's saved address, identity or password clears it (core.ts).
+import { isRecord } from "@hoorse/protocol/guards";
 import type { FormInfo, PermissionRequest, SessionInfo } from "../types";
-import type { Budget, TailStorage } from "./tail-store";
+import { sweepStorage, type Budget, type TailStorage } from "./tail-store";
 
 /** How much catalog a cold start keeps. */
 export const REPLICA_CATALOG = 500;
@@ -29,52 +30,48 @@ export interface ReplicaStore {
 
 const REPLICA_PREFIX = "opencode-replica:";
 
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
 const text = (value: unknown): value is string => typeof value === "string";
 const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const boolean = (value: unknown): value is boolean => typeof value === "boolean";
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 const array = (value: unknown, check: (item: unknown) => boolean) => Array.isArray(value) && value.every(check);
-const location = (value: unknown) => object(value) && text(value.directory) && optional(value.workspaceID, text);
+const location = (value: unknown) => isRecord(value) && text(value.directory) && optional(value.workspaceID, text);
 
 function catalogEntry(value: unknown): value is SessionInfo {
   return (
-    object(value) &&
+    isRecord(value) &&
     text(value.id) && text(value.projectID) && location(value.location) &&
-    number(value.cost) && object(value.tokens) &&
-    object(value.time) &&
+    number(value.cost) && isRecord(value.tokens) &&
+    isRecord(value.time) &&
     number(value.time.created) && number(value.time.updated) &&
     [value.time.busy, value.time.idle, value.time.viewed, value.time.archived].every((time) => optional(time, number)) &&
     [value.title, value.parentID, value.agent, value.subpath].every((field) => optional(field, text)) &&
-    optional(value.metadata, object) &&
-    optional(value.model, (model) => object(model) && text(model.id) && text(model.providerID) && optional(model.variant, text)) &&
-    optional(value.fork, (fork) => object(fork) && text(fork.sessionID)) &&
+    optional(value.metadata, isRecord) &&
+    optional(value.model, (model) => isRecord(model) && text(model.id) && text(model.providerID) && optional(model.variant, text)) &&
+    optional(value.fork, (fork) => isRecord(fork) && text(fork.sessionID)) &&
     optional(value.outcome, (outcome) => outcome === "succeeded" || outcome === "failed" || outcome === "interrupted") &&
     optional(value.permissions, (rules) => array(rules, (rule) =>
-      object(rule) && text(rule.action) && text(rule.resource) &&
+      isRecord(rule) && text(rule.action) && text(rule.resource) &&
       (rule.effect === "allow" || rule.effect === "deny" || rule.effect === "ask")))
   );
 }
 
 function permission(value: unknown, sessionID: string): value is PermissionRequest {
-  return object(value) && value.sessionID === sessionID && text(value.id) && text(value.action) &&
+  return isRecord(value) && value.sessionID === sessionID && text(value.id) && text(value.action) &&
     array(value.resources, text) && optional(value.save, (save) => array(save, text)) &&
-    optional(value.message, text) && optional(value.metadata, object) &&
-    optional(value.source, (source) => object(source) && source.type === "tool" && text(source.messageID) && text(source.id));
+    optional(value.message, text) && optional(value.metadata, isRecord) &&
+    optional(value.source, (source) => isRecord(source) && source.type === "tool" && text(source.messageID) && text(source.id));
 }
 
 function field(value: unknown): boolean {
-  if (!object(value) || !text(value.key) || !optional(value.title, text) || !optional(value.description, text)) return false;
+  if (!isRecord(value) || !text(value.key) || !optional(value.title, text) || !optional(value.description, text)) return false;
   if (value.type === "external") return text(value.url);
   if (!optional(value.required, boolean) || !optional(value.hidden, boolean) ||
       !optional(value.when, (when) => array(when, (clause) =>
-        object(clause) && text(clause.key) && (clause.op === "eq" || clause.op === "neq") &&
+        isRecord(clause) && text(clause.key) && (clause.op === "eq" || clause.op === "neq") &&
         (text(clause.value) || number(clause.value) || boolean(clause.value))))) return false;
   const options = (choices: unknown) => array(choices, (choice) =>
-    object(choice) && text(choice.value) && text(choice.label) && optional(choice.description, text));
+    isRecord(choice) && text(choice.value) && text(choice.label) && optional(choice.description, text));
   switch (value.type) {
     case "string":
       return optional(value.default, text) && optional(value.options, options) && optional(value.custom, boolean) &&
@@ -94,8 +91,8 @@ function field(value: unknown): boolean {
 }
 
 function form(value: unknown, sessionID: string): value is FormInfo {
-  return object(value) && value.sessionID === sessionID && text(value.id) && text(value.title) &&
-    array(value.fields, field) && optional(value.metadata, object) && optional(value.location, location);
+  return isRecord(value) && value.sessionID === sessionID && text(value.id) && text(value.title) &&
+    array(value.fields, field) && optional(value.metadata, isRecord) && optional(value.location, location);
 }
 
 function parseReplica(raw: string, chars: number): CachedReplica | null {
@@ -106,14 +103,14 @@ function parseReplica(raw: string, chars: number): CachedReplica | null {
   } catch {
     return null;
   }
-  if (!object(parsed) || parsed.v !== REPLICA_VERSION || !Array.isArray(parsed.catalog) ||
-      parsed.catalog.length > REPLICA_CATALOG || !parsed.catalog.every(catalogEntry) || !object(parsed.pending)) return null;
+  if (!isRecord(parsed) || parsed.v !== REPLICA_VERSION || !Array.isArray(parsed.catalog) ||
+      parsed.catalog.length > REPLICA_CATALOG || !parsed.catalog.every(catalogEntry) || !isRecord(parsed.pending)) return null;
   const catalog = parsed.catalog;
   const ids = new Set(catalog.map((info) => info.id));
   if (ids.size !== catalog.length) return null;
   const pending = new Map<string, CachedReplica["pending"][string]>();
   for (const [sessionID, entry] of Object.entries(parsed.pending)) {
-    if (!ids.has(sessionID) || !object(entry) ||
+    if (!ids.has(sessionID) || !isRecord(entry) ||
         !Array.isArray(entry.permissions) || !entry.permissions.every((item) => permission(item, sessionID)) ||
         !Array.isArray(entry.forms) || !entry.forms.every((item) => form(item, sessionID))) return null;
     pending.set(sessionID, { permissions: entry.permissions, forms: entry.forms });
@@ -186,8 +183,5 @@ export function createReplicaStore(storage: TailStorage, key: string, chars: Bud
  * meanwhile keeps its own (sweepTails' pattern).
  */
 export async function sweepReplicas(storage: TailStorage, saved: () => readonly string[]): Promise<void> {
-  const keys = await storage.getAllKeys();
-  const kept = saved().map((key) => `${REPLICA_PREFIX}${key}:`);
-  const gone = keys.filter((key) => key.startsWith(REPLICA_PREFIX) && !kept.some((prefix) => key.startsWith(prefix)));
-  if (gone.length) await storage.removeMany(gone);
+  await sweepStorage(storage, REPLICA_PREFIX, saved);
 }

@@ -9,6 +9,7 @@
 // no files (tail-storage.ts). The catalog beside the pages is the replica envelope's job
 // (cache/replica-store.ts): seeded at cold start, it confirms a kept page's `time.updated` before
 // the host answers, so the page shows offline and on the first frame.
+import { isRecord } from "@hoorse/protocol/guards";
 import type { InboxItem, MessageInfo, SessionInfo } from "../types";
 
 // Bump when `CachedSession` (core's MessageInfo and InboxItem as stored) changes shape.
@@ -64,40 +65,45 @@ export interface TailStorage {
 const TAIL_PREFIX = "opencode-tails:";
 
 /**
+ * Removes the entries with `prefix` of every host `saved` does not name, read after the keys so
+ * a host saved meanwhile keeps its own.
+ */
+export async function sweepStorage(storage: TailStorage, prefix: string, saved: () => readonly string[]) {
+  const keys = await storage.getAllKeys();
+  const kept = saved().map((key) => `${prefix}${key}:`);
+  const gone = keys.filter((key) => key.startsWith(prefix) && !kept.some((entry) => key.startsWith(entry)));
+  if (gone.length) await storage.removeMany(gone);
+}
+
+/**
  * Removes the pages of every host `saved` does not name, read after the keys so a host saved
  * meanwhile keeps its own (tail-store.ts `sweepTails`).
  */
 export async function sweepTails(storage: TailStorage, saved: () => readonly string[]) {
-  const keys = await storage.getAllKeys();
-  const kept = saved().map((key) => `${TAIL_PREFIX}${key}:`);
-  const gone = keys.filter((key) => key.startsWith(TAIL_PREFIX) && !kept.some((prefix) => key.startsWith(prefix)));
-  if (gone.length) await storage.removeMany(gone);
+  await sweepStorage(storage, TAIL_PREFIX, saved);
 }
 
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 function sessionInfo(value: unknown): boolean {
   return (
-    object(value) &&
+    isRecord(value) &&
     typeof value.id === "string" &&
     (value.title === undefined || typeof value.title === "string") &&
-    object(value.location) &&
+    isRecord(value.location) &&
     typeof value.location.directory === "string" &&
-    object(value.time) &&
+    isRecord(value.time) &&
     typeof value.time.updated === "number"
   );
 }
 function cachedMessage(value: unknown): boolean {
-  if (!object(value) || typeof value.id !== "string" || !object(value.time) || typeof value.time.created !== "number") return false;
+  if (!isRecord(value) || typeof value.id !== "string" || !isRecord(value.time) || typeof value.time.created !== "number") return false;
   if (["user", "system", "synthetic", "skill"].includes(String(value.type))) return typeof value.text === "string";
-  if (value.type === "assistant") return Array.isArray(value.content) && value.content.every((part) => object(part) && typeof part.type === "string");
+  if (value.type === "assistant") return Array.isArray(value.content) && value.content.every((part) => isRecord(part) && typeof part.type === "string");
   return ["idle", "agent-switched", "model-switched", "location-switched", "compaction", "shell"].includes(String(value.type));
 }
 /** A stored newest page of session `id`. */
 export function isCachedSession(value: unknown, id: string): value is CachedSession {
   return (
-    object(value) &&
+    isRecord(value) &&
     sessionInfo(value.info) &&
     (value.info as { id: string }).id === id &&
     typeof value.hasOlder === "boolean" &&
@@ -123,10 +129,10 @@ interface TailIndex {
 }
 
 function tailIndex(value: unknown): TailIndex | undefined {
-  if (!object(value) || value.format !== TAIL_FORMAT || !object(value.entries)) return undefined;
+  if (!isRecord(value) || value.format !== TAIL_FORMAT || !isRecord(value.entries)) return undefined;
   for (const entry of Object.values(value.entries)) {
     if (
-      !object(entry) ||
+      !isRecord(entry) ||
       typeof entry.updated !== "number" ||
       typeof entry.used !== "number" ||
       typeof entry.mark !== "string" ||
