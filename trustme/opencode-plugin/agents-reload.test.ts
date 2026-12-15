@@ -35,6 +35,8 @@ test("watchTrustmeAgents reloads once per burst of changes to the file, not for 
   const dir = mkdtempSync(join(tmpdir(), "trustme-watch-"));
   const file = join(dir, "trustme-agents.json");
   writeFileSync(file, "{}");
+  // The platform may still be reporting the file's creation; let that settle before watching.
+  await Bun.sleep(300);
   let reloads = 0;
   const stop = watchTrustmeAgents(async () => void reloads++, {
     file,
@@ -120,7 +122,10 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
     expect(primaries).toHaveLength(2);
     expect(JSON.stringify(primaries[0]!.body)).toContain("Original fixture instructions.");
     expect(JSON.stringify(primaries[1]!.body)).toContain("Edited fixture instructions.");
-    expect(JSON.stringify(primaries[1]!.body)).not.toContain("Original fixture instructions.");
+    // OpenCode keeps the session's system prompt and tells the model the agent's instructions changed.
+    expect(JSON.stringify(primaries[1]!.body)).toContain(
+      "Your instructions as the Helper agent changed",
+    );
   } finally {
     if (service) await service.stop();
     await model.stop();
