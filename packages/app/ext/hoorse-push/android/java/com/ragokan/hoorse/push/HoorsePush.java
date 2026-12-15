@@ -7,7 +7,9 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Bundle;
 import android.util.Log;
 
 import com.google.android.gms.tasks.OnCompleteListener;
@@ -36,9 +38,12 @@ public final class HoorsePush {
     static final String ACTION_FAILED = "com.ragokan.hoorse.push.FAILED";
     /** The notification channel: name {@code "default"}, importance {@code DEFAULT}. */
     static final String CHANNEL_ID = "default";
-    /** The notification icon's color ({@code notification_icon_color}). */
-    static final int ICON_COLOR = 0xFF20744A;
-    /** The notification icon's drawable ({@code res/drawable-*}/notification_icon.png). */
+    /** FCM's manifest meta-data names for the channel's notification icon and color resources (Cargo.toml). */
+    static final String META_ICON = "com.google.firebase.messaging.default_notification_icon";
+    static final String META_COLOR = "com.google.firebase.messaging.default_notification_color";
+    /** Hoorse's notification icon color, used only if the manifest names no resource. */
+    static final int FALLBACK_ICON_COLOR = 0xFF20744A;
+    /** Hoorse's notification icon drawable, used only if the manifest names no resource. */
     static final String ICON_DRAWABLE = "notification_icon";
     /** A group no summary is posted for: with {@code GROUP_ALERT_SUMMARY} its notifications never alert. */
     static final String SILENT_GROUP = "hoorse.push.silent";
@@ -125,7 +130,7 @@ public final class HoorsePush {
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(!"false".equalsIgnoreCase(data.get("autoDismiss")))
                 .setOngoing("true".equalsIgnoreCase(data.get("sticky")))
-                .setColor(color(first(remote != null ? remote.getColor() : null, data.get("color"))));
+                .setColor(color(context, first(remote != null ? remote.getColor() : null, data.get("color"))));
         if (message.getSentTime() > 0) builder.setWhen(message.getSentTime()).setShowWhen(true);
         String subtitle = data.get("subtitle");
         if (subtitle != null) builder.setSubText(subtitle);
@@ -165,13 +170,17 @@ public final class HoorsePush {
     }
 
     private static int icon(Context context) {
+        // The channel's resource, named by the app's manifest placeholders (Hoorse: notification_icon, Trustme:
+        // trustme_notification_icon), so FCM's background display and this foreground builder use the same glyph.
+        Integer resource = metaDataResource(context, META_ICON);
+        if (resource != null) return resource;
         int drawable = context.getResources().getIdentifier(ICON_DRAWABLE, "drawable", context.getPackageName());
         if (drawable != 0) return drawable;
         // An adaptive launcher icon crashes the shade as a small icon on Android 8.0.
         return android.os.Build.VERSION.SDK_INT > 26 ? context.getApplicationInfo().icon : android.R.drawable.stat_notify_chat;
     }
 
-    private static int color(String value) {
+    private static int color(Context context, String value) {
         if (value != null) {
             try {
                 return Color.parseColor(value);
@@ -179,7 +188,26 @@ public final class HoorsePush {
                 // the plugin's color
             }
         }
-        return ICON_COLOR;
+        Integer resource = metaDataResource(context, META_COLOR);
+        if (resource != null) {
+            try {
+                return context.getColor(resource);
+            } catch (RuntimeException ignored) {
+                // the fallback below
+            }
+        }
+        return FALLBACK_ICON_COLOR;
+    }
+
+    private static Integer metaDataResource(Context context, String name) {
+        try {
+            Bundle meta = context.getPackageManager().getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA).metaData;
+            if (meta == null) return null;
+            Object value = meta.get(name);
+            return value instanceof Integer && (Integer) value != 0 ? (Integer) value : null;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return null;
+        }
     }
 
     private static Integer integer(String value) {

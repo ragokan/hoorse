@@ -6,7 +6,10 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
-      "project": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "test-utils/**/*.ts"]
+      "project": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "test-utils/**/*.ts"],
+      // trustme/opencode-plugin's tests import its plugin types, installed for packages/oc-plugin; OpenCode provides
+      // the package at run time.
+      "ignoreDependencies": ["@opencode/plugin"]
     },
     "packages/server": {
       "project": [

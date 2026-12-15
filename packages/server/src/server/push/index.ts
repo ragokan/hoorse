@@ -4,14 +4,20 @@ import type { CompletionNotificationMessage } from "@hoorse/protocol/messages";
 
 import { PushService, type ExpoPushOptions, type PushPayload } from "./push-service.js";
 import { PushTokenStore } from "./token-store.js";
-import { OpenCodePush, type OpenCodePushOptions, type PushHeartbeat } from "./opencode-push.js";
+import {
+  OpenCodePush,
+  type OpenCodePushOptions,
+  type PushAudience,
+  type PushHeartbeat,
+} from "./opencode-push.js";
 
-export type { PushPayload };
+export type { PushAudience, PushPayload };
 
 const PUSH_TOKEN_LEASE_MS = 48 * 60 * 60 * 1000;
 
 export interface PushNotifications {
-  renew(token: string): void;
+  /** `principal`: the person whose connection registered it, when the daemon serves several. */
+  renew(token: string, principal?: string): void;
   revoke(token: string): void;
   send(payload: PushPayload, signal?: AbortSignal): Promise<void>;
   close(): Promise<void>;
@@ -19,6 +25,7 @@ export interface PushNotifications {
     source: object,
     heartbeat: PushHeartbeat,
     send?: (message: CompletionNotificationMessage) => Promise<boolean>,
+    principal?: string,
   ): void;
   detach(source: object): void;
 }
@@ -30,6 +37,8 @@ export function createPushNotifications(options: {
   deliver?: (tokens: string[], payload: PushPayload, signal?: AbortSignal) => Promise<void>;
   expo?: ExpoPushOptions;
   opencode?: Pick<OpenCodePushOptions, "bridge" | "serverId">;
+  /** Who may hear about each session; absent, every device hears about everything. */
+  audience?: PushAudience;
 }): PushNotifications {
   const now = options.now ?? Date.now;
   const store = new PushTokenStore(options.logger, options.filePath, now, PUSH_TOKEN_LEASE_MS);
@@ -38,8 +47,12 @@ export function createPushNotifications(options: {
     (token) => store.revokeToken(token),
     options.expo,
   );
-  async function sendToPhones(payload: PushPayload, signal?: AbortSignal): Promise<boolean> {
-    const tokens = store.getActiveTokens();
+  async function sendToPhones(
+    payload: PushPayload,
+    signal?: AbortSignal,
+    allowed?: (principal: string | undefined) => boolean,
+  ): Promise<boolean> {
+    const tokens = store.getActiveTokens(allowed);
     options.logger.info({ tokenCount: tokens.length }, "Sending push notification");
     if (tokens.length === 0) return false;
     if (!options.deliver) return service.sendPush(tokens, payload, signal);
@@ -48,8 +61,8 @@ export function createPushNotifications(options: {
   }
 
   const notifications: PushNotifications = {
-    renew(token) {
-      store.renewToken(token);
+    renew(token, principal) {
+      store.renewToken(token, principal);
     },
     revoke(token) {
       store.revokeToken(token);
@@ -60,8 +73,8 @@ export function createPushNotifications(options: {
     async close() {
       await attention?.close();
     },
-    heartbeat(source, heartbeat, send) {
-      attention?.heartbeat(source, heartbeat, send);
+    heartbeat(source, heartbeat, send, principal) {
+      attention?.heartbeat(source, heartbeat, send, principal);
     },
     detach(source) {
       attention?.detach(source);
@@ -73,7 +86,8 @@ export function createPushNotifications(options: {
         logger: options.logger,
         send: sendToPhones,
         now,
-        hasTokens: () => store.getActiveTokens().length > 0,
+        hasTokens: (allowed) => store.getActiveTokens(allowed).length > 0,
+        ...(options.audience ? { audience: options.audience } : {}),
         pendingFile: join(dirname(options.filePath), "pending-completions.json"),
         observedFile: join(dirname(options.filePath), "observed-completions.json"),
       })

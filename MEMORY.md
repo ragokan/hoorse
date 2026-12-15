@@ -406,6 +406,22 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   drags through 0.73.7 can put a click-group ID in the `CGEvent` timestamp
   ([trycua/cua#7292](https://github.com/trycua/cua/issues/7292)).
 
+## Trustme
+
+- NSH's web app module cannot register a service worker (`navigator.serviceWorker.register` throws
+  `InvalidStateError`); keep registration in an external deferred script injected into `index.html`
+  (`/trustme-pwa.js`), not in the app bundle.
+- On the Trustme web shell, keep browser E2EE on `/ws/e2ee` with `nobleE2eePrimitives`; report before any
+  plaintext fallback. The bootstrap host saves the page's own origin as `ws(s)://<host>/ws`, no pairing or
+  password behind Access.
+- NSH Android manifest meta-data can select channel resources through `nsh.json`
+  `android.manifestPlaceholders`; `ext/hoorse-push` holds both channels' notification drawables/colours and
+  `HoorsePush.java` reads the named resource ids from meta-data instead of hardcoding a colour. Rebuild both
+  `hoorse-push-res.aar` and `hoorse-push-glue.jar` after changing them.
+- Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
+  mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
+  by the script.
+
 ## Where else to look
 
 Keep reports and evidence outside checkouts ([AGENTS.md](CLAUDE.md) says where) and copy evidence

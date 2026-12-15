@@ -1,0 +1,298 @@
+import "@hoorse/protocol/arktype.config";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TESTED_OPENCODE_VERSION } from "@hoorse/protocol/opencode-version";
+import type { OpenCodeNativeEvent, OpenCodeOutbound } from "@hoorse/protocol/opencode";
+import { waitFor } from "../../../../test-utils/bun.js";
+import { OpenCodeBridge, type OpenCodePermission } from "./index.js";
+import {
+  FolderIndex,
+  namedStrings,
+  underFolder,
+  withoutHidden,
+  type OpenCodeScope,
+} from "./scope.js";
+
+const OWNER: readonly OpenCodePermission[] = [
+  "daemon.read",
+  "daemon.manage",
+  "session.read",
+  "session.write",
+  "session.manage",
+  "files.read",
+  "files.write",
+  "automation.manage",
+];
+
+let root: string;
+let shared: string;
+let hidden: string;
+beforeAll(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "opencode-scope-")));
+  shared = join(root, "agents", "shared");
+  hidden = join(root, "agents", "private");
+  await mkdir(shared, { recursive: true });
+  await mkdir(hidden, { recursive: true });
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+function session(id: string, directory: string) {
+  return { id, title: id, time: { created: 1 }, location: { directory } };
+}
+
+function nativeService() {
+  const encoder = new TextEncoder();
+  const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  const seen: { method: string; path: string; body: string }[] = [];
+  let connections = 0;
+  const sessions = {
+    ses_shared1: session("ses_shared1", shared),
+    ses_private1: session("ses_private1", hidden),
+  };
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/event") {
+        connections++;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              streams.add(controller);
+              controller.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({ type: "server.connected", data: {} })}\n\n`,
+                ),
+              );
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      if (url.pathname === "/api/info")
+        return Response.json({ version: TESTED_OPENCODE_VERSION, pid: process.pid });
+      seen.push({ method: request.method, path: url.pathname, body: await request.text() });
+      if (url.pathname === "/api/session")
+        return Response.json({ data: Object.values(sessions), cursor: {} });
+      const match = /^\/api\/session\/(ses_[A-Za-z0-9]+)(\/.*)?$/.exec(url.pathname);
+      const row = match ? sessions[match[1] as keyof typeof sessions] : undefined;
+      if (row && !match![2]) return Response.json({ data: row });
+      if (row && match![2] === "/prompt") return Response.json({});
+      if (row && match![2] === "/message") return Response.json({ data: [], cursor: {} });
+      return Response.json({ data: { echo: url.pathname } });
+    },
+  });
+  return {
+    endpoint: { url: `http://127.0.0.1:${server.port}`, password: "fixture-not-a-credential" },
+    seen,
+    connected: () => connections > 0,
+    emit(...events: OpenCodeNativeEvent[]) {
+      const frames = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+      for (const controller of streams) controller.enqueue(encoder.encode(frames));
+    },
+    async close() {
+      for (const controller of streams) controller.close();
+      await server.stop(true);
+    },
+  };
+}
+
+const scope = (folders: () => ReadonlySet<string>): OpenCodeScope => ({
+  hiddenFolders: folders,
+  async answer(call) {
+    return call.path === "/api/rpc/opencode-improved/extension.ping"
+      ? { status: 200, body: { output: { pong: true } } }
+      : undefined;
+  },
+  prompt: (body) => ({
+    ...body,
+    metadata: { ...(body.metadata as object), stamp: { author: "alex" } },
+  }),
+});
+
+async function withBridge(
+  run: (bridge: OpenCodeBridge, native: ReturnType<typeof nativeService>) => Promise<void>,
+) {
+  const native = nativeService();
+  const bridge = new OpenCodeBridge({ endpoint: native.endpoint });
+  try {
+    await run(bridge, native);
+  } finally {
+    await bridge.close();
+    await native.close();
+  }
+}
+
+test("the scope's helpers find folders, names and rows", () => {
+  const folders = new Set(["/a/private"]);
+  expect(underFolder("/a/private", folders)).toBe(true);
+  expect(underFolder("/a/private/notes.md", folders)).toBe(true);
+  expect(underFolder("/a/private-other", folders)).toBe(false);
+  expect([...namedStrings({ ses_1: [1, "x"], y: { z: "/a" } })]).toEqual([
+    "ses_1",
+    "x",
+    "y",
+    "z",
+    "/a",
+  ]);
+  const index = new FolderIndex();
+  index.learn({ data: [session("ses_a", "/a/private"), { id: "prj_1", worktree: "/a/private" }] });
+  expect(index.session("ses_a")).toBe("/a/private");
+  expect(index.project("prj_1")).toBe("/a/private");
+  const hiddenTest = {
+    folder: (path: string) => underFolder(path, folders),
+    session: (id: string) =>
+      index.session(id) !== undefined && underFolder(index.session(id)!, folders),
+    project: (id: string) => index.project(id) === "/a/private",
+  };
+  const list = {
+    data: [session("ses_a", "/a/private"), session("ses_b", "/b")],
+    marks: { ses_a: 1, ses_b: 2 },
+  };
+  expect(withoutHidden(list, hiddenTest)).toEqual({
+    data: [session("ses_b", "/b")],
+    marks: { ses_b: 2 },
+  });
+  const untouched = { data: [session("ses_b", "/b")] };
+  expect(withoutHidden(untouched, hiddenTest)).toBe(untouched);
+});
+
+test("a scope refuses a hidden folder's sessions and locations, and drops them from lists", async () => {
+  await withBridge(async (bridge, native) => {
+    const scoped = scope(() => new Set([hidden]));
+    const read = (path: string, query?: Record<string, string>) =>
+      bridge.call(
+        OWNER,
+        {
+          type: "opencode.call.request",
+          requestId: path,
+          method: "GET",
+          path,
+          ...(query ? { query } : {}),
+        },
+        undefined,
+        undefined,
+        scoped,
+      );
+
+    const messages = await read("/api/session/ses_private1/message");
+    expect(messages.payload.error?.code).toBe("permission_denied");
+    expect(native.seen.map((entry) => entry.path)).not.toContain(
+      "/api/session/ses_private1/message",
+    );
+
+    const location = await read("/api/location", { "location[directory]": hidden });
+    expect(location.payload.error?.code).toBe("permission_denied");
+
+    expect((await read("/api/session/ses_shared1/message")).payload.status).toBe(200);
+
+    const list = await read("/api/session");
+    expect(list.payload.body).toEqual({
+      encoding: "json",
+      data: { data: [session("ses_shared1", shared)], cursor: {} },
+    });
+
+    // Unscoped (Hoorse's owner): the same list is OpenCode's own.
+    const all = await bridge.call(OWNER, {
+      type: "opencode.call.request",
+      requestId: "all",
+      method: "GET",
+      path: "/api/session",
+    });
+    expect((all.payload.body as { data: { data: unknown[] } }).data.data).toHaveLength(2);
+  });
+});
+
+test("a scope answers its own calls and stamps prompts over what the client sent", async () => {
+  await withBridge(async (bridge, native) => {
+    const scoped = scope(() => new Set());
+    const ping = await bridge.call(
+      OWNER,
+      {
+        type: "opencode.call.request",
+        requestId: "ping",
+        method: "POST",
+        path: "/api/rpc/opencode-improved/extension.ping",
+        body: { input: {} },
+      },
+      undefined,
+      undefined,
+      scoped,
+    );
+    expect(ping.payload.body).toEqual({ encoding: "json", data: { output: { pong: true } } });
+    expect(native.seen.some((entry) => entry.path.includes("extension.ping"))).toBe(false);
+
+    const prompt = await bridge.call(
+      OWNER,
+      {
+        type: "opencode.call.request",
+        requestId: "prompt",
+        method: "POST",
+        path: "/api/session/ses_shared1/prompt",
+        body: {
+          id: "msg_1",
+          parts: [{ type: "text", text: "hi" }],
+          metadata: { stamp: { author: "mallory" }, kept: 1 },
+        },
+      },
+      undefined,
+      undefined,
+      scoped,
+    );
+    expect(prompt.payload.error).toBeNull();
+    const sent = native.seen.find((entry) => entry.path === "/api/session/ses_shared1/prompt");
+    expect(JSON.parse(sent!.body).metadata).toEqual({ stamp: { author: "alex" }, kept: 1 });
+  });
+});
+
+test("a scoped subscription gets no events from a hidden folder", async () => {
+  await withBridge(async (bridge, native) => {
+    const messages: OpenCodeOutbound[] = [];
+    await bridge.handle({
+      connectionID: "phone",
+      permissions: OWNER,
+      scope: scope(() => new Set([hidden])),
+      message: {
+        type: "opencode.events.subscribe.request",
+        requestId: "sub",
+        discovery: true,
+        folders: [],
+        sessions: [],
+      },
+      send: (message) => {
+        messages.push(message);
+      },
+    });
+    await waitFor(() => expect(native.connected()).toBe(true));
+    await Bun.sleep(50);
+    native.emit(
+      {
+        type: "session.created",
+        data: { sessionID: "ses_private2", info: session("ses_private2", hidden) },
+        location: { directory: hidden },
+      },
+      {
+        type: "session.created",
+        data: { sessionID: "ses_shared2", info: session("ses_shared2", shared) },
+        location: { directory: shared },
+      },
+    );
+    bridge.publish({ type: "extension.changed", data: {} });
+    const events = () =>
+      messages.flatMap((message) =>
+        message.type === "opencode.event" ? message.payload.events : [],
+      );
+    await waitFor(() => expect(events().length).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
+    // The daemon's own event and the shared folder's arrive in either order; the hidden folder's never does.
+    expect(
+      events()
+        .map((event) => `${event.type} ${(event.data as { sessionID?: string }).sessionID ?? ""}`)
+        .sort(),
+    ).toEqual(["extension.changed ", "session.created ses_shared2"]);
+  });
+});

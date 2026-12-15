@@ -13,10 +13,13 @@ const app = (path) => new URL(`../${path}`, import.meta.url);
 const script = new URL("./channel.mjs", import.meta.url).pathname;
 const get = (...args) => execFileSync("node", [script, ...args], { encoding: "utf8" }).trim();
 
-/** `manifest` with every key a channel may change put back to Hoorse's. */
+/** `manifest` with every key a channel may change put back to Hoorse's (keys Hoorse lacks are removed). */
 function restore(manifest) {
   const restored = structuredClone(manifest);
-  for (const key of ["name", "id", "version", "build", "dataDir", "schemes", "icon", "theme", "resolve"]) restored[key] = base[key];
+  for (const key of ["name", "id", "version", "build", "dataDir", "schemes", "icon", "theme", "resolve", "web", "android"]) {
+    if (key in base) restored[key] = structuredClone(base[key]);
+    else delete restored[key];
+  }
   restored.window.title = base.window.title;
   restored.ios.launchScreen = base.ios.launchScreen;
   restored.android.launchScreen = base.android.launchScreen;
@@ -41,6 +44,7 @@ test("the beta's manifest changes the identity keys and nothing else", () => {
   assert.equal(manifest.id, "com.ragokan.hoorse.beta");
   assert.equal(manifest.version, BETA_TRAIN_VERSION);
   assert.equal(manifest.build, betaBuild(BETA_TRAIN_VERSION, 1));
+  assert.deepEqual(manifest.android.manifestPlaceholders, { push_icon: "notification_icon", push_icon_color: "notification_icon_color" });
   assert.equal(manifest.dataDir, "${homeDir}/Library/Application Support/Hoorse Beta");
   assert.equal(manifest.window.title, "Hoorse Beta");
   assert.deepEqual(manifest.schemes, ["hoorse-beta"]);
@@ -48,6 +52,8 @@ test("the beta's manifest changes the identity keys and nothing else", () => {
   assert.equal(manifest.icon.android.foreground, base.icon.android.foreground);
   assert.equal(manifest.icon.android.background, "#3B82F6");
   assert.equal(manifest.icon.ios, "assets/images/beta/icon.png");
+  assert.equal("web" in manifest.icon, false);
+  assert.equal("web" in manifest, false);
   // Hoorse's theme, launch screen and resolve conditions: the beta is Hoorse's code as it is.
   assert.equal(manifest.theme, base.theme);
   assert.deepEqual(manifest.resolve, base.resolve);
@@ -74,14 +80,45 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
       monochrome: "assets/images/trustme/android-icon-foreground.png",
     },
     macos: "assets/images/trustme/icon-macos.png",
+    web: "assets/images/trustme/icon.png",
   });
+  assert.deepEqual(manifest.web, { base: "/" });
   assert.equal(manifest.theme, "trustme-theme.json");
   assert.deepEqual(manifest.resolve.conditions, [...base.resolve.conditions, "hoorse-trustme"]);
   assert.deepEqual(manifest.resolve.alias, base.resolve.alias);
   assert.deepEqual(manifest.ios.launchScreen, { background: "#FFFFFF", image: "assets/images/trustme/splash-icon-3x.png" });
   assert.deepEqual(manifest.android.launchScreen, manifest.ios.launchScreen);
   assert.match(manifest.ios.infoPlist.NSLocalNetworkUsageDescription, /^Trustme /);
+  // Trustme's own background/foreground notification resources (ext/hoorse-push's AAR), selected by placeholders.
+  assert.deepEqual(manifest.android.manifestPlaceholders, {
+    push_icon: "trustme_notification_icon",
+    push_icon_color: "trustme_notification_icon_color",
+  });
+  assert.equal(manifest.android.targetSdk, base.android.targetSdk);
   assert.deepEqual(restore(manifest), base);
+});
+
+test("the push resources have both channels' notification icon and colour, selected by manifest placeholders", () => {
+  const push = (path) => app(`ext/hoorse-push/${path}`).pathname;
+  const aar = push("android/libs/hoorse-push-res.aar");
+  const entry = (name) => execFileSync("unzip", ["-p", aar, name]);
+  assert.deepEqual(entry("res/drawable-xxxhdpi/notification_icon.png"), readFileSync(app("assets/images/notification-icon.png")));
+  assert.deepEqual(
+    entry("res/drawable-xxxhdpi/trustme_notification_icon.png"),
+    readFileSync(app("assets/images/trustme/notification-icon.png")),
+  );
+  const values = entry("res/values/values.xml").toString("utf8");
+  assert.match(values, /<color name="notification_icon_color">#20744A<\/color>/);
+  assert.match(values, /<color name="trustme_notification_icon_color">#1A73E8<\/color>/);
+  const r = entry("R.txt").toString("utf8");
+  for (const name of ["notification_icon", "trustme_notification_icon", "notification_icon_color", "trustme_notification_icon_color"]) {
+    assert.match(r, new RegExp(`\\b${name}\\b`));
+  }
+  const cargo = readFileSync(push("Cargo.toml"), "utf8");
+  assert.ok(cargo.includes('android:resource="@drawable/${push_icon}"'));
+  assert.ok(cargo.includes('android:resource="@color/${push_icon_color}"'));
+  assert.equal(base.android.manifestPlaceholders.push_icon, "notification_icon");
+  assert.equal(base.android.manifestPlaceholders.push_icon_color, "notification_icon_color");
 });
 
 test("Trustme carries Hoorse's version and build, or the beta train's with a beta number", () => {
@@ -98,7 +135,7 @@ test("Trustme carries Hoorse's version and build, or the beta train's with a bet
 test("the files the manifests name exist, and the schemes are ones nsh accepts", () => {
   for (const name of Object.keys(CHANNELS)) {
     const manifest = channelManifest(base, name);
-    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.ios.launchScreen.image, manifest.theme, CHANNELS[name].icons.macosMark];
+    const files = [manifest.icon.macos, manifest.icon.ios, manifest.icon.android.foreground, manifest.icon.android.monochrome, manifest.icon.web, manifest.ios.launchScreen.image, manifest.theme, CHANNELS[name].icons.macosMark];
     for (const file of files.filter(Boolean)) assert.ok(existsSync(app(file)), `${name}: ${file}`);
     assert.match(CHANNELS[name].scheme, /^[a-z][a-z0-9+.-]*$/);
     assert.notEqual(CHANNELS[name].scheme, base.schemes[0]);
@@ -124,10 +161,15 @@ test("the Mac bundle ids, and the scripts take them from here", () => {
   const stable = /^mac_id=(com\.ragokan\.hoorse)$/m.exec(macos)?.[1];
   assert.equal(stable, "com.ragokan.hoorse");
   assert.equal(CHANNELS.beta.macosId, `${stable}.beta`);
-  assert.match(macos, /channel\.mjs beta --get macosId/);
+  // Both channels go through scripts/channel.mjs: beta and Trustme are built from the same manifest generator.
+  assert.match(macos, /--beta\) \[ -z "\$channel" \] \|\| usage; channel=beta/);
+  assert.match(macos, /--trustme\) \[ -z "\$channel" \] \|\| usage; channel=trustme/);
+  assert.match(macos, /channel\.mjs "\$channel" --get macosId/);
   const mobile = readFileSync(new URL("./package-mobile.sh", import.meta.url), "utf8");
-  assert.match(mobile, /channel\.mjs beta --get androidId/);
-  assert.match(mobile, /channel\.mjs beta --get iosId/);
+  assert.match(mobile, /--trustme\) \[ -z "\$channel" \] \|\| usage; channel=trustme/);
+  assert.match(mobile, /channel\.mjs "\$channel" --get androidId/);
+  assert.match(mobile, /channel\.mjs "\$channel" --get iosId/);
+  assert.match(mobile, /channel\.mjs "\$channel" nsh\.json "\$1"/);
 });
 
 test("a changed Hoorse manifest stops a channel instead of mixing identities", () => {

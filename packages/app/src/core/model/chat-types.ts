@@ -153,6 +153,8 @@ export interface UserMessageItem extends ItemBase {
   text: string;
   images?: UserMessageImageSource[];
   attachments?: UserMessageAttachment[];
+  /** The provider message's metadata (Trustme's author annotation lives at `metadata.trustme.author`). */
+  metadata?: Record<string, unknown>;
 }
 export interface PeerMessageItem extends ItemBase {
   kind: "peer_message";

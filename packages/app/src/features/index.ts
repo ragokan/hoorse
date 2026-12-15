@@ -1,6 +1,7 @@
 // Registers every feature package with the shell (routes, actions, panel tabs, settings pages).
 // Owned by the integrator: feature agents export a register function from their folder, and it is
 // called here once at startup, before the first frame.
+import { trustme } from "#trustme";
 import type { Core } from "../core";
 import type { LocalDaemonSystem } from "./system";
 import { configureFolderOpen, folderPickerAvailable, pickFolder } from "../app";
@@ -46,6 +47,8 @@ export function registerFeatures(core: Core, options: { localDaemon?: LocalDaemo
     registerUsageFeature(), // fills Host › Subscriptions; after registerSettingsFeature
     registerPushFeature(core), // Android push: Expo token per connected host, notification presses
   ];
+  // Trustme's screens, slots and overlays (the #trustme module is null in Hoorse and the beta).
+  if (trustme?.registerFeatures) disposers.push(trustme.registerFeatures(core));
   // Add project › Browse opens the native folder panel (local host only; the flow decides).
   configureAddProjectBrowse(folderPickerAvailable() ? () => pickFolder() : null);
   // A folder the system opened the app with (`open -a Hoorse /path`): the host chooser, then a

@@ -4,7 +4,10 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CONFIRM_TOOL_ACTIONS,
   HOST_POOL_URL,
+  IMAGE_MODEL,
+  IMAGE_PROVIDER_PACKAGE,
   LIVE_OC_PLUGIN,
   TRUSTME_OPENCODE_LABEL,
   TRUSTME_OPENCODE_PORT,
@@ -12,6 +15,8 @@ import {
   instanceFiles,
   instancePaths,
   openCodeConfig,
+  readImageProvider,
+  readNeonProvider,
   writeInstance,
 } from "./config";
 
@@ -53,8 +58,185 @@ test("opencode.json loads the host's live opencode-improved and Trustme's plugin
   expect(config.plugins[0]!.options).toEqual({
     ccProxyRoot: instancePaths(options.root).ccProxyRoot,
   });
+  expect(config.plugins[1]!.options).toEqual({ root: options.root });
   // Plugins come from local checkouts only: nothing is fetched by URL.
   expect(JSON.stringify(config)).not.toMatch(/https?:|git\+|github/);
+});
+
+test("the instance wires image generation to the Azure image model and asks before Google actions", () => {
+  const config = openCodeConfig(options);
+  expect(config.experimental).toEqual({
+    todo: true,
+    image_generate: { model: IMAGE_MODEL },
+  });
+  expect(IMAGE_MODEL).toBe("azure-image/mai-image-2.7");
+  for (const action of CONFIRM_TOOL_ACTIONS)
+    expect(config.permissions).toContainEqual({ action, resource: "*", effect: "ask" });
+  expect(config.permissions).toContainEqual({
+    action: "websearch",
+    resource: "*",
+    effect: "allow",
+  });
+  expect(config.providers).toBeUndefined();
+  // Only Claude and Neon serve chat models.
+  expect(config.enabled_providers).toEqual(["claude-agent", "google"]);
+});
+
+test("Neon is OpenCode's own Google provider with the host's key, beside the image provider", () => {
+  const config = openCodeConfig({
+    ...options,
+    neon: { apiKey: "fixture-neon-key" },
+    imageProvider: { baseURL: "https://image.example.test/openai/v1", apiKey: "fixture-image-key" },
+  });
+  expect(config.enabled_providers).toEqual(["claude-agent", "google", "azure-image"]);
+  expect(config.providers?.google).toEqual({
+    name: "Neon",
+    settings: { apiKey: "fixture-neon-key" },
+  });
+  expect(Object.keys(config.providers ?? {})).toEqual(["google", "azure-image"]);
+});
+
+test("readNeonProvider reads the host's google entry and refuses one without a key", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trustme-neon-"));
+  try {
+    expect(readNeonProvider(root)).toBeUndefined();
+    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: { apiKey: "k" } }));
+    expect(readNeonProvider(root)).toEqual({ apiKey: "k" });
+    await Bun.write(join(root, "providers.json"), JSON.stringify({ google: {} }));
+    expect(() => readNeonProvider(root)).toThrow(/google needs apiKey/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plugin options carry the browser person, Ardia paths, and host image provider settings", () => {
+  const configured = {
+    ...options,
+    browserPerson: "alex",
+    ardiaBinary: "/srv/fixture/.local/bin/ardia",
+    ardiaHome: "/srv/fixture",
+    imageProvider: {
+      baseURL: "https://image.example.test/openai/v1",
+      apiKey: "fixture-image-key",
+      model: "fixture-image-deployment",
+    },
+  };
+  const config = openCodeConfig(configured);
+  expect(config.plugins[1]!.options).toEqual({
+    root: options.root,
+    browserPerson: "alex",
+    ardiaBinary: "/srv/fixture/.local/bin/ardia",
+    ardiaHome: "/srv/fixture",
+  });
+  expect(config.experimental.image_generate.model).toBe("azure-image/fixture-image-deployment");
+  expect(config.providers).toEqual({
+    "azure-image": {
+      package: IMAGE_PROVIDER_PACKAGE,
+      name: "Azure image",
+      settings: {
+        baseURL: "https://image.example.test/openai/v1",
+        apiKey: "fixture-image-key",
+      },
+      models: {
+        "fixture-image-deployment": {
+          type: "image",
+          name: "fixture-image-deployment",
+          capabilities: {
+            tools: false,
+            input: ["text", "image"],
+            output: ["image"],
+            temperature: false,
+          },
+          limit: { context: 0, output: 0 },
+        },
+      },
+    },
+  });
+  expect(
+    openCodeConfig({ ...configured, imageModel: "azure-image/custom" }).experimental.image_generate
+      .model,
+  ).toBe("azure-image/custom");
+});
+
+test("the default image model is MAI-Image 2.7 through the Azure images package", () => {
+  const config = openCodeConfig({
+    ...options,
+    imageProvider: {
+      baseURL: "http://proxy.example.test/mai/resource",
+      apiKey: "fixture-image-key",
+    },
+  });
+  expect(config.experimental.image_generate.model).toBe("azure-image/mai-image-2.7");
+  const provider = config.providers?.["azure-image"];
+  expect(provider?.package).toBe("@opencode/ai/providers/azure/images");
+  expect(provider?.models).toEqual({
+    "mai-image-2.7": {
+      modelID: "MAI-Image-2.7",
+      type: "image",
+      name: "MAI Image 2.7",
+      capabilities: {
+        tools: false,
+        input: ["text", "image"],
+        output: ["image"],
+        temperature: false,
+      },
+      limit: { context: 0, output: 0 },
+    },
+  });
+  const named = openCodeConfig({
+    ...options,
+    imageProvider: {
+      baseURL: "http://proxy.example.test/mai/resource",
+      apiKey: "fixture-image-key",
+      model: "fixture-image",
+      modelID: "Fixture-Image-1",
+      modelName: "Fixture Image",
+    },
+  }).providers?.["azure-image"]?.models;
+  expect(named).toEqual({
+    "fixture-image": expect.objectContaining({ modelID: "Fixture-Image-1", name: "Fixture Image" }),
+  });
+});
+
+test("readImageProvider reads the host's azure-image entry and refuses a half-filled one", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trustme-providers-"));
+  try {
+    expect(readImageProvider(root)).toBeUndefined();
+    await Bun.write(
+      join(root, "providers.json"),
+      JSON.stringify({ "azure-image": { baseURL: "https://a.example.test/v1", apiKey: "k" } }),
+    );
+    expect(readImageProvider(root)).toEqual({
+      baseURL: "https://a.example.test/v1",
+      apiKey: "k",
+    });
+    await Bun.write(
+      join(root, "providers.json"),
+      JSON.stringify({
+        "azure-image": {
+          baseURL: "https://a.example.test/v1",
+          apiKey: "k",
+          model: "m",
+          modelID: "M-1",
+          modelName: "M one",
+        },
+      }),
+    );
+    expect(readImageProvider(root)).toEqual({
+      baseURL: "https://a.example.test/v1",
+      apiKey: "k",
+      model: "m",
+      modelID: "M-1",
+      modelName: "M one",
+    });
+    await Bun.write(
+      join(root, "providers.json"),
+      JSON.stringify({ "azure-image": { baseURL: "x" } }),
+    );
+    expect(() => readImageProvider(root)).toThrow(/baseURL and apiKey/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("service.json is loopback on the instance's own port, and cc-proxy reaches the host's pool", () => {
@@ -126,6 +308,63 @@ test("the command defaults to the host's live opencode-improved under the login 
     );
     expect(config.plugins[0].package).toBe(join(home, ...LIVE_OC_PLUGIN));
     expect(config.plugins[1].package).toBe(join(root, "hoorse", "trustme", "opencode-plugin"));
+    expect(config.plugins[1].options).toEqual({
+      root,
+      ardiaBinary: join(home, ".local", "bin", "ardia"),
+      ardiaHome: home,
+    });
+    expect(config.experimental.image_generate.model).toBe(IMAGE_MODEL);
+    expect(config.providers).toBeUndefined();
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the command passes the browser person and reads the host image provider into the config", async () => {
+  const home = await mkdtemp(join(tmpdir(), "trustme-flags-"));
+  try {
+    const root = join(home, ".trustme");
+    const checkout = join(root, "hoorse");
+    await Bun.write(
+      join(root, "providers.json"),
+      JSON.stringify({
+        "azure-image": {
+          baseURL: "https://image.example.test/openai/v1",
+          apiKey: "fixture-image-key",
+        },
+      }),
+    );
+    const run = spawnSync(
+      process.execPath,
+      [
+        join(import.meta.dir, "config.ts"),
+        "--root",
+        root,
+        "--checkout",
+        checkout,
+        "--browser-person",
+        "alex",
+        "--ardia-home",
+        join(home, "owner"),
+        "--ardia-binary",
+        join(home, "owner", "bin", "ardia"),
+      ],
+      { env: { ...process.env, HOME: home }, encoding: "utf8" },
+    );
+    expect(run.status).toBe(0);
+    const config = JSON.parse(
+      await readFile(join(instancePaths(root).configDir, "opencode.json"), "utf8"),
+    );
+    expect(config.plugins[1].options).toMatchObject({
+      root,
+      browserPerson: "alex",
+      ardiaBinary: join(home, "owner", "bin", "ardia"),
+      ardiaHome: join(home, "owner"),
+    });
+    expect(config.providers["azure-image"].settings).toEqual({
+      baseURL: "https://image.example.test/openai/v1",
+      apiKey: "fixture-image-key",
+    });
   } finally {
     await rm(home, { recursive: true, force: true });
   }

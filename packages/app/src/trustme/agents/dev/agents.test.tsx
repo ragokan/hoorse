@@ -1,0 +1,168 @@
+// Headless tests of Trustme's agents UI: sidebar, opening main conversations, the side panel, sharing and visibility.
+import { expect, open, test } from "nsh/test";
+import { FOLDERS } from "../../../core/fixtures";
+import { warmUp } from "../../../testing/warm-up";
+
+const ENTRY = "./Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const PHONE = { platform: "android" as const, width: 412, height: 915 };
+const ROUTE_KEY = "@hoorse:app/last-route";
+const SCENARIO_KEY = "@hoorse:dev/trustme-scenario";
+const ROUTE_NOW_KEY = "@hoorse:dev/trustme-route-now";
+const SHARES_KEY = "@hoorse:dev/trustme-shares";
+const MAINS_KEY = "@hoorse:dev/trustme-mains";
+
+const at = (storage: Record<string, string> = {}, window: { platform: "macos" | "android"; width: number; height: number } = WINDOW) => ({
+  ...window,
+  storage: { [ROUTE_KEY]: JSON.stringify({ kind: "dashboard" }), ...storage },
+});
+const routeNow = (app: Awaited<ReturnType<typeof open>>) => JSON.parse(app.storage()[ROUTE_NOW_KEY] ?? "null") as Record<string, unknown> | null;
+const json = (app: Awaited<ReturnType<typeof open>>, key: string) => JSON.parse(app.storage()[key] ?? "null");
+
+await warmUp(ENTRY, at());
+
+test("the sidebar lists Dashboard first, then agents with icons and status, and Settings in the footer", async () => {
+  const app = await open(ENTRY, at());
+  await app.waitFor("id:trustme-sidebar");
+  await app.waitFor("id:trustme-agent-row-aurora");
+  for (const label of ["Dashboard", "Agents", "Aurora Helper", "Harbor Assistant", "Signal Lab", "Notes Keeper", "Settings"]) {
+    expect(app.texts()).toContain(label);
+  }
+  const dashboard = app.layout("id:trustme-sidebar-dashboard")!;
+  const aurora = app.layout("id:trustme-agent-row-aurora")!;
+  const harbor = app.layout("id:trustme-agent-row-harbor-api")!;
+  const signal = app.layout("id:trustme-agent-row-signal-lab")!;
+  const notes = app.layout("id:trustme-agent-row-notes")!;
+  const footer = app.layout("id:trustme-sidebar-footer")!;
+  expect(dashboard.y).toBeLessThan(aurora.y);
+  expect(aurora.y).toBeLessThan(harbor.y);
+  expect(harbor.y).toBeLessThan(signal.y);
+  expect(signal.y).toBeLessThan(notes.y);
+  expect(notes.y).toBeLessThan(footer.y);
+  expect(app.accessibility("id:trustme-sidebar-dashboard")?.selected).toBe(true);
+  expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper, Idle");
+  expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, Needs input");
+  expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, Working");
+  expect(app.shows("id:trustme-agent-row-aurora >> id:project-icon-fallback")).toBe(true);
+  expect(app.shows("id:trustme-agent-row-signal-lab >> id:project-icon-image")).toBe(true);
+  expect(app.shows("id:trustme-agent-status-harbor-api")).toBe(true);
+  expect(app.shows("id:trustme-agent-status-signal-lab")).toBe(true);
+  expect(app.shows("id:sidebar-close")).toBe(false);
+  // The desktop row reaches the 30 pt row height (press area >= 28) and the share button is present.
+  expect(app.layout("id:trustme-agent-row-aurora")!.height).toBeGreaterThanOrEqual(30);
+  expect(app.shows("id:trustme-agent-share-aurora")).toBe(true);
+  app.dispose();
+});
+
+test("opening an agent shows its main conversation; the side panel opens as a column on a wide window", async () => {
+  const app = await open(ENTRY, at());
+  await app.waitFor("id:trustme-agent-row-signal-lab");
+  await app.press("id:trustme-agent-row-signal-lab");
+  await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_working");
+  await app.waitUntil(() => json(app, MAINS_KEY)?.length === 1);
+  expect(json(app, MAINS_KEY)).toEqual([FOLDERS.lab]);
+  await app.waitFor("id:workspace-header-agent-icon");
+  await app.waitFor("id:side-panel-toggle");
+  await app.waitUntil(() => app.accessibility("id:trustme-agent-row-signal-lab")?.selected === true);
+  expect(app.shows("id:side-chat-availability")).toBe(true);
+  await app.press("id:side-panel-toggle");
+  await app.waitFor("id:side-panel-column");
+  expect(app.shows("id:side-panel-sheet")).toBe(false);
+  expect(app.layout("id:side-panel-column")!.width).toBeGreaterThanOrEqual(320);
+  expect(app.layout("id:main-column")!.width).toBeGreaterThanOrEqual(400);
+  // Notes Keeper has no main session yet: opening it asks the daemon to create (here: return) one.
+  await app.press("id:trustme-agent-row-notes");
+  await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_notes");
+  await app.waitUntil(() => json(app, MAINS_KEY)?.length === 2);
+  expect(json(app, MAINS_KEY)).toEqual([FOLDERS.lab, FOLDERS.notes]);
+  await app.waitFor("id:workspace-header-agent-icon");
+  await app.waitUntil(() => app.accessibility("id:trustme-agent-row-notes")?.selected === true);
+  app.dispose();
+});
+
+test("on a phone the sidebar is a drawer with a close button and the side panel is a sheet, not a column", async () => {
+  const app = await open(ENTRY, at({}, PHONE));
+  await app.waitFor("id:trustme-dashboard");
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  await app.press("id:header-menu-button");
+  await app.waitFor("id:trustme-sidebar");
+  await app.waitFor("id:trustme-agent-row-harbor-api");
+  expect(app.shows("id:sidebar-close")).toBe(true);
+  // The drawer row draws 40 pt with 2 pt of touch-floor slop above and below: a 44 pt press area.
+  expect(app.layout("id:trustme-agent-row-harbor-api")!.height).toBeGreaterThanOrEqual(40);
+  await app.press("id:trustme-agent-row-harbor-api");
+  await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
+  await app.waitFor("id:workspace-header-agent-icon");
+  await app.press("id:side-panel-toggle");
+  await app.waitFor("id:side-panel-sheet-header");
+  expect(app.shows("id:side-panel-column")).toBe(false);
+  await app.press("id:side-panel-sheet-close");
+  await app.waitUntil(() => !app.shows("id:side-panel-sheet-header"));
+  app.dispose();
+});
+
+test("sharing sheet: private switch and people checkboxes save through trustme.agent.share and reopen updated", async () => {
+  const app = await open(ENTRY, at());
+  await app.waitFor("id:trustme-agent-share-harbor-api");
+  await app.press("id:trustme-agent-share-harbor-api");
+  await app.waitFor("id:trustme-share-dialog");
+  await app.waitFor("id:trustme-share-person-robin");
+  const texts = app.texts();
+  for (const label of ["Sharing · Harbor Assistant", "Private", "People", "Alex (you)", "Sam", "Robin"]) {
+    expect(texts).toContain(label);
+  }
+  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-person-alex")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-person-sam")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("false");
+  await app.press("id:trustme-share-person-robin");
+  await app.press("id:trustme-share-private");
+  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
+  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("false");
+  await app.press("id:trustme-share-save");
+  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  await app.waitUntil(() => json(app, SHARES_KEY)?.length === 1);
+  expect(json(app, SHARES_KEY)).toEqual([{ directory: FOLDERS.harbor, private: false, sharedWith: ["alex", "sam", "robin"] }]);
+  // Reopening reads the agent back from the store (the daemon's saved reply).
+  await app.press("id:trustme-agent-share-harbor-api");
+  await app.waitFor("id:trustme-share-dialog");
+  await app.waitFor("id:trustme-share-person-robin");
+  expect(String(app.accessibility("id:trustme-share-private")?.checked)).toBe("false");
+  expect(String(app.accessibility("id:trustme-share-person-robin")?.checked)).toBe("true");
+  await app.press("id:trustme-share-cancel");
+  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  app.dispose();
+});
+
+test("a refused share shows the error inline and stays open; saving again succeeds", async () => {
+  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "share-error" }));
+  await app.waitFor("id:trustme-agent-share-harbor-api");
+  await app.press("id:trustme-agent-share-harbor-api");
+  await app.waitFor("id:trustme-share-dialog");
+  await app.press("id:trustme-share-save");
+  await app.waitFor("id:trustme-share-error");
+  expect(app.texts()).toContain("Could not save sharing.");
+  expect(app.shows("id:trustme-share-dialog")).toBe(true);
+  expect(app.enabled("id:trustme-share-save")).toBe(true);
+  await app.press("id:trustme-share-save");
+  await app.waitFor("id:trustme-share-dialog", { state: "gone" });
+  expect(json(app, SHARES_KEY)?.length).toBe(1);
+  app.dispose();
+});
+
+test("the UI reflects the daemon's list: Robin sees only the public agents", async () => {
+  const app = await open(ENTRY, at({ [SCENARIO_KEY]: "robin" }));
+  await app.waitFor("id:trustme-sidebar");
+  await app.waitFor("id:trustme-agent-row-aurora");
+  await app.waitUntil(() => app.texts().includes("Hello, Robin"));
+  expect(app.shows("id:trustme-agent-row-aurora")).toBe(true);
+  expect(app.shows("id:trustme-agent-row-signal-lab")).toBe(true);
+  expect(app.shows("id:trustme-agent-row-harbor-api")).toBe(false);
+  expect(app.shows("id:trustme-agent-row-notes")).toBe(false);
+  expect(app.shows("id:trustme-dashboard-agent-aurora")).toBe(true);
+  expect(app.shows("id:trustme-dashboard-agent-signal-lab")).toBe(true);
+  expect(app.shows("id:trustme-dashboard-agent-harbor-api")).toBe(false);
+  expect(app.shows("id:trustme-dashboard-agent-notes")).toBe(false);
+  await app.waitFor("id:trustme-dashboard-needs-empty");
+  app.dispose();
+});

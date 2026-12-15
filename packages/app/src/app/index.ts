@@ -182,6 +182,8 @@ export {
   registerService,
   ServiceLayer,
   WorkspaceHeaderEditorSlot,
+  WorkspaceHeaderLeadingSlot,
+  UserMessageAuthorSlot,
   type Slot,
   type WorkspaceHeaderSlotProps,
 } from "./layout/slots";

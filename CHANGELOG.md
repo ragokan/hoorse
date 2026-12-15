@@ -29,6 +29,10 @@ phone, tablet and desktop. Your code stays on your machines.
   Hoorse checkout. Subagents no longer take a `permanent` option: every finished child can be
   archived automatically after ten idle minutes, and a follow-up revives it.
 - **Hoorse Beta** installs beside Hoorse with its own identity, data folder and daemon.
+- **Trustme:** a household build of the app with its own identity, web shell behind Access (bootstrap,
+  same-origin encrypted route, PWA manifest and service worker), `--trustme` packaging for macOS, Android and iOS,
+  and its own Android notification icon and colour. Browser Web Push subscriptions and the beta-train wiring wait on
+  pending contract and rollout work.
 - **Appearance:** on the Mac, text sizes default to Interface 15, Content 15.5 and Code 15, and line
   heights follow the Interface size. Six dark themes, including Monokai Pro Dark. Error and
   diff text meet AA contrast. Settings → Appearance → Sidebar hides any nav item, and so does a nav

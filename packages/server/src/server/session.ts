@@ -24,6 +24,7 @@ import type { PushNotifications } from "./push/index.js";
 import type pino from "pino";
 import { SessionAuthorization, type DaemonPermission } from "./authorization/index.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
+import type { OpenCodeScope } from "../opencode/scope.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { AzureCosts } from "../azure-costs/index.js";
@@ -41,6 +42,10 @@ export interface SessionOptions {
   remoteMachines?: RemoteMachines;
   openDesignQuota?: OpenDesignQuotaService;
   opencodeBridge?: OpenCodeBridge;
+  // What this client may see through the tunnel when the daemon serves several people; absent sees everything.
+  opencodeScope?: OpenCodeScope;
+  // The admitted person, which owns the client's push token and presence when the daemon serves several.
+  principalId?: string;
   clientId: string;
   permissions?: readonly DaemonPermission[];
   onMessage: (msg: SessionOutboundMessage) => void;
@@ -341,16 +346,21 @@ export class Session {
     const source = this.delivery.currentSource;
     if (source && this.authorization.allowsPermission("session.read")) {
       this.pushSources.add(source);
-      this.options.pushNotifications.heartbeat(source, msg, async (message) => {
-        if (!this.pushSources.has(source) || !this.authorization.allowsOutbound(message))
-          return false;
-        if (this.onMessageToSource) await this.onMessageToSource(source, message);
-        else this.onMessage(message);
-        return true;
-      });
+      this.options.pushNotifications.heartbeat(
+        source,
+        msg,
+        async (message) => {
+          if (!this.pushSources.has(source) || !this.authorization.allowsOutbound(message))
+            return false;
+          if (this.onMessageToSource) await this.onMessageToSource(source, message);
+          else this.onMessage(message);
+          return true;
+        },
+        this.options.principalId,
+      );
     }
     const token = source ? this.pushTokens.get(source) : undefined;
-    if (token) this.options.pushNotifications.renew(token);
+    if (token) this.options.pushNotifications.renew(token, this.options.principalId);
   }
   private emit(msg: SessionOutboundMessage): void {
     if (!this.authorization.allowsOutbound(msg)) return;
@@ -523,7 +533,7 @@ export class Session {
       case "register_push_token": {
         const current = this.delivery.currentSource;
         if (current) this.pushTokens.set(current, msg.token);
-        this.options.pushNotifications.renew(msg.token);
+        this.options.pushNotifications.renew(msg.token, this.options.principalId);
         return;
       }
       case "push.unregister.request":
@@ -583,6 +593,7 @@ export class Session {
         await bridge.handle({
           connectionID: subscriptionConnectionID,
           permissions: this.getPermissions(),
+          ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
           message,
           send: async (response) => {
             if (this.openCodeConnections.get(source) !== id || owner.signal.aborted) {
@@ -622,6 +633,7 @@ export class Session {
       connectionID,
       clientId: this.options.clientId,
       permissions: this.getPermissions(),
+      ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
       message,
       send: (response) => {
         if (

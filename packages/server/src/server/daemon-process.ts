@@ -28,6 +28,7 @@ import {
 } from "./pid-lock.js";
 import { daemonLogPath, spawnDetachedDaemon } from "./daemon-instance.js";
 import { DAEMON_RESTART_EXIT_CODE, DETACHED_DAEMON_FLAG, daemonLaunchCommand } from "./runtime.js";
+import { installedDaemonExtension } from "./extension.js";
 
 // The daemon runs as one process. launchd's KeepAlive restarts a crashed or restarting
 // `hoorse daemon run`; a daemon `hoorse daemon start` launched starts its own successor.
@@ -303,10 +304,11 @@ async function main() {
   };
 
   try {
+    const extension = installedDaemonExtension();
     daemon = await createHoorseDaemon(
       { ...config, onLifecycleIntent: handleLifecycleIntent },
       logger,
-      { problemLog },
+      { problemLog, ...(extension ? { extension } : {}) },
     );
   } catch (err) {
     return failToStart(err, "Daemon bootstrap failed");

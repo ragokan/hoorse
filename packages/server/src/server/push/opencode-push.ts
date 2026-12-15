@@ -66,7 +66,13 @@ interface Presence {
   receivedAt: number;
   lastActivityAt: number;
   send?: (message: CompletionNotificationMessage) => Promise<boolean>;
+  /** The connection's person, when the daemon serves several (push/index.ts audience). */
+  principal?: string;
 }
+
+/** Who may hear about a session: principals a multi-person daemon allows. */
+export type PushAudience = (sessionID: string) => Promise<(principal: string) => boolean>;
+type Allowed = (principal: string | undefined) => boolean;
 
 function needsReply(push: SessionAttention): boolean {
   return push.type === "permission.asked" || push.type === "form.created";
@@ -76,9 +82,11 @@ export interface OpenCodePushOptions {
   bridge: Pick<OpenCodeBridge, "observeEvents" | "call">;
   serverId: string;
   logger: pino.Logger;
-  send: (payload: PushPayload, signal?: AbortSignal) => Promise<boolean>;
+  send: (payload: PushPayload, signal?: AbortSignal, allowed?: Allowed) => Promise<boolean>;
   now: () => number;
-  hasTokens: () => boolean;
+  hasTokens: (allowed?: Allowed) => boolean;
+  /** Absent: one owner hears about everything, as in Hoorse. */
+  audience?: PushAudience;
   pendingFile: string;
   observedFile: string;
 }
@@ -101,6 +109,8 @@ export class OpenCodePush {
   private readonly queued = new Map<string, QueuedPush>();
   private readonly controller = new AbortController();
   private readonly clients = new Map<object, Presence>();
+  // The latest audience read for each session, when the daemon has an audience.
+  private readonly audiences = new Map<string, (principal: string) => boolean>();
   private readonly now: () => number;
   private readonly seen = new Set<string>();
   private readonly notifiedIdle = new Map<string, number>();
@@ -488,14 +498,25 @@ export class OpenCodePush {
     this.restored = true;
   }
 
-  heartbeat(source: object, heartbeat: PushHeartbeat, send?: Presence["send"]): void {
+  heartbeat(
+    source: object,
+    heartbeat: PushHeartbeat,
+    send?: Presence["send"],
+    principal?: string,
+  ): void {
     const receivedAt = this.now();
     const lastActivityAt = Math.min(Date.parse(heartbeat.lastActivityAt), receivedAt);
     if (!Number.isFinite(lastActivityAt)) {
       this.clients.delete(source);
       return;
     }
-    this.clients.set(source, { heartbeat, receivedAt, lastActivityAt, send });
+    this.clients.set(source, {
+      heartbeat,
+      receivedAt,
+      lastActivityAt,
+      send,
+      ...(principal === undefined ? {} : { principal }),
+    });
     if (heartbeat.appVisible && heartbeat.focusedSessionID)
       this.completions.cancel(heartbeat.focusedSessionID);
   }
@@ -619,9 +640,10 @@ export class OpenCodePush {
       ? AbortSignal.any([this.controller.signal, ready.signal, AbortSignal.timeout(5_000)])
       : this.controller.signal;
     signal.throwIfAborted();
+    await this.readAudience(sessionID);
     // Optional content must finish before the final authoritative target check.
     const assistantText =
-      ready && this.desktopRecipient() ? await this.preview(attention, signal) : undefined;
+      ready && this.desktopRecipient(sessionID) ? await this.preview(attention, signal) : undefined;
     signal.throwIfAborted();
     const session = await this.readSession(sessionID, signal);
     signal.throwIfAborted();
@@ -637,14 +659,14 @@ export class OpenCodePush {
     // Inactivity controls phone preference, never whether the live OS sender is usable.
     if (this.hasRecipient(sessionID)) return delivered ? "done" : "retry";
     signal.throwIfAborted();
-    if (!this.hasTokens()) return delivered ? "done" : "retry";
+    if (!this.hasTokens(sessionID)) return delivered ? "done" : "retry";
     const payload = buildSessionPushNotification({
       serverId: this.options.serverId,
       attention,
       session,
     });
     if (payload) {
-      const accepted = await this.options.send(payload, signal);
+      const accepted = await this.options.send(payload, signal, this.allowed(sessionID));
       if (ready && accepted) this.rememberNotifiedFinish(session);
       signal.throwIfAborted();
       // Expo rejections do not retry this turn or suppress a later one.
@@ -660,7 +682,7 @@ export class OpenCodePush {
     assistantText: string | undefined,
     signal: AbortSignal,
   ): Promise<boolean> {
-    const desktop = this.desktopRecipient();
+    const desktop = this.desktopRecipient(attention.sessionID);
     if (!desktop?.send) return false;
     const notification = buildSessionNotification({
       serverId: this.options.serverId,
@@ -773,8 +795,9 @@ export class OpenCodePush {
     cancel: AbortSignal,
   ): Promise<"done" | "retry"> {
     const { sessionID } = attention;
+    await this.readAudience(sessionID);
     if (this.focused(sessionID)) return "done";
-    const recipient = this.hasTokens() || !!this.desktopRecipient();
+    const recipient = this.hasTokens(sessionID) || !!this.desktopRecipient(sessionID);
     const admitted = this.turns.get(attention)!;
     if (!recipient && !admitted.startsWith("evt_")) return "retry";
     const signal = AbortSignal.any([this.controller.signal, cancel, AbortSignal.timeout(5_000)]);
@@ -876,8 +899,29 @@ export class OpenCodePush {
     }
   }
 
+  /** The audience's test for a session; undefined when everyone hears about everything. */
+  private allowed(sessionID: string): Allowed | undefined {
+    if (!this.options.audience) return undefined;
+    // Not read yet: nobody, until it is.
+    const audience = this.audiences.get(sessionID);
+    return (principal) => principal !== undefined && audience?.(principal) === true;
+  }
+  private async readAudience(sessionID: string): Promise<void> {
+    if (!this.options.audience) return;
+    const audience = await this.options.audience(sessionID);
+    this.audiences.delete(sessionID);
+    this.audiences.set(sessionID, audience);
+    if (this.audiences.size > SETTLED_REQUESTS_KEPT)
+      this.audiences.delete(this.audiences.keys().next().value!);
+  }
+  /** The connections that may hear about a session. */
+  private presences(sessionID: string): Presence[] {
+    const allowed = this.allowed(sessionID);
+    const all = [...this.clients.values()];
+    return allowed ? all.filter((presence) => allowed(presence.principal)) : all;
+  }
   private focused(sessionID: string): boolean {
-    return [...this.clients.values()].some(
+    return this.presences(sessionID).some(
       ({ heartbeat, receivedAt, lastActivityAt }) =>
         this.now() - receivedAt < PRESENCE_MS &&
         this.now() - lastActivityAt < PRESENCE_MS &&
@@ -885,8 +929,8 @@ export class OpenCodePush {
         heartbeat.focusedSessionID === sessionID,
     );
   }
-  private desktopRecipient(): Presence | undefined {
-    return [...this.clients.values()].find(
+  private desktopRecipient(sessionID: string): Presence | undefined {
+    return this.presences(sessionID).find(
       ({ heartbeat, receivedAt, send }) =>
         heartbeat.deviceType === "web" &&
         heartbeat.completionNotifications &&
@@ -894,8 +938,8 @@ export class OpenCodePush {
         this.now() - receivedAt < PRESENCE_MS,
     );
   }
-  private hasTokens(): boolean {
-    return this.options.hasTokens();
+  private hasTokens(sessionID: string): boolean {
+    return this.options.hasTokens(this.allowed(sessionID));
   }
 
   private async preview(
@@ -934,7 +978,7 @@ export class OpenCodePush {
   private hasRecipient(sessionID: string): boolean {
     const now = this.now();
     let available = false;
-    for (const { heartbeat, receivedAt, lastActivityAt } of this.clients.values()) {
+    for (const { heartbeat, receivedAt, lastActivityAt } of this.presences(sessionID)) {
       if (now - receivedAt >= PRESENCE_MS || now - lastActivityAt >= PRESENCE_MS) continue;
       if (heartbeat.appVisible && heartbeat.focusedSessionID === sessionID) return true;
       // The desktop can deliver OS notifications while its window is backgrounded.

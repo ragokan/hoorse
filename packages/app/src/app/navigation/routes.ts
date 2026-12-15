@@ -50,6 +50,7 @@ export type Route =
       sessionId?: string;
     }
   | { kind: "history" }
+  | { kind: "dashboard" }
   | { kind: "automations"; status?: AutomationStatus }
   | { kind: "machine" }
   | { kind: "open-project" }
@@ -121,7 +122,7 @@ export function isFocusModeRoute(route: Route): boolean {
 }
 
 /** Routes outside a host that still show the app chrome. */
-const HOSTLESS_CHROME_ROUTES: ReadonlySet<RouteKind> = new Set(["history", "automations", "machine", "open-project"]);
+const HOSTLESS_CHROME_ROUTES: ReadonlySet<RouteKind> = new Set(["history", "dashboard", "automations", "machine", "open-project"]);
 
 /** `showAppChrome && !settings`: the sidebar belongs on this route (before the user's toggles). */
 export function routeShowsAppChrome(route: Route, hostExists: (hostId: string) => boolean): boolean {
@@ -257,6 +258,7 @@ export function parseRoute(value: unknown): Route | null {
     case "startup":
     case "welcome":
     case "history":
+    case "dashboard":
     case "machine":
     case "open-project":
       return { kind: r.kind };

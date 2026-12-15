@@ -1,0 +1,13 @@
+#!/usr/bin/env bun
+// Fake CI Bun for refresh/daemon tests: answers --version with FAKE_BUN_VERSION and records installs.
+import { appendFileSync } from "node:fs";
+
+const version = process.env.FAKE_BUN_VERSION ?? "1.4.4";
+if (process.argv.includes("--version")) {
+  console.log(version);
+  process.exit(0);
+}
+if (process.env.FAKE_BUN_LOG) {
+  appendFileSync(process.env.FAKE_BUN_LOG, process.argv.slice(2).join(" ") + "\n");
+}
+process.exit(process.env.FAKE_BUN_EXIT ? Number(process.env.FAKE_BUN_EXIT) : 0);

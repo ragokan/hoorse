@@ -158,8 +158,12 @@ function SessionPages(props: { shown: () => boolean }): JSX.Element {
 
 /** The screen of route `r`: the one registered for its kind, made again only when that registration changes. */
 function screen(r: Route): JSX.Element {
-  const component = screenFor(r.kind);
-  return component ? untracked(() => component({ route: r })) : null;
+  // Read the registry reactively: Trustme's runtime (and its Dashboard screen) registers after the first frame.
+  return (
+    <If when={screenFor(r.kind)}>
+      {(component) => untracked(() => component()({ route: r }))}
+    </If>
+  );
 }
 
 /**

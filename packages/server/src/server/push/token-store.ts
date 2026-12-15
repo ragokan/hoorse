@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.js";
 
+interface Subscription {
+  expiresAt: number;
+  principal?: string;
+}
+
 /**
  * Store for Expo push tokens.
  *
@@ -10,7 +15,8 @@ import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.
  */
 export class PushTokenStore {
   private readonly logger: pino.Logger;
-  private subscriptions = new Map<string, number>();
+  // Each token's lease, and the person whose connection registered it when the daemon serves several.
+  private subscriptions = new Map<string, Subscription>();
   private readonly filePath: string;
   private readonly now: () => number;
   private readonly leaseMs: number;
@@ -31,14 +37,22 @@ export class PushTokenStore {
     this.loadFromDisk();
   }
 
-  renewToken(token: string): void {
+  renewToken(token: string, principal?: string): void {
     const normalized = token.trim();
     if (!normalized) return;
     const now = this.now();
-    const currentExpiry = this.subscriptions.get(normalized);
-    if (currentExpiry !== undefined && currentExpiry - now > this.leaseMs / 2) return;
+    const current = this.subscriptions.get(normalized);
+    if (
+      current !== undefined &&
+      current.expiresAt - now > this.leaseMs / 2 &&
+      current.principal === principal
+    )
+      return;
     const next = new Map(this.subscriptions);
-    next.set(normalized, now + this.leaseMs);
+    next.set(normalized, {
+      expiresAt: now + this.leaseMs,
+      ...(principal === undefined ? {} : { principal }),
+    });
     this.persist(next);
     this.subscriptions = next;
     this.logger.debug({ total: this.subscriptions.size }, "Renewed token");
@@ -55,10 +69,11 @@ export class PushTokenStore {
     this.logger.debug({ total: this.subscriptions.size }, "Revoked token");
   }
 
-  getActiveTokens(): string[] {
+  /** `allowed` keeps only the tokens of the people it allows (a token without a person never passes). */
+  getActiveTokens(allowed?: (principal: string | undefined) => boolean): string[] {
     const now = this.now();
     const active = new Map(this.subscriptions);
-    for (const [token, expiresAt] of this.subscriptions) {
+    for (const [token, { expiresAt }] of this.subscriptions) {
       if (expiresAt <= now) {
         active.delete(token);
       }
@@ -72,7 +87,10 @@ export class PushTokenStore {
         // are still excluded from this delivery.
       }
     }
-    return Array.from(active.keys());
+    if (!allowed) return Array.from(active.keys());
+    return Array.from(active).flatMap(([token, { principal }]) =>
+      allowed(principal) ? [token] : [],
+    );
   }
 
   private loadFromDisk(): void {
@@ -83,17 +101,20 @@ export class PushTokenStore {
       ensurePrivateFile(this.filePath);
       const raw = readFileSync(this.filePath, "utf-8");
       const parsed = JSON.parse(raw) as { subscriptions?: unknown };
-      const loaded = new Map<string, number>();
+      const loaded = new Map<string, Subscription>();
       const subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
       for (const value of subscriptions) {
         if (!value || typeof value !== "object") continue;
-        const candidate = value as { token?: unknown; expiresAt?: unknown };
+        const candidate = value as { token?: unknown; expiresAt?: unknown; principal?: unknown };
         if (typeof candidate.token !== "string" || typeof candidate.expiresAt !== "string")
           continue;
         const token = candidate.token.trim();
         const expiresAt = Date.parse(candidate.expiresAt);
         if (token && Number.isFinite(expiresAt)) {
-          loaded.set(token, expiresAt);
+          loaded.set(token, {
+            expiresAt,
+            ...(typeof candidate.principal === "string" ? { principal: candidate.principal } : {}),
+          });
         }
       }
       this.subscriptions = loaded;
@@ -105,14 +126,15 @@ export class PushTokenStore {
     }
   }
 
-  private persist(subscriptions: ReadonlyMap<string, number>): void {
+  private persist(subscriptions: ReadonlyMap<string, Subscription>): void {
     try {
       const payload =
         JSON.stringify(
           {
-            subscriptions: Array.from(subscriptions, ([token, expiresAt]) => ({
+            subscriptions: Array.from(subscriptions, ([token, { expiresAt, principal }]) => ({
               token,
               expiresAt: new Date(expiresAt).toISOString(),
+              ...(principal === undefined ? {} : { principal }),
             })),
           },
           null,

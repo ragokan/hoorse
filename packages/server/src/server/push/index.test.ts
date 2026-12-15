@@ -8,7 +8,7 @@ import { waitFor } from "../../../../../test-utils/bun";
 import { Session } from "../session.js";
 import { DaemonConfigStore } from "../daemon-config-store.js";
 import { DownloadTokenStore } from "../file-download/token-store.js";
-import type { PushNotifications } from "./index.js";
+import type { PushAudience, PushNotifications } from "./index.js";
 import type { ExpoPushOptions } from "./push-service.js";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
@@ -77,6 +77,7 @@ describe("push notifications", () => {
       schedules?: { rows?: unknown; status?: number; throws?: boolean };
       /** Sessions with the retired background annotation and parent claim. */
       legacyHelpers?: string[];
+      audience?: PushAudience;
     } = {},
   ) {
     const home = session.home ?? mkdtempSync(path.join(tmpdir(), "hoorse-push-queue-"));
@@ -87,6 +88,7 @@ describe("push notifications", () => {
     const previewing = Promise.withResolvers<void>();
     const idleMessages = new Map<string, string>();
     const deliveries: PushPayload[] = [];
+    const deliveredTokens: string[][] = [];
     const desktopDeliveries: PushPayload[] = [];
     const reads: string[] = [];
     const paths: string[] = [];
@@ -227,9 +229,11 @@ describe("push notifications", () => {
           },
         },
       },
+      ...(session.audience ? { audience: session.audience } : {}),
       deliver: session.expo
         ? undefined
-        : async (_tokens, payload) => {
+        : async (tokens, payload) => {
+            deliveredTokens.push(tokens);
             deliveries.push(payload);
             if (deliveries.length === 1) {
               started.resolve();
@@ -244,6 +248,7 @@ describe("push notifications", () => {
       desktop: desktopDeliveries,
       desktopSource: {},
       deliveries,
+      deliveredTokens,
       reads,
       readCount,
       deliveredIDs,
@@ -269,6 +274,42 @@ describe("push notifications", () => {
       },
     };
   }
+
+  test("with an audience, only its people's phones hear about a session, and others' presence suppresses nothing", async () => {
+    // Sam hears about "root"; Alex is focused on it in a browser, which would suppress the phone for a single owner.
+    const push = slowPush(undefined, {
+      tokens: false,
+      audience: async (sessionID) => (principal) =>
+        principal === (sessionID === "root" ? "sam" : "alex"),
+    });
+    push.notifications.renew("ExponentPushToken[sam]", "sam");
+    push.notifications.renew("ExponentPushToken[alex]", "alex");
+    push.notifications.renew("ExponentPushToken[nobody]");
+    push.notifications.heartbeat(
+      {},
+      {
+        deviceType: "web",
+        lastActivityAt: new Date().toISOString(),
+        appVisible: true,
+        focusedSessionID: "root",
+        completionNotifications: true,
+      },
+      async () => true,
+      "alex",
+    );
+    push.release();
+    try {
+      push.emit("permission.asked", "root");
+      await waitFor(() => expect(push.deliveries).toHaveLength(1));
+      expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
+      push.emit("permission.asked", "other");
+      await Bun.sleep(100);
+      // Alex is present for "other", so it waits for the browser instead of paging a phone.
+      expect(push.deliveredTokens).toEqual([["ExponentPushToken[sam]"]]);
+    } finally {
+      await push.notifications.close();
+    }
+  });
 
   test("events after notification restore do no promise work per native event", async () => {
     const push = slowPush();
