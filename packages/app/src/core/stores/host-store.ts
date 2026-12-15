@@ -1066,10 +1066,14 @@ export class HostStore {
 
   sessionIsDone(id: string): boolean {
     const session = this.session(id);
+    if (!session) return false;
     const marks = this.marks();
     const pending = this.pendingDone().get(id);
     const markedStay = pending ? pending.stay : this.marksReady() ? (marks?.rows.get(id)?.doneStay ?? null) : undefined;
-    return !!session && isDone(session, markedStay, nowMinute());
+    if (markedStay === undefined) return false;
+    // Both settled cases skip the minute clock so status rollups don't recompute every minute.
+    if (markedStay === sessionDoneStay(session)) return true;
+    return isDone(session, markedStay, nowMinute());
   }
 
   /** The inputs of the status model for one session. */
