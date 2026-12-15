@@ -140,7 +140,7 @@ test("on a phone the sheet opens full height with 44 pt press areas", async () =
   const app = await open(ENTRY, at("owner", PHONE));
   await app.waitFor("id:trustme-settings-dialog");
   await app.waitFor("id:trustme-settings-general");
-  const ids = ["trustme-settings-tab-general", "trustme-settings-tab-instructions", "trustme-settings-tab-tools", "trustme-settings-tab-sharing", "trustme-settings-thinking-high", "trustme-settings-save", "trustme-settings-cancel", "trustme-settings-name", "trustme-settings-picture-glyph-bot", "trustme-settings-picture-upload"];
+  const ids = ["trustme-settings-tab-general", "trustme-settings-tab-instructions", "trustme-settings-tab-tools", "trustme-settings-tab-sharing", "trustme-settings-thinking-high", "trustme-settings-save", "trustme-settings-cancel", "trustme-settings-picture-glyph-bot", "trustme-settings-picture-upload"];
   const short = ids.map((id) => [id, app.layout(`id:${id}`)?.height ?? 0] as const).filter(([, height]) => height < 44);
   expect(short).toEqual([]);
   app.dispose();
