@@ -11,6 +11,7 @@ import {
   isFixedTabId,
   openInSidePanel,
   orderedTabIds,
+  purgeSidePanel,
   selectRelativeSidePanelTab,
   selectSidePanelTab,
   setFixedTabShown,
@@ -100,4 +101,22 @@ test("closing a tab next to Work hands over along the shown order", () => {
   closeSidePanelTabs(s, [t1]);
   expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
   expect(sidePanel(s).tabs).toEqual([]);
+});
+
+test("opening the Work target selects the Work tab while it is shown, else Files", () => {
+  const s = scope("/work/open", "ses_a");
+  expect(openInSidePanel({ scope: s, target: { kind: "work" }, reveal: false })).toBe(FILES_TAB_ID);
+  expect(sidePanel(s).activeTabId).toBe(FILES_TAB_ID);
+  setFixedTabShown(s, WORK_TAB_ID, true);
+  expect(openInSidePanel({ scope: s, target: { kind: "work" }, reveal: false })).toBe(WORK_TAB_ID);
+  expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
+});
+
+test("purging a scope forgets whether its Work tab was shown", () => {
+  const s = scope("/work/purge", "ses_a");
+  setFixedTabShown(s, WORK_TAB_ID, true);
+  expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(true);
+  purgeSidePanel(s);
+  expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(false);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID]);
 });

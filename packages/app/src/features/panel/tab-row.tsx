@@ -39,22 +39,27 @@ function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
 }
 
-/** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. */
-function WorkTabCount(props: { count: number }): JSX.Element {
+/** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. Nothing at 0. */
+function WorkTabCount(props: { scope: SidePanelScope }): JSX.Element {
+  const work = useWorkSummary(props.scope.hostId, props.scope.sessionId ?? "");
   return (
-    <View class="flex-row items-center" testID="side-panel-work-count">
-      <UiText
-        control
-        size="xs"
-        leading="tight-xs"
-        weight="bold"
-        color="status-pill-idle"
-        numberOfLines={1}
-        style={{ fontVariant: ["tabular-nums" as const] }}
-      >
-        {String(props.count)}
-      </UiText>
-    </View>
+    <If when={work.count()}>
+      {(count) => (
+        <View class="flex-row items-center" testID="side-panel-work-count">
+          <UiText
+            control
+            size="xs"
+            leading="tight-xs"
+            weight="bold"
+            color="status-pill-idle"
+            numberOfLines={1}
+            style={{ fontVariant: ["tabular-nums" as const] }}
+          >
+            {String(count())}
+          </UiText>
+        </View>
+      )}
+    </If>
   );
 }
 
@@ -67,16 +72,14 @@ function fileName(path: string): string {
 }
 
 export function SidePanelTabRow(props: { scope: SidePanelScope }) {
-  const work = useWorkSummary(props.scope.hostId, props.scope.sessionId ?? "");
   const items = (): TabItem[] =>
     orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       const path = filePath(target);
-      const count = work.count();
       return {
         id,
         label: tabTitle(target),
-        trailing: id === WORK_TAB_ID && count > 0 ? <WorkTabCount count={count} /> : undefined,
+        trailing: id === WORK_TAB_ID ? <WorkTabCount scope={props.scope} /> : undefined,
         icon: path !== null ? undefined : tabIcon(target),
         leading: path !== null ? <FileIcon fileName={fileName(path)} size={TAB_ICON_SIZE} /> : undefined,
         tooltip: tabTooltip(target),

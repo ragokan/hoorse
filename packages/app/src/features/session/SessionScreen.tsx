@@ -539,6 +539,7 @@ export function SessionView(props: SessionViewProps) {
   // the main session route draws the column and popover (a panel session has its own Work tab).
   // A "dock" need jump scrolls this session's mounted stream to its end.
   if (!props.panel) cleanup(registerWorkStreamEnd({ hostId: props.hostId, sessionId: props.sessionId }, () => stream?.scrollToEnd(true)));
+  // useWorkSummary observes the model (work.state's first read); the fixed Work tab follows its content.
   effect(() => {
     const current = scope();
     if (!current || current.sessionId !== props.sessionId) return;
