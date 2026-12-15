@@ -20,6 +20,7 @@ import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
 import { createDelegation } from "./delegation/tools";
 import { createPeerTools } from "./peers/tools";
+import { createWorkTools } from "./work/tools";
 import { startPeerCleanup } from "./peers/cleanup";
 import { createCleanup } from "./runtime/cleanup";
 import { fiberFailureProblems, setFiberFailureReporter } from "./runtime/fiber-failures";
@@ -50,7 +51,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     reportOwnServiceHealth(ctx);
     const delegation: DelegationCatalog = contributions.delegation ?? (await createDelegation(ctx));
     cleanup.add(() => delegation.close?.());
-    const tools = [...delegation.tools, ...createPeerTools(ctx)];
+    const tools = [...delegation.tools, ...createPeerTools(ctx), ...createWorkTools(ctx)];
     const catalog = await registerDelegationCatalog(ctx, { ...delegation, tools });
     cleanup.add(() => catalog.close());
     // Like the catalog transform, unloading the plugin disposes this registration.
