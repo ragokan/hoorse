@@ -83,10 +83,6 @@ export const STATUS_LABELS: Record<StatusBucket, string> = {
   unknown: "Unknown",
 };
 
-export function statusLabel(bucket: StatusBucket): string {
-  return STATUS_LABELS[bucket];
-}
-
 /** The icon model of a bucket alone (group headers, rolled-up rows). */
 export function statusIconModel(bucket: StatusBucket): StatusModel {
   return STATUS_MODEL_BY_BUCKET[bucket];

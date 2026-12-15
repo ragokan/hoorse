@@ -908,7 +908,7 @@ One icon button, Open in Zed, at the right of the session and folder headers, an
  - Fields: usage. sidebarNavItems,
     sidebarFooterItems (Settings › Sidebar) and terminalScrollbackLines are gone; a saved
     value is dropped on the next save. The General keys (sendBehavior, sendShortcut, autoExpandReasoning, chatDisplay, chatOutlineEnabled) and the sidebar's display keys (workspaceTitleSource, sidebarWorkspaceTrailing, sidebarRowItems) are gone too: their values are fixed, and a stored record that still has them is ignored on load and dropped on the next save.
-  - Read them with `deviceSettings()` or `deviceSetting(key)` (reactive).
+  - Read them with `deviceSettings()` (reactive).
   - `updateDeviceSettings(patch | fn)` applies a change at once, validates it and saves it.
   - Appearance (theme, font sizes) belongs to `src/ui/appearance`.
 - Pages: `registerSettingsPage({ id, label, icon, scope: "device" | "host", keywords, render })`.

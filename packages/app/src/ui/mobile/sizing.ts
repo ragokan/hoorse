@@ -124,7 +124,6 @@ export const TOOLBAR_CONTROL_HEIGHT: LayoutValue = bySizing(TOOLBAR_CONTROL_SIZE
 
 /** The disc of a filled toolbar control (Send, Create) and the frame of the other toolbar controls (Attach has its own table): 32 touch, 28 pointer. */
 export const TOOLBAR_DISC_SIZES: SizingValue = { touch: 32, pointer: TOOLBAR_CONTROL_SIZES.pointer };
-export const TOOLBAR_DISC_SIZE: LayoutValue = bySizing(TOOLBAR_DISC_SIZES);
 
 /** The space between adjacent toolbar controls; touch-sized there is none (the rounded highlights touch). */
 export const TOOLBAR_CONTROL_GAPS: SizingValue = { touch: 0, pointer: 4 };

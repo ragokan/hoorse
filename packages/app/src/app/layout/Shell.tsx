@@ -49,7 +49,7 @@ const HANDLE_POINT = 1;
  * The handles' highlights. They show on a timer after the pointer rests on the handle
  * and hide at once when it leaves; here the indicator's colour snaps (duration 0) after a
  * hover delay and back with none. Tailwind classes are static, so the delays are written out:
- * SIDEBAR_HANDLE_HIGHLIGHT_DELAY_MS (100) and SIDE_PANEL_HANDLE_HIGHLIGHT_DELAY_MS (150).
+ * 100 ms on the sidebar and 150 ms on the side panel.
  *
  * Sidebar (`clipped`): a 1 pt line of foreground at 25% over the sidebar's
  * own right border (the strip is `right: -1`, 6 wide, the line 5 in), hover only: the gap, over the group's border.

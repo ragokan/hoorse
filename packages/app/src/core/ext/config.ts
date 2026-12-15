@@ -114,38 +114,6 @@ export function settingsError(error: unknown): string {
   }
 }
 
-/**
- * The fields of `after` that differ from `before`. The writer merges keys, so a removed key
- * (or a removed environment/header name) cannot be expressed and throws.
- */
-export function changedConfigFields(before: Record<string, JsonValue>, after: Record<string, JsonValue>): Record<string, JsonValue> {
-  for (const key of Object.keys(before)) {
-    if (!(key in after))
-      throw new Error(`The config writer cannot remove ${key}. Remove and recreate this entry to reset it.`);
-    const was = before[key];
-    const now = after[key];
-    if (
-      (key === "environment" || key === "headers" || key === "requestHeaders") &&
-      was &&
-      now &&
-      typeof was === "object" &&
-      typeof now === "object"
-    ) {
-      for (const name of Object.keys(was))
-        if (!(name in Object(now)))
-          throw new Error(`The config writer cannot remove ${name}. Remove and recreate this entry to reset it.`);
-    }
-  }
-  return Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(before[key]) !== JSON.stringify(value)));
-}
-
-/** "Saved." or, when the change waits for the folder to load again, says so. */
-export function saveNotice(result: unknown): string {
-  return result && typeof result === "object" && (result as { applied?: unknown }).applied === "next_load"
-    ? "Saved. Applies when the folder next loads."
-    : "Saved.";
-}
-
 /** Events after which the host config is stale (SettingsResource adds `config.updated`). */
 export const CONFIG_EVENTS = ["rpc.opencode-improved.config.changed"] as const;
 

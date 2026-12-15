@@ -37,8 +37,6 @@ function catalogReads(catalog: () => FolderCatalog | null) {
   };
 }
 
-export type SessionControls = ReturnType<typeof sessionAgentControls>;
-
 /** A session's controls: each choice goes to the host at once (session.switchAgent / switchModel / update). */
 export function sessionAgentControls(input: {
   host: () => HostStore | undefined;
@@ -199,8 +197,6 @@ export function sessionAgentControls(input: {
     },
   };
 }
-
-export type NewSessionControls = ReturnType<typeof newSessionAgentControls>;
 
 /**
  * A new session's controls: the choices stay in the draft until the session is created with them
