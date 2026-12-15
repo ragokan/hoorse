@@ -694,7 +694,10 @@ test("a rerun repeats only the steps that did not pass", async () => {
     "plugin typecheck",
     "plugin lint",
   ]);
-  expect(await stepsRun("app", ["app check", "app build"])).toEqual(["app tests"]);
+  expect(await stepsRun("app", ["app check", "app build"])).toEqual([
+    "app tests",
+    "app script tests",
+  ]);
 });
 
 test("a test-only change gives its changed tests only to the steps that run tests", async () => {

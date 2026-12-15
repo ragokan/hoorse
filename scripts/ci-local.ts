@@ -328,6 +328,8 @@ export const JOBS: Job[] = [
       ["app check", "packages/app", 1, "nsh check"],
       ["app build", "packages/app", 2, "bun scripts/check-release-bundle.mjs"],
       ["app tests", "packages/app", 4, "sh scripts/test-headless.sh"],
+      // The app's script checks: node --test on scripts/*.test.mjs and package-local-test.sh.
+      ["app script tests", "packages/app", 1, "sh scripts/test-scripts.sh"],
     ],
   },
 ];
