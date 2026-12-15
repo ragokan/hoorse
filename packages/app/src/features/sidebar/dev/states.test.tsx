@@ -138,10 +138,6 @@ test("the offline fixture host gets no callout (a disconnected host is expected)
 test("a group past seven rows ends in Show more; done rows wait behind it, Show less folds them again", async () => {
   const app = await open(ENTRY, scenario("many"));
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  // Done starts collapsed: open it to reach its twelve-row preview (the fixture's two plus ten added).
-  await app.waitFor("id:sidebar-status-group-done");
-  expect(app.accessibility("id:sidebar-status-group-done")?.label).toBe("Done group, 12 sessions");
-  await app.press("id:sidebar-status-group-done");
   const more = "label:Show more";
   await app.waitFor(more);
   const hidden = "id:sidebar-session-row-ses_fx_more_9";
@@ -156,8 +152,6 @@ test("a group past seven rows ends in Show more; done rows wait behind it, Show 
 
 test("a selected row past the preview stays shown, hoisted to the top of its group", async () => {
   const app = await open(ENTRY, scenario("many"));
-  await app.waitFor("id:sidebar-status-group-done");
-  await app.press("id:sidebar-status-group-done");
   await app.waitFor("label:Show more");
   await app.press("label:Show more");
   await reveal(app, "id:sidebar-session-row-ses_fx_more_9");

@@ -83,25 +83,17 @@ test("a row opened while the list is scrolled away from it comes back into view"
 
 test("Show more lists a big group's 80 done rows, laying out only those in reach", async () => {
   const app = await openLarge();
-  // Fold the Idle group's 440 rows away: the Done group's header is next, collapsed with its count.
+  // Fold the Idle group's 440 rows away: the Done group's preview is next.
   await app.scroll("id:sidebar-scroll", 600);
   await app.waitUntil(() => inView(app, "id:sidebar-status-group-idle"));
   await app.press("id:sidebar-status-group-idle");
-  await app.waitUntil(() => inView(app, "id:sidebar-status-group-done"));
-  expect(app.accessibility("id:sidebar-status-group-done")?.label).toBe("Done group, 82 sessions");
-  expect(app.accessibility("id:sidebar-status-group-count-done")?.name).toBe("82");
-  // Open Done: its preview shows seven rows, with Show more for the rest.
-  await app.press("id:sidebar-status-group-done");
   await app.waitFor("label:Show more");
-  expect(app.accessibility("id:sidebar-status-group-done")?.label).toBe("Done group");
-  expect(app.count("id:sidebar-status-group-count-done")).toBe(0);
   expect(rendered(app, "Lab experiment")).toBeLessThan(8);
   await app.press("label:Show more");
   await app.waitUntil(() => rendered(app, "Lab experiment") > 8);
   expect(rendered(app, "Lab experiment")).toBeLessThan(40);
   expect(app.count(row(labDone(70)))).toBe(0);
-  // Scrolled into the expanded group, the rows near the top are released and only those in reach stay laid out.
-  for (let step = 0; step < 3 && app.count(row(labDone(0))) > 0; step++) await app.scroll("id:sidebar-scroll", 1200);
+  await app.scroll("id:sidebar-scroll", 1200);
   await app.waitUntil(() => app.count(row(labDone(0))) === 0);
   expect(rendered(app, "Lab experiment")).toBeLessThan(40);
   app.dispose();

@@ -16,19 +16,6 @@ const ROWS = ["ses_pc_pinned", "ses_pc_done", "ses_pc_copy", "ses_pc_remote"];
 const iconBg = (app: { viewStyle(selector: string): { backgroundColor?: string | null } | null | undefined }, id: string) =>
   app.viewStyle(`id:sidebar-row-project-icon-${id} >> id:project-icon-fallback`)?.backgroundColor;
 
-/** Done starts collapsed: open it so the fixture's done row (ses_pc_done) is listed. */
-async function openDone(app: App) {
-  await app.waitFor("id:sidebar-status-group-done");
-  await app.press("id:sidebar-status-group-done");
-  await app.waitFor("id:sidebar-session-row-ses_pc_done");
-}
-
-/** Every colour row waits for: the open groups' rows, then Done's row. */
-async function waitRows(app: App) {
-  for (const id of ROWS) if (id !== "ses_pc_done") await app.waitFor(`id:sidebar-session-row-${id}`);
-  await openDone(app);
-}
-
 /** Every swatch and the Default pill: the size, the row's columns and that the columns fill the row. */
 function expectGrid(app: { layout(selector: string): { x: number; y: number; width: number; height: number } | null | undefined }, size: number, columns: number) {
   for (const name of IDENTITY_COLOR_NAMES) {
@@ -51,7 +38,7 @@ test("touch: 44 pt swatches, 6 a row, filling the phone's 384 pt picker", async 
     const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
     await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
     if (!drawerOpen()) await app.press("id:header-menu-button");
-    await openDone(app);
+    await app.waitFor("id:sidebar-session-row-ses_pc_done");
     await app.press("id:sidebar-session-kebab-ses_pc_done");
     await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
     await app.press("id:sidebar-workspace-menu-project-colour-ses_pc_done");
@@ -67,7 +54,7 @@ test("touch: 44 pt swatches, 6 a row, filling the phone's 384 pt picker", async 
 test("one project name draws one Default colour across pinned, grouped, two hosts and two directories", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await waitRows(app);
+    for (const id of ROWS) await app.waitFor(`id:sidebar-session-row-${id}`);
     for (const id of ROWS) expect(iconBg(app, id)).toBe(RENDAIR_DEFAULT);
   } finally {
     app.dispose();
@@ -77,7 +64,7 @@ test("one project name draws one Default colour across pinned, grouped, two host
 test("Project colour… picks on every row at once, and Default clears it", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await waitRows(app);
+    for (const id of ROWS) await app.waitFor(`id:sidebar-session-row-${id}`);
     await app.rightClick("id:sidebar-session-row-ses_pc_done");
     await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
     await app.press("id:sidebar-workspace-menu-project-colour-ses_pc_done");
@@ -131,7 +118,7 @@ const imageShown = (app: { shows(selector: string): boolean }, id: string) =>
 test("Image… shows on every row, a colour clears it, and Default clears both", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await waitRows(app);
+    for (const id of ROWS) await app.waitFor(`id:sidebar-session-row-${id}`);
     const openPicker = async (id: string) => {
       await app.rightClick(`id:sidebar-session-row-${id}`);
       await app.waitFor(`id:sidebar-workspace-menu-project-colour-${id}`);
@@ -173,7 +160,7 @@ test("a second image pick replaces the first on every row", async () => {
     modules: { nsh: { "Image.prefetch": (src: string) => { prefetched.push(src); return Promise.resolve(); } } },
   });
   try {
-    await waitRows(app);
+    for (const id of ROWS) await app.waitFor(`id:sidebar-session-row-${id}`);
     const openPicker = async () => {
       await app.rightClick("id:sidebar-session-row-ses_pc_done");
       await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
@@ -205,7 +192,7 @@ test("a second image pick replaces the first on every row", async () => {
 test("a 60 KB source image is accepted under the 64 KB limit", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await openDone(app);
+    await app.waitFor("id:sidebar-session-row-ses_pc_done");
     const big = new Uint8Array(60 * 1024);
     big.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     await app.rightClick("id:sidebar-session-row-ses_pc_done");
@@ -224,7 +211,7 @@ test("a 60 KB source image is accepted under the 64 KB limit", async () => {
 test("the picker marks Image… selected after an image pick, not Default", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await openDone(app);
+    await app.waitFor("id:sidebar-session-row-ses_pc_done");
     const openPicker = async () => {
       await app.rightClick("id:sidebar-session-row-ses_pc_done");
       await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
@@ -257,7 +244,7 @@ test("the picker marks Image… selected after an image pick, not Default", asyn
 test("an oversized or invalid image shows an error and stores nothing", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await openDone(app);
+    await app.waitFor("id:sidebar-session-row-ses_pc_done");
     const openPicker = async () => {
       await app.rightClick("id:sidebar-session-row-ses_pc_done");
       await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
@@ -299,7 +286,7 @@ test("an oversized or invalid image shows an error and stores nothing", async ()
 test("Mac: hovering a swatch rings it and shows its colour name; swatches carry their names for accessibility", async () => {
   const app = await open(ENTRY, WINDOW);
   try {
-    await waitRows(app);
+    for (const id of ROWS) await app.waitFor("id:sidebar-session-row-" + id);
     await app.rightClick("id:sidebar-session-row-ses_pc_done");
     await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
     await app.press("id:sidebar-workspace-menu-project-colour-ses_pc_done");

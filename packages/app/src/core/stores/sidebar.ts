@@ -45,13 +45,9 @@ import {
 
 const PREFS_KEY = "core.sidebar.v1";
 
-/** Groups that start collapsed on every launch: only Done. A tap flips the state for the rest of the run. */
-const DEFAULT_COLLAPSED: Readonly<Record<string, boolean>> = { "status:done": true };
-
 /**
- * The sidebar's memory-only state: which status groups are collapsed. Done starts collapsed; every other group starts
- * open. It once saved the view too (grouping, sort, filters, manual order, under `core.sidebar.v1`); loading clears
- * what an older version left there.
+ * The sidebar's memory-only state: which status groups are collapsed. It once saved the view too (grouping, sort,
+ * filters, manual order, under `core.sidebar.v1`); loading clears what an older version left there.
  */
 export class SidebarPrefs {
   private readonly collapsedSignal = signal<Readonly<Record<string, boolean>>>({});
@@ -64,12 +60,11 @@ export class SidebarPrefs {
   }
 
   readonly ready: Accessor<boolean> = () => this.readySignal();
-  /** The effective state: the user's choice this run, else the key's default (Done is collapsed). */
   collapsed(key: string): boolean {
-    return this.collapsedSignal()[key] ?? DEFAULT_COLLAPSED[key] ?? false;
+    return this.collapsedSignal()[key] ?? false;
   }
   toggleCollapsed(key: string) {
-    this.collapsedSignal.update((map) => ({ ...map, [key]: !(map[key] ?? DEFAULT_COLLAPSED[key] ?? false) }));
+    this.collapsedSignal.update((map) => ({ ...map, [key]: !map[key] }));
   }
 
   private async load() {
