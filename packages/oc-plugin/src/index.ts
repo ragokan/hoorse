@@ -15,6 +15,7 @@ import { registerImageBudget } from "./media/register";
 import { registerModelFallback } from "./model-fallback/register";
 import { createProjectsRpc } from "./projects/register";
 import { createUsageSidebarRpc } from "./usage-sidebar/register";
+import { createWorkStateRpc } from "./work/register";
 import { createCatalogRpc } from "./catalog/register";
 import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
@@ -78,6 +79,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       ...(delegation.rpc === undefined ? [] : [delegation.rpc]),
       await createProjectsRpc(ctx),
       createUsageSidebarRpc(ctx),
+      createWorkStateRpc(ctx),
       ...(contributions.rpc ?? []),
     ];
     const definition: Rpc.PortableDefinition = {
