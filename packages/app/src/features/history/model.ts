@@ -9,6 +9,7 @@ import {
   type SessionNode,
 } from "../../core";
 import { scoreTextFields } from "@hoorse/protocol/search/text-match";
+import { whileAppDataActive } from "../../app";
 import { ALL_HOSTS } from "../../ui";
 import { archivedFailures, archivedLoadState, archivedSessionTree, ensureArchived } from "./archived";
 import { branchReaderFor } from "../sidebar/branch-reader";
@@ -66,7 +67,8 @@ export function createHistoryModel(input: { core: Core; hostId: () => string; se
   const { core } = input;
   // One clock for the age filter, renewed every few minutes and on refresh.
   const now = signal(Date.now());
-  effect(() => {
+  whileAppDataActive(() => {
+    now.set(Date.now());
     const timer = setInterval(() => now.set(Date.now()), CLOCK_MS);
     return () => clearInterval(timer);
   });
