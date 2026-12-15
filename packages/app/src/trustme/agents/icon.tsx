@@ -11,7 +11,7 @@ export function AgentIcon(props: { agent: AgentView; size: number }) {
       identityKey={projectIdentityKey(props.agent.name)}
       color={projectColorName(props.agent.icon?.color)}
       size={props.size}
-      iconDataUri={props.agent.icon?.override}
+      iconDataUri={props.agent.icon?.image ?? props.agent.icon?.override}
     />
   );
 }
