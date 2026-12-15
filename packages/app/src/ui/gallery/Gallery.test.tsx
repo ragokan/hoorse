@@ -304,21 +304,20 @@ test("inline rename: typing in another input commits on blur", async () => {
   expect(app.shows("id:rename-field")).toBe(false);
 });
 
-test("ProjectIcon sizes the initial from its tile: 80 % of the tile, at least 12 pt, semibold", async () => {
-  // The cap height is ~0.7 em, so 80 % of the tile is a cap that fills about 56 % of the square; the 12 pt
-  // floor only lifts the 14 pt tile (to 60 %).
-  expect(projectIconTextSize(22)).toBe(17.5);
-  expect(projectIconTextSize(26)).toBe(21);
-  expect(projectIconTextSize(16)).toBe(13);
+test("ProjectIcon sizes the initial from its tile: round(size × 0.5 + 4) pt, at least 12 pt, semibold", async () => {
+  // The 12 pt floor lifts the 14 pt tile; 16 pt tiles sit at the floor, the sidebar badges at 15 and 17.
+  expect(projectIconTextSize(22)).toBe(15);
+  expect(projectIconTextSize(26)).toBe(17);
+  expect(projectIconTextSize(16)).toBe(12);
   expect(projectIconTextSize(14)).toBe(12);
-  expect(projectIconTextSize(40)).toBe(32);
+  expect(projectIconTextSize(40)).toBe(24);
   expect(projectIconTextSize(10)).toBe(12);
   const app = await openGallery("sidebar-kit");
   const cases = [
-    { text: "P", tile: 16, font: 13 },
+    { text: "P", tile: 16, font: 12 },
     { text: "P", tile: 14, font: 12 },
-    { text: "N", tile: 24, font: 19 },
-    { text: "N", tile: 32, font: 25.5 },
+    { text: "N", tile: 24, font: 16 },
+    { text: "N", tile: 32, font: 20 },
   ];
   for (const [index, row] of cases.entries()) {
     const fallback = `id:project-icon-fallback >> nth=${index}`;
@@ -326,9 +325,8 @@ test("ProjectIcon sizes the initial from its tile: 80 % of the tile, at least 12
     const span = app.spanStyle(`${fallback} >> text:${row.text}`);
     expect(span.fontSize).toBe(row.font);
     expect(span.fontWeight).toBe(600);
-    expect(span.fontSize / row.tile).toBeGreaterThanOrEqual(0.79);
-    expect(span.fontSize / row.tile).toBeLessThanOrEqual(0.86);
     expect(span.fontSize).toBeGreaterThanOrEqual(12);
+    expect(span.fontSize).toBeLessThanOrEqual(row.tile * 0.9);
   }
   expect(app.layout("id:scroll-no-bar")?.height).toBeGreaterThan(0);
 });

@@ -98,7 +98,7 @@ Do not animate a brain icon in reasoning rows, group summaries or the working in
 
 Use semantic status tokens. `StatusBadge` owns the tinted pill fill and corresponding text; dots have their own tokens because a small solid mark needs a different contrast band. Do not hand-build translucent status colors or invent a separate palette for one screen.
 
-Keep identity colors in their shared contrast band and use the shared foreground helper for host labels. A generated project icon is a solid square in its identity colour's light tone with a semibold initial in `surfaceSidebar`, sized from its tile (80 %, so the cap height fills about 56 % of the square, never under 12 pt). Keep identity and execution state separate.
+Keep identity colors in their shared contrast band and use the shared foreground helper for host labels. A generated project icon is a solid square in its identity colour's light tone with a semibold initial in `surfaceSidebar`, sized from its tile (`round(size × 0.5 + 4)` pt: 15 on the 22 pt sidebar badge, 17 on the 26 pt phone one, 12 on 16 pt tiles, 24 on the 40 pt edit preview, never under 12 pt). Keep identity and execution state separate.
 
 A project's generated icon takes its colour from the server and project IDs that `ProjectIconView` receives, and derives the key itself. A surface never passes its own key: the sidebar, Command Center, project picker and Settings must show one colour for one project.
 

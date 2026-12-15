@@ -20,12 +20,12 @@ export function projectIconRadius(size: number): number {
 }
 
 /**
- * The generated initial's point size for an icon of `size` points: 80 % of the tile, so an uppercase cap height
- * fills about 56 % of the square (the cap height is ~0.7 em), rounded to the nearest half point and never under
- * 12 (the type floor). Every surface sizes its initial from the tile alone.
+ * The generated initial's point size for an icon of `size` points: `round(size × 0.5 + 4)`, never under 12 (the
+ * type floor). Gives 15 on the 22 pt desktop sidebar badge, 17 on the 26 pt phone one, 12 on 16 pt tiles and 24 on
+ * the 40 pt edit preview. Every surface sizes its initial from the tile alone.
  */
 export function projectIconTextSize(size: number): number {
-  return Math.max(12, Math.round(size * 0.8 * 2) / 2);
+  return Math.max(12, Math.round(size * 0.5 + 4));
 }
 
 /**

@@ -50,7 +50,7 @@ test("mod+p opens the Command Center with All, Workspaces and Actions; Escape an
   app.dispose();
 });
 
-test("a workspace row's project letter is 13 pt on its 16 pt icon (80 % of the tile), semibold", async () => {
+test("a workspace row's project letter is 12 pt on its 16 pt icon (round(size × 0.5 + 4)), semibold", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
@@ -58,7 +58,7 @@ test("a workspace row's project letter is 13 pt on its 16 pt icon (80 % of the t
   const letter = "id:command-center-results >> id:project-icon-fallback >> text:/^[A-Z]$/ >> nth=0";
   await app.waitFor(letter);
   const style = app.spanStyle(letter);
-  expect(style.fontSize).toBe(13);
+  expect(style.fontSize).toBe(12);
   expect(style.fontWeight).toBe(600);
   app.dispose();
 });

@@ -77,7 +77,7 @@ export function SidebarKitPage() {
           <Caption testID="bare-value">{`value: ${bare()}`}</Caption>
         </Row>
       </Section>
-      <Section title="ProjectIcon: the initial scales from its tile (13 on 16, 12 on 14, 19 on 24, 25.5 on 32)">
+      <Section title="ProjectIcon: the initial scales from its tile (12 on 16, 12 on 14, 16 on 24, 20 on 32)">
         <Row>
           <ProjectIcon initial="P" identityKey="local:hoorse" size={16} />
           <ProjectIcon initial="P" identityKey="local:hoorse" size={14} />

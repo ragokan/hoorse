@@ -140,20 +140,20 @@ test("Projects: the list and Remove; a project's pencil edits it in a popup, wit
   app.dispose();
 });
 
-test("Projects: the generated initial scales from its tile (13 on the 16 pt row, 32 on the 40 pt edit preview), semibold", async () => {
+test("Projects: the generated initial scales from its tile (12 on the 16 pt row, 24 on the 40 pt edit preview), semibold", async () => {
   const app = await open(ENTRY, at("projects"));
   await app.waitFor("id:project-edit-prj_harbor");
   const row = "id:project-icon-local:prj_harbor >> id:project-icon-fallback";
   expect(app.layout(row)?.width).toBe(16);
   const rowLetter = app.spanStyle(`${row} >> text:/^[A-Z]$/ >> nth=0`);
-  expect(rowLetter.fontSize).toBe(13);
+  expect(rowLetter.fontSize).toBe(12);
   expect(rowLetter.fontWeight).toBe(600);
   await app.press("id:project-edit-prj_harbor");
   await app.waitFor("id:project-edit-sheet");
   const sheet = "id:project-edit-sheet >> id:project-icon-fallback";
   expect(app.layout(sheet)?.width).toBe(40);
   const sheetLetter = app.spanStyle(`${sheet} >> text:/^[A-Z]$/ >> nth=0`);
-  expect(sheetLetter.fontSize).toBe(32);
+  expect(sheetLetter.fontSize).toBe(24);
   expect(sheetLetter.fontWeight).toBe(600);
   app.dispose();
 });
