@@ -1,5 +1,5 @@
 import pLimit from "p-limit";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, type FileHandle } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
 import { FileTransferOpcode, type FileTransferFrame } from "@hoorse/protocol/binary-frames/index";
@@ -21,9 +21,11 @@ interface PendingUpload {
   mimeType: string;
   size: number;
   path: string;
+  handle: FileHandle | null;
   receivedBytes: number;
   started: boolean;
-  staleTimeout: ReturnType<typeof setTimeout>;
+  lastActivityAt: number;
+  staleTimeout: ReturnType<typeof setTimeout> | undefined;
   queue: ReturnType<typeof pLimit>;
   cleanup?: Promise<void>;
 }
@@ -63,11 +65,14 @@ export class FileUploadStore {
       mimeType: request.mimeType,
       size: request.size,
       path: join(uploadDir, fileName),
+      handle: null,
       receivedBytes: 0,
       started: false,
-      staleTimeout: this.createStaleUploadTimeout(source, request.requestId),
+      lastActivityAt: Date.now(),
+      staleTimeout: undefined,
       queue: pLimit(1),
     };
+    this.armStaleUploadTimeout(upload);
     const uploads = this.pending.get(source) ?? new Map<string, PendingUpload>();
     uploads.set(request.requestId, upload);
     this.pending.set(source, uploads);
@@ -82,7 +87,7 @@ export class FileUploadStore {
     if (!upload) {
       return null;
     }
-    this.refreshStaleUploadTimeout(upload);
+    upload.lastActivityAt = Date.now();
 
     const operation = upload.queue(() => this.applyFrame(upload, frame));
     void operation.then(
@@ -121,12 +126,12 @@ export class FileUploadStore {
 
   private async startWriting(upload: PendingUpload): Promise<void> {
     await mkdir(join(this.hoorseHome, "uploads", upload.id), { recursive: true });
-    await writeFile(upload.path, new Uint8Array());
+    upload.handle = await open(upload.path, "w");
     upload.started = true;
   }
 
   private async writeChunk(upload: PendingUpload, bytes: Uint8Array): Promise<void> {
-    if (!upload.started) {
+    if (!upload.started || !upload.handle) {
       throw new Error("Upload chunks arrived before file begin.");
     }
     const nextReceivedBytes = upload.receivedBytes + bytes.byteLength;
@@ -135,12 +140,24 @@ export class FileUploadStore {
         `Upload exceeded declared size: expected ${upload.size}, received ${nextReceivedBytes}.`,
       );
     }
-    await appendFile(upload.path, bytes);
+    const handle = upload.handle;
+    let offset = 0;
+    while (offset < bytes.byteLength) {
+      const { bytesWritten } = await handle.write(
+        bytes,
+        offset,
+        bytes.byteLength - offset,
+        upload.receivedBytes + offset,
+      );
+      if (bytesWritten === 0) throw new Error("Could not write upload chunk.");
+      offset += bytesWritten;
+    }
     upload.receivedBytes += bytes.byteLength;
   }
 
   private async completeUpload(upload: PendingUpload): Promise<FileUploadResponse> {
     this.clearPendingUpload(upload);
+    await this.closeUploadHandle(upload);
     if (upload.receivedBytes !== upload.size) {
       await this.removeUploadDirectory(upload);
       return buildUploadResponse(
@@ -152,22 +169,25 @@ export class FileUploadStore {
     return buildUploadResponse(upload, null);
   }
 
-  private createStaleUploadTimeout(
-    source: object,
-    requestId: string,
-  ): ReturnType<typeof setTimeout> {
+  private armStaleUploadTimeout(upload: PendingUpload, delayMs = this.staleUploadTimeoutMs): void {
     const timeout = setTimeout(() => {
-      const upload = this.pending.get(source)?.get(requestId);
+      if (this.pending.get(upload.source)?.get(upload.requestId) !== upload) return;
+      const idleFor = Date.now() - upload.lastActivityAt;
+      if (idleFor < this.staleUploadTimeoutMs) {
+        this.armStaleUploadTimeout(upload, this.staleUploadTimeoutMs - idleFor);
+        return;
+      }
       // Cancelling an upload that is being replaced or went stale; nothing waits on the outcome.
-      if (upload) void this.cancel(upload).catch(() => {});
-    }, this.staleUploadTimeoutMs);
+      void this.cancel(upload).catch(() => {});
+    }, delayMs);
     timeout.unref?.();
-    return timeout;
+    upload.staleTimeout = timeout;
   }
 
-  private refreshStaleUploadTimeout(upload: PendingUpload): void {
-    clearTimeout(upload.staleTimeout);
-    upload.staleTimeout = this.createStaleUploadTimeout(upload.source, upload.requestId);
+  private async closeUploadHandle(upload: PendingUpload): Promise<void> {
+    const handle = upload.handle;
+    upload.handle = null;
+    await handle?.close();
   }
 
   private cancel(upload: PendingUpload): Promise<void> {
@@ -175,6 +195,7 @@ export class FileUploadStore {
     this.clearPendingUpload(upload);
     upload.cleanup = upload.queue(async () => {
       if (!upload.completed) await this.removeUploadDirectory(upload);
+      else await this.closeUploadHandle(upload);
       return undefined;
     });
     upload.finished(null);
@@ -183,6 +204,7 @@ export class FileUploadStore {
 
   private clearPendingUpload(upload: PendingUpload): void {
     clearTimeout(upload.staleTimeout);
+    upload.staleTimeout = undefined;
     const uploads = this.pending.get(upload.source);
     if (uploads?.get(upload.requestId) === upload) uploads.delete(upload.requestId);
     if (uploads?.size === 0) this.pending.delete(upload.source);
@@ -194,7 +216,11 @@ export class FileUploadStore {
   }
 
   private async removeUploadDirectory(upload: PendingUpload): Promise<void> {
-    await rm(join(this.hoorseHome, "uploads", upload.id), { recursive: true, force: true });
+    try {
+      await this.closeUploadHandle(upload);
+    } finally {
+      await rm(join(this.hoorseHome, "uploads", upload.id), { recursive: true, force: true });
+    }
   }
 }
 

@@ -2,7 +2,9 @@ import { advanceTimersByTimeAsync } from "../../../../../test-utils/bun.js";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, describe, expect, it, mock, vi } from "bun:test";
+
+type FileUploadStore = import("./index.js").FileUploadStore;
 
 import {
   decodeFileTransferFrame,
@@ -10,7 +12,34 @@ import {
   FileTransferOpcode,
   type FileTransferFrame,
 } from "@hoorse/protocol/binary-frames/index";
-import { FileUploadStore } from "./index.js";
+
+const actualFs = await import("node:fs/promises");
+const actualOpen = actualFs.open;
+const actualAppendFile = actualFs.appendFile;
+const actualWriteFile = actualFs.writeFile;
+const actualMkdir = actualFs.mkdir;
+const actualRm = actualFs.rm;
+let writeOperations = 0;
+let openOperations = 0;
+mock.module("node:fs/promises", () => ({
+  ...actualFs,
+  mkdir: actualMkdir,
+  rm: actualRm,
+  open: async (...args: Parameters<typeof actualOpen>) => {
+    writeOperations += 1;
+    openOperations += 1;
+    return actualOpen(...args);
+  },
+  appendFile: async (...args: Parameters<typeof actualAppendFile>) => {
+    writeOperations += 1;
+    return actualAppendFile(...args);
+  },
+  writeFile: async (...args: Parameters<typeof actualWriteFile>) => {
+    writeOperations += 1;
+    return actualWriteFile(...args);
+  },
+}));
+const { FileUploadStore } = await import("./index.js");
 
 const tempDirs: string[] = [];
 
@@ -200,6 +229,64 @@ describe("file uploads", () => {
       },
     });
     expect(readFileSync(path, "utf8")).toBe("new");
+  });
+
+  it("uses one write handle and one stale timer across chunks", async () => {
+    vi.useFakeTimers();
+    const hoorseHome = makeHoorseHome();
+    const uploads = new FileUploadStore({ hoorseHome, staleUploadTimeoutMs: 60_000 });
+    const chunks = ["one", "two", "three", "four", "five", "six", "seven", "eight"];
+    const content = chunks.join("");
+    writeOperations = 0;
+    openOperations = 0;
+    const timeout = vi.spyOn(globalThis, "setTimeout");
+    try {
+      uploads.beginUpload({
+        type: "file.upload.request",
+        fileName: "chunks.txt",
+        mimeType: "text/plain",
+        size: content.length,
+        modifiedAt: "2026-05-02T00:00:00.000Z",
+        requestId: "req-many-chunks",
+      });
+      await expect(uploads.receiveFrame(uploadBegins("req-many-chunks"))).resolves.toBeNull();
+      for (const chunk of chunks) {
+        await expect(
+          uploads.receiveFrame(uploadChunk("req-many-chunks", chunk)),
+        ).resolves.toBeNull();
+      }
+      const result = await uploads.receiveFrame(uploadEnds("req-many-chunks"));
+      expect(result?.payload.error).toBeNull();
+      expect(timeout).toHaveBeenCalledTimes(1);
+    } finally {
+      timeout.mockRestore();
+    }
+    expect(writeOperations).toBe(1);
+    expect(openOperations).toBe(1);
+    expect(readFileSync(uploadedPath(hoorseHome, "chunks.txt"), "utf8")).toBe(content);
+  });
+
+  it("closes the write handle when an upload overflows", async () => {
+    const hoorseHome = makeHoorseHome();
+    const uploads = new FileUploadStore({ hoorseHome });
+    uploads.beginUpload({
+      type: "file.upload.request",
+      fileName: "overflow.txt",
+      mimeType: "text/plain",
+      size: 3,
+      modifiedAt: "2026-05-02T00:00:00.000Z",
+      requestId: "req-overflow-open",
+    });
+    await uploads.receiveFrame(uploadBegins("req-overflow-open"));
+    await expect(
+      uploads.receiveFrame(uploadChunk("req-overflow-open", "too long")),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        payload: expect.objectContaining({ error: expect.stringContaining("exceeded") }),
+      }),
+    );
+    expect(existsSync(join(hoorseHome, "uploads"))).toBe(true);
+    expect(readdirSync(join(hoorseHome, "uploads"))).toEqual([]);
   });
 
   it("keeps an active upload alive beyond the initial stale timeout", async () => {
