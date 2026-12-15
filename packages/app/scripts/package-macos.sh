@@ -133,8 +133,8 @@ fi
 app=$(ls -d "$out"/*.app | head -1)
 node scripts/check-package-fakes.mjs "$app"
 if [ -n "$beta" ]; then
-  # The azure tile is also an Icon Composer icon, or macOS's Dark icon style draws the .icns tile black (mac-app-icon.mjs).
-  node scripts/mac-app-icon.mjs "$app" "$(node scripts/beta-channel.mjs --get iconFill)"
+  # The azure tile is also an Icon Composer icon, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
+  node scripts/app-icon.mjs "$app" "$(node scripts/beta-channel.mjs --get iconFill)"
   bin_dir=$(cd "$app/Contents/MacOS" && pwd)
   target=darwin-$(node -p 'process.arch')
   version=$(node scripts/beta-channel.mjs --get version)

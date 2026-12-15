@@ -91,9 +91,11 @@ above; nothing else differs and no second manifest is kept). The beta's channel 
 data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. Bump
 `BETA.version` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
 keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
-`assets/images/source/`. `package-macos.sh --beta` also compiles the Mac beta's azure icon into `Assets.car`
-(`scripts/mac-app-icon.mjs`, needs Xcode on the packaging host): with the `.icns` alone, a Mac whose icon style is
-Dark (`defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black.
+`assets/images/source/`. `package-macos.sh --beta` and `package-mobile.sh ios-device --beta` also give the beta's icon a dark variant of its
+own (`scripts/app-icon.mjs`; the Mac's is an Icon Composer icon compiled with Xcode's `actool`, so the packaging host
+needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whose icon style is Dark (on the Mac
+`defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
+light and dark; Tinted and Clear are the system's.
 
 A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
 iPad's `.app` is unsigned with `ios-device --beta --no-sign`) and a host that holds the keys finishes:

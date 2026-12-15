@@ -16,9 +16,10 @@
 //   schemes              hoorse-beta
 //   icon                 assets/images/beta/: the Mac and iOS icons (the horse on azure #3B82F6; their vector
 //                        masters are in assets/images/source/). Android keeps Hoorse's transparent foreground
-//                        on an azure adaptive background. The Mac app also gets an Icon Composer icon in that azure
-//                        (scripts/mac-app-icon.mjs, run by package-macos.sh --beta): the .icns alone is drawn black
-//                        in macOS's Dark icon style
+//                        on an azure adaptive background. The Mac app also gets an Icon Composer icon in that azure and
+//                        the iOS app a dark icon of its own (scripts/app-icon.mjs, run by package-macos.sh --beta and
+//                        package-mobile.sh ios-device --beta): the .icns, or iOS's single image, alone is drawn black
+//                        in the Dark icon style of macOS and iPadOS
 //   version, build       the release train's version and 1_00_<minor>_<patch>_<NNN> with NNN the beta's
 //                        number: beta 1 of 0.1.0 is 101000001, and 101000999 is left to the 0.1.0 release
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,7 +36,7 @@ export const BETA = {
   scheme: "hoorse-beta",
   icons: {
     macos: "assets/images/beta/icon-macos.png",
-    /** The colour of the Mac app's Icon Composer icon (scripts/mac-app-icon.mjs): it keeps it in macOS's Dark icon style. */
+    /** The colour of the Mac app's Icon Composer icon (scripts/app-icon.mjs): it keeps it in macOS's Dark icon style. */
     macosFill: "#3B82F6",
     androidBackground: "#3B82F6",
     ios: "assets/images/beta/icon.png",
