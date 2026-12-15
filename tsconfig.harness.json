@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "preserve",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "types": ["bun", "node"]
+  },
+  "include": ["test-utils/**/*.ts", "packages/protocol/src/opencode-version.test.ts"]
+}

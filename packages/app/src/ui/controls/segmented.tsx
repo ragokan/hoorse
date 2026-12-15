@@ -1,0 +1,79 @@
+import { Toggle, ToggleGroup } from "nsh/base";
+import { Icon, type IconName } from "../icons/Icon";
+import { UiText } from "../text";
+import { cx, FOCUS_RING } from "./shared";
+
+export type SegmentedSize = "xs" | "sm" | "md";
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+  icon?: IconName;
+  disabled?: boolean;
+  testID?: string;
+}
+
+const CONTAINER: Record<SegmentedSize, string> = { xs: "min-h-[30px]", sm: "min-h-8", md: "min-h-11" };
+/** Segment: min height 26 / 28 / 38, padding-x 8 / 8 / 12, radius 12 / 12 / 16 (`segmentedSegment*`). */
+const SEGMENT: Record<SegmentedSize, string> = {
+  xs: "min-h-[26px] px-2 rounded-xl",
+  sm: "min-h-7 px-2 rounded-xl",
+  md: "min-h-[38px] px-3 rounded-2xl",
+};
+const ICON: Record<SegmentedSize, number> = { xs: 12, sm: 14, md: 16 };
+
+export interface SegmentedControlProps<T extends string> {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  size?: SegmentedSize;
+  /** Wrap onto more lines. */
+  wrap?: boolean;
+  testID?: string;
+}
+
+/**
+ * A segmented control: transparent row, gap 4; segments `foreground-muted` text, `surface2`
+ * on hover, `surface3` pressed and selected (`foreground` text and glyph), half opacity disabled. A `ToggleGroup`
+ * of `Toggle`s (nsh/base): one Tab stop, the arrow keys move between the segments, a toolbar for screen readers.
+ */
+export function SegmentedControl<T extends string>(props: SegmentedControlProps<T>) {
+  const size = () => props.size ?? "md";
+  return (
+    <ToggleGroup
+      axis="horizontal"
+      class={cx("flex-row items-center gap-1 bg-transparent p-0", CONTAINER[size()], props.wrap && "flex-wrap")}
+      testID={props.testID}
+    >
+      <Each of={props.options as SegmentedOption<T>[]} key={(option) => option.value}>
+        {(option) => {
+          const selected = () => option().value === props.value;
+          return (
+            <Toggle
+              pressed={selected()}
+              disabled={option().disabled}
+              testID={option().testID}
+              class={cx(
+                "group shrink-0 flex-row items-center justify-center gap-1 disabled:opacity-50",
+                SEGMENT[size()],
+                "hover:bg-surface2 active:bg-surface3 aria-pressed:bg-surface3",
+                FOCUS_RING,
+              )}
+              onChange={() => {
+                if (option().disabled || option().value === props.value) return;
+                props.onChange(option().value);
+              }}
+            >
+              <If when={option().icon}>
+                {(icon) => <Icon name={icon()} size={ICON[size()]} color={selected() ? "foreground" : "foreground-muted"} />}
+              </If>
+              <UiText control size={size() === "xs" ? "sm" : "base"} color={selected() ? "foreground" : "foreground-muted"} numberOfLines={1}>
+                {option().label}
+              </UiText>
+            </Toggle>
+          );
+        }}
+      </Each>
+    </ToggleGroup>
+  );
+}

@@ -1,0 +1,589 @@
+// The composer's input surface: the growing editor, the toolbar row, Send / Stop, the focus hint,
+// Enter policy, recall and the surface's slots.
+// NSH's Input reports keys without modifiers, so Mod+Enter, the completion keys
+// and the recall arrows are keymap bindings made while the editor has the focus.
+import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
+import { BackHandler, Haptics } from "nsh/mobile";
+import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
+import { BareInput, cx, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
+import type { CompletionsState } from "../completions";
+import type { ComposerDraft } from "../draft";
+import { PROMPT_FILES_MAX_BYTES } from "../logic/files";
+import { composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls } from "../logic/geometry";
+import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitAccessibilityLabel } from "../logic/labels";
+import { ComposerRecall } from "../logic/recall";
+import {
+  computeSendButtonState,
+  hasSendableComposerContent,
+  resolveAlternateSendAction,
+  resolveMessageInputEnterAction,
+  resolvePrimaryActionKind,
+  resolveSendCopy,
+  runAlternateSendAction,
+  runDefaultSendAction,
+  shouldSteerNextQueued,
+} from "../logic/state";
+import { AttachButton, type AttachmentMenuItem, AttachmentTray, type PendingAttachment, SendError } from "./attachments";
+import { CompletionsPopover } from "./completions";
+
+/** Space kept between the end of the placeholder and the focus hint (focus-hint-room.web.ts GAP). */
+const FOCUS_HINT_GAP = 8;
+
+export interface MessageInputHandle {
+  focus(): void;
+  blur(): void;
+  /** Writes text as the draft's own replacement and puts the caret at `caret` (default: the end). */
+  replace(text: string, caret?: number): void;
+}
+
+export interface MessageInputProps {
+  draft: ComposerDraft;
+  completions: CompletionsState;
+  placeholder: string;
+  connected: () => boolean;
+  isRunning: () => boolean;
+  /** Sends the draft: "send" (steers a running turn), "queue" (after it). */
+  onSend: (action: "send" | "queue", dismissKeyboard: boolean) => void;
+  /** Whether a queued send exists here (a session; a new session has none). */
+  canQueue: boolean;
+  onInterrupt?: () => void;
+  /** Stop refuses presses (ComposerCancelButton `!writable`); without it, while the host is disconnected. */
+  interruptDisabled?: () => boolean;
+  interruptPending?: () => boolean;
+  /** Pressing Send while it loads runs this instead (`onSubmitLoadingPress`: the session's interrupt while it can stop). */
+  onSubmitLoadingPress?: () => void;
+  /** Alt/Option+Enter while a turn runs: the draft goes ahead of the queued prompts (Queue first). */
+  onQueueFirst?: () => void;
+  /** Mod+Enter on an empty composer promotes the next queued prompt. */
+  steerNextQueued?: () => void;
+  canSteerNextQueued?: () => boolean;
+  /** Sent messages, newest first, for Up / Down recall. */
+  recallMessages?: () => readonly string[];
+  attachmentMenu: readonly AttachmentMenuItem[];
+  pendingAttachments?: readonly PendingAttachment[];
+  attachmentBusy?: boolean;
+  onPaste?: (event: PasteEvent, source: "native" | "desktop") => void;
+  /** The toolbar's left content (the agent controls). */
+  controls?: JSX.Element;
+  /** The toolbar's right content before Send / Stop (the context window meter's slot). */
+  rightContent?: JSX.Element;
+  /** The send / attachment error above the editor. */
+  error?: () => string | undefined;
+  /** The owner puts the same editor in the fullscreen composer dock. */
+  fullscreen?: () => boolean;
+  setFullscreen?: (fullscreen: boolean) => void;
+  fullscreenError?: JSX.Element;
+  inlineCapacity?: number;
+  /** Why Send is unavailable (replaces its tooltip). */
+  submitDisabledReason?: () => string | undefined;
+  /** Replaces "Send" for the new session screen's Create (submitButtonAccessibilityLabel). */
+  submitLabel?: string;
+  submitTestID?: string;
+  /** The send disc's glyph (default arrow-up; Create uses the return glyph). */
+  submitIcon?: IconName;
+  /** Send shows (and works) with an empty draft (Create without a first prompt). */
+  allowEmptySubmit?: boolean;
+  /** Overrides whether Send is disabled (default: the draft cannot send or retry). */
+  isSubmitDisabled?: () => boolean;
+  /** Overrides whether a send is in flight (default: the draft is sending). */
+  isSubmitLoading?: () => boolean;
+  autoFocus?: boolean;
+  handle?: (handle: MessageInputHandle) => void;
+  onTextChange?: () => void;
+  onFocusChange?: (focused: boolean) => void;
+  caret: { get: () => number; set: (caret: number) => void };
+  focused: { get: () => boolean; set: (focused: boolean) => void };
+}
+
+const KEY_OPTIONS = { when: "always", overFocused: true } as const;
+
+export function MessageInput(props: MessageInputProps) {
+  const draft = props.draft;
+  const completions = props.completions;
+  const recall = new ComposerRecall();
+  const selection = signal({ start: 0, end: 0 });
+  const pane = usePaneFocus();
+  const fullscreen = () => props.fullscreen?.() ?? false;
+  const closeFullscreen = () => props.setFullscreen?.(false);
+  const composing = signal(false);
+  const heldSend = signal(false);
+  let exitAfterRelease = false;
+  const sendContact = (down: boolean) => {
+    heldSend.set(down);
+    if (!down && exitAfterRelease) {
+      exitAfterRelease = false;
+      if (untracked(fullscreen)) closeFullscreen();
+    }
+  };
+  let inputRef: InputRef | undefined;
+  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact());
+
+  const text = () => draft.text();
+  const sending = () => (props.isSubmitLoading ? props.isSubmitLoading() : draft.submission().kind === "sending");
+  const disabled = () => !props.connected() || !!props.attachmentBusy;
+  const hasContent = () => hasSendableComposerContent({ hasText: /\S/.test(text()), attachments: draft.files(), hasExternalContent: false });
+  const onQueue = () => (props.canQueue ? () => props.onSend("queue", false) : undefined);
+  const primary = () =>
+    fullscreen() || heldSend() ? "send" : resolvePrimaryActionKind({
+      hasSendableContent: hasContent(),
+      allowEmptySubmit: !!props.allowEmptySubmit,
+      isAgentRunning: props.isRunning(),
+      isSubmitLoading: sending(),
+    });
+  const sendState = () =>
+    computeSendButtonState({
+      disabled: disabled(),
+      isSubmitDisabled: props.isSubmitDisabled?.() ?? !(draft.canSend() || draft.canRetry()),
+      isSubmitLoading: sending(),
+      hasLoadingPress: !!props.onSubmitLoadingPress,
+    });
+  const sendCopy = () =>
+    resolveSendCopy({
+      isSendButtonDisabled: sendState().isSendButtonDisabled,
+      submitDisabledReason: props.submitDisabledReason?.(),
+      hint: resolveSubmitAccessibilityHint({ canPressLoadingButton: sendState().canPressLoadingButton, alternateSendAction: alternateSend() }),
+      tooltipLabel: resolveSendTooltipLabel({ submitButtonAccessibilityLabel: props.submitLabel }),
+    });
+
+  const sendContext = (dismissKeyboard: boolean) => ({
+    isAgentRunning: untracked(props.isRunning),
+    onQueue: untracked(onQueue),
+    handleSendMessage: () => props.onSend("send", dismissKeyboard),
+    handleQueueMessage: () => props.onSend("queue", dismissKeyboard),
+  });
+  const alternateSend = () => resolveAlternateSendAction({
+    isAgentRunning: props.isRunning(),
+    onQueue: onQueue(),
+  });
+  const sendDisabled = () => sendState().isSendButtonDisabled || (fullscreen() && !props.allowEmptySubmit && !hasContent());
+  function send(alternate = false, dismissKeyboard = false) {
+    // A loading Send takes no keys; pressing it can interrupt (pressSend).
+    if (untracked(sendDisabled) || untracked(sendState).canPressLoadingButton) return;
+    // New session keeps its Create error beside the full editor if the session wasn't created.
+    if (untracked(fullscreen) && !props.allowEmptySubmit) {
+      if (untracked(heldSend)) exitAfterRelease = true;
+      else closeFullscreen();
+    }
+    if (alternate) runAlternateSendAction(sendContext(dismissKeyboard));
+    else runDefaultSendAction(sendContext(dismissKeyboard));
+  }
+  const sendDefault = () => send();
+  let buttonPointer: PointerType | null = null;
+  function sendFromButton(alternate = false) {
+    // A touch tap leaves the software keyboard down. Keep editing focus for hardware keys,
+    // a mouse or a trackpad, including on a device with a touch screen.
+    const dismissKeyboard = untracked(inputModality) !== "keyboard" &&
+      (buttonPointer === null ? isNative : buttonPointer === "touch");
+    buttonPointer = null;
+    send(alternate, dismissKeyboard);
+  }
+  // SendButtonTooltip: while it loads and can be pressed, interrupting is its only action.
+  const pressSend = () => {
+    if (untracked(sendState).canPressLoadingButton) props.onSubmitLoadingPress?.();
+    else sendFromButton();
+  };
+  const sendLabel = () => resolveSubmitAccessibilityLabel({
+    submitButtonAccessibilityLabel: props.submitLabel,
+    canPressLoadingButton: sendState().canPressLoadingButton,
+    isAgentRunning: props.isRunning(),
+  });
+  effect(() => {
+    if (!fullscreen() || !pane.focused()) return;
+    const unblockDrawer = blockMobilePanelOpen();
+    const off = isAndroid ? BackHandler.on("press", () => {
+        closeFullscreen();
+        return true;
+      }) : undefined;
+    return () => { unblockDrawer(); off?.(); };
+  });
+  effect(() => {
+    if (!appActivelyVisible() && untracked(heldSend)) sendContact(false);
+  });
+
+  function replace(next: string, caret = next.length) {
+    draft.replaceText(next);
+    selection.set({ start: caret, end: caret });
+    props.caret.set(caret);
+    // The new value reaches the editor with this turn's render; place the caret after it.
+    queueMicrotask(() => inputRef?.setSelection(caret));
+  }
+
+  const handle: MessageInputHandle = {
+    focus: () => inputRef?.focus(),
+    blur: () => inputRef?.blur(),
+    replace,
+  };
+  props.handle?.(handle);
+
+  // A draft replacement the user did not type (a send cleared it, a failed send restored it):
+  // the caret goes to the end.
+  effect(() => {
+    draft.replacement();
+    const length = untracked(text).length;
+    if (untracked(selection).end > length) {
+      selection.set({ start: length, end: length });
+      props.caret.set(length);
+    }
+  });
+
+  function onEnter() {
+    const action = resolveMessageInputEnterAction({
+      submitOnEnter: isDesktop && !untracked(isCompact),
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      isAgentRunning: untracked(props.isRunning),
+      onQueue: untracked(onQueue),
+    });
+    if (action === "default-send" && !untracked(composing)) sendDefault();
+  }
+
+  function onAltEnter() {
+    const queueFirst = props.onQueueFirst;
+    const action = resolveMessageInputEnterAction({
+      submitOnEnter: isDesktop && !untracked(isCompact),
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: true,
+      onQueueFirst: queueFirst
+        ? () => {
+            queueFirst();
+            return true;
+          }
+        : undefined,
+      isAgentRunning: untracked(props.isRunning),
+      onQueue: untracked(onQueue),
+    });
+    if (action === "queue-first") queueFirst?.();
+    else if (action === "default-send") sendDefault();
+  }
+
+  function onModEnter() {
+    if (
+      props.steerNextQueued &&
+      shouldSteerNextQueued({
+        metaKey: true,
+        shiftKey: false,
+        altKey: false,
+        isAgentRunning: untracked(props.isRunning),
+        isSubmitLoading: untracked(sending),
+        disabled: untracked(disabled),
+        text: untracked(text),
+        canSteerNextQueued: props.canSteerNextQueued?.() ?? false,
+      })
+    ) {
+      props.steerNextQueued();
+      return;
+    }
+    const action = resolveMessageInputEnterAction({
+      submitOnEnter: isDesktop && !untracked(isCompact),
+      shiftKey: false,
+      metaKey: true,
+      ctrlKey: false,
+      isAgentRunning: untracked(props.isRunning),
+      onQueue: untracked(onQueue),
+    });
+    if (action === "alternate-send") send(true);
+    else if (action === "default-send") sendDefault();
+  }
+
+  function recallKey(key: "ArrowUp" | "ArrowDown") {
+    const next = recall.handleKeyPress(
+      { key, hasModifier: false, input: { text: untracked(text), selection: untracked(selection) } },
+      () => props.recallMessages?.() ?? [],
+    );
+    if (next !== null) replace(next, key === "ArrowUp" ? 0 : next.length);
+  }
+  const snapshot = () => ({ text: text(), selection: selection() });
+  const recallUp = computed(() => !!props.recallMessages && recall.wouldHandle("ArrowUp", snapshot()));
+  const recallDown = computed(() => !!props.recallMessages && recall.wouldHandle("ArrowDown", snapshot()));
+
+  // The keys the editor cannot tell apart (no modifiers on onKeyPress) or must not take while a
+  // list is open, bound only while it has the focus.
+  effect(() => {
+    if (!isDesktop || !pane.focused() || composing()) return;
+    if (!props.focused.get() && !fullscreen()) return;
+    const offs: (() => void)[] = [];
+    if (!isCompact()) offs.push(keymap.bind("mod+enter", onModEnter, KEY_OPTIONS), keymap.bind("alt+enter", onAltEnter, KEY_OPTIONS));
+    if (completions.open()) {
+      offs.push(keymap.bind({ up: () => completions.move(-1), down: () => completions.move(1) }, { ...KEY_OPTIONS, repeat: true }));
+      offs.push(keymap.bind("escape", () => completions.escape(), KEY_OPTIONS));
+      if (completions.options().length) {
+        offs.push(keymap.bind({ enter: () => completions.accept(), tab: () => completions.accept() }, KEY_OPTIONS));
+      }
+    } else {
+      if (fullscreen()) offs.push(keymap.bind("escape", closeFullscreen, KEY_OPTIONS));
+      if (recallUp()) offs.push(keymap.bind("up", () => recallKey("ArrowUp"), KEY_OPTIONS));
+      if (recallDown()) offs.push(keymap.bind("down", () => recallKey("ArrowDown"), KEY_OPTIONS));
+    }
+    return () => offs.forEach((off) => off());
+  });
+
+  const contentHeight = signal(0);
+  const placeholderHeight = signal(0);
+  const renderedLines = signal(0);
+  const lineHeightInPoints = signal(0);
+  // One and a half content lines on phones (the compact layout), two on the Mac and iPad, in the content type
+  // scale's line height so it follows Settings › Appearance. The placeholder stays on the first line; the toolbar is unchanged.
+  const minHeight = () => (isCompact() ? 1.5 : 2) * lineHeightOf(fontSizes().content, "content");
+  const attachmentHeight = signal(0);
+  // The placeholder's height the editor must hold. Its box is laid out exact (NSH rounds a text's edges to device
+  // pixels and no longer its height up: two 19.2 pt lines are a 38 pt box at scale 1, and the point-ceil of that is 38,
+  // short of the text), so a box of whole lines is read back as those lines at the first line's own, exact height.
+  const placeholderContentHeight = () => {
+    const height = placeholderHeight();
+    const line = lineHeightInPoints();
+    return line > 0 ? Math.max(height, Math.round(height / line) * line) : height;
+  };
+  const hasAttachments = () => draft.files().length || props.pendingAttachments?.length || props.error?.();
+  const inlineHeight = () => Math.min(
+    Math.max(minHeight(), Math.ceil(contentHeight()), isNative && !text() ? Math.ceil(placeholderContentHeight()) : 0),
+    resolveMaxInputHeight(windowSize().height, isCompact()),
+    // What the surface leaves the editor: the toolbar's row, the padding, the 1 pt border above and below, the tray and its 12.
+    Math.max(minHeight(), (props.inlineCapacity ?? Infinity) - geometry().row - geometry().inputGap - geometry().top - geometry().bottom - 2
+      - (hasAttachments() ? attachmentHeight() + 12 : 0)),
+  );
+  const canExpand = () => {
+    if (!isCompact() || fullscreen() || !props.setFullscreen || sending() || !text()) return false;
+    // Some NSH renderers report the hidden paragraph as one Text line. Input reports its own
+    // wrapped content height without the visible cap. The midpoint allows for rounding and
+    // typeface padding between two and three lines.
+    return renderedLines() > 2 || (lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints());
+  };
+  // The browser blurs the focused textarea while its window isn't key and focuses it again on return
+  // (input.tsx handleInputBlur / handleInputFocus): the border and the hint show the input at rest meanwhile.
+  const shownFocused = () => props.focused.get() && (isNative || (appActive() && focusedAppWindow() !== null));
+  // input.tsx FocusHint: `isActiveComposer` (the pane takes the keys), `!isFullscreen && isWeb && !isInputFocused &&
+  // isTextEmpty`; whether it fits beside the placeholder decides the rest, at any width.
+  const showFocusHint = () => isDesktop && pane.interactive() && !fullscreen() && !shownFocused() && !text();
+  // focus-hint-room.web.ts: the hint sits over the editor's top right, so it shows only while the
+  // placeholder, on one line, ends 8 before it. The placeholder's width comes from a hidden copy laid out with the
+  // editor's fonts, the hint's from the hint itself (laid out invisible while it does not fit); a narrow window or a
+  // chat beside the side panel hides the hint.
+  const editorWidth = signal(0);
+  const placeholderLine = signal<{ lines: number; width: number } | null>(null);
+  const hintWidth = signal<number | null>(null);
+  const focusHintFits = () => {
+    const line = placeholderLine();
+    const hint = hintWidth();
+    if (!line || hint === null) return false;
+    return line.lines === 1 && line.width + FOCUS_HINT_GAP + hint <= editorWidth();
+  };
+
+  return (
+    <View class={cx("relative w-full", fullscreen() ? "min-h-0 flex-1 bg-surface1 p-4" : "shrink")} testID="message-input-root">
+      <If when={fullscreen()}>
+        <View class="mb-3 shrink-0 flex-row justify-end" testID="composer-fullscreen">
+          <FullscreenButton exiting onPress={closeFullscreen} />
+        </View>
+      </If>
+      <CompletionsPopover completions={completions} />
+      <View
+        class={cx(
+          "w-full bg-surface1",
+          fullscreen() ? "min-h-0 flex-1 gap-3" : cx(
+            // The mockup's `.box` / `.pbox` ring, focused or not. Raised over the transcript on wide windows; phones draw it
+            // flat, with its hairline alone.
+            "shrink border border-border-accent-over-page ios:overflow-hidden",
+            !isCompact() && SHADOW_CLASS.lg,
+          ),
+        )}
+        style={fullscreen() ? undefined : {
+          borderRadius: geometry().radius,
+          paddingTop: geometry().top,
+          paddingBottom: geometry().bottom,
+          paddingHorizontal: geometry().horizontal,
+        }}
+        android={fullscreen() || isCompact() ? undefined : { elevation: SHADOW_ELEVATION.lg }}
+        testID="message-input-surface"
+      >
+        <If when={!fullscreen() && hasAttachments()}>
+          <View class="mb-3 min-h-0 shrink gap-2" onLayout={(e) => attachmentHeight.set(e.bounds.size.height)}>
+            <SendError message={props.error?.()} />
+            <AttachmentTray files={draft.files()} pending={props.pendingAttachments} disabled={sending() || !!props.attachmentBusy} onRemove={(id) => draft.removeFile(id)} />
+          </View>
+        </If>
+        <View
+          class={fullscreen() ? "relative min-h-0 flex-1" : "relative shrink"}
+          style={fullscreen() ? undefined : { marginBottom: geometry().inputGap }}
+          onLayout={(e) => editorWidth.set(e.bounds.size.width)}
+        >
+          <If when={showFocusHint()}>
+            <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
+              <Text
+                class={cx(textSize.content, lineHeight.content, "invisible self-start")}
+                onTextLayout={(e) => placeholderLine.set({ lines: e.lines.length, width: e.lines[0]?.bounds.size.width ?? 0 })}
+              >
+                {props.placeholder}
+              </Text>
+            </View>
+          </If>
+          <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
+            <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
+              <Text
+                class={cx("invisible", textSize.content, !isNative && lineHeight.content)}
+                onTextLayout={(e) => {
+                  if (untracked(text)) renderedLines.set(e.lines.length);
+                  else renderedLines.set(0);
+                  const first = e.lines[0];
+                  if (first) lineHeightInPoints.set(first.bounds.size.height);
+                }}
+                onLayout={(e) => {
+                  if (!untracked(text)) placeholderHeight.set(e.bounds.size.height);
+                }}
+              >
+                {(text() || props.placeholder) + "\u200b"}
+              </Text>
+            </View>
+          </If>
+          <BareInput
+            {...editingTextEntry(isNative)}
+            ref={(node) => (inputRef = node)}
+            value={text()}
+            onChange={(e) => {
+              draft.setText(e.value);
+              props.onTextChange?.();
+            }}
+            onSelectionChange={(e) => {
+              selection.set(e);
+              props.caret.set(e.end);
+            }}
+            multiline
+            onSubmit={onEnter}
+            onCompositionChange={(e) => composing.set(e.composing)}
+            onContentSizeChange={(e) => contentHeight.set(e.size.height)}
+            onPaste={(e) => props.onPaste?.(e, isNative ? "native" : "desktop")}
+            pasteMaxSize={isNative ? PROMPT_FILES_MAX_BYTES : undefined}
+            onFocus={() => {
+              props.focused.set(true);
+              setFocusScope("message-input");
+              props.onFocusChange?.(true);
+            }}
+            onBlur={() => {
+              composing.set(false);
+              props.focused.set(false);
+              if (focusScope() === "message-input") setFocusScope("other");
+              props.onFocusChange?.(false);
+            }}
+            submitBehavior={isDesktop && !isCompact() ? "submit" : "newline"}
+            placeholder={props.placeholder}
+            autoFocus={isDesktop && !isCompact() && props.autoFocus}
+            readonly={sending()}
+            accessibilityLabel="Message input"
+            testID="message-input"
+            size="content"
+            class={cx("w-full shrink", !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
+            style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : { height: inlineHeight(), textAlignVertical: isNative ? "top" : undefined }}
+          />
+          <If when={canExpand()}>
+            <View class="absolute -right-3 top-0">
+              <FullscreenButton onPress={() => props.setFullscreen?.(true)} />
+            </View>
+          </If>
+          <If when={showFocusHint()}>
+            <View
+              class={cx("absolute right-0 top-0 flex-row items-center gap-1", !focusHintFits() && "invisible")}
+              style={{ pointerEvents: "none" }}
+              accessibilityElementsHidden={!focusHintFits()}
+              testID={focusHintFits() ? "message-input-focus-hint" : undefined}
+              onLayout={(e) => hintWidth.set(e.bounds.size.width)}
+            >
+              <Kbd chord={[["mod"], ["e"]]} />
+              <UiText size="xs" color="foreground-muted">to focus</UiText>
+            </View>
+          </If>
+        </View>
+        <If when={fullscreen()}>{props.fullscreenError}</If>
+        <View
+          class={cx("shrink-0 flex-row items-center", fullscreen() ? "justify-end" : "justify-between")}
+          style={{
+            minHeight: fullscreen() ? geometry().disc : geometry().row,
+            marginLeft: fullscreen() ? 0 : -toolbarOverhang(props.attachmentMenu.length ? "attach" : props.controls ? "label" : "none", touchComposerControls(), isCompact()),
+            marginRight: fullscreen() ? 0 : -toolbarOverhang(primary() === "none" ? (props.rightContent ? "ring" : "none") : "disc", touchComposerControls(), isCompact()),
+          }}
+          testID="message-input-toolbar"
+        >
+          <If when={!fullscreen()}>
+            <View class="min-w-0 shrink grow flex-row items-center">
+              <AttachButton items={props.attachmentMenu} disabled={disabled() || sending()} />
+              {props.controls}
+            </View>
+          </If>
+          <View
+            class="shrink-0 flex-row items-center"
+            style={{ gap: geometry().gap }}
+            onTouchStartCapture={(event) => { buttonPointer = event.pointerType; }}
+            onTouchCancel={() => { buttonPointer = null; }}
+          >
+            <If when={!fullscreen()}>{props.rightContent}</If>
+            <If when={primary() === "send"}>
+              <DiscButton
+                sizing={touchComposerControls() ? "touch" : "pointer"}
+                class={touchComposerControls() ? "ml-3" : "ml-1"}
+                icon={props.submitIcon ?? "arrow-up"}
+                loading={sending()}
+                disabled={sendDisabled()}
+                held={heldSend()}
+                accessibilityLabel={sendLabel()}
+                accessibilityHint={touchComposerControls() ? sendCopy().hint : undefined}
+                testID={props.submitTestID ?? "message-input-send-button"}
+                tooltip={sendCopy().tooltipLabel}
+                shortcut={sendCopy().sendKeys ?? undefined}
+                onPress={pressSend}
+                onLongPress={() => {
+                  if (isNative && untracked(alternateSend)) Haptics.impact("medium");
+                  sendFromButton(true);
+                }}
+                onContact={sendContact}
+              />
+            </If>
+            <If when={primary() === "active"}>
+              <StopButton
+                disabled={(props.interruptDisabled?.() ?? !props.connected()) || !props.onInterrupt}
+                pending={props.interruptPending?.() ?? false}
+                onPress={() => props.onInterrupt?.()}
+              />
+            </If>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** ComposerCancelButton: the theme's red, a 30 pt rounded square (a 32 pt disc touch-sized) with a dark square; "Interrupt" ⎋ ⎋. */
+function StopButton(props: { disabled: boolean; pending: boolean; onPress: () => void }) {
+  return (
+    <DiscButton
+      sizing={touchComposerControls() ? "touch" : "pointer"}
+      tone="stop"
+      class={touchComposerControls() ? "ml-3" : "ml-1"}
+      loading={props.pending}
+      disabled={props.disabled || props.pending}
+      accessibilityLabel={props.pending ? "Canceling agent" : "Stop agent"}
+      testID="message-input-stop-button"
+      tooltip="Interrupt"
+      chord={[["escape"], ["escape"]]}
+      onPress={props.onPress}
+    />
+  );
+}
+
+function FullscreenButton(props: { exiting?: boolean; onPress: () => void }) {
+  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact());
+  return (
+    <View
+      role="button"
+      class="shrink-0 items-center justify-center rounded-full active:bg-surface2"
+      style={{ width: geometry().row, height: geometry().row, marginRight: props.exiting ? (geometry().row - geometry().iconGlyph) / -2 : 0 }}
+      accessibilityLabel={props.exiting ? "Exit fullscreen" : "Fullscreen"}
+      focusable={false}
+      testID={props.exiting ? "composer-fullscreen-exit" : "composer-fullscreen-enter"}
+      hitSlop={8}
+      onPress={props.onPress}
+    >
+      <Icon name={props.exiting ? "minimize-2" : "maximize-2"} size={geometry().iconGlyph} color="foreground-muted" />
+    </View>
+  );
+}

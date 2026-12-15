@@ -1,0 +1,4 @@
+#!/bin/sh
+# Format staged files and stage the result. Enable once per clone with:
+#   git config core.hooksPath .githooks
+exec bun fmt --staged

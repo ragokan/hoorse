@@ -1,0 +1,18 @@
+# iOS device set for the iPad simulator "Hoorse NSH iPad" (834 pt wide layout).
+# Run each file on the device through rb.sh, one at a time:
+#   RB_NSH=nightly-fa13dbd "$RB_SH" --pull artifacts -- scripts/device-test.sh ios <file>   (RB_SH: the build runner, set in devices.env)
+# Paths are relative to packages/app. Verified 2026-12-15 on wp/091-ipad-device with NSH nightly-fa13dbd:
+# mobile.device.test.tsx x2, lightbox-zoom x2, machine/mobile x2 and settings x2 passed.
+src/app/mobile.device.test.tsx
+src/ui/controls/dev/lightbox-zoom.device.test.tsx
+src/features/machine/dev/mobile.device.test.tsx
+src/features/settings/dev/settings.device.test.tsx
+
+# Left off the iOS set (phone/Android behaviour or Android paths; the tests are unchanged):
+#   src/features/composer/dev/composer-focus.device.test.tsx — phone-only: waits for the 3-line composer expand button after Enter; the iPad wide layout never shows it (3/3 failed).
+#   src/features/composer/dev/sheet-root.device.test.tsx — phone-only: bottom-sheet backdrop and drawer-close pixel checks; the iPad wide layout has no drawer sheet (8/8 failed).
+#   src/features/composer/dev/track-panel.device.test.tsx — phone-only bottom-sheet track panels (2/2 failed).
+#   src/features/session/dev/session.questions.device.test.tsx — phone keyboard test; saves to artifacts/mobile/android, which device-test.sh does not create for ios (2/2 failed).
+#   src/features/sidebar/dev/bench300.device.test.tsx — Android bench saves to artifacts/mobile/android (1/1 failed on the missing folder).
+#   src/features/sidebar/dev/sidebar.device.test.tsx — 2 iOS tests pass, but 7 phone-only touch-floor tests open platform "android" (7/9 failed).
+#   src/ui/controls/dev/lightbox-safe-area.device.test.tsx — hardcodes platform "android" (unsupported on --target ios).

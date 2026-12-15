@@ -1,0 +1,298 @@
+// The HostStore's round-2 status inputs over a fixture host: isLocal, question audiences (a
+// delegated child's question reads Working, a root's Needs input), pool usage limits, background
+// shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
+// stays its own folder).
+import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { describe, expect, test } from "nsh/test";
+import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../fixtures";
+import { buildSidebarFolders, buildSidebarProjects, createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
+import { folderIdentityKey, sidebarRowSource, type SessionNode } from "../model/tree";
+import type { Core } from "../core";
+import type { HostStore } from "./host-store";
+import { dockBadgeCount, withDescendants } from "../model/status";
+
+const NOW = Date.now();
+const POOL_REFUSAL = { type: "provider.unknown", message: "cc-proxy: all accounts are spent; retry in 60 seconds" };
+
+async function ready(options: Parameters<typeof createFixtureCore>[0] = {}): Promise<{ core: Core; host: HostStore }> {
+  const { core, host } = await readyFixtureCore({ now: NOW, streamDelayMs: 1, ...options }, "the fixture host to sync");
+  return { core, host };
+}
+
+function findNode(nodes: readonly SessionNode[], id: string): SessionNode | undefined {
+  for (const node of nodes) {
+    if (node.session.id === id) return node;
+    const found = findNode(node.children, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function rowIds(nodes: readonly SessionNode[]): string[] {
+  return nodes.flatMap((node) => [node.session.id, ...rowIds(node.children)]);
+}
+
+describe("isLocal", () => {
+  test("is true for the host whose serverId is this machine's daemon", async () => {
+    const { core, host } = await ready();
+    const remote = core.host("buildbox")!;
+    await until(() => remote.serverId() !== null, "the remote host's serverId");
+    expect(host.serverId()).toBe(fixtureTransport(core).serverId);
+    expect(host.isLocal()).toBe(true);
+    expect(remote.isLocal()).toBe(false);
+    core.dispose();
+  });
+});
+
+describe("question audience (0.8.17: native ancestry)", () => {
+  test("a native child's question reads Working at once; a root's reads Needs input at once", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    // The root's question needs a person, with no read in between.
+    expect(host.questionAudience(fixtureIds.needsAnswer)).toBe(false);
+    expect(host.sessionBucket(fixtureIds.needsAnswer)).toBe("needs_input");
+    expect(host.sessionNeedsInput(fixtureIds.needsAnswer)).toBe(true);
+
+    // A finished child asks: routed to its parent agent, whatever the plugin would say.
+    fake.audiences.set(fixtureIds.childDone, false);
+    expect(host.sessionBucket(fixtureIds.childDone)).not.toBe("needs_input");
+    fake.askQuestion(fixtureIds.childDone);
+    await until(() => host.sessionForms(fixtureIds.childDone).length === 1, "the child's form");
+    expect(host.questionAudience(fixtureIds.childDone)).toBe(true);
+    expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
+    expect(host.sessionNeedsInput(fixtureIds.childDone)).toBe(false);
+    expect(host.sessionStatusModel(fixtureIds.childDone).bucket).toBe("running");
+    // A parent's row doesn't show its child's routed question as Needs input.
+    const parent = findNode(sessionTree(core.hosts()), fixtureIds.parent)!;
+    expect(rollupBuckets(core.hosts(), [parent]).get(parent)).not.toBe("needs_input");
+    expect(fake.calls.some((call) => JSON.stringify(call).includes("question_audience"))).toBe(false);
+
+    // A session the catalog doesn't hold keeps its questions as human input.
+    expect(host.questionAudience("ses_unknown")).toBe(undefined);
+    core.dispose();
+  });
+});
+
+describe("usage limits", () => {
+  test("another Mac's pool names its reset time, which the limit reads as is (0.8.18)", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const resetAt = "2099-01-01T08:30:00Z";
+    await fake.streamTurn(fixtureIds.idle, { fail: true, error: { ...POOL_REFUSAL, message: `cc-proxy: all accounts are spent until ${resetAt}` } });
+    await until(() => host.session(fixtureIds.idle)?.outcome === "failed", "the failure");
+    await until(() => host.sessionUsageLimit(fixtureIds.idle) !== undefined, "the limit read");
+    expect(host.sessionUsageLimit(fixtureIds.idle)?.retryAt).toBe(Date.parse(resetAt));
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
+    core.dispose();
+  });
+
+  test("a pool refusal without a readable response reads Usage limited until the next execution", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    // The fixture's failure is not a usage limit.
+    await until(() => host.sessionUsageLimit(fixtureIds.failed) === null, "the failed session's limit");
+    expect(host.sessionBucket(fixtureIds.failed)).toBe("failed");
+
+    const before = Date.now();
+    await fake.streamTurn(fixtureIds.idle, { fail: true, error: { ...POOL_REFUSAL, response: null } });
+    await until(() => host.session(fixtureIds.idle)?.outcome === "failed", "the failure");
+    await until(() => host.sessionUsageLimit(fixtureIds.idle) !== undefined, "the limit read");
+    const limit = host.sessionUsageLimit(fixtureIds.idle);
+    expect(limit?.retryAt).toBeGreaterThanOrEqual(before + 60_000);
+    expect(limit?.retryAt).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("usage_limited");
+    expect(host.sessionStatusModel(fixtureIds.idle).bucket).toBe("usage_limited");
+
+    // The next execution clears it.
+    await fake.streamTurn(fixtureIds.idle);
+    await until(() => host.session(fixtureIds.idle)?.outcome === "succeeded", "the success");
+    expect(host.sessionUsageLimit(fixtureIds.idle)).toBe(null);
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("attention");
+    core.dispose();
+  });
+});
+
+describe("background shells", () => {
+  test("an idle session with a running shell reads Waiting until it stops", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("idle");
+    const job = fake.startBackgroundShell(fixtureIds.idle, "bun run dev");
+    await until(() => host.sessionRunningJobs(fixtureIds.idle).length === 1, "the shell");
+    expect(host.runningJobs().map((job) => job.title)).toEqual(["bun run dev"]);
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
+    // The badge model reads the same running job.
+    expect(host.sessionStatusModel(fixtureIds.idle).label).toBe("Waiting");
+    // The session itself still allows Mark as done (use-mark-done.ts); its row is not quiet.
+    expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
+    const row = findNode(sessionTree(core.hosts()), fixtureIds.idle)!;
+    expect(rollupBuckets(core.hosts(), [row], "quietness").get(row)).toBe("waiting");
+    fake.stopBackgroundShell(job);
+    await until(() => host.runningJobs().length === 0, "the shell to stop");
+    expect(host.sessionBucket(fixtureIds.idle)).toBe("idle");
+    core.dispose();
+  });
+});
+
+describe("running jobs of any kind (0.8.17)", () => {
+  test("a Code Mode job reads Waiting and holds the session's attention until it reports back", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const review = fixtureIds.readyToReview;
+    const before = host.settledActivities();
+    const at = host.sessions().filter((session) => !session.time.archived).findIndex((session) => session.id === review);
+    expect(before[at]).toBe("attention");
+    const badge = dockBadgeCount(before)!;
+
+    fake.addJob({ id: "job_fx_code", kind: "code", status: "running", sessionID: review, title: "Code Mode" });
+    await until(() => host.sessionRunningJobs(review).length === 1, "the job");
+    // Not a shell, but the session works.
+    expect(host.runningJobs().map((job) => job.kind)).toEqual(["code"]);
+    expect(host.settledActivities()[at]).toBe("running");
+    expect(dockBadgeCount(host.settledActivities())).toBe(badge - 1 || undefined);
+    expect(host.subtreeWorking(review)).toBe(true);
+
+    fake.updateJob("job_fx_code", { status: "completed" });
+    await until(() => host.sessionRunningJobs(review).length === 0, "the job to end");
+    expect(host.settledActivities()[at]).toBe("attention");
+    expect(host.subtreeWorking(review)).toBe(false);
+    core.dispose();
+  });
+
+  test("a parent works while a descendant does, through withDescendants for a folder", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const catalog = host.sessions();
+    const parent = catalog.find((session) => session.id === fixtureIds.parent)!;
+    expect(host.subtreeWorking(fixtureIds.parent)).toBe(true);
+    const members = withDescendants(catalog, [parent]);
+    expect(members.map((session) => session.id)).toContain(fixtureIds.childRunning);
+    expect(host.settledActivities(members)).toHaveLength(members.length);
+    core.dispose();
+  });
+});
+
+describe("Mark as done", () => {
+  test("applies to quiet sessions and quiet subtrees only", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported(), "the done marks");
+    expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
+    expect(host.canMarkDone(fixtureIds.working)).toBe(false);
+    expect(host.canMarkDone(fixtureIds.done)).toBe(false);
+    expect(host.canMarkDone(fixtureIds.readyToReview)).toBe(false);
+    expect(host.canMarkDone(fixtureIds.needsPermission)).toBe(false);
+    // The parent is quiet itself, but its subtree has a working child.
+    const tree = sessionTree(core.hosts());
+    const parent = findNode(tree, fixtureIds.parent)!;
+    expect(host.canMarkDone(fixtureIds.parent)).toBe(true);
+    expect(rollupBuckets(core.hosts(), [parent], "quietness").get(parent)).toBe("waiting");
+    // The finished child is quiet: the parent's subtree minus the working child would be.
+    const childDone = findNode(tree, fixtureIds.childDone)!;
+    expect(rollupBuckets(core.hosts(), [childDone], "quietness").get(childDone)).toBe("idle");
+    core.dispose();
+  });
+});
+
+describe("sidebar model", () => {
+  test("Mark as done needs a quiet row and subtree; missing folders drop quiet rows", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    await until(() => host.doneSupported(), "the done marks");
+    await until(() => core.sidebar.ready(), "the sidebar prefs");
+    const model = createSidebarModel(core);
+    const row = (id: string) => model.projects().flatMap((project) => project.nodes).flatMap(function walk(node): SessionNode[] {
+      return [node, ...node.children.flatMap(walk)];
+    }).find((node) => node.session.id === id);
+    await until(() => row(fixtureIds.idle) !== undefined, "the rows");
+    expect(model.canMarkDone(row(fixtureIds.idle)!)).toBe(true);
+    expect(model.quietness(row(fixtureIds.parent)!)).toBe("waiting");
+    expect(model.canMarkDone(row(fixtureIds.parent)!)).toBe(false);
+    expect(model.canMarkDone(row(fixtureIds.working)!)).toBe(false);
+    fixtureTransport(core).setFolderMissing(FOLDERS.notes);
+    fixtureTransport(core).frame({ type: "reset", reason: "reconnect" });
+    await until(() => row(fixtureIds.notes) === undefined, "the notes row to go");
+    expect(model.folders().identities.get(folderIdentityKey("local", FOLDERS.notes))).toBe(null);
+    core.dispose();
+  });
+});
+
+describe("folders", () => {
+  async function resolved(core: Core, memory: Map<string, boolean>) {
+    const host = core.host("local")!;
+    buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
+    await until(
+      () => [FOLDERS.aurora, FOLDERS.auroraWorktree, FOLDERS.harbor, FOLDERS.notes, FOLDERS.lab].every((dir) => host.folderIdentity(dir) !== undefined),
+      "every folder identity",
+    );
+    return buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
+  }
+
+  test("resolves every folder, then hides quiet rows of folders that no longer exist", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const memory = new Map<string, boolean>();
+    const first = await resolved(core, memory);
+    expect(first.pending.size).toBe(0);
+    expect(first.identities.get(folderIdentityKey("local", FOLDERS.harbor))).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
+    const all = rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), first).projects.flatMap((project) => project.nodes));
+    expect(all).toContain(fixtureIds.notes);
+
+    fake.setFolderMissing(FOLDERS.notes);
+    fake.setFolderMissing(FOLDERS.harbor);
+    fake.frame({ type: "reset", reason: "reconnect" });
+    await until(() => host.folderIdentity(FOLDERS.notes) === null && host.folderIdentity(FOLDERS.harbor) === null, "the missing folders");
+    const folders = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
+    const rows = rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), folders).projects.flatMap((project) => project.nodes));
+    // A quiet row in a missing folder goes away...
+    expect(rows).not.toContain(fixtureIds.notes);
+    // ...while rows that still need someone stay.
+    for (const id of [fixtureIds.needsPermission, fixtureIds.needsAnswer, fixtureIds.failed]) expect(rows).toContain(id);
+    expect(rows).toContain(fixtureIds.working);
+
+    // The folder comes back.
+    fake.setFolderMissing(FOLDERS.notes, false);
+    fake.frame({ type: "reset", reason: "reconnect" });
+    await until(() => host.folderIdentity(FOLDERS.notes) !== null, "the folder to return");
+    const back = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
+    expect(rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), back).projects.flatMap((project) => project.nodes))).toContain(fixtureIds.notes);
+    core.dispose();
+  });
+
+  // Folders keep the path exactly as opened. Another spelling (a symlink) is its own folder
+  // of the same project (OpenCode's `location.get`), so it does not fold into the parent's row.
+  test("a child in another spelling of its parent's folder stays its own folder", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    const memory = new Map<string, boolean>();
+    const parentRow = (folders: ReturnType<typeof buildSidebarFolders>) =>
+      buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), folders)
+        .projects.flatMap((project) => project.nodes)
+        .find((node) => node.session.id === fixtureIds.parent)!;
+    // Root sessions only: the child has no row; the parent's status source keeps it.
+    const before = parentRow(await resolved(core, memory));
+    expect(before.children).toEqual([]);
+    expect(sidebarRowSource(before).children.map((node) => node.session.id)).toContain(fixtureIds.childRunning);
+    const project = host.folderIdentity(FOLDERS.aurora)!.projectID;
+
+    fake.setFolderAlias(FOLDERS.auroraWorktree, FOLDERS.aurora);
+    fake.frame({ type: "reset", reason: "reconnect" });
+    await until(() => host.folderIdentity(FOLDERS.auroraWorktree)?.projectID === project, "the alias's project");
+    expect(host.folderIdentity(FOLDERS.auroraWorktree)?.directory).toBe(FOLDERS.auroraWorktree);
+    const after = parentRow(buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory));
+    expect(after.children).toEqual([]);
+    expect(sidebarRowSource(after).children.map((node) => node.session.id)).toContain(fixtureIds.childRunning);
+    // Read through OpenCode's own Location, not the plugin.
+    expect(fake.calls.some((call) => call.path === "/api/location")).toBe(true);
+    core.dispose();
+  });
+
+  test("holds rows until their folder is answered", async () => {
+    const { core, host } = await ready({ offlineHost: false, latencyMs: 60 });
+    const folders = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()));
+    expect(folders.pending.has(folderIdentityKey("local", FOLDERS.lab))).toBe(true);
+    const held = rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), folders).projects.flatMap((project) => project.nodes));
+    expect(held).not.toContain(fixtureIds.untitled);
+    await until(() => host.folderIdentity(FOLDERS.lab) !== undefined, "the lab folder");
+    const shown = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()));
+    expect(shown.pending.has(folderIdentityKey("local", FOLDERS.lab))).toBe(false);
+    core.dispose();
+  });
+});

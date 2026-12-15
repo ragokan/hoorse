@@ -1,0 +1,103 @@
+// Parity guards for the combobox (combobox-popover.tsx is back on Scroll+Each exactly as at
+// 2dbbc5e): the keyboard still reveals the last row, the popup/dialog heights stay as measured,
+// and anchored/triggered popups with only minWidth size to their widest row (486/627pt), not
+// to the bound. Headless over ComboboxListEntry.tsx:
+//   nsh test src/ui/controls/dev/combobox-list.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+
+const ENTRY = "./ComboboxListEntry.tsx";
+const WINDOW = { platform: "macos" as const, width: 800, height: 600 };
+const MODE_KEY = "@hoorse:dev/combobox-list-mode";
+const optId = (n: number) => `id:combo-option-m${n}`;
+
+async function openPicker(app: App) {
+  await app.press("id:combo-trigger");
+  await app.waitFor("id:combo-list-search");
+  await app.waitFor(optId(1));
+}
+
+test("the keyboard reveals the last of 300 options", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  await app.keyboard.press("up");
+  await app.wait(400);
+  console.log(`COMBO_LIST after-up row300=${JSON.stringify(app.layout(optId(300)))} popup=${JSON.stringify(app.layout("id:combo-list-popup"))} shows300=${app.shows(optId(300))}`);
+  await app.waitUntil(() => {
+    const row = app.layout(optId(300));
+    const popup = app.layout("id:combo-list-popup");
+    return !!row && !!popup && row.y >= popup.y && row.y + row.height <= popup.y + popup.height + 2;
+  });
+  console.log(`COMBO_LIST last-row=${JSON.stringify(app.layout(optId(300)))} popup=${JSON.stringify(app.layout("id:combo-list-popup"))}`);
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.texts().includes("chosen m300"));
+  app.dispose();
+});
+
+test("arrowing down past the viewport keeps the highlighted row inside the popup", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openPicker(app);
+  for (let i = 0; i < 20; i++) await app.keyboard.press("down");
+  await app.waitUntil(() => {
+    const row = app.layout(optId(21));
+    const popup = app.layout("id:combo-list-popup");
+    return !!row && !!popup && row.y >= popup.y && row.y + row.height <= popup.y + popup.height + 2;
+  });
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.texts().includes("chosen m21"));
+  app.dispose();
+});
+
+test("popup and dialog heights stay as measured", async () => {
+  for (const mode of ["0", "1", "3", "9", "40", "footer3", "desc3"]) {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: mode } });
+    await app.press("id:combo-trigger");
+    await app.waitFor("id:combo-list-search");
+    if (mode !== "0") await app.waitFor(optId(1));
+    const popup = app.layout("id:combo-list-popup")!;
+    const first = app.layout(optId(1));
+    console.log(`COMBO_SIZE mode=${mode} popupH=${popup.height} popupY=${popup.y} firstYoff=${first ? first.y - popup.y : -1} firstH=${first?.height ?? -1} empty=${app.count("id:combobox-empty-text")}`);
+    const expected = { "0": 85, "1": 87, "3": 159, "9": 375, "40": 398, footer3: 193, desc3: 159 }[mode]!;
+    expect(popup.height).toBe(expected);
+    if (first) expect(first.y - popup.y).toBe(47);
+    app.dispose();
+  }
+  for (const mode of ["dialog3", "dialog300"]) {
+    const app = await open(ENTRY, { ...WINDOW, width: 1200, height: 800, storage: { [MODE_KEY]: mode } });
+    await app.waitFor(optId(1));
+    const dialog = app.layout("id:combo-list-dialog")!;
+    const s = app.layout("id:combo-list-search");
+    const f = app.layout(optId(1));
+    const last = app.layout(optId(mode === "dialog300" ? 300 : 3));
+    console.log(`COMBO_SIZE mode=${mode} dialogH=${dialog.height} searchY=${s?.y} firstY=${f?.y} lastRowY=${last?.y}`);
+    if (mode === "dialog3") {
+      expect(s?.y).toBe(335);
+      expect(f?.y).toBe(389);
+      expect(last?.y).toBe(461);
+    } else {
+      expect(s?.y).toBe(125);
+      expect(f?.y).toBe(179);
+    }
+    app.dispose();
+  }
+});
+
+test("an anchored popup with only minWidth sizes to its widest row, not the bound", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "anchored" } });
+  await app.waitFor("id:combo-list-anchored-popup");
+  const popup = app.layout("id:combo-list-anchored-popup")!;
+  console.log(`COMBO_LIST anchored-popup=${JSON.stringify(popup)}`);
+  // 506pt is the width Scroll measures for these rows at the raised ladder; the List clamped it to 238 before.
+  expect(popup.width).toBe(506);
+  app.dispose();
+});
+
+test("a triggered popup with only minWidth sizes to its widest row, not the bound", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { [MODE_KEY]: "triggered-wide" } });
+  await app.press("id:combo-trigger");
+  await app.waitFor("id:combo-list-popup");
+  const popup = app.layout("id:combo-list-popup")!;
+  console.log(`COMBO_LIST triggered-popup=${JSON.stringify(popup)}`);
+  // 649pt is the width Scroll measures for these rows at the raised ladder; the List clamped it to 238 before.
+  expect(popup.width).toBe(649);
+  app.dispose();
+});

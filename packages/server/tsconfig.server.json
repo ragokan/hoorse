@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "customConditions": ["bun"],
+    "lib": ["ES2023", "DOM"],
+    "paths": {
+      "@server/*": ["./src/*"]
+    },
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["node", "bun"]
+  },
+  "include": [
+    "src/server/**/*",
+    "src/opencode/**/*",
+    "src/opencode-service/**/*",
+    "scripts/dev-runner.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/server/**/test-utils/**",
+    "src/opencode/test-utils/**",
+    "src/opencode-service/test-instance.ts",
+    "src/server/daemon-e2e/**",
+    "src/server/**/*.e2e.ts",
+    "src/server/**/*.e2e.tsx",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx"
+  ]
+}

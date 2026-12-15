@@ -1,0 +1,3 @@
+[test]
+preload = ["../../scripts/arktype-preload.ts", "../../test-utils/bun-setup.ts"]
+pathIgnorePatterns = ["**/dist/**", "**/*.real.e2e.test.ts", "**/*.local.e2e.test.ts"]

@@ -1,0 +1,363 @@
+// The toolbar's model, thinking, speed and mode controls, the base model's label, pointer sizing.
+// Narrow panes use the same controls in the agent settings dialog.
+import { type Accessor, cleanup, computed, effect, fontScale, safeAreaInsets, signal, untracked, View, type ViewRef, windowSize } from "nsh";
+import { isCompact, isNative, useOverlayKeys } from "../../../app";
+import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
+import { appearanceSettings, DEFAULT_APPEARANCE_SETTINGS, Popover, roomOnSide, UiText } from "../../../ui";
+import {
+  agentModeIcon,
+  effortOptions,
+  getAgentControlHint,
+  modelProviderBrand,
+  permissionModes,
+  resolveModelChoice,
+} from "../logic/agent-controls";
+import { baseModel, modelSpeeds, pickModelAtSpeed } from "../logic/model-speed";
+import { controlDensity, type ControlDensity, foldedControls } from "../logic/control-density";
+import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, touchComposerControls } from "../logic/geometry";
+import { rememberedModelSpeed, rememberModelSpeed } from "../speed-preferences";
+import { buildPickerInput, ModelPickerBody, modelPickerSize } from "./model-picker";
+import { CompactAgentSettings } from "./compact-agent-settings";
+import { toolbarLabelSize, ToolbarPill, ToolbarSelect } from "./toolbar";
+
+export interface AgentControlsModel {
+  agents: Accessor<readonly Agent[]>;
+  models: Accessor<readonly CatalogModel[]>;
+  providers: Accessor<readonly Provider[]>;
+  loading: Accessor<boolean>;
+  error: Accessor<string | null>;
+  retryCatalog?: () => Promise<void> | undefined;
+  /** The model the session runs (the agent's or the host's default when it has none). */
+  selectedModel: Accessor<ModelRef | null>;
+  /** The host's default model: it never folds behind Older models. */
+  defaultModel: Accessor<ModelRef | null>;
+  selectedAgent: Accessor<string | undefined>;
+  modelLabel: Accessor<string>;
+  /** The model's thinking levels and the chosen one (null: no levels, the control hides). */
+  thinking: Accessor<{ model: CatalogModel; value: string; label: string } | null>;
+  permission: Accessor<{ id: string; label: string; description?: string }>;
+  disabled: Accessor<boolean>;
+  /** Whether the mode is known or editable on this surface. */
+  showMode: Accessor<boolean>;
+  modelPickerOpen: Accessor<boolean>;
+  setModelPickerOpen: (open: boolean) => void;
+  selectModel: (model: ModelRef) => void;
+  selectAgent: (id: string) => void;
+  selectEffort: (variant: string) => void;
+  selectMode: (modeId: string) => void;
+  /** The mode cycle shortcut shown in the mode tooltip while this composer is the active one. */
+  modeCycleKeys?: Accessor<string[] | undefined>;
+  /** A picker/select/sheet just closed: the composer refocuses its editor (desktop), as the
+   * source's `onDropdownClose={focusInput}` does, so typing continues where it left off. */
+  refocusOnClose?: () => void;
+}
+
+/** The controls row (agent-controls/index.tsx container): a row, gap 4, clipped. */
+export function AgentControls(props: { model: AgentControlsModel }) {
+  const m = props.model;
+  const availableWidth = signal(0);
+  const density = signal<ControlDensity>(untracked(isCompact) ? "compact" : "full");
+  const speed = computed(() => speedChoice(m));
+  const compact = () => foldedControls(density());
+  const full = () => density() === "full";
+  effect(() => {
+    const width = availableWidth();
+    const compactLayout = isCompact();
+    if (!width) return;
+    const current = untracked(density);
+    const next = controlDensity(width, current, {
+      thinking: Boolean(m.thinking()),
+      mode: m.showMode(),
+      speed: speed()?.label,
+      fontScale: isNative ? fontScale() : appearanceSettings().uiBaseFontSize / DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize,
+      compact: compactLayout,
+      touch: touchComposerControls(),
+    });
+    if (foldedControls(next) !== foldedControls(current)) m.setModelPickerOpen(false);
+    density.set(next);
+  });
+  return (
+    <View
+      class="min-w-0 grow shrink flex-row items-center overflow-hidden"
+      style={{ gap: composerToolbarGeometry(touchComposerControls(), isCompact()).gap }}
+      onLayout={(event) => availableWidth.set(event.bounds.size.width)}
+      testID="agent-controls"
+    >
+      <ModelControl model={m} density={density()} availableWidth={availableWidth()} speed={speed()} />
+      <If when={!compact()}>
+        <If when={m.thinking()}>
+          {(thinking) => (
+            <ToolbarSelect
+              options={effortOptions(thinking().model).map((option) => ({ value: option.id, label: option.label, description: option.description, descriptionBelow: true, icon: "brain" }))}
+              value={thinking().value}
+              onChange={m.selectEffort}
+              onOpenChange={(open) => { if (!open) m.refocusOnClose?.(); }}
+              minWidth={260}
+              disabled={m.disabled()}
+              accessibilityLabel={`Select thinking option (${thinking().label})`}
+              testID="agent-thinking-selector"
+              trigger={
+                <ToolbarPill
+                  icon="brain"
+                  value={thinking().label}
+                  iconOnly={!full()}
+                  showCaret={full()}
+                  tooltip={getAgentControlHint("thinking")}
+                  disabled={m.disabled()}
+                />
+              }
+            />
+          )}
+        </If>
+        <SpeedControl model={m} choice={speed()} labelled={full()} />
+        <If when={m.showMode()}>
+          <ToolbarSelect
+            options={permissionModes.map((mode) => ({ value: mode.id, label: mode.label, description: mode.description, descriptionBelow: true, icon: agentModeIcon(mode.id) }))}
+            value={permissionModes.some((mode) => mode.id === m.permission().id) ? m.permission().id : null}
+            onChange={m.selectMode}
+            onOpenChange={(open) => { if (!open) m.refocusOnClose?.(); }}
+            minWidth={260}
+            disabled={m.disabled()}
+            accessibilityLabel={`Select agent mode (${m.permission().label})`}
+            testID="mode-control"
+            trigger={
+              <ToolbarPill
+                icon={agentModeIcon(m.permission().id)}
+                value={m.permission().label}
+                iconOnly={density() === "tight"}
+                showCaret={full()}
+                tooltip={getAgentControlHint("mode")}
+                tooltipKeys={m.modeCycleKeys?.()}
+                disabled={m.disabled()}
+              />
+            }
+          />
+        </If>
+      </If>
+    </View>
+  );
+}
+
+/**
+ * SpeedControl (speedSelection): the selection's speed tiers, slower first, each with its price
+ * ratio. Choosing one remembers it for the standard model. Hidden for a model without tiers.
+ */
+function speedChoice(m: AgentControlsModel) {
+  const models = m.models();
+  const model = m.selectedModel();
+  const base = baseModel(models, model);
+  const options = modelSpeeds(models, model);
+  const label = options.find((option) => option.id === model?.id)?.label;
+  return base && model && label ? { base, model, options, label } : null;
+}
+export type SpeedChoice = NonNullable<ReturnType<typeof speedChoice>>;
+
+function selectSpeed(m: AgentControlsModel, choice: SpeedChoice | null, id: string) {
+  if (!choice || untracked(m.disabled) || !choice.options.some((option) => option.id === id)) return;
+  rememberModelSpeed(choice.base, id);
+  if (choice.model.id !== id) m.selectModel(resolveModelChoice({ ...choice.model, id }, untracked(m.models)));
+}
+
+function SpeedControl(props: { model: AgentControlsModel; choice: SpeedChoice | null; labelled: boolean }) {
+  const m = props.model;
+  return (
+    <If when={props.choice}>
+      {(choice) => (
+        <ToolbarSelect
+          options={choice().options.map((option) => ({ value: option.id, label: option.label, description: option.description }))}
+          value={choice().model.id}
+          onChange={(id) => selectSpeed(m, untracked(choice), id)}
+          onOpenChange={(open) => { if (!open) m.refocusOnClose?.(); }}
+          minWidth={200}
+          disabled={m.disabled()}
+          accessibilityLabel={`Select model speed (${choice().label})`}
+          testID="agent-speed-selector"
+          trigger={<ToolbarPill icon="gauge" value={choice().label} iconOnly={!props.labelled} showCaret={props.labelled} disabled={m.disabled()} />}
+        />
+      )}
+    </If>
+  );
+}
+
+function ModelControl(props: { model: AgentControlsModel; density: ControlDensity; availableWidth: number; speed: SpeedChoice | null }) {
+  const m = props.model;
+  const brand = () => modelProviderBrand(m.selectedModel()?.providerID);
+  const input = computed(() =>
+    buildPickerInput({
+      agents: m.agents(),
+      models: m.models(),
+      providers: m.providers(),
+      selected: m.selectedModel(),
+      defaultModel: m.defaultModel(),
+    }),
+  );
+  // A speed tier shows its standard model's name; the Speed control names the tier.
+  const label = () => baseModel(m.models(), m.selectedModel())?.name ?? m.modelLabel();
+  const selectModel = (model: CatalogModel) => {
+    const ref = { providerID: model.providerID, id: model.id };
+    m.selectModel(pickModelAtSpeed(untracked(m.models), ref, untracked(m.selectedModel), rememberedModelSpeed(ref)));
+  };
+  return (
+    <If
+      when={foldedControls(props.density)}
+      else={<WideModelControl model={m} label={label()} input={input()} onSelectModel={selectModel} showCaret={props.density === "full"} />}
+    >
+      <CompactModelTrigger model={m} label={label()} icon={brand()} iconOnly={props.density === "iconOnly"} availableWidth={props.availableWidth} />
+      <CompactAgentSettings
+        model={m}
+        label={label()}
+        input={input()}
+        speed={props.speed}
+        onSelectModel={selectModel}
+        onSelectSpeed={(id) => selectSpeed(m, props.speed, id)}
+      />
+    </If>
+  );
+}
+
+function CompactModelTrigger(props: {
+  model: AgentControlsModel;
+  label: string;
+  icon: ReturnType<typeof modelProviderBrand>;
+  iconOnly: boolean;
+  availableWidth: number;
+}) {
+  const m = props.model;
+  const width = signal(0);
+  const thinking = () => m.thinking()?.label;
+  return (
+    <>
+      <ToolbarPill
+        icon={props.icon}
+        value={props.label}
+        thinking={!props.iconOnly && width() > 0 && width() < props.availableWidth ? thinking() : undefined}
+        primary
+        iconOnly={props.iconOnly}
+        open={m.modelPickerOpen()}
+        disabled={m.disabled()}
+        accessibilityLabel={`Select model (${props.label})`}
+        testID="combined-model-selector"
+        onPress={() => m.setModelPickerOpen(!untracked(m.modelPickerOpen))}
+      />
+      <If when={!props.iconOnly && thinking()}>
+        <Each of={[`${props.label}\n${thinking()}`]}>
+          {() => (
+            <View
+              class="invisible absolute left-0 top-0 flex-row"
+              style={{
+                paddingLeft: TOOLBAR_LABEL_PADDING + composerToolbarGeometry(touchComposerControls(), isCompact()).glyph + TOOLBAR_PILL_GAP,
+                paddingRight: TOOLBAR_LABEL_PADDING,
+                gap: TOOLBAR_PILL_GAP,
+                pointerEvents: "none",
+              }}
+              accessibilityElementsHidden
+              onLayout={(event) => width.set(event.bounds.size.width)}
+            >
+              <UiText size={toolbarLabelSize()}>{props.label}</UiText>
+              <UiText size={toolbarLabelSize()}>{thinking()}</UiText>
+            </View>
+          )}
+        </Each>
+      </If>
+    </>
+  );
+}
+
+/** The Popover's offset from its anchor and margin from the window's edge (ui/controls/popover.tsx). */
+const PICKER_OFFSET = 4;
+const PICKER_MARGIN = 8;
+
+function WideModelControl(props: {
+  model: AgentControlsModel;
+  label: string;
+  input: ReturnType<typeof buildPickerInput>;
+  onSelectModel: (model: CatalogModel) => void;
+  showCaret: boolean;
+}) {
+  const m = props.model;
+  // The room above the chip (the popover's side, its offset and margin), measured as it opens and as the window
+  // resizes: the picker grows to its longer list within it and scrolls only past it.
+  const insets = safeAreaInsets();
+  let chip: ViewRef | undefined;
+  const chipRect = signal<{ x: number; y: number; width: number; height: number } | undefined>(undefined);
+  const measureChip = () =>
+    void chip?.measure().then((measured) => {
+      if (measured) chipRect.set({ x: measured.pagePosition.x, y: measured.pagePosition.y, width: measured.bounds.size.width, height: measured.bounds.size.height });
+    });
+  effect(() => {
+    void windowSize();
+    if (m.modelPickerOpen()) untracked(measureChip);
+  });
+  const room = () => {
+    const rect = chipRect();
+    return rect ? roomOnSide(rect, "top", PICKER_OFFSET, PICKER_MARGIN, windowSize(), insets()) : undefined;
+  };
+  const size = () => modelPickerSize(props.input, room());
+  const searchActive = signal(false);
+  let cancelSearch: (() => void) | undefined;
+  useOverlayKeys(m.modelPickerOpen);
+  // Escape is held back while the search has text: the source's picker clears the search on Escape
+  // and closes on the next one. The model browser sits on surface0 with the list border (combobox
+  // desktopContainer).
+  return (
+    <Popover
+      open={m.modelPickerOpen()}
+      onOpenChange={(open) => {
+        m.setModelPickerOpen(open);
+        if (!open) m.refocusOnClose?.();
+      }}
+      closeOnEscape={!searchActive()}
+      onCancel={() => {
+        if (untracked(searchActive)) cancelSearch?.();
+      }}
+      placement="top"
+      align="start"
+      class="bg-surface0 border-border"
+      testID="model-picker-popover"
+      trigger={
+        <ToolbarPill
+          icon={modelProviderBrand(m.selectedModel()?.providerID)}
+          value={props.label}
+          primary
+          showCaret={props.showCaret}
+          accessibilityLabel={`Select model (${props.label})`}
+          tooltip={getAgentControlHint("model")}
+          open={m.modelPickerOpen()}
+          disabled={m.disabled()}
+          ref={(node) => {
+            chip = node;
+            measureChip();
+          }}
+          testID="combined-model-selector"
+        />
+      }
+    >
+      <View style={{ width: size().width, height: size().height }}>
+        <ModelPickerBody
+          input={props.input}
+          loading={m.loading()}
+          error={m.error()}
+          onRetry={m.retryCatalog}
+          onSelectModel={(model) => {
+            m.setModelPickerOpen(false);
+            m.refocusOnClose?.();
+            props.onSelectModel(model);
+          }}
+          onSelectAgent={(id) => {
+            m.setModelPickerOpen(false);
+            m.refocusOnClose?.();
+            m.selectAgent(id);
+          }}
+          onSearchActive={(active) => searchActive.set(active)}
+          bindSearchCancel={(cancel) => {
+            cancelSearch = cancel;
+            cleanup(() => {
+              if (cancelSearch === cancel) cancelSearch = undefined;
+              searchActive.set(false);
+            });
+          }}
+        />
+      </View>
+    </Popover>
+  );
+}

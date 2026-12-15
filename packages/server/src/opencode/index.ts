@@ -1,0 +1,526 @@
+import "@hoorse/protocol/arktype.config";
+import { type } from "arktype";
+import { ClientError, isSessionNotFoundError } from "@opencode/client";
+import {
+  OpenCodeCallRequestSchema,
+  type OpenCodeCallRequest,
+  type OpenCodeCallResponse,
+  type OpenCodeInbound,
+  type OpenCodeNativeEvent,
+  type OpenCodeOutbound,
+} from "@hoorse/protocol/opencode";
+import {
+  OPENCODE_UNAVAILABLE,
+  OpenCodeConnection,
+  OpenCodeFault,
+  faultCause,
+  type OpenCodeConnectionOptions,
+  type OpenCodeEndpoint,
+} from "./connection.js";
+import { awaitLocationReady } from "./activation.js";
+import { defaultControlFolder, prepareControlFolder } from "./control-folder.js";
+import { OpenCodeEvents, type OpenCodeEventsOptions } from "./events.js";
+import {
+  OpenCodePolicyFault,
+  prepareCall,
+  withholdPrivatePatches,
+  isReadOnlyRpcCall,
+  type PreparedCall,
+  type OpenCodeRpcMethod,
+} from "./policy.js";
+import { nativeResponse } from "./response.js";
+import { nativeClient } from "./sdk-fetch.js";
+import { projectListProjection } from "./project-projection.js";
+import { NativeCallDiagnostics } from "./diagnostics.js";
+import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
+import { field, isRecord } from "@hoorse/protocol/guards";
+import { readRegisteredMarks } from "opencode-improved/src/annotations/marks-local.js";
+import { Registration } from "../opencode-service/discovery.js";
+import { privateRegistration } from "../opencode-service/external.js";
+import type { UsageCache } from "../utils/usage-cache.js";
+export type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
+
+export interface OpenCodeBridgeOptions extends OpenCodeConnectionOptions, OpenCodeEventsOptions {
+  // From opencode-improved's RPC definition: methods with caller `ui`. Never from a client.
+  rpcMethods?: Readonly<Record<string, OpenCodeRpcMethod>>;
+  // Host-wide plugin calls run here so they never boot a project folder.
+  controlFolder?: string;
+  // More private roots the file routes refuse, beside OpenCode's and Hoorse's own.
+  protectedPaths?: readonly string[];
+  // Deadline for the private native inventory probe, separate from the caller's operation.
+  activationWaitMs?: number;
+  // Test diagnostics: sees each failed call's fault, with its fixed `cause`. The daemon leaves it
+  // unset; nothing it receives reaches the wire or the logs.
+  onFault?: (fault: OpenCodeFault, call: { requestId: string; operation: string }) => void;
+}
+
+export interface OpenCodeHandleOptions {
+  // The WebSocket session the message came from.
+  connectionID: string;
+  clientId?: string;
+  permissions: readonly OpenCodePermission[];
+  message: OpenCodeInbound;
+  send: (message: OpenCodeOutbound) => void | Promise<void>;
+}
+
+const OPENCODE_GO = "GET /api/experimental/usage/limits";
+const CLAUDE_QUOTA = "POST /api/rpc/opencode-improved/ccproxy.quota.get";
+const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
+const DEFAULT_TIMEOUT_MS = 30_000;
+const DELETE_DRAIN_MS = 8_000;
+
+function nativeSessionRead({ route, folder }: PreparedCall): true | undefined {
+  // Folder-wide forms resolve a location.
+  return route.method === "GET" && route.scope === "session" && folder === undefined
+    ? true
+    : undefined;
+}
+
+// The daemon's pass-through to the machine's OpenCode service: allowlisted native calls and
+// demand-filtered native events for the app.
+export class OpenCodeBridge {
+  private readonly connection: OpenCodeConnection;
+  private readonly events: OpenCodeEvents;
+  private readonly inFlight = new Map<string, Map<string, AbortController>>();
+  private readonly deletions = new Map<Promise<unknown>, string>();
+  private readonly diagnostics: NativeCallDiagnostics;
+  constructor(private readonly options: OpenCodeBridgeOptions = {}) {
+    this.connection = new OpenCodeConnection(options);
+    this.events = new OpenCodeEvents(this.connection, options);
+    this.diagnostics = new NativeCallDiagnostics(options.logger);
+  }
+
+  /** Keeps OpenCode Go's limits and the Claude pool's quota; without it they always reach OpenCode. */
+  usageCache?: UsageCache;
+
+  /** The app's call: OpenCode Go's limits and the Claude pool's quota come from the usage cache. */
+  async call(...args: Parameters<OpenCodeBridge["forward"]>): Promise<OpenCodeCallResponse> {
+    const [permissions, input, , clientId] = args;
+    const route = `${input.method} ${input.path}`;
+    const cache = this.usageCache;
+    const cached =
+      [OPENCODE_GO, CLAUDE_QUOTA].includes(route) && permissions.includes("daemon.read");
+    if (!cache || !cached) {
+      const response = await this.forward(...args);
+      // A Claude account check that ran changes the quota, so the next read asks again.
+      if (route === CLAUDE_CHECK && response.payload.status === 200) cache?.forget(CLAUDE_QUOTA);
+      return response;
+    }
+    const reading = await cache
+      .read(
+        route + (input.query?.["location[directory]"] ?? ""),
+        async () => {
+          const { payload } = await this.forward(permissions, input, undefined, clientId);
+          if (payload.status === 200) return payload;
+          throw Object.assign(new Error("OpenCode usage read failed"), { payload });
+        },
+        { refresh: input.refresh },
+      )
+      .catch(async (error: { payload?: OpenCodeCallResponse["payload"] }) => ({
+        value: error.payload ?? (await this.forward(...args)).payload,
+      }));
+    return {
+      type: "opencode.call.response",
+      payload: { ...reading!.value, requestId: input.requestId },
+    };
+  }
+
+  /** OpenCode's own answer, never the usage cache's. */
+  async forward(
+    permissions: readonly OpenCodePermission[],
+    input: OpenCodeCallRequest,
+    signal?: AbortSignal,
+    clientId?: string,
+  ): Promise<OpenCodeCallResponse> {
+    const payload: OpenCodeCallResponse["payload"] = {
+      requestId: typeof input.requestId === "string" ? input.requestId : "",
+      status: 0,
+      headers: {},
+      body: { encoding: "empty" },
+      error: null,
+    };
+    const started = performance.now();
+    let operation = "refused";
+    let route = "unmatched";
+    let refusalReason: string | undefined;
+    let activationWaitMs = 0;
+    let nativeCallMs = 0;
+    let responseBytes: number | undefined;
+    let sessionRead: true | undefined;
+    try {
+      const parsed = OpenCodeCallRequestSchema(input);
+      if (parsed instanceof type.errors)
+        throw new OpenCodePolicyFault("bad_request", "invalid_call", "Invalid OpenCode call");
+      const policy = {
+        rpcMethods: this.options.rpcMethods ?? {},
+        controlFolder: this.options.controlFolder ?? defaultControlFolder(),
+        protectedPaths: [
+          ...(this.options.protectedPaths ?? []),
+          ...(this.connection.serviceFile ? [this.connection.serviceFile] : []),
+        ],
+      };
+      const prepared = await prepareCall(policy, permissions, parsed, (name, template) => {
+        operation = name;
+        route = template;
+      });
+      const local = await this.localMarks(prepared, field(parsed.body, "input"), signal);
+      if (local) {
+        Object.assign(payload, local);
+      } else {
+        const endpoint = await this.callEndpoint(parsed.method, prepared);
+        // A cold folder's plugins activate first; the call then gets its whole deadline. A wait that
+        // runs out throws; any other readiness answer leaves the call to meet OpenCode's own answer.
+        if (prepared.route.plugins && prepared.folder !== undefined) {
+          const activationStarted = performance.now();
+          try {
+            await awaitLocationReady(this.connection, endpoint, prepared.folder, {
+              pluginID: prepared.route.plugins === true ? undefined : prepared.route.plugins,
+              signal,
+              waitMs: this.options.activationWaitMs,
+            });
+          } finally {
+            activationWaitMs = performance.now() - activationStarted;
+          }
+        }
+        await this.refuseArchived(endpoint, prepared, signal);
+        const nativeStarted = performance.now();
+        const { response, native } = await this.sendCall(
+          endpoint,
+          prepared,
+          parsed.method,
+          signal,
+          (bytes) => {
+            responseBytes = bytes;
+          },
+        ).finally(() => {
+          nativeCallMs = performance.now() - nativeStarted;
+        });
+        if (prepared.route.diffs && native.body.encoding === "json" && response.ok) {
+          const folder =
+            prepared.folder ?? (await this.sessionFolder(endpoint, prepared.params[0]!));
+          const rows = field(native.body.data, "data");
+          await withholdPrivatePatches(policy, folder, rows);
+        }
+        await projectResponse(operation, response, native, this.connection, endpoint, signal);
+        Object.assign(payload, native);
+      }
+      sessionRead = nativeSessionRead(prepared);
+    } catch (error) {
+      const fault =
+        error instanceof OpenCodeFault ? error : unexpectedFault(signal, undefined, error);
+      if (fault instanceof OpenCodePolicyFault) refusalReason = fault.reason;
+      this.options.onFault?.(fault, { requestId: payload.requestId, operation });
+      // Annotated, so ArkType's precompiler can tell no Type is read.
+      const described: { message: string } = fault;
+      Object.assign(payload, {
+        status: 0,
+        headers: {},
+        body: { encoding: "empty" },
+        error: { code: fault.code, message: described.message },
+      });
+    }
+    this.diagnostics.result(payload, {
+      operation,
+      route,
+      refusalReason,
+      durationMs: performance.now() - started,
+      activationWaitMs,
+      nativeCallMs,
+      nativeBodyBytes: responseBytes,
+      clientId,
+      sessionRead,
+    });
+    return { type: "opencode.call.response", payload };
+  }
+
+  private async callEndpoint(method: OpenCodeCallRequest["method"], prepared: PreparedCall) {
+    const endpoint = await this.connection.endpoint();
+    if (method !== "GET" && !isReadOnlyRpcCall(prepared))
+      await this.connection.requireTestedVersion(endpoint);
+    return endpoint;
+  }
+
+  private async localMarks(prepared: PreparedCall, input: unknown, signal?: AbortSignal) {
+    const { folder, route } = prepared;
+    const serviceFile = this.connection.serviceFile;
+    if (
+      route.operation !== "rpc.marks.snapshot" ||
+      !isRecord(input) ||
+      Object.keys(input).length ||
+      !folder ||
+      !serviceFile ||
+      this.options.endpoint
+    )
+      return;
+    let snapshot: Awaited<ReturnType<typeof readRegisteredMarks>>;
+    try {
+      const registration = await privateRegistration(serviceFile);
+      const { pid } = Registration.assert(JSON.parse(registration));
+      process.kill(pid, 0);
+      snapshot = await readRegisteredMarks(folder, serviceFile, registration);
+    } catch {
+      // An unproven binding falls through to the authenticated native call.
+      return;
+    }
+    if (!snapshot) return;
+    signal?.throwIfAborted();
+    return nativeResponse(Response.json({ output: snapshot }), false);
+  }
+
+  private async sendCall(
+    endpoint: OpenCodeEndpoint,
+    prepared: PreparedCall,
+    method: OpenCodeCallRequest["method"],
+    signal: AbortSignal | undefined,
+    noteBytes: (bytes: number) => void,
+  ) {
+    signal?.throwIfAborted();
+    // Native 2.3 removes the root before recursively deleting descendants. Once admitted,
+    // interrupting that request can leave an orphan tree that retrying the root cannot reach.
+    const deleting = prepared.route.operation === "session.remove";
+    const caller = deleting ? undefined : signal;
+    const timeout = AbortSignal.timeout(prepared.route.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    let aborted = timeout;
+    if (deleting) aborted = new AbortController().signal;
+    else if (caller) aborted = AbortSignal.any([caller, timeout]);
+    const pending = this.connection
+      .fetch(endpoint, prepared.target, {
+        method,
+        headers: prepared.headers,
+        body: prepared.body,
+        signal: aborted,
+      })
+      .then(async (response) => ({
+        response,
+        native: await nativeResponse(response, prepared.route.bytes === true, noteBytes),
+      }))
+      .catch((error: unknown) => {
+        if (error instanceof OpenCodeFault) throw error;
+        throw unexpectedFault(caller, deleting ? undefined : timeout, error);
+      });
+    if (!deleting) return pending;
+    const tracked = pending.finally(() => this.deletions.delete(tracked));
+    this.deletions.set(tracked, prepared.params[0]!);
+    return untilDeadline(
+      tracked,
+      timeout,
+      new OpenCodeFault(
+        "timeout",
+        "OpenCode is still deleting; the outcome is unknown until the session list refreshes.",
+      ),
+    );
+  }
+
+  /**
+   * OpenCode 2.4.4 admits input to an archived session without restoring it, so input to a session
+   * OpenCode reports archived is refused before it reaches OpenCode. Input goes on only for a
+   * session OpenCode reads as live, or after OpenCode's own not-found for it, which is its answer to
+   * the input too. Any other answer leaves the session unverified, so nothing is sent. An archive
+   * can still land between this read and OpenCode's admission (docs/history.md).
+   */
+  private async refuseArchived(
+    endpoint: OpenCodeEndpoint,
+    prepared: PreparedCall,
+    signal: AbortSignal | undefined,
+  ) {
+    if (!prepared.route.admitsInput) return;
+    const sessionID = prepared.params[0]!;
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const reading = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let status: number | undefined;
+    const client = nativeClient(this.connection, endpoint, reading, (value) => {
+      status = value;
+    });
+    let session;
+    try {
+      session = await client.session.get({ sessionID });
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (status === 404 && isSessionNotFoundError(error) && error.sessionID === sessionID) return;
+      throw new OpenCodeFault("opencode_unavailable", UNREAD_SESSION, {
+        cause: faultCause("call", error instanceof ClientError ? error.cause : error),
+      });
+    }
+    const time = session?.time;
+    if (
+      session?.id !== sessionID ||
+      typeof time?.created !== "number" ||
+      (time.archived !== undefined && typeof time.archived !== "number")
+    )
+      throw new OpenCodeFault("opencode_unavailable", UNREAD_SESSION);
+    if (session.time.archived !== undefined)
+      throw new OpenCodeFault(
+        "session_archived",
+        "This session is archived. Unarchive it to send.",
+      );
+  }
+
+  /**
+   * The base URLs OpenCode's merged config gives the named providers, as OpenCode reports them. The
+   * daemon's own read: `/api/config` carries every secret and never passes through the tunnel, so
+   * this returns the one field its callers name and nothing else. It runs in the control folder: a
+   * config read with no location activates the service's own folder, and the sidebar lists that
+   * folder as a project.
+   */
+  async providerBaseURLs(
+    providerIDs: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<(string | null)[]> {
+    const endpoint = await this.connection.endpoint();
+    const folder = await prepareControlFolder(this.options.controlFolder ?? defaultControlFolder());
+    const query = new URLSearchParams({ "location[directory]": folder });
+    const response = await this.connection.fetch(endpoint, `/api/config?${query}`, {
+      signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new OpenCodeFault("opencode_unavailable", OPENCODE_UNAVAILABLE);
+    const config: unknown = await response.json();
+    // OpenCode answers with its documents in precedence order; a later one overrides an earlier one.
+    const found = new Map<string, string>();
+    if (Array.isArray(config))
+      for (const document of config) {
+        const info = field(field(document, "info"), "providers");
+        for (const providerID of providerIDs) {
+          const settings = field(field(field(info, providerID), "settings"), "baseURL");
+          if (typeof settings === "string") found.set(providerID, settings);
+        }
+      }
+    return providerIDs.map((providerID) => found.get(providerID) ?? null);
+  }
+
+  // A session's diff paths are relative to its folder's worktree.
+  private async sessionFolder(endpoint: OpenCodeEndpoint, sessionID: string): Promise<string> {
+    const client = nativeClient(this.connection, endpoint, AbortSignal.timeout(DEFAULT_TIMEOUT_MS));
+    const session = await client.session.get({ sessionID }).catch((error: unknown) => {
+      if (error instanceof ClientError && error.reason === "MalformedResponse") throw error;
+      return undefined;
+    });
+    const folder = session?.location?.directory;
+    if (typeof folder !== "string")
+      throw new OpenCodeFault("session_folder_unknown", "The session's folder is unknown");
+    return folder;
+  }
+
+  async handle({ connectionID, clientId, permissions, message, send }: OpenCodeHandleOptions) {
+    if (message.type === "opencode.events.subscribe.request") {
+      await this.events.subscribe({ connectionID, permissions, request: message, send });
+      return;
+    }
+    if (message.type === "opencode.call.cancel.request") {
+      const controller = this.inFlight.get(connectionID)?.get(message.target);
+      controller?.abort();
+      await send({
+        type: "opencode.call.cancel.response",
+        payload: {
+          requestId: message.requestId,
+          target: message.target,
+          cancelled: controller !== undefined,
+        },
+      });
+      return;
+    }
+    const calls = this.inFlight.get(connectionID) ?? new Map<string, AbortController>();
+    this.inFlight.set(connectionID, calls);
+    const controller = new AbortController();
+    calls.get(message.requestId)?.abort();
+    calls.set(message.requestId, controller);
+    try {
+      const response = await this.call(permissions, message, controller.signal, clientId);
+      await send(response);
+    } finally {
+      if (calls.get(message.requestId) === controller) calls.delete(message.requestId);
+      if (calls.size === 0 && this.inFlight.get(connectionID) === calls)
+        this.inFlight.delete(connectionID);
+    }
+  }
+
+  detach(connectionID: string) {
+    this.events.detach(connectionID);
+    for (const controller of this.inFlight.get(connectionID)?.values() ?? []) controller.abort();
+    this.inFlight.delete(connectionID);
+  }
+
+  // Trusted daemon consumers (push, problem log) read the same upstream stream, unfiltered.
+  observeEvents(listener: (event: OpenCodeNativeEvent) => void): () => void {
+    return this.events.observe(listener);
+  }
+
+  async close(): Promise<void> {
+    for (const connectionID of this.inFlight.keys()) this.detach(connectionID);
+    if (this.deletions.size) {
+      try {
+        await untilDeadline(
+          Promise.allSettled(this.deletions.keys()),
+          AbortSignal.timeout(DELETE_DRAIN_MS),
+          new OpenCodeFault("timeout", "Native deletion drain timed out"),
+        );
+      } catch {
+        this.options.logger?.warn(
+          { sessionIDs: [...this.deletions.values()], timeoutMs: DELETE_DRAIN_MS },
+          "Closing with unfinished native session deletions; their outcomes are unknown",
+        );
+      }
+    }
+    await this.events.close();
+  }
+}
+
+async function projectResponse(
+  operation: string,
+  response: Response,
+  native: Awaited<ReturnType<typeof nativeResponse>>,
+  connection: OpenCodeConnection,
+  endpoint: OpenCodeEndpoint,
+  signal?: AbortSignal,
+) {
+  if (native.body.encoding !== "json" || !response.ok) return;
+  let projected: unknown;
+  if (operation === "project.list") {
+    if (!Array.isArray(native.body.data)) return;
+    projected = await projectListProjection(native.body.data, connection, endpoint, signal);
+  } else if (operation === "rpc.projects.list") {
+    const original = native.body.data;
+    const output = field(original, "output");
+    if (!Array.isArray(output)) return;
+    const filtered = await projectListProjection(output, connection, endpoint, signal);
+    projected = filtered === output ? original : { ...(original as object), output: filtered };
+  } else return;
+  if (projected !== undefined) {
+    if (projected === native.body.data) return;
+    native.body.data = projected;
+  }
+  delete native.headers["content-length"];
+  delete native.headers.etag;
+  delete native.headers["last-modified"];
+}
+
+async function untilDeadline<Value>(
+  pending: Promise<Value>,
+  timeout: AbortSignal,
+  fault: OpenCodeFault,
+) {
+  const expiry = Promise.withResolvers<never>();
+  const expired = () => expiry.reject(fault);
+  timeout.addEventListener("abort", expired, { once: true });
+  if (timeout.aborted) expired();
+  try {
+    return await Promise.race([pending, expiry.promise]);
+  } finally {
+    timeout.removeEventListener("abort", expired);
+  }
+}
+
+const UNREAD_SESSION = "OpenCode could not read the session, so nothing was sent.";
+
+// Native errors can name the service URL, so only a code and a fixed message leave. The fixed
+// message names what is down, as the app's sidebar and Settings do.
+function unexpectedFault(
+  signal: AbortSignal | undefined,
+  timeout: AbortSignal | undefined,
+  error: unknown,
+) {
+  if (signal?.aborted) return new OpenCodeFault("cancelled", "The call was cancelled");
+  if (timeout?.aborted) return new OpenCodeFault("timeout", "OpenCode did not answer in time");
+  return new OpenCodeFault("opencode_unavailable", OPENCODE_UNAVAILABLE, {
+    cause: faultCause("call", error),
+  });
+}

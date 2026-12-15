@@ -1,0 +1,171 @@
+# Files
+
+The side panel's **Files** tab (the folder's file tree) and **file** tabs (the read-only viewer). Files is
+**read-only**: it has no editor, Save, Find in file, create/rename/duplicate/delete, HTML preview, Size or Modified sort, or syntax colors for an editor.
+
+`src/features/index.ts` registers it with the rest of the features (`registerFeatures`):
+
+```ts
+registerFilesFeature(); // tab kinds "files" and "file"
+registerPanelFeature(); // the side panel's tab row (src/features/panel)
+```
+
+Opening a file anywhere: `openInSidePanel({ scope, target: { kind: "file", path, lineStart?, lineEnd? } })`
+(path folder-relative or absolute; `escapeExplorerPath` for relative paths). The palette's Quick-open opens
+file tabs this way.
+
+## What Files does now
+
+- **Tree**: folders first, then by name (`compareExplorerEntries`, `logic/tree.ts`), listed through core
+  `files.list` (OpenCode's own file listing). No Size or Modified sort: a sort an earlier version saved is
+  ignored. The header has Show hidden files and Refresh only. Show hidden files defaults to on (only a stored `false` hides them).
+- **Text files** show highlighted source in a read-only native Editor on desktop (`ReadOnlyCodeView` in
+  `src/ui`, on the theme's code well (`surface-well`) and coloured by the theme's syntax group; the Editor resolves every name,
+  alias and extension itself, so `mjs` and `h` colour as JavaScript and C); on iOS and Android they keep
+  the pre-Editor rendering (the Markdown fenced code block through `codeFenceLanguage`), because a tap
+  on nsh 0.9's read-only Editor raises the soft keyboard there with nothing supported to stop it.
+  On desktop the Editor holds the whole file (the toolbar counts its lines). On iOS and Android the source is
+  **paged every 1,000 lines** (and every 64 KiB: `logic/code-pages.ts`), with `<  1–1,000  >` in the toolbar. On desktop there is no copy button:
+  selection copies (`mod+c`, the context menu), as in any Editor. The file follows changes on disk
+  (core `files.watch`); a deleted file says so. A line target (`lineStart`) opens the page that holds
+  the line and scrolls to it (desktop: revealed once per request, so a re-read does not undo the
+  reader's scroll; iOS/Android: re-applied as the content height settles until the reader scrolls).
+- **Markdown** has a **Preview | Source** control in the toolbar (test ids `file-mode-preview` and
+  `file-mode-source`); each view keeps its scroll position while the other shows (`RetainedView`). Preview:
+  - YAML front matter as a table; over 64 KiB (`MAX_FRONT_MATTER_LENGTH`) it stays in the text. The parser is
+    the flat one in `logic/markdown-document.ts`: the `yaml` package is not installed.
+  - A link to a file opens it in a file tab, resolved next to the document; `#L12` / `#L12-L20` open Source at
+    that line. Web links open outside.
+  - Relative images load (components/markdown/images.ts, image-decoding.ts, source.ts): the preview draws each image
+    itself through the timeline Markdown's `renderImage` (`DocumentImage` in `components/previews.tsx`), in a
+    fixed box (alone in its paragraph: the text's width, 320 tall, contained, radius 8; in a line of text: a square
+    the line's height). A file next to the document is read from the host once it is online (`files.read`, up to
+    4 MiB) and shown from its bytes; the box stays empty while it loads. One that names no file, isn't an image, is
+    over 4 MiB, fails to read while the host is online or doesn't decode reads "<alt> (unavailable)" in its place; a
+    failed read is read again when the host comes back. Web, `data:` and `blob:` images show as they are.
+  - A link to a line opens **Source** at that line, and so does a Markdown file over 1 MiB (it opens on
+    Source, paged; Preview stays one press away).
+- **File actions** are one shared menu (`components/file-actions-menu.tsx`): Open file, Open in default app,
+  Reveal in Files (not on the tree's own rows), Copy path, Copy relative path, Reveal in Finder, Add to chat
+  (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, and for a
+  folder row Open in Zed (the shell's `directoryEditorOpener`, on this Mac or over SSH). The
+  file tab's menu (`file-tab-menu.tsx`) and the Files tree use it. Dragging a file row onto the session
+  (pointer platforms; NSH has no drag source, so an in-app pan in `../composer/folder-drag.ts` carries
+  the folder-file payload to the session's drop sink) attaches it the same way. Open in default app and Reveal in Finder run
+  only on this Mac (a local host) and refuse executables and launchers (app `openPathInDefaultApp` /
+  `revealPathInFinder`); iOS and Android have neither.
+- **Filter** uses core `files.find` (OpenCode's file search): files and folders, with hidden entries shown
+  while Show hidden files is on. The note "Search skips files that Git ignores." shows under the field. A
+  result opens the file, or reveals a folder in the tree.
+- **The host reconnecting** (core's `hostReadState`, `src/core/stores/host-store.ts`: online, connecting or offline from the link's status):
+  - Files opened while the host is away says "Host is not connected" (offline) or shows loading
+    (connecting), and lists by itself once the host is back. A tree it has already listed stays through the
+    reconnect and is read again once the host is back on a new connection (`host.connectionEpoch()`); a hidden pane reads once it shows again.
+  - A file tab that has not loaded waits for the host and loads by itself.
+  - An open file stays on screen with a quiet "Reconnecting…" mark (`ReconnectingBadge`, bottom right).
+  - The filter keeps its results while the host is away; a new search says so and runs once it is back.
+- **Large files**: up to 10 MiB open as source (`MAX_VIEWABLE_BYTES`); larger ones say "This file is too large
+  to display". Binary files show the binary state; images open in the zoomable image panel.
+
+## iPad and Android
+
+One component with branches (`isCompact()` and `isNative` from `src/app`, read inside JSX; sizes from `src/ui`). The
+panel around it is the shell's: a column on the Mac and a wide iPad, a bottom sheet on a phone and in Split View.
+
+| Where | Mac | iPad and Android |
+|---|---|---|
+| Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / pager / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
+| Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones; no Reveal in Finder, Open in default app or editors (no desktop host) |
+| Filter field | stays focused | `releaseFilterKeyboard` (`logic/filter-keyboard.ts`): a file opened from the tree or the results first blurs the filter if it has the focus, so its software keyboard goes |
+| Source viewer | line target re-applied until the height is still for 400 ms | re-applied each time the height settles (the engine parses on iOS after mounting) until the reader drags (`ScrollArea` `onScrollDragStart`) |
+| Markdown preview | 16 pt side margins | 12 pt below 600 pt (`px-3 md:px-4`) |
+| Scrollbars | the app's overlay bar | the system's indicator (ui `ScrollArea`) |
+| Explorer toolbar buttons | take presses up to 8 pt outside their frame | the same, over the 44 pt frame: an 8 pt `hitSlop` on Show hidden files and Refresh (`ToolbarButton` `hitSlop`, ui `IconButton` `hitSlop`), now on the outer side and vertically only so the pair 1 pt apart does not overlap; the file's toolbar uses the small button's default 4 pt slop, capped to half its 4 pt gaps |
+
+Not in Files:
+
+- `find/*` (the in-file find bar) is the chat's, not Files'; `assistant-file-links` has no platform branch.
+- Download (`hooks/use-file-download.ts`, `stores/download-store.ts`): the menu item and the binary state's button go
+  through the app's download service (`downloadFile`): the bytes over the open connection (Core's `files.read`), then
+  ~/Downloads with a toast on the Mac, or the share sheet on iOS and Android. The read reports chunk progress
+  to the progress toast (percent, speed, ETA: `download-toast.tsx`). The cap is NSH `writeFile`'s 8 MiB
+  single-write limit (no append in NSH): larger files are refused before writing. There is no
+  HTTP download route (`/api/files/download` with a token), so the toast fills only as socket chunks
+  arrive, and no download over 8 MiB (it needs a native append).
+
+## Reveal in Files (`files.reveal`)
+
+`registerFilesFeature()` handles the shell's `files.reveal` command (`revealInFilesCommand.handle`), which a
+folder path in the transcript and the file tab menu call through `revealInFilesTab(scope, path, { expand })`.
+The handler records the request (`requestReveal`, `state/explorer.ts`; the folder itself, `""`, becomes `"."`);
+the shell opens the Files tab. `FileExplorerPane` consumes it once the tab
+shows: lists and expands the ancestors (and the folder itself with `expand`), clears the filter, shows hidden
+files when the path is hidden, selects the row and scrolls it to the middle; an unknown path toasts "Could not
+find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) records and opens the tab itself.
+
+## Verified
+
+- `nsh check`: no errors. `nsh build` and `nsh build src/features/files/dev/Entry.tsx -o .nsh/files-out` build.
+- Headless, one file at a time (`nsh test <file>`):
+  - `logic/code-pages.test.ts` (8), `markdown-images.test.ts`, `markdown-document.test.ts`
+    (4: front matter table, the 64 KiB cap), `tree.test.ts` (3: folders first, then by name), `paths.test.ts` (3:
+    filesystem roots).
+  - `files.test.tsx` (17): tree and its saved state, toolbar without sort or new-entry controls, source with
+    its toolbar, following disk changes and deletion, the Preview | Source control and each view's scroll
+    position, HTML as source, a 2,500-line file in one Editor, a line target, Markdown over 1 MiB on Source, front
+    matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with no
+    create / rename / duplicate / delete, and Files as the only fixed tab with New Side chat the only "+" item.
+  - `files-links.test.tsx` (6): `files.reveal` (from another tab, a folder with `expand`, a path outside the
+    folder refused), the image panel, a Markdown web link and relative link, a link to a line, and a relative
+    image read from the host and drawn by the preview, with a missing one reading "Old diagram (unavailable)"
+    (fails without `renderImage`).
+  - `files-chat.test.tsx` (4): Add to chat and a file paged by size.
+  - `files-download.test.tsx` (2): a row's Download saved (the dev entry records saves instead of writing the disk),
+    a taken name getting " (1)", none for a folder; the binary state's Download button.
+  - `files-reconnect.test.tsx` (6): Files waiting and listing by itself, loading while connecting, a listed tree
+    kept and read again (it fails with the refresh off), the "Reconnecting…" mark, a file tab waiting, the filter.
+- `nsh test --target web` screenshots, saved under `artifacts/files/` and inspected: `files.screenshots.test.tsx`
+  (01 to 08: tree, context menu, filter, source, Markdown preview and source, "+" menu, tab menu),
+- `logic/filter-keyboard.test.ts` (4): `releaseFilterKeyboard` blurs a focused filter on native only, leaves an unfocused one
+  alone, and tolerates no field yet.
+- `dev/mobile.test.tsx` (12, headless): Android 412 × 915, iPad 834 × 1194 and 1194 × 834, Split View 375 × 1194 and
+  the Mac. Touch-sized toolbars (44 tall, 44 pt buttons; 36 and 20 on the Mac), the file's toolbar and the header's
+  file actions in the sheet (copy path reaches the clipboard; Download for the share sheet; no Finder or default app), a long press
+  selecting a row and opening its menu (no Finder or default app), a filter result opening its file in the
+  sheet, a line target scrolled to, the Markdown preview's 12 pt margins at 412 and 375, and the Mac's pointer
+  sizes with Reveal in Finder, Open in default app and a folder's Open in Zed (none of them under
+  `platform: "android"`, which failed while the gates read `process.platform`). It fails with the touch sizing or the sheet's actions
+  taken out. Not checked headless: the viewer keeping the reader's place after a drag (the first application of
+  a line target is), and `releaseFilterKeyboard` end to end (the shell unmounts the Files pane when a file opens, so
+  the field is gone either way; the function has its own test).
+- Real rendering (`dev/mobile.screens.test.tsx`, one run each on the Android emulator and the iPad simulator):
+  `artifacts/mobile/android/files-*.png` and `artifacts/mobile/ios/files-*.png`: the file in the sheet, the "…" menu,
+  a `.mjs` file colored through the native table (`files-native-colors.png`, Android emulator only: keywords, strings and
+  the comment have colors; `src/retry/index.mjs` is in `dev/fixture-files.ts` for it), the tree with 44 pt toolbar buttons, a row's long-press menu (Open file, Copy path, Copy relative path, Add to
+  chat: no Finder or default app) and the Markdown preview (12 pt margins on the phone, 16 pt on the iPad).
+- Not checked by a test through `press`: the headless `press` delivers a press to the view it names wherever the position falls (the same result with the slop taken out), and no ancestor of the toolbar hears presses to aim at it from beside the button. The resolved `hitSlop` values are checked in `src/ui/controls/icon-button.test.ts`; it is NSH's documented `Button` `hitSlop`, passed through; typed and built.
+- Dev entries: `dev/Entry.tsx` runs the fixture app with extra files from `dev/fixture-files.ts`. Open a session
+  route, then press ⌘L. A test plays the host app: `app.host.send("files.touch", { path, content })` (`content:
+  null` deletes), `"files.link", { status }` (the fixture host's connection), `"files.openLine", { path,
+  lineStart? }`, `"files.reveal", { path, expand }`. Each file the host reads is recorded in Storage
+  (`@hoorse:files-dev/reads`); Add to chat has no composer there, so a stand-in handler records each request
+  (`@hoorse:files-dev/add-to-chat`).
+
+## TODO
+
+- Core's `FilesApi` still has `write` / `create` / `rename` / `duplicate` / `delete`;
+  nothing here calls them.
+- `requestCloseSidePanelTab` and the kind's `beforeClose` stay in the app; Files no longer registers one.
+
+## Notes for maintainers
+
+- `components/keyed.tsx` (`Keyed`) mounts content once per key. A branch inside a reactive expression is
+  rebuilt whenever anything it reads changes, including signals read while its children render.
+- `RetainedView` mounts only while its tab is active and keeps the view's scroll position while the other
+  mode shows. The line target is re-applied as the content height settles: on iOS and Android until the reader
+  starts dragging, on the Mac until the height has been still for 400 ms (`SETTLE_MS`).
+- The shell mounts the active tab's body only, so opening a file unmounts the Files pane (and its filter, which
+  starts empty when Files comes back). `releaseFilterKeyboard` still blurs the field first.
+- The tree's `List` recycles row views for other items, so each row reads its item through its accessor.
+- Under `--target web`, the first tree row (and its hover) takes about 5 s to take a pointer step. A screenshot taken while the host is offline also leaves a later connection change
+  unflushed until the next input, so those tests end with their screenshot.

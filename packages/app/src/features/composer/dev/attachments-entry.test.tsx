@@ -1,0 +1,284 @@
+// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Run: nsh test src/features/composer/dev/attachments-entry.test.tsx
+import { Storage } from "nsh";
+import { describe, expect, test } from "nsh/test";
+import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../../../core/fixtures";
+import { attachmentController, readClipboardImage } from "../attachments";
+import { DRAFT_STORAGE_PREFIX, draftKey, resetComposerDrafts, sessionDraft, draftForAttachment } from "../draft";
+import { addToChatCommand } from "../../../app";
+import { addToChat, registerAddToChat } from "../add-to-chat";
+import { editingTextEntry } from "../../../ui";
+
+describe("attachments.test", () => {
+  async function until(condition: () => boolean, what: string, timeout = 3000) {
+    const start = Date.now();
+    while (!condition()) {
+      if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  async function ready() {
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    return { core, host };
+  }
+
+  const paste = (files: File[], uris: string[] = []) => ({ text: "", html: "", files, tooLarge: [], uris });
+
+  test("Paste image (composer/clipboard-image.ts): an empty clipboard is never read; an image becomes a selection", async () => {
+    let reads = 0;
+    const empty = { hasImage: async () => false, readImage: async () => { reads += 1; return null; } };
+    expect(await readClipboardImage(empty)).toBe(null);
+    expect(reads).toBe(0);
+    // A 1 × 1 PNG, as NSH's readImage hands one over: a URL fetch reads.
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const held = { hasImage: async () => true, readImage: async () => { reads += 1; return { url: png, size: { width: 1, height: 1 } }; } };
+    const image = await readClipboardImage(held);
+    expect(reads).toBe(1);
+    expect(image?.fileName).toBe("clipboard.png");
+    expect(image?.mimeType).toBe("image/png");
+    const bytes = await image!.readBytes(1024);
+    expect(image?.byteSize).toBe(bytes.length);
+    expect(Array.from(bytes.slice(1, 4))).toEqual([0x50, 0x4e, 0x47]);
+  });
+
+  test("a small paste is inlined; a file over 256 KiB is uploaded and sent by its host path", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    attachments.paste(paste([new File(["hello"], "note.txt", { type: "text/plain" })]), "desktop");
+    await until(() => draft.files().length === 1, "the inlined file");
+    expect(draft.files()[0]!.part.uri.startsWith("data:")).toBe(true);
+    expect(fixtureTransport(core).uploads.length).toBe(0);
+
+    attachments.paste(paste([new File([new Uint8Array(300 * 1024)], "big.bin", { type: "application/octet-stream" })]), "desktop");
+    await until(() => draft.files().length === 2, "the uploaded file");
+    const uploaded = draft.files()[1]!;
+    expect(fixtureTransport(core).uploads.map((upload) => upload.fileName)).toEqual(["big.bin"]);
+    expect(uploaded.part.uri.startsWith("file:///")).toBe(true);
+    expect(uploaded.hostId).toBe("local");
+    expect(uploaded.size).toBe(300 * 1024);
+
+    // A copied local file is read on this device and prepared like a picked file: small, it is
+    // inlined with its bytes (never by its path alone, which a remote host cannot read).
+    const withReader = attachmentController({
+      draft,
+      host: () => host,
+      disabled: () => false,
+      statLocalFile: async (path: string) => ({ isFile: () => true, size: `bytes of ${path}`.length }),
+      readLocalFile: async (path) => new TextEncoder().encode(`bytes of ${path}`),
+    });
+    withReader.paste(paste([], ["file:///Users/demo/code/notes.md"]), "desktop");
+    await until(() => draft.files().length === 3, "the read local file");
+    const local = draft.files()[2]!;
+    expect(local.name).toBe("notes.md");
+    expect(local.part.uri.startsWith("data:")).toBe(true);
+    expect(decodeURIComponent(atob(local.part.uri.split(",")[1] ?? ""))).toBe("bytes of /Users/demo/code/notes.md");
+    expect(fixtureTransport(core).uploads.map((upload) => upload.fileName)).toEqual(["big.bin"]);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a selection past the 4 MiB budget is refused as the draft's attachment error", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.working, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    attachments.paste(paste([new File([new Uint8Array(5 * 1024 * 1024)], "huge.bin")]), "desktop");
+    await until(() => draft.attachmentError() !== undefined, "the attachment error");
+    expect(String((draft.attachmentError() as Error).message)).toContain("Attachments are limited to 4 MiB per prompt");
+    expect(draft.files().length).toBe(0);
+    expect(fixtureTransport(core).uploads.length).toBe(0);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a dropped web file is inlined like a paste", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    const beforeCount = draft.files().length;
+    const file = new File(["hello"], "note.txt", { type: "text/plain" });
+    attachments.drop({ uris: [], files: [{ file, name: "note.txt", type: "text/plain", size: 5, status: "read" }] });
+    await until(() => draft.files().length === beforeCount + 1, "the dropped file", 10_000);
+    expect(draft.files()[0]!.part.uri.startsWith("data:")).toBe(true);
+    expect(draft.files()[0]!.name).toBe("note.txt");
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a drop while the composer cannot accept is a no-op", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({ draft, host: () => host, disabled: () => false });
+    expect(attachments.canDrop()).toBe(true);
+    const blocked = attachmentController({ draft, host: () => host, disabled: () => true });
+    expect(blocked.canDrop()).toBe(false);
+    const file = new File(["hello"], "note.txt", { type: "text/plain" });
+    const before = draft.files().length;
+    blocked.drop({ uris: [], files: [{ file, name: "note.txt", type: "text/plain", size: 5, status: "read" }] });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(draft.files().length).toBe(before);
+    resetComposerDrafts();
+    core.dispose();
+  });
+  test("a pasted local file over the inline limit is uploaded like a picked file, within the budget", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.idle, async () => undefined);
+    await draft.ready;
+    const attachments = attachmentController({
+      draft,
+      host: () => host,
+      disabled: () => false,
+      statLocalFile: async () => ({ isFile: () => true, size: 300 * 1024 }),
+      readLocalFile: async () => new Uint8Array(300 * 1024),
+    });
+    const before = draft.files().length;
+    attachments.paste(paste([], ["file:///Users/demo/code/big-copy.bin"]), "desktop");
+    await until(() => draft.files().length === before + 1, "the uploaded local file");
+    expect(fixtureTransport(core).uploads.map((upload) => upload.fileName)).toEqual(["big-copy.bin"]);
+    const uploaded = draft.files().at(-1)!;
+    expect(uploaded.part.uri.startsWith("file:///")).toBe(true);
+    expect(uploaded.size).toBe(300 * 1024);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  for (const [path, stat, expected] of [
+    ["directory", { isFile: () => false, size: 0 }, "directory is not a file"],
+    ["oversize.bin", { isFile: () => true, size: 65 * 1024 * 1024 }, "Attachments are limited to 4 MiB per prompt"],
+  ] as const) {
+    test(`pasting ${path} is rejected before reading local bytes`, async () => {
+      const { core, host } = await ready();
+      const draft = sessionDraft("local", fixtureIds.working, async () => undefined);
+      await draft.ready;
+      let reads = 0;
+      const attachments = attachmentController({
+        draft,
+        host: () => host,
+        disabled: () => false,
+        statLocalFile: async () => stat,
+        readLocalFile: async () => {
+          reads++;
+          throw new Error("The file should not have been read");
+        },
+      });
+      attachments.paste(paste([], [`file:///Users/demo/${path}`]), "desktop");
+      await until(() => draft.attachmentError() !== undefined, "the attachment error");
+      expect((draft.attachmentError() as Error).message).toContain(expected);
+      expect(reads).toBe(0);
+      resetComposerDrafts();
+      core.dispose();
+    });
+  }
+
+  test("pasting malformed or remote file URLs ignores them and only stats the decoded local path", async () => {
+    const { core, host } = await ready();
+    const draft = sessionDraft("local", fixtureIds.working, async () => undefined);
+    await draft.ready;
+    const statPaths: string[] = [];
+    const readPaths: string[] = [];
+    const attachments = attachmentController({
+      draft,
+      host: () => host,
+      disabled: () => false,
+      statLocalFile: async (path: string) => {
+        statPaths.push(path);
+        return { isFile: () => true, size: 3 };
+      },
+      readLocalFile: async (path) => {
+        readPaths.push(path);
+        return new Uint8Array([1, 2, 3]);
+      },
+    });
+    attachments.paste(paste([], [
+      "file://remote.example/notes.txt",
+      "file:/Users/demo/relative.txt",
+      "file:///Users/demo/%GG",
+      "file:///Users/demo/hello%20world.txt",
+    ]), "desktop");
+    await until(() => draft.files().some((file) => file.name === "hello world.txt"), "the decoded local file");
+    expect(statPaths).toEqual(["/Users/demo/hello world.txt"]);
+    expect(readPaths).toEqual(statPaths);
+    expect(draft.attachmentError()).toBe(undefined);
+    resetComposerDrafts();
+    core.dispose();
+  });
+});
+
+describe("add-to-chat.test", () => {
+  async function until(condition: () => boolean, what: string, timeout = 3000) {
+    const start = Date.now();
+    while (!condition()) {
+      if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  async function ready() {
+    const core = createFixtureCore({ streamDelayMs: 1, offlineHost: false });
+    const host = core.host("local")!;
+    await until(() => host.phase() === "ready", "the fixture host to sync");
+    return core;
+  }
+
+  const decode = (uri: string) => new TextDecoder().decode(Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (char) => char.charCodeAt(0)));
+
+  // The attachments describe above shares this process: clear the session's saved draft so no
+  // checkpoint it wrote is restored here (standalone, this file started with empty storage).
+  async function clearDraft(hostId: string, sessionId: string) {
+    resetComposerDrafts();
+    await Storage.removeItem(DRAFT_STORAGE_PREFIX + draftKey(hostId, sessionId));
+  }
+
+  test("a line range goes to an unmounted session's draft, and the composer that opens keeps it", async () => {
+    const core = await ready();
+    const remove = registerAddToChat(core);
+    await clearDraft("local", fixtureIds.idle);
+    const session = { hostId: "local", sessionId: fixtureIds.idle };
+    expect(addToChatCommand.available()).toBe(true);
+    expect(
+      addToChatCommand.run({ session, folder: FOLDERS.harbor, path: "src/dispatch/backoff.ts", selection: { kind: "line_range", startLine: 2, endLine: 3 } }),
+    ).toBe(true);
+    const draft = draftForAttachment(session.hostId, session.sessionId);
+    await until(() => draft.files().length === 1, "the attachment");
+    const [file] = draft.files();
+    expect(file!.subtitle).toBe("src/dispatch/backoff.ts · 2-3");
+    expect(file!.part.name).toBe("src/dispatch/backoff.ts · 2-3");
+    expect(decode(file!.part.uri)).toBe("  return Math.min(30_000, 2 ** attempt * 100);\n}");
+    // Mounting the composer reuses the draft (its prompt replaces the placeholder one).
+    expect(sessionDraft(session.hostId, session.sessionId, async () => undefined)).toBe(draft);
+    expect(draft.files().length).toBe(1);
+    remove();
+    expect(addToChatCommand.available()).toBe(false);
+    resetComposerDrafts();
+    core.dispose();
+  });
+
+  test("a missing file shows as the draft's attachment error; an unknown host is refused", async () => {
+    const core = await ready();
+    // Another session: the first test's draft stays saved in Storage.
+    await clearDraft("local", fixtureIds.working);
+    const session = { hostId: "local", sessionId: fixtureIds.working };
+    expect(addToChat(core, { session, folder: FOLDERS.harbor, path: "nope.ts", selection: { kind: "whole_file" } })).toBe(true);
+    const draft = draftForAttachment(session.hostId, session.sessionId);
+    await until(() => draft.attachmentError() !== undefined, "the attachment error");
+    expect(String((draft.attachmentError() as Error).message)).toContain("does not exist");
+    expect(draft.files().length).toBe(0);
+    expect(addToChat(core, { session: { hostId: "elsewhere", sessionId: "x" }, folder: FOLDERS.harbor, path: "README.md", selection: { kind: "whole_file" } })).toBe(false);
+    resetComposerDrafts();
+    core.dispose();
+  });
+});
+
+describe("text-entry.test", () => {
+  test("editing text entry: sentences and autocorrect on iOS and Android; none and off on the Mac and the web", () => {
+    expect(editingTextEntry(true)).toEqual({ autoCapitalize: "sentences", autoCorrect: true });
+    expect(editingTextEntry(false)).toEqual({ autoCapitalize: "none", autoCorrect: false });
+  });
+});

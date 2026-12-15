@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/@ark/aot/ark.schema.json",
+  "precompile": {
+    "config": "../protocol/arktype.config.js",
+    "optimize": "speed",
+    "conditions": ["bun"],
+    "members": {
+      "expression": false,
+      "description": false,
+      "json": false,
+      "toJSON": false,
+      "toJsonSchema": false,
+      "~standard.jsonSchema": false
+    }
+  }
+}

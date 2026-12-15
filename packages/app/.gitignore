@@ -1,0 +1,12 @@
+.nsh/
+target/
+node_modules/
+.reference/
+spike/
+artifacts/
+*.png
+!assets/**/*.png
+.DS_Store
+.secrets/
+# Generated from google-services.json at package time (scripts/package-mobile.sh).
+/android/res/values/google-services.xml

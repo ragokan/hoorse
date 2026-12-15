@@ -1,0 +1,11 @@
+[package]
+name = "hoorse-local-daemon"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Hoorse nsh: the Mac app's access to the local daemon's processes and files (hoorse daemon start/stop, the login shell's environment, launchd, the daemon's lock)."
+keywords = ["nshm"]
+build = "../fakes-build.rs"
+
+[dependencies]
+nsh-core = "0.9.0"

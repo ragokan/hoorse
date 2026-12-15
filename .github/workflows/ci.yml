@@ -1,0 +1,698 @@
+name: CI
+
+# GitHub-hosted CI for Hoorse. Rules:
+# - GitHub-hosted runners only (ubuntu-latest / macos-15, arm64); never self-hosted.
+# - No pull_request_target. The only secrets are OI_DEPLOY_KEY and CC_PROXY_DEPLOY_KEY:
+#   read-only deploy keys for the two private git dependencies (created by
+#   scripts/ci-keys.sh on the maintainer's machine; values are never printed).
+#   Everything else runs with `contents: read`.
+# - Every action is pinned by its full commit SHA.
+#
+# `scrub-guard` is the first job and gates every other job: it runs gitleaks and the old
+# personal-infrastructure pattern check (.githooks/scrub-patterns.txt) over the pushed range.
+#
+# The heavy app jobs (NSH check/build, the headless sweep, Android/iOS device tests)
+# really need the private dependencies at install time: packages/protocol is in the
+# app's graph (@hoorse/protocol/*) and imports opencode-improved subpaths
+# (pool-resume, ccproxy-schema, settlement-schema, ...), protocol declares
+# opencode-improved as a regular dependency, and root `bun install --frozen-lockfile`
+# hard-fails without it (measured 2026-12-15). So `oi-access` probes with the deploy
+# keys when the secrets exist (scripts/ci-private-deps.sh --probe) and anonymously
+# otherwise. Forks and outside PRs get no secrets: oi-access reports unavailable,
+# the app jobs skip with a notice, and the run succeeds. In the jobs the keys arrive
+# over per-repo SSH host aliases (oi.github.com / ccproxy.github.com) through git
+# url.insteadOf rewrites - one deploy key serves exactly one repository - and stay
+# read-only, so a leaked key can only read its own repo. Same-repo PRs do receive
+# the secrets (GitHub's model); treat same-repo branches as trusted accordingly.
+#
+# The root workspace jobs (format, typecheck/lint/knip, scripts, protocol/client/
+# server/cli units, harness, daemon-e2e) stay in the local gate
+# (`bun scripts/ci-local.ts`): fast TypeScript next to the Rust/NSH builds above,
+# and the harness/daemon jobs are the ones that truly exercise the private repos
+# at runtime. If opencode-improved and cc-proxy ever go public, oi-access flips to
+# available anonymously and ci-private-deps.sh no-ops - no workflow edit needed.
+#
+# Caching (details in docs/testing.md#ci): the Bun install cache, the NSH nightly
+# tarball and the Cargo registry/git checkouts save from every run (small,
+# content-keyed). The cargo target dir and the Android SDK/AVD save only on push -
+# never from PRs - to protect the 10 GB per-repo quota; PRs restore the newest
+# push cache. No cache holds secrets: deploy keys live in ~/.ssh, outside every
+# cached path. sccache was rejected for the target dir: NSH drives cargo itself
+# and its build-script/incremental outputs are exactly what a warm target cache
+# preserves, which sccache does not cache.
+#
+# Packaging and signing stay local and are never part of CI.
+
+on:
+  push:
+    branches: [main, "wp/**", "beta/**", "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Root `bun install --frozen-lockfile` fetches the private git dependencies. With
+  # deploy keys they arrive over SSH (scripts/ci-private-deps.sh rewrites the locked
+  # https URLs); without them git must fail fast instead of prompting for a password.
+  GIT_TERMINAL_PROMPT: "0"
+  # Kept inside the workspace so actions/cache can save and restore them.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/cargo-target
+  NSH_HOME: ${{ github.workspace }}/.cache/nsh-home
+
+jobs:
+  scrub-guard:
+    name: Scrub guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1
+        run: |
+          set -euo pipefail
+          url=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -fsSL --retry 3 -o /tmp/gitleaks.tar.gz "$url"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf /tmp/gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/gitleaks" version
+      - name: Scrub patterns and gitleaks on the pushed range
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            base=$(git rev-parse --verify HEAD~1 2>/dev/null || true)
+          elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ -n "$(printf '%s' "$BEFORE" | tr -d 0)" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base=$BEFORE
+          else
+            base=auto
+          fi
+          .githooks/scrub-guard.sh --base "$base" --head "$head"
+
+  oi-access:
+    name: App dependencies access
+    needs: scrub-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check whether the private dependencies are reachable
+        id: check
+        env:
+          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+        run: |
+          set -euo pipefail
+          if scripts/ci-private-deps.sh --probe; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "The private dependencies are reachable; app jobs will run."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::app jobs need ragokan/opencode-improved and ragokan/cc-proxy; without deploy-key secrets (forks, outside PRs) they stay skipped on GitHub and run locally via bun scripts/ci-local.ts"
+          fi
+
+  app-checks:
+    name: App check + build
+    needs: oi-access
+    if: needs.oi-access.outputs.available == 'true'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.4"
+      - name: Cache bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
+      - name: Install NSH nightly ec27ee3
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
+            # Upstream rebuilds the `nightly` release in place when main moves; this sha256
+            # pins the ec27ee3 build. The cache key above keeps the fetched tarball once it
+            # is fetched, so a rotated nightly only affects a cold cache.
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
+            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+      - name: Install private-dependency deploy keys (no-op without secrets)
+        env:
+          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+      - name: App check
+        working-directory: packages/app
+        run: nsh check
+      - name: App protocol AOT
+        working-directory: packages/app
+        run: bun run prepare:protocol
+      - name: App build and release bundle check
+        working-directory: packages/app
+        run: bun scripts/check-release-bundle.mjs
+      - name: Warm the headless test runner
+        working-directory: packages/app
+        run: nsh test -j 1 src/app/actions/registry.test.tsx
+      - name: Prune cargo incremental artifacts before caching
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [ -d .cache/cargo-target ]; then
+            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
+          fi
+      - name: Save cargo target cache (push only, to protect the cache quota)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+
+  app-sweep:
+    name: App headless sweep (${{ matrix.shard }}/5)
+    needs: app-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.4"
+      - name: Cache bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
+      - name: Install NSH nightly ec27ee3
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
+            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+      - name: Install private-dependency deploy keys (no-op without secrets)
+        env:
+          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+      - name: Headless sweep shard ${{ matrix.shard }}/5
+        working-directory: packages/app
+        env:
+          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/5
+          # Two files in flight on the 3-4 vCPU runner; SERIAL files stay one at a time.
+          HOORSE_SWEEP_JOBS: "2"
+          # The per-file result cache is local to each host; CI runners start with none.
+          HOORSE_SWEEP_NO_CACHE: "1"
+        run: sh scripts/test-headless.sh
+      - name: Prune cargo incremental artifacts before caching
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [ -d .cache/cargo-target ]; then
+            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
+          fi
+      - name: Save cargo target cache (push only, to protect the cache quota)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+
+  android-device:
+    name: Android device tests (experimental)
+    # Experimental until verified on GitHub-hosted runners: uses Android SDK platform
+    # platforms;android-37.0, build-tools 37.0.0 and the android-37.0 emulator image.
+    continue-on-error: true
+    needs: oi-access
+    if: needs.oi-access.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Cache bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3 (Linux x86_64)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-linux-2584a46b
+      - name: Install NSH nightly ec27ee3 (Linux x86_64)
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-linux-x86_64-ec27ee3.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-linux-x86_64.tar.gz
+            echo "2584a46b18e8b52642d09479566b48a2657d218dd9fea7736955a5f6a04c668f  $tgz" | sha256sum -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-
+      - name: Restore Android SDK cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_ROOT }}/platforms/android-37.0
+            ${{ env.ANDROID_SDK_ROOT }}/build-tools/37.0.0
+            ${{ env.ANDROID_SDK_ROOT }}/ndk/27.1.12297006
+            ${{ env.ANDROID_SDK_ROOT }}/platform-tools
+            ${{ env.ANDROID_SDK_ROOT }}/emulator
+            ${{ env.ANDROID_SDK_ROOT }}/system-images/android-37.0/google_apis/x86_64
+            ${{ env.ANDROID_SDK_ROOT }}/licenses
+          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
+          restore-keys: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-
+      - name: Restore Android AVD cache (best effort; the emulator runner recreates the AVD when the snapshot does not fit)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.android/avd
+          key: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
+          restore-keys: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Android SDK packages and Rust targets
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Install private-dependency deploy keys (no-op without secrets)
+        env:
+          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+      - name: Run Android device tests on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: "37.0"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -accel on
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            cd packages/app
+            mkdir -p artifacts/mobile/android
+            for test in \
+              src/core/cache/tail-storage.device.test.ts \
+              src/core/hosts/ws-backpressure.device.test.ts \
+              src/features/composer/draft-image.device.test.ts \
+              src/features/composer/draft-restart.device.test.ts
+            do
+              nsh test --target android --device emulator-5554 "$test"
+            done
+
+      - name: Prune cargo incremental artifacts before caching
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [ -d .cache/cargo-target ]; then
+            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
+          fi
+      - name: Save cargo target cache (push only, to protect the cache quota)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+      - name: Save Android SDK cache (push only, to protect the cache quota)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_ROOT }}/platforms/android-37.0
+            ${{ env.ANDROID_SDK_ROOT }}/build-tools/37.0.0
+            ${{ env.ANDROID_SDK_ROOT }}/ndk/27.1.12297006
+            ${{ env.ANDROID_SDK_ROOT }}/platform-tools
+            ${{ env.ANDROID_SDK_ROOT }}/emulator
+            ${{ env.ANDROID_SDK_ROOT }}/system-images/android-37.0/google_apis/x86_64
+            ${{ env.ANDROID_SDK_ROOT }}/licenses
+          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-bt37.0.0-ndk27.1.12297006-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
+      - name: Save Android AVD cache (push only, to protect the cache quota)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.android/avd
+          key: android-avd-${{ runner.os }}-${{ runner.arch }}-api37.0-google_apis-x86_64-pixel_7-${{ hashFiles('packages/app/nsh.json', 'packages/app/nsh.lock') }}
+
+  ios-simulator:
+    name: iOS simulator device test (experimental)
+    # Experimental until verified on GitHub-hosted runners. nsh.json requires iOS 27.0;
+    # when a macos-15 image ships an iOS 27 SDK and simulator runtime the job runs, otherwise
+    # it skips with a notice instead of failing. Remove continue-on-error once green.
+    # Runs the maintained iOS set (scripts/device-set-ios.txt) plus every
+    # *.screens.test.* file on a simulator named "Hoorse NSH iPad" - the same
+    # name and shape scripts/device-test.sh uses locally. The .screens files
+    # are the Mac/iPad layout screenshots; the headless sweep excludes them
+    # because device runs are their fidelity check, here and locally.
+    continue-on-error: true
+    needs: oi-access
+    if: needs.oi-access.outputs.available == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check iOS simulator runtime
+        id: ios
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)
+          major=${sdk%%.*}
+          echo "iOS Simulator SDK: $sdk"
+          if [ "${major:-0}" -ge 27 ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::iOS simulator test skipped: nsh.json requires iOS 27.0, runner SDK is $sdk"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.ios.outputs.available == 'true'
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.ios.outputs.available == 'true'
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.ios.outputs.available == 'true'
+        with:
+          node-version: "22.23.4"
+      - name: Cache bun packages
+        if: steps.ios.outputs.available == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3
+        if: steps.ios.outputs.available == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-ios-4739e71492cb
+      - name: Install NSH nightly ec27ee3
+        if: steps.ios.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
+            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        if: steps.ios.outputs.available == 'true'
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        if: steps.ios.outputs.available == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        if: steps.ios.outputs.available == 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-
+      - name: Install private-dependency deploy keys (no-op without secrets)
+        if: steps.ios.outputs.available == 'true'
+        env:
+          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies and iOS Rust targets
+        if: steps.ios.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Run iOS simulator device tests and screens set
+        if: steps.ios.outputs.available == 'true'
+        working-directory: packages/app
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes --json | bun -e 'const r = await Bun.stdin.json(); const list = r.runtimes.filter(x => /^iOS /.test(x.name) && x.isAvailable !== false).sort((a,b) => b.version.localeCompare(a.version, undefined, {numeric:true})); const ok = list.find(x => Number(x.version.split(".")[0]) >= 27) ?? list[0]; if (!ok) process.exit(1); console.log(ok.identifier);')
+          devicetype=$(xcrun simctl list devicetypes --json | bun -e 'const r = await Bun.stdin.json(); const d = r.devicetypes.find(x => x.name === "iPad Pro 11-inch (M5)") ?? r.devicetypes.find(x => /^iPad Pro 11-inch/.test(x.name)) ?? r.devicetypes.find(x => /^iPad/.test(x.name)); if (!d) process.exit(2); console.log(d.identifier);')
+          udid=$(xcrun simctl create "Hoorse NSH iPad" "$devicetype" "$runtime")
+          trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" >/dev/null 2>&1 || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
+          mkdir -p artifacts/mobile/ios
+          grep -vE '^[[:space:]]*(#|$)' scripts/device-set-ios.txt > "$RUNNER_TEMP/device-set-ios.txt"
+          while IFS= read -r test; do
+            nsh test --target ios --device "$udid" "$test"
+          done < "$RUNNER_TEMP/device-set-ios.txt"
+          find src -name '*.screens.test.*' | sort | while IFS= read -r test; do
+            nsh test --target ios --device "$udid" "$test"
+          done
+      - name: Prune cargo incremental artifacts before caching
+        if: steps.ios.outputs.available == 'true' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [ -d .cache/cargo-target ]; then
+            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
+          fi
+      - name: Save cargo target cache (push only, to protect the cache quota)
+        if: steps.ios.outputs.available == 'true' && github.event_name == 'push'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}

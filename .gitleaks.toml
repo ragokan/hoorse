@@ -1,0 +1,29 @@
+# Gitleaks config for the scrub guard (.githooks/scrub-guard.sh, used by the CI
+# scrub-guard job and the pre-push hook). The default rule set stays on
+# (extend.useDefault); the allowlist covers only the fake credentials test
+# fixtures feed to the code under test:
+#   - symmetric-key constants in host/crypto tests (including the e2ee
+#     known-answer vectors and a WebSocket handshake nonce in a smoke test),
+#   - the deliberately fake secret shapes in the problem-log redaction tests.
+# Scoping is by file path and rule id, so a credential of another shape in
+# these files, or anywhere else in the repo, still fails the guard.
+title = "Hoorse gitleaks allowlist"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials in tests: key fixtures, known-answer vectors, redactor test shapes"
+ruleIds = ["generic-api-key", "jwt", "slack-legacy-workspace-token", "curl-auth-header"]
+paths = [
+  '''packages/app/src/core/hosts/hosts\.test\.ts$''',
+  '''packages/app/src/core/hosts/host-secrets\.test\.ts$''',
+  '''packages/app/src/core/hosts/routes\.test\.ts$''',
+  '''packages/app/src/core/hosts/websocket-backpressure\.test\.ts$''',
+  '''packages/client/src/e2ee/known-answers\.ts$''',
+  '''packages/protocol/src/problem-log\.test\.ts$''',
+  '''packages/server/src/opendesign/quota\.test\.ts$''',
+  '''packages/server/src/opendesign/wire\.test\.ts$''',
+  '''packages/server/src/server/bootstrap\.smoke\.test\.ts$''',
+  '''packages/server/src/server/websocket-server\.liveness\.e2e\.test\.ts$''',
+]

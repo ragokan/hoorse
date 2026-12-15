@@ -1,0 +1,8 @@
+{
+  "files": {
+    "src/server/daemon-e2e/auto-listen.e2e.test.ts": 15941,
+    "src/server/problem-log/daemon-problem-log.e2e.test.ts": 1412,
+    "src/server/websocket-server.file-transfer.e2e.test.ts": 901
+  },
+  "version": 1
+}

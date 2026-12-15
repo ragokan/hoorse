@@ -1,0 +1,120 @@
+# Design
+
+Use the shared tokens and controls in `packages/app/src/ui` ([README](../packages/app/src/ui/README.md)). Keep surfaces quiet: show the action, its state and the context needed to choose it. Reuse a control before matching its styles by hand.
+
+## Components and hierarchy
+
+Use the shared pane toolbar for icon actions in pane chrome. Use `PressHighlight` for custom interactive rows: it provides button semantics, keyboard focus and optional state fill without styling the row's content. A scroll gesture must be able to cancel a press.
+
+Use the interface size for controls, navigation and metadata, the content size for prose, and the code size for code, diffs and editors. Keep the three sizes independent. The shared theme owns appearance defaults and palette application.
+
+Use normal weight for content and row titles. Use medium for structural labels, modal titles and button labels; the primary button's label is semibold. `ScreenTitle` is semibold, at every width. Foreground identifies the primary content; `foregroundSecondary` labels quiet controls (nav rows, tool rows, pickers, ghost buttons); `foregroundMuted` carries context and glyphs, and meets WCAG AA (4.5 : 1) on every surface up to `surface2` in every theme. There is no dimmer text tier: passive chrome (separators, a scrollbar's thumb, an outline's resting ticks) is a line colour, `borderAccent`; the composer's empty placeholder is `foregroundMuted` (the mockup's dim tone), a text tone, never a surface token. Do not lower SVG opacity to make a quieter icon: overlapping strokes become uneven.
+
+The placeholder on the composer's `surface1` and every other muted text must meet the 4.5:1 text target in each shipped palette: check contrast when a palette's dimmed tones change and fix shortfalls by raising `foregroundMuted`, not by switching tokens per screen.
+
+## Buttons
+
+Text actions use `Button`. Features import controls from the `src/ui` barrel, not directly from `nsh/base`. Do not add raw pressable imports outside UI primitives; remove any existing lint exemptions as callers migrate.
+
+Choose a variant by its role:
+
+| Variant       | Role                                         |
+| ------------- | -------------------------------------------- |
+| `default`     | The primary action; at most one per surface  |
+| `secondary`   | Ordinary action; component default           |
+| `outline`     | Low-frequency row action                     |
+| `ghost`       | Navigation or structural chrome              |
+| `destructive` | The destructive action inside a confirmation |
+
+A destructive operation starts from quiet page chrome and confirms before it runs. Base archive confirmation on the inspected session tree and worktree state ([session lifecycle](agent-lifecycle.md#archive-and-permanence)).
+
+Buttons, fields and segmented controls share a size ladder. A row supplies its trailing control size; do not shrink an individual control's padding or font to force alignment. Use `resolveControlSizing` or `bySizing`: compact layouts or a touch-primary device take touch sizes, including an iPad with a trackpad. Otherwise use pointer sizes. The primary-pointer fact is read at startup; changing inputs alone does not resize controls. Gate swipes on touch capability, not control size.
+
+On dense touch toolbars, use shared geometry for the discs and glyphs. Keep full touch targets: adjacent highlights can touch but must not overlap. Align the end controls' visible ink with the composer text rails without shrinking their targets. Leave clearance before the always-painted Send and Stop controls; apply optical offsets to glyphs, not hit areas.
+
+An icon-only control's glyph matches the header icons and rests at `foreground`; a glyph beside a label rests at `foregroundMuted`, so the two read as one quiet unit (`toolbarGlyphsFor`). Header and toolbar interaction fills use `interactionHighlight` as a background, preserving content opacity: the theme's text at 4 %, so on any surface it is that surface's next step (the mockup's `--s1` hover), and the glyph turns `foreground`. Draw icon-button keyboard focus rings inside the control frame in `accentBright`. Check for at least 3:1 contrast against adjacent colors in each shipped theme.
+
+The composer frame keeps one ring, `borderAccentOverPage`, focused or not: mockup 01 draws no focused composer, and the accent would outline the largest control on screen; the caret and the focus hint show focus. Hover does not change it. Fields have no ring at rest (the mockup's `.other` is its `surface2` fill alone): hover takes the fill's next step, `surface3`, and focus the 2 pt accent ring.
+
+## Surfaces and alignment
+
+Group related settings rows inside one card. `SettingsCard` owns separators; sections own the gap between groups. Page lists use spacing and selection fills instead of a border per item. Pane chrome uses one dividing border without a shadow. Only a surface raised over the transcript casts one, `SHADOW_CLASS.lg` (the docked permission and question cards, the composer on wide windows, the panel dialog); phones draw the composer flat, and a scrolling list ends at the header's hairline, without a fade.
+
+The look is Ink & Signal: a quiet canvas where colour means something (a status, a diff, the one action to take next). Every theme mixes its surfaces, lines and text levels from its own palette once, when the theme is built (`buildInkColors` in `tokens.ts`), and nothing mixes colours while rendering. Surfaces are the theme's text mixed into its page; the sidebar, drawer and side panel sit on a darker `surfaceSidebar`; code, diffs and command output sit in `surfaceWell`. Lines are the text at 7.5 % (`border`) and 13 % (`borderAccent`); draw one only where the mockup does, and let everything else (fields, pills, hovered and pressed controls) stand on its fill. A filled box's ring (a card, the composer, a chip, a settings group, the usage pin) is the line flattened over what the box sits on, `borderOverPage`, `borderAccentOverPage` or `borderOverSidebar`: mockup 01 draws these rings outside the box, over the page, and a translucent border inside the box would blend over its lighter fill and read up to twice as strong. A card has two levels of line: its ring is `borderAccentOverPage` and the hairlines inside it (around a bleeding diff, between rows) are `border`; a card adds no colour token of its own. Status, diff and pill colours are the palette's six signals; Stop is the only red fill, and `default` (the accent fill) the only filled button on a surface. Quiet actions take `outline`. Code in code blocks, files and diffs takes the theme's `syntax` group: Monokai Pro's mockup mapping from the theme's own palette (keyword red, string yellow, function and class names green, parameters orange italic, numbers purple, types cyan, comments the dim tone italic).
+
+Use the opaque `tableGrid` tone for Markdown tables so overlapping strokes do not brighten where the grid lines cross. It is `border` flattened over the lightest surface it crosses, the header's `surface2`, so it stays a step above both row stripes.
+
+Tree indent guides use `treeGuide`, the foreground made translucent to 1.35:1 on the sidebar, so the line keeps that weight on hover fills and every theme. A solid `border` varies between themes and fades into a hovered row.
+
+Align visible glyphs and text to common rails. Grow hit targets outward from those rails. An absent icon must not shift a label. Use a small documented optical offset only where the glyph's ink disagrees with its box. Keep control dimensions stable across hover and pending states; revealed actions must not move the pointer target.
+
+The transcript is one centred column (`content-max-width`), Standard 860 pt, Wide 1040, Wider 1240 or Full window (no cap, the 16 pt side padding kept; Settings › Appearance, per device); the composer, its chips, the cards docked above it and the callouts that replace it are the same column under it (`dock-max-width`), sharing one side padding value on pointer and wide layouts. When a timeline outline is shown, the transcript and the composer's lane share one column. Reserve outline space on the left and mirror only as much of that gutter on the right as the selected column width permits. Fullscreen composing does not reserve outline space.
+
+A section explanation belongs in its heading's `info` tooltip. A row explanation belongs in that row. Keep error text at the smallest scope that can explain the failure.
+
+## Long text
+
+Do not cut the part of a string that tells two rows apart. A row that names a path leads with the folder's name and puts the parent second, cut from its start. A name beside an ID keeps the ID whole and moves it to a second line when both do not fit; a picker keeps its width. Prose such as an error message wraps. Only code and command output scroll sideways.
+
+Give a pill, chip or row around text a `minHeight`, not a fixed `height`, so it can grow with the device's text size. At compact and wide widths, check what the reader can actually see, not just the underlying string. On Android, check large text for clipping and labels near the fit boundary for premature ellipsis from width rounding.
+
+## Pickers and tasks
+
+Use `DropdownMenu` for a small fixed action/value set, `Combobox` for searchable options and `ContextMenu` for actions on a target ([menus](menus.md)). Use `AdaptiveModalSheet` for a focused task, `FormSheet` for a form with a submit action and `confirmDialog` for imperative confirmation. Do not add a custom modal for these jobs.
+
+A confirmation belongs to the page that asked. It owns the keyboard while open ([overlay ownership](keyboard-shortcuts.md#overlay-ownership)). The store stamps the route when the request is made, not when its turn comes, and answers "no" to every request of a page the user leaves, shown or still queued, so a late Confirm never acts on another page. Pass `appWide: true` only when the question is about the app, as the desktop quit warning is.
+
+Follow [forms](forms.md#the-form-model) for editing lifetime and [floating panels](floating-panels.md) for content insets, portals and native presentation. Do not add a second compact gutter around sheet content.
+
+## Responsive layout
+
+Use `useIsCompactFormFactor()` for layout and the shared sizing gate for touch targets. The compact boundary is 600 logical points wide; a window shorter than 600 points, such as a short desktop window, keeps its layout but folds the sidebar's nav rows into one icon line ([mobile panels](mobile-panels.md)). The [side panel](side-panel.md#column-or-sheet) has its own width rule for two columns. A narrow content pane can need compact controls inside a wide window. Keep these decisions separate.
+
+Lay out fixed-width columns by the row's measured width, not the window's. In History, drop the host column first, then stack the row before the title or folder name falls below its minimum. Keep enough of the folder name visible to distinguish worktrees that share a prefix. Measure before the first paint and recompute when the available width changes, including when the sidebar docks or resizes.
+
+The shell owns route framing. Keep the route tree mounted when appearance changes so navigation state is preserved.
+
+Give each window edge one safe-area owner. Follow the [safe-area rules](floating-panels.md#safe-areas) when nesting sheets and overlays.
+
+## Copy and voice
+
+Use sentence case and imperative actions: Add host, Save, Cancel, Restart. Keep labels short, with no trailing period. Explain a recoverable error directly and provide an action where possible. Use the terms in [the glossary](glossary.md).
+
+## States
+
+Keep loading and errors next to the affected operation. Use `LoadingSpinner`, menu item `status="pending"`, and `Alert` rather than custom copies. Preserve the previous value during a refresh when the resource supports it. A disconnected host has not answered with an empty list.
+
+A resource that needs a choice first is empty, not loading: with no project selected the model control says "Choose a project to see models" and Create is disabled. Give the reason where the control is. Put a disabled control's tooltip on an enabled wrapper (`SendButtonTooltip`). Keep the reason in the accessibility hint so it is available without hover, including in compact layouts.
+
+Say what failed, once per surface. A failed OpenCode read says "OpenCode is unavailable": the daemon's fallback message (`OPENCODE_UNAVAILABLE`), the sidebar notice and History use the same words, and a message that already names a specific cause, such as a timeout, keeps it. An alert that gives the reason is not repeated as an inline error under the composer. Put Retry with the message where trying again can help, and make it do the work the failure needs: a refused event subscription is sent again (`retrySessionRead`), because a plain refresh waits for the stream and does nothing. An unsupported OpenCode version needs an update, and an offline host or an OpenCode the daemon reports down comes back by itself, so none of them gets Retry. The store keeps the native client's wrapper around the daemon's error, so read the code along `cause` (`isOpenCodeUnavailable`). Key a session read failure and its Retry to the session that was read, and show them only in that session's pane. The sidebar and History add no notice of their own unless OpenCode is the cause. The store loads the session list regardless of that read ([timeline sync](timeline-sync.md#snapshot-recovery)).
+
+A failure stays visible until retry or dismissal. A disappearing toast cannot be the only record of a failed action. See [fallible actions](testing.md#fallible-user-actions).
+
+A host that is offline uses muted status, and every session row of it reads Unknown. Do not keep the badges that survive a disconnect (Needs input, Ready to review) beside rows whose live status went away. Reserve error treatment for a refusal or a problem the user can act on. Reserve space for late badges, counters and actions so state changes do not reflow a row under the pointer. Disable the same control with opacity instead of inventing a disabled palette.
+
+Do not animate a brain icon in reasoning rows, group summaries or the working indicator. See [reasoning disclosure](agent-stream-performance.md).
+
+## Status and identity
+
+Use semantic status tokens. `StatusBadge` owns the tinted pill fill and corresponding text; dots have their own tokens because a small solid mark needs a different contrast band. Do not hand-build translucent status colors or invent a separate palette for one screen.
+
+Keep identity colors in their shared contrast band and use the shared foreground helper for host labels. A generated project icon is a solid square in its identity colour's light tone with a bold initial in `surfaceSidebar`. Keep identity and execution state separate.
+
+A project's generated icon takes its colour from the server and project IDs that `ProjectIconView` receives, and derives the key itself. A surface never passes its own key: the sidebar, Command Center, project picker and Settings must show one colour for one project.
+
+## Provider marks
+
+Resolve OpenCode provider IDs through one shared provider-to-mark map on every surface. Add a new mark and its ID mapping there, not in individual pickers or rows. Use monochrome single-path SVGs tinted by the theme ([icon assets](../packages/app/assets/icons/README.md)). This table records each mark's source and licence:
+
+| Mark       | Source                                                    | Licence                                                                                                     |
+| ---------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Azure      | lobe-icons `azure.svg`, @lobehub/icons-static-svg 1.107.0 | MIT for the file; "Azure" and its logo are Microsoft trademarks                                             |
+| OpenDesign | `/favicon.svg` from open-design.ai, read 2026-12-08       | Apache-2.0 for the project's files (github.com/nexu-io/open-design); the name and logo belong to its owners |
+
+Microsoft's own Azure icon set is licensed for architecture diagrams and documentation, not for product UI, and Simple Icons no longer carries Microsoft marks, so neither is a source here.
+
+## Constraints
+
+Do not add hardcoded colors outside palette/identity definitions, local spacing scales, bespoke status pills, raw loading indicators, or hover handlers on nested press targets. Follow [hover](hover.md) and [forms](forms.md) at their boundaries.
+
+Keep animated running feedback active under Reduce Motion. On Android, keep the launch hand-off to a short cross-fade with no movement or zoom. Run the loader, status ring and tool-call shimmer in steps on the platform animation engine, without per-frame app work. See [running indicators](running-indicators.md) before changing them.

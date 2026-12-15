@@ -1,0 +1,139 @@
+// The tab row: Files, then the closable tabs in the order they opened, then "+" (the "+" menu: New Side
+// chat). A file tab has a context menu, a Material icon, its name as the label and its path as the
+// tooltip. The row
+// is the ui `Tabs`; a tab kind's own presentation comes from the shell's tab-kind registry, and
+// closing goes through the shell (a kind's `beforeClose` may keep the tab).
+import { signal, View } from "nsh";
+import {
+  action,
+  FILES_TAB_ID,
+  isCompact,
+  isFixedTabId,
+  orderedTabIds,
+  requestCloseSidePanelTab,
+  runAction,
+  selectSidePanelTab,
+  sidePanel,
+  tabIcon,
+  tabTitle,
+  tabStatus,
+  tabTooltip,
+  tabUnread,
+  type PanelTarget,
+  type SidePanelScope,
+} from "../../app";
+import { FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem } from "../../ui";
+import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
+
+/** PanelTabIcon's size. */
+const TAB_ICON_SIZE = 14;
+/** buttonControlHeight.xs: "+" is as tall as a tab, and square. */
+const NEW_TAB_SIZE = 28;
+const MENU_ICON_SIZE = 14;
+
+function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
+  if (tabId === FILES_TAB_ID) return { kind: "files" };
+  return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
+}
+
+function filePath(target: PanelTarget | null): string | null {
+  return target?.kind === "file" && typeof target.path === "string" ? target.path : null;
+}
+
+function fileName(path: string): string {
+  return path.split("/").filter(Boolean).pop() ?? path;
+}
+
+export function SidePanelTabRow(props: { scope: SidePanelScope }) {
+  const items = (): TabItem[] =>
+    orderedTabIds(sidePanel(props.scope)).map((id) => {
+      const target = targetOf(props.scope, id) ?? { kind: id };
+      const path = filePath(target);
+      return {
+        id,
+        label: tabTitle(target),
+        icon: path !== null ? undefined : tabIcon(target),
+        leading: path !== null ? <FileIcon fileName={fileName(path)} size={TAB_ICON_SIZE} /> : undefined,
+        tooltip: tabTooltip(target),
+        // tab-row.tsx: the kind's unread mark (a /btw answer not yet read); the row hides it on the active tab.
+        unread: tabUnread(target),
+        // PanelTabIcon's StatusIcon: the kind's activity (a session or Side chat tab's `sessionActivityState`).
+        status: tabStatus(target),
+        closable: !isFixedTabId(id),
+        // Only file tabs have a context menu (FileTabContextMenu).
+        menu: path !== null,
+        testID: `side-panel-tab-${id}`,
+      };
+    });
+  const tabMenu = (tab: TabItem) => {
+    const path = filePath(targetOf(props.scope, tab.id));
+    return path !== null ? <FileTabMenuItems scope={props.scope} path={path} /> : <></>;
+  };
+  return (
+    <Tabs
+      tabs={items()}
+      selected={sidePanel(props.scope).activeTabId}
+      onSelect={(id) => selectSidePanelTab(props.scope, id)}
+      onClose={(id) => void requestCloseSidePanelTab(props.scope, id)}
+      tabMenu={tabMenu}
+      tabMenuWidth={FILE_ACTIONS_MENU_WIDTH}
+      actions={<SidePanelNewTabMenu scope={props.scope} />}
+      accessibilityLabel="Side panel tabs"
+      testID="side-panel-tab-row"
+    />
+  );
+}
+
+const SIDE_CHAT_ACTION = "session.side-chat";
+
+/**
+ * The "+" after the last tab: New Side chat, from the feature that registers it. While the action is off the item
+ * says why (new-tab-menu.tsx: the action's `reason`, as `newTab.sideChat.reason`); with no action registered there
+ * is no main chat to fork.
+ */
+export function SidePanelNewTabMenu(props: { scope?: SidePanelScope }) {
+  const sideChat = () => action(SIDE_CHAT_ACTION);
+  const sideChatEnabled = () => Boolean(sideChat()?.enabled());
+  const sideChatDescription = () => {
+    const current = sideChat();
+    return current ? (current.reason() ?? undefined) : "No main chat to fork";
+  };
+  // The ui Menu keeps the trigger's tooltip closed while it is open (Radix).
+  const open = signal(false);
+  return (
+    <View class="items-center justify-center" style={{ width: NEW_TAB_SIZE, height: NEW_TAB_SIZE }}>
+      <Menu
+        open={open()}
+        onOpenChange={(next) => open.set(next)}
+        trigger={
+          <IconButton
+            size="small"
+            compact={isCompact()}
+            icon="plus"
+            accessibilityLabel="New tab"
+            tooltip="New tab"
+            tooltipDelay={TOOLTIP_DELAY.toolbar}
+            expanded={open()}
+            hasPopup
+            style={{ width: NEW_TAB_SIZE, height: NEW_TAB_SIZE }}
+            testID="side-panel-new-tab"
+          />
+        }
+        placement="bottom"
+        align="start"
+        offset={4}
+        minWidth={200}
+        testID="side-panel-new-tab-menu"
+      >
+        <MenuItem
+          label="New Side chat"
+          leading={<Icon name="square-pen" size={MENU_ICON_SIZE} color="foreground-muted" />}
+          description={sideChatDescription()}
+          disabled={!sideChatEnabled()}
+          testID="side-panel-new-side-chat"
+          onSelect={() => runAction(SIDE_CHAT_ACTION, { source: "menu" })}
+        />
+      </Menu>
+    </View>
+  );
+}

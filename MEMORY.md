@@ -1,0 +1,409 @@
+# Memory
+
+Working agreements and lessons from earlier work. [STATUS.md](STATUS.md) owns the current state;
+[AGENTS.md](CLAUDE.md) and `docs/` own product, code and testing rules; [UPDATE.md](UPDATE.md) owns
+releases. Keep each fact with its owner. Notes about real machines, devices and accounts stay out
+of this public repo: they live in `~/.config/hoorse/machines.md`.
+
+## Hard rules
+
+- **Go with native stuff:** use OpenCode's `opencode.jsonc`, tools, permissions and APIs first. Add
+  plugin or Hoorse code only when OpenCode cannot do it natively, and say why in the change.
+- Don't bring back a feature the maintainer removed (terminals, file editing, Git panels,
+  worktrees and more) without asking.
+- Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
+  probes. Native Location reads can activate a project.
+- **Never edit, switch branches, pull, rebase, reset or stash in the plugin checkout** that OpenCode
+  loads (`~/coding/opencode-improved`). OpenCode reloads the plugin on any file change, so a
+  checkout there changes the running server's plugin. Work on the plugin in a worktree or another
+  clone. Only the [bump procedure](UPDATE.md#plugin-checkout) moves that clone, with every server
+  that loads it stopped.
+- Never stop, restart or probe an installed Hoorse daemon (port 3737) without the machine owner's
+  authorization. Approval to install Hoorse doesn't cover quitting other apps or stopping a shared
+  OpenCode; [UPDATE.md](UPDATE.md#deployment-execution) owns the execution plan.
+- Don't quit or restart other apps on someone's machine. Stay inside the requested device-QA scope.
+- Never print passwords, credential values or environment dumps. Read staged dotfile diffs for
+  secrets before committing. Don't copy live account credentials between machines or services;
+  [accounts](docs/accounts.md) owns home and sign-in rules.
+- **Never kill processes by pattern** (`pkill -f`, `killall`): kill only the PIDs you started. macOS
+  `pkill` stops reading options at the first pattern, so `pkill -f X -U $(id -u)` adds `-U` and the
+  UID as patterns, and `-U` matches every Chromium helper's `--lang=en-US`; that has killed an app
+  window and browser tabs. Broad patterns against `opencode serve` or browsers kill other workers'
+  fixtures.
+- Never put synthetic CPU burners or parallel stress loops on a machine that runs someone's own
+  daemon, OpenCode and apps. Use controlled clocks and gates for timing fixes.
+- Enable the repo's hooks once per clone with `git config core.hooksPath .githooks`: pre-commit runs
+  `bun fmt --staged`, pre-push runs the scrub guard. Don't run installers that replace them. Ask
+  before adding dependencies; follow [dependency setup](docs/development.md#prerequisites).
+- Agent shells can inherit production `HOORSE_HOME` and account credentials. Set a private
+  `HOORSE_HOME`, clear inherited account credentials, and point test devices at the isolated host.
+  An unset-only fallback can write production state.
+- A private `HOME` does not isolate the macOS Keychain. Use a file-backed credential store for Claude
+  fixtures. Run fixture Git with `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` so it
+  doesn't inherit `osxkeychain` configuration. Sign the compiled smoke ad hoc, not with personal keys.
+- Settings can edit the global OpenCode config. If you keep it in dotfiles, re-add those edits
+  there; never apply a stale dotfiles copy over app edits
+  ([config ownership](docs/opencode.md#config-and-plugin)).
+- A change that makes something slower or worse than before is reverted to the old behavior unless
+  the fix is small. Don't redesign in the same change.
+
+## Lessons
+
+- Diagnose native replay, authoritative page application and measured row visibility separately.
+  A ready transcript with zero rows may never have requested a page: compare replay cursor and
+  selected page before changing placement. A missing measurement does not prove an offscreen row;
+  a nondestructive placement fixture does not explain a production socket close or a blank that
+  clears on swipe. See [timeline sync](docs/timeline-sync.md#changing-demand-on-a-live-stream)
+  and [stream disclosures](docs/agent-stream-disclosure.md).
+- Reserve disclosure geometry before paint ([stream disclosure state](docs/agent-stream-disclosure.md#state-that-survives-a-remount)).
+  For a virtualized picker, check the keyboard target against the viewport: `scrollToIndex` can
+  use estimates before the row mounts. Stop retries without progress. Allow one late-mount
+  correction only if the target is unchanged and the user has not taken over scrolling.
+- Darwin rejects `ulimit -v`. Bound thumbnail rendering by source pixels, workers, wall time and
+  output size ([OpenCode tunnel](docs/security.md#opencode-tunnel)).
+- For reconnect QA, control the clock and hold the handshake across both wake signals. Assert dial
+  counts, not route changes. Open the saved session inside passive backoff; for probe handoff, close
+  its admitted socket and refocus inside the same one-second retry window. Check a second project
+  draft during cooldown.
+- For refusal QA, let the previous opening paint first so a retap starts a new attempt. Test the
+  first refusal before and after the wait deadline; read Logs through a healthy host and expect
+  one wait report in either case. Replay focus on the rendered route without reopening it or
+  changing visibility, with production problem reporting enabled. Session-open and resume own
+  wait reports; focus can add connection evidence. A healthy startup can still warn about
+  content under CI contention.
+- For resume QA, connect the peer before backgrounding and drop it while suspended. Compare the
+  folder and correlated-outage controls with base before changing attribution.
+- When one open chat costs far more data than another, compare their folders before their
+  transcripts: the composer's diff-stat pill reads the folder's Git state while the chat shows, and
+  a large uncommitted change made an idle chat cost a phone 10–15 MB a minute
+  ([file observation](docs/file-observation.md#git)). Count native reads and response bytes per
+  route before blaming the transcript sync.
+- A native route returning HTTP 200 does not prove a cold Location's plugin is ready. Follow
+  [the activation contract](docs/opencode.md#cold-location-activation) before plugin calls.
+- Manage Claude accounts with `cc-proxy account` on the host that runs the pool; check readiness
+  with `cc-proxy doctor` or `cc-proxy status` and follow [Claude launch](docs/accounts.md#claude-launch)
+  for post-restart Location warm-up. Other hosts reach that pool through `remotePool`. Hoorse reads
+  it through `ccproxy.*` and exposes only the authorized [Check action](docs/accounts.md#claude-pool)
+  beyond reading. A separate listener needs its own planned cutover. A warm plugin install does not
+  prove both private source dependencies are reachable: [rehearse a disposable install](UPDATE.md#plugin-checkout).
+- Verify recovery through a working user action and a client reload. Restored files alone missed a
+  stale folder error in the mounted session screen. For failed Create, edit and retry in the same
+  mounted form before reloading; a relaunch can hide stale view state.
+- For Android connection QA, measure WebSocket upgrade and hello as separate milestones, then
+  check the Connections row. A TCP accept does not prove hello, and requesting close does not
+  prove a pending dial cannot complete. Observe the old attempt as well as its replacement.
+- History ancestry tests must cross the active/archive boundary as well as remove a parent; an
+  archive-list root alone does not prove an orphan ([History](docs/history.md)).
+- For sidebar filter races, record row identities and their groups before releasing the held
+  replies. A settled screenshot cannot detect a row that was briefly visible or in the wrong group.
+- For routing races, gate the pending native reply and assert the destination before releasing it;
+  a fast retry hides the failing order.
+- `useFetchQuery` rejects `staleTimeMs: Infinity` at runtime, not in typecheck: give fetch
+  queries a finite stale time.
+- Before changing permission defaults, cycle the presets in the launcher and in an existing
+  session: the launcher keeps its draft through a full cycle and a Custom override advances to Ask.
+  Check native child-session inheritance against explicit Agent restrictions
+  ([tool authority](docs/permissions.md#tool-authority)).
+- Measure a speed-up before building it: estimates from reading the code have been off by orders of
+  magnitude. Ship a change only when it is faster than before or no worse, and accept a larger
+  artifact when it lowers runtime CPU, memory, startup time or requests.
+- A `slice`/`endsWith` check on an append-built string flattens it, which makes the work O(n)
+  again. Length plus resets is the design.
+- Correlate a remote Mac's `pmset -g log` with its daemon's listen and accept times before timing
+  recovery. An app-owned daemon can be shut down before clamshell sleep; a maintenance wake then
+  does not reopen its listener.
+- OpenCode's official Android UI lives in [anomalyco/opencode-android](https://github.com/anomalyco/opencode-android).
+  Use its own release tag for mobile behavior and the pinned OpenCode tag for the server contract.
+- The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
+  additive snapshot dimensions without changing native attachment content.
+
+## Working with agents
+
+- Start each implementer in its own worktree, from the base named in its brief, with explicit file
+  ownership. Give concurrent workers disjoint files and send related follow-ups to the existing
+  owner. Give shared UI components one owner; consumers use that owner's commit so the merged app
+  has one implementation.
+- Make briefs self-contained: the maintainer's words, screenshots, starting files, exclusions,
+  acceptance checks and the absolute report and evidence path. When rebuilding existing behavior,
+  read the [app guide](packages/app/AGENTS.md) first and report what the implementation reused or
+  changed.
+- Heavy commands, not agent count, are the limit. They go through
+  [admission](docs/caching.md#heavy-commands), one at a time per agent: package wrappers take a
+  slot themselves; never background several heavy commands at once, and shut simulators down when
+  done. Run builds and tests through the build-runner script ([AGENTS.md](CLAUDE.md#quick-start)).
+- Put an independent review on each completed change, started as the branch lands. Archive finished
+  workers once their branches are merged and their evidence is safe; an archive must wait for the
+  agent's own background jobs. An idle subagent can be archived automatically, so the parent must
+  watch long background gates itself.
+- Check a worker's CI claim in the run's own `result`, `result-full` and `summary.txt`
+  ([CI](docs/testing.md#ci)); workers have reported runs that never happened. Have a reviewer check
+  any claim that skipped work costs users nothing.
+- Persist reports outside any checkout, by absolute path: untracked worktree evidence disappears
+  with the worktree. Keep scratch under your worktree or `~/.cache` and delete it when done.
+- An agent in a foreground watcher may not read steering until that command returns. Keep watchers
+  in the background when you need to steer the agent.
+- Reusing dependencies must not make a worktree read another branch: a whole `node_modules`
+  symlink once made typecheck consume another branch's protocol. Keep package links and shared
+  declarations local. [Shared builds](docs/development.md#workspace-package-builds) owns build order.
+- Restart a private native-smoke fixture after merging daemon changes: a surviving driver keeps
+  its loaded plugin allowlist and can reject methods the rebuilt app uses.
+- For Command Center QA, verify that typing works immediately on first open and that the initial
+  rows appear; do not wait for the editor to settle before typing. See the
+  [keyboard measurement recipe](docs/keyboard-shortcuts.md#command-center).
+
+## Merging a branch
+
+A branch passing alone does not prove the merge: each branch's targeted runs miss tests outside its
+files. Trial-merge, verify the combined tree, then land.
+
+1. Read the report, diff and UI evidence. Check claims and unresolved limits against the result.
+2. Have the owner merge the base branch and resolve conflicts in its own worktree. Check
+   `git rerere status` before merging CHANGELOG: a recorded resolution once silently dropped lines
+   from a later merge. For a `bun.lock` conflict, take the base's version and run `bun install`;
+   never hand-merge it.
+3. Review account and lifecycle code after multi-branch merges, and compare the retained test files
+   with the owners' branches: conflict resolutions can silently revert logic and delete tests while
+   the remaining checks pass. Run the repo gates and the tests for callers affected by deleted
+   exports, changed fakes or new imports. After a removal, grep the tests for the removed test IDs,
+   labels and files. [Testing](docs/testing.md) owns commands and [QA](docs/qa.md) the evidence bar.
+4. If a trial is red, keep its failure log, back out only the unpublished trial and return the
+   failure to the owner. Don't weaken the regression or push the red trial.
+5. Run [CI](docs/testing.md#ci) on the verified head (`bun scripts/ci-local.ts <sha>`) and record its
+   `result` before calling it CI-verified. Confirm a result's commit contains the landing. For a
+   lone flaky failure, rerun `ci-local` on the same head, which repeats only the failed step. Before
+   attributing a timing failure to the commit, check load and run the failing test alone.
+
+## Tests and local tooling
+
+Use an ephemeral daemon and private home for Machine measurements. Sampling needs macOS, not the
+installed Hoorse or OpenCode services. Match Activity Monitor totals within one refresh; its Memory
+Used is independent of App Memory, Wired and Compressed, and % CPU for a process scales to one core.
+The Darwin SDK uses the same modern statfs layout on both supported architectures but binds a
+different symbol on Intel. A local SDK cross-compile checks the layout; it does not replace a native
+or Rosetta runtime check.
+
+- Before building release artifacts, and after restoring or deleting shared source, delete the
+  generated `packages/*/dist`, then run `bun run build:shared` and `bun run typecheck`: ordinary
+  emits leave stale declarations that hide missing source.
+- A fresh worktree needs `bun install --frozen-lockfile` before any test: the Bun preload needs
+  `@ark/aot` to precompile ArkType types. Repeat the install after a rebase or merge before
+  typecheck: stale `node_modules` can fail far from the change.
+- When checking foreground launcher shutdown, close a controlling PTY as well as sending signals
+  directly. Closing it sends SIGHUP; a detached workspace group needs the launcher to forward it.
+- In peer-access fixtures, give tool-call arguments to the fake model, not through a user prompt.
+  A target ID in a fixture's user prompt JSON grants the access the test is meant to check.
+  Use a synthetic wake when testing receipt recovery so the fixture does not reset the user quota.
+  For a test that exercises an archived caller, stage its prompt before archive and wake it
+  synthetically.
+- Native fixtures load backend source live; do not edit it or replace the tested artifact during
+  a run. Measure cold startup with an isolated, admitted fixture, not the installed app. Report
+  loaded JS, heap and process RSS separately; reserved buffer space is not resident memory.
+- For compact launch QA, open a chat to save it, exit the process, then start from the launcher.
+  A deep link skips startup routing; warm wake only tests the live drawer. Observe resume before
+  judging the drawer on wake.
+- A screen fixture that uses a real tunnel needs `open(entry, { network: "live" })` and a
+  disposable daemon. Otherwise NSH blocks the socket before the app can load its catalog.
+- Screen fixtures must supply the normal root services their hooks use. Give each test a fresh query
+  cache where used and clear it on teardown. Test empty selection and pending reads separately.
+- Pass no `--reporter` to a spec through `bun run t`: it reports the file failed even when every
+  case passed ([caching](docs/caching.md)).
+- After adding shared hooks, check complete module mocks and transitive host-store fixtures
+  ([test doubles](docs/testing.md#test-doubles)). If inactive panels stay mounted, find controls by
+  visible role and name, not test ID alone. After reload, wait for the visible toggle and read its
+  expanded state before pressing it, so the test does not close a panel that restored open.
+- A new-session test that needs an empty project picker must own a host with no projects: earlier
+  tests can change a shared host's project catalog.
+- For overlapping project edits, gate writes from two clients and inspect raw rows in the projected
+  plugin list as well as the displayed name: folding can hide a leftover alias. Match the pinned
+  OpenCode project-list shape; do not wrap a bare native array in a mock envelope. Hold the write
+  reply, not the request, when proving that a delayed save cannot overwrite a later save.
+- OpenCode caches a folder's Location per process, so a fixture that breaks a worktree's Git
+  metadata must resolve that folder for the first time afterward, as the worktree-project specs do.
+- Before waiting for a loader to disappear, wait for its view to mount.
+- WebSocket delay fixtures must forward replies after release, including replies to requests still
+  in flight when the held replies were flushed.
+- In a synthetic event-gap fixture, wait until the proxy has dropped the last durable event the
+  snapshot must recover before injecting the gap. A completed job and its final reply can arrive
+  in different frames.
+- Keep the fixture's URL hostname: substituting `127.0.0.1` for an allowed `localhost` origin can
+  make a connected fixture look offline. Canonicalize private fixture paths before comparing native
+  folder results: macOS `/tmp` resolves to `/private/tmp`.
+- Save NSH `app.screenshot` captures under git-ignored `packages/app/artifacts/`, outside runner
+  output cleanup. Copy retained evidence out before pruning the worktree. For compact sheets, assert
+  they are in the viewport before capturing.
+- For sidebar reading-position regressions, measure the same row relative to the scroll viewport.
+  The absolute scroll offset can change when a remount brings in different history or row sizes.
+  Drag the desktop scrollbar itself; transcript viewport input is not a substitute. Use a diagonal
+  wheel gesture with real horizontal movement over both nested output and the plain transcript. A
+  purely horizontal gesture misses arbitration triggered by a small vertical delta. Observe delivery
+  or its effect before the next input. Cover Shift+Space at the upward history boundary.
+- Flakes that wait on a real frame (fixed time windows, a paused clock freezing the frame that ends
+  an opening, step counts that shift when rows measure late) reproduce by holding the frame's
+  callbacks, not with machine load; see [determinism](docs/testing.md#determinism-and-evidence). A
+  fixed-date retention fixture can expire on the real clock; inject a clock or derive the date
+  from now.
+- Full app e2e under heavy load produces "OpenCode version probe timed out" flakes. Judge the load
+  before suspecting a commit, and rerun solo on a quieter machine.
+- Agent shells may run Homebrew's bash 5.3; CI and the release script's tests run `/bin/bash` 3.2.
+  Reproduce a shell bug with `/bin/bash`: under Bun (SIGPIPE ignored), 3.2 keeps a line it could
+  not write and prints it into every later `$(...)`, which has turned a recursive helper into
+  endless recursion. Bun's test timeout closes a child's pipes and sends SIGTERM to that PID only;
+  `bun test --parallel` gives each worker its own process group.
+- Bun rejects `test.only` when `CI` is set, and child test processes inherit it; select the case with
+  `-t`. Bun's `os.homedir()` ignores a runtime `HOME` change, so test home-relative policy against
+  the real `homedir()`.
+- Under `git bisect run`, clear `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` before fixtures
+  initialize repositories: an inherited `GIT_DIR` once sent fixture commands into the real repo.
+- OpenCode's `message.list` returns newest first. If composer cases share a model request log,
+  count only requests for the current case's prompt. Account for built-in skills such as
+  `opencode` and `report` before asserting which entries are custom.
+- `String.replace` interprets replacement patterns such as `$&`, `$1` when a group exists, and
+  `$$`. Use a function replacer to insert user text literally.
+- The app's chat cache envelope belongs to its build: the first launch after installing another
+  variant discards it and snapshots the host again. Give each variant of a phone A/B a warm-up
+  launch before the measured one.
+- The host Settings fixtures read OpenCode's version through `/api/info`. Daemon tests send
+  the removed service requests over a test socket and expect `unsupported`.
+- Follow [QA](docs/qa.md) for evidence at the native and installed-artifact boundaries. Screenshots
+  do not demonstrate gestures, keyboard handling or first paint. Reload to prove persistence;
+  count requests and response bytes in resume QA.
+- Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
+  owns service isolation.
+
+## Devices
+
+- Never put a device into Do Not Disturb.
+- On a physical Android phone, wireless debugging's displayed port changes whenever debugging is
+  enabled. `adb mdns services` can miss it; `dns-sd -L <instance> _adb-tls-connect._tcp local.`
+  gives its `host:port` while both are on the LAN. An app launched on a locked phone starts its
+  JavaScript behind the lock screen but doesn't connect until it is unlocked. Mobile data disables
+  wireless debugging: use USB or ask rather than retrying a stale port. When `adb connect` fails
+  while `nc` reaches the advertised port, and keeps failing after the owner re-approves debugging,
+  the phone has dropped this Mac's pairing: ask for a pairing code, find the pairing port with
+  `adb mdns services` or `dns-sd -B _adb-tls-pairing._tcp local.`, and run
+  `adb pair <ip>:<port> <code>` while the dialog stays open. Samsung Auto Blocker turns itself back
+  on about every 30 minutes and cuts ADB; its owner turns it off by hand, so plan phone steps as
+  short bursts and never change it yourself.
+- Launch apps with `am start -n <package>/<activity>`, never `adb shell monkey`: `monkey` turns the
+  phone's auto-rotate back on. On Android 12+, the system backs a launcher-started root task into
+  the background, but a direct `am start -n` can finish it. NSH's
+  [`hoorse-android-task`](packages/app/native/hoorse-android-task/Cargo.toml) calls `moveTaskToBack`
+  for unconsumed Back so the task keeps its state.
+- If wireless adb reports "No route to host" while `nc` reaches the same port, check macOS Local
+  Network permission: ask the owner to clear stacked alerts and grant access, then start a fresh adb
+  server. Don't kill a shared server while another agent holds a device. Use a free private port,
+  for example `adb -P 5038 start-server && adb -P 5038 connect <ip>:<port>`.
+- Typing into a form over adb: hide the keyboard before tapping the next field (`KEYCODE_BACK` only
+  while `dumpsys input_method` shows `mInputShown=true`). A tap under the keyboard lands on a key, and
+  the next `input text` goes into the previous field; that once put a secret into a visible field.
+  `uiautomator dump` can return the notification shade instead of the app, and fails with "could not
+  get idle state" while Hoorse animates a running session; take coordinates from a screenshot then.
+- Recording on a personal phone: record into `/data/local/tmp`, never `/sdcard`, so nothing reaches
+  the Gallery; delete each file right after the pull, and delete the raw videos on the Mac once the
+  frame timings are extracted, keeping a few still frames. Heads-up notifications cover the top of the
+  screen and land in captures: never tap there while one shows, and delete any capture that holds one.
+- Agents share a physical phone through a lock file. A launcher or NSH in front means the phone
+  is free; a call, Hoorse or any other app in front means its owner is using it, so wait. Press Home
+  at the end of each run, unless told to stop; then send no more input.
+- On a physical iPad, drive it only for QA you were asked to do. No UI driver survives for it;
+  enabling UI Automation needs the owner's Touch ID. With an XCUITest driver, set its target before
+  querying a different app (a query against a background target can end the run) and remove the
+  temporary runner after QA. XCTest coordinate offsets start at the app window's origin; resizing an
+  iPad simulator window makes accessibility frames global while offsets stay window-relative. Verify
+  the draft is empty after clearing; use the native Select All editing menu for a multiline fixture.
+- If every host times out on the iPad, check VPN connectivity from a Mac (for example `tailscale
+  ping <iPad>`). A VPN has stalled while its app still showed Connected; don't diagnose that as app
+  transport failure.
+- App storage copies contain saved host passwords. Keep them private and delete them after
+  inspection. Don't reset all storage to clear a session-cache problem.
+- For background/resume diagnosis, record Activity or root identity as well as PID: an Activity can
+  be replaced inside the same process. Use the [daemon deploy recovery check](UPDATE.md#deploy-a-daemon)
+  and [timeline synchronization](docs/timeline-sync.md#resuming-after-a-disconnect) for logical leases
+  versus wire-subscription lifetime.
+- [Android](docs/android.md) owns dev routing and isolated app storage; the [app guide](packages/app/AGENTS.md)
+  points to the mobile build and QA contract; [UPDATE.md](UPDATE.md) owns installs and profile renewal.
+
+## Release and deploy
+
+[UPDATE.md](UPDATE.md) owns artifacts, service setup, shutdown, rollback and installation;
+[STATUS.md](STATUS.md) owns the remaining release gates. Nothing in this repo
+uploads or publishes. Every release runs as Hoorse Beta first, from the final tree, before production
+ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
+
+- Stage release kits, seals and RC archives in a folder outside the repo and outside `~/.cache`
+  (a cache can be wiped whole), and keep a second copy of kits and rollback builds elsewhere
+  ([build](UPDATE.md#build)). Commit before pausing.
+- Run each deploy window as a one-shot launchd job in the target Mac's GUI session, so it has the GUI
+  session, survives an SSH drop and rolls itself back. When a window stops the agent's own host, start
+  it from another machine. Dry-run every window, refresh and rollback until it passes on an idle host
+  before applying it. Follow [plugin checkout](UPDATE.md#plugin-checkout) for Location activation
+  before testing plugin RPCs after a restart. Check OpenCode's `opencode-pty` helper, not retired
+  Hoorse terminals.
+- Build from the frozen merged head after the gate, or in parallel on a different machine. A same-SHA
+  rebuild does not replace or require a new gate; a new SHA needs new artifacts and its own gate.
+  Install only after that exact head passes CI and independent review.
+- Restage a new RC or same-version rebuild after a machine's window. If the plugin, cc-proxy and
+  OpenCode are unchanged, do a Hoorse-only refresh on the same OpenCode PID; don't stop OpenCode a
+  second time.
+- An OpenCode version bump needs the companion plugin's byte-for-byte version snapshot and test
+  binary too. The daemon bridge uses the plugin's native account fixture; leaving the old pin can
+  exercise the older binary there even when Hoorse's harness has moved.
+- `launchctl bootout` returns before the label is gone: poll `launchctl print` until it fails.
+- A GUI launchd job's environment check must allow launchd-supplied `OSLogRateLimit`, `SHELL`,
+  `SSH_AUTH_SOCK`, `TMPDIR` and `XPC_*` entries when present.
+- `cc-proxy doctor` can fail before a window starts. Record its result before the stop and block
+  only on a new failure.
+- Run the release's device performance checks on a build before the RC; a device pass after CI and
+  the builds costs another RC for each regression it finds.
+- OpenCode's own updater replaces the binary on disk under a running service. Read the running
+  version, not the file, when planning a window ([Upgrade OpenCode](UPDATE.md#upgrade-opencode)).
+- A deploy kit's guard blocks on any second process of the installed OpenCode binary, whatever its
+  config, such as a CI gate's short-lived e2e server. Retry once it is gone; never kill a server you
+  do not own.
+- A desktop-owned daemon stops when Hoorse.app quits. A host that must keep its daemon through app
+  quits runs a CLI-started daemon (`hoorse daemon start`, app attached), which survives until the
+  machine reboots, or the launchd service ([UPDATE.md](UPDATE.md#deploy-a-daemon)).
+
+## Tooling gotchas
+
+- The stash list is shared by every worktree of a repository, and `git stash push -- <path>` with
+  nothing to stash creates no entry, so a following `git stash pop` applies another agent's stash.
+  **Never use `git stash`** in agent work: commit, write a patch (`git diff > file.patch`), or leave
+  the change in the worktree. To test a file at `HEAD`, check it out in a separate worktree.
+- `git worktree add -b <branch> <path> origin/main` leaves the branch tracking `origin/main`. Run
+  `git branch --unset-upstream` before the first push so a bare `git push` cannot target main.
+- `gh search` shares a 30-per-minute quota across agents. A rate-limited search can look empty
+  through a JSON pipeline; check `gh api rate_limit` before trusting it.
+- `watcher | tail` returns `tail`'s exit code, so a watcher that failed or is still running looks
+  done. Write the watcher's output to a file and read its exit code, or use `set -o pipefail`.
+- The agent shell is zsh. Use Bash for multi-path scripts; an unquoted string of filenames is one
+  zsh argument. Do not edit a script while a background Bash process is reading it. zsh's builtin
+  `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:
+  a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
+  Python when needed.
+- Run `bun scripts/ci-local.ts` bare: it takes the gate and a heavy slot itself. Under `lockf` on a
+  heavy slot it exits 75 without testing while another run holds the gate
+  ([caching](docs/caching.md)). To wait for a quiet machine, loop on the load average instead.
+  `--only` exits 1 with `result: incomplete` even when the selected jobs pass, so read the job lines.
+- After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
+  prebundles it; cache keys may not track patch bodies
+  ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
+- `bun run lint` (oxlint) prints nothing on success.
+- `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
+- Use the [CI-pinned Bun](docs/development.md#prerequisites) for release builds. NSH's
+  `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
+  unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then
+  `~/Library/Android/sdk`. Follow [app setup](packages/app/AGENTS.md) for Firebase inputs; reference
+  provisioned config rather than copying it into worktrees.
+- Check config against the target daemon version: older strict builds can reject new keys. Stage
+  key additions while stopped and restore the old config on rollback. For a staged JSON value, use
+  `plutil -extract`, not `plutil -lint`; this does not replace validating with the target release.
+- For timing-sensitive QA, prefer hardware or accessibility presses: `cua-driver` pixel clicks and
+  drags through 0.73.7 can put a click-group ID in the `CGEvent` timestamp
+  ([trycua/cua#7292](https://github.com/trycua/cua/issues/7292)).
+
+## Where else to look
+
+Keep reports and evidence outside checkouts ([AGENTS.md](CLAUDE.md) says where) and copy evidence
+out of worktrees before pruning them. [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)
+lists the NSH issues Hoorse waits on.

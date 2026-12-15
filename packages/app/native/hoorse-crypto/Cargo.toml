@@ -1,0 +1,12 @@
+[package]
+name = "hoorse-crypto"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Hoorse nsh: X25519 and ChaCha20-Poly1305 for the encrypted routes' channel (packages/client e2ee), in Rust. TSX checks it with failedE2eeKnownAnswer before using it; it is the only implementation. Also inflates the daemon's compressed text frames."
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core = "0.9.0"
+# The primitives live in a dependency so NSH's development builds optimize them (core/src/lib.rs).
+hoorse-crypto-core = { path = "core" }

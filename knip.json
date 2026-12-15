@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "treatConfigHintsAsErrors": true,
+  // nsh is the app's toolchain, installed outside npm; CI runs it (ci.yml) and check-release-bundle.mjs shells out to it.
+  "ignoreBinaries": ["nsh"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+      "project": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "test-utils/**/*.ts"]
+    },
+    "packages/server": {
+      "project": [
+        "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ]
+    },
+    "packages/cli": {
+      // The CLI bin/hoorse runs, and test files another test runs by path
+      // (`bun test ./tests/fixtures/...`).
+      "entry": ["src/index.ts", "tests/fixtures/*.ts"],
+      "project": [
+        "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tests/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ]
+    },
+    "packages/client": {
+      "project": ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]
+    },
+    "packages/protocol": {
+      // ws-outbound.test.ts runs the shadow-mode check by path, under its own preload.
+      "entry": ["tests/validation/ws-outbound-shadow.ts", "tests/validation/shadow-preload.ts"],
+      "project": ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "tests/**/*.ts"]
+    }
+  }
+}

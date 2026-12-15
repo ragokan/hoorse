@@ -1,0 +1,465 @@
+// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Run: nsh test src/features/files/dev/file-views.test.tsx
+import { describe, type App, expect, open, test } from "nsh/test";
+
+describe("file-views.editor.test", () => {
+  async function openPage(): Promise<App> {
+    const app = await open("./FileViewsEntry.tsx", { platform: "macos", width: 1100, height: 1700 });
+    await app.waitFor("id:file-views-page");
+    await app.waitFor("id:file-view-section");
+    await app.waitFor("id:tool-read-section");
+    await app.waitFor("id:tool-write-section");
+    await app.waitFor("id:tool-shell-section");
+    return app;
+  }
+
+  test("the file Source view is a read-only Editor: select-all copies its code, typing changes nothing", async () => {
+    const app = await openPage();
+    await app.waitFor("id:file-code-editor");
+    expect(app.shows("id:file-code-block")).toBe(true);
+    // No Markdown block copy button floats over the Editor.
+    expect(app.count("label:Copy code")).toBe(0);
+    // Press a row to focus the read-only Editor before sending keyboard input.
+    await app.press("id:file-code-editor >> text:export const label: string = backoff.name;");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("mod+c");
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("findneedle-file"));
+    const copied = app.clipboard();
+    await app.keyboard.press("x");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("mod+c");
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("findneedle-file"));
+    expect(app.clipboard()).toBe(copied);
+    app.dispose();
+  });
+
+  test("read and write tool details are read-only Editors; the shell stays plain text", async () => {
+    const app = await openPage();
+    await app.waitFor("id:tool-code-editor >> nth=0");
+    expect(app.count("id:tool-code-editor")).toBe(4);
+    // The read excerpts' TSX gutters carry the file's own numbers from the offset (128...), one per
+    // read host (400px and 200px); the writes beside them have none.
+    expect(app.texts().filter((text) => text.startsWith("128\n129\n130")).length).toBe(2);
+    expect(app.count("id:tool-code-gutter")).toBe(2);
+    // The shell cat beside them is still plain selectable text, not an Editor.
+    expect(app.texts().some((text) => text.includes("cat src/retry/backoff.ts"))).toBe(true);
+    await app.press("id:tool-code-editor >> nth=0 >> text:return base * 2 ** attempt + jitter; // read-offset-128");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("mod+c");
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("read-offset-128"));
+    app.dispose();
+  });
+
+  test("tool code boxes grow with their text to 1,000 rows, then show a 400-row window", async () => {
+    const app = await open("./ToolCodeSizingEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    await app.waitFor("id:tool-code-sizing-page");
+    await app.waitFor("id:sizing-read-300-section");
+    await app.waitFor("id:sizing-read-1200-offset-section");
+    await app.waitFor("id:sizing-read-1200-start-section");
+    await app.waitFor("id:sizing-write-1200-section");
+    await app.waitFor("id:tool-code-editor >> nth=3");
+    const ROW = 24;
+    const heights = [0, 1, 2, 3].map((nth) => app.layout("id:tool-code-editor >> nth=" + nth)?.height);
+    console.log("TOOL_CODE_SIZING heights=" + JSON.stringify(heights) + " gutterHeight=" + app.layout("id:tool-code-gutter")?.height + " numericCount=" + app.texts().filter((text) => /^\d+$/.test(text)).length + " ones=" + app.texts().filter((text) => text === "1").length + " numericTexts=" + JSON.stringify(app.texts().filter((text) => /^\d+$/.test(text)).slice(0, 12)) + " counts=" + JSON.stringify(app.workCounts()));
+    // Inside the cap the box is as tall as its text (rows at the code role's line: 15 × 1.6, 24 px) and the details
+    // pane around it - capped at its own maxHeight - is what scrolls, as the TSX code did before.
+    expect(heights[0]).toBe(300 * ROW);
+    expect(app.layout("id:tool-code-gutter")?.height).toBe(300 * ROW);
+    expect(app.texts().some((text) => text.startsWith("128\n129\n130"))).toBe(true);
+    // Past the cap the Editor shows a 400-row window and scrolls inside itself, at any offset;
+    // the TSX gutter (which could not follow that scroll) is gone in every past-cap case.
+    expect(heights[1]).toBe(400 * ROW);
+    expect(heights[2]).toBe(400 * ROW);
+    expect(heights[3]).toBe(400 * ROW);
+    expect(app.count("id:tool-code-gutter")).toBe(1);
+    // No past-cap gutter at all (the native gutter at offset 1 cost about 9k extra mount items at
+    // 2,000 rows, measured in the ceiling test below): no standalone "1" anywhere - the 300-line
+    // read's gutter is the one joined TSX text above.
+    expect(app.texts().filter((text) => text === "1").length).toBe(0);
+    app.dispose();
+  });
+
+  test("a lone carriage return still numbers the read gutter by the Editor's rows", async () => {
+    const app = await open("./ToolCodeCrEntry.tsx", { platform: "macos", width: 1100, height: 800 });
+    await app.waitFor("id:tool-code-cr-page");
+    await app.waitFor("id:tool-code-editor");
+    await app.waitFor("text:export const beta = 2;");
+    // The Editor breaks at the CR (three rows: alpha, beta, gamma), so the gutter carries three
+    // numbers from the offset; counting only \n gave it two.
+    await app.waitUntil(() => app.texts().some((text) => text.startsWith("128\n129\n130")));
+    expect(app.texts().some((text) => text.startsWith("128\n129\n130"))).toBe(true);
+    app.dispose();
+  });
+
+  test("a 2,000-row read at offset 1 mounts within the ceiling in its past-cap window", async () => {
+    const app = await open("./ToolCodeWindowEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    await app.waitFor("id:tool-code-window-read-toggle");
+    await app.waitFor("id:tool-code-window-write-toggle");
+    const base = app.workCounts().mountItems;
+    // Past the cap at offset 1: no gutter (the native one cost about 9k extra mount items here).
+    await app.press("id:tool-code-window-read-toggle");
+    await app.waitFor("id:tool-code-editor");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("windowreadLine1 =")));
+    await app.wait(800);
+    const afterRead = app.workCounts().mountItems;
+    const readDelta = afterRead - base;
+    // Past the cap with no gutter (a write): the same window without the native gutter's rows.
+    await app.press("id:tool-code-window-write-toggle");
+    await app.waitFor("id:tool-code-editor >> nth=1");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("windowwriteLine1 =")));
+    await app.wait(800);
+    const writeDelta = app.workCounts().mountItems - afterRead;
+    console.log(`TOOL_CODE_WINDOW read2000Offset1 mountDelta=${readDelta} write2000 mountDelta=${writeDelta} base=${base}`);
+    // Measured here: a 1,000-row window mounted 34,129 items for this read (16,119 without a
+    // gutter); a 400-row window with the native gutter still mounted 17,129, so the gutter went
+    // and the window keeps a past-cap detail a small page, not a second page of views.
+    expect(readDelta).toBeLessThan(12_000);
+    expect(writeDelta).toBeLessThan(12_000);
+    app.dispose();
+  });
+});
+
+describe("file-views.platform.test", () => {
+  const ENTRY = "./FileViewsEntry.tsx";
+
+  async function openPage(platform: "macos" | "ios" | "android") {
+    const app = await open(ENTRY, { platform, width: 1100, height: 2300 });
+    await app.waitFor("id:file-views-page");
+    await app.waitFor("id:file-view-section");
+    await app.waitFor("id:tool-read-section");
+    await app.waitUntil(() => app.count("id:tool-call-details") >= 5);
+    return app;
+  }
+
+  for (const platform of ["android", "ios"] as const) {
+    test(`${platform}: the file view and tool code render no Editor`, async () => {
+      const app = await openPage(platform);
+      // No Editor anywhere: not the file Source view, not a Read/Write tool detail.
+      expect(app.count("id:file-code-editor")).toBe(0);
+      expect(app.count("id:tool-code-editor")).toBe(0);
+      // 08837a5's file view: the Markdown fenced code frame, with the file's code in it.
+      await app.waitFor("id:file-code-block");
+      const joined = app.texts().join("\n");
+      expect(joined).toContain("findneedle-file");
+      // The Read/Write tool code: the built-in code block, with no line-number gutter on phones.
+      await app.waitFor("id:tool-code-block");
+      expect(joined).toContain("read-offset-128");
+      expect(app.count("id:tool-code-gutter")).toBe(0);
+      app.dispose();
+    });
+  }
+});
+
+describe("file-views.caret-scroll.test", () => {
+  async function openPage(): Promise<App> {
+    const app = await open("./FileCaretEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    await app.waitFor("id:file-code-editor");
+    await app.waitFor("id:tool-code-editor");
+    return app;
+  }
+
+  // Pressing a visible row focuses its read-only Editor; `app.type` requires an editable input.
+  const TOOL_ROW = "id:tool-code-editor >> text:export const caretreadLine1 = compute(1); // caretread-line-1";
+  const FILE_ROW = "id:file-code-editor >> text:export const caretfileLine60 = compute(60); // caretfile-line-60";
+
+  const editorY = (app: App) => app.layout("id:tool-code-editor")?.y ?? Number.NaN;
+
+  test("the file view's Editor owns the scroll: its box is the panel height and the line target is in view", async () => {
+    const app = await openPage();
+    // The Editor fills the 340px frame (minus toolbar and padding); it does not grow to the
+    // page's 80 rows inside an outer scroll.
+    const box = app.layout("id:file-code-editor");
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeLessThan(340);
+    // The line target (line 60) is in view in the Editor; the first line has scrolled above it.
+    // (The headless screen still lists every row the Editor makes, so judge by the rows' places.)
+    const row = (n: number) => app.layout(`text:export const caretfileLine${n} = compute(${n}); // caretfile-line-${n}`);
+    const target = row(60);
+    const first = row(1);
+    expect(target).not.toBeNull();
+    expect(target!.y).toBeGreaterThanOrEqual(box!.y);
+    expect(target!.y).toBeLessThan(box!.y + box!.height);
+    expect(first === null || first.y < box!.y).toBe(true);
+    app.dispose();
+  });
+
+  test("while the tool code Editor has the focus, the pane keys scroll the details pane", async () => {
+    const app = await openPage();
+    const y0 = editorY(app);
+    expect(Number.isNaN(y0)).toBe(false);
+    await app.press(TOOL_ROW);
+    // ArrowDown scrolls the pane by a row; the Editor's box moves up with it.
+    await app.keyboard.press("down");
+    await app.waitUntil(() => editorY(app) < y0 - 5);
+    const afterDown = editorY(app);
+    // PageDown scrolls a page.
+    await app.keyboard.press("pagedown");
+    await app.waitUntil(() => editorY(app) < afterDown - 5);
+    // Home returns to the top; End goes to the bottom; ArrowUp comes back a row.
+    await app.keyboard.press("home");
+    await app.waitUntil(() => Math.abs(editorY(app) - y0) <= 1);
+    await app.keyboard.press("end");
+    await app.waitUntil(() => editorY(app) < y0 - 5);
+    const atEnd = editorY(app);
+    await app.keyboard.press("up");
+    await app.waitUntil(() => editorY(app) > atEnd + 5);
+    // Space pages down from the top.
+    await app.keyboard.press("home");
+    await app.waitUntil(() => Math.abs(editorY(app) - y0) <= 1);
+    await app.keyboard.press("space");
+    await app.waitUntil(() => editorY(app) < y0 - 5);
+    await app.keyboard.press("pageup");
+    await app.waitUntil(() => Math.abs(editorY(app) - y0) <= 1);
+    app.dispose();
+  });
+
+  test("the pane-key binding is released on blur and on unmount", async () => {
+    const app = await openPage();
+    const y0 = editorY(app);
+    expect(Number.isNaN(y0)).toBe(false);
+    // Focused, an arrow scrolls the pane (the binding is live).
+    await app.press(TOOL_ROW);
+    await app.keyboard.press("down");
+    await app.waitUntil(() => editorY(app) < y0 - 5);
+    await app.keyboard.press("home");
+    await app.waitUntil(() => Math.abs(editorY(app) - y0) <= 1);
+    // Blurred (focus moves to the file Editor): arrows move that caret, not the tool pane.
+    await app.press(FILE_ROW);
+    await app.keyboard.press("down");
+    await app.wait(400);
+    expect(Math.abs(editorY(app) - y0) <= 1).toBe(true);
+    await app.keyboard.press("pagedown");
+    await app.wait(400);
+    expect(Math.abs(editorY(app) - y0) <= 1).toBe(true);
+    // Focused again, the binding is live again.
+    await app.press(TOOL_ROW);
+    await app.keyboard.press("down");
+    await app.waitUntil(() => editorY(app) < y0 - 5);
+    await app.keyboard.press("home");
+    await app.waitUntil(() => Math.abs(editorY(app) - y0) <= 1);
+    // Unmounted and remounted: no leaked binding scrolls the pane before the new Editor is focused.
+    await app.press("id:tool-toggle");
+    await app.waitUntil(() => app.count("id:tool-code-editor") === 0);
+    await app.press("id:tool-toggle");
+    await app.waitFor("id:tool-code-editor");
+    const y1 = editorY(app);
+    await app.keyboard.press("down");
+    await app.wait(400);
+    expect(Math.abs(editorY(app) - y1) <= 1).toBe(true);
+    // Focusing the remounted Editor binds its pane keys again.
+    await app.press(TOOL_ROW);
+    await app.keyboard.press("down");
+    await app.waitUntil(() => editorY(app) < y1 - 5);
+    app.dispose();
+  });
+});
+
+describe("file-views.perf.test", () => {
+  test("a file page and read and write details mount; large files open paged", async () => {
+    const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    await app.waitFor("id:fileperf-page");
+    await app.waitFor("text:/page opens here/");
+    await app.waitFor("text:/read opens here/");
+    const before = app.workCounts();
+    console.log(`FILE_VIEWS_PERF initial ops=${before.ops} mountItems=${before.mountItems} commits=${before.commits}`);
+    expect(before.ops).toBeGreaterThan(0);
+    expect(before.mountItems).toBeLessThan(20_000);
+
+    await app.press("id:fileperf-open-5000");
+    await app.waitFor("text:/large5k opens here/");
+    await app.waitFor("text:5,001 lines");
+    const fiveK = app.workCounts();
+    console.log(`FILE_VIEWS_PERF open5000 ops=${fiveK.ops} mountDelta=${fiveK.mountItems - before.mountItems} mountItems=${fiveK.mountItems}`);
+    expect(fiveK.ops).toBeGreaterThan(before.ops);
+    expect(fiveK.mountItems - before.mountItems).toBeLessThan(20_000);
+
+    await app.press("id:fileperf-open-50000");
+    await app.waitFor("text:/large50k opens here/");
+    await app.waitFor("text:/50,001 lines/");
+    const fiftyK = app.workCounts();
+    console.log(`FILE_VIEWS_PERF open50000 ops=${fiftyK.ops} mountDelta=${fiftyK.mountItems - fiveK.mountItems} mountItems=${fiftyK.mountItems}`);
+    expect(fiftyK.ops).toBeGreaterThan(fiveK.ops);
+    expect(fiftyK.mountItems - fiveK.mountItems).toBeLessThan(20_000);
+    await app.waitFor("id:file-code-editor");
+    await app.waitFor("id:tool-code-editor >> nth=0");
+    app.dispose();
+  });
+  // The desktop Source view reads a 20,000-line file in one Editor, with no pager: the whole file, far past the
+  // 1,000-line and 64 KiB page bound, is one view. On phones the paged
+  // Markdown block stays (file-views.platform.test.tsx). The editors count is the metric: pages turned to
+  // reach the file's end, plus the first view.
+  test("a 20,000-line file reads in one Editor on desktop: no page controls, one view to its end", async () => {
+    const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    await app.waitFor("id:fileperf-page");
+    const before = app.workCounts();
+    await app.press("id:fileperf-open-20000");
+    await app.waitFor("text:/large20k opens here/");
+    await app.waitFor("id:file-code-editor");
+    const label = () => app.texts().find((text) => /^[\d,]+–[\d,]+$/.test(text)) ?? "";
+    let editors = 1;
+    while (app.count("id:file-code-next-page") > 0 && app.enabled("id:file-code-next-page")) {
+      const shown = label();
+      await app.press("id:file-code-next-page");
+      await app.waitUntil(() => label() !== shown);
+      editors += 1;
+    }
+    const after = app.workCounts();
+    console.log(`FILE_VIEWS_EDITORS large20k editors=${editors} mountDelta=${after.mountItems - before.mountItems}`);
+    expect(app.count("id:file-code-page")).toBe(0);
+    expect(editors).toBe(1);
+    app.dispose();
+  });
+});
+
+describe("code-view.menu.test", () => {
+  const MACOS = { platform: "macos" as const, width: 900, height: 700 };
+  const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+  const EDITOR = "id:code-view-editor";
+  // A code row inside the Editor: on a real host the Editor's rows take the secondary click, so
+  // the menu has to come from the Editor's own onContextMenu, not a wrapper around it.
+  const ROW = "text:export const label: string = backoff.name;";
+  const SELECT_ALL = "id:code-view-editor-menu-select-all";
+  const COPY = "id:code-view-editor-menu-copy";
+
+  async function openEntry(size: typeof MACOS | typeof PHONE): Promise<App> {
+    const app = await open("./CodeViewEntry.tsx", size);
+    await app.waitFor(EDITOR);
+    await app.waitFor("id:code-view-hscroll");
+    return app;
+  }
+
+  test("macOS: a right-click on the code opens Copy / Select all; Select all then Copy copies the code", async () => {
+    const app = await openEntry(MACOS);
+    await app.rightClick(ROW);
+    await app.waitFor(SELECT_ALL);
+    await app.waitFor(COPY);
+    expect(app.shows(SELECT_ALL)).toBe(true);
+    expect(app.shows(COPY)).toBe(true);
+    // Select all alone copies nothing yet.
+    await app.press(SELECT_ALL);
+    await app.waitFor(SELECT_ALL, { state: "gone" });
+    expect((app.clipboard() ?? "").includes("findneedle-code-view")).toBe(false);
+    // Copy with the selection in place puts the code on the clipboard.
+    await app.rightClick(ROW);
+    await app.waitFor(COPY);
+    await app.press(COPY);
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("findneedle-code-view"));
+    // The whole text was copied, not only its first line: the last line is on the clipboard too.
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("backoff.name"));
+    app.dispose();
+  });
+
+  test("macOS: Copy with no selection copies the whole code, not one line", async () => {
+    const app = await openEntry(MACOS);
+    // Nothing selected (no Select all): Copy must take the whole text, where the Editor's own
+    // copy with only a caret takes just the caret's line.
+    await app.rightClick(ROW);
+    await app.waitFor(COPY);
+    await app.press(COPY);
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("findneedle-code-view"));
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("backoff.name"));
+    app.dispose();
+  });
+
+  test("Android phone: a long-press on the code opens Copy / Select all; Copy takes the word the long-press selected", async () => {
+    const app = await openEntry(PHONE);
+    // Behaviour change, plainly: the long-press is the Editor's own touch gesture - it selects
+    // the word under the finger and only then reports onContextMenu - so Copy takes that word.
+    // (Under the old wrapper menu the second long-press kept a Select-all selection and copied
+    // the whole text; the popover flow cannot, because the Editor owns the touch.) The whole
+    // text after Select all is pinned by the macOS flows above, through the same handler, where
+    // a right-click does not disturb the selection. Phones do not mount this view in the app
+    // (the isNative split keeps the highlighted-text rendering there), so no phone behaviour
+    // changes.
+    await app.longPress(ROW);
+    await app.waitFor(SELECT_ALL);
+    await app.waitFor(COPY);
+    expect(app.shows(SELECT_ALL)).toBe(true);
+    expect(app.shows(COPY)).toBe(true);
+    await app.press(COPY);
+    await app.waitUntil(() => (app.clipboard() ?? "").length > 0);
+    const copiedWord = app.clipboard() ?? "";
+    expect(copiedWord.length).toBeGreaterThan(0);
+    expect(copiedWord.includes("findneedle-code-view")).toBe(false);
+    expect("export const label: string = backoff.name;".includes(copiedWord)).toBe(true);
+    // Select all alone copies nothing yet; a fresh long-press then re-selects its word, and
+    // Copy takes that word again (strictly: a substring of the row, never the whole text).
+    await app.longPress(ROW);
+    await app.waitFor(SELECT_ALL);
+    await app.press(SELECT_ALL);
+    await app.waitFor(SELECT_ALL, { state: "gone" });
+    expect((app.clipboard() ?? "").includes("findneedle-code-view")).toBe(false);
+    await app.longPress(ROW);
+    await app.waitFor(COPY);
+    await app.press(COPY);
+    await app.waitUntil(() => (app.clipboard() ?? "").length > 0 && !(app.clipboard() ?? "").includes("findneedle-code-view"));
+    const copiedWord2 = app.clipboard() ?? "";
+    expect(copiedWord2.length).toBeGreaterThan(0);
+    expect("export const label: string = backoff.name;".includes(copiedWord2)).toBe(true);
+    app.dispose();
+  });
+
+  test("macOS: the menu lands near the right-click point, including at the bottom of a tall file view", async () => {
+    const app = await openEntry(MACOS);
+    await app.waitFor("id:code-view-tall-editor");
+    const TALL_COPY = "id:code-view-tall-editor-menu-copy";
+    const TALL_CONTENT = "id:code-view-tall-editor-menu-content";
+    const topRowSelector = "id:code-view-tall-editor >> text:export const tallLine2 = 2; // tall-line-2";
+    // Near the top of the tall view: the menu opens at the row (the headless right-click lands
+    // mid-row, so its left edge is within the row plus half its width).
+    await app.rightClick(topRowSelector);
+    await app.waitFor(TALL_COPY);
+    const topRow = app.layout(topRowSelector)!;
+    const topMenu = app.layout(TALL_CONTENT)!;
+    expect(topMenu.y).toBeGreaterThanOrEqual(topRow.y - 5);
+    expect(topMenu.y).toBeLessThanOrEqual(topRow.y + 48);
+    expect(topMenu.x).toBeGreaterThanOrEqual(topRow.x - 10);
+    expect(topMenu.x).toBeLessThanOrEqual(topRow.x + topRow.width + 90);
+    await app.press(TALL_COPY);
+    await app.waitFor(TALL_COPY, { state: "gone" });
+    // Near the bottom: scroll the tall Editor to its end with the caret (its rows below the
+    // box are off-window until then), then right-click near the last line: the menu stays
+    // beside the row (flipped up), not below the tall view.
+    // Press a row to focus the read-only Editor; `app.type` requires an editable input.
+    await app.press(topRowSelector);
+    // PageDown walks the caret (and the Editor's scroll) to the last lines.
+    for (let i = 0; i < 6; i++) await app.keyboard.press("pagedown");
+    const tallBox = app.layout("id:code-view-tall-editor")!;
+    const lastRow = () => app.layout("text:export const tallLine90 = 90; // tall-line-90");
+    await app.waitUntil(() => { const r = lastRow(); return r !== null && r.y >= tallBox.y && r.y < tallBox.y + tallBox.height; });
+    await app.rightClick("text:export const tallLine88 = 88; // tall-line-88");
+    await app.waitFor(TALL_COPY);
+    const bottomRow = app.layout("text:export const tallLine88 = 88; // tall-line-88")!;
+    const bottomMenu = app.layout(TALL_CONTENT)!;
+    expect(bottomMenu.y + bottomMenu.height).toBeLessThanOrEqual(bottomRow.y + bottomRow.height + 48);
+    expect(bottomMenu.y).toBeGreaterThanOrEqual(bottomRow.y - bottomMenu.height - 12);
+    expect(bottomMenu.x).toBeGreaterThanOrEqual(bottomRow.x - 10);
+    expect(bottomMenu.x).toBeLessThanOrEqual(bottomRow.x + bottomRow.width + 90);
+    app.dispose();
+  });
+
+  test("phone: scrolling the code right registers with the drawer; scrolling back and unmounting clear it", async () => {
+    const app = await openEntry(PHONE);
+    expect(app.texts()).toContain("not-scrolled-right");
+    // Headless drags select in an Editor (a finger drag on a Scroll view is what scrolled the old
+    // CodeScroll), so drive its sideways scroll with the caret instead: to the long line's end the
+    // Editor scrolls right to keep the caret in view, and the drawer must know.
+    // Press the first row so the caret starts two lines above the long line.
+    await app.press(`${EDITOR} >> text:/^\\/\\/ a needle for the clipboard: findneedle-code-view$/`);
+    await app.keyboard.press("down");
+    await app.keyboard.press("down");
+    await app.keyboard.press("end");
+    await app.waitUntil(() => app.texts().includes("scrolled-right"));
+    // Back to the line's start: the code scrolls back and the report clears.
+    await app.keyboard.press("home");
+    await app.keyboard.press("home");
+    await app.waitUntil(() => app.texts().includes("not-scrolled-right"));
+    // Scroll right again, then unmount the code view: its cleanup unregisters.
+    await app.keyboard.press("end");
+    await app.waitUntil(() => app.texts().includes("scrolled-right"));
+    await app.press("id:code-view-toggle");
+    await app.waitFor("id:code-view-hidden");
+    await app.waitUntil(() => app.texts().includes("not-scrolled-right"));
+    app.dispose();
+  });
+});

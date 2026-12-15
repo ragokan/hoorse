@@ -1,0 +1,305 @@
+// What the attach menu and a paste add to the draft (Add image, Upload file, paste): `accept` prepares every
+// selection with core's preparePromptFiles: files up to 256 KiB inline, larger files uploaded
+// to the host and sent by their `file:` URI, all within the 4 MiB budget. Pasted `file:` URLs and dropped
+// local paths are read on this device and prepared the same way, so a file copied here never travels by a
+// path the host cannot read.
+import fs, { type Stats } from "fs/promises";
+import { Clipboard, Picker, type PasteEvent, signal, untracked } from "nsh";
+import { isIOS, isNative } from "../../app";
+import { type HostStore, mimeTypeForPath, type PromptFileSource } from "../../core";
+import { toast } from "../../ui";
+import type { ComposerDraft } from "./draft";
+import { resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag";
+import { nextAttachmentId, PROMPT_FILES_MAX_BYTES, type ComposerFile } from "./logic/files";
+import type { AttachmentMenuItem, PendingAttachment } from "./ui/attachments";
+
+// hooks/picked-image-normalizer.ts: bound a camera photo before crossing the prompt's budget.
+const MAX_PICKED_IMAGE_EDGE = 2000;
+const JPEG_COMPRESS = 0.85;
+const RASTER_IMAGE_MIME = /^image\/(png|jpeg|gif|webp|bmp|heic|heif|tiff|avif)$/;
+
+function tooLarge(name: string) {
+  return new Error(`${name} is too large. Attachments are limited to 4 MiB per prompt. Choose smaller files or add fewer attachments.`);
+}
+
+/**
+ * The clipboard's image as a selection, null when it holds none. It asks `hasImage` first, so an empty clipboard
+ * shows no paste notice (iOS). NSH gives the image in its own type, which names the file.
+ */
+export async function readClipboardImage(clipboard: Pick<typeof Clipboard, "hasImage" | "readImage">): Promise<PromptFileSource | null> {
+  if (!(await clipboard.hasImage())) return null;
+  const image = await clipboard.readImage();
+  if (!image) return null;
+  const blob = await (await fetch(image.url)).blob();
+  const mimeType = blob.type || "image/png";
+  const subtype = mimeType.split("/")[1];
+  return {
+    fileName: `clipboard.${subtype === "jpeg" ? "jpg" : subtype}`,
+    mimeType,
+    byteSize: blob.size,
+    readBytes: async () => new Uint8Array(await blob.arrayBuffer()),
+  };
+}
+
+/** A picked or pasted file as a selection (SelectedFile's web-file). */
+function fileSource(file: File): PromptFileSource {
+  return {
+    fileName: file.name,
+    mimeType: file.type || mimeTypeForPath(file.name),
+    byteSize: file.size,
+    readBytes: async () => new Uint8Array(await file.arrayBuffer()),
+  };
+}
+
+/** What a file drop on the session calls (the drop zone SessionScreen renders). */
+export interface FileDropSink {
+  /** Whether a drop would be accepted right now (the zone shows its overlay only then). */
+  canDrop(): boolean;
+  /**
+   * Files dropped on the session: web `files` as their File sources, local `uris` read by path,
+   * and `folderFiles` (a Files-tree drag's payloads, read through the host's folder service).
+   * Links are ignored, as the source's drop ignores them.
+   */
+  drop(event: {
+    uris: readonly string[];
+    files: readonly { file: File | null; name: string; type: string; size: number; status: "read" | "tooLarge" }[];
+    folderFiles?: readonly FolderFileDragPayload[];
+  }): void;
+}
+
+type StatLocalFile = (path: string) => Promise<Pick<Stats, "isFile" | "size">>;
+
+function localFilePaths(uris: readonly string[]): string[] {
+  const paths: string[] = [];
+  for (const uri of uris) {
+    if (!uri.startsWith("file:///")) continue;
+    try {
+      const path = decodeURIComponent(uri.slice("file://".length));
+      if (!path.includes("\0")) paths.push(path);
+    } catch {
+      // Malformed clipboard URLs do not have a local path to read.
+    }
+  }
+  return paths;
+}
+
+export function attachmentController(input: {
+  draft: ComposerDraft;
+  host: () => HostStore | undefined;
+  disabled: () => boolean;
+  /** The session's folder, which a Files-tree drag resolves against; unset on surfaces with no folder. */
+  directory?: () => string | null;
+  /** Tests can stand in for the device's files. */
+  statLocalFile?: StatLocalFile;
+  readLocalFile?: (path: string) => Promise<Uint8Array>;
+}) {
+  const { draft } = input;
+  const statLocal = input.statLocalFile ?? fs.stat;
+  const readLocal = input.readLocalFile ?? fs.readFile;
+
+  function localFileSources(paths: readonly string[]): Promise<PromptFileSource[]> {
+    return Promise.all(paths.map(async (path) => {
+      const name = path.split("/").filter(Boolean).pop() ?? path;
+      const stat = await statLocal(path);
+      if (!stat.isFile()) throw new Error(`${name} is not a file.`);
+      return {
+        fileName: name,
+        mimeType: mimeTypeForPath(name),
+        byteSize: stat.size,
+        readBytes: async (maxBytes: number) => (await readLocal(path)).subarray(0, maxBytes + 1),
+      };
+    }));
+  }
+  const pending = signal<PendingAttachment[]>([]);
+  const picking = signal(false);
+  const preparing = () => pending().length > 0;
+  const busy = () => !draft.hydrated() || picking() || preparing();
+  const canAdd = () => !untracked(input.disabled) && untracked(draft.hydrated) && untracked(draft.submission).kind !== "sending";
+
+  /** accept: prepare the selection after what the draft holds; a failure is the draft's attachment error. */
+  const accept = async (sources: readonly PromptFileSource[], extra: readonly ComposerFile[] = [], onError = draft.setAttachmentError) => {
+    if (!canAdd() || untracked(preparing) || (!sources.length && !extra.length)) return;
+    const release = draft.hold();
+    pending.set(sources.map((file) => ({ id: nextAttachmentId(), name: file.fileName })));
+    draft.setAttachmentError(undefined);
+    try {
+      const host = untracked(input.host);
+      if (sources.length && !host) throw new Error("The host is not connected.");
+      const used = untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
+      const prepared = sources.length && host ? await host.preparePromptFiles(sources, used) : [];
+      const ready = [...prepared, ...extra];
+      if (ready.length) draft.addFiles(ready);
+    } catch (error) {
+      onError(error);
+    } finally {
+      pending.set([]);
+      release();
+    }
+  };
+
+  const reportPasteError = (error: unknown) => toast.error(error instanceof Error ? error.message : String(error));
+  async function select(load: () => Promise<readonly PromptFileSource[]>, onError = draft.setAttachmentError) {
+    if (!canAdd() || untracked(busy)) return;
+    picking.set(true);
+    try {
+      await accept(await load(), [], onError);
+    } catch (error) {
+      onError(error);
+    } finally {
+      picking.set(false);
+    }
+  }
+
+  const menu: AttachmentMenuItem[] = [
+    {
+      id: "image",
+      label: "Add image",
+      icon: "image",
+      onSelect: () => void select(async () => {
+        // NSH preserves PNG on resize and converts HEIC to JPEG. It cannot choose a second
+        // quality per asset from the remaining budget.
+        const images = await Picker.pickImages(isNative
+          ? { multiple: true, maxDimension: MAX_PICKED_IMAGE_EDGE, quality: JPEG_COMPRESS, format: "compatible" }
+          : { multiple: true });
+        return images.map((image) => fileSource(image.file));
+      }),
+    },
+    // NSH can read clipboard images on iOS. Android still accepts keyboard image paste.
+    ...(isIOS ? [{
+      id: "paste-image",
+      label: "Paste image",
+      icon: "clipboard-paste" as const,
+      onSelect: () => void select(async () => {
+        const image = await readClipboardImage(Clipboard);
+        if (!image) {
+          toast.error("No image in the current clipboard. Try pasting from your keyboard.");
+          return [];
+        }
+        return [image];
+      }, reportPasteError),
+    }] : []),
+    {
+      id: "file",
+      label: "Upload file",
+      icon: "paperclip",
+      onSelect: () => void select(async () => {
+        const remaining = PROMPT_FILES_MAX_BYTES - untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
+        if (remaining <= 0) throw tooLarge("This selection");
+        const picked = await Picker.pickFiles({ multiple: true, maxSize: remaining });
+        return picked.map((entry) => {
+          if (!entry.file) throw tooLarge(entry.name);
+          return fileSource(entry.file);
+        });
+      }),
+    },
+  ];
+
+  /**
+   * Files dropped on the session (the source's `drop`): every file goes through the same accept
+   * pipeline as a picker selection, so inline/upload splitting, the 4 MiB budget and errors
+   * match. Local paths are read on this device, as a picked file's bytes are.
+   */
+  function drop(event: Parameters<FileDropSink["drop"]>[0]) {
+    if (!canAdd() || untracked(busy)) return;
+    const refused = event.files.find((file) => file.status === "tooLarge");
+    if (refused) {
+      draft.setAttachmentError(tooLarge(refused.name));
+      return;
+    }
+    const sources: PromptFileSource[] = [];
+    for (const entry of event.files) if (entry.file) sources.push(fileSource(entry.file));
+    const paths = localFilePaths(event.uris);
+    if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)]);
+    else if (sources.length) void accept(sources);
+    // A Files-tree drag (folder-drag.ts): read the dragged file through the host's folder
+    // service, as the source's folderDrop resolves it against this session's host and folder.
+    const folderFiles = event.folderFiles ?? [];
+    if (folderFiles.length) void attachFolderFiles(folderFiles);
+  }
+
+  /** Reads dragged folder files into the draft (the source's folderDrop): whole file or line range, within the budget. */
+  async function attachFolderFiles(payloads: readonly FolderFileDragPayload[]) {
+    const store = untracked(input.host);
+    const folder = input.directory ? untracked(input.directory) : null;
+    if (!store || !folder) return;
+    for (const payload of payloads) {
+      const attachment = resolveFolderFileDrop(payload, { serverId: store.id, folderId: folder });
+      if (!attachment || !canAdd()) return;
+      const used = untracked(draft.files).reduce((sum, file) => sum + file.size, 0);
+      try {
+        draft.addFiles([await store.attachFolderFile(folder, attachment.path, attachment.selection, used)]);
+      } catch (error) {
+        draft.setAttachmentError(error);
+        return;
+      }
+    }
+  }
+
+  return {
+    menu,
+    busy,
+    canDrop: () => canAdd() && !untracked(busy),
+    drop,
+    pending: () => pending(),
+    /** with-paste-input / usePromptPaste: normal text stays native; image bytes arrive separately.
+     * Native file-manager paths belong to the device, never to the chat's remote host. */
+    paste(event: PasteEvent, source: "native" | "desktop") {
+      if (!canAdd() || untracked(busy)) return;
+      const onError = source === "native" ? reportPasteError : draft.setAttachmentError;
+      const refused = event.tooLarge[0];
+      if (refused) {
+        onError(tooLarge(refused.name));
+        return;
+      }
+      const sources = event.files.map(fileSource);
+      if (source === "native") {
+        // composer/native-pasted-image.ts: the native editor accepts raster images.
+        for (const file of sources) {
+          const mime = file.mimeType.split(";", 1)[0]!.trim().toLowerCase();
+          file.mimeType = mime === "image/jpg" ? "image/jpeg" : mime;
+          if (!RASTER_IMAGE_MIME.test(file.mimeType)) {
+            onError(new Error(`Unsupported pasted image '${file.fileName}'.`));
+            return;
+          }
+        }
+        void accept(sources, [], onError);
+        return;
+      }
+      // A copied local file arrives as a `file:` URL: read its bytes here and prepare it like
+      // any other selection (usePromptPaste's clipboard files), never by its path alone — a
+      // remote host cannot read this device's disk, and the budget applies either way.
+      const paths = localFilePaths(event.uris);
+      if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)], onError);
+      else void accept(sources, [], onError);
+    },
+  };
+}
+
+/**
+ * The completion list's attach-by-path (`createCompletions`' attachPath): a folder by its host path, a file
+ * read through the folder service. Nothing happens without a folder and a host.
+ */
+export function attachFolderPath({ draft, host, directory }: {
+  draft: ComposerDraft;
+  host: () => HostStore | undefined;
+  directory: () => string | null | undefined;
+}): (path: string, kind: "file" | "directory") => void {
+  return (path, kind) => {
+    const folder = untracked(directory);
+    const store = untracked(host);
+    if (!folder || !store) return;
+    if (kind === "directory") {
+      try {
+        draft.addFiles([store.attachDirectory(folder, path)]);
+      } catch (error) {
+        draft.setAttachmentError(error);
+      }
+      return;
+    }
+    const used = untracked(draft.files).reduce((total, file) => total + file.size, 0);
+    void store
+      .attachFolderFile(folder, path, { kind: "whole_file" }, used)
+      .then((file) => draft.addFiles([file]))
+      .catch((error: unknown) => draft.setAttachmentError(error));
+  };
+}

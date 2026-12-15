@@ -1,0 +1,565 @@
+// Headless tests of the host settings pages over the ext fixtures (no daemon is reached).
+//   nsh test src/features/host-settings/dev/host-settings.test.tsx
+import { expect, open, test } from "nsh/test";
+import { BUTTON_HEIGHT, deriveIdentityColorName, dialogCloseHitSlop, IDENTITY_COLOR_NAMES, IDENTITY_FOREGROUND_DARK, slopAtLeast, verticalHitSlop } from "../../../ui";
+
+const ENTRY = "./Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const at = (
+  page: string,
+  options: {
+    hostId?: string;
+    service?: string;
+    clients?: string;
+    logs?: string;
+    catalog?: string;
+    /** "two-hosts": the project-colour fixture (two online hosts, Rendair in two directories). */
+    projectColour?: string;
+    route?: object;
+  } = {},
+) => ({
+  ...WINDOW,
+  storage: {
+    "@hoorse:dev/host-settings-route": JSON.stringify(
+      options.route ??
+        (page === "logs"
+          ? { kind: "settings", page }
+          : { kind: "settings", page, hostId: options.hostId ?? "local" }),
+    ),
+    ...(options.service ? { "@hoorse:dev/host-settings-service": options.service } : {}),
+    ...(options.clients ? { "@hoorse:dev/host-settings-clients": options.clients } : {}),
+    ...(options.logs ? { "@hoorse:dev/host-settings-logs": options.logs } : {}),
+    ...(options.catalog ? { "@hoorse:dev/host-settings-catalog": options.catalog } : {}),
+    ...(options.projectColour ? { "@hoorse:dev/host-settings-project-colour": options.projectColour } : {}),
+  },
+});
+
+test("OpenCode status stays visible without service controls", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  try {
+    await app.waitFor("id:opencode-service-card");
+    expect(app.texts()).toContain("Installed version");
+    expect(app.texts()).toContain("Running");
+    expect(app.shows("id:opencode-restart-button")).toBe(false);
+    expect(app.shows("id:opencode-stop-button")).toBe(false);
+    expect(app.shows("id:opencode-start-button")).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a host's page: status, the OpenCode service, the daemon card and this device's settings in one page", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  await app.waitFor("id:settings-device-host-page");
+  await app.waitFor("id:opencode-service-card");
+  const texts = app.texts();
+  for (const label of [
+    "Online",
+    "127.0.0.1:3737",
+    "OPENCODE",
+    "Service status",
+    "Running",
+    "External service",
+    "Installed version",
+    "2.5.1",
+    "DAEMON",
+    "Restart daemon",
+    "Sidebar badge",
+    "DANGER ZONE",
+  ])
+    expect(texts).toContain(label);
+  // Each section is on the page once: no link to a second page for the host.
+  for (const id of ["host-page-identity", "host-appearance", "opencode-service-card", "host-page-restart-card", "host-page-remove-host-card"]) {
+    expect(app.count(`id:${id}`)).toBe(1);
+  }
+  expect(app.count("id:host-page-open-device-host")).toBe(0);
+  expect(app.count("id:settings-device-host-open-host")).toBe(0);
+  for (const label of ["On this device", "On the host", "This Mac"]) expect(texts).not.toContain(label);
+  // Daemon restart: confirm, then the card waits for the new worker.
+  await app.press("id:host-page-restart-button");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("This will restart the daemon. The app reconnects automatically.");
+  await app.press("id:confirm-dialog-cancel");
+  app.dispose();
+});
+
+test("Escape dismisses a confirmation over Settings before closing Settings", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  try {
+    await app.waitFor("id:host-page-restart-button");
+    await app.press("id:host-page-restart-button");
+    await app.waitFor("id:confirm-dialog");
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+    expect(app.shows("id:settings-device-host-page")).toBe(true);
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => !app.shows("id:settings-device-host-page"));
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Models: provider groups with ids, variants and limits", async () => {
+  const app = await open(ENTRY, at("models"));
+  await app.waitFor("id:host-settings-models");
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("Variants: ")));
+  expect(app.texts()).toContain("Models");
+  expect(app.texts().some((t) => t.startsWith("Context: "))).toBe(true);
+  app.dispose();
+});
+
+// A 1×1 PNG: the icon the pencil popup picks in the test below.
+const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+
+test("Projects: the list and Remove; a project's pencil edits it in a popup, with no page of its own", async () => {
+  const app = await open(ENTRY, at("projects"));
+  await app.waitFor("id:projects-list");
+  await app.waitFor("id:project-remove-prj_lab");
+  const texts = app.texts();
+  for (const label of ["Aurora", "Signal Lab", "harbor-api"]) expect(texts).toContain(label);
+  expect(texts.some((t) => t.startsWith("~/") || t.includes("/code/aurora"))).toBe(true);
+  // Remove Signal Lab (hidden, not deleted).
+  await app.press("id:project-remove-prj_lab");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Remove Signal Lab?");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:project-remove-prj_lab"));
+  // A row opens no page: its pencil edits the name and icon in a popup.
+  expect(app.count("id:project-open-prj_harbor")).toBe(0);
+  // The pointer pencil keeps its 20 pt frame; its press area grows invisibly.
+  const pencil = app.layout("id:project-edit-prj_harbor")!;
+  expect([pencil.width, pencil.height]).toEqual([20, 20]);
+  await app.press("id:project-edit-prj_harbor");
+  await app.waitFor("id:project-edit-sheet");
+  expect(app.texts()).toContain("Edit project");
+  expect(app.count("id:project-settings")).toBe(0);
+  await app.type("id:project-edit-name", "Harbor");
+  await app.press("id:project-edit-save");
+  await app.waitUntil(() => !app.shows("id:project-edit-sheet"));
+  await app.waitUntil(() => app.texts().includes("Harbor"));
+  app.dispose();
+});
+
+test("Projects: the pencil's popup changes a project's icon, and the saved icon is read back from the host", async () => {
+  const app = await open(ENTRY, at("projects"));
+  await app.waitFor("id:project-edit-prj_harbor");
+  // Harbor shows its initial until it has an icon: one fewer initial once the saved icon reads back.
+  const initials = app.count("id:project-icon-fallback");
+  app.onPick(() => [{ name: "harbor.png", type: "image/png", data: PNG }]);
+  await app.press("id:project-edit-prj_harbor");
+  await app.waitFor("id:project-edit-sheet");
+  await app.press("id:project-edit-choose-image");
+  await app.press("id:project-edit-save");
+  await app.waitUntil(() => !app.shows("id:project-edit-sheet"));
+  await app.waitUntil(() => app.count("id:project-icon-fallback") === initials - 1);
+  // Reopening the popup reads the host's project back: it now has a custom icon to reset.
+  await app.press("id:project-edit-prj_harbor");
+  await app.waitFor("id:project-edit-use-automatic");
+  app.dispose();
+});
+
+test("Projects: the edit sheet has a Colour row with the swatch picker; a pick applies at once and Default clears it", async () => {
+  const app = await open(ENTRY, at("projects", { projectColour: "two-hosts" }));
+  try {
+    await app.waitFor("id:project-edit-prj_rendair");
+    const rowIcon = (id: string) => app.viewStyle(`id:project-icon-local:${id} >> id:project-icon-fallback`)?.backgroundColor;
+    const defaultColour = `${IDENTITY_FOREGROUND_DARK[deriveIdentityColorName(JSON.stringify(["project", "rendair"]))]}ff`;
+    const violet = `${IDENTITY_FOREGROUND_DARK.violet}ff`;
+    expect(rowIcon("prj_rendair")).toBe(defaultColour);
+    expect(rowIcon("prj_rendair_other")).toBe(defaultColour);
+    await app.press("id:project-edit-prj_rendair");
+    await app.waitFor("id:project-edit-sheet");
+    expect(app.texts()).toContain("Colour");
+    for (const color of IDENTITY_COLOR_NAMES) expect(app.shows(`id:project-edit-colour-${color}`)).toBe(true);
+    expect(app.shows("id:project-edit-colour-default")).toBe(true);
+    expect(app.shows("id:project-edit-colour-image")).toBe(true);
+    expect(app.accessibility("id:project-edit-colour-default")?.selected).toBe(true);
+
+    // Same-named Rendair projects (both directories) follow the pick immediately, the sheet's preview too.
+    await app.press("id:project-edit-colour-violet");
+    await app.waitUntil(() => rowIcon("prj_rendair") === violet && rowIcon("prj_rendair_other") === violet);
+    expect(app.accessibility("id:project-edit-colour-violet")?.selected).toBe(true);
+    expect(app.viewStyle("id:project-edit-sheet >> id:project-icon-fallback")?.backgroundColor).toBe(violet);
+
+    // Default clears the stored colour: back to the name-derived colour.
+    await app.press("id:project-edit-colour-default");
+    await app.waitUntil(() => rowIcon("prj_rendair") === defaultColour && rowIcon("prj_rendair_other") === defaultColour);
+    expect(app.accessibility("id:project-edit-colour-default")?.selected).toBe(true);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Projects: an immediate colour pick clears stale drafts, and a failed pick leaves the preview", async () => {
+  const app = await open(ENTRY, at("projects", { projectColour: "two-hosts" }));
+  try {
+    await app.waitFor("id:project-edit-prj_rendair");
+    const rowIcon = (id: string) => app.viewStyle(`id:project-icon-local:${id} >> id:project-icon-fallback`)?.backgroundColor;
+    const violet = `${IDENTITY_FOREGROUND_DARK.violet}ff`;
+    await app.press("id:project-edit-prj_rendair");
+    await app.waitFor("id:project-edit-sheet");
+    await app.type("id:project-edit-image-url", "https://example.com/icon.png");
+    expect(app.value("id:project-edit-image-url")).toBe("https://example.com/icon.png");
+
+    // The immediate colour pick clears the stale URL draft and applies.
+    await app.press("id:project-edit-colour-violet");
+    await app.waitUntil(() => rowIcon("prj_rendair") === violet && rowIcon("prj_rendair_other") === violet);
+    expect(app.value("id:project-edit-image-url") ?? "").toBe("");
+
+    // Pick an image (immediate), then a refused colour pick must leave that preview alone.
+    app.onPick(() => [{ name: "icon.png", type: "image/png", data: PNG }]);
+    await app.press("id:project-edit-colour-image");
+    await app.waitUntil(() => app.shows("id:project-edit-sheet >> id:project-icon-image"));
+    expect(app.accessibility("id:project-edit-colour-default")?.selected).toBe(false);
+    expect(app.accessibility("id:project-edit-colour-image")?.selected).toBe(true);
+    app.host.send("dev.projects-update-refuse", { refuse: true });
+    await app.wait(10);
+    await app.press("id:project-edit-colour-emerald");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("didn't accept")));
+    expect(app.shows("id:project-edit-sheet >> id:project-icon-image")).toBe(true);
+    expect(app.count("id:project-edit-sheet >> id:project-icon-fallback")).toBe(0);
+
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Projects: picking a second image updates the edit preview and project list", async () => {
+  const prefetched: string[] = [];
+  const app = await open(ENTRY, {
+    ...at("projects", { projectColour: "two-hosts" }),
+    modules: { nsh: { "Image.prefetch": (src: string) => { prefetched.push(src); return Promise.resolve(); } } },
+  });
+  try {
+    await app.waitFor("id:project-edit-prj_rendair");
+    const base = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+    const pngA = Uint8Array.from([...base, 7]);
+    const pngB = Uint8Array.from([...base, 8]);
+    const base64A = Buffer.from(pngA).toString("base64");
+    const base64B = Buffer.from(pngB).toString("base64");
+    const decode = (uri: string) => decodeURIComponent(uri.slice(uri.indexOf(",") + 1));
+    let picks = 0;
+    app.onPick(() => {
+      picks += 1;
+      return [{ name: picks === 1 ? "a.png" : "b.png", type: "image/png", data: picks === 1 ? pngA : pngB }];
+    });
+    await app.press("id:project-edit-prj_rendair");
+    await app.waitFor("id:project-edit-sheet");
+    await app.press("id:project-edit-colour-image");
+    await app.waitUntil(() => prefetched.some((uri) => decode(uri).includes(base64A)));
+    await app.waitUntil(() => app.shows("id:project-edit-sheet >> id:project-icon-image"));
+    expect(app.accessibility("id:project-edit-colour-image")?.selected).toBe(true);
+
+    await app.press("id:project-edit-colour-image");
+    await app.waitUntil(() => prefetched.some((uri) => decode(uri).includes(base64B)));
+    expect(app.shows("id:project-edit-sheet >> id:project-icon-image")).toBe(true);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Projects: Save waits for an in-flight colour pick and does not overwrite it", async () => {
+  const app = await open(ENTRY, at("projects", { projectColour: "two-hosts" }));
+  try {
+    await app.waitFor("id:project-edit-prj_rendair");
+    const rowIcon = (id: string) => app.viewStyle(`id:project-icon-local:${id} >> id:project-icon-fallback`)?.backgroundColor;
+    const violet = `${IDENTITY_FOREGROUND_DARK.violet}ff`;
+    await app.press("id:project-edit-prj_rendair");
+    await app.waitFor("id:project-edit-sheet");
+    // A stale upload draft that Save would submit if it ran before the pick finished.
+    app.onPick(() => [{ name: "harbor.png", type: "image/png", data: PNG }]);
+    await app.press("id:project-edit-choose-image");
+    await app.wait(20);
+    app.host.send("dev.projects-update-delay", { ms: 200 });
+    await app.wait(10);
+    await app.press("id:project-edit-colour-violet");
+    await app.press("id:project-edit-save");
+    await app.waitUntil(() => !app.shows("id:project-edit-sheet"));
+    await app.waitUntil(() => rowIcon("prj_rendair") === violet && rowIcon("prj_rendair_other") === violet);
+    expect(app.count("id:projects-list >> id:project-icon-image")).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Projects: a route with projectId opens the project list (the per-project page is gone)", async () => {
+  const app = await open(
+    ENTRY,
+    at("projects", {
+      route: { kind: "settings", page: "projects", hostId: "local", projectId: "prj_harbor" },
+    }),
+  );
+  await app.waitFor("id:projects-list");
+  await app.waitFor("id:project-edit-prj_harbor");
+  expect(app.count("id:project-settings")).toBe(0);
+  expect(app.texts()).toContain("~/code/harbor-api");
+  app.dispose();
+});
+
+test("MCP servers: a route with a directory opens on that project", async () => {
+  const app = await open(
+    ENTRY,
+    at("mcp", {
+      route: {
+        kind: "settings",
+        page: "mcp",
+        hostId: "local",
+        directory: "/Users/demo/code/harbor-api",
+      },
+    }),
+  );
+  await app.waitFor("id:mcp-project-picker");
+  await app.waitUntil(() => app.texts().includes("harbor-api"));
+  await app.waitFor("id:mcp-folder");
+  app.dispose();
+});
+
+test("MCP servers: declarations and a project's servers; no add or edit form", async () => {
+  const app = await open(ENTRY, at("mcp"));
+  await app.waitFor("id:mcp-catalog");
+  const texts = app.texts();
+  for (const label of [
+    "HOST DECLARATIONS",
+    "GitHub",
+    "Docs",
+    "sentry",
+    "HTTP. Default on",
+    "Stdio. Default on",
+    "Defined outside host settings",
+    "PROJECT SETTINGS",
+    "Project",
+  ])
+    expect(texts).toContain(label);
+  await app.waitFor("id:mcp-folder");
+  await app.waitFor("id:mcp-project-row-github");
+  expect(app.texts().some((t) => t.includes("Connected"))).toBe(true);
+  // A default toggle writes and says so.
+  await app.press("id:mcp-catalog-default-docs");
+  await app.waitUntil(
+    () => app.texts().includes("Saved") || app.texts().includes("Stdio. Default off"),
+  );
+  // Servers are declared in OpenCode's config: no add form, and Actions offers Remove only.
+  expect(app.count("id:mcp-add-server")).toBe(0);
+  await app.press("id:mcp-catalog-actions-docs");
+  await app.waitFor("id:mcp-catalog-remove-docs");
+  expect(app.count("id:mcp-catalog-edit-docs")).toBe(0);
+  app.dispose();
+});
+
+test("Logs: each host's own log, a problem's details and Copy all", async () => {
+  const app = await open(ENTRY, at("logs"));
+  await app.waitFor("id:logs-section");
+  await app.waitUntil(() => app.texts().includes("OpenCode exited with code 1"));
+  const texts = app.texts();
+  for (const label of [
+    "Level",
+    "Source",
+    "Shown problems",
+    "Refresh",
+    "Copy all",
+    "Clear shown",
+    "Relay reconnect took 12 s",
+  ])
+    expect(texts).toContain(label);
+  expect(texts.some((t) => t.endsWith("DAEMON"))).toBe(true);
+  await app.press("id:problem-row-prb_daemon_1 >> id:problem-toggle");
+  await app.waitFor("id:problem-details");
+  expect(app.texts()).toContain("Source: daemon");
+  // The details' code follows the code size's line height (15 × 1.6 = 24), not a fixed 18 px.
+  const code = app.spanStyle("id:problem-contexts >> text:/component: fixture/");
+  expect([code.fontSize, code.lineHeight]).toEqual([15, 24]);
+  await app.press("id:logs-copy-all");
+  await app.waitUntil(() => app.texts().includes("Copied"));
+  expect(app.clipboard() ?? "").toContain("OpenCode exited with code 1");
+  // Errors only.
+  await app.press("id:logs-level-error");
+  await app.waitUntil(() => !app.texts().includes("Relay reconnect took 12 s"));
+  app.dispose();
+});
+
+test("Logs Refresh re-reads an already loaded host and Clear shown preserves unseen problems", async () => {
+  const app = await open(ENTRY, at("logs"));
+  try {
+    await app.waitFor("id:problem-row-prb_daemon_1");
+    expect(app.enabled("id:logs-clear-all")).toBe(true);
+    await app.host.send("dev.logs-hold-refresh", null);
+    await app.press("id:logs-refresh");
+    await app.waitFor("text:Refreshing...");
+    expect(app.enabled("id:logs-clear-all")).toBe(false);
+    await app.host.send("dev.logs-fail-refresh", null);
+    await app.waitFor("text:Unable to refresh. Showing the last loaded logs (read-only).");
+    expect(app.shows("id:problem-row-prb_daemon_1")).toBe(true);
+    expect(app.enabled("id:logs-clear-all")).toBe(false);
+    expect(app.shows("id:problem-row-prb_daemon_unseen")).toBe(false);
+    await app.host.send("dev.logs-restore", null);
+    await app.press("id:logs-refresh");
+    await app.waitFor("id:problem-row-prb_daemon_unseen");
+    expect(app.enabled("id:logs-clear-all")).toBe(true);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Devices: a fixture host whose connection lacks daemon.read can't list clients", async () => {
+  const app = await open(ENTRY, at("devices"));
+  await app.waitFor("id:devices-page");
+  await app.waitUntil(() => app.texts().includes("This connection can't list clients"));
+  expect(app.texts()).toContain("It needs the daemon.read permission");
+  app.dispose();
+});
+
+test("Devices: this device first, the others, CLI and MCP folded into one row; a row opens to its details", async () => {
+  const app = await open(ENTRY, at("devices", { clients: "list" }));
+  await app.waitFor("id:devices-this-device");
+  const texts = app.texts();
+  for (const label of [
+    "This device",
+    "OTHER CLIENTS",
+    "Hoorse",
+    "Local · v0.8.17",
+    "iPhone",
+    "Tailscale, encrypted · v0.8.17",
+    "Web",
+    "LAN · v0.8.17",
+    "CLI and MCP clients",
+    "2 connections",
+    "Full access",
+    "Read only",
+  ])
+    expect(texts).toContain(label);
+  // This device's row is in its own card, above the others.
+  expect(app.shows("id:devices-this-device >> id:devices-client-cc_this")).toBe(true);
+  expect(app.layout("id:devices-this-device")!.y).toBeLessThan(
+    app.layout("id:devices-other-clients")!.y,
+  );
+  // The phone has dropped: its details say it is waiting.
+  await app.press("id:devices-client-toggle-cc_phone");
+  await app.waitFor("id:devices-client-details-cc_phone");
+  for (const label of ["Permissions", "Device", "iOS 26.1", "Connection", "Disconnected"])
+    expect(app.texts()).toContain(label);
+  expect(app.texts().some((t) => t.endsWith("; waiting for it to reconnect"))).toBe(true);
+  // The tools row opens to each tool.
+  expect(app.count("id:devices-client-cc_cli")).toBe(0);
+  await app.press("id:devices-tool-clients-toggle");
+  await app.waitFor("id:devices-client-cc_cli");
+  expect(app.shows("id:devices-client-cc_mcp")).toBe(true);
+  expect(app.texts()).toContain("2 permissions");
+  app.dispose();
+});
+
+// A List in the page makes only the rows near its viewport, not all 300.
+for (const c of [
+  { title: "Logs with 300 problems draw only the rows on screen", window: at("logs", { logs: "many" }), ready: "id:logs-section", prefix: "Synthetic problem " },
+  { title: "Projects with 300 projects draw only the rows on screen", window: at("projects", { catalog: "many" }), ready: "id:project-remove-prj_lab", prefix: "Synthetic project " },
+  { title: "Models with 300 models draw only the rows on screen", window: at("models", { catalog: "many" }), ready: "id:model-anthropic-claude-sonnet-5-5", prefix: "Synthetic model " },
+]) {
+  test(c.title, async () => {
+    const app = await open(ENTRY, c.window);
+    await app.waitFor(c.ready);
+    await app.waitUntil(() => app.texts().some((t) => t.startsWith(c.prefix)));
+    expect(app.texts().filter((t) => t.startsWith(c.prefix)).length).toBeLessThan(40);
+    app.dispose();
+  });
+}
+
+/** A phone-sized host settings page: the compact layout, with the 24 pt status and gesture insets. */
+async function openPhone(width: number, height: number, page: string) {
+  const app = await open(ENTRY, {
+    platform: "android" as const,
+    width,
+    height,
+    safeArea: { top: 24, bottom: 24 },
+    storage: { "@hoorse:dev/host-settings-route": JSON.stringify({ kind: "settings", page, hostId: "local" }) },
+  });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+  return app;
+}
+
+test("a dialog's Close button stays 32 pt and takes 6 pt of slop a side on touch to reach 44", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await openPhone(width, height, "hosts");
+    await app.waitFor("id:host-page-restart-button");
+    await app.press("id:host-page-restart-button");
+    await app.waitFor("id:confirm-dialog-close");
+    const close = app.layout("id:confirm-dialog-close")!;
+    expect([close.width, close.height]).toEqual([32, 32]);
+    const slop = dialogCloseHitSlop("touch");
+    expect(slop).toBe(6);
+    expect(close.width + 2 * slop).toBeGreaterThanOrEqual(44);
+    expect(close.height + 2 * slop).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+  const mac = await open(ENTRY, at("hosts"));
+  await mac.waitFor("id:host-page-restart-button");
+  await mac.press("id:host-page-restart-button");
+  await mac.waitFor("id:confirm-dialog-close");
+  const close = mac.layout("id:confirm-dialog-close")!;
+  expect([close.width, close.height]).toEqual([32, 32]);
+  expect(dialogCloseHitSlop("pointer")).toBe(0);
+  expect(close.width).toBeGreaterThanOrEqual(28);
+  mac.dispose();
+});
+
+test("confirm Cancel/Restart keep their 32 pt frame and reach 44 on touch with 6 pt of vertical slop", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await openPhone(width, height, "hosts");
+    await app.waitFor("id:host-page-restart-button");
+    await app.press("id:host-page-restart-button");
+    await app.waitFor("id:confirm-dialog-cancel");
+    for (const id of ["confirm-dialog-cancel", "confirm-dialog-confirm"]) {
+      const button = app.layout(`id:${id}`)!;
+      expect([button.width, button.height]).toEqual([88, 32]);
+      const slop = verticalHitSlop(BUTTON_HEIGHT.sm, "touch");
+      expect(slop).toEqual({ top: 6, bottom: 6 });
+      expect(button.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    }
+    app.dispose();
+  }
+  const mac = await open(ENTRY, at("hosts"));
+  await mac.waitFor("id:host-page-restart-button");
+  await mac.press("id:host-page-restart-button");
+  await mac.waitFor("id:confirm-dialog-cancel");
+  expect(mac.layout("id:confirm-dialog-cancel")!.height).toBe(32);
+  expect(verticalHitSlop(BUTTON_HEIGHT.sm, "pointer")).toEqual({ top: 0, bottom: 0 });
+  mac.dispose();
+});
+
+test("MCP's Select a project keeps its 32 pt trigger and reaches 44 on touch with 6 pt of vertical slop", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await openPhone(width, height, "mcp");
+    await app.waitFor("id:mcp-project-picker");
+    const picker = app.layout("id:mcp-project-picker")!;
+    expect(picker.height).toBe(32);
+    expect(picker.width).toBeGreaterThanOrEqual(44);
+    const slop = verticalHitSlop(BUTTON_HEIGHT.sm, "touch");
+    expect(picker.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+  const mac = await open(ENTRY, at("mcp"));
+  await mac.waitFor("id:mcp-project-picker");
+  const picker = mac.layout("id:mcp-project-picker")!;
+  expect(picker.height).toBe(32);
+  expect(verticalHitSlop(BUTTON_HEIGHT.sm, "pointer")).toEqual({ top: 0, bottom: 0 });
+  mac.dispose();
+});
+
+test("the host page's Edit label button keeps its 22 pt frame and reaches 44 on touch with 11 pt of slop", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await openPhone(width, height, "hosts");
+    await app.waitFor("id:host-page-label-edit-button");
+    const button = app.layout("id:host-page-label-edit-button")!;
+    expect([button.width, button.height]).toEqual([22, 22]);
+    const slop = slopAtLeast(22, 8, "touch");
+    expect(slop).toBe(11);
+    expect(button.width + 2 * slop).toBeGreaterThanOrEqual(44);
+    expect(button.height + 2 * slop).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+  const mac = await open(ENTRY, at("hosts"));
+  await mac.waitFor("id:host-page-label-edit-button");
+  const button = mac.layout("id:host-page-label-edit-button")!;
+  expect([button.width, button.height]).toEqual([22, 22]);
+  expect(slopAtLeast(22, 8, "pointer")).toBe(8);
+  expect(button.width + 2 * 8).toBeGreaterThanOrEqual(28);
+  mac.dispose();
+});

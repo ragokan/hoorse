@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "hoorse-android-task",
+      "version": "0.1.0",
+      "path": "native/hoorse-android-task",
+      "module": "hoorse-android-task"
+    },
+    {
+      "name": "hoorse-crypto",
+      "version": "0.1.0",
+      "path": "native/hoorse-crypto",
+      "module": "hoorse-crypto"
+    },
+    {
+      "name": "hoorse-local-daemon",
+      "version": "0.1.0",
+      "path": "native/hoorse-local-daemon",
+      "module": "hoorse-local-daemon"
+    },
+    {
+      "name": "hoorse-push",
+      "version": "0.1.0",
+      "path": "ext/hoorse-push",
+      "module": "hoorse-push"
+    },
+    {
+      "name": "hoorse-secure-store",
+      "version": "0.1.0",
+      "path": "native/hoorse-secure-store",
+      "module": "hoorse-secure-store"
+    },
+    {
+      "name": "nsh-extra",
+      "version": "0.9.0",
+      "source": "git+https://github.com/longbridge/nsh?rev=ec27ee3d9a221604c786222ef70927fd26f02ac0",
+      "commit": "ec27ee3d9a221604c786222ef70927fd26f02ac0",
+      "dir": "github.com/longbridge/nsh/ec27ee3d9a22/crates/nsh-extra",
+      "module": "nsh-extra"
+    }
+  ]
+}

@@ -1,0 +1,348 @@
+// The theme tables (catalog, Ink & Signal's mixes, lines, signals, the
+// Markdown table grid and the tree indent guides).
+//   nsh test src/ui/tokens.test.ts
+import { expect, test } from "nsh/test";
+import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
+import { buildThemeTokens } from "./appearance/theme";
+import { flattenColorOver, oklabLightness } from "./color";
+import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS } from "./tokens";
+
+const byName = (name: string) => THEME_OPTIONS.find((option) => option.name === name)!.colors as unknown as Record<string, string>;
+
+function contrastRatio(first: string, second: string): number {
+  const luminance = (hex: string) =>
+    [1, 3, 5]
+      .map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255)
+      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+/** Paints an `rgba()` token over a hex surface, as the renderer does. */
+function paintOver(surface: string, rgba: string): string {
+  const match = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
+  if (!match) throw new Error(`Expected an rgba() token, received ${rgba}`);
+  const alpha = Number(match[4]);
+  return `#${[1, 3, 5]
+    .map((offset, index) => {
+      const under = parseInt(surface.slice(offset, offset + 2), 16);
+      return Math.round(under + (Number(match[index + 1]) - under) * alpha)
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
+
+test("the six dark theme choices, in the source's order, with its labels", () => {
+  expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
+    "dark",
+    "monokaiPro",
+    "monokaiProDark",
+    "monokaiDarker",
+    "monokaiEvenDarker",
+    "monokaiDarkest",
+  ]);
+  expect(THEME_OPTIONS.map((option) => option.name as string)).not.toContain("obsidian");
+  expect(isThemePreference("obsidian")).toBe(false);
+  expect(THEME_OPTIONS.find((option) => option.name === "monokaiProDark")!.label).toBe("Monokai Pro Dark");
+  expect(isThemePreference("monokaiProDark")).toBe(true);
+  expect(THEME_OPTIONS.find((option) => option.name === "monokaiDarkest")!.label).toBe("Monokai Pro Darkest");
+  expect(THEME_OPTIONS.find((option) => option.name === "monokaiEvenDarker")!.label).toBe("Monokai Pro Even Darker");
+});
+
+test("Ink & Signal: surfaces and text levels are the text mixed into the page, the side surface a darker page", () => {
+  const proDark = byName("monokaiProDark");
+  const darker = byName("monokaiDarker");
+  const even = byName("monokaiEvenDarker");
+  const darkest = byName("monokaiDarkest");
+  // Monokai Pro Darker (the default): Spectrum on #1e1e1e, mixed 4 / 7.5 / 11 / 20 % toward #f7f1ff.
+  expect(darker.surface0).toBe("#1e1e1e");
+  expect(darker.surface1).toBe("#272627");
+  expect(darker.surface2).toBe("#2e2e2f");
+  expect(darker.surface3).toBe("#363537");
+  expect(darker.surface4).toBe("#49484b");
+  expect(darker.surfaceSidebar).toBe("#171717");
+  expect(darker.surfaceSidebarHover).toBe("#202020");
+  expect(darker.surfaceSidebarSelected).toBe("#272627");
+  expect(darker.surfaceWell).toBe("#191919");
+  expect(darker.foreground).toBe("#eae4f2");
+  expect(darker.foregroundSecondary).toBe("#b6b2bc");
+  // The palette's dimmed2 (#8b888f) lifted to AA on surface2.
+  expect(darker.foregroundMuted).toBe("#97949b");
+  expect(darker.accent).toBe("#fce566");
+  expect(darker.accentForeground).toBe("#171717");
+  // Pro's side surface is its own darker background.
+  expect(byName("monokaiPro").surfaceSidebar).toBe("#222023");
+  // Monokai Pro Dark: Pro's palette on a page midway between Pro (#2d2a2e) and Darker (#1e1e1e), every surface
+  // derived the same way (the side surface a quarter to black, the well 70 % toward it, steps toward its text).
+  expect(proDark.surface0).toBe("#262426");
+  expect(proDark.surface1).toBe("#2f2d2e");
+  expect(proDark.surface2).toBe("#363436");
+  expect(proDark.surface3).toBe("#3e3c3d");
+  expect(proDark.surfaceSidebar).toBe("#1d1b1d");
+  expect(proDark.surfaceWell).toBe("#201e20");
+  expect(proDark.accent).toBe("#ffd866");
+  expect(oklabLightness(byName("monokaiPro").background!)).toBeGreaterThan(oklabLightness(proDark.background!));
+  expect(oklabLightness(proDark.background!)).toBeGreaterThan(oklabLightness(darker.background!));
+  expect(even.surface0).toBe("#1b1b1b");
+  // The picker's swatch disc is each theme's page (surface0); its dot is the theme's bright accent.
+  for (const option of THEME_OPTIONS) {
+    expect(option.colors.surface0).toBe(option.colors.background);
+    expect(option.colors.accentBright).toBeTruthy();
+  }
+  expect(byName("dark").accentBright).toBe("#7ccba0");
+  expect(byName("monokaiPro").accentBright).toBe("#ffd866");
+  expect(darkest.surface0).toBe("#191919");
+  for (const [lighter, darkerTheme] of [[darker, even], [even, darkest]] as const) {
+    expect(oklabLightness(darkerTheme.background!)).toBeLessThan(oklabLightness(lighter.background!));
+    expect(oklabLightness(darkerTheme.surface1!)).toBeLessThan(oklabLightness(lighter.surface1!));
+  }
+  expect(contrastRatio(darkest.background!, "#000000")).toBeGreaterThanOrEqual(1.1);
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    const steps = [c.surfaceSidebar, c.surfaceWell, c.surface0, c.surface1, c.surface2, c.surface3, c.surface4].map((s) => oklabLightness(s!));
+    for (let i = 1; i < steps.length; i += 1) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
+    const text = [c.foregroundMuted, c.foregroundSecondary, c.foregroundUnselected, c.foreground].map((s) => oklabLightness(s!));
+    for (let i = 1; i < text.length; i += 1) expect(text[i]!).toBeGreaterThan(text[i - 1]!);
+  }
+});
+
+test("text levels meet WCAG AA (4.5 : 1) on every surface text sits on, in every theme", () => {
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    for (const surface of [c.surface0, c.surface1, c.surface2, c.surfaceSidebar, c.surfaceSidebarSelected, c.surfaceWell]) {
+      for (const text of [c.foreground, c.foregroundUnselected, c.foregroundSecondary, c.foregroundMuted]) {
+        expect(contrastRatio(text!, surface!)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test("every theme's lines are its text at 7.5 % (border) and 13 % (borderAccent)", () => {
+  for (const option of THEME_OPTIONS) {
+    const colors = option.colors as unknown as Record<string, string>;
+    expect(colors.border).toMatch(/^rgba\(\d+, \d+, \d+, 0\.075\)$/);
+    expect(colors.borderAccent).toMatch(/^rgba\(\d+, \d+, \d+, 0\.13\)$/);
+  }
+  expect(byName("monokaiDarker").border).toBe("rgba(247, 241, 255, 0.075)");
+});
+
+test("a filled box's ring is the line flattened over what the box sits on, where mockup 01's outside ring lands", () => {
+  for (const option of THEME_OPTIONS) {
+    const colors = option.colors as unknown as Record<string, string>;
+    expect(colors.borderOverPage).toBe(flattenColorOver(colors.surface0!, colors.border!));
+    expect(colors.borderAccentOverPage).toBe(flattenColorOver(colors.surface0!, colors.borderAccent!));
+    expect(colors.borderOverSidebar).toBe(flattenColorOver(colors.surfaceSidebar!, colors.border!));
+    // Over a surface1 fill the translucent ring would read a step brighter than the mockup's.
+    expect(oklabLightness(flattenColorOver(colors.surface1!, colors.borderAccent!))).toBeGreaterThan(oklabLightness(colors.borderAccentOverPage!));
+  }
+  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#3a393b");
+});
+
+test("status, pill and diff colours come from the theme's own signals", () => {
+  const pro = byName("monokaiPro");
+  expect([pro.statusDotWarning, pro.statusDotSuccess, pro.statusDotDanger, pro.statusDotRunning, pro.statusIdle, pro.statusMerged]).toEqual([
+    "#fc9867",
+    "#a9dc76",
+    "#ff6188",
+    "#78dce8",
+    "#ffd866",
+    "#ab9df2",
+  ]);
+  // The pill's text is the signal dimmed toward its fill, not the dot's own colour.
+  expect(pro.statusPillWarning).toBe("#fba377");
+  expect(pro.statusPillWarning).not.toBe(pro.statusDotWarning);
+  expect(pro.statusPillWarningTint).toBe("rgba(252, 152, 103, 0.13)");
+  expect(pro.statusPillMutedTint).toBe("rgba(252, 252, 250, 0.07)");
+  expect(pro.diffAddLine).toBe("rgba(169, 220, 118, 0.11)");
+  const dark = byName("dark");
+  expect([dark.statusDotWarning, dark.statusDotRunning, dark.accent, dark.accentForeground]).toEqual(["#db932e", "#5caaf6", "#20744A", "#ffffff"]);
+});
+
+
+test("status pill text is the dimmed signal, and meets WCAG AA on the pill in every theme", () => {
+  const variants = [
+    ["statusPillSuccess", "statusPillSuccessTint"],
+    ["statusPillDanger", "statusPillDangerTint"],
+    ["statusPillWarning", "statusPillWarningTint"],
+    ["statusPillRunning", "statusPillRunningTint"],
+    ["statusPillWaiting", "statusPillWaitingTint"],
+    ["statusPillIdle", "statusPillIdleTint"],
+    ["foregroundSecondary", "statusPillMutedTint"],
+  ] as const;
+  // Each variant's signal mixed 18 % toward its own tinted fill over surface2 (the lightest surface a
+  // pill sits on), kept at AA there: a signal already under 4.5 : 1 is lifted toward the foreground.
+  const expected: Record<string, readonly string[]> = {
+    dark: ["#53b674", "#f67f74", "#db942f", "#71a7da", "#71a7da", "#d9a725"],
+    monokaiPro: ["#a1c77a", "#fa94ac", "#fba377", "#7cc7d0", "#7cc7d0", "#e0bf60"],
+    monokaiProDark: ["#97c16c", "#fb88a3", "#e2a284", "#6ec1cc", "#6ec1cc", "#dfbe5e"],
+    monokaiDarker: ["#6fbd80", "#f87ca1", "#e0976e", "#53bac9", "#53bac9", "#dbc85d"],
+    monokaiEvenDarker: ["#6ebd7f", "#f9759c", "#de9469", "#53b9c8", "#53b9c8", "#dbc75d"],
+    monokaiDarkest: ["#6ebc7f", "#fa6f98", "#de9065", "#52b9c8", "#52b9c8", "#dac75c"],
+  };
+  for (const option of THEME_OPTIONS) {
+    const colors = option.colors as unknown as Record<string, string>;
+    expect(variants.slice(0, 6).map(([text]) => colors[text])).toEqual(expected[option.name]);
+    for (const [textKey, tintKey] of variants) {
+      for (const surface of [
+        colors.surfaceSidebar,
+        colors.surfaceSidebarHover,
+        colors.surfaceSidebarSelected,
+        colors.surface0,
+        colors.surface1,
+        colors.surface2,
+      ]) {
+        const pill = paintOver(surface!, colors[tintKey]!);
+        expect(contrastRatio(colors[textKey]!, pill)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test("the Markdown table grid is opaque and a visible step off every row", () => {
+  const darker = byName("monokaiDarker");
+  const visibleStep = oklabLightness(darker.surface1!) - oklabLightness(darker.background!);
+  for (const option of THEME_OPTIONS) {
+    const colors = option.colors as unknown as Record<string, string>;
+    expect(colors.tableGrid).toMatch(/^#[0-9a-f]{6}$/i);
+    for (const row of [colors.surface0, colors.surface1, colors.surface2]) {
+      expect(Math.abs(oklabLightness(colors.tableGrid!) - oklabLightness(row!))).toBeGreaterThanOrEqual(visibleStep / 2);
+    }
+  }
+});
+
+test("tree indent guides draw at one weight on every tree surface", () => {
+  for (const option of THEME_OPTIONS) {
+    const { treeGuide, surfaceSidebar, surfaceSidebarHover, surface0, surface1 } = option.colors as unknown as Record<string, string>;
+    const onSidebar = contrastRatio(paintOver(surfaceSidebar!, treeGuide!), surfaceSidebar!);
+    expect(onSidebar).toBeGreaterThanOrEqual(1.34);
+    expect(onSidebar).toBeLessThanOrEqual(1.37);
+    for (const surface of [surfaceSidebarHover, surface0, surface1]) {
+      expect(contrastRatio(paintOver(surface!, treeGuide!), surface!)).toBeGreaterThanOrEqual(1.3);
+    }
+  }
+});
+
+test("shadows: theme.ts darkShadow's sm and md, the mockup's raised card for lg, and the Android elevation in their place there", () => {
+  expect(SHADOWS).toEqual({
+    sm: "0px 2px 4px rgba(0, 0, 0, 0.25)",
+    md: "0px 4px 8px rgba(0, 0, 0, 0.20)",
+    lg: "0px 14px 34px -14px rgba(0, 0, 0, 0.60)",
+  });
+  expect(SHADOW_ELEVATION).toEqual({ sm: 2, md: 8, lg: 8 });
+  for (const level of ["sm", "md", "lg"] as const) expect(SHADOW_CLASS[level]).toBe(`shadow-${level} android:shadow-none`);
+});
+
+test("each theme's syntax group carries its palette's Monokai Pro code colours", () => {
+  const spectrum = {
+    comment: { color: "#8b888f", font_style: "italic" },
+    keyword: { color: "#fc618d" },
+    string: { color: "#fce566" },
+    number: { color: "#948ae3" },
+    title: { color: "#7bd88f" },
+    attribute: { color: "#fd9353", font_style: "italic" },
+    type: { color: "#5ad4e6" },
+  };
+  const pro = {
+    comment: { color: "#939293", font_style: "italic" },
+    keyword: { color: "#ff6188" },
+    string: { color: "#ffd866" },
+    number: { color: "#ab9df2" },
+    title: { color: "#a9dc76" },
+    attribute: { color: "#fc9867", font_style: "italic" },
+    type: { color: "#78dce8" },
+  };
+  const dark = {
+    comment: { color: "#A1A5A4", font_style: "italic" },
+    keyword: { color: "#f7796d" },
+    string: { color: "#fbbf24" },
+    number: { color: "#a890d5" },
+    title: { color: "#35c264" },
+    attribute: { color: "#db932e", font_style: "italic" },
+    type: { color: "#5caaf6" },
+  };
+  const expected = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
+  for (const option of THEME_OPTIONS) {
+    const want = expected[option.name];
+    expect(option.colors.syntax).toEqual(want);
+    const tokens = buildThemeTokens({
+      settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, theme: option.name },
+      uiFamily: "system-ui",
+      monoFamily: "Menlo",
+    });
+    expect(tokens.syntax).toEqual(want);
+    // Every solid background a syntax-coloured code container draws on: chat and Markdown code blocks, tool-call
+    // code wells, the Files panel's Source view (desktop Editor and phone Markdown block), Settings' Appearance code
+    // preview, Markdown previews and the diff's base/gutter fill use surfaceWell (the File Source view moved here from
+    // surface2, review-a #3; the Appearance preview from surface1, layout QA #18a); the page surface0 sits beneath an
+    // unboxed code view (the Source view's outer padding, Markdown pages). A diff row's line and changed-word tints
+    // are overlays over surfaceWell (review-a #4) and are not a container fill.
+    const codeBackgrounds = ["surfaceWell", "surface0"] as const;
+    for (const background of codeBackgrounds) {
+      const fill = option.colors[background] as string;
+      for (const [kind, style] of Object.entries(want)) {
+        expect([option.name, kind, background, contrastRatio(style.color, fill) >= 4.5]).toEqual([option.name, kind, background, true]);
+      }
+    }
+  }
+});
+
+
+test("destructive text is a lighter text-only red meeting AA on every surface error text sits on; the destructive fill is unchanged", () => {
+  // Lifted from the fill toward the foreground on surface3 (the lightest surface error text sits on), so Dark's
+  // deep fill red (#c64f43, 2.76-3.95 : 1) and Pro's on surface2/surface3 read at AA without touching button fills.
+  const expected: Record<string, string> = {
+    dark: "#d3877f",
+    monokaiPro: "#de9e96",
+    monokaiProDark: "#dc948c",
+    monokaiDarker: "#d9887f",
+    monokaiEvenDarker: "#d8847b",
+    monokaiDarkest: "#d8847b",
+  };
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    expect([option.name, c.destructiveText]).toEqual([option.name, expected[option.name]]);
+    expect(c.destructive).toBe(option.name === "dark" ? "#c64f43" : "#d8847b");
+    for (const surface of [c.surface0, c.surface1, c.surface2, c.surface3, c.surfaceSidebar, c.surfaceWell]) {
+      expect([option.name, surface, contrastRatio(c.destructiveText!, surface!) >= 4.5]).toEqual([option.name, surface, true]);
+    }
+  }
+});
+
+test("danger text (diff deletions, diff counts and error rows) meets AA on surface1/surface2 in every theme; the palette red stays for syntax and dots", () => {
+  // Lifted from the palette red toward the foreground just enough for surface2 (the lightest of the surfaces the
+  // diff stat, the composer pill and the error row sit on): only Monokai Pro's red moved.
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    for (const surface of [c.surface0, c.surface1, c.surface2]) {
+      expect([option.name, "statusDangerText", surface, contrastRatio(c.statusDangerText!, surface!) >= 4.5]).toEqual([option.name, "statusDangerText", surface, true]);
+      expect([option.name, "diffDeletion", surface, contrastRatio(c.diffDeletion!, surface!) >= 4.5]).toEqual([option.name, "diffDeletion", surface, true]);
+    }
+  }
+  const pro = byName("monokaiPro");
+  expect(pro.statusDangerText).toBe("#fc7b9a");
+  expect(pro.diffDeletion).toBe("#fc7b9a");
+  expect(pro.statusDanger).toBe("#ff6188");
+  expect(pro.statusDotDanger).toBe("#ff6188");
+  // Pro Dark carries Pro's palette red, lifted only as far as its own surface2 needs.
+  const proDark = byName("monokaiProDark");
+  expect(proDark.statusDangerText).toBe("#fe6a8e");
+  expect(proDark.diffDeletion).toBe("#fe6a8e");
+  expect(proDark.statusDanger).toBe("#ff6188");
+  expect(proDark.statusDotDanger).toBe("#ff6188");
+});
+
+test("the keyboard focus ring meets 3 : 1 on the dialog surface, the page, menus and the code well in every theme", () => {
+  // #25855a was 2.76 : 1 on Monokai Pro's dialog (surface1) and 2.45 on its surface2; #2a9768 keeps the hue and clears 3 on all of them.
+  expect(FOCUS_RING_COLOR).toBe("#2a9768");
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    for (const surface of [c.surface0, c.surface1, c.surface2, c.surfaceSidebar, c.surfaceWell]) {
+      expect([option.name, surface, contrastRatio(FOCUS_RING_COLOR, surface!) >= 3]).toEqual([option.name, surface, true]);
+    }
+    const tokens = buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, theme: option.name }, uiFamily: "system-ui", monoFamily: "Menlo" });
+    expect([tokens["ring"], tokens["sidebar-ring"], tokens["focus-ring"]]).toEqual([FOCUS_RING_COLOR, FOCUS_RING_COLOR, FOCUS_RING_COLOR]);
+  }
+});
+

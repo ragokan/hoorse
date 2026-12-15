@@ -1,0 +1,85 @@
+{
+  "name": "@hoorse/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hoorse client SDK package",
+  "license": "Apache-2.0",
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    "./opencode/tunnel": {
+      "source": "./src/opencode/tunnel.ts",
+      "bun": "./src/opencode/tunnel.ts",
+      "types": "./dist/opencode/tunnel.d.ts",
+      "default": "./dist/opencode/tunnel.js"
+    },
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./e2ee": {
+      "source": "./src/e2ee/index.ts",
+      "bun": "./src/e2ee/index.ts",
+      "types": "./dist/e2ee/index.d.ts",
+      "default": "./dist/e2ee/index.js"
+    },
+    "./e2ee/noble": {
+      "bun": "./src/e2ee/noble-primitives.ts",
+      "types": "./dist/e2ee/noble-primitives.d.ts",
+      "default": "./dist/e2ee/noble-primitives.js"
+    },
+    "./internal/daemon-client": {
+      "source": "./src/daemon-client.ts",
+      "bun": "./src/daemon-client.ts",
+      "types": "./dist/daemon-client.d.ts",
+      "default": "./dist/daemon-client.js"
+    },
+    "./internal/daemon-client-transport-types": {
+      "source": "./src/daemon-client-transport-types.ts",
+      "bun": "./src/daemon-client-transport-types.ts",
+      "types": "./dist/daemon-client-transport-types.d.ts",
+      "default": "./dist/daemon-client-transport-types.js"
+    },
+    "./internal/daemon-client-websocket-transport": {
+      "source": "./src/daemon-client-websocket-transport.ts",
+      "bun": "./src/daemon-client-websocket-transport.ts",
+      "types": "./dist/daemon-client-websocket-transport.d.ts",
+      "default": "./dist/daemon-client-websocket-transport.js"
+    },
+    "./node": {
+      "source": "./src/node/index.ts",
+      "bun": "./src/node/index.ts",
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./opencode/*": {
+      "source": "./src/opencode/*.ts",
+      "bun": "./src/opencode/*.ts",
+      "types": "./dist/opencode/*.d.ts",
+      "default": "./dist/opencode/*.js"
+    }
+  },
+  "scripts": {
+    "clean": "bun --no-env-file ../../scripts/clean-package-dist.mjs",
+    "build": "bun run --cwd ../protocol build && bun --no-env-file --bun tsc -p tsconfig.json --incremental false",
+    "build:clean": "bun run clean && bun run build",
+    "typecheck": "bun check --customConditions bun",
+    "test": "bun test --isolate"
+  },
+  "dependencies": {
+    "@hoorse/protocol": "0.1.0",
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "arktype": "3.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7"
+  }
+}

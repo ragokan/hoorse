@@ -1,0 +1,74 @@
+// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Run: nsh test src/features/composer/logic/logic.test.ts
+import { describe, expect, test } from "nsh/test";
+import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";
+import { ICON_ASSETS } from "../../../ui/icons/registry";
+
+describe("agent-controls.test", () => {
+  const session = { agent: "build", model: { providerID: "p", id: "alpha", variant: "high" } };
+
+  describe("shownSelection", () => {
+    test("shows the session's selection when nothing is in flight", () => {
+      expect(shownSelection(session, undefined)).toEqual(session);
+    });
+
+    test("keeps a pick whose switch is still in flight over an external switch", () => {
+      const external = { agent: "reviewer", model: { providerID: "q", id: "beta" } };
+      const pending = { model: { providerID: "p", id: "gamma" } };
+      expect(shownSelection(external, pending)).toEqual({ ...external, model: pending.model });
+    });
+
+    test("keeps only the picked part in flight and follows the session for the rest", () => {
+      const external = { agent: "reviewer", model: { providerID: "q", id: "beta" } };
+      expect(shownSelection(external, { agent: "planner" })).toEqual({ ...external, agent: "planner" });
+    });
+  });
+
+  describe("pendingSelectionSettled", () => {
+    test("is settled with nothing in flight", () => {
+      expect(pendingSelectionSettled(session, undefined)).toBe(true);
+    });
+
+    test("is settled once the session shows the pick", () => {
+      expect(pendingSelectionSettled(session, { model: { providerID: "p", id: "alpha", variant: "high" } })).toBe(true);
+      expect(pendingSelectionSettled(session, { agent: "build" })).toBe(true);
+    });
+
+    test("holds while an external switch has moved the session away from the pick", () => {
+      expect(pendingSelectionSettled(session, { model: { providerID: "p", id: "gamma" } })).toBe(false);
+      expect(pendingSelectionSettled(session, { agent: "planner" })).toBe(false);
+      expect(pendingSelectionSettled(session, { agent: "build", model: { providerID: "p", id: "gamma" } })).toBe(false);
+      expect(pendingSelectionSettled(session, { model: { providerID: "p", id: "alpha" } })).toBe(false);
+    });
+  });
+});
+
+describe("model-provider-brand.test", () => {
+  test("maps the provider IDs to their marks", () => {
+    for (const [providerID, brand] of [
+      ["claude-agent", "claude"],
+      ["anthropic", "claude"],
+      ["openai", "openai"],
+      ["google", "gemini"],
+      ["azure", "azure"],
+      ["azure-cognitive-services", "azure"],
+      ["opendesign", "opendesign"],
+    ] as const) {
+      expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: ${brand}`);
+    }
+  });
+
+  test("keeps the OpenCode mark for every other provider, matching the provider ID, not the model or a lookalike", () => {
+    for (const providerID of ["opencode", "openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "azure-openai", "Azure", "OpenDesign", "open-design"]) {
+      expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: opencode`);
+    }
+  });
+
+  test("every brand is an icon", () => {
+    for (const brand of ["azure", "claude", "gemini", "openai", "opencode", "opendesign"] as const) expect(brand in ICON_ASSETS).toBe(true);
+  });
+
+  test("OpenDesign's mark is its own asset, not the OpenCode fallback", () => {
+    expect(ICON_ASSETS.opendesign).not.toBe(ICON_ASSETS.opencode);
+  });
+});

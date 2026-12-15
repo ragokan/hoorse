@@ -1,0 +1,232 @@
+// Touch and pointer sizing. The platform facts come from the shell's contract
+// (src/app/platform/form-factor.ts, a leaf module: importing it makes no cycle); nothing here re-derives them.
+import { isCompact, touchPrimaryPointer as DEVICE_HAS_TOUCH_PRIMARY_POINTER } from "../../app/platform/form-factor";
+import { ICON_SIZE } from "../icons/Icon";
+
+/**
+ * Every size comes in a touch value and a pointer value. Touch values follow Apple's Human Interface Guidelines
+ * for iOS and iPadOS: a 44 pt default control and hit region, nothing smaller than its 28 pt minimum. Pointer
+ * values sit one step down the same button ladder.
+ */
+export type ControlSizing = "touch" | "pointer";
+
+export interface ControlSizingFacts {
+  /** The layout is below the `md` breakpoint (`isCompact()`). */
+  compactLayout: boolean;
+  /** Touch is the device's primary input (`touchPrimaryPointer`). */
+  touchPrimaryPointer: boolean;
+}
+
+/**
+ * The one sizing gate: touch-sized in the compact layout or where touch is the primary input, pointer-sized
+ * otherwise. An iPad keeps touch sizing with a trackpad attached; the Mac is pointer-sized (its window is never
+ * narrower than 600 pt, so never compact).
+ */
+export function resolveControlSizing(facts: ControlSizingFacts): ControlSizing {
+  if (facts.compactLayout || facts.touchPrimaryPointer) return "touch";
+  return "pointer";
+}
+
+/** The sizing on this device for a layout, for code that sizes outside a class string. */
+export function controlSizingForLayout(compactLayout: boolean): ControlSizing {
+  return resolveControlSizing({ compactLayout, touchPrimaryPointer: DEVICE_HAS_TOUCH_PRIMARY_POINTER });
+}
+
+/** The sizing now: touch on iOS and Android and in the compact layout, pointer otherwise. Reactive (window width). */
+export function controlSizing(): ControlSizing {
+  return controlSizingForLayout(isCompact());
+}
+
+/** A Unistyles breakpoint value: one number in the compact layout (`xs`), another from `md` (600 pt) up. */
+export type LayoutValue = { xs: number; md: number };
+
+/** A size in its two sizings. */
+export type SizingValue = Record<ControlSizing, number>;
+
+/**
+ * A size as a breakpoint value. The compact layout always takes the touch value; from
+ * `md` up the device decides. Turn it into classes with `layoutClass` or read it with `layoutValue`.
+ */
+export function bySizing(sizes: SizingValue, touchPrimaryPointer: boolean = DEVICE_HAS_TOUCH_PRIMARY_POINTER): LayoutValue {
+  return {
+    xs: sizes[resolveControlSizing({ compactLayout: true, touchPrimaryPointer })],
+    md: sizes[resolveControlSizing({ compactLayout: false, touchPrimaryPointer })],
+  };
+}
+
+/** The smallest touch target, and the size of every touch-sized icon button, row and bar. */
+export const TOUCH_TARGET = 44;
+/** The Mac's press floor: a pointer control's press area is 28 pt (the visual may be smaller; the press area is padded). */
+export const POINTER_TARGET = 28;
+
+/**
+ * The press slop on one side that takes a frame of `frame` points to the touch target (goodie 04B). Only into space
+ * no other pressable occupies: callers keep the sides whose neighbours are too close at zero (the sidebar's middle
+ * nav rows and footer icons). The compact layout only, so the Mac and the iPad keep their press areas (`undefined`).
+ * Reactive.
+ */
+export function touchFloorSlop(frame: number): number | undefined {
+  if (!isCompact()) return undefined;
+  return Math.max(0, (TOUCH_TARGET - frame) / 2);
+}
+
+/**
+ * A breakpoint value as Tailwind classes, the contract's `{ xs: a, md: b }` → `"<a> md:<b>"`: `utility` is the
+ * class's prefix (`h`, `w`, `size`, `min-h`, `px`, `gap`, `ml`, `rounded`, …) and each value an arbitrary length
+ * in points. `layoutClass("h", { xs: 44, md: 26 })` is `"h-[44px] md:h-[26px]"`; equal values give one class. The
+ * breakpoint applies natively as the window resizes (`nsh.json` `tailwind.breakpoints.md` is 600).
+ */
+export function layoutClass(utility: string, value: LayoutValue): string {
+  const compact = `${utility}-[${value.xs}px]`;
+  if (value.xs === value.md) return compact;
+  return `${compact} md:${utility}-[${value.md}px]`;
+}
+
+/** `layoutClass(utility, bySizing(sizes))`: a size's classes on this device. */
+export function sizingClass(utility: string, sizes: SizingValue): string {
+  return layoutClass(utility, bySizing(sizes));
+}
+
+/** A breakpoint value for a prop or a style (an icon's size), as `resolveDensity` reads it. Reactive. */
+export function layoutValue(value: LayoutValue): number {
+  return isCompact() ? value.xs : value.md;
+}
+
+/** A size's value in the current sizing (`sizes[controlSizing()]`). Reactive. */
+export function sizedValue(sizes: SizingValue): number {
+  return sizes[controlSizing()];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// control-geometry.ts: the sizes that depend on the sizing.
+// ---------------------------------------------------------------------------------------------------------------
+
+const TIGHT_CONTROL_HEIGHT = 28;
+
+/**
+ * Square icon-only buttons. Touch-sized, every icon button is one touch
+ * target; pointer-sized, header buttons are larger than toolbar buttons.
+ */
+export const ICON_BUTTON_SIZING: Record<"large" | "small", SizingValue> = {
+  large: { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT },
+  small: { touch: TOUCH_TARGET, pointer: 20 },
+};
+
+/** The height of a dense toolbar row, such as the composer's. Touch-sized it is one touch target. */
+export const TOOLBAR_CONTROL_SIZES: SizingValue = { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT };
+export const TOOLBAR_CONTROL_HEIGHT: LayoutValue = bySizing(TOOLBAR_CONTROL_SIZES);
+
+/** The disc of a filled toolbar control (send, stop, Create) and the frame of every other toolbar control: 32 touch, 28 pointer. */
+export const TOOLBAR_DISC_SIZES: SizingValue = { touch: 32, pointer: TOOLBAR_CONTROL_SIZES.pointer };
+export const TOOLBAR_DISC_SIZE: LayoutValue = bySizing(TOOLBAR_DISC_SIZES);
+
+/** The space between adjacent toolbar controls; touch-sized there is none (the rounded highlights touch). */
+export const TOOLBAR_CONTROL_GAPS: SizingValue = { touch: 0, pointer: 4 };
+
+/** A labelled toolbar control's padding on each side of its content. */
+export const TOOLBAR_LABEL_PADDING = 8;
+
+/** Glyph sizes: touch glyphs sit beside iOS's 17 pt body text, so each step is larger. */
+export type IconSizeStep = keyof typeof ICON_SIZE;
+export const TOUCH_ICON_SIZE: Record<IconSizeStep, number> = { xs: 14, sm: 18, md: 20, lg: 24 };
+
+/** A glyph step in both sizings. */
+export function iconSizeFor(size: IconSizeStep): SizingValue {
+  return { touch: TOUCH_ICON_SIZE[size], pointer: ICON_SIZE[size] };
+}
+
+/** The app's stroke, the mockup's 1.7 (`ICON_STROKE_WIDTH`). */
+const ICON_STROKE_WIDTH = 1.7;
+
+/** `icon`: an icon-only control's glyph rests at `foreground`; `label`: a glyph beside a label rests muted. */
+export type ToolbarGlyphTone = "foreground" | "muted";
+
+export interface ToolbarGlyph {
+  size: number;
+  strokeWidth: number;
+  /** The tone at rest; a hovering pointer brightens it to `foreground`. */
+  tone: ToolbarGlyphTone;
+}
+
+export interface ToolbarGlyphs {
+  icon: ToolbarGlyph;
+  label: ToolbarGlyph;
+}
+
+/** Pointer-sized: the mockup's 14 pt picker glyphs (`.pk .i`). */
+const POINTER_TOOLBAR_GLYPH: ToolbarGlyph = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" };
+
+const TOOLBAR_GLYPHS: Record<ControlSizing, ToolbarGlyphs> = {
+  touch: {
+    icon: { size: TOUCH_ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "foreground" },
+    // The phone mockup's picker glyph (`.pbox .pk .i`), smaller than an icon-only control's.
+    label: { size: ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" },
+  },
+  pointer: { icon: POINTER_TOOLBAR_GLYPH, label: POINTER_TOOLBAR_GLYPH },
+};
+
+/** The glyphs a toolbar control paints in a sizing. */
+export function toolbarGlyphsFor(sizing: ControlSizing): ToolbarGlyphs {
+  return TOOLBAR_GLYPHS[sizing];
+}
+
+/** The context ring in a toolbar row: 20 pt pointer-sized and 16 touch-sized at a 2 pt stroke, smaller than the
+ * 28/32 pt discs it sits among; the press frame and its slop are unchanged. */
+export interface ToolbarRing {
+  size: number;
+  strokeWidth: number;
+}
+
+export const TOOLBAR_RINGS: Record<ControlSizing, ToolbarRing> = {
+  touch: { size: 16, strokeWidth: 2 },
+  pointer: { size: 20, strokeWidth: 2 },
+};
+
+/** The glyph inside a toolbar disc (Send's arrow, Attach's plus): 16 touch, 16 pointer. */
+export const TOOLBAR_DISC_GLYPH_SIZES: SizingValue = { touch: 16, pointer: ICON_SIZE.md };
+
+/**
+ * Stop (Ink & Signal): a 30 pt rounded square pointer-sized and a 32 pt disc touch-sized, each inside the toolbar row (28 /
+ * 44 pt), so the composer keeps its height when Stop replaces the toolbar's other controls. Send keeps `TOOLBAR_DISC_SIZES`.
+ */
+export const TOOLBAR_STOP_SIZES: SizingValue = { touch: 32, pointer: 30 };
+/** The filled square inside Stop: 15 touch, the `sm` 14 pointer. */
+export const TOOLBAR_STOP_GLYPH_SIZES: SizingValue = { touch: 15, pointer: ICON_SIZE.sm };
+
+// ---------------------------------------------------------------------------------------------------------------
+// styles/density.ts
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Density sizes for surfaces that opt into touch sizing: rows and icons take their touch sizes where controls
+ * do and their pointer sizes elsewhere (styles/density.ts `density`).
+ */
+export const density = {
+  /** A list row such as a sidebar entry. */
+  rowHeight: bySizing({ touch: TOUCH_TARGET, pointer: 36 }),
+  /** A row in a tight group (the sidebar's navigation rows, a menu row). Touch-sized it is a full row. */
+  tightRowHeight: bySizing({ touch: TOUCH_TARGET, pointer: 28 }),
+  /** A square icon-only button that sits in a row or toolbar. */
+  iconButton: TOOLBAR_CONTROL_HEIGHT,
+  /** The space between two blocks of rich text: reading rhythm, not a touch target, so it follows the layout alone. */
+  blockGap: { xs: 12, md: 16 } as LayoutValue,
+};
+
+/** The width or height of a slot that holds an icon of `size` (styles/density.ts `densityIconBox`). */
+export function densityIconBox(size: IconSizeStep): LayoutValue {
+  return bySizing(iconSizeFor(size));
+}
+
+/** An icon's size at its density. Reactive. */
+export function densityIconSize(size: IconSizeStep): number {
+  return layoutValue(densityIconBox(size));
+}
+
+/** A menu row is a tight row: touch-sized wherever controls are (menu/menu-geometry.ts `MENU_ITEM_HEIGHT`). */
+export const MENU_ITEM_HEIGHT: LayoutValue = density.tightRowHeight;
+
+/**
+ * A bar of icon buttons (the tab rail and pane toolbars under the header; the header rows themselves are the app's
+ * `HEADER_INNER_HEIGHT`): one touch target tall in both sizings, the mockup's 44 pt `.hd`.
+ */
+export const BAR_HEIGHT = TOUCH_TARGET;

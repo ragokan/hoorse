@@ -1,0 +1,441 @@
+// Raw color data of the app's theme: the only TS file allowed to hold hex values (AGENTS.md).
+//
+// Ink & Signal (0.9.1, mockup 01): every surface, line, text level and status colour of a theme is mixed from its
+// palette (`InkPalette`), once, when this module loads (`THEME_OPTIONS`): nothing is computed while rendering.
+// The Monokai palettes are the filters' own; Hoorse Dark has no Monokai palette, so its inputs are its own surface,
+// text and status-dot colours. The colour maths is src/ui/color.ts.
+
+import { IDENTITY_COLOR_NAMES, type IdentityColorName } from "../core/model/identity-colors";
+import { contrastRatio, flattenColorOver, hexColorWithAlpha, opaqueStep, translucentStep } from "./color";
+
+export const baseColors = {
+  white: "#ffffff",
+  black: "#000000",
+  blue: { 300: "#93c5fd" },
+  green: { 500: "#22c55e" },
+  red: { 300: "#fca5a5", 500: "#ef4444" },
+  amber: { 500: "#f59e0b" },
+} as const;
+
+interface MonokaiPalette {
+  background: string;
+  text: string;
+  dimmed1: string;
+  dimmed2: string;
+  dimmed3: string;
+  dimmed4: string;
+  dimmed5: string;
+  red: string;
+  orange: string;
+  yellow: string;
+  green: string;
+  cyan: string;
+  purple: string;
+}
+
+const spectrum: MonokaiPalette = {
+  background: "#222222",
+  text: "#f7f1ff",
+  dimmed1: "#bab6c0",
+  dimmed2: "#8b888f",
+  dimmed3: "#69676c",
+  dimmed4: "#525053",
+  dimmed5: "#363537",
+  red: "#fc618d",
+  orange: "#fd9353",
+  yellow: "#fce566",
+  green: "#7bd88f",
+  cyan: "#5ad4e6",
+  purple: "#948ae3",
+};
+
+const proPalette: MonokaiPalette = {
+  background: "#2d2a2e",
+  text: "#fcfcfa",
+  dimmed1: "#c1c0c0",
+  dimmed2: "#939293",
+  dimmed3: "#727072",
+  dimmed4: "#5b595c",
+  dimmed5: "#403e41",
+  red: "#ff6188",
+  orange: "#fc9867",
+  yellow: "#ffd866",
+  green: "#a9dc76",
+  cyan: "#78dce8",
+  purple: "#ab9df2",
+};
+
+const MONOKAI_PALETTES = {
+  pro: proPalette,
+  // Monokai Pro Dark (Hoorse): Pro's palette on a page midway between Pro's #2d2a2e and Darker's #1e1e1e; every
+  // surface then derives as the other Monokai themes' do (no other colour is its own).
+  proDark: { ...proPalette, background: "#262426" },
+  darker: { ...spectrum, background: "#1e1e1e" },
+  // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
+  evenDarker: { ...spectrum, background: "#1b1b1b" },
+  darkest: { ...spectrum, background: "#191919" },
+} satisfies Record<string, MonokaiPalette>;
+
+/** Mixes two `#rrggbb` colors channel by channel in sRGB (CSS `color-mix(in srgb, …)`); `amount` 0 is `from`, 1 is `to`. */
+function mixColor(from: string, to: string, amount: number): string {
+  return `#${[1, 3, 5]
+    .map((offset) => {
+      const start = Number.parseInt(from.slice(offset, offset + 2), 16);
+      const end = Number.parseInt(to.slice(offset, offset + 2), 16);
+      return Math.round(start + (end - start) * amount)
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
+
+/** What a theme's colours are mixed from: its page, the darker side surface, its text tones and six signal colours. */
+interface InkPalette {
+  background: string;
+  /** The sidebar, the phone drawer and the side panel, darker than the chat. */
+  backgroundDark: string;
+  text: string;
+  /** `foregroundMuted` (lifted to AA on surface2): meta lines, ages, placeholders' neighbours. */
+  dimmed: string;
+  red: string;
+  orange: string;
+  yellow: string;
+  green: string;
+  cyan: string;
+  purple: string;
+  /** The one primary fill (Accept, Next, Send) and the selected row's edge. */
+  accent: string;
+  accentBright: string;
+  accentForeground: string;
+  /** The fill of a destructive confirmation's button. */
+  destructive: string;
+}
+
+/** How far a status pill's label is mixed toward the pill's own tinted fill: a little dimmer than the status dot. */
+const PILL_TEXT_DIM = 0.18;
+
+/**
+ * A status pill's label: its signal mixed `PILL_TEXT_DIM` toward the pill's own fill (its tint over `surface2`,
+ * the lightest surface a pill sits on), so it reads a little dimmer than the dot. Kept at WCAG AA (4.5 : 1) on
+ * that pill: a dimmed colour that falls short, or a signal that already did, is lifted toward the theme's
+ * foreground just enough.
+ */
+function pillText(signal: string, tint: string, background: string, foreground: string): string {
+  const fill = flattenColorOver(background, tint);
+  const dimmed = contrastRatio(fill, signal) < 4.5 ? signal : mixColor(signal, fill, PILL_TEXT_DIM);
+  return opaqueStep(fill, dimmed, foreground, 4.5);
+}
+
+// The 1px indent guide beside an open folder's rows, as WCAG contrast on the sidebar. The guide is
+// the foreground made translucent rather than a solid token, so it keeps this weight on the hover
+// fill and on the side panel's surface, and every theme draws it equally.
+const TREE_GUIDE_CONTRAST = 1.35;
+
+/**
+ * A theme's tokens from its palette (mockup 01's `--s1`…`--t3`, `--line`, `--well`): surfaces are the text mixed
+ * into the page (4, 7.5, 11 and 20 %), lines the text at 7.5 % (`border`) and 13 % (`borderAccent`), text levels
+ * 94 % (`foreground`), 86 % (`foregroundUnselected`) and 70 % (`foregroundSecondary`), and every status and diff
+ * colour one of the six signals.
+ */
+function buildInkColors(ink: InkPalette) {
+  const tone = (amount: number) => mixColor(ink.background, ink.text, amount);
+  const side = (amount: number) => mixColor(ink.backgroundDark, ink.text, amount);
+  const alpha = hexColorWithAlpha;
+  const foreground = tone(0.94);
+  const surface1 = tone(0.04);
+  const surface2 = tone(0.075);
+  const surface3 = tone(0.11);
+  // Text-only reds, lifted toward the foreground just enough for AA: destructiveText on surface3 (the lightest
+  // surface error text sits on; the Dark fill red was 2.76-3.95 : 1 as text) and the danger text on surface2 (the
+  // lightest surface a diff stat, the composer pill and an error row sit on; Monokai Pro's red was 3.91 : 1 there).
+  // The fills (destructive, statusDanger), the dots and the syntax red stay the palette's own.
+  const destructiveText = opaqueStep(surface3, ink.destructive, foreground, 4.5);
+  const dangerText = opaqueStep(surface2, ink.red, foreground, 4.5);
+  const border = alpha(ink.text, 0.075);
+  const borderAccent = alpha(ink.text, 0.13);
+  const foregroundMuted = opaqueStep(surface2, ink.dimmed, ink.text, 4.5);
+  // Pills: each signal on its own tint; the label a little dimmer, kept at AA on that fill.
+  const successTint = alpha(ink.green, 0.12);
+  const dangerTint = alpha(ink.red, 0.13);
+  const warningTint = alpha(ink.orange, 0.13);
+  const runningTint = alpha(ink.cyan, 0.12);
+  const idleTint = alpha(ink.yellow, 0.11);
+  const mutedTint = alpha(ink.text, 0.07);
+  return {
+    surface0: ink.background,
+    surface1,
+    surface2,
+    surface3,
+    surface4: tone(0.2),
+    surfaceSidebar: ink.backgroundDark,
+    surfaceSidebarHover: side(0.04),
+    surfaceSidebarSelected: side(0.07),
+    surfaceFolder: surface1,
+    /** Code blocks, diffs and command output: the page mixed 70 % toward the side surface. */
+    surfaceWell: mixColor(ink.background, ink.backgroundDark, 0.7),
+    treeGuide: translucentStep(ink.backgroundDark, ink.text, TREE_GUIDE_CONTRAST),
+    /** Hover and press fills over any surface: the text at 4 %, the surface's next step (the mockup's `:hover` `--s1`). */
+    interactionHighlight: alpha(ink.text, 0.04),
+
+    foreground,
+    /** A list's unselected titles (the mockup's sidebar rows): 86 %, a step under `foreground`. */
+    foregroundUnselected: tone(0.86),
+    foregroundSecondary: tone(0.7),
+    // t3 (meta, ages, glyphs): the palette's dim tone, lifted toward the text where it would miss WCAG AA (4.5 : 1)
+    // on surface2, the lightest surface text sits on (menus, popovers, hovered rows).
+    foregroundMuted,
+
+    border,
+    borderAccent,
+    // A filled box's ring (a card, the composer, a chip, a settings group): the line flattened over what the box sits
+    // on. Mockup 01 draws these rings as a box-shadow outside the box, over the page; a border sits inside, over the
+    // box's own lighter fill, where the same 7.5 or 13 % reads up to twice as strong.
+    borderOverPage: flattenColorOver(ink.background, border),
+    borderAccentOverPage: flattenColorOver(ink.background, borderAccent),
+    borderOverSidebar: flattenColorOver(ink.backgroundDark, border),
+    // Markdown tables: opaque, because iOS strokes each cell's outline and a translucent line's coats brighten
+    // where grid lines cross; the line over the header's surface2, the lightest surface it crosses.
+    tableGrid: flattenColorOver(surface2, border),
+
+    accent: ink.accent,
+    accentBright: ink.accentBright,
+    accentForeground: ink.accentForeground,
+
+    destructive: ink.destructive,
+    destructiveText,
+    destructiveForeground: "#ffffff",
+    success: ink.accent,
+
+    background: ink.background,
+
+    diffAddition: ink.green,
+    diffDeletion: dangerText,
+    // The line and changed-word fills (the gallery sample and the settings preview; tool-call diffs draw NSH's own).
+    diffAddLine: alpha(ink.green, 0.11),
+    diffRemoveLine: alpha(ink.red, 0.11),
+    diffAddHighlight: alpha(ink.green, 0.24),
+    diffRemoveHighlight: alpha(ink.red, 0.26),
+
+    statusSuccess: ink.green,
+    statusDanger: ink.red,
+    statusDangerText: dangerText,
+    statusWarning: ink.orange,
+    statusMerged: ink.purple,
+    statusIdle: ink.yellow,
+    statusRunning: ink.cyan,
+    statusWarningTint: alpha(ink.orange, 0.16),
+
+    // Pills: the signal on its own tint (`StatusBadge`); the muted pill is the text at 7 %.
+    statusPillSuccess: pillText(ink.green, successTint, surface2, foreground),
+    statusPillDanger: pillText(ink.red, dangerTint, surface2, foreground),
+    statusPillWarning: pillText(ink.orange, warningTint, surface2, foreground),
+    statusPillRunning: pillText(ink.cyan, runningTint, surface2, foreground),
+    statusPillWaiting: pillText(ink.cyan, runningTint, surface2, foreground),
+    statusPillIdle: pillText(ink.yellow, idleTint, surface2, foreground),
+    statusPillSuccessTint: successTint,
+    statusPillDangerTint: dangerTint,
+    statusPillWarningTint: warningTint,
+    statusPillRunningTint: runningTint,
+    statusPillWaitingTint: runningTint,
+    statusPillMutedTint: mutedTint,
+    statusPillIdleTint: idleTint,
+
+    statusDotSuccess: ink.green,
+    statusDotDanger: ink.red,
+    statusDotWarning: ink.orange,
+    statusDotRunning: ink.cyan,
+    statusDotWaiting: ink.cyan,
+
+    // Markdown's text selection (`components/markdown/styles.ts`).
+    terminal: { selectionBackground: "rgba(255, 255, 255, 0.2)" },
+
+    // Code colours (NSH's theme `syntax` group, #6065): Monokai Pro's mapping, from this theme's own palette:
+    // keyword red, string yellow, title (function and class names) green, attribute (parameters) orange italic,
+    // number purple, comment the palette's dim tone italic, type cyan. NSH ec27ee3 accepts only comment, keyword,
+    // string, number, title, attribute, type and operator: there is no separate key for diff inserted/deleted
+    // lines or storage-type keywords, so a diff's added lines take string (yellow), its removed lines keep NSH's
+    // built-in red, and word operators follow keyword when `operator` is unset.
+    syntax: {
+      comment: { color: ink.dimmed, font_style: "italic" as const },
+      keyword: { color: ink.red },
+      string: { color: ink.yellow },
+      number: { color: ink.purple },
+      title: { color: ink.green },
+      attribute: { color: ink.orange, font_style: "italic" as const },
+      type: { color: ink.cyan },
+    },
+  };
+}
+
+/** One kind of code token in the theme's `syntax` group: a colour, and optionally italic and a weight. */
+export interface SyntaxStyle {
+  color: string;
+  font_style?: "italic" | "normal";
+  font_weight?: number;
+}
+
+/** The theme's `syntax` group: the kinds of code token NSH colours (#6065). */
+export type SyntaxColors = Record<"comment" | "keyword" | "string" | "number" | "title" | "attribute" | "type", SyntaxStyle>;
+
+export type SemanticColors = ReturnType<typeof buildInkColors>;
+
+/** A Monokai Pro filter's inputs: its side surface is the page a quarter of the way to black (Pro's `#221f22`). */
+function monokaiInk(palette: MonokaiPalette): InkPalette {
+  const backgroundDark = mixColor(palette.background, "#000000", 0.25);
+  return {
+    background: palette.background,
+    backgroundDark,
+    text: palette.text,
+    dimmed: palette.dimmed2,
+    red: palette.red,
+    orange: palette.orange,
+    yellow: palette.yellow,
+    green: palette.green,
+    cyan: palette.cyan,
+    purple: palette.purple,
+    accent: palette.yellow,
+    accentBright: palette.yellow,
+    accentForeground: backgroundDark,
+    destructive: "#d8847b",
+  };
+}
+
+/** Hoorse Dark: subtle teal-green tint; its signals are its status-dot colours, its primary the green fill. */
+const hoorseDarkInk: InkPalette = {
+  background: "#181B1A",
+  backgroundDark: "#141716",
+  text: "#fafafa",
+  dimmed: "#A1A5A4",
+  red: "#f7796d",
+  orange: "#db932e",
+  yellow: "#fbbf24",
+  green: "#35c264",
+  cyan: "#5caaf6",
+  purple: "#a890d5",
+  accent: "#20744A",
+  accentBright: "#7ccba0",
+  accentForeground: "#ffffff",
+  destructive: "#c64f43",
+};
+
+export type ThemePreference =
+  | "dark"
+  | "monokaiPro"
+  | "monokaiProDark"
+  | "monokaiDarker"
+  | "monokaiEvenDarker"
+  | "monokaiDarkest";
+
+export interface ThemeOption {
+  name: ThemePreference;
+  /** The label of Settings › Appearance › Theme. */
+  label: string;
+  group: "primary" | "variant";
+  colors: SemanticColors;
+}
+
+/** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are appearance-section.tsx `THEME_LABELS`. */
+export const THEME_OPTIONS: readonly ThemeOption[] = [
+  { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
+  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
+  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.proDark)) },
+  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darker)) },
+  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.evenDarker)) },
+  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darkest)) },
+];
+
+/** New installs and invalid saved choices. */
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = "monokaiDarker";
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return typeof value === "string" && THEME_OPTIONS.some((option) => option.name === value);
+}
+
+// ---------------------------------------------------------------------------
+// Identity colors (styles/identity-colors.ts). Order is load-bearing.
+// ---------------------------------------------------------------------------
+
+// The names live in core so the host palette uses the same list; the colours stay here (theme tokens).
+export { DEFAULT_IDENTITY_COLOR_NAMES, IDENTITY_COLOR_NAMES, type DefaultIdentityColorName, type IdentityColorName } from "../core/model/identity-colors";
+
+export const IDENTITY_FOREGROUND_DARK: Record<IdentityColorName, string> = {
+  // 0.9.0's exact colours: keep them, stored host colours and projects name them.
+  indigo: "#9299d5",
+  violet: "#a392d5",
+  pink: "#d87da3",
+  red: "#d88381",
+  orange: "#cc8f64",
+  amber: "#b29d64",
+  emerald: "#6cae96",
+  teal: "#6cacab",
+  sky: "#6aa6ce",
+  blue: "#7ba1d5",
+  // The additions at OKLCH lightness 0.63-0.92: every one reads ≥4.5:1 against every dark theme's side surface
+  // (the initial's colour), and every pair involving an added colour is ≥0.08 ΔE OK (identity-colors.test.ts).
+  periwinkle: "#acaffc",
+  mauve: "#bb9eae",
+  rose: "#faaad9",
+  blush: "#fedbd5",
+  coral: "#f8a189",
+  stone: "#99866f",
+  gold: "#d4b863",
+  lime: "#ebe68e",
+  forest: "#5e9a5d",
+  mint: "#8fd8a7",
+  aqua: "#aafcdf",
+  lagoon: "#229aa5",
+  cyan: "#51c6e1",
+  azure: "#a9dcfd",
+};
+
+// ---------------------------------------------------------------------------
+// Shadows (theme.shadow on web: `box-shadow: x y radius color`, shadowOpacity 1)
+// ---------------------------------------------------------------------------
+
+/**
+ * The keyboard focus ring: Hoorse Dark's accent hue, lightened so it clears 3 : 1 on the dialog surface
+ * (surface1), the page (surface0), menus (surface2), the sidebar and the code well in every theme (#25855a
+ * was 2.76 : 1 on Monokai Pro's dialog surface). The Dark accent fill itself is unchanged.
+ */
+export const FOCUS_RING_COLOR = "#2a9768";
+
+/**
+ * The box shadows (nsh.json `tailwind.shadow`: `shadow-sm` / `-md` / `-lg`): theme.ts `darkShadow` for the popups'
+ * `sm` and `md`; `lg` is the raised surface over the transcript (the docked cards, the wide composer, the panel
+ * dialog), the Ink & Signal mockup's card shadow, cast below the surface and drawn in under its sides.
+ */
+export const SHADOWS = {
+  sm: "0px 2px 4px rgba(0, 0, 0, 0.25)",
+  md: "0px 4px 8px rgba(0, 0, 0, 0.20)",
+  lg: "0px 14px 34px -14px rgba(0, 0, 0, 0.60)",
+} as const;
+
+export type ShadowLevel = keyof typeof SHADOWS;
+
+/**
+ * theme.ts `darkShadow`'s `elevation`, its Android branch: React Native draws only the material elevation on
+ * Android (`shadowOffset` and `shadowRadius` are iOS's; `shadowColor` only tints the elevation there), while the
+ * Mac (RN-web) and iOS draw the shadow from `shadowColor` / `shadowOffset` / `shadowRadius`. Pass it as
+ * `android={{ elevation: SHADOW_ELEVATION.md }}` with `SHADOW_CLASS.md`.
+ */
+export const SHADOW_ELEVATION = { sm: 2, md: 8, lg: 8 } as const satisfies Record<ShadowLevel, number>;
+
+/**
+ * A surface's shadow class on every platform: the box shadow on the Mac and iOS, none on Android, where the
+ * view takes `SHADOW_ELEVATION` instead (`class={cx(…, SHADOW_CLASS.md)} android={{ elevation: SHADOW_ELEVATION.md }}`).
+ */
+export const SHADOW_CLASS = {
+  sm: "shadow-sm android:shadow-none",
+  md: "shadow-md android:shadow-none",
+  lg: "shadow-lg android:shadow-none",
+} as const satisfies Record<ShadowLevel, string>;
+
+/** The gallery's placeholder pictures: GitHub's dark code colors, kept for that sample art only. */
+export const SAMPLE_ART_COLORS = {
+  keyword: "#ff7b72",
+  string: "#a5d6ff",
+  number: "#79c0ff",
+  function: "#d2a8ff",
+  class: "#ffa657",
+  tag: "#7ee787",
+} as const;

@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "module": "preserve",
+    "customConditions": ["bun"],
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "types": ["bun", "node"]
+  },
+  "include": [
+    "packages/server/src/**/*.test.ts",
+    "packages/server/src/**/test-utils/**/*.ts",
+    "packages/server/src/server/daemon-e2e/**/*.ts",
+    "packages/server/src/opencode-service/test-instance.ts",
+    "packages/server/scripts/**/*.test.ts",
+    "packages/cli/src/**/*.test.ts",
+    "packages/cli/tests/**/*.ts",
+    "packages/cli/test-utils/**/*.ts",
+    "scripts/**/*.test.ts",
+    "test-utils/**/*.ts",
+    "packages/protocol/src/**/*.test.ts",
+    "packages/protocol/tests/**/*.ts",
+    "packages/client/src/**/*.test.ts"
+  ]
+}

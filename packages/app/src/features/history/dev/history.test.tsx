@@ -1,0 +1,525 @@
+// Headless tests of the History screen over the fixture Core. History lists the archived sessions only: the list
+// and its summary, the filters with their chips (Last active, Folder, Subagents), persistence, search and the
+// empty states, the host filter, selection (checkbox, Shift range, Cmd+A, Select all, Escape), the bulk actions with
+// their confirmations, and the row's delete and menu.
+//   nsh test src/features/history/dev/history.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+import { resolveEmptyText } from "../ui/HistoryScreen";
+import { rowActionHitSlop } from "../ui/rows";
+
+const ENTRY = "../../palette/dev/Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const FILTERS_KEY = "@hoorse:history-filters";
+// The fixture's archived sessions: three top-level ones (newest first: failed, done, old) and an archived subagent whose
+// parent is still active. Subagents are hidden by default, so the summary reads "3 of 4".
+const TOP_LEVEL = 3;
+const TOTAL = 4;
+
+async function openHistory(app: App) {
+  await app.waitFor("id:sidebar-history");
+  await app.press("id:sidebar-history");
+  await app.waitFor("id:sessions-content");
+}
+
+/**
+ * Scrolls a row wholly into the list's viewport, as a reader would before touching it. History is a
+ * virtualized List: a row below the fold exists only once the list has built its cells beyond the viewport,
+ * which it may do after the first frames.
+ */
+async function reveal(app: App, id: string) {
+  const list = app.layout("id:sessions-content")!;
+  for (let step = 0; step < 8; step++) {
+    const row = app.layout(`id:session-${id}`);
+    if (row && row.y >= list.y && row.y + row.height <= list.y + list.height) return;
+    const by = !row
+      ? list.height / 2
+      : row.y < list.y
+        ? row.y - list.y - 8
+        : row.y + row.height - (list.y + list.height) + 8;
+    await app.scroll("id:sessions-content", by);
+  }
+  throw new Error(`session-${id} never came into the list's viewport`);
+}
+
+const summary = (app: App) => app.accessibility("id:sessions-result-count")?.name ?? "";
+const count = (app: App) => app.accessibility("id:history-selection-count")?.name ?? "";
+
+async function pick(app: App, kind: string, value: string) {
+  await app.press(`id:sessions-${kind}-filter-trigger`);
+  await app.waitFor(`id:sessions-${kind}-filter-${value}`);
+  await app.press(`id:sessions-${kind}-filter-${value}`);
+}
+
+test("History lists only the archived sessions, newest first, in date sections", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+  expect(app.texts()).toContain("This week");
+  expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
+  expect(app.shows("id:session-ses_fx_archived_done")).toBe(true);
+  expect(app.shows("id:session-ses_fx_archived")).toBe(true);
+  // No unarchived session shows, and the archived subagent waits for the Subagents filter.
+  expect(app.shows("id:session-ses_fx_working")).toBe(false);
+  expect(app.shows("id:session-ses_fx_idle")).toBe(false);
+  expect(app.shows("id:session-ses_fx_archived_child")).toBe(false);
+  // Archived rows carry no badge of their own.
+  expect(app.texts()).not.toContain("Archived");
+  app.dispose();
+});
+
+test("History has no Archive or Status filter and no status pill: Last active, Folder and Subagents remain", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  for (const kind of ["age", "folder", "subagents"]) expect(app.shows(`id:sessions-${kind}-filter-trigger`)).toBe(true);
+  expect(app.shows("id:sessions-archive-filter-trigger")).toBe(false);
+  expect(app.shows("id:sessions-status-filter-trigger")).toBe(false);
+  await app.waitFor("id:session-ses_fx_archived_failed");
+  expect(app.count("id:history-status-ses_fx_archived_failed")).toBe(0);
+  expect(app.count("id:history-status-ses_fx_archived_done")).toBe(0);
+  expect(app.shows("id:sessions-chip-status")).toBe(false);
+  app.dispose();
+});
+
+test("the Subagents filter shows the archived subagent too", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await pick(app, "subagents", "show");
+  await app.waitUntil(() => summary(app) === `${TOTAL} sessions`);
+  expect(app.shows("id:session-ses_fx_archived_child")).toBe(true);
+  app.dispose();
+});
+
+// agent-list.tsx (desktop): the title cell takes what the fixed columns leave (project 132, branch 132,
+// time 72, gaps 12: 360 pt; with the host column 16 + 120 + 12 more, 508 pt) inside the row's 12 pt
+// padding. history/row-layout.ts drops the host
+// column first: below 818 pt of main width the row is "wide" without it.
+const WIDE_COLUMNS = 132 + 12 + 132 + 12 + 72;
+const HOST_COLUMN = 12 + 16 + 120;
+const ROW = "ses_fx_archived_done";
+
+function rowGeometry(app: App) {
+  const row = app.layout(`id:session-${ROW}`)!;
+  const project = app.layout(`id:agent-row-project-local-${ROW}`)!;
+  const branch = app.layout(`id:agent-row-branch-local-${ROW}`)!;
+  return { row, project, branch };
+}
+
+test("rows keep the source's desktop geometry at 1200 and 1440 (title cell, columns)", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  // The shell's 1200 window with the 304 pt sidebar ("wide": 752 pt of main width, no host column), then
+  // 1440 (240 pt more: "wide with host", the host column back and the rest to the title cell). The row's
+  // delete and menu buttons sit 8 pt apart on a pointer, 4 pt more than the source's gap, so the title cell
+  // gives those 4 pt up.
+  for (const [width, height, cell, host] of [[1200, 800, 388, false], [1440, 900, 480, true]] as const) {
+    if (width !== 1200) {
+      const before = app.layout(`id:session-${ROW}`)!.width;
+      await app.setViewport(width, height);
+      await app.waitUntil(() => app.layout(`id:session-${ROW}`)!.width === before + width - 1200);
+    }
+    const g = rowGeometry(app);
+    const columns = WIDE_COLUMNS + (host ? HOST_COLUMN : 0);
+    // The title cell spans from the row's padding to the columns, which start right after it.
+    expect(g.project.x).toBe(g.row.x + 12 + cell);
+    expect(g.row.width - 24 - columns).toBe(cell);
+    expect(g.project.width).toBe(132);
+    expect(g.branch.width).toBe(132);
+    expect(app.shows(`id:agent-row-host-local-${ROW}`)).toBe(host);
+    expect(g.branch.x).toBe(g.project.x + 132 + 12 + (host ? 16 + 120 + 12 : 0));
+  }
+  app.dispose();
+});
+
+test("filters persist under @hoorse:history-filters and come back on the next launch", async () => {
+  const first = await open(ENTRY, WINDOW);
+  await openHistory(first);
+  await pick(first, "subagents", "show");
+  await first.waitUntil(() => (first.storage()[FILTERS_KEY] ?? "").includes('"show"'));
+  const saved = first.storage()[FILTERS_KEY]!;
+  expect(JSON.parse(saved)).toMatchObject({ state: { subagents: "show" } });
+  first.dispose();
+  const second = await open(ENTRY, { ...WINDOW, storage: { [FILTERS_KEY]: saved } });
+  await openHistory(second);
+  await second.waitFor("id:sessions-chip-subagents");
+  expect(summary(second)).toBe(`${TOTAL} sessions`);
+  second.dispose();
+});
+
+for (const [key, savedState] of [
+  ["archive", { archive: "unarchived", subagents: "hide" }],
+  ["status", { status: "failed", subagents: "hide", age: "any" }],
+] as const) {
+  test(`a saved ${key} filter from an older build is dropped on read and not saved again`, async () => {
+    const saved = JSON.stringify({ state: savedState, version: 0 });
+    const app = await open(ENTRY, { ...WINDOW, storage: { [FILTERS_KEY]: saved } });
+    await openHistory(app);
+    // The retired key neither hides the archived rows nor leaves a chip.
+    expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+    expect(app.shows(`id:sessions-chip-${key}`)).toBe(false);
+    await pick(app, "subagents", "show");
+    await app.waitUntil(() => (app.storage()[FILTERS_KEY] ?? "").includes('"show"'));
+    expect(Object.keys(JSON.parse(app.storage()[FILTERS_KEY]!).state)).not.toContain(key);
+    app.dispose();
+  });
+}
+
+test("search narrows archived sessions by title, shows its chip; no match offers Clear search", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.type("id:sessions-search-input", "webhook");
+  await app.waitUntil(() => summary(app) === `1 of ${TOTAL} sessions`);
+  expect(app.shows("id:sessions-chip-search")).toBe(true);
+  expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
+  // With every host in scope the offline Build box banner replaces the empty state (the
+  // default's showLoadError); on the local host alone the empty state shows.
+  await app.press("id:sessions-host-filter-trigger");
+  await app.waitFor("id:sessions-host-filter-item-local");
+  await app.press("id:sessions-host-filter-item-local");
+  await app.clear("id:sessions-search-input");
+  await app.type("id:sessions-search-input", "zzzqqq");
+  await app.waitFor("id:sessions-empty");
+  expect(app.texts()).toContain("No sessions match");
+  await app.press("text:Clear search");
+  await app.waitFor("id:sessions-content");
+  expect(app.value("id:sessions-search-input")).toBe("");
+  app.dispose();
+});
+
+test("a filter with nothing left says No sessions match and offers Back", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  // The host filter keeps the local host (the Build box's offline banner would hide the empty state).
+  await app.press("id:sessions-host-filter-trigger");
+  await app.waitFor("id:sessions-host-filter-item-local");
+  await app.press("id:sessions-host-filter-item-local");
+  await pick(app, "age", "90");
+  await app.waitFor("id:sessions-empty");
+  const texts = app.texts();
+  expect(texts).toContain("No sessions match");
+  expect(texts).toContain("Back");
+  app.dispose();
+});
+
+test("the empty states say what is true now: no archived sessions, for every host or one", () => {
+  expect(resolveEmptyText({ isSearching: false, isAllHosts: true, concealed: false })).toBe("No archived sessions");
+  expect(resolveEmptyText({ isSearching: false, isAllHosts: false, concealed: false })).toBe("No archived sessions for this host");
+});
+
+test("the host filter keeps one host's archived sessions", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.press("id:sessions-host-filter-trigger");
+  await app.waitFor("id:sessions-host-filter-item-buildbox");
+  // The popover (HostFilter): "Filter by host", All hosts first, then the hosts, local first.
+  expect(app.shows("id:sessions-host-filter-item-local")).toBe(true);
+  // The Mac filter keeps its pre-touch-rows geometry: 116 tall, 36 rows on a 36 pitch, flush with the popover.
+  const menu = app.layout("id:sessions-host-filter")!;
+  const local = app.layout("id:sessions-host-filter-item-local")!;
+  const buildbox = app.layout("id:sessions-host-filter-item-buildbox")!;
+  expect(menu.height).toBe(116);
+  expect(local.height).toBe(36);
+  expect(buildbox.y - local.y).toBe(36);
+  expect(local.x).toBe(menu.x);
+  await app.press("id:sessions-host-filter-item-buildbox");
+  // Build box is down and holds no archived session in this entry: its banner names it, and no local row shows.
+  await app.waitFor("id:sessions-host-errors");
+  expect(app.shows("id:session-ses_fx_archived")).toBe(false);
+  await app.press("id:sessions-host-filter-trigger");
+  await app.waitFor("id:sessions-host-filter-item-local");
+  await app.press("id:sessions-host-filter-item-local");
+  await app.waitUntil(() => summary(app) === `${TOP_LEVEL} of ${TOTAL} sessions`);
+  app.dispose();
+});
+
+test("checkboxes select archived rows, Shift extends a range, Select all reaches every match, Escape clears", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  expect(app.shows("id:history-bulk-bar")).toBe(false);
+  await app.press("id:history-checkbox-ses_fx_archived_failed");
+  await app.waitFor("id:history-bulk-bar");
+  expect(count(app)).toBe("1 selected");
+  // failed → done → old, in list order.
+  await app.keyboard.down("shift");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await app.keyboard.up("shift");
+  await app.waitUntil(() => count(app) === "3 selected");
+  // A plain row press while selecting keeps that row only (rowPressIntent "only").
+  await app.press("id:session-ses_fx_archived_failed");
+  await app.waitUntil(() => count(app) === "1 selected");
+  await app.press("id:history-select-all");
+  await app.waitUntil(() => count(app) === `${TOP_LEVEL} selected`);
+  // Escape is the list's (historyListOwnsFocus): the Select all button went with the last unselected row, so
+  // a row press puts the focus back in the list first, as the source's e2e clicks a row before Escape.
+  await app.press("id:history-checkbox-ses_fx_archived_failed");
+  await app.waitUntil(() => count(app) === `${TOP_LEVEL - 1} selected`);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:history-bulk-bar"));
+  app.dispose();
+});
+
+test("a narrow row stacks its title and facts; the host column goes first (row-layout.ts)", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  // 980: the row's main area is 516 pt, under the 670 a wide row needs.
+  await app.setViewport(980, 800);
+  await app.waitFor(`id:history-row-meta-${ROW}`);
+  expect(app.shows(`id:agent-row-host-local-${ROW}`)).toBe(false);
+  const meta = app.layout(`id:history-row-meta-${ROW}`)!;
+  const title = app.layout(`id:agent-row-title-local-${ROW}`)!;
+  expect(meta.y).toBeGreaterThan(title.y + title.height - 1);
+  // Wide again: the facts go back to their columns.
+  await app.setViewport(1200, 800);
+  await app.waitUntil(() => !app.shows(`id:history-row-meta-${ROW}`));
+  expect(app.layout(`id:agent-row-project-local-${ROW}`)!.width).toBe(132);
+  app.dispose();
+});
+
+test("at phone width History insets 12, rows keep 4 pt under them, and the box shows only while selecting (agent-list.tsx, xs)", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  const first = "ses_fx_archived_failed";
+  await app.waitFor(`id:history-checkbox-${first}`);
+  // Desktop: 24 pt of padding, then the box's 28 pt slot.
+  const inset = () => app.layout(`id:session-${first}`)!.x - app.layout("id:sessions-content")!.x;
+  expect(inset()).toBe(52);
+  // Rows sit 4 pt apart (the content's gap); at phone width each also keeps 4 pt under it. The pair measured is the
+  // failed session and the subagent, both three days old: one date section, so no header lies between them.
+  await pick(app, "subagents", "show");
+  await app.waitFor("id:session-ses_fx_archived_child");
+  const gap = () => {
+    const a = app.layout(`id:session-${first}`)!;
+    const b = app.layout("id:session-ses_fx_archived_child")!;
+    const [upper, lower] = a.y < b.y ? [a, b] : [b, a];
+    return lower.y - upper.y - upper.height;
+  };
+  expect(gap()).toBe(4);
+  // The search row, the filters and the summary share the list's 24 / 12 pt inset (sessions-screen.tsx, summary.tsx).
+  const off = (id: string) => app.layout(`id:${id}`)!.x - app.layout("id:sessions-content")!.x;
+  const search = off("sessions-search-input");
+  const filter = off("sessions-age-filter-trigger");
+  expect(off("sessions-result-count")).toBe(24);
+  await app.setViewport(480, 800);
+  await app.waitUntil(() => !app.shows(`id:history-checkbox-${first}`));
+  expect({
+    inset: inset(),
+    gap: gap(),
+    actions: app.shows(`id:history-menu-${first}`),
+    search: off("sessions-search-input"),
+    filter: off("sessions-age-filter-trigger"),
+    summary: off("sessions-result-count"),
+  }).toEqual({ inset: 12, gap: 8, actions: true, search: search - 12, filter: filter - 12, summary: 12 });
+  // A hold starts the selection: the boxes come in and the row's actions go; the bulk bar keeps 12 pt off the edge (bulk-bar.tsx).
+  await app.longPress(`id:session-${first}`);
+  await app.waitFor(`id:history-checkbox-${first}`);
+  expect(app.shows(`id:history-menu-${first}`)).toBe(false);
+  await app.waitFor("id:history-bulk-bar");
+  expect(off("history-bulk-bar")).toBe(12);
+  app.dispose();
+});
+
+test("on an iPad in landscape History keeps the sidebar and the wide list: archived rows, the age filter, no Archive or Status filter, the row menu", async () => {
+  const app = await open(ENTRY, { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } });
+  // The launch cover sits over the sidebar until the app has settled; a press before then lands on it.
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  await openHistory(app);
+  expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+  expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
+  expect(app.shows("id:sessions-age-filter-trigger")).toBe(true);
+  expect(app.shows("id:sessions-status-filter-trigger")).toBe(false);
+  expect(app.shows("id:sessions-archive-filter-trigger")).toBe(false);
+  expect(app.shows("id:history-menu-ses_fx_archived_failed")).toBe(true);
+  app.dispose();
+});
+
+test("Cmd+A selects every archived session the filters match", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.press("id:history-checkbox-ses_fx_archived_done");
+  await app.waitUntil(() => count(app) === "1 selected");
+  await app.keyboard.press("mod+a");
+  await app.waitUntil(() => count(app) === `${TOP_LEVEL} selected`);
+  await app.press("id:history-selection-clear");
+  await app.waitUntil(() => !app.shows("id:history-bulk-bar"));
+  app.dispose();
+});
+
+test("the bulk bar offers Unarchive and Delete, and no Archive", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.press("id:history-checkbox-ses_fx_archived_done");
+  await app.waitFor("id:history-bulk-bar");
+  expect(app.shows("id:history-bulk-unarchive")).toBe(true);
+  expect(app.shows("id:history-bulk-delete")).toBe(true);
+  expect(app.shows("id:history-bulk-archive")).toBe(false);
+  app.dispose();
+});
+
+test("Unarchive brings the selected sessions back: their rows leave History at once", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.press("id:history-checkbox-ses_fx_archived_done");
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await app.waitUntil(() => count(app) === "2 selected");
+  await app.press("id:history-bulk-unarchive");
+  await app.waitUntil(() => !app.shows("id:history-bulk-bar"));
+  expect(app.shows("id:session-ses_fx_archived_done")).toBe(false);
+  expect(app.shows("id:session-ses_fx_archived")).toBe(false);
+  expect(summary(app)).toBe(`1 of ${TOTAL - 2} sessions`);
+  app.dispose();
+});
+
+test("bulk delete asks first; Cancel keeps the sessions, Delete removes them", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived");
+  await app.press("id:history-checkbox-ses_fx_archived");
+  await app.press("id:history-bulk-delete");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+  await app.press("id:history-bulk-delete");
+  await app.waitFor("id:confirm-dialog-confirm");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => summary(app) === `2 of ${TOTAL - 1} sessions`);
+  expect(app.shows("id:session-ses_fx_archived")).toBe(false);
+  app.dispose();
+});
+
+test("the row's delete asks first and removes the session", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await reveal(app, "ses_fx_archived_failed");
+  await app.hover("id:session-ses_fx_archived_failed");
+  await app.press("id:history-delete-ses_fx_archived_failed");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
+  await app.hover("id:session-ses_fx_archived_failed");
+  await app.press("id:history-delete-ses_fx_archived_failed");
+  await app.waitFor("id:confirm-dialog-confirm");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:session-ses_fx_archived_failed"));
+  app.dispose();
+});
+
+test("the row menu copies the id and restores the session; it offers no archive, read or done action", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.hover(`id:session-${ROW}`);
+  await app.press(`id:history-menu-${ROW}`);
+  await app.waitFor("role:menuitem[Copy session ID]");
+  for (const item of ["Archive", "Mark as read", "Mark as unread", "Mark as done"]) expect(app.shows(`role:menuitem[${item}]`)).toBe(false);
+  await app.press("role:menuitem[Copy session ID]");
+  await app.waitUntil(() => app.clipboard() === `${ROW}`);
+  await app.hover(`id:session-${ROW}`);
+  await app.press(`id:history-menu-${ROW}`);
+  await app.waitFor("role:menuitem[Restore]");
+  await app.press("role:menuitem[Restore]");
+  await app.waitUntil(() => !app.shows(`id:session-${ROW}`));
+  expect(summary(app)).toBe(`2 of ${TOTAL - 1} sessions`);
+  app.dispose();
+});
+
+test("the row's menu button is a toolbar button like the delete button: same frame, its own tooltip (row-actions.tsx)", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.hover("id:session-ses_fx_archived_failed");
+  await app.waitFor("id:history-menu-ses_fx_archived_failed");
+  const trash = app.layout("id:history-delete-ses_fx_archived_failed")!;
+  const kebab = app.layout("id:history-menu-ses_fx_archived_failed")!;
+  expect([trash.width, trash.height]).toEqual([20, 20]);
+  expect([kebab.width, kebab.height]).toEqual([trash.width, trash.height]);
+  // The 8 pt gap on a pointer gives each 4 pt a side, reaching 28 wide without the two press areas meeting.
+  const slop = rowActionHitSlop("pointer")!;
+  expect(slop).toEqual({ top: 4, bottom: 4, left: 4, right: 4 });
+  expect(trash.width + (slop.left ?? 0) + (slop.right ?? 0)).toBeGreaterThanOrEqual(28);
+  expect(kebab.x - (trash.x + trash.width)).toBe(8);
+  await app.hover("id:history-menu-ses_fx_archived_failed");
+  await app.waitFor("text:Session actions");
+  app.dispose();
+});
+
+test("Cmd+A in the search field selects its text, never the list (historyListOwnsFocus)", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  await app.waitUntil(() => summary(app) === `${TOP_LEVEL} of ${TOTAL} sessions`);
+  await app.type("id:sessions-search-input", "aurora");
+  await app.keyboard.press("mod+a");
+  expect(app.shows("id:history-bulk-bar")).toBe(false);
+  expect(app.value("id:sessions-search-input")).toBe("aurora");
+  app.dispose();
+});
+
+test("a disconnected host gets a Could not load history banner, with no Retry", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await openHistory(app);
+  // Build box is offline in this entry: History names it instead of silently omitting it
+  // (use-agent-history.ts), and offers no Retry where none helps (disconnected returns by itself).
+  await app.waitFor("id:sessions-host-errors");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("Build box: Could not load history")));
+  expect(app.shows("id:sessions-host-errors >> text:Retry")).toBe(false);
+  app.dispose();
+});
+
+// The Tab order over the rows. NSH has no `tabIndex={-1}`, so a focus region's wrapper (the row's Delete, the bulk bar,
+// the error alert) must not be a Tab stop of its own: each row is exactly four stops (select, the row, Delete, its
+// menu), as the source's. The walk is observed through what Enter does on the stop the n-th Tab reaches.
+async function enterAfterTabs(tabs: number) {
+  const app = await open(ENTRY, WINDOW);
+  try {
+    await openHistory(app);
+    await app.wait(200);
+    for (let i = 0; i < tabs; i++) await app.keyboard.press("tab");
+    await app.keyboard.press("enter");
+    await app.wait(150);
+    return { confirm: app.shows("id:confirm-dialog"), menu: app.shows("role:menu") };
+  } finally {
+    app.dispose();
+  }
+}
+
+test("Tab walks the rows four stops at a time: select, the row, Delete, the menu", async () => {
+  // The first Delete: the first Tab that Enter turns into a delete confirmation.
+  let first = 0;
+  for (let tabs = 1; tabs <= 20 && !first; tabs++) if ((await enterAfterTabs(tabs)).confirm) first = tabs;
+  expect(first).toBeGreaterThan(0);
+  // Its menu is the next stop, and the next two rows' Delete buttons are four stops apart each.
+  expect((await enterAfterTabs(first + 1)).menu).toBe(true);
+  expect((await enterAfterTabs(first + 4)).confirm).toBe(true);
+  expect((await enterAfterTabs(first + 5)).menu).toBe(true);
+  expect((await enterAfterTabs(first + 8)).confirm).toBe(true);
+  // Nothing in between opens a delete: no stop of a wrapper sits between two rows' controls.
+  expect((await enterAfterTabs(first + 2)).confirm).toBe(false);
+  expect((await enterAfterTabs(first + 3)).confirm).toBe(false);
+}, 120_000); // It opens the app anew for each Tab count: 29 s under the CI's utility priority, which is the runner's 30 s.
+
+// The conditional keep (list-focus.web.ts keep): starting a check hands the focus to the list
+// only while the pressed control holds it. The source's held-pointer-then-keyboard-move e2e
+// choreography cannot be expressed in this harness (a second touch cancels the press, a tap
+// focuses the button, and Shift+Tab does not traverse to search), so the conditional itself is
+// covered by the tracker wiring the list region already proves (Cmd+A above); the search-retained
+// direction is verified by inspection against list-focus.web.ts.
+
+test("on a phone the History host filter rows are 44 pt tall", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await open(ENTRY, {
+      platform: "android" as const,
+      width,
+      height,
+      safeArea: { top: 24, bottom: 24 },
+    });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+    await app.waitFor("id:sidebar-history", { timeout: 40_000 });
+    if (app.shows("id:header-menu-button")) await app.press("id:header-menu-button").catch(() => {});
+    await app.waitFor("id:sidebar-history");
+    await app.press("id:sidebar-history");
+    await app.waitFor("id:sessions-content");
+    await app.press("id:sessions-host-filter-trigger");
+    await app.waitFor("id:sessions-host-filter-item-local");
+    expect(app.layout("id:sessions-host-filter-item-local")!.height).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+});

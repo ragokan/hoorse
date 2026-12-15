@@ -1,0 +1,32 @@
+# Agent stream performance
+
+The daemon batches native OpenCode events without rewriting them. Batching controls delivery cadence, not burst size. Never delay store updates or lifecycle events to smooth paint. [Timeline synchronization](timeline-sync.md) owns recovery and [native identity](timeline-sync.md#native-identity).
+
+## Invariants
+
+- Keep full source in the store. If pacing display, measure and select only the visible slice, cut at grapheme boundaries, and bound repaint rate independently of refresh rate. Show first sight whole, flush on completion, and don't replay finished text on hydration or remount.
+- Keep the current reply mounted across completion. Queued prompts and empty assistant headers must not displace a changing reply into history. Reuse unchanged rows and arrays from immutable snapshots; never mutate shared snapshot data.
+- A page that doesn't show (a session screen kept hidden on the Mac and iPad, one under Settings: `usePageShown`) keeps the stream it shows while its timeline runs on, and catches up as it shows. Anything else on the screen that reads per-delta state (`timeline.messages()`, `inbox()`, the session's info) re-runs on every streamed part, shown or not: narrow it to the value it renders (a boolean `computed`, an `equals`) so a part commits nothing outside the transcript.
+- Group and collapse before windowing. Regrouping, expansion and width changes can change presentation without changing the source. Include new layout fields in `areLayoutItemsEquivalent` in `packages/app/src/features/timeline/logic/layout.ts` and render from the current layout item.
+
+## On-demand details
+
+Count empty reasoning parts in work totals, but hide empty disclosures and groups with no readable thoughts. Render reasoning as compact Markdown only when open, without resolving file paths. Keep `Thinking` while running; a completed row can use `Thought: …` for a first-line bold or `#` heading, capped at 60 characters. Never animate a brain in reasoning rows, group summaries or the working indicator ([states](design.md#states)). Keep the [working indicator and tool shimmer](running-indicators.md) independent of text updates.
+
+OpenCode withholds running command output from the part until completion. Given a `shellID`, read `shell.output` by byte cursor only in an open row or sheet. Budget roughly one read per second and at most the newest 64 KiB; keep interim output local to details and use the part's result at completion. See `packages/app/src/features/timeline/logic/live-shell-output.ts`.
+
+## Turn statistics
+
+Use loaded messages only; opening stats must not fetch history, usage or session stats. Group by `startsExecution`: a prompt or waking synthetic message, not a passive fork notice. First-token wait starts at step dispatch; throughput ends at `time.streamed`, before tools settle. If `time.firstToken` is missing or invalid, label dispatch-to-body timing as a fallback in the card and session average; don't substitute reasoning timestamps. Average only completed loaded turns and update only the changed turn's contribution.
+
+Show the upstream “Worked for …” label on one line, only once the turn's input and idle are loaded. Subscribe the footer to its own duration, not the whole stats snapshot.
+
+## Markdown cost
+
+Use the shared [renderer](markdown-renderer.md). Display budgets are separate from [transport limits](timeline-sync.md#older-history). If rendering incrementally, reuse settled work and leave the unfinished line and open block in context; one long open block can still dominate cost. Check a possible trailing fence closer in its quote or list container, respecting code indentation. Hold an ambiguous closer until it closes, proves to be code or the reply ends, without rescanning settled text.
+
+Reference definitions can reinterpret earlier text, and HTML and tables can make block boundaries unsafe. Keep view and image identity stable; don't move a split while selection intersects the reply. Render completion as one document for [cross-paragraph selection](markdown-renderer.md#native-selection).
+
+## Measuring
+
+Count actual parser calls and input size, not renderer calls. Use deterministic counts for regressions; synthetic arrivals don't establish runtime smoothness. For [opt-in measurements](testing.md#opt-in-measurements), capture real arrivals, visible progress and frame stalls together, and retain build mode, viewport and samples. Follow [testing](testing.md) and [QA](qa.md).

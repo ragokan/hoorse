@@ -1,0 +1,270 @@
+// The subagents pill: the status segments, "Archive finished subagents" with its progress or retry count, a row per
+// child with its provider mark under the status overlay, the title base over the facts sm muted, the
+// archive action revealed on hover. The children are the direct children of the session in the tree, each with its status.
+// TODO: the source virtualizes more than 20 rows (track-list.tsx: a fixed-width panel without its
+// own scroll, a FlatList up to 400 tall, its keyboard); this panel scrolls them all (README).
+import { type JSX, View } from "nsh";
+import type { HostStore, SessionInfo, SessionNode } from "../../../core";
+import { projectSessionTree, sessionActivity } from "../../../core";
+import { Icon, IconButton, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
+import { isCompact, touchPrimaryPointer } from "../../../app";
+import { modelProviderBrand } from "../logic/agent-controls";
+import type { ArchiveFinishedStatus } from "../archive";
+import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow, type ComposerTrackPillSegment, type TrackBucket } from "./bar";
+
+export interface SubagentRow {
+  id: string;
+  title: string;
+  facts: string | null;
+  providerID?: string;
+  permanent?: boolean;
+  status: TrackBucket;
+  unavailable?: boolean;
+}
+
+function directChildren(nodes: readonly SessionNode[], sessionID: string): SessionNode[] {
+  for (const node of nodes) {
+    if (node.session.id === sessionID)
+      return [...node.children].sort((left, right) => left.session.time.created - right.session.time.created);
+    const nested = directChildren(node.children, sessionID);
+    if (nested.length) return nested;
+  }
+  return [];
+}
+
+/** A child is also working while its parent's subagent job runs. */
+function childStatus(host: HostStore, session: SessionInfo, launched: boolean): TrackBucket {
+  const sources = host.statusSources(session.id);
+  const bucket = sessionActivity({
+    session,
+    nested: true,
+    status: sources.status,
+    permissions: sources.permissions,
+    forms: sources.forms,
+    questionAudience: sources.questionAudience,
+    usageLimit: sources.usageLimit,
+  });
+  if (bucket === "needs_input") return bucket;
+  if (launched || sources.jobs) return "running";
+  // session-activity.ts: a failed outcome reads "failed" unconditionally; sessionActivity's
+  // unread gate (a nested child is never unread) would otherwise drop a plain failure to done.
+  return bucket ?? (session.outcome === "failed" ? "failed" : "done");
+}
+
+/** A session's direct children (a Side chat lists its own too: keepSideChats), oldest first (tracked). */
+export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] {
+  const edges = host.edges();
+  const tree = projectSessionTree(
+    [{ serverId: host.id, catalog: host.sessions() as SessionInfo[], edges: edges.edges, currentOperationIDs: edges.currentOperationIDs }],
+    { keepSideChats: true },
+  );
+  const unavailable = !host.connected();
+  const launched = host.launchedSubagents(sessionId);
+  return directChildren(tree, sessionId).map((node) => {
+    const model = node.session.model as { id?: string; providerID?: string; variant?: string } | undefined;
+    return {
+      id: node.session.id,
+      title: node.session.title ?? "",
+      status: childStatus(host, node.session, launched.has(node.session.id)),
+      unavailable,
+      facts: [node.session.agent, model?.id, model?.variant, node.permanent ? "permanent" : undefined].filter(Boolean).join(" · ") || null,
+      providerID: model?.providerID,
+      permanent: node.permanent,
+    };
+  });
+}
+
+type ActiveBucket = Exclude<TrackBucket, "done">;
+const ACTIVE_ORDER: ActiveBucket[] = ["needs_input", "failed", "usage_limited", "running", "attention"];
+
+function rowLabel(row: SubagentRow): string {
+  return row.unavailable ? `${row.title || "Subagent"} (Offline)` : row.title;
+}
+function rowBucket(row: SubagentRow): TrackBucket | null {
+  return row.unavailable ? null : row.status;
+}
+
+function statusLabel(bucket: ActiveBucket, count: number): string {
+  switch (bucket) {
+    case "running":
+      return `${count} working`;
+    case "failed":
+      return `${count} failed`;
+    case "usage_limited":
+      return `${count} usage limited`;
+    case "needs_input":
+      return count === 1 ? "1 needs input" : `${count} need input`;
+    case "attention":
+      return `${count} ready to review`;
+  }
+}
+
+/** buildSubagentPillPresentation: a mark and a count per state present, else "N subagents". */
+export function subagentPill(rows: readonly SubagentRow[]): { segments: ComposerTrackPillSegment[]; accessibilityLabel: string } {
+  const buckets = rows.filter((row) => !row.unavailable).map(rowBucket);
+  const counts = ACTIVE_ORDER.flatMap((bucket) => {
+    const count = buckets.filter((candidate) => candidate === bucket).length;
+    return count > 0 ? [{ bucket, count }] : [];
+  });
+  const offline = rows.filter((row) => row.unavailable).length;
+  if (!counts.length && !offline) {
+    const label = rows.length === 1 ? "1 subagent" : `${rows.length} subagents`;
+    return { segments: [{ bucket: null, text: label }], accessibilityLabel: label };
+  }
+  const labels = counts.map(({ bucket, count }) => statusLabel(bucket, count));
+  if (offline) labels.push(`${offline} offline`);
+  return {
+    segments: [
+      ...counts.map(({ bucket }, index) => ({ bucket, text: labels[index] ?? "" })),
+      ...(offline ? [{ bucket: null, text: `${offline} offline` }] : []),
+    ],
+    accessibilityLabel: labels.join(", "),
+  };
+}
+
+export function finishedSubagents(rows: readonly SubagentRow[]): SubagentRow[] {
+  return rows.filter((row) => !row.unavailable && row.status !== "running" && row.status !== "needs_input");
+}
+
+export function SubagentsTrack(props: {
+  rows: readonly SubagentRow[];
+  onOpenSubagent: (id: string) => void;
+  onArchiveSubagent: (id: string) => void;
+  onArchiveFinished?: () => void;
+  archiveFinishedStatus: ArchiveFinishedStatus;
+}) {
+  const status = () => props.archiveFinishedStatus;
+  const visible = () => props.rows.length > 0 || status().kind !== "idle";
+  const pill = () => subagentPill(props.rows);
+  const showArchiveFinished = () => finishedSubagents(props.rows).length > 0 || status().kind !== "idle";
+  return (
+    <If when={visible()}>
+      <ComposerTrackPill testID="subagents-track-header" panelTitle="Subagents" segments={pill().segments} accessibilityLabel={pill().accessibilityLabel}>
+        <If when={showArchiveFinished() && props.onArchiveFinished}>
+          <ComposerTrackActions divided={props.rows.length > 0}>
+            <ComposerTrackRow
+              accessibilityLabel="Archive finished subagents"
+              testID="subagents-track-archive-finished"
+              disabled={status().kind === "archiving"}
+              closeOnSelect={false}
+              onPress={() => props.onArchiveFinished?.()}
+            >
+              {(active) => (
+                <>
+                  <Icon name="archive" size={14} color={active() ? "foreground" : "foreground-muted"} />
+                  <UiText size="base" numberOfLines={1} class="min-w-0 shrink grow basis-auto">
+                    Archive finished subagents
+                  </UiText>
+                  <If when={status().kind === "archiving" ? (status() as { completedCount: number; totalCount: number }) : null}>
+                    {(progress) => (
+                      <UiText size="sm" color="foreground-muted" class="min-w-0" style={{ flexShrink: 2 }} testID="subagents-track-archive-progress">
+                        {`${progress().completedCount}/${progress().totalCount}`}
+                      </UiText>
+                    )}
+                  </If>
+                  <If when={status().kind === "failed" ? (status() as { failedCount: number; totalCount: number }) : null}>
+                    {(failed) => (
+                      <UiText size="sm" color="foreground-muted" class="min-w-0" style={{ flexShrink: 2 }} testID="subagents-track-archive-failed">
+                        {`Retry (${failed().failedCount}/${failed().totalCount})`}
+                      </UiText>
+                    )}
+                  </If>
+                </>
+              )}
+            </ComposerTrackRow>
+          </ComposerTrackActions>
+        </If>
+        <Each of={props.rows} key={(row) => row.id}>
+          {(row) => <SubagentsTrackRow row={row()} onOpen={() => props.onOpenSubagent(row().id)} onArchive={() => props.onArchiveSubagent(row().id)} />}
+        </Each>
+      </ComposerTrackPill>
+    </If>
+  );
+}
+
+function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArchive: () => void }) {
+  const label = () => (props.row.title || props.row.unavailable ? rowLabel(props.row) : "Loading...");
+  const showAction = (hovered: boolean) => touchPrimaryPointer || hovered;
+  return (
+    <ComposerTrackRow accessibilityLabel={label()} testID={`subagents-track-row-${props.row.id}`} onPress={props.onOpen}>
+      {(active) => (
+        <>
+          <StatusIcon bucket={rowBucket(props.row)} backdrop={active() ? "surface2" : "surface1"}>
+            <Icon name={modelProviderBrand(props.row.providerID)} size={14} color="foreground-muted" />
+          </StatusIcon>
+          <View class="min-w-0 shrink grow basis-auto">
+            <UiText size="base" numberOfLines={1}>
+              {label()}
+            </UiText>
+            <If when={props.row.facts}>
+              {(facts) => (
+                <UiText size="sm" color="foreground-muted" numberOfLines={props.row.permanent ? undefined : 1} testID={`subagents-track-row-facts-${props.row.id}`}>
+                  {facts()}
+                </UiText>
+              )}
+            </If>
+          </View>
+          <View class="flex-row items-center gap-1" style={{ opacity: showAction(active()) ? 1 : 0, pointerEvents: showAction(active()) ? "auto" : "none" }}>
+            {/* subagents/track.tsx SubagentActionButton: a ToolbarButton (its frame takes the hover wash, its
+                tooltip waits 300 ms) around a glyph in a fixed foregroundMuted (mutedIconColorMapping): no brightening. */}
+            <IconButton
+              icon="archive"
+              size="small"
+              compact={isCompact()}
+              color="foreground-muted"
+              hoverColor="foreground-muted"
+              accessibilityLabel={`Archive ${label()}`}
+              tooltip="Archive subagent"
+              tooltipPlacement="top"
+              tooltipDelay={TOOLTIP_DELAY.toolbar}
+              testID={`subagents-track-archive-${props.row.id}`}
+              onPress={props.onArchive}
+            />
+          </View>
+        </>
+      )}
+    </ComposerTrackRow>
+  );
+}
+
+const DOT_OFFSET = -2;
+const ALERT_OFFSET = -3;
+const DOT_SIZE = STATUS_GEOMETRY.filledDot + 2;
+const RING_OFFSET = DOT_OFFSET - (STATUS_GEOMETRY.ringFrame - DOT_SIZE) / 2;
+
+function overlayDot(bucket: TrackBucket | null) {
+  if (bucket === "failed") return "status-dot-danger" as const;
+  if (bucket === "usage_limited") return "status-dot-warning" as const;
+  if (bucket === "attention") return "status-dot-success" as const;
+  return null;
+}
+
+/** components/status-icon.tsx: the agent mark with the running ring, an 8 pt dot or the needs-input alert at its corner. */
+function StatusIcon(props: { bucket: TrackBucket | null; backdrop: "surface1" | "surface2"; children: JSX.Element }) {
+  return (
+    <View class="relative shrink-0 items-center justify-center" style={{ width: 14, height: 14 }}>
+      {props.children}
+      <If when={props.bucket === "running"}>
+        <View class="absolute" style={{ right: RING_OFFSET, bottom: RING_OFFSET }} role="progressbar" accessibilityLabel="Agent running">
+          <StatusRing backdrop={props.backdrop} />
+        </View>
+      </If>
+      <If when={overlayDot(props.bucket)}>
+        {(color) => (
+          <View
+            class={`absolute rounded-full border bg-${color()} border-${props.backdrop}`}
+            style={{ right: DOT_OFFSET, bottom: DOT_OFFSET, width: DOT_SIZE, height: DOT_SIZE }}
+          />
+        )}
+      </If>
+      <If when={props.bucket === "needs_input"}>
+        <View
+          class="absolute items-center justify-center rounded-full bg-status-dot-warning"
+          style={{ right: ALERT_OFFSET, bottom: ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
+        >
+          <Icon name="circle-alert" size={STATUS_GEOMETRY.alert} color="surface0" />
+        </View>
+      </If>
+    </View>
+  );
+}

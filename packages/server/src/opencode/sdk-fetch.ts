@@ -1,0 +1,72 @@
+import { OpenCode, type OpenCodeClient } from "@opencode/client";
+import type { OpenCodeCallRequest } from "@hoorse/protocol/opencode";
+import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
+import type { OpenCodeBridge, OpenCodePermission } from "./index.js";
+
+/** Private native reads still use the authenticated daemon connection. */
+export function nativeClient(
+  connection: OpenCodeConnection,
+  endpoint: OpenCodeEndpoint,
+  signal: AbortSignal,
+  onStatus?: (status: number) => void,
+): OpenCodeClient {
+  const fetch = async (url: URL, init?: RequestInit) => {
+    const response = await connection.fetch(endpoint, url.href, { ...init, signal });
+    onStatus?.(response.status);
+    return response;
+  };
+  return OpenCode.make({ baseUrl: endpoint.url, fetch: fetch as typeof globalThis.fetch });
+}
+
+/**
+ * OpenCode's own typed client for the daemon's reads. Each request goes through the bridge's
+ * admitted call, the same path the app's tunnel uses, so policy and deadlines still apply. A bridge
+ * refusal rejects the fetch, which the SDK reports as a `ClientError`; a native error answer keeps
+ * its status and body, which the SDK throws as the declared error (`isSessionNotFoundError`).
+ */
+export function bridgeClient(
+  bridge: Pick<OpenCodeBridge, "call">,
+  permissions: readonly OpenCodePermission[],
+  signal?: AbortSignal,
+): OpenCodeClient {
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const query: Record<string, string | string[]> = {};
+    for (const key of new Set(url.searchParams.keys())) {
+      const values = url.searchParams.getAll(key);
+      query[key] = values.length === 1 ? values[0]! : values;
+    }
+    const signals = [init?.signal, signal].filter((value) => value instanceof AbortSignal);
+    const { payload } = await bridge.call(
+      permissions,
+      {
+        type: "opencode.call.request",
+        requestId: crypto.randomUUID(),
+        method: (init?.method ?? "GET") as OpenCodeCallRequest["method"],
+        path: url.pathname,
+        ...(Object.keys(query).length ? { query } : {}),
+        ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) as unknown } : {}),
+      },
+      signals.length ? AbortSignal.any(signals) : undefined,
+    );
+    // Annotated, so ArkType's precompiler can tell no Type is read.
+    const failure: { code: string; message: string } | null = payload.error;
+    if (failure) throw new Error(`${failure.code}: ${failure.message}`);
+    const { body } = payload;
+    if (body.encoding === "empty") return new Response(null, { status: payload.status });
+    return new Response(
+      body.encoding === "json" ? JSON.stringify(body.data) : Buffer.from(body.data, "base64"),
+      {
+        status: payload.status,
+        headers: {
+          "content-type":
+            body.encoding === "json" ? "application/json" : "application/octet-stream",
+        },
+      },
+    );
+  };
+  return OpenCode.make({
+    baseUrl: "http://opencode.invalid",
+    fetch: fetch as typeof globalThis.fetch,
+  });
+}

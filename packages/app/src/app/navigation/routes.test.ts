@@ -1,0 +1,96 @@
+import { expect, test } from "nsh/test";
+import { isRestorableRoute, resolveStartupRoute } from "./router";
+import { normalizeSettingsRoute, parseRoute, routeKey, routePath, sameRoute } from "./routes";
+
+test("the new route takes a folder and a draft, as buildNewSessionRoute", () => {
+  expect(routePath({ kind: "new", hostId: "local" })).toBe("/h/local/new");
+  expect(routePath({ kind: "new", hostId: "local", folder: "/Users/me/code/app" })).toBe(
+    "/h/local/new?folder=%2FUsers%2Fme%2Fcode%2Fapp",
+  );
+  expect(routePath({ kind: "new", hostId: "local", folder: "/a", draftId: "d1", draftHostId: "buildbox" })).toBe(
+    "/h/local/new?folder=%2Fa&draftId=d1&draftServerId=buildbox",
+  );
+  expect(parseRoute({ kind: "new", hostId: "local", folder: "/a", draftId: "d1" })).toEqual({
+    kind: "new",
+    hostId: "local",
+    folder: "/a",
+    draftId: "d1",
+  });
+  expect(parseRoute({ kind: "new", hostId: "local", folder: "" })).toEqual({ kind: "new", hostId: "local" });
+  // Another folder is another form.
+  expect(sameRoute({ kind: "new", hostId: "local" }, { kind: "new", hostId: "local", folder: "/a" })).toBe(false);
+  expect(routeKey({ kind: "new", hostId: "local" })).toBe("new:local");
+});
+test("route params: archived opens, automations filters, the Projects list, the MCP page's folder", () => {
+  // Without the new params, keys and paths are as before.
+  expect(routeKey({ kind: "session", hostId: "local", sessionId: "s1" })).toBe("session:local:s1");
+  expect(routeKey({ kind: "host-automations", hostId: "local" })).toBe("host-automations:local");
+  expect(routeKey({ kind: "automations" })).toBe("automations");
+  expect(routeKey({ kind: "settings", page: "projects", hostId: "local" })).toBe("settings:projects:local");
+  expect(routePath({ kind: "host-automations", hostId: "local" })).toBe("/h/local/automations");
+  expect(routePath({ kind: "settings", page: "mcp", hostId: "local" })).toBe("/settings/hosts/local?section=mcp");
+
+  const archived = { kind: "session", hostId: "local", sessionId: "s1", archived: true } as const;
+  expect(routePath(archived)).toBe("/h/local/s/s1?archived=1");
+  expect(sameRoute(archived, { kind: "session", hostId: "local", sessionId: "s1" })).toBe(false);
+  expect(parseRoute(archived)).toEqual(archived);
+  expect(parseRoute({ ...archived, archived: "1" })).toEqual({ kind: "session", hostId: "local", sessionId: "s1" });
+
+  const filtered = { kind: "host-automations", hostId: "local", status: "ended", sessionId: "ses 1" } as const;
+  expect(routePath(filtered)).toBe("/h/local/automations?status=ended&sessionID=ses%201");
+  expect(parseRoute(filtered)).toEqual(filtered);
+  expect(parseRoute({ kind: "host-automations", hostId: "local", status: "paused", sessionId: "" })).toEqual({
+    kind: "host-automations",
+    hostId: "local",
+  });
+  expect(sameRoute(filtered, { kind: "host-automations", hostId: "local", status: "ended" })).toBe(false);
+  expect(routePath({ kind: "automations", status: "ended" })).toBe("/automations?status=ended");
+  expect(parseRoute({ kind: "automations", status: "ended" })).toEqual({ kind: "automations", status: "ended" });
+  expect(parseRoute({ kind: "automations", status: "x" })).toEqual({ kind: "automations" });
+
+  // Projects is one list per host: there is no per-project address, so a projectId is dropped.
+  const projects = { kind: "settings", page: "projects", hostId: "local" } as const;
+  expect(routePath(projects)).toBe("/settings/hosts/local?section=projects");
+  expect(parseRoute(projects)).toEqual(projects);
+  expect(parseRoute({ ...projects, projectId: "prj_1" })).toEqual(projects);
+  const mcp = { kind: "settings", page: "mcp", hostId: "local", directory: "/Users/me/app" } as const;
+  expect(routePath(mcp)).toBe("/settings/hosts/local?section=mcp&directory=%2FUsers%2Fme%2Fapp");
+  expect(parseRoute(mcp)).toEqual(mcp);
+  // A host's params need the host.
+  expect(parseRoute({ kind: "settings", page: "projects", projectId: "prj_1" })).toEqual({ kind: "settings", page: "projects" });
+});
+
+test("an archived open is not where the app reopens", () => {
+  const live = { kind: "session", hostId: "local", sessionId: "s1" } as const;
+  expect(isRestorableRoute(live)).toBe(true);
+  expect(isRestorableRoute({ ...live, archived: true })).toBe(false);
+  expect(isRestorableRoute({ kind: "host-automations", hostId: "local", status: "ended" })).toBe(true);
+  expect(resolveStartupRoute({ lastRoute: { ...live, archived: true }, hostIds: ["local"] })).toEqual({ kind: "new", hostId: "local" });
+});
+test("old Settings pages open where their sections moved (MERGED_SETTINGS_SECTION_SLUGS)", () => {
+  expect(normalizeSettingsRoute({ kind: "settings", page: "sidebar" })).toEqual({ kind: "settings", page: "appearance" });
+  // General is gone: its address, and the Chat and Terminal sections, open the first device page.
+  expect(normalizeSettingsRoute({ kind: "settings", page: "general" })).toEqual({ kind: "settings", page: "hosts" });
+  expect(normalizeSettingsRoute({ kind: "settings", page: "terminal" })).toEqual({ kind: "settings", page: "hosts" });
+  expect(normalizeSettingsRoute({ kind: "settings", page: "chat" })).toEqual({ kind: "settings", page: "hosts" });
+  // About is its own page again, not General.
+  expect(normalizeSettingsRoute({ kind: "settings", page: "about" })).toEqual({ kind: "settings", page: "about" });
+  // Own keys only.
+  expect(normalizeSettingsRoute({ kind: "settings", page: "constructor" })).toEqual({ kind: "settings", page: "constructor" });
+  // A host's Connections moved to its page under This device → Saved hosts.
+  expect(normalizeSettingsRoute({ kind: "settings", page: "connections", hostId: "local" })).toEqual({
+    kind: "settings",
+    page: "hosts",
+    hostId: "local",
+  });
+  expect(parseRoute({ kind: "settings", page: "sidebar" })).toEqual({ kind: "settings", page: "appearance" });
+  expect(normalizeSettingsRoute({ kind: "history" })).toEqual({ kind: "history" });
+});
+
+test("a host's Overview and Subscriptions pages open its merged Saved hosts page; a project's address opens the project list", () => {
+  expect(normalizeSettingsRoute({ kind: "settings", page: "host", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
+  expect(normalizeSettingsRoute({ kind: "settings", page: "accounts", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
+  expect(normalizeSettingsRoute({ kind: "settings", page: "agents", hostId: "local" })).toEqual({ kind: "settings", page: "hosts", hostId: "local" });
+  // The per-project page is gone: its address keeps the host and opens the list.
+  expect(parseRoute({ kind: "settings", page: "projects", hostId: "local", projectId: "prj_1" })).toEqual({ kind: "settings", page: "projects", hostId: "local" });
+});

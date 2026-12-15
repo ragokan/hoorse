@@ -1,0 +1,389 @@
+// Hover is the nearest `group` (the row and its details): the label brightens, the icon slot shows the
+// chevron, the open-file button appears.
+// In the timeline the stream's gaps space the rows, so the badge has no margins of its own here.
+import { cleanup, computed, createAnimatedValue, createMotion, effect, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
+import { touchPrimaryPointer } from "../../../app";
+import { fontSizes, lineHeightOf } from "../../../ui/appearance";
+import { Icon, type IconName } from "../../../ui/icons/Icon";
+import { cx } from "../../../ui/controls/shared";
+import { sizedValue, sizingClass } from "../../../ui/mobile/sizing";
+import { indicatorSteps, playShimmerSweep, shimmerDurationMs, shimmerTrack } from "../../../ui/motion";
+import { heavierText, textSize, UiText } from "../../../ui/text";
+import { Pressable } from "../../../ui/controls/pressable";
+import { useOptionalTimeline } from "../view-state";
+import { formatDiffCount } from "../../composer/tracks/diff-stat";
+import type { EditLineCounts } from "../logic/diff";
+
+/** The row's hover pill reaches past the column by this much on each side (the mockup's 4). */
+export const TOOL_ROW_BLEED = 4;
+/** The mask of the shimmer's band (SHIMMER_GRADIENT's alpha). */
+const SHIMMER_MASK =
+  "linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.45) 24%, rgba(0, 0, 0, 1) 40%, rgba(0, 0, 0, 1) 60%, rgba(0, 0, 0, 0.45) 76%, rgba(0, 0, 0, 0) 100%)";
+
+/**
+ * A row's text: the `compact` step, regular; in the stream (`heavierText`) one step heavier. A group's summary and a
+ * tool call's verb and target all take it (the user: a tool row reads like the summary, no bold verb, no code face).
+ */
+const LABEL = `${textSize.compact} font-normal`;
+const LABEL_HEAVY = `${textSize.compact} font-book`;
+/** Row glyphs keep the summary row's sizes: the glyph 14 and the chevron 12. */
+const GLYPH_SIZE = 14;
+const CHEVRON_SIZE = 12;
+const ELLIPSIS: TextStyle = { numberOfLines: 1, textOverflow: "ellipsis" };
+/** A row's content height inside the header's 1 pt border: a summary is 26 pt on a pointer, a tool call 27 (the mockup's), both 32 on touch. */
+const SUMMARY_HEIGHT = { touch: 30, pointer: 24 };
+const TOOL_HEIGHT = sizingClass("min-h", { touch: 30, pointer: 25 });
+/** A summary wraps to a second line and cuts with an ellipsis only past it: its counts run long, and one line hard-clips them on a phone. */
+const SUMMARY_LINES: TextStyle = { numberOfLines: 2, textOverflow: "ellipsis" };
+
+/** A wrapped label (a summary's): its text style, and the padding that centres its first line in the row's height. */
+interface LabelLines {
+  style: TextStyle[];
+  pad: number;
+}
+
+export interface ExpandableBadgeProps {
+  label: string;
+  secondaryLabel?: string;
+  /** An edit's added and removed lines, after the secondary label. */
+  diffCounts?: EditLineCounts;
+  icon?: IconName | null;
+  /** The glyph's status colour (a task's ✓ or ring), in place of the muted one. */
+  iconColor?: "status-success" | "status-running";
+  isExpanded: boolean;
+  onToggle?: () => void;
+  /** A peer message's target session: the row opens it, an info button toggles the details. */
+  onOpenTarget?: () => void;
+  onOpenFile?: () => void;
+  renderDetails?: () => JSX.Element;
+  isLoading?: boolean;
+  /** A group still live between its calls: its shimmer stays mounted, hidden, until the next call runs. */
+  isLive?: boolean;
+  /** The call failed: its glyph is the theme's red (a group's summary shows a warning in orange). */
+  isError?: boolean;
+  /** The row's mark at its end: a ✓, or a short text (`exit`: a command's exit code, in the code face). */
+  result?: "ok" | { text: string; exit?: boolean };
+  /** A group's summary row: a chevron and the glyph, muted, and details that do not sit in a card. */
+  summary?: boolean;
+  /** A tool call's row: a medium verb in foreground and its target in the code face. */
+  tool?: boolean;
+  /** Content under the header, such as a group's tool images, on the chat text's rails. */
+  afterHeader?: JSX.Element;
+  testID?: string;
+}
+
+function measure(set: (value: { x: number; width: number }) => void) {
+  return (event: { bounds: { origin: { x: number }; size: { width: number } } }) =>
+    set({ x: event.bounds.origin.x, width: event.bounds.size.width });
+}
+
+/** An edit's counts in the session pill's colours, pinned after the file name. `hidden` is the open-file overlay's copy. */
+function DiffCounts(props: { counts: EditLineCounts; hidden?: boolean }) {
+  return (
+    <View class={cx("ml-2 shrink-0 flex-row items-center gap-[5px]", props.hidden && "opacity-0")} accessibilityElementsHidden={props.hidden}>
+      <UiText size="meta" mono color="status-success">{`+${formatDiffCount(props.counts.additions)}`}</UiText>
+      <UiText size="meta" mono color="status-danger-text">{`−${formatDiffCount(props.counts.deletions)}`}</UiText>
+    </View>
+  );
+}
+
+/** The mark at a row's end: a ✓ (the call went through), `exit 1` in red, or a failed call's error line, muted. */
+function ResultMark(props: { result: NonNullable<ExpandableBadgeProps["result"]> }) {
+  const text = () => (props.result === "ok" ? undefined : props.result);
+  return (
+    <>
+      <If when={props.result === "ok"}>
+        <View class="ml-auto shrink-0 pl-3">
+          <Icon name="check" size={14} color="status-success" />
+        </View>
+      </If>
+      <If when={text()}>
+        {(result) => (
+          <UiText
+            size="meta"
+            mono={result().exit}
+            color={result().exit ? "status-danger-text" : "foreground-muted"}
+            class="ml-auto max-w-[45%] min-w-0 shrink pl-3"
+            numberOfLines={1}
+          >
+            {result().text}
+          </UiText>
+        )}
+      </If>
+    </>
+  );
+}
+
+function countsLabel(counts: EditLineCounts): string {
+  return `+${formatDiffCount(counts.additions)} -${formatDiffCount(counts.deletions)}`;
+}
+
+/**
+ * The running shimmer (the source's web shimmer): a white copy of the labels shows through a band of
+ * gradient alpha that sweeps from before the label to the end of the secondary label. The sweep is
+ * stepped on the shared indicator clock (a whole number of 1/30 s steps per pass, `getShimmerCycle`),
+ * so it turns over with the status ring beside it. The band moves; its copy of the labels moves back
+ * by as much, so the copy stays on the labels.
+ *
+ * The animation runs in phase (0 to 1 along the track), and the track's start and length are values
+ * the labels' geometry sets: a label that grows, or a secondary label measured after the first frame,
+ * moves the band's ends without restarting the sweep. It plays only while `visible`, so a group's summary
+ * keeps one shimmer mounted between its calls instead of building one per call.
+ */
+function Shimmer(props: {
+  label: string;
+  secondaryLabel?: string;
+  /** The labels' faces, which the copy needs to match for the band to sit on the text. */
+  labelFont: string;
+  secondaryFont: string;
+  secondaryStyle: TextStyle[];
+  label0: { x: number; width: number };
+  secondary0: { x: number; width: number } | null;
+  rowWidth: number;
+  /** A wrapped label (a summary): the copy sets on the same lines. */
+  lines?: LabelLines;
+  /** A call is running: the band shows and sweeps. */
+  visible: boolean;
+}) {
+  const motion = createMotion();
+  const trackStart = createAnimatedValue(0);
+  const trackLength = createAnimatedValue(1);
+  const x = motion.translateX.mul(trackLength).add(trackStart);
+  const back = x.mul(-1);
+  const track = computed(() => shimmerTrack(props.label0, props.secondaryLabel ? props.secondary0 : null));
+  effect(() => {
+    trackStart.set(track().from);
+    trackLength.set(track().length);
+  });
+  const steps = computed(() => indicatorSteps(shimmerDurationMs(props.label.trim().length + (props.secondaryLabel?.trim().length ?? 0))));
+  effect(() => {
+    if (!props.visible) return;
+    cleanup(playShimmerSweep(motion, 0, 1, steps(), Date.now()));
+  });
+  return (
+    <View class="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: props.visible ? 1 : 0 }} accessibilityElementsHidden testID="tool-shimmer">
+      <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: track().band, translate: [x, 0], maskImage: SHIMMER_MASK, overflow: "hidden" }}>
+        <View class="absolute bottom-0 left-0 top-0 flex-row items-center" style={{ width: props.rowWidth, translate: [back, 0], paddingVertical: props.lines?.pad }}>
+          <Text class={`${props.labelFont} ${props.lines ? "min-w-0 shrink" : "shrink-0"} text-palette-white`} style={props.lines?.style ?? { numberOfLines: 1 }}>
+            {props.label}
+          </Text>
+          {props.secondaryLabel ? (
+            <Text class={`${props.secondaryFont} ml-2 min-w-0 shrink text-palette-white`} style={props.secondaryStyle}>
+              {props.secondaryLabel}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function ExpandableBadge(props: ExpandableBadgeProps) {
+  const env = useOptionalTimeline();
+  const discloses = () => Boolean(props.onToggle && !props.onOpenTarget);
+  const onPrimary = () => props.onOpenTarget ?? props.onToggle;
+  // A disclosure toggle holds its header in place through the change (agent-stream-disclosure.md);
+  // outside a timeline it applies directly.
+  let headerNode: ViewRef | undefined;
+  const toggle = () => {
+    const apply = () => props.onToggle?.();
+    if (env && headerNode) env.view.requestDisclosureHold({ trigger: headerNode, edge: "top", apply });
+    else apply();
+  };
+  const expanded = () => props.isExpanded;
+  // A summary's label sets on its own line height (`lineHeightOf`), so the glyphs can sit level with its first line: they take a
+  // frame of one row's height (or of the line, if that is taller), and the label's padding centres the first line in the same frame.
+  const line = () => lineHeightOf(fontSizes().compact, "ui");
+  const frame = () => Math.max(sizedValue(SUMMARY_HEIGHT), line());
+  const lines = (): LabelLines | undefined => (props.summary ? { style: [{ lineHeight: line() }, SUMMARY_LINES], pad: (frame() - line()) / 2 } : undefined);
+  const labelBox = signal({ x: 0, width: 0 });
+  const secondaryBox = signal<{ x: number; width: number } | null>(null);
+  const rowWidth = signal(0);
+
+  // A group's summary and a tool call (verb then target) read alike: muted, the row's face and weight; a task's row is
+  // a muted verb then its text in foreground.
+  const heavier = heavierText();
+  const labelFont = () => (heavier ? LABEL_HEAVY : LABEL);
+  const secondaryFont = labelFont;
+  const secondaryStyle = () => [ELLIPSIS];
+  const summaryLike = () => props.summary || props.tool;
+  const labelClass = () =>
+    cx(
+      labelFont(),
+      props.summary ? "min-w-0 shrink" : "shrink-0",
+      props.isLoading
+        ? "text-foreground opacity-[0.72]"
+        : summaryLike()
+          ? "text-foreground-muted group-hover:text-foreground-secondary"
+          : expanded()
+            ? "text-foreground"
+            : "text-foreground-muted group-hover:text-foreground",
+    );
+  const secondaryClass = () =>
+    cx(
+      secondaryFont(),
+      "ml-2 min-w-0 shrink",
+      props.tool ? (props.isLoading ? "text-foreground opacity-[0.72]" : "text-foreground-muted group-hover:text-foreground-secondary") : "text-foreground",
+    );
+
+  // A failed call keeps its own glyph, in red; a group's summary with a failure shows a warning triangle in orange.
+  const iconNode = (extra?: string) => {
+    const name = props.isError && props.summary ? "triangle-alert" : (props.icon ?? (props.isError ? "triangle-alert" : null));
+    if (!name) return null;
+    const color = props.isError ? (props.summary ? "status-warning" : "status-danger") : (props.iconColor ?? "foreground-muted");
+    return (
+      <Icon
+        name={name}
+        size={GLYPH_SIZE}
+        color={color}
+        hoverColor={props.isError || props.iconColor ? undefined : "foreground"}
+        class={extra}
+        testID={props.summary ? "tool-summary-glyph" : "tool-row-glyph"}
+      />
+    );
+  };
+
+  const header = (
+    <Pressable
+      class={cx(
+        // Every row is a hover pill, radius 7, open or not: mockup 01 draws no card around an open row; its details draw
+        // their own frames (tool-call-details.tsx).
+        "overflow-hidden rounded-[7px] border border-transparent pl-0 pr-2.5",
+        onPrimary() && "hover:bg-surface1 active:opacity-90",
+        props.onOpenTarget && "min-w-0 flex-1",
+      )}
+      disabled={!onPrimary()}
+      expanded={discloses() ? expanded() : null}
+      accessibilityLabel={[props.label, props.secondaryLabel, props.diffCounts && countsLabel(props.diffCounts)].filter(Boolean).join(" ")}
+      testID="tool-call-badge-header"
+      onPress={() => (props.onOpenTarget ? props.onOpenTarget() : toggle())}
+    >
+      <View
+        class={cx("flex-row", props.summary ? "items-start" : cx("items-center", TOOL_HEIGHT))}
+        ref={(node) => {
+          headerNode = node;
+        }}
+      >
+        {props.summary ? (
+          <View class="flex-row items-center" style={{ height: frame() }}>
+            <Icon name={expanded() ? "chevron-down" : "chevron-right"} size={CHEVRON_SIZE} color="foreground-muted" class="ml-1 mr-[7px]" style={{ opacity: 0.8 }} testID="tool-summary-chevron" />
+            {iconNode("mr-[7px]")}
+          </View>
+        ) : (
+          <View class="mr-1 w-[22px] items-center justify-center">
+            {discloses() ? (
+              <>
+                <View class={expanded() ? "opacity-0" : "group-hover:opacity-0"}>{iconNode()}</View>
+                <View
+                  class={cx("absolute", expanded() ? "opacity-100" : "opacity-0 group-hover:opacity-100")}
+                  style={{ marginLeft: -4, transform: expanded() ? [{ rotate: "90deg" }] : undefined }}
+                >
+                  <Icon name="chevron-right" size={CHEVRON_SIZE} color="foreground" testID="tool-row-chevron" />
+                </View>
+              </>
+            ) : (
+              iconNode()
+            )}
+          </View>
+        )}
+        <View
+          class="relative flex-1 flex-row items-center overflow-hidden"
+          style={lines() ? { minHeight: frame(), paddingVertical: lines()!.pad } : undefined}
+          onLayout={(event) => rowWidth.set(event.bounds.size.width)}
+        >
+          <Text class={labelClass()} style={lines()?.style ?? { numberOfLines: 1 }} onLayout={measure((box) => labelBox.set(box))}>
+            {props.label}
+          </Text>
+          {props.secondaryLabel ? (
+            <Text class={secondaryClass()} style={secondaryStyle()} onLayout={measure((box) => secondaryBox.set(box))}>
+              {props.secondaryLabel}
+            </Text>
+          ) : null}
+          {props.diffCounts ? <DiffCounts counts={props.diffCounts} /> : null}
+          {props.onOpenFile ? <View class="w-0 shrink-0 group-hover:w-[26px]" style={{ height: 1 }} /> : null}
+          {props.result ? <ResultMark result={props.result} /> : null}
+          <If when={(props.isLoading || props.isLive) && rowWidth() > 0 && labelBox().width > 0}>
+            <Shimmer
+              label={props.label}
+              secondaryLabel={props.secondaryLabel}
+              labelFont={labelFont()}
+              secondaryFont={secondaryFont()}
+              secondaryStyle={secondaryStyle()}
+              label0={labelBox()}
+              secondary0={secondaryBox()}
+              rowWidth={rowWidth()}
+              lines={lines()}
+              visible={!!props.isLoading}
+            />
+          </If>
+        </View>
+      </View>
+    </Pressable>
+  );
+
+  return (
+    <View class="group" style={{ marginHorizontal: -TOOL_ROW_BLEED }} testID={props.testID}>
+      {props.onOpenTarget ? (
+        <View class="flex-row items-center">
+          {header}
+          {props.onToggle ? (
+            <Pressable
+              class="h-8 w-8 items-center justify-center rounded-xl hover:bg-interaction-highlight"
+              expanded={expanded()}
+              accessibilityLabel="Peer message details"
+              onPress={toggle}
+            >
+              <Icon name="info" size={14} color="foreground" />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        header
+      )}
+      {props.onOpenFile ? (
+        // Laid over the header with its border and padding, so the button lands after the labels.
+        <View class="pointer-events-none absolute left-0 right-0 top-0 rounded-[7px] border border-transparent pl-0 pr-2.5">
+          <View class={cx("flex-row items-center", TOOL_HEIGHT)}>
+            <View class="mr-1 w-[22px]" />
+            <View class="flex-1 flex-row items-center overflow-hidden">
+              <Text class={cx(labelClass(), "opacity-0")} style={{ numberOfLines: 1 }} accessibilityElementsHidden>
+                {props.label}
+              </Text>
+              {props.secondaryLabel ? (
+                <Text class={cx(secondaryClass(), "opacity-0")} style={secondaryStyle()} accessibilityElementsHidden>
+                  {props.secondaryLabel}
+                </Text>
+              ) : null}
+              {props.diffCounts ? <DiffCounts counts={props.diffCounts} hidden /> : null}
+              <Pressable
+                class="group pointer-events-none ml-1 shrink-0 rounded-md p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
+                accessibilityLabel="Open file"
+                accessibilityElementsHidden={touchPrimaryPointer}
+                testID="tool-call-open-file"
+                onPress={() => props.onOpenFile?.()}
+              >
+                {/* The button is the glyph's group: it brightens while the button is hovered. */}
+                <View class="h-[14px] w-[14px]">
+                  <Icon name="file-symlink" size={14} color="foreground-muted" hoverColor="foreground" />
+                </View>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {/* `afterHeader`: the bleed is for the header's hover fill; content below it starts where the chat text does. */}
+      {props.afterHeader ? <View style={{ marginHorizontal: TOOL_ROW_BLEED }}>{props.afterHeader}</View> : null}
+      {expanded() && props.renderDetails ? (
+        // A call's details sit 4 under its header at the chat text's edge (as `afterHeader` does); a group's rows keep the row's
+        // bleed for their own hover pills.
+        <View
+          class={cx("min-w-0 shrink overflow-hidden select-text", !props.summary && "pt-1")}
+          style={props.summary ? undefined : { marginHorizontal: TOOL_ROW_BLEED }}
+          testID="tool-call-badge-details"
+        >
+          {props.renderDetails()}
+        </View>
+      ) : null}
+    </View>
+  );
+}

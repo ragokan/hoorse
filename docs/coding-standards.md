@@ -1,0 +1,129 @@
+# Coding Standards
+
+Use the smallest change that gives the behavior one clear owner. Follow the package boundaries in
+[architecture](architecture.md) and the names in [the glossary](glossary.md).
+
+For testing rules, see [testing.md](testing.md).
+
+## Core principles
+
+- **Zero complexity budget** — every abstraction must justify itself with a specific, current benefit.
+- **YAGNI** — build features and abstractions only when needed. A function called once is indirection, not abstraction.
+- **No "while I'm at it" cleanups** — make the change you came for. Drive-by edits hide in the diff.
+- **Functional and declarative** over object-oriented.
+- **`function` declarations** over arrow function assignments.
+- **`interface`** over `type` when both work.
+- Avoid pass-through `index.ts` barrels. Use intentional public entry points such as `src/app` and `src/ui`; otherwise import from the source.
+
+## Shell scripts
+
+- Bash scripts always use `#!/usr/bin/env bash`. Never hard-code `/bin/bash`: on macOS that is Bash 3.2, while `env` finds the Bash on PATH.
+
+## Comments and noise
+
+- Delete any comment where removing it loses zero information. Comments explain _why_, not _what_.
+- No tutorial comments (`// Use destructuring to...`), decorative section dividers (`// ===== Helpers =====`; organize with files and modules), hedging comments (`// might need to revisit`; if you're unsure, investigate) or commented-out code (git remembers).
+- No `console.log` / `debugger` left behind. No `TODO: implement` stubs — if it needs to exist, write it.
+
+## Confidence: commit to a shape
+
+- Validate at boundaries (network, IPC, user input, file I/O), trust types internally. After the parse, the value is what its type says.
+- Every `?.` and `??` past the validation boundary is unconfident code — either the boundary should resolve it, or the type should reflect reality.
+- No defensive checks for conditions the type system already rules out (`if (!agent) return` on a non-nullable parameter).
+- No speculative `try/catch`. If you can't say what you're catching and why, don't catch.
+- Optionality is a design decision. Distinct valid states → discriminated union, never an `{ isLoading; error?; data? }` bag. Intentionally empty → explicit `null`. Keep optionality at real boundaries.
+
+## Types
+
+- No `any`. No `as` casts to bypass errors. No `@ts-ignore` / `@ts-expect-error`. Narrow with `if` / schema validation; let the compiler check harder, not less.
+- If an ArkType Type exists, the TypeScript type is `typeof Schema.infer`. Never hand-write a parallel type.
+- One canonical type per concept. Layer-specific views are `Pick` / `Omit`, not duplicated fields.
+- Name multi-property object shapes — no inline `Array<{ ... }>` or `Promise<{ ... }>` in signatures, returns, or generic args.
+- Use string literal unions, not raw `string`, when the value is one of a known set. Catches typos at compile time.
+- Object parameters past the obvious-name threshold: 3+ args, any boolean arg, any optional arg → object. `(thing, true, false, true)` is unreadable at the call site.
+
+## Errors
+
+- Throw typed error classes that carry the fields a caller would want to read. Plain `Error("Session not found")` collapses structured info into a string.
+- Catch blocks branch on `instanceof` for what they can handle; rethrow the rest. No `catch (e) { return null }`.
+- Separate user-facing copy from log/debug strings — don't make one string serve telemetry, logs, and the UI.
+- Fail explicitly. If the caller asked for X and X isn't available, throw — don't silently substitute Y.
+- Every fallible user action owns explicit pending, success, and failure UI. Console logs and unverified platform alerts do not satisfy this contract. See [testing.md](testing.md#fallible-user-actions).
+- A capability advertised to a client means the current runtime can perform the action, not merely that its RPC handler exists. If an unavailable action needs explanatory UI, send the runtime fact or reason separately and keep the server-side refusal fail-closed.
+
+## Density
+
+- Nested ternaries are forbidden. A single ternary is fine only when both branches are a single identifier or trivial access (`x ? a : b`).
+- Boolean expressions with 2+ clauses or mixed concerns → name the conditions.
+- Object literals assemble pre-computed values; don't pack branching and lookups into property positions.
+- Operations wrapping operations (`Object.fromEntries(arr.filter(...).map(...))`, `Math.max(...xs.map(...))`) → break into named intermediates.
+- Max 3 levels of nesting (callbacks, views, control flow). Above that, extract.
+
+## Structure and modules
+
+- A directory is a module, not a namespace. One intentional public surface; internal files stay internal.
+- Let the directory name carry its domain. Avoid repeating it in every child filename; deepen the path when one name has to do double duty.
+- Filenames ending in `-utils`, `-helpers`, `-manager`, `-handler`, `-controller`, `-formatter`, `-builder` are a smell — the path didn't carry enough domain.
+- Boundary returns answer the caller's question (active sessions), not "here's my storage" (every caller filtering the full list).
+- One adapter means a hypothetical seam; two adapters means a real one. Don't define a port until something actually varies across it.
+- Pass-through modules fail the deletion test — if removing the module makes callers go straight to what they wanted, delete it.
+- Centralize policy. The same discriminator (`kind`, `status`, `presentation`) branched in 3+ files → policy table, not another `else if` per case.
+- New features get a home before implementation. A feature smeared across 5 shared files is the same slop as a flat-peer namespace.
+- When placement is unclear, say so and ask instead of dropping new files at the nearest root.
+
+## Stores
+
+- A hand-built store keeps its listeners in `createListenerSet` (`packages/protocol/src/listener-set.ts`). Expose its stable `subscribe` directly and start and stop the source in `first` and `last`. Keyed sets, sets that replay to a new subscriber and sets that isolate a throwing listener stay hand-built.
+- The saved host's store owns OpenCode state. Reuse its narrow reads and focused demand paths; don't fetch a second session replica in a view.
+- For hot collections, read structurally shared inputs once in the owner and pass keyed row models down, even in retained panels. Keep unchanged row objects and one cache per projection (see `createSessionTreeProjection` and `createRowNodes` in `src/core/model/tree.ts`). Equality checks don't stop selectors from running; a hot selector must be O(1) when its relevant inputs are unchanged.
+
+## Reactive views
+
+- Define components at module scope. Views render and dispatch; models own transitions. Keep values that drive the view in reactive state and nonreactive handles out of it.
+- Derive values with tracked reads. Use effects for external work such as network, timers, and subscriptions, not cascades that compute state.
+- Key reorderable or filterable lists by stable ID, never by array index. Give context stable values or accessors; read changing values narrowly, such as status rather than the whole session.
+- Hoist static literals to module scope with `as const`. Make cached identity depend on actual input data, not untracked mutable reads.
+
+## Platform gating
+
+Write shared code for macOS, iOS and Android. The `"web"` host is for tests, not a product target; don't add browser-only features.
+
+Use the shared gates in `platform/form-factor.ts`: `isNative` for native-only APIs, `isDesktop` for desktop paths, and `isCompact()` for layout. Compact means under 600 points, not UIKit's size class or a particular OS. Reserve explicit OS checks for APIs that require them. Guard access to browser or Node globals by actual host support, not `isDesktop`. See [the app shell README](../packages/app/src/app/README.md).
+
+Keep small gates inline and separate genuinely different host implementations. Keep optional bridges injectable and gate actions on the capability: offer Browse only for the local daemon's host and when the shell supplies a folder picker. Follow [hover](hover.md) for pointer tracking and native action visibility.
+
+## Retained panels
+
+Use the shell's retained panels. If a gesture or layout wrapper owns visibility, wrap its contents in `RetainedPanelActivity`. Keep keyed roots in stable sibling order and include the newly active panel in the same update. Centralize subscriptions and gate external effects with `useRetainedPanelActive()`. Follow [native retention](mobile-panels.md#native-retention) when stopping hidden rendering.
+
+Treat perpetual animations as subscriptions. Run them on the platform animation engine, share one clock per animation family, unsubscribe hidden panels without unmounting them, and stop the clock when its last active consumer leaves. Match updates to the visual cadence. See [running indicators](running-indicators.md).
+
+## Retained panel measurements
+
+Treat a non-positive width or height as unavailable geometry, never as a valid compact layout.
+
+- Suspend geometry-derived updates while either measured dimension is non-positive. Preserve the last valid state until the surface reports positive geometry again.
+- Guard the measurement boundary shared by all triggers, including layout callbacks, effects, content changes, and imperative remeasurement.
+- Test hide and reveal on a real retained surface. Check the first visible frames, not just the settled layout.
+
+## Touch controls
+
+A control that its own action can remove or replace keeps the same mounted view, role, and hit target until all contacts end, even if it becomes logically disabled. Route touches to the control, not its changing children. Send uses `DiscButton`'s `onContact` and `held` for this, including when a long press sends before release.
+
+Treat those contacts as one gesture: lock the operation at first contact and dispatch at most once, with the current handler and data only if that operation still applies. Use the press event, not stale hold state, to identify a gesture's touch press. Ignore unrelated touch presses; non-touch activation uses the current control. Clear a contact only on release, cancellation, or definitive loss (app/window deactivation, unmount, or a later touch event showing it's gone), never on a timer.
+
+## Refactoring is a bolt-on test
+
+- A change should look like a thoughtful edit to existing code, not a new layer next to it. New coordinator wrapping a coordinator, new flag bypassing the normal path, new helper duplicating an existing selector — stop and reshape instead.
+- Refactors preserve behavior by default. No removing features to simplify code without explicit approval.
+- Have a verification plan _before_ refactoring — name the invariants, confirm a test holds them, write one if not. See [testing.md](testing.md).
+- Migrate all callers and remove old paths in the same refactor. No fallback behavior unless explicitly designed.
+
+## Naming
+
+- Names describe meaning, not mechanics. `submitForm` over `handleOnClickButtonSubmit`. `running` over `filteredArrayOfRunningSessions`.
+- The right length is the shortest unambiguous in context. Inside a session module, avoid repeating `session` in every local name.
+- Match the surrounding code's vocabulary. If the codebase uses `getX`, don't introduce `fetchX` / `retrieveX` for the same shape.
+- Don't leak implementation into names — `getSession`, not `queryPostgresForSession`. If swapping the impl would force a rename, the name is wrong.
+- Booleans read as yes/no questions: `isX`, `hasX`, `canX`. Avoid negative booleans (`isNotConnected`).
+- `data`, `result`, `info`, `manager`, `temp` are smells — say what the thing _is_.

@@ -1,0 +1,754 @@
+// Headless tests of the settings frame and the Appearance, About and Shortcuts pages, on the Mac and on
+// the phone and iPad layouts (the compact stack, the wide split view).
+//   nsh test src/features/settings/dev/settings.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+import { dropdownTriggerHitSlop, resolveIconButtonHitSlop, settingsFieldHitSlop } from "../../../ui";
+
+const ENTRY = "./Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const at = (page: string, hostId?: string) => ({
+  ...WINDOW,
+  storage: { "@hoorse:dev/settings-route": JSON.stringify(hostId ? { kind: "settings", page, hostId } : { kind: "settings", page }) },
+});
+const settings = (app: { storage(): Record<string, string> }) => JSON.parse(app.storage()["@hoorse:app-settings"] ?? "{}");
+
+test("the frame: sidebar groups, Back, the detail title and the device pages", async () => {
+  // Saved General and sidebar display settings are seeded too: retired, they change nothing on load.
+  const base = at("appearance");
+  const savedDevice = JSON.stringify({ sendShortcut: "mod-enter", sendBehavior: "queue", autoExpandReasoning: true, chatDisplay: "collapseTurns", chatOutlineEnabled: false, sidebarWorkspaceTrailing: "diff" });
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app/device-settings": savedDevice } });
+  await app.waitFor("id:settings-screen");
+  const texts = app.texts();
+  for (const label of ["Back", "This device", "Saved hosts", "Appearance", "Shortcuts", "Notifications", "Logs", "About", "Host"]) {
+    expect(texts).toContain(label);
+  }
+  for (const label of ["Projects", "Models", "MCP servers", "Devices"]) expect(texts).toContain(label);
+  // General, the host's Overview (merged into Saved hosts) and Subscriptions (removed) are not pages any more.
+  expect(app.count("id:settings-section-general")).toBe(0);
+  expect(app.count("id:settings-host-section-host")).toBe(0);
+  expect(app.count("id:settings-host-section-subscriptions")).toBe(0);
+  expect(app.count("id:settings-host-section-agents")).toBe(0);
+  // Settings › Sidebar is gone.
+  expect(app.count("id:settings-section-sidebar")).toBe(0);
+  expect(app.accessibility("id:settings-section-appearance")?.selected).toBe(true);
+  expect(app.layout("id:settings-sidebar")?.width).toBe(320);
+  expect((app.layout("id:settings-detail-pane")?.width ?? 0) >= 400).toBe(true);
+  // The Host switcher reads as a dropdown: it carries the standard trailing chevron.
+  expect(app.shows("id:settings-host-picker-chevron")).toBe(true);
+  // The version moved to About.
+  expect(app.texts()).not.toContain("App version");
+  await app.press("id:settings-section-about");
+  await app.waitFor("id:settings-about-app-version");
+  expect(app.texts()).toContain("CONNECTED HOSTS");
+  app.dispose();
+});
+
+test("host pages scope to the picker's host; the picker switches host and adds hosts", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  await app.waitFor("id:settings-host-picker");
+  await app.press("id:settings-host-section-models");
+  // Models has no page yet (core lacks the provider APIs): the detail shows its title over an empty body.
+  await app.waitUntil(() => app.texts().filter((t) => t === "Models").length === 2);
+  expect(app.accessibility("id:settings-host-section-models")?.selected).toBe(true);
+  expect(app.count("id:settings-section-general")).toBe(0);
+  await app.press("id:settings-host-picker");
+  await app.waitFor("id:settings-host-picker-item-buildbox");
+  expect(app.texts()).toContain("Add host");
+  await app.press("id:settings-host-picker-item-buildbox");
+  await app.waitUntil(() => app.texts().includes("Build box"));
+  // Still Models, now for the other host.
+  expect(app.accessibility("id:settings-host-section-models")?.selected).toBe(true);
+  await app.press("id:settings-host-picker");
+  // Add host opens Direct connection at once: no method dialog (Remote SSH is gone).
+  await app.press("id:settings-add-host");
+  await app.waitFor("id:direct-host-submit");
+  expect(app.count("id:add-host-method-direct")).toBe(0);
+  app.dispose();
+});
+
+test("an unknown host shows Host not found", async () => {
+  const app = await open(ENTRY, at("models", "nope"));
+  await app.waitFor("id:settings-host-not-found");
+  const card = app.layout("id:settings-host-not-found")!;
+  const message = app.layout("text:Host not found")!;
+  expect(card.height - message.height).toBe(34); // 16 pt padding and a 1 pt border on both sides
+  expect(app.texts()).not.toContain("This host is not saved on this device.");
+  app.dispose();
+});
+
+test("Back leaves settings", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.press("id:settings-back-to-workspace");
+  await app.waitUntil(() => !app.shows("id:settings-screen"));
+  app.dispose();
+});
+
+test("the Settings search button keeps its 20 pt frame on the Mac and takes 4 pt of slop to 28", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:settings-search");
+  const search = app.layout("id:settings-search")!;
+  expect([search.width, search.height]).toEqual([20, 20]);
+  // IconButton's own default: a small pointer frame takes 4 a side; touch (44) takes none.
+  expect(resolveIconButtonHitSlop("pointer", "small")).toBe(4);
+  expect(resolveIconButtonHitSlop("touch", "small")).toBeUndefined();
+  app.dispose();
+});
+
+test("the Settings search icon uses the toolbar's 300 ms tooltip delay", async () => {
+  const app = await open(ENTRY, { ...at("hosts"), clock: {} });
+  await app.waitFor("id:settings-search");
+  await app.hover("id:settings-search");
+  await app.clock!.runFor(250);
+  expect(app.shows("text:Search")).toBe(false);
+  await app.clock!.runFor(100);
+  expect(app.shows("text:Search")).toBe(true);
+  app.dispose();
+});
+
+test("Appearance: the theme menu lists the presets with separators and switches theme; the retired pickers are gone", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitFor("id:appearance-preview");
+  // The Layout and Highlight pickers are gone; the font dropdowns, the size fields and the preview stay.
+  expect(app.shows("id:appearance-ui-font-trigger")).toBe(true);
+  expect(app.shows("id:appearance-code-font-trigger")).toBe(true);
+  expect(app.shows("id:appearance-content-width")).toBe(false);
+  expect(app.shows("id:appearance-syntax-trigger")).toBe(false);
+  expect(app.texts()).toContain("Readable content and code preview");
+  expect(app.texts()).not.toContain("Content width");
+  expect(app.texts()).not.toContain("Highlight theme");
+  expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
+  await app.press("id:appearance-theme-trigger");
+  await app.waitFor("id:appearance-theme-option-dark");
+  for (const label of ["Dark", "Monokai Pro", "Monokai Pro Dark", "Monokai Pro Darker", "Monokai Pro Even Darker", "Monokai Pro Darkest"]) {
+    expect(app.texts()).toContain(label);
+  }
+  for (const label of ["Monokai Pro Machine", "Monokai Pro Octagon", "Monokai Pro Ristretto", "Monokai Pro Spectrum"]) {
+    expect(app.texts()).not.toContain(label);
+  }
+  // Every theme, Dark included, shows the same mark: its page disc with a centred accent dot.
+  for (const name of ["dark", "monokaiPro", "monokaiProDark", "monokaiDarker", "monokaiEvenDarker", "monokaiDarkest"]) {
+    expect(app.shows(`id:theme-swatch-${name}`)).toBe(true);
+    expect(app.shows(`id:theme-swatch-dot-${name}`)).toBe(true);
+  }
+  // The dot is each theme's bright accent, so Dark's green reads on its dark disc (Monokai stays yellow).
+  expect(app.viewStyle("id:theme-swatch-dot-dark")?.backgroundColor).toBe("#7ccba0ff");
+  expect(app.viewStyle("id:theme-swatch-dot-monokaiPro")?.backgroundColor).toBe("#ffd866ff");
+  expect(app.viewStyle("id:theme-swatch-dot-monokaiProDark")?.backgroundColor).toBe("#ffd866ff");
+  expect(app.shows("id:appearance-theme-option-obsidian")).toBe(false);
+  expect(app.texts()).not.toContain("Obsidian");
+  await app.press("id:appearance-theme-option-monokaiPro");
+  await app.waitUntil(() => app.accessibility("id:appearance-theme-trigger")?.label === "Theme: Monokai Pro");
+  await app.waitUntil(() => settings(app).theme === "monokaiPro");
+  app.dispose();
+});
+
+test("Appearance: the Interface and Code font dropdowns sit above the sizes, on Default on a fresh install", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-ui-font-trigger");
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
+  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
+  expect(top("appearance-ui-font-row") < top("appearance-code-font-row")).toBe(true);
+  expect(top("appearance-code-font-row") < top("appearance-ui-size-row")).toBe(true);
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-inter");
+  expect(app.shows("id:appearance-ui-font-option-default")).toBe(true);
+  expect(app.shows("id:appearance-ui-font-option-geist")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:appearance-ui-font-option-inter", { state: "gone" });
+  expect(settings(app)).toEqual({});
+  app.dispose();
+});
+
+test("Appearance: the Chat width menu sits under the size rows, saves per device and survives a reload", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, base);
+  await app.waitFor("id:appearance-chat-width-trigger");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
+  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
+  expect(top("appearance-content-size-row") < top("appearance-chat-width-row")).toBe(true);
+  await app.press("id:appearance-chat-width-trigger");
+  await app.waitFor("id:appearance-chat-width-option-wider");
+  for (const label of ["Standard", "Wide", "Wider", "Full window"]) expect(app.texts()).toContain(label);
+  await app.press("id:appearance-chat-width-option-wider");
+  await app.waitUntil(() => settings(app).chatWidth === "wider");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:appearance-chat-width-trigger");
+  expect(again.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
+  again.dispose();
+});
+
+test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference and persist theirs", async () => {
+  const base = at("appearance");
+  const seeded = JSON.stringify({ sidebarNavItems: [{ key: "search", visible: false }] });
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": seeded } });
+  await app.waitFor("id:sidebar-nav-toggle-history");
+  expect(app.shows("id:appearance-sidebar-nav")).toBe(true);
+  // The saved preference applies: Search starts off, the rest on.
+  expect(app.accessibility("id:sidebar-nav-toggle-search")?.checked).toBe("false");
+  expect(app.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("true");
+  expect(app.accessibility("id:sidebar-nav-toggle-new-workspace")?.checked).toBe("true");
+  // Hiding History saves every item's visibility under the restored key.
+  await app.press("id:sidebar-nav-toggle-history");
+  await app.waitUntil(() =>
+    (settings(app).sidebarNavItems as { key: string; visible: boolean }[] | undefined)?.some(
+      (item) => item.key === "history" && item.visible === false,
+    ) === true,
+  );
+  expect(app.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("false");
+  expect(settings(app).sidebarNavItems).toEqual([
+    { key: "new-workspace", visible: true },
+    { key: "search", visible: false },
+    { key: "history", visible: false },
+    { key: "automations", visible: true },
+    { key: "machine-snapshot", visible: true },
+  ]);
+  // Showing Search again only flips Search.
+  await app.press("id:sidebar-nav-toggle-search");
+  await app.waitUntil(() => app.accessibility("id:sidebar-nav-toggle-search")?.checked === "true");
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:sidebar-nav-toggle-history");
+  expect(again.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("false");
+  expect(again.accessibility("id:sidebar-nav-toggle-search")?.checked).toBe("true");
+  again.dispose();
+});
+
+test("Appearance: an unknown saved chat width reads as Standard", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ chatWidth: "enormous" }) } });
+  await app.waitFor("id:appearance-chat-width-trigger");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
+  app.dispose();
+});
+
+test("Appearance: Inter and Geist Mono change the interface face and the code preview, and the choice survives a reload", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, base);
+  await app.waitFor("id:appearance-preview-diff");
+  expect(app.spanStyle("text:Readable content and code preview").fontFamily).not.toBe("Inter");
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-inter");
+  await app.press("id:appearance-ui-font-option-inter");
+  await app.waitUntil(() => settings(app).uiFont === "inter");
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
+  expect(app.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter");
+  await app.press("id:appearance-code-font-trigger");
+  await app.waitFor("id:appearance-code-font-option-geist-mono");
+  await app.press("id:appearance-code-font-option-geist-mono");
+  await app.waitUntil(() => settings(app).codeFont === "geist-mono");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
+  expect(app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontFamily).toBe("Geist Mono");
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:appearance-ui-font-trigger");
+  expect(again.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
+  expect(again.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
+  again.dispose();
+});
+
+test("Appearance: an unknown saved font id reads as Default, and the other settings load as saved", async () => {
+  const base = at("appearance");
+  const stored = { uiFont: "comic-sans", codeFont: "geist-mono-x", codeFontSize: 13 };
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify(stored) } });
+  await app.waitFor("id:appearance-ui-font-trigger");
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
+  expect(app.value("id:appearance-code-size")).toBe("13");
+  app.dispose();
+});
+
+test("Appearance: a font row shows only when its menu lists a font installed here", async () => {
+  const base = at("appearance");
+  const none = await open(ENTRY, { ...base, storage: { ...base.storage, ...NO_FONTS } });
+  await none.waitFor("id:appearance-theme-trigger");
+  expect(none.count("id:appearance-ui-font-row")).toBe(0);
+  expect(none.count("id:appearance-code-font-row")).toBe(0);
+  expect(none.shows("id:appearance-ui-size-row")).toBe(true);
+  none.dispose();
+
+  // Each row on its own: Inter alone shows the Interface row (Default and Inter), and no Code row.
+  const inter = await open(ENTRY, { ...base, storage: { ...base.storage, ...fontsInstalled("Inter") } });
+  await inter.waitFor("id:appearance-ui-font-trigger");
+  expect(inter.count("id:appearance-code-font-row")).toBe(0);
+  await inter.press("id:appearance-ui-font-trigger");
+  await inter.waitFor("id:appearance-ui-font-option-inter");
+  expect(inter.shows("id:appearance-ui-font-option-default")).toBe(true);
+  expect(inter.shows("id:appearance-ui-font-option-geist")).toBe(false);
+  await inter.keyboard.press("escape");
+  await inter.waitFor("id:appearance-ui-font-option-inter", { state: "gone" });
+  inter.dispose();
+
+  const mono = await open(ENTRY, { ...base, storage: { ...base.storage, ...fontsInstalled("Geist Mono") } });
+  await mono.waitFor("id:appearance-code-font-trigger");
+  expect(mono.count("id:appearance-ui-font-row")).toBe(0);
+  await mono.press("id:appearance-code-font-trigger");
+  await mono.waitFor("id:appearance-code-font-option-geist-mono");
+  expect(mono.shows("id:appearance-code-font-option-default")).toBe(true);
+  mono.dispose();
+});
+
+test("Appearance: sizes commit on Return, clamped; junk goes back", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-ui-size");
+  expect(app.value("id:appearance-ui-size")).toBe("15");
+  await app.clear("id:appearance-ui-size");
+  await app.type("id:appearance-ui-size", "40");
+  await app.submit("id:appearance-ui-size");
+  await app.waitUntil(() => app.value("id:appearance-ui-size") === "21");
+  await app.waitUntil(() => settings(app).uiBaseFontSize === 21);
+  // Half points are kept; a finer number rounds to the nearest half.
+  await app.clear("id:appearance-ui-size");
+  await app.type("id:appearance-ui-size", "12.5");
+  await app.submit("id:appearance-ui-size");
+  await app.waitUntil(() => settings(app).uiBaseFontSize === 12.5);
+  await app.clear("id:appearance-ui-size");
+  await app.type("id:appearance-ui-size", "12.3");
+  await app.submit("id:appearance-ui-size");
+  await app.waitUntil(() => app.value("id:appearance-ui-size") === "12.5");
+  await app.clear("id:appearance-code-size");
+  await app.type("id:appearance-code-size", "1x4");
+  expect(app.value("id:appearance-code-size")).toBe("14");
+  await app.submit("id:appearance-code-size");
+  await app.waitUntil(() => settings(app).codeFontSize === 14);
+  await app.clear("id:appearance-content-size");
+  await app.submit("id:appearance-content-size");
+  expect(app.value("id:appearance-content-size")).toBe("15.5");
+  app.dispose();
+});
+
+test("Appearance: a comma decimal separator enters half sizes in the size fields", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-preview-diff");
+  await app.clear("id:appearance-code-size");
+  await app.type("id:appearance-code-size", "12,5");
+  expect(app.value("id:appearance-code-size")).toBe("12.5");
+  // The live preview follows the typed half size.
+  expect(app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontSize).toBe(12.5);
+  await app.submit("id:appearance-code-size");
+  await app.waitUntil(() => settings(app).codeFontSize === 12.5);
+  expect(app.value("id:appearance-code-size")).toBe("12.5");
+  // Dot input still works.
+  await app.clear("id:appearance-ui-size");
+  await app.type("id:appearance-ui-size", "13.5");
+  await app.submit("id:appearance-ui-size");
+  await app.waitUntil(() => app.value("id:appearance-ui-size") === "13.5");
+  expect(settings(app).uiBaseFontSize).toBe(13.5);
+  app.dispose();
+});
+
+test("Appearance: retired stored values are cleared on load and a removed theme falls back to Monokai Pro Darker", async () => {
+  const cases = [
+    { stored: { theme: "obsidian", contentWidth: "full", uiFontFamily: "Menlo", monoFontFamily: "Menlo", syntaxTheme: "github", uiBaseFontSize: 18 }, kept: { uiBaseFontSize: 18 } },
+    { stored: { theme: "monokaiMachine", codeFontSize: 13 }, kept: { codeFontSize: 13 } },
+  ];
+  for (const { stored, kept } of cases) {
+    const base = at("appearance");
+    const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify(stored) } });
+    await app.waitFor("id:appearance-theme-trigger");
+    await app.waitUntil(() => !("theme" in settings(app)) && !("contentWidth" in settings(app)));
+    expect(settings(app)).toEqual(kept);
+    expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
+    app.dispose();
+  }
+});
+
+test("Appearance: corrupt stored JSON falls back to defaults and is rewritten; unknown values with the current marker fall back", async () => {
+  const base = at("appearance");
+  const repairedObject = (raw: string | undefined) => {
+    try {
+      const parsed: unknown = JSON.parse(raw ?? "null");
+      return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+    } catch {
+      return false;
+    }
+  };
+  for (const corrupt of ['{"theme":', ""]) {
+    const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": corrupt } });
+    await app.waitFor("id:appearance-theme-trigger");
+    await app.waitUntil(() => app.storage()["@hoorse:type-scale"] === "4");
+    expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
+    expect(app.value("id:appearance-ui-size")).toBe("15");
+    // The corrupt value (broken JSON or the empty string) is replaced with a non-null, non-array JSON object.
+    await app.waitUntil(() => repairedObject(app.storage()["@hoorse:app-settings"]));
+    expect(repairedObject(app.storage()["@hoorse:app-settings"])).toBe(true);
+    app.dispose();
+  }
+  // The current marker ("4") keeps every saved size; unknown and out-of-range values fall back or clamp on their own.
+  let app = await open(ENTRY, {
+    ...base,
+    storage: {
+      ...base.storage,
+      "@hoorse:type-scale": "4",
+      "@hoorse:app-settings": JSON.stringify({
+        theme: "not-a-theme",
+        uiFont: 42,
+        codeFont: "unknown",
+        uiBaseFontSize: "junk",
+        contentFontSize: 999,
+        codeFontSize: -5,
+        chatWidth: "huge",
+      }),
+    },
+  });
+  await app.waitFor("id:appearance-theme-trigger");
+  expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
+  expect(app.value("id:appearance-ui-size")).toBe("15");
+  expect(app.value("id:appearance-content-size")).toBe("21");
+  expect(app.value("id:appearance-code-size")).toBe("9");
+  // An unknown theme id (not a known retired one) is kept in the stored object; only its parsed value falls back.
+  expect(JSON.parse(app.storage()["@hoorse:app-settings"] ?? "{}").theme).toBe("not-a-theme");
+  app.dispose();
+});
+
+test("Appearance: a blob from a newer type-scale marker survives a load unchanged, marker included", async () => {
+  const base = at("appearance");
+  const stored = {
+    theme: "obsidian",
+    contentWidth: "full",
+    uiBaseFontSize: 15,
+    contentFontSize: 16,
+    codeFontSize: 15,
+    futureKey: "kept",
+  };
+  const raw = JSON.stringify(stored);
+  const app = await open(ENTRY, {
+    ...base,
+    storage: { ...base.storage, "@hoorse:type-scale": "5", "@hoorse:app-settings": raw },
+  });
+  await app.waitFor("id:appearance-theme-trigger");
+  // It reads what it knows (the retired theme falls back), but runs no destructive migration or rewrite on a downgrade.
+  expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro Darker");
+  expect(app.value("id:appearance-ui-size")).toBe("15");
+  expect(app.value("id:appearance-content-size")).toBe("16");
+  expect(app.value("id:appearance-code-size")).toBe("15");
+  expect(app.storage()["@hoorse:type-scale"]).toBe("5");
+  expect(app.storage()["@hoorse:app-settings"]).toBe(raw);
+  app.dispose();
+});
+
+test("Appearance: sizes saved at the old defaults follow the new defaults once; any other size stays", async () => {
+  const marker = "@hoorse:type-scale";
+  const open_ = async (stored: Record<string, unknown>, extra: Record<string, string> = {}, platform: "macos" | "android" = "macos") => {
+    const base = at("appearance");
+    return open(ENTRY, { ...base, ...(platform === "macos" ? {} : { platform, safeArea: { top: 24, bottom: 24 } }), storage: { ...base.storage, ...extra, "@hoorse:app-settings": JSON.stringify(stored) } });
+  };
+  const sizes = (app: App) => [app.value("id:appearance-ui-size"), app.value("id:appearance-content-size"), app.value("id:appearance-code-size")];
+  // Beta 7's 15 / 16 / 15 (no marker) are what the old Settings saved for a size nobody chose: dropped, so the sizes follow the new defaults.
+  let app = await open_({ theme: "monokaiPro", uiBaseFontSize: 15, contentFontSize: 16, codeFontSize: 15 });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ theme: "monokaiPro" });
+  expect(sizes(app)).toEqual(["15", "15.5", "15"]);
+  app.dispose();
+  // A size that is not an old default is kept (only the equal one goes).
+  app = await open_({ uiBaseFontSize: 15, contentFontSize: 17, codeFontSize: 12 });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ contentFontSize: 17, codeFontSize: 12 });
+  expect(sizes(app)).toEqual(["15", "17", "12"]);
+  app.dispose();
+  // Beta 8's saved defaults (marker "2": 13.5 / 13.5 / 12 on the Mac) are what a beta 8 Settings change saved for sizes nobody chose:
+  // dropped too, so the raised defaults reach a beta 8 user who changed a theme or a font.
+  app = await open_({ theme: "monokaiPro", uiBaseFontSize: 13.5, contentFontSize: 13.5, codeFontSize: 12 }, { [marker]: "2" });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ theme: "monokaiPro" });
+  expect(sizes(app)).toEqual(["15", "15.5", "15"]);
+  app.dispose();
+  // Only the beta 8 defaults equal to the stored values go; a size the user picked stays.
+  app = await open_({ uiBaseFontSize: 13.5, contentFontSize: 17, codeFontSize: 12 }, { [marker]: "2" });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ contentFontSize: 17 });
+  expect(sizes(app)).toEqual(["15", "17", "15"]);
+  app.dispose();
+  // Sizes chosen after beta 8's migration are the user's and stay, and the marker moves to 4.
+  app = await open_({ uiBaseFontSize: 15, contentFontSize: 14, codeFontSize: 13 }, { [marker]: "2" });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ uiBaseFontSize: 15, contentFontSize: 14, codeFontSize: 13 });
+  expect(sizes(app)).toEqual(["15", "14", "13"]);
+  app.dispose();
+  // b11's Mac defaults (marker "3": 14.5 / 15 / 13.5) follow the raised 15 / 15.5 / 15 once; a size the user picked stays.
+  app = await open_({ theme: "monokaiPro", uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, { [marker]: "3" });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ theme: "monokaiPro" });
+  expect(sizes(app)).toEqual(["15", "15.5", "15"]);
+  app.dispose();
+  app = await open_({ uiBaseFontSize: 14.5, contentFontSize: 16, codeFontSize: 12 }, { [marker]: "3" });
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ contentFontSize: 16, codeFontSize: 12 });
+  expect(sizes(app)).toEqual(["15", "16", "12"]);
+  app.dispose();
+  // Once at the current marker, a stored b11 default is the user's.
+  app = await open_({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, { [marker]: "4" });
+  await app.waitFor("id:appearance-theme-trigger");
+  expect(settings(app)).toEqual({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 });
+  expect(sizes(app)).toEqual(["14.5", "15", "13.5"]);
+  app.dispose();
+  // On a touch screen beta 7's defaults and beta 8's (15 / 15 / 11.5) go straight to 15 / 15.5 / 13; other sizes stay.
+  app = await open_({ contentFontSize: 16, codeFontSize: 15 }, {}, "android");
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(sizes(app)).toEqual(["15", "15.5", "13"]);
+  app.dispose();
+  app = await open_({ uiBaseFontSize: 15, contentFontSize: 15, codeFontSize: 11.5 }, { [marker]: "2" }, "android");
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(sizes(app)).toEqual(["15", "15.5", "13"]);
+  app.dispose();
+  app = await open_({ uiBaseFontSize: 16, contentFontSize: 16, codeFontSize: 13 }, { [marker]: "2" }, "android");
+  await app.waitFor("id:appearance-theme-trigger");
+  await app.waitUntil(() => app.storage()[marker] === "4");
+  expect(settings(app)).toEqual({ uiBaseFontSize: 16, contentFontSize: 16, codeFontSize: 13 });
+  expect(sizes(app)).toEqual(["16", "16", "13"]);
+  app.dispose();
+});
+
+test("Appearance: a stored live theme and sizes survive the clear", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ theme: "monokaiPro", codeFontSize: 13 }) } });
+  await app.waitFor("id:appearance-theme-trigger");
+  expect(app.accessibility("id:appearance-theme-trigger")?.label).toBe("Theme: Monokai Pro");
+  expect(settings(app)).toEqual({ theme: "monokaiPro", codeFontSize: 13 });
+  app.dispose();
+});
+
+test("Appearance: the preview is a diff in NSH's built-in code colors, drawn at the code size", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-preview-diff");
+  expect(app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontSize).toBe(15);
+  await app.clear("id:appearance-code-size");
+  await app.type("id:appearance-code-size", "14");
+  await app.submit("id:appearance-code-size");
+  await app.waitUntil(() => app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontSize === 14);
+  app.dispose();
+});
+
+test("Shortcuts: the shortcuts dialog's rows by section with the keys that fire them now", async () => {
+  const app = await open(ENTRY, at("shortcuts"));
+  await app.waitFor("id:settings-shortcuts");
+  const texts = app.texts();
+  for (const section of ["GENERAL", "FOLDERS & SESSIONS", "SIDE PANEL", "LAYOUT", "AGENT INPUT"]) expect(texts).toContain(section);
+  const keys = (selector: string) => app.accessibility(`id:shortcut-keys-${selector}`)?.name;
+  // Rows carry the source's help ids (keyboard-shortcuts.ts `help.id`).
+  expect(keys("command-center-toggle")).toBe("⌘P");
+  expect(keys("command-center-files")).toBe("Not set");
+  expect(keys("session-jump-index")).toBe("⌘1-9");
+  expect(keys("session-mark-done")).toBe("⇧⌘D");
+  // Terminals are gone: no New terminal row.
+  expect(app.texts()).not.toContain("New terminal");
+  app.dispose();
+});
+
+test("the Host group's picker: each host with the connection in use, the active one checked, then Add host", async () => {
+  const app = await open(ENTRY, at("models", "local"));
+  await app.waitFor("id:settings-host-picker");
+  await app.press("id:settings-host-picker");
+  await app.waitFor("id:settings-host-picker-item-local");
+  // HostPicker `showActiveConnection`: studio reads its address (its daemon's hostname), Build box its address.
+  expect(app.texts().slice(-5)).toEqual(["studio", "127.0.0.1:3737", "Build box", "buildbox.local:3737", "Add host"]);
+  expect(app.accessibility("id:settings-host-picker-item-local")?.selected).toBe(true);
+  expect(app.accessibility("id:settings-host-picker-item-buildbox")?.selected).toBe(false);
+  // No search with a handful of hosts; Add host is a row of its own (no separator in the source's list).
+  expect(app.shows("id:settings-add-host")).toBe(true);
+  expect(app.layout("id:settings-host-picker-menu")!.width).toBeGreaterThanOrEqual(238);
+  app.dispose();
+});
+
+const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const IPAD = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
+const IPAD_LANDSCAPE = { ...IPAD, width: 1194, height: 834 };
+const SPLIT_VIEW = { ...IPAD, width: 375 };
+const ROOT = { kind: "settings", page: "" };
+
+const FONTS_KEY = "@hoorse:dev/settings-fonts";
+/** No listed font installed: a phone's (and a fresh iPad's) font rows stay hidden. */
+const NO_FONTS = { [FONTS_KEY]: "[]" };
+const fontsInstalled = (...families: string[]) => ({ [FONTS_KEY]: JSON.stringify(families) });
+
+/** Opens headless at `size`; on a device (`--target`) the app fills the screen instead. */
+async function launch(size: Record<string, unknown>, route: object, extra: Record<string, string> = {}): Promise<App> {
+  const storage = { "@hoorse:dev/settings-route": JSON.stringify(route), ...extra };
+  let app: App;
+  try {
+    app = await open(ENTRY, { ...size, storage });
+  } catch (error) {
+    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    app = await open(ENTRY, { platform: size.platform as "ios" | "android", storage });
+  }
+  // The launch cover takes the touches until the first screen is drawn.
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  return app;
+}
+
+const height = (app: App, id: string) => app.layout(`id:${id}`)?.height ?? 0;
+
+test("phone: the root is the list of islands; a page pushes over it and Back returns", async () => {
+  const app = await launch(PHONE, ROOT, NO_FONTS);
+  await app.waitFor("id:settings-compact-body");
+  expect(app.count("id:settings-detail-pane")).toBe(0);
+  for (const label of ["Settings", "This device", "Saved hosts", "Appearance", "Logs", "About", "Host"]) {
+    expect(app.texts()).toContain(label);
+  }
+  // iOS and Android detect no hardware keyboard, and Notifications is the desktop app's.
+  expect(app.count("id:settings-section-shortcuts")).toBe(0);
+  expect(app.count("id:settings-section-notifications")).toBe(0);
+  // 52 pt tiles across the width, 16 pt in from the screen's edges.
+  expect(height(app, "settings-section-hosts")).toBe(52);
+  const tile = app.layout("id:settings-section-hosts");
+  expect(tile?.x).toBe(16);
+  expect(tile?.width).toBe(PHONE.width - 32);
+
+  await app.press("id:settings-section-appearance");
+  await app.waitFor("id:settings-appearance");
+  expect(app.count("id:settings-section-general")).toBe(0);
+  // Nothing listed is installed: no font row, so the Fonts card leads with Interface size.
+  expect(app.count("id:appearance-ui-font-row")).toBe(0);
+  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  expect(app.shows("id:appearance-ui-size-row")).toBe(true);
+  // The chat column is the whole phone width: the wide-layout Chat width row is hidden on compact.
+  expect(app.count("id:appearance-chat-width-row")).toBe(0);
+  expect(app.texts()).not.toContain("Chat width");
+  await app.press("id:header-back-button");
+  await app.waitFor("id:settings-section-hosts");
+  expect(app.count("id:settings-appearance")).toBe(0);
+  expect(app.count("id:settings-section-general")).toBe(0);
+  app.dispose();
+});
+
+test("phone: Saved hosts › a host pushes; Back goes to Saved hosts, then the list", async () => {
+  const app = await launch(PHONE, ROOT);
+  await app.waitFor("id:settings-section-hosts");
+  await app.press("id:settings-section-hosts");
+  await app.waitFor("id:settings-hosts-row-local");
+  // No local daemon on a phone; Add host is a full-width button under the list.
+  expect(app.count("id:local-daemon-section")).toBe(0);
+  expect(app.texts()).not.toContain("Local daemon");
+  const add = app.layout("id:settings-hosts-add");
+  expect((add?.y ?? 0) > (app.layout("id:settings-hosts-list")?.y ?? 0)).toBe(true);
+  expect((add?.width ?? 0) > PHONE.width / 2).toBe(true);
+  await app.press("id:settings-hosts-row-local");
+  await app.waitFor("id:host-routes");
+  await app.press("id:header-back-button");
+  await app.waitFor("id:settings-hosts-row-local");
+  expect(app.count("id:host-routes")).toBe(0);
+  await app.press("id:header-back-button");
+  await app.waitFor("id:settings-section-hosts");
+  app.dispose();
+});
+
+test("iPad: the split view with 44 pt touch rows, in both orientations", async () => {
+  for (const size of [IPAD, IPAD_LANDSCAPE]) {
+    const app = await launch(size, { kind: "settings", page: "appearance" }, NO_FONTS);
+    await app.waitFor("id:settings-detail-pane");
+    expect(app.layout("id:settings-sidebar")?.width).toBe(320);
+    expect(app.accessibility("id:settings-section-appearance")?.selected).toBe(true);
+    expect(height(app, "settings-section-hosts")).toBe(44);
+    // The sidebar's Back row sits below the status bar, as the detail's header does.
+    expect((app.layout("id:settings-back-to-workspace")?.y ?? 0) >= IPAD.safeArea.top).toBe(true);
+    expect(app.count("id:settings-section-shortcuts")).toBe(0);
+    expect(app.count("id:appearance-ui-font-row")).toBe(0);
+    // Wide layouts (the Mac, the iPad at 834 / 1194) show the Chat width row.
+    expect(app.shows("id:appearance-chat-width-trigger")).toBe(true);
+    app.dispose();
+  }
+});
+
+test("iPad: a bare /settings is Saved hosts from 600 pt up", async () => {
+  const app = await launch(IPAD_LANDSCAPE, ROOT);
+  await app.waitFor("id:settings-section-hosts");
+  expect(app.accessibility("id:settings-section-hosts")?.selected).toBe(true);
+  app.dispose();
+});
+
+test("phone: General is gone: its address opens Saved hosts, with no send or chat pickers", async () => {
+  const app = await launch(PHONE, { kind: "settings", page: "general" });
+  await app.waitFor("id:settings-hosts-row-local");
+  expect(app.count("id:settings-send-shortcut")).toBe(0);
+  expect(app.count("id:settings-default-send")).toBe(0);
+  expect(app.count("id:settings-chat-display")).toBe(0);
+  app.dispose();
+});
+
+test("iPad Split View below 600 pt is the compact stack", async () => {
+  const app = await launch(SPLIT_VIEW, ROOT);
+  await app.waitFor("id:settings-compact-body");
+  expect(app.count("id:settings-detail-pane")).toBe(0);
+  expect(height(app, "settings-section-hosts")).toBe(52);
+  await app.press("id:settings-section-about");
+  await app.waitFor("id:settings-about-app-version");
+  app.dispose();
+
+  const compact = await launch(SPLIT_VIEW, { kind: "settings", page: "appearance" }, NO_FONTS);
+  await compact.waitFor("id:settings-appearance");
+  expect(compact.count("id:appearance-chat-width-row")).toBe(0);
+  compact.dispose();
+});
+
+
+test("phone: Appearance's Theme trigger keeps its 32 pt frame and reaches 44 with 6 pt of vertical slop", async () => {
+  for (const size of [{ ...PHONE, width: 411, height: 923 }, { ...PHONE, width: 384, height: 832 }]) {
+    const app = await launch(size, { kind: "settings", page: "appearance" });
+    await app.waitFor("id:appearance-theme-trigger");
+    const trigger = app.layout("id:appearance-theme-trigger")!;
+    expect(trigger.height).toBe(32);
+    const slop = dropdownTriggerHitSlop("sm", "touch");
+    expect(slop).toEqual({ top: 6, bottom: 6 });
+    expect(trigger.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+  expect(dropdownTriggerHitSlop("xs", "touch")).toEqual({ top: 7, bottom: 7 });
+  expect(dropdownTriggerHitSlop("md", "touch")).toEqual({ top: 0, bottom: 0 });
+  const mac = await open(ENTRY, { ...at("appearance"), width: 1280, height: 800 });
+  await mac.waitFor("id:appearance-theme-trigger");
+  expect(mac.layout("id:appearance-theme-trigger")!.height).toBe(32);
+  expect(dropdownTriggerHitSlop("sm", "pointer")).toEqual({ top: 0, bottom: 0 });
+  mac.dispose();
+});
+
+test("phone: Appearance's size inputs reach 44 through the settings field's press slop", async () => {
+  expect(settingsFieldHitSlop("touch")).toEqual({ top: 14, bottom: 14 });
+  expect(settingsFieldHitSlop("pointer")).toBeUndefined();
+  for (const size of [{ ...PHONE, width: 411, height: 923 }, { ...PHONE, width: 384, height: 832 }]) {
+    const app = await launch(size, { kind: "settings", page: "appearance" });
+    await app.waitFor("id:appearance-ui-size");
+    const slop = settingsFieldHitSlop("touch")!;
+    for (const id of ["appearance-ui-size", "appearance-content-size", "appearance-code-size"]) {
+      const input = app.layout("id:" + id)!;
+      expect(input.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    }
+    app.dispose();
+  }
+});
+
+
+test("the Mac's host picker menu keeps its 36 pt rows on a 36 pitch, 116 tall, flush with the menu", async () => {
+  const app = await open(ENTRY, { ...at("hosts"), width: 1280, height: 800 });
+  await app.waitFor("id:settings-host-picker");
+  await app.press("id:settings-host-picker");
+  await app.waitFor("id:settings-host-picker-item-local");
+  const menu = app.layout("id:settings-host-picker-menu")!;
+  const local = app.layout("id:settings-host-picker-item-local")!;
+  const buildbox = app.layout("id:settings-host-picker-item-buildbox")!;
+  expect([menu.width, menu.height]).toEqual([291, 116]);
+  expect(local.height).toBe(36);
+  expect(buildbox.y - local.y).toBe(36);
+  expect(local.x).toBe(menu.x);
+  app.dispose();
+});

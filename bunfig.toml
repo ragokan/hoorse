@@ -1,0 +1,11 @@
+[install]
+# The workspace packages expect a flat (hoisted) node_modules.
+linker = "hoisted"
+
+[install.cache]
+# Shared by CI and every worktree (docs/caching.md); BUN_INSTALL_CACHE_DIR overrides it.
+dir = "~/.cache/hoorse/bun-install-cache"
+
+[test]
+# Tests under scripts/ load protocol source, whose Types the ArkType precompiler builds.
+preload = ["./scripts/arktype-preload.ts"]

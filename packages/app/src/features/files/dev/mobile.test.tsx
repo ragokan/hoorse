@@ -1,0 +1,207 @@
+// Files on an Android phone, an iPad in both orientations and iPad Split View (docs/mobile.md):
+// touch-sized toolbars, long-press for the file actions (no Finder, no default app), the filter's keyboard
+// released when a file opens, and the viewer and Markdown preview inside the side panel's sheet. Runs
+// headless against the fixture app (Entry.tsx); real rendering is the device run:
+//   nsh test src/features/files/dev/mobile.test.tsx
+//   scripts/device-test.sh android src/features/files/dev/mobile.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+
+const ENTRY = "./Entry.tsx";
+const ROUTE_KEY = "@hoorse:app/last-route";
+const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
+const ROOT = "/Users/demo/code/aurora";
+const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const IPAD = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
+const IPAD_LANDSCAPE = { ...IPAD, width: 1194, height: 834 };
+const SPLIT_VIEW = { ...IPAD, width: 375 };
+
+const box = (app: App, id: string) => app.layout("id:" + id)!;
+
+/** Opens headless at `size`; on a device (`--target`) the app fills the screen instead. */
+async function launch(size: typeof PHONE | typeof IPAD): Promise<App> {
+  const storage = { [ROUTE_KEY]: SESSION_ROUTE };
+  let app: App;
+  try {
+    app = await open(ENTRY, { ...size, storage });
+  } catch (error) {
+    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    app = await open(ENTRY, { platform: size.platform, storage });
+  }
+  await app.waitFor("id:placeholder-session");
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  return app;
+}
+
+/** Opens the side panel on the Files tab and waits for the tree: the sheet or, with room, the column. */
+async function openFiles(size: typeof PHONE | typeof IPAD): Promise<App> {
+  const app = await launch(size);
+  // The session here is a placeholder with no header toggle: the shortcut is the same action.
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:file-explorer-pane");
+  await app.waitFor("id:file-explorer-row-0");
+  return app;
+}
+
+const sheetOpen = (app: App) => app.shows("id:side-panel-sheet-header");
+
+test("android phone: the panel is a sheet; the toolbar, its buttons and the tab row's + are touch-sized", async () => {
+  using app = await openFiles(PHONE);
+  expect(sheetOpen(app)).toBe(true);
+  expect(app.shows("id:side-panel-column")).toBe(false);
+  // The toolbar is one touch target tall (BAR_HEIGHT), its buttons 44 points square.
+  expect(box(app, "files-pane-header").height).toBe(44);
+  for (const id of ["files-hidden-toggle", "files-refresh"]) {
+    expect(box(app, id).width).toBe(44);
+    expect(box(app, id).height).toBe(44);
+  }
+  // The + is as tall as a tab and square on every layout (buttonControlHeight.xs).
+  expect(box(app, "side-panel-new-tab").width).toBe(28);
+  expect(box(app, "side-panel-new-tab").height).toBe(28);
+  // The Files tab's actions are the file's: none on the tree.
+  expect(app.shows("id:file-sheet-actions")).toBe(false);
+});
+
+test("android phone: a file opens in the sheet with its touch toolbar; the header's … carries the file's actions", async () => {
+  using app = await openFiles(PHONE);
+  await app.press("label:package.json");
+  await app.waitFor("id:file-code-viewer");
+  expect(box(app, "file-panel-bar").height).toBe(44);
+  expect(box(app, "file-copy-path").width).toBe(44);
+  expect(box(app, "file-copy-path").height).toBe(44);
+  // The sheet header names the file and gains the "File actions" button; the menu is a sheet of its own.
+  await app.waitFor("id:file-sheet-actions");
+  expect(app.accessibility("id:file-sheet-actions")?.label).toBe("File actions");
+  await app.press("id:file-sheet-actions");
+  await app.waitFor("id:file-sheet-copy-path");
+  for (const key of ["copy-path", "copy-relative-path", "open-file"]) {
+    expect(app.shows("id:file-sheet-" + key)).toBe(key !== "open-file");
+  }
+  // No Finder and no default app on a phone (the source's desktop host is missing there). Download is there: the
+  // file goes to the share sheet (download-store.ts shareSavedFile).
+  for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-sheet-" + key)).toBe(false);
+  expect(app.shows("id:file-sheet-download")).toBe(true);
+  await app.press("id:file-sheet-copy-path");
+  await app.waitUntil(() => app.clipboard() === ROOT + "/package.json");
+  await app.waitFor("id:file-sheet-copy-path", { state: "gone" });
+});
+
+test("android phone: a file tab has its close cross (drawn without hover on touch), and closing the tab returns to Files", async () => {
+  using app = await openFiles(PHONE);
+  await app.press("label:package.json");
+  await app.waitFor("role:tab[package.json]");
+  // Drawn on touch without hover (tab-row.tsx showClose = closable && (isHovered || isNative || isCompact)): the
+  // device run's screenshot shows it; here it has its 20 point frame in the tab, and the fixed Files tab has none.
+  expect(app.layout("role:tab[package.json]")?.height).toBe(28);
+  expect(app.layout("label:Close package.json")?.width).toBe(20);
+  expect(app.shows("label:Close Files")).toBe(false);
+  await app.press("label:Close package.json");
+  await app.waitFor("role:tab[package.json]", { state: "gone" });
+  await app.waitFor("id:file-explorer-pane");
+  expect(app.shows("id:file-sheet-actions")).toBe(false);
+});
+
+test("android phone: a long press opens the row's file actions, with no Finder or default app", async () => {
+  using app = await openFiles(PHONE);
+  // Rows: assets, docs, src, .env.example (hidden files are on by default), package.json.
+  // Held past the 500 ms long press and lifted once the menu is up: the row's ContextMenu opens on a 400 ms hold, and a
+  // release on a fixed schedule can beat it under load.
+  await app.dragAndHold("id:file-explorer-row-4", { x: 0, y: 0 }, { hold: 600 });
+  await app.waitFor("id:file-explorer-row-4-copy-path");
+  await app.drop();
+  expect(app.accessibility("id:file-explorer-row-4")?.selected).toBe(true);
+  for (const key of ["open-file", "copy-path", "copy-relative-path"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
+  for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(false);
+  await app.press("id:file-explorer-row-4-copy-relative-path");
+  await app.waitUntil(() => app.clipboard() === "package.json");
+  // A folder has no Open file, and collapses once it is open.
+  await app.dragAndHold("id:file-explorer-row-2", { x: 0, y: 0 }, { hold: 600 });
+  await app.waitFor("id:file-explorer-row-2-copy-path");
+  await app.drop();
+  expect(app.shows("id:file-explorer-row-2-open-file")).toBe(false);
+  // Nor Zed: the editors are the Mac app's (the platform contract), though a headless phone run's
+  // runtime is a Mac (`process.platform`).
+  for (const key of ["open-in-zed", "reveal"]) expect(app.shows("id:file-explorer-row-2-" + key)).toBe(false);
+});
+
+test("android phone: a result of the filter opens its file in the sheet", async () => {
+  using app = await openFiles(PHONE);
+  await app.type("id:files-filter", "backoff");
+  await app.waitFor("id:files-filter-result-src/retry/backoff.ts");
+  await app.press("id:files-filter-result-src/retry/backoff.ts");
+  await app.waitFor("role:tab[backoff.ts]");
+  await app.waitFor("id:file-code-viewer");
+  await app.waitFor("id:file-sheet-actions");
+});
+
+test("android phone: a line target scrolls the code to the line", async () => {
+  using app = await openFiles(PHONE);
+  await app.host.send("files.openLine", { path: "docs/paged.ts", lineStart: 1500 });
+  await app.waitFor("text:1,001–2,000");
+  const viewer = app.layout("id:file-code-viewer");
+  await app.waitUntil(() => (app.layout("id:file-code-block")?.y ?? 0) < (viewer?.y ?? 0) - 100);
+});
+
+for (const size of [PHONE, SPLIT_VIEW]) {
+  test(size.platform + " " + size.width + " wide: Markdown Preview reads in 12 point margins and keeps its front matter table", async () => {
+    using app = await openFiles(size);
+    await app.press("label:docs");
+    await app.waitFor("label:plan.md");
+    await app.press("label:plan.md");
+    await app.waitFor("id:markdown-front-matter");
+    // px-3 (12) from the sheet's edge below 600 points; the frame is as wide as what is left.
+    const frame = box(app, "markdown-preview-frame");
+    expect(frame.x).toBe(12);
+    expect(frame.width).toBe(size.width - 24);
+  });
+}
+
+for (const size of [IPAD, IPAD_LANDSCAPE]) {
+  test("ipad " + size.width + "×" + size.height + ": the toolbar is touch-sized and the file's actions follow the presentation", async () => {
+    using app = await openFiles(size);
+    // A touch device keeps its 44 point controls at any width (touchPrimaryPointer).
+    expect(box(app, "files-pane-header").height).toBe(44);
+    expect(box(app, "files-hidden-toggle").width).toBe(44);
+    await app.press("label:package.json");
+    await app.waitFor("id:file-code-viewer");
+    expect(box(app, "file-panel-bar").height).toBe(44);
+    // The "File actions" button is the sheet's: the column's file has its toolbar alone.
+    expect(app.shows("id:file-sheet-actions")).toBe(sheetOpen(app));
+    expect(app.layout("label:Close package.json")?.width).toBe(20);
+  });
+}
+
+test("ipad split view 375 wide: the panel is a sheet and the file's actions are in its header", async () => {
+  using app = await openFiles(SPLIT_VIEW);
+  expect(sheetOpen(app)).toBe(true);
+  await app.press("label:package.json");
+  await app.waitFor("id:file-sheet-actions");
+  expect(box(app, "file-panel-bar").height).toBe(44);
+});
+
+test("macOS keeps the pointer sizes: a 44 point toolbar, 20 point buttons, Finder and the default app in the menu", async () => {
+  using app = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:placeholder-session");
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:file-explorer-row-0");
+  expect(box(app, "files-pane-header").height).toBe(44);
+  expect(box(app, "files-hidden-toggle").width).toBe(20);
+  expect(box(app, "side-panel-new-tab").width).toBe(28);
+  expect(app.shows("id:file-sheet-actions")).toBe(false);
+  await app.press("label:package.json");
+  await app.waitFor("id:file-code-viewer");
+  expect(box(app, "file-panel-bar").height).toBe(44);
+  expect(box(app, "file-copy-path").width).toBe(20);
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  expect(app.shows("role:menuitem[Reveal in Finder]")).toBe(true);
+  expect(app.shows("role:menuitem[Open in default app]")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("role:menu"));
+  // A folder opens in Zed on the Mac (file-explorer-pane.tsx useOpenDirectoryInEditor), and no menu offers any other editor.
+  await app.press("id:side-panel-tab-files");
+  await app.waitFor("label:docs");
+  await app.rightClick("label:docs");
+  await app.waitFor("role:menu");
+  expect(app.shows("role:menuitem[Open in Zed]")).toBe(true);
+  expect(app.texts().filter((text) => text.startsWith("Open in "))).toEqual(["Open in Zed"]);
+});

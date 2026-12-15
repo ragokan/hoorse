@@ -1,0 +1,13 @@
+# Icon assets
+
+- `lucide/` and the `lucide-*` folders: Lucide glyphs generated from the `lucide` package by
+  `src/ui/icons/generate-icons.mjs` (run in `packages/app`), which also writes
+  `src/ui/icons/registry.ts`. The icon list and stroke exceptions are in the generator
+  ([design.md](../../docs/design.md) §9).
+- `custom/`: one-color marks: provider marks kept as hand-maintained SVGs, and the glyphs the generator draws itself. They are template images: the `#000000`
+  fill is tinted with the theme color ([provider marks](../../../../docs/design.md#provider-marks)).
+- `custom/opendesign.svg` is OpenDesign's own mark, `/favicon.svg` from
+  [open-design.ai](https://open-design.ai) (read 2026-12-08). The project's files are Apache-2.0;
+  "OpenDesign" and its logo belong to the project's owners.
+- `files/`: the Material file icons, toned by OKLab desaturation, picked by `src/ui/icons/file-icon-registry.ts`.
+  See [file icons](../../../../docs/file-icons.md) for maintenance rules.

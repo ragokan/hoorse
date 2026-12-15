@@ -1,0 +1,33 @@
+{
+  "websearch": {
+    "provider": "exa"
+  },
+  "mcp": {
+    "timeout": {
+      "startup": 15000,
+      "catalog": 5000
+    }
+  },
+  "permissions": [
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ],
+  "plugins": [
+    {
+      "package": "{home}/coding/opencode-improved",
+      "options": {
+        "ccProxyRoot": "{home}/.cc-proxy",
+        "ccProxyPath": "{home}/.local/bin/cc-proxy",
+        "ccProxyUrl": "http://127.0.0.1:7474",
+        "ccProxyHelperHome": "{home}/.cc-proxy/helper"
+      }
+    }
+  ],
+  "experimental": {
+    "todo": true,
+    "location_idle_timeout": "10 minutes"
+  }
+}

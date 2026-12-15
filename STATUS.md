@@ -1,0 +1,53 @@
+# Status
+
+Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns working agreements;
+[UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
+history keeps earlier states.
+
+## 0.1.0 (unreleased)
+
+Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
+([changelog](CHANGELOG.md)). Nothing is published or released from this repository.
+
+| Part                 | State                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version              | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                      |
+| NSH                  | Nightly `ec27ee3`, pinned in `packages/app/nsh.lock` ([app guide](packages/app/AGENTS.md#nsh-version))                                                              |
+| OpenCode             | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                |
+| Bun                  | `scripts/bun-version.txt`                                                                                                                                           |
+| CI                   | GitHub-hosted: scrub guard, then the app jobs once opencode-improved and cc-proxy are readable; the root jobs run in the local gate ([testing](docs/testing.md#ci)) |
+| NSH issues in flight | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                          |
+
+## Open decisions
+
+- **Predictive back (Android):** opting in alone did not show back-to-home. Verify on NSH before
+  deciding whether to add a native toggle.
+- **Keyboard dismissal on touch:** verify the intended behavior on NSH (a fast flick dismisses the
+  keyboard, a slow drag keeps it open) before choosing between on-drag and a distance rule.
+- **Android phone checks to run on a device:** emoji, Turkish letters, autocorrect and the
+  composing-word commit, app switch with a draft, rename, Settings and Add host fields, Back
+  through Settings subpages, reopening from the recents card, and insets in Settings and sheets.
+- **OpenTunnel** stays on hold; Cloudflare tunnels stay the documented backup route. Revisit when
+  opentunnel.xyz publishes terms, `@opentunnel/client` reaches 1.0 and its connection resets are
+  fixed.
+
+## Accepted limits
+
+- **Concurrent writers:** config writes lack a lock shared across independent OpenCode processes.
+  See [config ownership](docs/opencode.md#config-and-plugin).
+- **Project catalog:** same-directory rows fold in the app without a Git or Location probe.
+  Native IDs remain intact. For aliases and worktree grouping, see the
+  [data model](docs/data-model.md#plugin-storage).
+- **Accounts:** a cold Claude model probe can precede plugin setup. Claude placement and quota
+  belong to cc-proxy. See [accounts](docs/accounts.md).
+- **Config forms:** deleting individual fields or environment/header keys can require removing
+  and recreating the entry. Clearing a defined prompt writes an explicit empty prompt.
+- **Snapshot recovery:** busy resources can exhaust bounded recovery while prior data stays
+  visible. Completion-metadata repair covers the latest native page. See
+  [timeline synchronization](docs/timeline-sync.md#snapshot-recovery).
+- **Local daemon management:** the app must be connected to the daemon that is actually running;
+  cached host information is not enough.
+- **Desktop package:** the Mac app is signed, not notarized, and installed by copy. There is no
+  updater feed.
+- **Beta push:** Hoorse Beta's Android push is unverified until it is tested on a device
+  ([UPDATE.md](UPDATE.md#hoorse-beta)).

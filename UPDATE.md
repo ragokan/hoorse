@@ -1,0 +1,642 @@
+# Update
+
+Ship a matched Hoorse app, daemon and plugin release. OpenCode is installed separately and keeps its
+own update policy. The [runtime/version contract](docs/opencode.md) and
+[compatibility boundary](docs/protocol-compatibility.md) apply. [STATUS.md](STATUS.md) records the
+release state; [MEMORY.md](MEMORY.md) owns working agreements. Machine-specific notes (hosts,
+devices, signing accounts) are not in this repo: they live in `~/.config/hoorse/machines.md`.
+
+Prepare every artifact from the same frozen merged head. You may prebuild while
+[CI](docs/testing.md#ci) runs on the candidate; install only after CI passes on that exact head and
+independent review passes. Keep QA and artifacts tied to their source SHAs, and keep running
+production daemons until the reviewed installation step. Apply the
+[host permission default](docs/permissions.md#tool-authority) and check retained explicit choices
+and delegated Agent policy.
+
+## Order of work
+
+A release touches up to four hosts: a build host, the machines that run OpenCode and Hoorse, the
+host that serves the Claude pool (if any), and the devices. Do not assume a path or credential from
+one host exists on another. A host that serves the [Claude pool](docs/accounts.md#remote-pool-host)
+serves every other host, so every plugin pin and cc-proxy build reaches it too, its OpenCode
+restarts first, and restarting it interrupts Claude turns everywhere: include their activity in its
+window.
+
+1. Freeze the release tree, keep its version fixed, date its changelog and wait for a `pass`
+   [`result-full`](docs/testing.md#reading-a-result) from `bun scripts/ci-local.ts --full <sha>` on that
+   exact commit. [QA](docs/qa.md) owns required evidence and platform coverage. Once frozen, queue
+   later reviewed branches for the next release. A source change creates a new candidate: repeat
+   exact-head CI and the artifact builds. Advance the plugin pin only to its exact green commit.
+2. Build the selected artifacts from that tree using the [shared-machine priority](docs/testing.md#shared-machine).
+   Each host loads the plugin source from its own checkout at the root pin
+   ([plugin checkout](#plugin-checkout)); build [cc-proxy](#build-cc-proxy) from a separate clone.
+   Keep hashes, signatures, logs, the previous release set and manager/config backups, and record
+   each host's plugin checkout SHA.
+3. Install the release on one machine first, note its version in the release evidence and let the maintainer try
+   it there as [Hoorse Beta](#hoorse-beta). The other machines and the devices follow only after the
+   maintainer accepts it.
+4. Prepare and review the [execution plan](#deployment-execution). A release that stops OpenCode gets
+   one stop per machine for its native runtime, plugin and cc-proxy changes. Verify native readiness
+   before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
+5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
+   [peer-message](docs/agent-lifecycle.md#peer-messages) changes, open both sender and receiver from
+   compact rows across two projects on one host with the pinned plugin (it owns receipts and wakes).
+   For catalog changes, check the picker and old sessions with [historical project IDs](docs/data-model.md#plugin-storage),
+   edit a displayed name and clear an inherited name. Check Open project on a native-fallback host
+   with an empty hidden list. For replay changes, cold-open a cached chat while a tool is running;
+   induce a delay and look for [slow-path diagnostics](docs/diagnostics-log.md#interpreting-raw-diagnostics)
+   in Settings → Logs. Keep phone notification/reconnect evidence separate from the isolated Debug
+   dock fixture. Use a matched release build for startup timing; record installed versions and
+   limits with the release evidence. Source and simulator passes do not prove installed behavior.
+
+When a pool host runs a separate remote pool listener, clients keep `remotePool` and
+`secrets/pool-key` in their pool roots. After a client's restart, `cc-proxy doctor` must report
+`remote` ok and nothing may listen on the local pool port. After the pool host's window, require
+`cc-proxy doctor` to pass in its GUI session, the remote listener to be up on its configured
+addresses, and a Claude turn from a client to pass before proceeding. Compare pool quota by account
+count, not client-specific hashes.
+
+## Hoorse Beta
+
+Every release ships Hoorse Beta too ([AGENTS.md](CLAUDE.md#critical-rules)): at release, build the
+beta from the release's commit so it is that version, then build it from `beta/<next version>` as
+work lands. It is a second app beside Hoorse:
+
+|                            | Hoorse                                 | Hoorse Beta                                                                |
+| -------------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| App ID (Mac, iOS, Android) | `com.ragokan.hoorse`                   | `com.ragokan.hoorse.beta`                                                  |
+| Name, window title, icon   | Hoorse                                 | Hoorse Beta, the horse on azure                                            |
+| Mac data folder            | `~/Library/Application Support/Hoorse` | `~/Library/Application Support/Hoorse Beta` (settings, window state, logs) |
+| Keychain service           | `hoorse`                               | `hoorse-beta`                                                              |
+| URL scheme                 | `hoorse`                               | `hoorse-beta`                                                              |
+| CLI and daemon home        | `hoorse`, `~/.hoorse`                  | `hoorse-beta`, `~/.hoorse-beta`                                            |
+| Daemon port                | `3737`                                 | `3738`, on `127.0.0.1` only                                                |
+| Version, build             | the release (0.1.0: `101000999`)       | the release's version, `1010000NN` (beta 1 of 0.1.0: `101000001`)          |
+
+Both are signed with the same identities (see [Sign the Mac builds](#sign-the-mac-builds)), so the
+beta is a different program to the Keychain and needs its own "Always Allow" on the first launch. On
+the Mac, the beta runs its bundled `hoorse-beta` CLI and a local daemon on `127.0.0.1:3738`, with no
+password: no phone or other machine can pair with it. Its PID lock and log live in `~/.hoorse-beta`.
+Its first `config.json` is made from production's (`packages/server/src/server/beta-config.ts`), which
+it only reads. It recognizes `com.ragokan.hoorse.daemon.beta` as its own launchd label but registers no
+job. It shares the existing OpenCode service in external mode and stops only the beta daemon it
+started. Both apps notify (a host both are connected to notifies twice) and each asks for
+notification permission itself.
+
+Packaging, from `packages/app`: `scripts/package-macos.sh --beta [--beta-build N]`,
+`scripts/package-mobile.sh android --beta [--beta-build N]` and
+`scripts/package-mobile.sh ios-device --beta [--beta-build N] [--no-sign]`.
+`scripts/beta-channel.mjs` makes the beta's manifest from `nsh.json` at package time (the identity keys
+above; nothing else differs and no second manifest is kept). The beta's channel at run time is its
+data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. Bump
+`BETA.version` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
+keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
+`assets/images/source/`.
+
+A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
+iPad's `.app` is unsigned with `ios-device --beta --no-sign`) and a host that holds the keys finishes:
+`package-macos.sh --sign-only <app>`; for the APK `zipalign` and `apksigner` with the release key, as
+for the release APK; for the iPad the team's wildcard development profile and the Apple Development
+identity, with an `application-identifier` of `<team>.com.ragokan.hoorse.beta` and its own keychain
+access group only, then `xcrun devicectl device install app` (the iPad must be unlocked; the beta
+installs beside Hoorse and never replaces it). The Firebase config file holds an Android client for
+`com.ragokan.hoorse.beta` beside Hoorse's, and the beta's APK takes its own; a file without it fails the
+build. Beta push is unverified until tested on a device.
+
+## Deployment execution
+
+Deploy the other machine before the deploying agent's own host. When a release stops OpenCode, start
+an OpenCode agent on another machine to launch the target's reviewed one-shot job over SSH. The
+maintainer pauses the target's sessions and the job waits for OpenCode to go idle. With explicit
+approval to stop busy sessions, a reviewed local one-shot job may instead snapshot the running
+sessions, restart OpenCode, and prompt only those that did not resume. A Hoorse-only refresh can run
+locally: leave the plugin checkout and cc-proxy untouched and verify the same OpenCode PID is still
+serving. Dry-run every window, refresh and rollback on the target.
+
+The maintainer authorizes building and installing each piece when ready, subject to the release
+gates, and restarting the Hoorse daemon. Confirm current authorization before installing, quitting
+apps or stopping services. A Hoorse update does not authorize stopping shared OpenCode.
+
+A Hoorse daemon restart disconnects clients but leaves native execution running. Restarting OpenCode
+ends its active turns. Resolve outstanding deletion reports before planning a restart: a recursive
+delete can stop at daemon exit ([permanent deletion](docs/agent-lifecycle.md#permanent-deletion)).
+Apply the authorization's downtime notice and a fresh non-test activity gate before each daemon stop,
+including rollback. A failed or unknown activity read blocks the stop. Check the owned native process
+again before any separately authorized native stop.
+
+Before any planned OpenCode restart, check that no plain `opencode` TUI (without `--server`) is
+running. A plain terminal TUI spawns its own `serve --service` when none answers and can win the
+start race against launchd, which ends the window in manual recovery. A TUI started with
+`OPENCODE_PASSWORD="$(opencode service get password)" opencode --server http://127.0.0.1:49374` never
+spawns one. The service password is persistent in `~/.config/opencode/service.json`, so that command
+works across restarts.
+
+Preflight the target with the release-specific kit and its frozen manifest in a folder outside the
+repo and outside `~/.cache` (see [Build](#build)). Prepare the complete script before downtime:
+absolute artifact and config paths, backups, log path, manager stop/start commands, bounded readiness
+checks and rollback to the matched previous set. If rollback artifacts are missing, rebuild and verify
+the matched set before starting the window. An abort that restarts the daemons runs the same readiness
+checks before it reports that nothing changed; otherwise it ends in MANUAL RECOVERY and names the
+process holding OpenCode's port, because a stray server on that port can hide behind a "nothing
+changed" report. Keep a second copy of every release kit and rollback build on another disk.
+
+An operation that stops its own runtime must not leave its remaining steps in an agent turn that the
+first step kills. Run it from another machine or as a reviewed one-shot LaunchAgent outside the
+runtime's process group, with absolute `ProgramArguments`, an explicit environment and persistent
+logs; `launchctl bootstrap` it after validation. A background shell child or `nohup` dies with its
+owner's process group. Verify the job has started before the agent exits, then observe its log and
+readiness from the other host or have the maintainer do so. A finished one-shot job's label stays
+loaded: boot it out before relaunching.
+
+For releases with Machine, verify the four rings and Mac model name on an isolated macOS daemon
+before installing. Compare a busy process with macOS top, Memory Used with Activity Monitor, and Disk
+with the Data volume on each supported architecture. A newer app may show the update notice against
+the older daemon during a staggered rollout.
+
+### Upgrade OpenCode
+
+Upgrade each machine in its own approved window, the deploying host last, as
+[deployment execution](#deployment-execution) describes, and install the new OpenCode before starting
+the matched Hoorse daemon or plugin. Apply plugin and cc-proxy changes in the same stopped interval;
+stage the matched Hoorse binary and app for the refresh after OpenCode is ready. Follow the
+[version rule](docs/opencode.md#version-rule).
+
+1. Drain turns, background jobs, automations and subagents. Stop every server that loads the plugin
+   checkout ([plugin checkout](#plugin-checkout), step 2). Boot out the OpenCode agent and poll until
+   its label and PID are gone. Keep a laptop awake with its lid open; a closed lid blocks the window
+   unless it is on AC and `pmset -g` reports `SleepDisabled 1`. **Hoorse stays up** in external mode:
+   it does not relaunch OpenCode and adopts the new native PID once ready. Check for a port holder or
+   a competing OpenCode process before making changes and again before restarting, including a test
+   server on another port using the installed binary. If a foreign OpenCode server or a foreign
+   Hoorse daemon occupies a required port, block and report its PID, command, parent and likely owner;
+   never signal it.
+2. Back up the effective database (`OPENCODE_DB` if set) with SQLite's backup while every writer is
+   stopped, and check the backup opens. Native migrations have no down step. Copy the launchd agent's
+   absolute binary into the same backup and record its sha256 and `--version`: `upgrade` replaces it
+   in place, and without the copy a rollback needs the network during downtime. OpenCode's own updater
+   can replace that binary under a running service, so read the running version, not the file. A
+   window that finds the target already on disk skips the install, backs up the on-disk binary and the
+   database with every writer stopped, and its restart loads it.
+3. Stage the target OpenCode binary and verify its SHA-256 before downtime; a missing or wrong-hash
+   staged binary blocks preflight. Use the approved digest from the same version on another machine
+   or the npm `@opencode/cli-darwin-arm64` package. Install the staged binary by same-directory
+   rename to avoid a network dependency in the window. If the plan uses `upgrade <version>`, run the
+   agent's absolute binary in the GUI session (`gui/<uid>`). Verify `--version` and the installed
+   digest either way. Hoorse does not install or upgrade OpenCode.
+4. Remove obsolete config keys, bump the [plugin checkout](#plugin-checkout) and install matched
+   cc-proxy. Verify the client patch still handles reasoning deltas even if the chunk was renamed.
+   Review added and changed routes against the allowlist; env-secret and MCP app routes stay refused.
+5. Bootstrap OpenCode and pass [native readiness](#opencode-provisioning) before refreshing Hoorse.
+   Do not run an untested intermediate mix of versions.
+
+The OpenCode desktop app adopts a same-version service; a different version replaces it with its
+bundled CLI, with no env. Update the desktop app and the CLI together, and keep "Keep running in the
+background" on.
+
+Roll back with the same gates, in reverse order: Hoorse first, then the native stack. Stop writers
+and back up the current database before restoring the old matched native binary, plugin and config.
+On an isolated copy of a 2.5.1 database, OpenCode 2.5.0 reopened the 2.5.1 migration, read the same
+sessions and left the journal unchanged, ignoring the added `env_secret` table. That rollback keeps
+the database and pairs 2.5.0 with its compatible plugin. Rehearse other downgrades on a private copy;
+check writes and required artifacts as well as reads. Restore the pre-upgrade database only for a
+deliberate data rollback or integrity failure; this discards intervening writes.
+
+## Installed identities
+
+Install permanently as **Hoorse**.
+
+| Identity           | Production                                                            |
+| ------------------ | --------------------------------------------------------------------- |
+| CLI                | `~/.local/bin/hoorse`                                                 |
+| Daemon home        | `~/.hoorse` (`HOORSE_HOME` remains the override)                      |
+| Daemon port        | `3737` (default)                                                      |
+| Daemon manager     | launchd `com.ragokan.hoorse.daemon`, or the Hoorse app                |
+| OpenCode service   | a launchd agent you name (see [provisioning](#opencode-provisioning)) |
+| Claude accounts    | cc-proxy; preserve adopted legacy homes                               |
+| Account CLI        | `~/.local/bin/cc-proxy`                                               |
+| Mac app            | `/Applications/Hoorse.app`                                            |
+| Mac app ID         | `com.ragokan.hoorse`                                                  |
+| Mac data directory | `~/Library/Application Support/Hoorse`                                |
+| CLI signing ID     | `com.ragokan.hoorse.daemon`                                           |
+| App URL scheme     | `hoorse`                                                              |
+
+The Mac app's production defaults are in `packages/app/src/features/system/local-daemon/desktop-profile.ts`.
+The production mobile app is Hoorse, ID `com.ragokan.hoorse` (also the Firebase package). Production
+and Beta are release IDs, not Debug variants. Use simulators and emulators for test installs, and
+packaged releases for device acceptance. Native provider credentials stay in OpenCode.
+
+Back up release config, binaries and manager definitions before changing them. Keep the approved
+admission hashes and deliberate custom ports. Review a generated service definition before installing
+it, including its HOME/XDG/PATH/database environment. Where the Mac app owns the daemon, do not start
+a second manager for the same home; a login LaunchAgent that opens Hoorse.app at login carries no
+password, since the daemon reads `daemon.auth.password` from its home's `config.json`.
+
+If a password must change, run `hoorse daemon set-password --home ~/.hoorse` in an interactive
+terminal; never put that prompt in a detached job. Never copy a live SQLite database.
+
+## Release version
+
+Keep the chosen version fixed during QA and date its changelog for the release day. Update the root
+and workspace `package.json` versions (protocol, client, server, cli) with their `bun.lock` workspace
+entries, and the app's `version` and `build` in `packages/app/nsh.json`. The plugin keeps its own
+version; select its reviewed exact commit in the root dependency and lockfile. The app uses those same
+workspace packages. The standalone compiler reads the root manifest. Do not edit generated projects to
+bump a version.
+
+## Build
+
+Run the [release checks](docs/testing.md) and [platform QA](docs/qa.md) against the same candidate.
+Run `bun install --frozen-lockfile` at the release commit before building; it applies registered
+patches. Apply the [clean-dist rule](MEMORY.md#tests-and-local-tooling) first. Keep caches between
+builds; native patches and new native dependencies need rebuilt binaries.
+
+For iOS release QA, run the Release artifact with its JS bundle embedded. Save an accessibility
+snapshot beside sheet screenshots and verify the controls are exposed. For reconnect changes, check
+physical-device push/reconnect and real desktop sleep/wake on the candidate. An ADB reverse link or a
+fixture does not prove VPN path recovery.
+
+Record export and build times separately from the timed release smokes. Leave time for the untimed
+build steps at [utility priority](docs/testing.md#shared-machine). The NSH packaging applies utility
+priority through its mirrors; wrapping the whole release command also clamps its smoke. If a smoke
+times out, retry the relevant check below on an idle machine from a normal-priority shell with
+`HOORSE_NORMAL_PRIORITY=1`. That flag skips the wrapper's clamp; it cannot lift a clamp inherited from
+a parent process. Keep the smoke deadlines unchanged.
+
+| Artifact                     | Command / check                                                                                                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64`; run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64`                                                                                                        |
+| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                             |
+| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission |
+| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                              |
+| opencode-improved source     | Each host loads its own checkout at the root pin ([plugin checkout](#plugin-checkout))                                                                                                                           |
+| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                              |
+
+The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
+--strict` in `package-macos.sh`); it does not launch the app. Build each artifact with its own log.
+`HOORSE_SHARED_BUILT=1` is set only after a completed shared build; see
+[build sync](docs/development.md#workspace-package-builds).
+
+Before shipping a release that raises the [tested OpenCode version](docs/opencode.md#version-rule),
+confirm each host runs at least that version; older hosts lose writes.
+
+The plugin loads source. Its root pin ([config and plugin](docs/opencode.md#config-and-plugin)) feeds
+fixtures, CI, the cc-proxy pin and each host's [checkout](#plugin-checkout).
+`bun install --frozen-lockfile` needs read access to both git dependencies, opencode-improved and
+cc-proxy, through your GitHub HTTPS credential helper. Do not put a token in a dependency URL or
+lockfile.
+
+Neither the binary nor the Mac app bundles OpenCode or the plugin. Each host needs its own OpenCode,
+cc-proxy and a plugin checkout. The service resolves the installed binary on each launch; never
+substitute a CI-cache binary for production.
+
+In an SSH build shell put the CI-pinned Bun (`scripts/bun-version.txt`) on PATH and set
+`ANDROID_HOME="$HOME/Library/Android/sdk"`. Set `JAVA_HOME` if the packaging script's JDK 21 default is
+unavailable. Android packaging requires a Firebase config covering `com.ragokan.hoorse`: it is read from
+`~/.config/hoorse/secrets/google-services.json` (outside the repo, so every build host needs its own copy) or
+from `GOOGLE_SERVICES_FILE`, an absolute path. See
+[packages/app/AGENTS.md](packages/app/AGENTS.md). Keep credentials out of artifacts and evidence.
+Nothing is uploaded or published.
+
+Keep release artifacts, kits and RC archives in a folder outside the repo and outside `~/.cache`: a
+cache can be wiped whole. Keep the kit's `CURRENT.md`, `SHA256SUMS` and frozen manifest with the
+artifacts and build logs.
+
+### Build cc-proxy
+
+Build from a separate clone before downtime, at the cc-proxy pin in the root plugin pin's lockfile.
+Use the [Mac GUI Git context](#plugin-checkout) for private repository access. Never build in the
+loaded plugin checkout.
+
+```bash
+git clone --no-checkout https://<github-user>@github.com/ragokan/cc-proxy.git <cc-proxy-build>
+git -C <cc-proxy-build> checkout --detach <cc-proxy-pin>
+(cd <cc-proxy-build> && bun install --frozen-lockfile && bun run build)
+```
+
+Record the source SHA and binary hash. Back up the previous binary and install during the
+stopped-server window:
+
+```bash
+install -m 0755 <cc-proxy-build>/dist/cc-proxy ~/.local/bin/cc-proxy
+```
+
+### Sign the Mac builds
+
+Keep the approved signing identity and these identifiers stable between releases:
+`com.ragokan.hoorse.daemon` for the CLI and `com.ragokan.hoorse` for the desktop.
+
+`hoorse-darwin-arm64` and `Hoorse.app` are signed with a certificate from the login keychain, so macOS
+keeps their privacy grants (Downloads and Documents access, Local Network, notifications) and Keychain
+"Always Allow" answers across updates. An ad-hoc signature's designated requirement is its cdhash,
+which changes with every build, so macOS would treat each update as a new program.
+
+Sign Mac releases with a **Developer ID Application** certificate and set
+`HOORSE_MAC_SIGN_IDENTITY` to its SHA-1 for every Mac build. The resolver can fall back to an Apple
+Development identity, but do not use that fallback for a release. The builds pick the identity
+themselves (`scripts/mac-sign-identity.mjs`): `HOORSE_MAC_SIGN_IDENTITY` when it is set, as a SHA-1 from
+`security find-identity -v -p codesigning` or a name; otherwise a Developer ID Application identity,
+else an Apple Development one. Of a renewed certificate beside the old one, both under one name, they
+take the one that expires last; `codesign -s <name>` refuses that name as ambiguous. With no identity,
+or two different names of one type, the build stops; there is no ad-hoc fallback.
+`bun --no-env-file scripts/mac-sign-identity.mjs` prints the choice. `scripts/build-binaries.ts`
+resolves it the same way for the binary; the Mac app's `package-macos.sh` takes
+`HOORSE_MAC_SIGN_IDENTITY` (the SHA-1).
+
+A Developer ID requirement pins the identifier and the team (`certificate leaf[subject.OU] = <team>`),
+not the certificate: a renewed or replaced Developer ID certificate of the same team keeps every
+grant. They reset when the identifier or the team changes. `codesign -d -r- <binary or app>` prints
+the requirement.
+
+Both use hardened runtime and a secure timestamp (so the builds need the network). The binary's only
+entitlement is `com.apple.security.cs.allow-jit`: without it Bun and V8 can't map JIT memory and run
+several times slower. The Mac app takes the entitlements its `nsh.json` declares. If macOS shows
+"codesign wants to sign using key … in your keychain", the build waits until someone at that Mac
+clicks Always Allow.
+
+Nothing is notarized: the apps are installed by direct copy (`rsync`, `ditto`, `install`), which sets
+no quarantine flag, so Gatekeeper never assesses them. A downloaded copy would be quarantined and
+refused ("Unnotarized Developer ID"). Verify the app with `codesign --verify --deep --strict` and its
+designated requirement.
+
+## OpenCode provisioning
+
+[opencode.md](docs/opencode.md#service-hosting) owns service modes, ownership and quit semantics. A
+host runs native OpenCode's shared service from a plain launchd agent, and Hoorse observes it in
+external mode; where the Mac app owns the daemon, it is the desktop-owned daemon that Hoorse starts.
+
+Configure each host's global OpenCode JSONC with the plugin checkout, native todos and the
+ten-minute Location idle timeout. Generate the snippet with `bun scripts/opencode/config.ts` on the
+destination host and merge it into the existing config. It sets `package` to the absolute path of
+`~/coding/opencode-improved` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
+`ccProxyRoot` to `~/.cc-proxy`, `ccProxyPath` to `~/.local/bin/cc-proxy`, `ccProxyHelperHome` to
+`~/.cc-proxy/helper`, and sets `ccProxyUrl` to `http://127.0.0.1:7474`. The snippet also supplies the
+todo/idle timeout, MCP startup/catalog timeouts and the
+[web search defaults](docs/opencode.md#config-and-plugin) from `scripts/opencode/opencode.jsonc.in`.
+
+- Merge `mcp.timeout` into the existing `mcp` object, keeping `mcp.servers`; never replace `mcp`.
+- Merge the template's experimental fields into the existing `experimental` object. Keep any
+  top-level Automations opt-out and unrelated host keys.
+- Append the search allow rule after broader global permission rules instead of replacing the host's
+  permission array.
+- Keep native config-command delegation disabled as the runtime doc specifies.
+- If you keep the config in dotfiles, re-add the merged config there so a later apply keeps it.
+
+Install the [OpenCode agent](#opencode-as-a-plain-launchd-service) only under the deployment
+authorization. Use the native HOME/XDG/database and the
+[reviewed launch environment](docs/opencode.md#persistent-shared-service), including an installed
+UTF-8 locale, tool PATH, Claude paths and the GUI-session Keychain context. `service.json` stays
+private and loopback-only; keep its password, port and unrelated keys. A daemon binary update does not
+restart this service. Stop it with `launchctl bootout gui/<uid>/<label>` (`KeepAlive` relaunches it
+after `opencode service stop`), start it with
+`launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist`, and restart it with
+`opencode service restart`. For an explicit launchd deployment restart, use
+`launchctl kickstart -k gui/<uid>/<label>`.
+
+Readiness on each machine:
+
+- The registered loopback URL answers authenticated `/api/info` with the native PID, and returns 401
+  without authentication. Repeat after a native replacement.
+- `opencode service status` reports the PID shown by `launchctl print gui/<uid>/<label>`.
+- opencode-improved is active from the [pinned checkout](#plugin-checkout). CLI/TUI discovery reuses
+  that PID; Desktop reaches This computer.
+- A TUI-originated turn shows live in Hoorse. A Hoorse restart or quit leaves the native PID and turn
+  running.
+- After a launch-environment change, a fresh terminal reports `UTF-8` from `locale charmap` and takes
+  non-ASCII input without shell locale overrides.
+
+### OpenCode as a plain launchd service
+
+Each machine runs the service from an agent at `~/Library/LaunchAgents/<label>.plist`, in
+`gui/<uid>`. Choose the label (for example `com.example.opencode-service`); Hoorse does not depend on
+it. Take each machine's values from its own running server; never copy one host's values to another:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.example.opencode-service</string>
+<key>ProgramArguments</key><array>
+  <string>/Users/you/.opencode/bin/opencode</string><string>serve</string><string>--service</string>
+</array>
+<key>EnvironmentVariables</key><dict>
+  <key>HOME</key><string>/Users/you</string>
+  <key>PATH</key><string>…the running server's PATH…</string>
+  <key>XDG_CONFIG_HOME</key><string>/Users/you/.config</string>
+  <key>XDG_DATA_HOME</key><string>/Users/you/.local/share</string>
+  <key>XDG_STATE_HOME</key><string>/Users/you/.local/state</string>
+  <key>XDG_CACHE_HOME</key><string>/Users/you/.cache</string>
+  <key>OPENCODE_DB</key><string>/Users/you/.local/share/opencode/opencode.db</string>
+  <key>LANG</key><string>en_US.UTF-8</string>
+  <key>OPENCODE_LOG_LEVEL</key><string>WARN</string>
+  <key>BUN_CONFIG_MAX_HTTP_REQUESTS</key><string>1024</string>
+  <key>NODE_ENV</key><string>production</string>
+  <!-- plus reviewed non-secret overrides such as OPENCODE_CLAUDE_PATH and OPENCODE_IMPROVED_CC_PROXY_PATH -->
+</dict>
+<key>WorkingDirectory</key><string>/Users/you</string>
+<key>Umask</key><integer>63</integer>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>10</integer>
+<key>StandardOutPath</key><string>/dev/null</string>
+<key>StandardErrorPath</key><string>/Users/you/Library/Logs/opencode-service.err.log</string>
+</dict></plist>
+```
+
+No password goes in the plist: `--service` reads it from `$XDG_CONFIG_HOME/opencode/service.json`.
+Keep Hoorse in external mode with `passwordSource: "native"`; it reads the native registration. For
+version changes follow [Upgrade OpenCode](#upgrade-opencode). Lint changed plists with
+`plutil -lint`; boot out the old job and wait for its label, PID and configured listener to clear
+before bootstrapping the replacement. `kickstart -k` restarts an unchanged definition only after the
+same downtime, ownership and activity checks. Read `~/Library/Logs/opencode-service.err.log` for
+startup errors.
+
+Compare the new server with the old server's actual environment, not just the old plist. List names
+only with `ps eww -p <pid> | tr ' ' '\n' | grep -E '^[A-Z_][A-Z0-9_]*=' | cut -d= -f1`. Privately
+compare only the approved HOME, PATH, XDG roots, database, locale and tool-path values; never dump the
+whole environment. Allow ordinary launchd additions (`XPC_*`, `OSLogRateLimit`, `SHELL`,
+`SSH_AUTH_SOCK`, `TMPDIR`). For other inherited values, verify they match `launchctl getenv`.
+
+### Plugin checkout
+
+Each host's OpenCode loads the plugin from `~/coding/opencode-improved`, that host's own clone, by
+absolute path. The config names a directory, not a SHA, so a pin-only bump edits neither config nor
+dotfiles. The generator (`bun scripts/opencode/config.ts`) prints the entry and exits non-zero unless
+the directory is a clone of ragokan/opencode-improved, has a clean tree and `node_modules`, and has
+HEAD equal to the root pin. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
+does with that directory, including that it reloads the plugin when its files change.
+
+**Bump, per host.** The checkout is live code for every OpenCode server that loads it, and a loaded
+plugin reloads when its files change, idle or not. Moving the checkout or installing under a running
+server activates new or half-written source against the old `node_modules`. Keep every such server
+stopped from the first change until the checkout is installed and validated. Begin with no subagent,
+automation or turn running.
+
+1. **Preflight, servers still running.** `git -C ~/coding/opencode-improved fetch` changes only `.git`
+   and needs the GitHub credential. `gh` keeps its token in the login Keychain, which an SSH shell
+   cannot use. Run the fetch from a terminal in the logged-in GUI session on that Mac, or as a
+   one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute `ProgramArguments` are
+   `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`, `GIT_TERMINAL_PROMPT=0`,
+   `GIT_ASKPASS=echo`, `/usr/bin/git`, `-C`, the checkout, `fetch`, with output files in a temp
+   directory. Read them, then `launchctl bootout` the job and delete the plist and directory. The Mac
+   must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
+   for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
+   never print a token. Then, without touching the working tree, check that `git status --porcelain`
+   prints nothing (stop on a dirty tree) and `git cat-file -e <pin>^{commit}` succeeds. Choose the
+   move: if `main` is an ancestor of the pin (`git merge-base --is-ancestor main <pin>`), fast-forward
+   main to the pin; if the pin is an ancestor of `origin/main`, check out the pin. Otherwise stop;
+   never reset, stash or discard here. Record the move, the current checkout HEAD, the previous
+   matched Hoorse release and plugin pin, and private backups of the live config, its dotfiles source
+   and the cc-proxy binary. A checkout-only rollback uses that previous release's pin.
+
+   On **each machine**, rehearse the exact plugin pin in a disposable checkout with a fresh Bun cache
+   and the same GUI Git credential helper. Run the CI-pinned Bun's `bun install --frozen-lockfile`,
+   check `node_modules/cc-proxy/.bun-tag` against the plugin lockfile, and check the cc-proxy
+   artifact's SHA-256 against the build record. A warm cache or a plugin-only fetch does not prove
+   access to cc-proxy. Stop before downtime if any rehearsal fails; never put credentials in URLs or
+   logs.
+
+2. **Stop every server that loads the checkout.** Once the work is settled, boot out the OpenCode
+   agent under the current authorization ([provisioning](#opencode-provisioning)) and poll until
+   `launchctl print` no longer finds it. Stop every dev daemon on the Mac whose config is not
+   external first: without a mode, it starts OpenCode itself onto the half-updated checkout. The
+   TUI's and OpenCode Desktop's service on port 49374 and any other `opencode` server read the same
+   global `opencode.jsonc` and load the checkout too: look for them with
+   `lsof -nP -iTCP:49374 -sTCP:LISTEN` and `pgrep -fl opencode`. If one you don't own is running, stop
+   and ask before touching the checkout; never signal it.
+3. **Change the checkout with everything stopped.** Do not bootstrap the agent or open an OpenCode TUI
+   or Desktop meanwhile: each would launch a server onto a half-updated checkout.
+   1. Make the recorded move.
+   2. `git status --porcelain` prints nothing.
+   3. Run the CI-pinned Bun's `bun install --frozen-lockfile` in the checkout using the rehearsed GUI
+      Git context.
+   4. Install the matching [cc-proxy build](#build-cc-proxy).
+   5. `bun scripts/opencode/config.ts`, from a Hoorse checkout at the release commit, passes. On a
+      pin-only bump its snippet equals the config's entry. Merge it on first provisioning or if the
+      release changes an option such as `ccProxyPath`.
+
+   If any of these fails, stay stopped and roll back (step 5) before any restart.
+
+4. **Restart and accept.** `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist` starts
+   the service. A laptop must be awake with its lid open. Then:
+   - Poll `GET /api/plugin` with a normal folder's `location[directory]` on the server URL,
+     authenticated as for `/api/info`, until `opencode-improved` is `active`. Require `source` of type
+     `local` and the checkout's path. A local source reports no version; check that `rev-parse HEAD`
+     in the checkout equals the root pin. A `failed` entry for the checkout's path has no ID. A plugin
+     that is not `active` never removed the server password from the environment: stop the server
+     again and fix it or roll back before it runs agents.
+   - During [Location activation](packages/server/src/opencode/activation.ts), retry a read-only
+     acceptance probe such as `ccproxy.quota.get` on `rpc.unavailable` for up to 30 s. Do not replay a
+     caller's RPC: the same error can mean its Location closed mid-call.
+   - No child of the server holds `OPENCODE_PASSWORD` or `OPENCODE_SERVER_PASSWORD`. Print names only,
+     never values. Per child:
+     `ps eww -p <child pid> | tr ' ' '\n' | grep -E '^OPENCODE_(SERVER_)?PASSWORD=' | cut -d= -f1`.
+     No output means clean.
+   - Check `cc-proxy status` and `cc-proxy doctor` separately from native HTTP health, comparing
+     `doctor` with its result recorded before the stop: only a new failure blocks. Then the
+     [readiness checks](#opencode-provisioning) and the release's acceptance. On Hoorse hosts,
+     exercise Claude and Azure turns when the native stack changes. For a continued-Claude check,
+     verify worker ownership and its launch token without printing the token; an exited starter PID
+     is not a second live worker. If relevant after a cache wipe, verify the service's live
+     `opencode-pty` child, its extracted binary and socket. Archive acceptance sessions through
+     OpenCode on every exit path; leave a seed open only until its continuation check.
+5. **Roll back the matched previous release with every server still stopped.** Restore the previous
+   Hoorse release, live OpenCode config, managed dotfiles source, the cc-proxy binary and plugin pin
+   together: `git -C ~/coding/opencode-improved checkout --detach <previous release pin>` and
+   `bun install --frozen-lockfile` using the same GUI Git context, then run the previous Hoorse
+   release's generator and acceptance checks. Restart only after restoring and validating the matched
+   set, then recheck host connectivity and Claude readiness. A rollback after acceptance begins with
+   step 2 again.
+
+Agents change the plugin in a worktree or another clone, never in this checkout
+([the rule](docs/opencode.md#config-and-plugin)).
+
+## Deploy a daemon
+
+Updating the Hoorse binary does not require restarting OpenCode. A plugin pin bump follows
+[plugin checkout](#plugin-checkout). If the deploying agent runs on the host, use the
+[detached/other-host execution plan](#deployment-execution).
+
+1. Install the matching binary as `~/.local/bin/hoorse` with executable permissions.
+2. Where launchd manages the daemon, `hoorse daemon restart --home ~/.hoorse`: the daemon exits 75 and
+   launchd starts the new binary in its place. `launchctl kickstart -k gui/<uid>/com.ragokan.hoorse.daemon`
+   does the same without a running daemon to ask. An environment change needs a launchd
+   bootout/bootstrap of the refreshed plist instead (`hoorse daemon service` prints one).
+3. Where the Mac app owns the daemon, coordinate quitting the desktop, install the binary and app, then
+   reopen it.
+4. Check `hoorse daemon status --home ~/.hoorse --json` and `opencode service status`. Check the
+   native version and identity, and verify the plugin is `active` from the checkout at the expected
+   SHA.
+5. `/api/health` answers on configured Hoorse listeners and, with admission enabled, unauthenticated
+   `/api/status` returns 401. For `auto:3737`, check the loopback/LAN/Tailscale targets and refusal on
+   other interfaces. Read fresh daemon and native logs and Settings → Logs.
+6. On each host, create a session and complete a turn. Check reconnect and mobile
+   background/resume: earlier transcript messages return and stay beside a fresh reply. Reopening
+   from History is a recovery action and does not pass the resume check. With a hardware keyboard,
+   open Command Center, type immediately and select a file. For mobile transport changes, verify the
+   installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
+
+For a failed installation, stop only the Hoorse manager and restore its matched app, binary and
+config set. If rollback also changes shared OpenCode or its database, settle native work and verify
+ownership and database closure first.
+
+## Update the Mac app
+
+Quit the app and replace `/Applications/Hoorse.app` with the kit's signed app (`ditto`); keep the
+previous bundle until verification. Quitting the app leaves the external native service running; where
+the app manages its local daemon, reopen the app after replacing it.
+
+Check `codesign --verify --deep --strict`, the bundle ID (`com.ragokan.hoorse`) and the version, then
+launch on the Mac; an SSH install is not an on-screen smoke. Check sidebar startup and
+narrow-to-wide resizing, and that the first sidebar row sits below the window controls. An
+active-work quit dialog needs the user; do not force-kill it. A login LaunchAgent that runs
+`/Applications/Hoorse.app/Contents/MacOS/Hoorse` needs a plist change if that executable name changes.
+
+## iPhone and iPad
+
+iOS builds are signed with an Apple Development identity and the team's wildcard development profile
+(`iOS Team Provisioning Profile: *`). The app has no capability that needs an explicit App ID, so
+nothing is registered. Adding a capability (push, app groups) makes Xcode register the App ID, which
+fails while another team holds it; decide that first. Never delete the wildcard profile. It lasts a
+year, and Xcode renews it. `xcrun devicectl device profile list --device <udid>` shows the expiry.
+
+A team change can't install over the app: iOS refuses an upgrade whose application identifier
+(`<team>.<bundle id>`) differs ("does not match installed application's application-identifier string
+… rejecting upgrade"). With the owner's approval, close the app, copy its data container
+(`Documents`, `Library/Application Support`, `Library/Preferences`) out with `devicectl device copy
+from`, uninstall, install the new build and restore the data before first launch. For selective
+recovery, the NSH `storage.json` (with the `storage.log` beside it, if there is one: NSH appends changes
+there and rewrites the file when the log outgrows it and when the app quits) goes under
+`Library/Application Support/nsh/com.ragokan.hoorse/`. That restores container data, not Keychain
+items: plan to re-enter saved host passwords and route headers if the new team cannot read them.
+
+A new device needs, once: a USB cable, Trust on the device, `xcrun devicectl manage pair --device <id>`
+and Developer Mode. If using a Personal Team build, also trust the developer under Settings → General →
+VPN & Device Management after the first install; a paid team's build does not need that step.
+
+Build on a Mac that holds the signing identity with the NSH app's iOS signing in
+`packages/app/scripts/package-mobile.sh`; the iPad's UDID comes from `HOORSE_IPAD_UDID` and the paid team from `HOORSE_APPLE_TEAM`
+(`~/.config/hoorse/devices.env`):
+
+```sh
+sh packages/app/scripts/package-mobile.sh ios-device   # signed .ipa under packages/app/artifacts/, not installed
+```
+
+The script picks the team's wildcard profile and the Apple Development identity its certificate names,
+and verifies `application-identifier` is `<team>.com.ragokan.hoorse`. Never register an App ID for it
+(the `ios-profile` subcommand would; do not run it).
+
+An install can fail on a locked iPad with CoreDeviceError 10003 ("the device was still locked"); wait
+for the owner to unlock it before retrying. A launch always needs it unlocked.
+
+## Android
+
+Release APKs are signed with a dedicated Hoorse release key (RSA 4096) kept outside the repo. Keep its
+README with the key: it owns the SHA-256 fingerprint and the env the packaging reads. Build as in the
+[build table](#build); supply the release keystore and alias via `NSH_PACKAGE_ARGS`. `adb install -r`
+preserves app data for a compatible update with the same package ID and signer. A different signer
+(including a debug key) cannot update in place. Stop and ask before uninstalling: removal erases app
+data, and the user may need to re-add hosts and passwords.
+
+A personal phone is installs only: no measurements, taps, screenshots or Home presses. Install under
+the phone's lock, and wait while Hoorse is the top activity. Keep the source revision and the APK's
+hash with the evidence.

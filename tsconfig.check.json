@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/protocol"
+    },
+    {
+      "path": "packages/client"
+    },
+    {
+      "path": "packages/server/tsconfig.server.json"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "tsconfig.harness.json"
+    },
+    {
+      "path": "tsconfig.tests.json"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Hoorse native harness",
+  "id": "com.ragokan.hoorse.nsh.harness",
+  "version": "0.1.0",
+  "build": 1,
+  "resolve": { "conditions": ["browser", "hoorse-nsh-aot"] },
+  "dependencies": {
+    "hoorse-crypto": { "path": "../hoorse-crypto" },
+    "hoorse-secure-store": { "path": "../hoorse-secure-store" }
+  }
+}

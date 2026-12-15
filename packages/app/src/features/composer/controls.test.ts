@@ -1,0 +1,257 @@
+// sessionAgentControls held pick: the shown-selection rule for the session controls.
+// This composer's in-flight pick stays shown over an external switch; the first time the
+// session shows the pick it settles (sticky), and after that the session's value wins.
+import { signal } from "nsh";
+import { expect, test } from "nsh/test";
+import { newSessionAgentControls, sessionAgentControls } from "./controls";
+
+async function until(condition: () => boolean, what: string, timeout = 3000) {
+  const start = Date.now();
+  while (!condition()) {
+    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function heldSession() {
+  const info = signal<Record<string, unknown>>({
+    id: "ses_x",
+    agent: "build",
+    model: { providerID: "p", id: "alpha" },
+    location: { directory: "/repo" },
+  });
+  let settle: () => void = () => {};
+  const pending = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const host = {
+    session: () => info(),
+    catalog: () => null,
+    setModel: async () => pending,
+    setAgent: async () => pending,
+    setPermissions: async () => {},
+    refreshSessionNow: async () => {},
+  } as never;
+  const controls = sessionAgentControls({
+    host: () => host,
+    sessionId: "ses_x",
+    disabled: () => false,
+    onError: (message) => {
+      throw new Error(message);
+    },
+  });
+  return { info, controls, settle };
+}
+
+test("an in-flight model pick stays shown over an external switch, then settles sticky", async () => {
+  const { info, controls, settle } = heldSession();
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "alpha" });
+
+  controls.model.selectModel({ providerID: "p", id: "gamma" } as never);
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
+
+  // Another client switches the session while the pick is in flight: the pick stays shown,
+  // and only the picked part is held (the agent follows the session).
+  info.set({ ...info(), agent: "reviewer", model: { providerID: "q", id: "beta" } });
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
+  expect(controls.model.selectedAgent()).toBe("reviewer");
+
+  // The session shows the pick: it settles, sticky — a later external switch wins even
+  // though the pick's own request has not resolved yet.
+  info.set({ ...info(), model: { providerID: "p", id: "gamma" } });
+  await until(() => controls.model.selectedModel()?.id === "gamma", "the settled pick");
+  info.set({ ...info(), model: { providerID: "q", id: "beta" } });
+  expect(controls.model.selectedModel()).toEqual({ providerID: "q", id: "beta" });
+  settle();
+});
+
+test("an in-flight agent pick stays shown over an external switch", async () => {
+  const { info, controls, settle } = heldSession();
+  controls.model.selectAgent("planner");
+  expect(controls.model.selectedAgent()).toBe("planner");
+  info.set({ ...info(), agent: "reviewer" });
+  expect(controls.model.selectedAgent()).toBe("planner");
+  info.set({ ...info(), agent: "planner" });
+  await until(() => controls.model.selectedAgent() === "planner", "the settled agent pick");
+  info.set({ ...info(), agent: "reviewer" });
+  expect(controls.model.selectedAgent()).toBe("reviewer");
+  settle();
+});
+// A held pick clears when its switch settles without the session showing it: the hold
+// ends when the switch settles, even if the session never shows the pick — the session's
+// own selection is the truth from then on.
+test("a held pick clears when its switch resolves without the session showing it", async () => {
+  const { controls, settle } = heldSession();
+  controls.model.selectAgent("planner");
+  expect(controls.model.selectedAgent()).toBe("planner");
+  settle();
+  await until(() => controls.model.selectedAgent() === "build", "the hold cleared on settle");
+  expect(controls.model.selectedAgent()).toBe("build");
+});
+
+test("a rejected model switch clears the held pick and reports the error", async () => {
+  const info = signal<Record<string, unknown>>({
+    id: "ses_x",
+    agent: "build",
+    model: { providerID: "p", id: "alpha" },
+    location: { directory: "/repo" },
+  });
+  const errors: string[] = [];
+  const host = {
+    session: () => info(),
+    catalog: () => null,
+    setModel: async () => {
+      throw new Error("switch refused");
+    },
+    setAgent: async () => {},
+    setPermissions: async () => {},
+    refreshSessionNow: async () => {},
+  } as never;
+  const controls = sessionAgentControls({
+    host: () => host,
+    sessionId: "ses_x",
+    disabled: () => false,
+    onError: (message) => {
+      errors.push(message);
+    },
+  });
+  controls.model.selectModel({ providerID: "p", id: "gamma" } as never);
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
+  await until(() => errors.length === 1, "the reported error");
+  expect(errors).toEqual(["switch refused"]);
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "alpha" });
+});
+// The switch POST answers before the session.model.selected event arrives: clearing the hold
+// on the response alone flickers new -> old -> new. The session is re-read inside the
+// held action (after the mutate) and only then does the hold clear.
+test("a pick does not flicker when the switch response beats the session event", async () => {
+  const info = signal<Record<string, unknown>>({
+    id: "ses_x",
+    agent: "build",
+    model: { providerID: "p", id: "alpha" },
+    location: { directory: "/repo" },
+  });
+  const order: string[] = [];
+  let serverModel: Record<string, unknown> = { providerID: "p", id: "alpha" };
+  let respondPost: () => void = () => {};
+  const postGate = new Promise<void>((resolve) => {
+    respondPost = resolve;
+  });
+  const host = {
+    session: () => info(),
+    catalog: () => null,
+    setModel: async (_id: string, model: Record<string, unknown>) => {
+      order.push("post");
+      serverModel = model;
+      await postGate;
+    },
+    setAgent: async () => {},
+    setPermissions: async () => {},
+    refreshSessionNow: async () => {
+      order.push("refresh");
+      info.set({ ...info(), model: serverModel });
+    },
+  } as never;
+  const controls = sessionAgentControls({
+    host: () => host,
+    sessionId: "ses_x",
+    disabled: () => false,
+    onError: (message) => {
+      throw new Error(message);
+    },
+  });
+  controls.model.selectModel({ providerID: "p", id: "gamma" } as never);
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
+
+  // The HTTP response lands; the session record this client holds still shows alpha (the
+  // event has not arrived). The held action must re-read before the hold may clear.
+  respondPost();
+  for (let tick = 0; tick < 10; tick++) await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(order).toEqual(["post", "refresh"]);
+  expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
+});
+// resolveAvailableModel in the launcher (new-workspace-screen.tsx): a saved alias or retired
+// model is shown and created as the model that will actually run, thinking resolved; Create
+// carries the catalog read's verification time so it does not re-read the catalog first.
+test("the launcher resolves a stale saved model for display and verifies it at Create", async () => {
+  const verifiedAt = Date.now();
+  const catalog = {
+    agents: () => [{ id: "build", name: "build", mode: "primary" }],
+    models: () => [
+      { providerID: "anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", enabled: true, variants: [{ id: "low" }, { id: "high" }] },
+      { providerID: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", family: "claude-opus", enabled: true, variants: [{ id: "low" }, { id: "high" }, { id: "max" }] },
+      { providerID: "openai", id: "gpt-legacy", name: "GPT Legacy", enabled: true, status: "deprecated", variants: [] },
+    ],
+    providers: () => [
+      { id: "anthropic", name: "Anthropic" },
+      { id: "openai", name: "OpenAI" },
+    ],
+    state: () => "ready" as const,
+    error: () => null,
+    defaultModel: () => ({ providerID: "anthropic", id: "claude-sonnet-5-5" }),
+    modelsVerifiedAt: () => verifiedAt,
+    refresh: async () => {},
+  };
+  const host = { catalog: () => catalog } as never;
+  const controlsFor = (model: unknown) =>
+    newSessionAgentControls({
+      host: () => host,
+      directory: () => "/repo",
+      disabled: () => false,
+      selection: () => ({ hostId: "h", agent: "build", model: model as never }),
+      onSelectionChange: () => {},
+    });
+
+  // An alias the host no longer lists under that id resolves to the host's full model.
+  const aliased = controlsFor({ providerID: "anthropic", id: "opus" });
+  expect(aliased.model.selectedModel()).toEqual({ providerID: "anthropic", id: "claude-opus-5-5", variant: "high" });
+  expect(aliased.model.modelLabel()).toBe("Claude Opus 5.5");
+  expect(aliased.choice().model).toEqual({ providerID: "anthropic", id: "claude-opus-5-5", variant: "high" });
+  expect(aliased.choice().modelVerifiedAt).toBe(verifiedAt);
+
+  // A retired model resolves to the host default, never shown or sent as itself.
+  const retired = controlsFor({ providerID: "openai", id: "gpt-legacy" });
+  expect(retired.model.selectedModel()?.id).toBe("claude-sonnet-5-5");
+  expect(retired.choice().model?.id).toBe("claude-sonnet-5-5");
+});
+
+// A remembered model the host's catalog no longer lists at all (its provider was removed from
+// the host config) resolves to a selectable model as soon as the catalog read lands, even
+// before the host's own default has been read, and when that default is itself retired: the
+// picker and Create must never keep showing or sending the dead reference.
+test("the launcher drops a remembered model absent from the catalog, whatever the default read", async () => {
+  const models = () => [
+    { providerID: "opendesign", id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", enabled: true, variants: [] },
+    { providerID: "opendesign", id: "muse-ember-1.1", name: "Muse Ember 1.1", enabled: true, variants: [] },
+    { providerID: "claude-agent", id: "claude-opus-5-5", name: "Claude Opus 5.5", enabled: true, status: "deprecated", variants: [] },
+  ];
+  const controlsFor = (defaultModel: unknown) =>
+    newSessionAgentControls({
+      host: () =>
+        ({
+          catalog: () => ({
+            agents: () => [{ id: "build", name: "build", mode: "primary" }],
+            models,
+            providers: () => [
+              { id: "opendesign", name: "OpenDesign" },
+              { id: "claude-agent", name: "Claude Agent" },
+              { id: "azure", name: "Azure" },
+            ],
+            state: () => "ready" as const,
+            error: () => null,
+            defaultModel: () => defaultModel,
+            modelsVerifiedAt: () => Date.now(),
+            refresh: async () => {},
+          }),
+        }) as never,
+      directory: () => "/repo",
+      disabled: () => false,
+      selection: () => ({ hostId: "h", agent: "build", model: { providerID: "azure", id: "gpt-6.2-sol" } as never }),
+      onSelectionChange: () => {},
+    });
+  for (const defaultModel of [undefined, { providerID: "claude-agent", id: "claude-opus-5-5" }]) {
+    const controls = controlsFor(defaultModel);
+    expect(controls.model.selectedModel()).toEqual({ providerID: "opendesign", id: "deepseek-v4.1-flash" });
+    expect(controls.choice().model).toEqual({ providerID: "opendesign", id: "deepseek-v4.1-flash" });
+  }
+});

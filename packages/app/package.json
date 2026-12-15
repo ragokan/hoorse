@@ -1,0 +1,20 @@
+{
+  "name": "@hoorse/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lezer/common": "1.5.7",
+    "@lezer/markdown": "1.8.2",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@opencode/client": "2.5.1",
+    "fast-png": "8.0.0",
+    "lucide": "1.83.0"
+  },
+  "scripts": {
+    "prepare:protocol": "bun --no-env-file scripts/precompile-protocol.mjs",
+    "postinstall": "bun run prepare:protocol"
+  }
+}

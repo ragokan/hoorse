@@ -1,0 +1,646 @@
+// The New session screen, headless over the fixture Core (no network), through the composer's dev
+// entry (Storage "@hoorse:dev/composer-route" = "new"):
+//   nsh test src/features/new-session/new-session.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+import { CONTENT_MAX_WIDTH } from "../../ui/appearance/settings";
+import { callLog } from "../composer/dev/call-log";
+
+const ENTRY = "../composer/dev/Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:dev/composer-route": "new" } };
+const ROUTE_KEY = "@hoorse:dev/composer-route";
+const HOME = "/Users/demo";
+
+const { calls, find, waitForCall } = callLog();
+
+const PROMPT = /^\/api\/session\/[^/]+\/prompt$/;
+
+async function openNew() {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:new-workspace-screen");
+  await app.waitFor("id:workspace-create-submit");
+  return app;
+}
+
+test("the launcher shows an optional title, Host and Project, and the composer controls", async () => {
+  const app = await openNew();
+  await app.waitFor("id:new-workspace-title");
+  await app.waitFor("id:host-picker-trigger");
+  await app.waitFor("text:studio");
+  await app.waitFor("text:Aurora");
+  const projectInitial = app.spanStyle("id:new-workspace-project-picker-trigger >> id:project-icon-fallback >> text:A");
+  expect(projectInitial.fontSize).toBe(10);
+  expect(projectInitial.fontWeight).toBe(600);
+  await app.waitFor("id:new-session-title-input");
+  await app.waitFor("id:mode-control");
+  expect(app.count("label:Workspace isolation")).toBe(0);
+  expect(app.count("label:Workspace worktree")).toBe(0);
+  await app.waitFor("id:combined-model-selector");
+  expect(app.enabled("id:workspace-create-submit")).toBe(true);
+  expect(app.accessibility("id:workspace-create-submit")?.label).toBe("Create");
+  app.dispose();
+});
+
+test("the wide launcher's Host and Project triggers rest as quiet boxes: surface1, radius 8, secondary values, 28 tall", async () => {
+  const app = await openNew();
+  for (const id of ["host-picker-trigger", "new-workspace-project-picker-trigger"]) {
+    expect(app.layout(`id:${id}`)!.height).toBe(28);
+    expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#272627ff");
+    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual([8, 8, 8, 8]);
+  }
+  const normalize = (color: string) => {
+    const hex = color.toLowerCase();
+    return hex.length === 9 ? hex.slice(0, 7) : hex;
+  };
+  expect(normalize(app.spanStyle("id:host-picker-trigger >> text:studio").color)).toBe("#b6b2bc");
+  expect(normalize(app.spanStyle("id:new-workspace-project-picker-trigger >> text:Aurora").color)).toBe("#b6b2bc");
+  app.dispose();
+});
+
+test("the wide launcher centers the whole form with only the header balance below it", async () => {
+  const app = await openNew();
+  const form = app.layout("id:new-workspace-form")!;
+  const title = app.layout("id:new-workspace-title")!;
+  const composer = app.layout("id:message-input-surface")!;
+  const center = (title.y + composer.y + composer.height) / 2;
+  // ComposerDock centers the group in the space remaining after the 44 pt header balance plus 24 pt.
+  expect(Math.abs(center - (form.y + (form.height - 68) / 2))).toBeLessThan(1);
+  app.dispose();
+});
+
+test("the launcher's composer and fields use the session dock column: centred on the Mac, 8 pt inset on the phone", async () => {
+  const mac = await openNew();
+  const form = mac.layout("id:new-workspace-form")!;
+  const composer = mac.layout("id:message-input-surface")!;
+  const fields = mac.layout("id:new-workspace-ref-picker-row")!;
+  const title = mac.layout("id:new-workspace-title")!;
+  const column = Math.min(CONTENT_MAX_WIDTH, form.width - 32);
+  expect(composer.width).toBe(column);
+  expect(fields.width).toBe(column);
+  expect(Math.abs(composer.x + composer.width / 2 - (form.x + form.width / 2))).toBeLessThan(1);
+  expect(title.x).toBe(fields.x);
+  mac.dispose();
+
+  const phone = await open(ENTRY, {
+    platform: "android",
+    width: 411,
+    height: 915,
+    safeArea: { top: 24, bottom: 24 },
+    storage: { [ROUTE_KEY]: "new" },
+  });
+  await phone.waitFor("id:workspace-create-submit");
+  await phone.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+  const drawer = "id:mobile-panel-agent-list";
+  if (phone.count(drawer) > 0) {
+    await phone.wait(400);
+    if ((phone.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+      await phone.drag(drawer, { x: -411 * 0.45 });
+      await phone.waitUntil(() => phone.viewStyle(drawer)?.effectiveOpacity === 0);
+    }
+  }
+  const phoneForm = phone.layout("id:new-workspace-form")!;
+  const phoneComposer = phone.layout("id:message-input-surface")!;
+  const phoneFields = phone.layout("id:new-workspace-ref-picker-row")!;
+  expect(phoneComposer.x - phoneForm.x).toBe(8);
+  expect(phoneComposer.width).toBe(phoneForm.width - 16);
+  expect(phoneFields.x).toBe(phoneComposer.x);
+  expect(phoneFields.width).toBe(phoneComposer.width);
+  phone.dispose();
+});
+
+test("the launcher's composer and fields follow the chat width setting at every width, Full window included", async () => {
+  const choices = [["standard", 860], ["wide", 1040], ["wider", 1240], ["full", null]] as const;
+  for (const wide of [700, 900, 1100, 1280, 1600, 2560]) {
+    for (const [chatWidth, cap] of choices) {
+      const app = await open(ENTRY, {
+        ...WINDOW,
+        width: wide,
+        height: 900,
+        storage: { [ROUTE_KEY]: "new", "@hoorse:app-settings": JSON.stringify({ chatWidth }) },
+      });
+      await app.waitFor("id:workspace-create-submit");
+      await app.waitFor("id:message-input-surface");
+      const form = app.layout("id:new-workspace-form")!;
+      const composer = app.layout("id:message-input-surface")!;
+      const fields = app.layout("id:new-workspace-ref-picker-row")!;
+      const title = app.layout("id:new-workspace-title")!;
+      const available = form.width - 32;
+      const width = cap === null ? available : Math.min(cap, available);
+      const x = form.x + 16 + (available - width) / 2;
+      expect([composer.x, composer.width]).toEqual([x, width]);
+      expect([fields.x, fields.width]).toEqual([x, width]);
+      expect(title.x).toBe(composer.x);
+      app.dispose();
+    }
+  }
+  for (const [chatWidth, cap] of choices) {
+    const app = await open(ENTRY, {
+      platform: "ios",
+      width: 1194,
+      height: 834,
+      safeArea: { top: 24, bottom: 20 },
+      storage: { [ROUTE_KEY]: "new", "@hoorse:app-settings": JSON.stringify({ chatWidth }) },
+    });
+    await app.waitFor("id:launch-cover", { state: "gone" });
+    await app.waitFor("id:workspace-create-submit");
+    await app.waitFor("id:message-input-surface");
+    const form = app.layout("id:new-workspace-form")!;
+    const composer = app.layout("id:message-input-surface")!;
+    const available = form.width - 32;
+    const width = cap === null ? available : Math.min(cap, available);
+    expect([composer.x - form.x, composer.width]).toEqual([16 + (available - width) / 2, width]);
+    app.dispose();
+  }
+});
+
+test("the project picker's rows are 44 tall on the phone", async () => {
+  const app = await open(ENTRY, {
+    platform: "android",
+    width: 411,
+    height: 915,
+    safeArea: { top: 24, bottom: 24 },
+    storage: { [ROUTE_KEY]: "new" },
+  });
+  await app.waitFor("id:workspace-create-submit");
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+  const drawer = "id:mobile-panel-agent-list";
+  if (app.count(drawer) > 0) {
+    await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
+    if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+      await app.drag(drawer, { x: -411 * 0.45 });
+      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+    }
+  }
+  await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_lab");
+  const row = app.layout("id:new-workspace-project-picker-option-srv_fixture:prj_lab")!;
+  expect(row.height).toBeGreaterThanOrEqual(44);
+  app.dispose();
+});
+
+test("the wide launcher shows the selected project's MCP servers above Create", async () => {
+  const app = await openNew();
+  await app.waitFor("label:MCP servers, 2 of 3 on");
+  const rail = app.layout("id:new-session-mcp-rail")!;
+  const composer = app.layout("id:message-input-surface")!;
+  expect(composer.y - rail.y - rail.height).toBe(10);
+  await app.press("id:composer-mcp-pill");
+  await app.waitFor("id:mcp-toggle-github");
+  app.dispose();
+});
+
+test("Create with a first prompt creates the session in the project, sends it and opens the session", async () => {
+  const app = await openNew();
+  await app.press("id:mode-control");
+  await app.press("text:Ask");
+  await app.type("id:message-input", "Sketch the retry budget");
+  await app.keyboard.press("enter");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(JSON.stringify(create)).toContain(`${HOME}/code/aurora`);
+  expect(create.body?.title).toBe(undefined);
+  expect(create.body?.permissions).toEqual([{ action: "*", resource: "*", effect: "ask" }]);
+  const prompt = await waitForCall(app, "POST", PROMPT);
+  expect(prompt.body?.text).toBe("Sketch the retry budget");
+  await app.waitFor("id:dev-session-screen");
+  await app.waitFor("text:› Sketch the retry budget");
+  app.dispose();
+});
+
+test("Create with an empty prompt creates the session and sends nothing", async () => {
+  const app = await openNew();
+  await app.type("id:new-session-title-input", "   ");
+  await app.press("id:workspace-create-submit");
+  expect((await waitForCall(app, "POST", "/api/session")).body?.title).toBe(undefined);
+  await app.waitFor("id:dev-session-screen");
+  expect(find(app, "POST", PROMPT).length).toBe(0);
+  app.dispose();
+});
+
+test("the project picker: search, pick another project; Add project opens the flow and sets the chosen folder", async () => {
+  const app = await openNew();
+  await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor("text:Add project");
+  await app.waitFor("id:new-workspace-project-picker-option-srv_fixture:prj_lab");
+  await app.type("id:new-workspace-project-picker-search", "harb");
+  await app.waitFor("text:Signal Lab", { state: "gone" });
+  await app.press("text:harbor-api");
+  await app.waitUntil(() => app.texts().includes("harbor-api"));
+  await app.type("id:message-input", "Check the API");
+  await app.keyboard.press("enter");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(JSON.stringify(create)).toContain(`${HOME}/code/harbor-api`);
+  app.dispose();
+
+  // Add project: the flow opens on this host's methods; the folder chosen there becomes the form's.
+  const again = await openNew();
+  await again.waitUntil(() => again.texts().includes("Aurora"));
+  await again.keyboard.press("mod+n");
+  await again.waitFor("id:new-workspace-project-picker-search");
+  await again.type("id:new-workspace-project-picker-search", "no-matching-project");
+  await again.waitFor("text:No projects available.");
+  await again.waitFor("id:new-workspace-project-picker-add-project");
+  expect(again.shows("id:new-workspace-project-picker-add-project >> text:⌘O")).toBe(true);
+  await again.press("id:new-workspace-project-picker-add-project");
+  await again.waitFor("id:add-project-flow");
+  await again.press("id:add-project-flow-method-directory-search");
+  await again.waitFor("id:add-project-flow-page-directory-search");
+  await again.type("id:add-project-flow-input", "harb");
+  const harbor = `id:add-project-flow-path-${encodeURIComponent(`${HOME}/code/harbor-api`)}`;
+  await again.waitFor(harbor);
+  await again.press(harbor);
+  await again.waitFor("id:add-project-flow", { state: "gone" });
+  await again.waitUntil(() => again.texts().includes("harbor-api"));
+  expect(again.count("id:new-workspace-screen")).toBe(1);
+  await again.type("id:message-input", "Check the API");
+  await again.keyboard.press("enter");
+  const created = await waitForCall(again, "POST", "/api/session");
+  expect(JSON.stringify(created)).toContain(`${HOME}/code/harbor-api`);
+  again.dispose();
+});
+
+test("the project picker's search takes the focus on opening (autoFocus alone)", async () => {
+  const app = await openNew();
+  await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor("id:new-workspace-project-picker-search");
+  // No app.type: "h" lands in the search only if the field itself has the focus.
+  await app.keyboard.press("h");
+  await app.waitUntil(() => app.value("id:new-workspace-project-picker-search") === "h");
+  expect(app.value("id:new-workspace-project-picker-search")).toBe("h");
+  app.dispose();
+});
+
+test("a failed inspection of an unlisted folder shows Retry and keeps that folder selected", async () => {
+  const app = await open("../add-project/dev/Entry.tsx", {
+    ...WINDOW,
+    storage: {
+      "@hoorse:dev/add-project-route": "new",
+      "@hoorse:dev/add-project-inspection": `${HOME}/notes`,
+    },
+  });
+  await app.waitFor("id:new-workspace-screen");
+  await app.waitFor("id:new-session-project-error");
+  expect(app.texts()).toContain("Could not inspect this project");
+  expect(app.texts()).toContain("Fixture inspection failed");
+  await app.press("id:new-session-project-error >> role:button[Retry]");
+  await app.waitFor("id:new-session-project-error", { state: "gone" });
+  expect(app.texts()).toContain("notes");
+  expect(app.enabled("id:workspace-create-submit")).toBe(true);
+  app.dispose();
+});
+
+test("the optional title is trimmed; Return takes the focus to the composer", async () => {
+  const app = await openNew();
+  const title = "id:new-session-title-input";
+  const row = app.layout("id:new-session-title-row")!;
+  const field = app.layout(title)!;
+  expect(field.height).toBe(28);
+  expect(field.x).toBe(row.x);
+  expect(app.layout("id:new-workspace-ref-picker-row")!.y - (row.y + row.height)).toBe(8);
+  await app.type(title, "  Retry plan  ");
+  expect(app.viewStyle(title)?.backgroundColor).toBe("#272627ff");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:message-input-focus-hint", { state: "gone" });
+  expect(find(app, "POST", "/api/session")).toEqual([]);
+  await app.keyboard.press("x");
+  expect(app.value("id:message-input")).toBe("x");
+  expect(app.value(title)).toBe("  Retry plan  ");
+  await app.press("id:workspace-create-submit");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(create.body?.title).toBe("Retry plan");
+  await app.waitFor("id:dev-session-screen");
+  await app.waitFor("text:Retry plan");
+  app.dispose();
+});
+
+test("the host picker retries offline hosts and switches the screen to another, keeping the typed prompt", async () => {
+  const app = await openNew();
+  await app.type("id:message-input", "Half-written prompt");
+  await app.press("id:host-picker-trigger");
+  await app.waitFor("id:new-workspace-host-picker-option-local");
+  await app.waitFor("id:new-workspace-host-picker-option-buildbox");
+  // HostStatusDot: each row's dot is named by its host's status.
+  const dot = (id: string) => JSON.stringify(app.accessibility(`id:new-workspace-host-picker-option-${id}`));
+  expect(dot("local")).toContain('"label":"Online"');
+  await app.waitUntil(() => dot("buildbox").includes('"label":"Online"'));
+  await app.press("id:new-workspace-host-picker-option-buildbox");
+  await app.waitUntil(() => JSON.parse(app.storage()["@hoorse:app/last-route"] ?? "{}").hostId === "buildbox");
+  await app.waitFor("id:new-workspace-screen");
+  await app.waitUntil(() => app.value("id:message-input") === "Half-written prompt");
+  app.dispose();
+});
+
+test("the New session draft is kept until it is created", async () => {
+  const app = await openNew();
+  await app.type("id:new-session-title-input", "Do not save this title");
+  await app.type("id:message-input", "Draft for later");
+  await app.waitUntil(() => Object.entries(app.storage()).some(([key, value]) => key.startsWith("@hoorse:draft:") && value.includes("Draft for later")));
+  const storage = app.storage();
+  app.dispose();
+  const again = await open(ENTRY, { ...WINDOW, storage: { ...storage, "@hoorse:dev/composer-route": "new" } });
+  await again.waitFor("id:message-input");
+  await again.waitUntil(() => again.value("id:message-input") === "Draft for later");
+  expect(again.value("id:new-session-title-input")).toBe("");
+  again.dispose();
+});
+
+test("explicit draft ids restore only their own draft on the same host", async () => {
+  const key = (id: string) => `@hoorse:draft:${JSON.stringify(["local", `new-workspace:${id}`])}`;
+  const checkpoint = (text: string) => JSON.stringify({ state: { text, files: [] }, version: 0 });
+  const storage = {
+    [key("")]: checkpoint("General draft"),
+    [key("draft-a")]: checkpoint("Draft A"),
+    [key("draft-b")]: checkpoint("Draft B"),
+  };
+  const app = await open(ENTRY, { ...WINDOW, storage: { ...storage, [ROUTE_KEY]: "new:draft-b" } });
+  await app.waitFor("id:message-input");
+  await app.waitUntil(() => app.value("id:message-input") === "Draft B");
+  await app.type("id:message-input", " updated");
+  await app.waitUntil(() => app.storage()[key("draft-b")]?.includes("Draft B updated") === true);
+  expect(app.storage()[key("draft-a")]).toBe(storage[key("draft-a")]);
+  expect(JSON.parse(app.storage()[key("")]!).state.text).toBe("General draft");
+  app.dispose();
+});
+
+test("a transcript fork opens a fresh draft with its file, Agent, model, and permissions", async () => {
+  const draftKey = '@hoorse:draft:["local","new-workspace:"]';
+  const generalDraft = JSON.stringify({ state: { text: "Unrelated default draft", files: [], selection: null }, version: 0 });
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [draftKey]: generalDraft,
+      "@hoorse:dev/composer-catalog": "extended",
+      "@hoorse:dev/composer-session-actions": "true",
+    },
+  });
+  await app.waitUntil(() => app.enabled("id:dev-fork-transcript"));
+  await app.press("id:dev-fork-transcript");
+  await app.waitFor("id:composer-file-attachment-pill");
+  await app.waitFor("text:Chat history.txt");
+  await app.waitFor("label:Select model (Claude Opus 5.5)");
+  await app.waitFor("label:Select agent mode (Ask)");
+  const shown = JSON.parse(app.storage()["@hoorse:dev/composer-shown-route"] ?? "{}");
+  expect(shown).toMatchObject({ kind: "new", hostId: "local", folder: `${HOME}/code/harbor-api` });
+  expect(shown.draftId).toMatch(/^draft_/);
+  expect(app.value("id:message-input")).toBe("");
+  expect(app.storage()[draftKey]).toBe(generalDraft);
+  await app.press("id:workspace-create-submit");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(create.body).toMatchObject({
+    agent: "reviewer",
+    model: { providerID: "anthropic", id: "claude-opus-5-5", variant: "high" },
+    permissions: [{ action: "*", resource: "*", effect: "ask" }],
+  });
+  const prompt = await waitForCall(app, "POST", PROMPT);
+  const files = prompt.body?.files as { name: string; uri: string }[];
+  expect(files.map((file) => file.name)).toEqual(["Chat history.txt"]);
+  expect(files[0]?.uri.startsWith("data:text/plain;base64,")).toBe(true);
+  await app.waitFor("id:dev-session-screen");
+  expect(app.storage()[draftKey]).toBe(generalDraft);
+  app.dispose();
+});
+
+test("a rejected Create leaves the title and prompt in the launcher and shows the error above the editor", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { ...WINDOW.storage, "@hoorse:dev/composer-fail-create": "session" } });
+  await app.type("id:new-session-title-input", "Retry plan");
+  await app.type("id:message-input", "Keep the first prompt");
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("id:new-workspace-error");
+  expect(app.accessibility("id:new-workspace-error")?.role).toBe("alert");
+  expect(app.texts()).toContain("Session creation failed.");
+  expect(app.layout("id:new-workspace-error")!.y).toBeLessThan(app.layout("id:message-input-surface")!.y);
+  expect(app.value("id:new-session-title-input")).toBe("Retry plan");
+  expect(app.value("id:message-input")).toBe("Keep the first prompt");
+  expect(find(app, "POST", PROMPT)).toEqual([]);
+  await app.type("id:new-session-title-input", " adjusted");
+  await app.waitFor("id:new-workspace-error", { state: "gone" });
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("text:› Keep the first prompt");
+  expect(find(app, "POST", "/api/session").at(-1)?.body?.title).toBe("Retry plan adjusted");
+  app.dispose();
+});
+
+test("a failed first prompt can retry in the created session without creating it again", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { ...WINDOW.storage, "@hoorse:dev/composer-fail-create": "prompt" } });
+  await app.type("id:message-input", "Keep the first prompt");
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("id:dev-session-screen");
+  await app.waitFor("text:First prompt was refused.");
+  expect(app.count("id:composer-send-error")).toBe(1);
+  expect(app.value("id:message-input")).toBe("Keep the first prompt");
+  await app.press("id:message-input-send-button");
+  await app.waitFor("text:› Keep the first prompt");
+  expect(find(app, "POST", "/api/session").length).toBe(1);
+  const prompts = find(app, "POST", PROMPT);
+  expect(prompts.length).toBe(2);
+  expect(prompts[0]?.path).toBe(prompts[1]?.path);
+  expect(prompts[0]?.body?.id).toBe(prompts[1]?.body?.id);
+  app.dispose();
+});
+
+const PREFS_KEY = "@hoorse:new-session-preferences";
+const seedPrefs = (selections: Record<string, unknown>) => JSON.stringify({ selections });
+const savedPrefs = (app: App) => JSON.parse(app.storage()[PREFS_KEY] ?? "{}") as { selections?: Record<string, { agent?: string; model?: { providerID: string; id: string; variant?: string } | null }> };
+
+test("the launcher opens on the Agent/model last chosen on this host, and Create saves the choice it created with", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      ...WINDOW.storage,
+      [PREFS_KEY]: seedPrefs({ local: { agent: "plan", model: { providerID: "anthropic", id: "claude-opus-5-5", variant: "max" } } }),
+    },
+  });
+  await app.waitFor("id:new-workspace-screen");
+  await app.press("id:workspace-create-submit");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(create.body?.agent).toBe("plan");
+  expect(create.body?.model).toEqual({ providerID: "anthropic", id: "claude-opus-5-5", variant: "max" });
+  await app.waitFor("id:dev-session-screen");
+  app.dispose();
+
+  // No saved choice: Create saves the resolved defaults for the next launch.
+  const fresh = await openNew();
+  await fresh.press("id:workspace-create-submit");
+  await waitForCall(fresh, "POST", "/api/session");
+  await fresh.waitUntil(() => savedPrefs(fresh).selections?.local?.model?.id === "claude-sonnet-5-5");
+  expect(savedPrefs(fresh).selections?.local?.agent).toBe("build");
+  fresh.dispose();
+});
+
+test("picking a model in the launcher saves it for this host at once", async () => {
+  const app = await openNew();
+  await app.press("id:combined-model-selector");
+  await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
+  await app.press("id:model-row-anthropic-claude-opus-5-5");
+  await app.waitFor("id:model-picker", { state: "gone" });
+  await app.waitUntil(() => savedPrefs(app).selections?.local?.model?.id === "claude-opus-5-5");
+  app.dispose();
+});
+
+test("a remembered Agent the host no longer has is dropped, not sent", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      ...WINDOW.storage,
+      [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent", model: { providerID: "anthropic", id: "claude-haiku-5-5" } } }),
+    },
+  });
+  await app.waitFor("id:new-workspace-screen");
+  await app.press("id:workspace-create-submit");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(create.body?.agent).toBe("build");
+  expect((create.body?.model as { id?: string })?.id).toBe("claude-haiku-5-5");
+  app.dispose();
+});
+
+test("a Create that fails after leaving the launcher reports the error as a toast", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      ...WINDOW.storage,
+      "@hoorse:dev/composer-fail-create": "session",
+      "@hoorse:dev/composer-fail-create-delay": "3000",
+    },
+  });
+  await app.waitFor("id:new-workspace-screen");
+  await app.press("id:workspace-create-submit");
+  // The dev delay navigates away from the launcher halfway through (Entry.tsx), as a user
+  // leaving while Create is pending would: the hidden form's error cannot surface inline.
+  await app.waitFor("id:toast", { timeout: 10_000 });
+  expect(app.texts()).toContain("Session creation failed.");
+  app.dispose();
+});
+
+test("Create starts with POST /api/session after opening on an old model catalog", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: {
+    ...WINDOW.storage, "@hoorse:dev/composer-stale-catalog": "true",
+  } });
+  await app.waitFor("label:Select model (Claude Sonnet 5.5)");
+  await app.waitFor("label:MCP servers, 2 of 3 on");
+  const before = calls(app);
+  await app.press("id:workspace-create-submit");
+  await waitForCall(app, "POST", "/api/session");
+  expect(calls(app)[before.length]).toMatchObject({ method: "POST", path: "/api/session" });
+  // Warming the cache isn't enough: opening the launcher must refresh the old verification.
+  expect(before.filter((call) => call.path.endsWith("/catalog.model.list")).length).toBeGreaterThan(2);
+  app.dispose();
+});
+
+test("a failed preferences save toasts and still creates the session", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: {
+    ...WINDOW.storage, "@hoorse:dev/composer-pref-write": "reject",
+  } });
+  await app.waitFor("id:workspace-create-submit");
+  await app.press("id:workspace-create-submit");
+  await app.waitFor("text:Fixture: preferences storage is full.");
+  expect(app.shows("id:toast")).toBe(true);
+  await waitForCall(app, "POST", "/api/session");
+  await app.waitFor("id:dev-session-screen");
+  app.dispose();
+});
+
+test("Create waits for an unread Agent list and falls back when the saved Agent is gone", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: {
+    ...WINDOW.storage,
+    "@hoorse:dev/composer-agent-read": "delayed",
+    [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent" } }),
+  } });
+  await app.waitFor("id:workspace-create-submit");
+  await app.press("id:workspace-create-submit");
+  expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe("build");
+  app.dispose();
+});
+
+test("Create leaves Agent to the host if the Agent catalog is unavailable", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: {
+    ...WINDOW.storage,
+    "@hoorse:dev/composer-agent-read": "offline",
+    [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent" } }),
+  } });
+  await app.waitFor("id:workspace-create-submit");
+  await app.press("id:workspace-create-submit");
+  expect((await waitForCall(app, "POST", "/api/session")).body?.agent).toBe(undefined);
+  app.dispose();
+});
+
+test("a typed folder-missing catalog error moves the launcher to a live project", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: {
+    ...WINDOW.storage, "@hoorse:dev/composer-missing-catalog-folder": "true",
+  } });
+  const label = "id:new-workspace-project-picker-trigger";
+  await app.waitFor(label);
+  await app.waitUntil(() => app.shows(`${label} >> text:harbor-api`));
+  expect(app.shows("id:new-session-project-error")).toBe(false);
+  await app.type("id:message-input", "keep the prompt");
+  await app.press("id:workspace-create-submit");
+  const create = await waitForCall(app, "POST", "/api/session");
+  expect(create.body?.location).toEqual({ directory: `${HOME}/code/harbor-api` });
+  expect((await waitForCall(app, "POST", PROMPT)).body?.text).toBe("keep the prompt");
+  app.dispose();
+});
+
+test("Create stops waiting for a stalled catalog after 1.5 seconds", async () => {
+  using app = await open(ENTRY, {
+    ...WINDOW,
+    clock: {},
+    storage: {
+      ...WINDOW.storage,
+      "@hoorse:dev/composer-agent-read": "pending",
+      [PREFS_KEY]: seedPrefs({ local: { agent: "removed-agent", model: { providerID: "anthropic", id: "claude-haiku-5-5" } } }),
+    },
+  });
+  await app.waitFor("label:MCP servers, 2 of 3 on");
+  const models = /\/catalog\.model\.list$/;
+  const modelReads = find(app, "POST", models).length;
+  expect(modelReads).toBeGreaterThan(0);
+  await app.press("id:workspace-create-submit");
+  await app.clock!.runFor(1_000);
+  expect(find(app, "POST", "/api/session")).toEqual([]);
+  await app.clock!.runFor(500);
+  const create = find(app, "POST", "/api/session")[0];
+  expect(create?.body?.location).toEqual({ directory: `${HOME}/code/aurora` });
+  expect(create?.body?.agent).toBe(undefined);
+  expect(create?.body?.model).toBe(undefined);
+  expect(find(app, "POST", models).length).toBe(modelReads);
+});
+
+test("on a phone the host picker rows are 44 pt tall; on the Mac they stay 36", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await open(ENTRY, {
+      platform: "android" as const,
+      width,
+      height,
+      safeArea: { top: 24, bottom: 24 },
+      storage: { [ROUTE_KEY]: "new" },
+    });
+    await app.waitFor("id:workspace-create-submit", { timeout: 40_000 });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+    const drawer = "id:mobile-panel-agent-list";
+    if (app.count(drawer) > 0) {
+      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
+      if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+        await app.drag(drawer, { x: -width * 0.45 });
+        await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+      }
+    }
+    await app.press("id:host-picker-trigger");
+    await app.waitFor("id:new-workspace-host-picker-option-local");
+    for (const id of ["new-workspace-host-picker-option-local", "new-workspace-host-picker-option-buildbox"]) {
+      expect(app.layout(`id:${id}`)!.height).toBeGreaterThanOrEqual(44);
+    }
+    app.dispose();
+  }
+  const mac = await open(ENTRY, { ...WINDOW, width: 1280, height: 800 });
+  await mac.waitFor("id:workspace-create-submit");
+  await mac.waitFor("id:host-picker-trigger");
+  await mac.press("id:host-picker-trigger");
+  await mac.waitFor("id:new-workspace-host-picker-option-local");
+  const picker = mac.layout("id:host-picker")!;
+  const local = mac.layout("id:new-workspace-host-picker-option-local")!;
+  const buildbox = mac.layout("id:new-workspace-host-picker-option-buildbox")!;
+  // The Mac picker keeps its pre-touch-rows geometry: 116 tall, 36 rows on a 36 pitch, flush with the popover.
+  expect([picker.width, picker.height]).toEqual([198, 116]);
+  expect(local.height).toBe(36);
+  expect(buildbox.y - local.y).toBe(36);
+  expect(local.x).toBe(picker.x);
+  mac.dispose();
+});

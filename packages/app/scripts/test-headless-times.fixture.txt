@@ -1,0 +1,40 @@
+rb.sh: 091-ci-speed on buildbox (slot 2)
+rb.sh: NSH nightly (RB_NSH=nightly-fa13dbd)
+rb.sh: mbx cache on buildbox (RB_MBX=0 disables)
+rb.sh: shared cargo target /Volumes/buildcache/hoorse-nsh/cargo-target/fa13dbd-19673f44d04f9ce1107d4eb642c2657003e05c217fb1ec7015a85cb7c845acde
+$ bun --no-env-file scripts/precompile-protocol.mjs
+NSH protocol AOT is current
+$ bun --no-env-file scripts/precompile-protocol.mjs
+NSH protocol AOT is current
+ok: src/app/actions/registry.test.tsx
+✓ built 3 Rust crates (251ms, 1 warning: -v shows it)
+✓ built the headless runner of 3 crates (508ms, 1 warning: -v shows it)
+✓ src/app/actions/registry.test.tsx › the newest registration of equal priority runs, and action() reads it (0ms)
+✓ src/app/actions/registry.test.tsx › a disabled newest registration falls through to an older enabled one, in run, action() and actions (0ms)
+✓ src/app/actions/registry.test.tsx › a higher priority wins over a newer registration, and its being off hands over to the lower one (0ms)
+✓ src/app/actions/registry.test.tsx › with every registration off, action() is the newest so its reason can be shown, and nothing runs (0ms)
+✓ 4 tests: 4 passed, 0 failed (1.5s)
+ok: src/app/cross-feature.test.tsx
+→ waiting for another nsh using .nsh/rust/.describe.lock
+✓ built 3 Rust crates (327ms, 1 warning: -v shows it)
+✓ built the headless runner of 3 crates (487ms, 1 warning: -v shows it)
+✓ bundled src/app/testing/cross-feature-app.tsx (2266552 B in 232.1 ms)
+✓ src/app/cross-feature.test.tsx › a tab's state is typed, saved with its tab and read back at launch (475ms)
+✓ src/app/cross-feature.test.tsx › Reveal in Files hands the folder-relative path to the handler and shows the Files tab (24ms)
+✓ src/app/cross-feature.test.tsx › Add to chat goes to the session showing the folder, once the composer handles it (21ms)
+✓ 3 tests: 3 passed, 0 failed (2.2s)
+ok: src/app/core-hosts.test.ts
+→ waiting for another nsh using .nsh/rust/.describe.lock
+✓ built 3 Rust crates (332ms, 1 warning: -v shows it)
+✓ built the headless runner of 3 crates (316ms, 1 warning: -v shows it)
+✓ src/app/core-hosts.test.ts › registryLoaded follows the current Core, not a stale Core whose registry resolves later (0ms)
+✓ 1 test: 1 passed, 0 failed (1.5s)
+ok: src/app/button-variants.test.tsx
+→ waiting for another nsh using .nsh/rust/.describe.lock
+✓ built 3 Rust crates (522ms, 1 warning: -v shows it)
+✓ built the headless runner of 3 crates (402ms, 1 warning: -v shows it)
+✓ bundled src/app/testing/welcome-app.tsx (1725657 B in 157.8 ms)
+✓ src/app/button-variants.test.tsx › welcome's action: 420 × 52 (py 16, an 18 pt glyph), accent; Remote SSH is gone (497ms)
+✓ bundled src/app/testing/back-header-app.tsx (2256601 B in 153.7 ms)
+✓ src/app/button-variants.test.tsx › BackHeader's back button: 36 × 36 (p 8 around a 20 pt arrow), no fill, labelled Back (265ms)
+✓ 2 tests: 2 passed, 0 failed (2.5s)

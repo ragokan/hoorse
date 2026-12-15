@@ -1,0 +1,499 @@
+// The pill row over the transcript (composer/tracks), headless over the fixture Core:
+//   nsh test src/features/composer/dev/tracks.test.tsx
+// Tasks, subagents (open, archive one, archive finished), the parent pill, MCP (toggle, reconnect,
+// settings), background work (details, output, stop, dismiss), the diff stat pill, and the bar's
+// geometry.
+import { type App, expect, open, test } from "nsh/test";
+import { BUTTON_HEIGHT, verticalHitSlop } from "../../../ui";
+import { PILL_HIT_SLOP } from "../tracks/bar";
+import { callLog } from "./call-log";
+
+const ENTRY = "./Entry.tsx";
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const ROUTE_KEY = "@hoorse:dev/composer-route";
+const SHELLS_KEY = "@hoorse:dev/composer-shells";
+
+const { find } = callLog();
+const has = (app: App, selector: string) => app.count(selector) > 0;
+const rpc = (app: App, method: string) => find(app, "POST", `/api/rpc/opencode-improved/${method}`);
+
+function session(id: string, shells: string[] = []) {
+  return open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      [ROUTE_KEY]: `session:${id}`,
+      ...(shells.length ? { [SHELLS_KEY]: JSON.stringify(shells.map((sessionID) => ({ sessionID, title: "bun run dev" }))) } : {}),
+    },
+  });
+}
+
+test("the bar floats 8 above the composer, the pills 29.4 tall on the Mac and 6 apart in the content column", async () => {
+  const app = await session("ses_fx_timeline", ["ses_fx_timeline"]);
+  await app.waitFor("id:background-work-pill");
+  const bar = app.layout("id:composer-track-bar")!;
+  const composer = app.layout("id:session-composer")!;
+  // bottom-full: the bar's bottom edge is the composer's top; 29.4 pill + 8 clearance (the mockup's `.chips`).
+  expect(bar.y + bar.height).toBe(composer.y);
+  expect(Math.abs(bar.height - 37.4) < 0.6).toBe(true);
+  const tasks = app.layout("id:agent-task-list-header")!;
+  const mcp = app.layout("id:composer-mcp-pill")!;
+  const work = app.layout("id:background-work-pill")!;
+  expect(Math.abs(tasks.height - 29.4) < 0.6).toBe(true);
+  // The fade behind the pills: solid at the bar's bottom edge, running 24 pt past the pills' top.
+  const fade = app.layout("id:composer-track-fade")!;
+  expect(fade.y + fade.height).toBe(bar.y + bar.height);
+  expect(Math.abs(fade.height - (bar.height + 24)) < 0.6).toBe(true);
+  // The Mac pill label is the sm step (13), one up from meta — the 0.9.0 size, kept when the pill grew.
+  expect(app.spanStyle("text:2/3 tasks")?.fontSize).toBe(13);
+  expect(mcp.x - (tasks.x + tasks.width)).toBe(6);
+  expect(work.x - (mcp.x + mcp.width)).toBe(6);
+  // The pills start where the composer's content column starts.
+  expect(tasks.x).toBe(app.layout("id:dev-dock")!.x);
+  app.dispose();
+});
+
+test("every track pill takes the composer pill's press slop to 28 on the Mac and 44 on touch", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+    },
+  });
+  await app.waitFor("id:composer-mcp-pill");
+  await app.waitFor("id:background-work-pill");
+  // Mac pills are 29.4 tall themselves, past the 28 pointer floor, so their pointer slop is 0.
+  expect(Math.abs(app.layout("id:composer-mcp-pill")!.height - 29.4) < 0.6).toBe(true);
+  expect(Math.abs(app.layout("id:agent-task-list-header")!.height - 29.4) < 0.6).toBe(true);
+  expect(PILL_HIT_SLOP("pointer")).toBe(0);
+  app.dispose();
+
+  const phone = await open(ENTRY, {
+    platform: "android",
+    width: 411,
+    height: 915,
+    safeArea: { top: 24, bottom: 24 },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+    },
+  });
+  await phone.waitFor("id:composer-mcp-pill");
+  await phone.waitFor("id:background-work-pill");
+  // Touch pills are 29.4 tall; 7.3 pt a side lifts them to 44.
+  expect(Math.abs(phone.layout("id:composer-mcp-pill")!.height - 29.4) < 0.6).toBe(true);
+  expect(Math.abs(PILL_HIT_SLOP("touch") - 7.3) < 0.1).toBe(true);
+  // The fade backs the pills on touch too, ending at the bar's bottom edge.
+  const phoneBar = phone.layout("id:composer-track-bar")!;
+  const phoneFade = phone.layout("id:composer-track-fade")!;
+  expect(phoneFade.y + phoneFade.height).toBe(phoneBar.y + phoneBar.height);
+  expect(Math.abs(phoneFade.height - (phoneBar.height + 24)) < 0.6).toBe(true);
+  phone.dispose();
+});
+
+test("tasks: the count, the panel's rows, Escape closes it", async () => {
+  const app = await session("ses_fx_timeline");
+  await app.waitFor("text:2/3 tasks");
+  await app.press("id:agent-task-list-header");
+  await app.waitFor("text:Cap dispatcher attempts");
+  expect(app.count("id:task-list-row")).toBe(3);
+  expect(has(app, "text:Add full jitter to backoff()")).toBe(true);
+  expect(has(app, "text:Write tests for the jitter range")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !has(app, "text:Cap dispatcher attempts"));
+  app.dispose();
+});
+
+test("subagents: segments, rows with facts, opening a child, archiving one", async () => {
+  const app = await session("ses_fx_parent");
+  await app.waitFor("id:subagents-track-header");
+  // One child working, one finished (finished children earn no segment).
+  expect(has(app, "text:1 working")).toBe(true);
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  // Oldest first; facts under the title; the permanent child says so.
+  const done = app.layout("id:subagents-track-row-ses_fx_child_done")!;
+  const running = app.layout("id:subagents-track-row-ses_fx_child_running")!;
+  expect(done.y < running.y).toBe(true);
+  expect(has(app, "text:explore · claude-sonnet-5-5 · permanent")).toBe(true);
+  expect(has(app, "id:subagents-track-archive-finished")).toBe(true);
+  // The row's archive action, revealed on hover, archives that child after inspecting it.
+  await app.hover("id:subagents-track-row-ses_fx_child_done");
+  await app.press("id:subagents-track-archive-ses_fx_child_done");
+  await app.waitUntil(() => rpc(app, "sessions.archive").length > 0);
+  expect(rpc(app, "sessions.inspect_archive").at(-1)?.body).toMatchObject({ input: { sessionID: "ses_fx_child_done" } });
+  expect(rpc(app, "sessions.archive").at(-1)?.body).toMatchObject({ input: { sessionID: "ses_fx_child_done" } });
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+  // Pressing a row opens that child: its composer shows the parent pill.
+  await app.press("id:subagents-track-row-ses_fx_child_running");
+  await app.waitFor("id:composer-parent-agent-pill");
+  app.dispose();
+});
+
+test("subagents: a row's archive action is a toolbar button, its tooltip after 300 ms", async () => {
+  // subagents/track.tsx SubagentActionButton is a ToolbarButton (Tooltip delayDuration 300) around a glyph in a fixed
+  // foregroundMuted; headless reports no glyph tint, so a web screenshot checks that it doesn't brighten.
+  const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { [ROUTE_KEY]: "session:ses_fx_parent" } });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  await app.hover("id:subagents-track-row-ses_fx_child_done");
+  await app.hover("id:subagents-track-archive-ses_fx_child_done");
+  // The archive action keeps its 20 pt pointer frame; the 4 pt press slop is invisible.
+  const archive = app.layout("id:subagents-track-archive-ses_fx_child_done")!;
+  expect([archive.width, archive.height]).toEqual([20, 20]);
+  await app.clock!.runFor(250);
+  expect(has(app, "text:Archive subagent")).toBe(false);
+  await app.clock!.runFor(100);
+  expect(has(app, "text:Archive subagent")).toBe(true);
+  app.dispose();
+});
+
+test("subagents: Archive finished subagents archives the finished ones and keeps the panel open", async () => {
+  const app = await session("ses_fx_parent");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-archive-finished");
+  await app.press("id:subagents-track-archive-finished");
+  await app.waitUntil(() => rpc(app, "sessions.archive").length > 0);
+  expect(rpc(app, "sessions.archive").map((call) => (call.body?.input as { sessionID?: string })?.sessionID)).toEqual(["ses_fx_child_done"]);
+  await app.waitUntil(() => !has(app, "id:subagents-track-row-ses_fx_child_done"));
+  // The panel stayed open (closeOnSelect false); the running child is still listed.
+  expect(has(app, "id:subagents-track-row-ses_fx_child_running")).toBe(true);
+  // Nothing finished is left, so the bulk row goes.
+  await app.waitUntil(() => !has(app, "id:subagents-track-archive-finished"));
+  app.dispose();
+});
+
+test("subagents: a running Code Mode job keeps an idle child working and out of Archive finished", async () => {
+  using app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_parent", "@hoorse:dev/composer-subagent-job": "ses_fx_child_done" },
+  });
+  await app.waitFor("text:2 working");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_child_done");
+  expect(has(app, "id:subagents-track-archive-finished")).toBe(false);
+});
+
+test("parent pill: Back to the parent", async () => {
+  const app = await session("ses_fx_child_running");
+  await app.waitFor("id:composer-parent-agent-pill");
+  expect(has(app, "label:Back to Audit dependencies for license issues")).toBe(true);
+  await app.press("id:composer-parent-agent-pill");
+  await app.waitFor("id:subagents-track-header");
+  app.dispose();
+});
+
+test("mcp: the count, a row per server, toggling and reconnecting through the folder policy", async () => {
+  const app = await session("ses_fx_parent");
+  await app.waitFor("text:mcp · 2/3");
+  expect(has(app, "label:MCP servers, 2 of 3 on")).toBe(true);
+  await app.press("id:composer-mcp-pill");
+  await app.waitFor("id:mcp-toggle-github");
+  expect(has(app, "text:Connected")).toBe(true);
+  expect(has(app, "text:Project MCP settings")).toBe(true);
+  // Turning GitHub off writes the project's setting with the policy's revision; the menu stays open.
+  await app.press("id:mcp-toggle-github");
+  await app.waitUntil(() => rpc(app, "mcp.folder.set").length > 0);
+  expect(rpc(app, "mcp.folder.set")[0]?.body).toMatchObject({ input: { server: "github", enabled: false } });
+  await app.waitFor("text:mcp · 1/3");
+  expect(has(app, "id:mcp-toggle-github")).toBe(true);
+  // Reconnect on the failed server.
+  await app.press("id:mcp-reconnect-docs");
+  await app.waitUntil(() => rpc(app, "mcp.folder.reconnect").length > 0);
+  expect(rpc(app, "mcp.folder.reconnect")[0]?.body).toMatchObject({ input: { server: "docs" } });
+  app.dispose();
+});
+
+test("mcp: Project MCP settings opens the host's MCP page on this project", async () => {
+  const app = await session("ses_fx_parent");
+  await app.press("id:composer-mcp-pill");
+  await app.waitFor("id:composer-mcp-manage");
+  // McpAgentMenu is `scrollable`: it stops 8 pt from the window's edges.
+  expect(app.layout("id:composer-mcp-menu")!.height).toBeLessThanOrEqual(800 - 16);
+  await app.press("id:composer-mcp-manage");
+  await app.waitFor("text:MCP servers");
+  await app.waitUntil(() => !has(app, "id:session-composer"));
+  const shown = JSON.parse(app.storage()["@hoorse:dev/composer-shown-route"] ?? "{}");
+  expect(shown).toMatchObject({ kind: "settings", page: "mcp", hostId: "local" });
+  expect(typeof shown.directory === "string" && shown.directory.startsWith("/")).toBe(true);
+  app.dispose();
+});
+
+test("background work: a running subagent is not a background task", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_idle",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_idle", title: "bun run dev" }]),
+      "@hoorse:dev/composer-subagent-task": "ses_fx_idle",
+    },
+  });
+  // The shell counts; the subagent job beside it does not (it would read "2 background tasks").
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.waitFor("text:bun run dev");
+  expect(has(app, "text:Audit the retry path")).toBe(false);
+  expect(has(app, "text:2 background tasks")).toBe(false);
+  app.dispose();
+});
+
+test("background work: details, output, stop, dismiss", async () => {
+  const app = await session("ses_fx_idle", ["ses_fx_idle"]);
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.waitFor("text:bun run dev");
+  // shell.get filled the start time.
+  await app.waitUntil(() => app.texts().some((text) => /^Shell · 1m \d+s$/.test(text)));
+  // The disclosure reads the output tail and shows the log path.
+  const shell = find(app, "GET", /^\/api\/shell\/[^/]+$/).at(-1)!;
+  expect(shell.query?.["location[directory]"]).toBeTruthy();
+  await app.press("label:bun run dev: Running");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("[dev] request 1 served")));
+  expect(app.texts().some((text) => text.startsWith("Host log: /tmp/opencode/shell/"))).toBe(true);
+  expect(has(app, "text:Copy log path")).toBe(true);
+  const output = find(app, "GET", /\/output$/);
+  expect(output[0]?.query?.cursor).toBe(String(Number.MAX_SAFE_INTEGER));
+  await app.waitUntil(() => find(app, "GET", /\/output$/).some((call) => {
+    const cursor = Number(call.query?.cursor);
+    return cursor > 0 && cursor < Number.MAX_SAFE_INTEGER;
+  }));
+  // Stop cancels the job; the row stays, no longer running, with Dismiss.
+  await app.press("label:Stop bun run dev");
+  await app.waitUntil(() => find(app, "POST", /^\/api\/experimental\/job\/[^/]+\/cancel$/).length > 0);
+  await app.waitFor("text:Dismiss");
+  expect(app.texts().some((text) => text.startsWith("Shell · No longer running") || text.startsWith("Shell · Canceled"))).toBe(true);
+  await app.press("text:Dismiss");
+  await app.waitUntil(() => !has(app, "id:background-work-pill"));
+  app.dispose();
+});
+
+test("diff stat: Git branch totals are read-only and refresh on events and a probe of the working tree", async () => {
+  const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "@hoorse:dev/composer-diff": "events" } });
+  await app.waitFor("id:composer-diff-stat-pill");
+  expect(Math.abs((app.layout("id:composer-diff-stat-pill")?.height ?? 0) - 29.4) < 0.6).toBe(true);
+  expect(app.viewStyle("id:composer-diff-stat-pill")?.backgroundColor).toBe("#272627ff");
+  // The mockup's `.chip .dn`: the code face at the sm step (13 on the Mac), regular.
+  expect(app.spanStyle("text:+7")).toMatchObject({ color: "#7bd88fff", fontSize: 13, fontWeight: 400 });
+  expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });
+  expect(app.accessibility("id:composer-diff-stat-pill")?.role).not.toBe("button");
+  expect(find(app, "GET", "/api/vcs/diff")[0]?.query).toMatchObject({ mode: "branch", context: "0", untracked: "files" });
+  // Idle, the pill looks at the working tree every two seconds through the status, not by
+  // downloading the branch's patches again (folder-diff-stat.test.tsx, 0.8.19).
+  const diffs = () => find(app, "GET", "/api/vcs/diff").length;
+  const probes = () => find(app, "GET", "/api/vcs/status").length;
+  const opened = diffs();
+  const probed = probes();
+  await app.clock!.runFor(10_000);
+  expect(diffs()).toBe(opened);
+  expect(probes() >= probed + 4).toBe(true);
+  // A file event the status doesn't reflect, such as an ignored file's, only probes.
+  const beforeTouch = probes();
+  await app.press("id:dev-touch-folder");
+  await app.waitUntil(() => probes() > beforeTouch);
+  await app.wait(50);
+  expect(diffs()).toBe(opened);
+  await app.press("id:dev-change-diff");
+  await app.waitFor("text:+1.1k");
+  await app.waitFor("text:-11", { timeout: 500 });
+  await app.press("id:dev-change-diff");
+  await app.waitFor("text:-21", { timeout: 500 });
+  await app.press("id:dev-change-diff");
+  await app.waitFor("text:-31", { timeout: 500 });
+  await app.press("id:dev-change-diff"); // No event this time: the next probe sees the edit.
+  expect(has(app, "text:-31")).toBe(true);
+  await app.waitFor("text:-41", { timeout: 2200 });
+  const diffReads = () => find(app, "GET", "/api/vcs/diff").length;
+  const before = diffReads();
+  await app.setLifecycle("background");
+  await app.clock!.runFor(4500);
+  expect(diffReads()).toBe(before);
+  await app.setLifecycle("active");
+  await app.waitUntil(() => diffReads() > before);
+  app.dispose();
+});
+
+test("move to background uses the host action and the desktop shortcut", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-blocking-shell": "true" },
+  });
+  await app.waitFor("id:move-to-background");
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  await app.keyboard.press("mod+b");
+  await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_working/background").length === 1);
+  app.dispose();
+});
+
+test("diff stat shows in a folder that keeps changing while its first read is in flight", async () => {
+  // folder-diff-stat.ts reads the diff again on each status change; TanStack's invalidateQueries restarts a
+  // read in flight only once the query has data, so the first read always lands. Here the diff takes 400 ms
+  // and the working tree changes every 150 ms: a pill that restarted its first read on each would never show.
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-diff": "busy" } });
+  await app.waitFor("id:composer-diff-stat-pill", { timeout: 4000 });
+  expect(has(app, "text:+7")).toBe(true);
+  // Once it has totals, the working tree's changes still bring fresh ones: a read lands while they
+  // keep coming.
+  const reads = () => find(app, "GET", "/api/vcs/diff").length;
+  const before = reads();
+  await app.waitUntil(() => reads() > before + 2);
+  expect(has(app, "id:composer-diff-stat-pill")).toBe(true);
+  app.dispose();
+});
+
+test("diff stat never requests a diff for a non-Git provider", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-diff": "not-git" } });
+  await app.waitUntil(() => find(app, "GET", "/api/vcs").length > 0);
+  await app.wait(2200);
+  expect(find(app, "GET", "/api/vcs/diff").length).toBe(0);
+  expect(find(app, "GET", "/api/vcs/status").length).toBe(0);
+  expect(has(app, "id:composer-diff-stat-pill")).toBe(false);
+  app.dispose();
+});
+
+// ---- Open on a Code Mode script's row: its code and output in a dialog ----
+
+const SCRIPT_JOB = "@hoorse:dev/composer-script-job";
+const SCRIPT_ID = "cm_fx_script";
+const OPEN = `id:background-work-open-${SCRIPT_ID}`;
+const DIALOG = "id:script-job-dialog";
+const scriptLine = (index: number) => `const step${index} = await tools.delegation.models({ query: "fixture-${index}" });`;
+const shown = (app: App, text: string) => app.texts().some((entry) => entry.includes(text));
+const pagedReads = (app: App) => find(app, "GET", /^\/api\/session\/[^/]+\/message$/).filter((call) => call.query?.limit === "100");
+
+function scriptSession(script: Record<string, unknown> = {}, extra: Record<string, string> = {}, sessionID = "ses_fx_idle") {
+  return open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: `session:${sessionID}`, [SCRIPT_JOB]: JSON.stringify({ sessionID, ...script }), ...extra } });
+}
+
+test("script row: Open sits beside Stop on a Code Mode script; a shell's row has none", async () => {
+  const app = await scriptSession({}, { [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_idle", title: "bun run dev" }]) });
+  await app.waitFor("text:2 background tasks");
+  await app.press("id:background-work-pill");
+  await app.waitFor(OPEN);
+  expect(has(app, "label:Stop Code Mode script")).toBe(true);
+  expect(has(app, "label:Open bun run dev")).toBe(false);
+  expect(app.count("text:Open")).toBe(1);
+  app.dispose();
+});
+
+test("script dialog: a running script shows its code and says its output comes when it ends", async () => {
+  const app = await scriptSession();
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, scriptLine(6)));
+  expect(shown(app, scriptLine(1))).toBe(true);
+  expect(app.texts()).toContain("Running");
+  await app.waitFor("id:background-work-panel", { state: "gone" });
+  await app.waitFor("id:script-job-notice");
+  expect(shown(app, "The output appears here when the script finishes")).toBe(true);
+  expect(has(app, "text:Script output")).toBe(false);
+  // The call is among the loaded messages: nothing else is read for it.
+  expect(pagedReads(app).length).toBe(0);
+  await app.press("id:script-job-dialog-close");
+  await app.waitUntil(() => !has(app, DIALOG));
+  app.dispose();
+});
+
+test("script dialog: a finished script shows its full output and how it ended, from the row that stays", async () => {
+  const app = await scriptSession({ outputLines: 5 });
+  await app.waitFor("text:1 background task");
+  await app.press("id:dev-finish-script");
+  await app.press("id:background-work-pill");
+  await app.waitFor(`id:background-work-dismiss-${SCRIPT_ID}`);
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, "Logs:"));
+  expect(shown(app, '{"done":true}')).toBe(true);
+  expect(shown(app, "log 5 ")).toBe(true);
+  expect(shown(app, scriptLine(1))).toBe(true);
+  expect(has(app, "text:Script output")).toBe(true);
+  expect(app.texts()).toContain("Completed");
+  expect(has(app, "id:script-job-notice")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !has(app, DIALOG));
+  app.dispose();
+});
+
+test("script dialog: a script that began before the loaded messages is found by paging back", async () => {
+  const app = await scriptSession({ after: 30 });
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, scriptLine(1)));
+  expect(pagedReads(app).length).toBe(1);
+  expect(has(app, "id:script-job-notice")).toBe(true);
+  app.dispose();
+});
+
+test("script dialog: a 12 000-line log as OpenCode sends it, its first 645 lines and the line naming the saved file, shows as it arrives", async () => {
+  const app = await scriptSession({ codeLines: 80, outputLines: 645, outputTotal: 12_003 });
+  await app.waitFor("text:1 background task");
+  await app.press("id:dev-finish-script");
+  await app.press("id:background-work-pill");
+  await app.waitFor(`id:background-work-dismiss-${SCRIPT_ID}`);
+  const before = Date.now();
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, "full output saved to"));
+  console.log(`PROBE script dialog open, OpenCode's 645-line notice (mac, headless): ${Date.now() - before} ms`);
+  expect(shown(app, "[showing lines 1-645 of 12003 (last line cut); full output saved to /tmp/opencode/tool-output/tool_fx_script]")).toBe(true);
+  expect(shown(app, "log 645 ")).toBe(true);
+  expect(app.texts()).toContain("Completed");
+  // Shown as sent: the dialog reads nothing from the saved file.
+  expect(find(app, "GET", /\/api\/(fs|files?)\b/).length).toBe(0);
+  app.dispose();
+});
+
+test("script dialog: a stress of the view, 600 lines of code and 12 000 lines of output at once", async () => {
+  const app = await scriptSession({ codeLines: 600, outputLines: 12_000 });
+  await app.waitFor("text:1 background task");
+  await app.press("id:dev-finish-script");
+  await app.press("id:background-work-pill");
+  await app.waitFor(`id:background-work-dismiss-${SCRIPT_ID}`);
+  const before = Date.now();
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, "log 12000 "), { timeout: 10_000 });
+  console.log(`PROBE script dialog open (mac, headless): ${Date.now() - before} ms`);
+  expect(shown(app, scriptLine(600))).toBe(true);
+  app.dispose();
+});
+
+test("mcp: Reconnect keeps its 30 pt frame and reaches 44 on touch with 7 pt of vertical slop", async () => {
+  for (const [width, height] of [[411, 923], [384, 832]] as const) {
+    const app = await open(ENTRY, {
+      platform: "android" as const,
+      width,
+      height,
+      safeArea: { top: 24, bottom: 24 },
+      storage: { [ROUTE_KEY]: "session:ses_fx_parent" },
+    });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 }).catch(() => {});
+    await app.waitFor("id:composer-mcp-pill", { timeout: 40_000 });
+    const drawer = "id:mobile-panel-agent-list";
+    if (app.count(drawer) > 0) {
+      await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 1).catch(() => undefined);
+      if ((app.viewStyle(drawer)?.effectiveOpacity ?? 0) > 0.5) {
+        await app.drag(drawer, { x: -width * 0.45 });
+        await app.waitUntil(() => app.viewStyle(drawer)?.effectiveOpacity === 0);
+      }
+    }
+    await app.press("id:composer-mcp-pill");
+    await app.waitFor("id:mcp-reconnect-docs", { timeout: 10_000 });
+    const button = app.layout("id:mcp-reconnect-docs")!;
+    expect([button.width, button.height]).toEqual([96, 30]);
+    const slop = verticalHitSlop(BUTTON_HEIGHT.xs, "touch");
+    expect(slop).toEqual({ top: 7, bottom: 7 });
+    expect(button.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    app.dispose();
+  }
+  const mac = await session("ses_fx_parent");
+  await mac.press("id:composer-mcp-pill");
+  await mac.waitFor("id:mcp-reconnect-docs");
+  expect(mac.layout("id:mcp-reconnect-docs")!.height).toBe(30);
+  expect(verticalHitSlop(BUTTON_HEIGHT.xs, "pointer")).toEqual({ top: 0, bottom: 0 });
+  mac.dispose();
+});

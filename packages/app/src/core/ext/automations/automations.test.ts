@@ -1,0 +1,135 @@
+import { expect, test as it, describe, test } from "nsh/test";
+import type { AutomationInfo } from "@opencode/client";
+import { describeAction, describeCron, describeTrigger, formatRunTime, latestRunChild } from "./format";
+import { ApiError } from "../../api";
+import { extReady, until } from "../test-support";
+import { automationListView, canManageAutomation, hostAutomations, isAutomationsDisabled } from "./store";
+
+describe("automations format", () => {
+  const base: AutomationInfo = {
+    id: "aut_test",
+    name: "Test",
+    projectID: "project",
+    sessionID: "ses_owner",
+    directory: "/workspace",
+    tz: "UTC",
+    trigger: { type: "every", every: "1 minute" },
+    action: { type: "prompt", prompt: "Review", to: { session: "ses_owner" } },
+    status: "active",
+    runCount: 0,
+    time: { created: 0, updated: 0 },
+  };
+
+  it("describes each native trigger and retains complex cron syntax", () => {
+    expect(describeTrigger({ type: "at", at: "2027-01-01T12:00" }, "UTC")).toBe(
+      "Once at 2027-01-01T12:00",
+    );
+    expect(describeTrigger({ type: "at", at: "2027-01-01T12:00:00.000Z" }, "UTC")).toBe(
+      `Once at ${formatRunTime(Date.UTC(2027, 0, 1, 12), "UTC")}`,
+    );
+    expect(describeTrigger(base.trigger, "UTC")).toBe("Every 1 minute");
+    expect(describeTrigger({ type: "cron", cron: "0 9 * * 1-5" }, "UTC")).toBe(
+      "Weekdays at 09:00 UTC",
+    );
+    expect(describeTrigger({ type: "cron", cron: "22 */3 * * *" }, "UTC")).toBe("Cron: 22 */3 * * *");
+    expect(describeTrigger({ type: "event", server: "forge", event: "merge" }, "UTC")).toBe(
+      "Event: forge / merge",
+    );
+    expect(describeCron("0 * * * *", "UTC")).toBe("Every hour");
+  });
+
+  it("uses native prompt targets and only derives the latest native child", () => {
+    expect(describeAction(base)).toBe("Prompt the creating session");
+    expect(
+      describeAction(
+        { ...base, action: { type: "prompt", prompt: "Review", to: { session: "ses_other" } } },
+        "Review session",
+      ),
+    ).toBe("Prompt Review session");
+    const subagent: AutomationInfo = {
+      ...base,
+      action: { type: "prompt", prompt: "Review", to: { subagent: "worker" } },
+    };
+    expect(describeAction(subagent)).toBe("Prompt a new worker subagent");
+    expect(latestRunChild(subagent)).toBeUndefined();
+    expect(latestRunChild({ ...subagent, runCount: 4 })).toBe("ses_aut_test_4");
+    const code: AutomationInfo = { ...base, action: { type: "code", code: "return;" }, runCount: 4 };
+    expect(describeAction(code)).toBe("Code Mode");
+    expect(
+      latestRunChild({ ...code, lastOutput: "Started subagent ses_aut_test_3" }),
+    ).toBeUndefined();
+    expect(latestRunChild({ ...code, lastOutput: "Started subagent ses_aut_test_4\nLog" })).toBe(
+      "ses_aut_test_4",
+    );
+    expect(formatRunTime(0, "old/unsupported")).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  it("describes a native shell action without deriving a child session", () => {
+    const shell: AutomationInfo = {
+      ...base,
+      action: { type: "shell", command: "echo hello" },
+      runCount: 4,
+      lastOutput: "Started subagent ses_aut_test_4",
+    };
+    expect(describeAction(shell)).toBe("Shell command");
+    expect(latestRunChild(shell)).toBeUndefined();
+  });
+});
+
+describe("automations store", () => {
+  describe("automations", () => {
+    test("lists the host's automations and one session's", async () => {
+      const { core, host } = await extReady();
+      const list = hostAutomations(host).list();
+      const release = list.retain();
+      await until(() => list.phase() === "ready", "the list");
+      const session = hostAutomations(host).list("ses_fx_working");
+      const releaseSession = session.retain();
+      await until(() => session.phase() === "ready", "the session list");
+      expect(session.data()!.map((automation) => automation.id).sort()).toEqual(["aut_fx_release", "aut_fx_standup"]);
+      releaseSession();
+      release();
+      core.dispose();
+    });
+
+    test("pauses, resumes, deletes and creates, re-reading the lists", async () => {
+      const { core, host, ext } = await extReady();
+      const automations = hostAutomations(host);
+      const list = automations.list();
+      const release = list.retain();
+      await until(() => list.phase() === "ready", "the list");
+      await automations.pause("aut_fx_standup");
+      await until(() => list.data()!.find((entry) => entry.id === "aut_fx_standup")?.status === "paused", "the paused row");
+      await automations.resume("aut_fx_standup");
+      expect((await automations.get("aut_fx_standup")).status).toBe("active");
+      await automations.remove("aut_fx_release");
+      await until(() => !list.data()!.some((entry) => entry.id === "aut_fx_release"), "the deleted row");
+      release();
+      core.dispose();
+    });
+
+    test("permissions gate writes; a disabled-automations refusal is recognized", async () => {
+      const { core, host, ext } = await extReady();
+      expect(canManageAutomation(host)).toBe(true);
+      ext.daemon.grants.set(["session.read"]);
+      expect(canManageAutomation(host)).toBe(false);
+      await expect(hostAutomations(host).pause("aut_fx_standup")).rejects.toThrow("Cannot manage automations on this host");
+      const refusal = new ApiError("Forbidden", 403, undefined, {
+        _tag: "ForbiddenError",
+        message: "Automations are disabled; set experimental.automations in config",
+      });
+      expect(isAutomationsDisabled(refusal)).toBe(true);
+      expect(isAutomationsDisabled(new Error("other"))).toBe(false);
+      core.dispose();
+    });
+
+    test("combines hosts into one load state", () => {
+      const online = { serverId: "a", connected: true, connectionStatus: "online" };
+      const offline = { serverId: "b", connected: false, connectionStatus: "offline" };
+      expect(automationListView([online, offline], [{ data: [], error: null, isPending: false }, { error: null, isPending: false }]).loadState).toBe("empty");
+      expect(automationListView([offline], [{ error: null, isPending: false }]).loadState).toBe("offline");
+      expect(automationListView([online], [{ error: new Error("x"), isPending: false }]).loadState).toBe("error");
+      expect(automationListView([online], [{ error: null, isPending: true }]).loadState).toBe("loading");
+    });
+  });
+});

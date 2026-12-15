@@ -1,0 +1,356 @@
+// The headless test sweep CI runs (packages/app/AGENTS.md): every *.test.ts(x) under src/,
+// ext/ and dev/, each on its own engine in its own process (`nsh test -j 1 <file>`) — the
+// isolation the serial runner gave, with several files in flight at once (
+// HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own
+// (since a75b67240), but the Rust builds in target/ are shared: see the warm-up below.
+// Left out, as before: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs
+// those on the simulator and emulator), the live tests (network: "live", which talk to the
+// real daemon), and one dev file that already failed on NSH main 4e51a98 (verified
+// 2026-12-11, so it is not a 0.9.0 regression):
+// - src/features/files/dev/file-views.reread.test.tsx — both cases hit the runner's 30 s limit
+//   waiting for the paged reader's scroll reveal under the headless macOS runner.
+// Run it by hand with `nsh test -j 1 <file>`; lift the exclusion when it passes again.
+//
+// A file that runs past HOORSE_SWEEP_TIMEOUT seconds (default 240) has its whole process
+// group killed and counts as failed, so one stuck test cannot stall the sweep. A run the
+// OS kills with SIGKILL (or that fails to spawn) is infrastructure, not the test: it is
+// retried once and named as INFRA RETRY in the summary (test-headless-classify.mjs).
+// Assertion failures and crashes are never retried.
+//
+// Sharding (CI): HOORSE_SWEEP_SHARD=i/n runs only shard i of n, balanced by the measured
+// per-file seconds in test-headless-times.json (unknown files count as 5 s). Regenerate
+// that file from any sweep log with:
+//   bun packages/app/scripts/test-headless.mjs --record-times <sweep log>
+// HOORSE_SWEEP_FILES=<path> restricts the sweep to the newline-separated files in <path>.
+//
+// Result cache (scripts/test-cache.ts): a test file whose inputs are unchanged since a green run on another commit,
+// worktree or host is skipped after the same key check (test closure + NSH bundle observation + globals + toolchain +
+// target). --no-cache / HOORSE_SWEEP_NO_CACHE=1 forces every file to run; a red on an identical key deletes that key's
+// green and appends to <cache>/flakes.log.
+import { classifyAttempt } from "./test-headless-classify.mjs";
+import { parseSweepTimes } from "./test-headless-times.mjs";
+import { prepareAppCache, watchBundleMaps } from "../../../scripts/test-cache.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const appDir = join(scriptDir, "..");
+const TIMES_FILE = join(scriptDir, "test-headless-times.json");
+
+// Regenerate the shard-balance data from a sweep log (test-headless.mjs's output).
+if (process.argv[2] === "--record-times") {
+  const logPath = process.argv[3];
+  if (!logPath) {
+    console.error("usage: test-headless.mjs --record-times <sweep log>");
+    process.exit(2);
+  }
+  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"));
+  writeFileSync(TIMES_FILE, JSON.stringify({ seconds: sorted }, null, 1) + "\n");
+  console.log(`recorded ${Object.keys(sorted).length} files from ${basename(logPath)}`);
+  process.exit(0);
+}
+
+const parseShard = (value) => {
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value ?? "");
+  if (!match || Number(match[1]) > Number(match[2])) {
+    console.error(`HOORSE_SWEEP_SHARD must be i/n with 1 <= i <= n, not ${JSON.stringify(value)}`);
+    process.exit(2);
+  }
+  return { index: Number(match[1]), count: Number(match[2]) };
+};
+const shard =
+  process.env.HOORSE_SWEEP_SHARD === undefined ? null : parseShard(process.env.HOORSE_SWEEP_SHARD);
+const envInt = (name, fallback) => {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    console.error(`${name} must be a positive whole number, not ${JSON.stringify(value)}`);
+    process.exit(2);
+  }
+  return parsed;
+};
+const jobs = Math.min(envInt("HOORSE_SWEEP_JOBS", 4), availableParallelism());
+const timeoutMs = envInt("HOORSE_SWEEP_TIMEOUT", 240) * 1000;
+
+const prepared = Bun.spawnSync(["bun", "run", "prepare:protocol"], {
+  cwd: appDir,
+  stdout: "inherit",
+  stderr: "inherit",
+});
+if (prepared.exitCode !== 0) process.exit(prepared.exitCode);
+
+// The same selection the shell runner made: find, the exclusions, sort.
+const listed = Bun.spawnSync(
+  [
+    "/bin/sh",
+    "-c",
+    "find src ext dev \\( -name '*.test.ts' -o -name '*.test.tsx' \\) | " +
+      "grep -v -E '\\.(device|screens)\\.test\\.|file-views\\.reread\\.test\\.' | sort",
+  ],
+  { cwd: appDir, stdout: "pipe", stderr: "inherit" },
+);
+if (listed.exitCode !== 0) process.exit(listed.exitCode);
+let files = listed.stdout
+  .toString()
+  .split("\n")
+  .filter(Boolean)
+  .filter((file) => !readFileSync(join(appDir, file), "utf8").includes('network: "live"'));
+if (process.env.HOORSE_SWEEP_FILES !== undefined) {
+  const listPath = process.env.HOORSE_SWEEP_FILES;
+  let wanted;
+  try {
+    wanted = readFileSync(listPath, "utf8")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  } catch (error) {
+    console.error(`HOORSE_SWEEP_FILES: cannot read ${listPath}: ${error.message}`);
+    process.exit(2);
+  }
+  const unknown = wanted.filter((file) => !files.includes(file));
+  if (unknown.length) {
+    console.error(`HOORSE_SWEEP_FILES: not a headless test file in this tree: ${unknown.join(", ")}`);
+    process.exit(2);
+  }
+  const wantedSet = new Set(wanted);
+  files = files.filter((file) => wantedSet.has(file));
+}
+if (shard) {
+  const { seconds } = JSON.parse(readFileSync(TIMES_FILE, "utf8"));
+  const weight = (file) => (Number.isFinite(seconds[file]) ? seconds[file] : 5);
+  const loads = Array(shard.count).fill(0);
+  const assigned = Array.from({ length: shard.count }, () => []);
+  for (const file of [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b))) {
+    let k = 0;
+    for (let j = 1; j < shard.count; j++) if (loads[j] < loads[k]) k = j;
+    assigned[k].push(file);
+    loads[k] += weight(file);
+  }
+  files = assigned[shard.index - 1].sort();
+  console.log(
+    `sweep shard: ${shard.index}/${shard.count} (${files.length} files, ${loads[shard.index - 1].toFixed(1)} s measured)`,
+  );
+}
+
+const killGroup = (pid, signal) => {
+  try {
+    process.kill(-pid, signal);
+  } catch {}
+};
+const running = new Set();
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    for (const proc of running) killGroup(proc.pid, "SIGKILL");
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  });
+}
+
+// Writes go through one queue: a file's output reaches the log as one block, never
+// interleaved with another file's.
+let emitted = Promise.resolve();
+const emit = (stream, text) => {
+  emitted = emitted.then(() => new Promise((done) => stream.write(text, done)));
+  return emitted;
+};
+
+const failed = [];
+const infraRetries = [];
+
+const repoRoot = resolve(appDir, "../..");
+const noCache = process.argv.includes("--no-cache") || process.env.HOORSE_SWEEP_NO_CACHE === "1";
+const cache = await prepareAppCache({
+  repoRoot,
+  appDir,
+  target: "headless",
+  sha: process.env.HOORSE_CI_SHA,
+  env: process.env,
+  noCache,
+});
+cache.sync("pull");
+const lookups = new Map();
+{
+  const queue = [...files];
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, files.length) }, async () => {
+      while (queue.length) {
+        const file = queue.shift();
+        lookups.set(file, await cache.lookup(file));
+      }
+    }),
+  );
+}
+const cachedEntries = [];
+for (const file of files) {
+  const lookup = lookups.get(file);
+  if (lookup?.kind === "cached") cachedEntries.push([file, lookup.entry]);
+}
+for (const [file, entry] of cachedEntries)
+  await emit(process.stdout, `cached: ${file} green at ${entry.sha} ${entry.at}\n`);
+const ranCount = files.length - cachedEntries.length;
+
+// Files that open a full app (the session, the palette, the browser shell): under parallel
+// load on a busy machine their cases can exceed the runner's 30 s limit. They run one at a
+// time, after the batch (verified 2026-12-13 at 4 jobs: the session three failed in parallel
+// and pass alone; the palette two hit the 30 s limit on a cold parallel sweep).
+// web.test.tsx is the same shape on the web platform: its first case is the file's only one
+// that builds the app's 2.2 MB bundle and compiles its bytecode (the "bundled" line covers
+// the bundling only), inside the test's 30 s limit. In the batch-2b gate (12ffab4dba) it
+// reported 42.4 s while three sibling runs rebuilt the shared runner in the same window
+// (41.5-42.2 s each); alone it takes 300-450 ms, warm or on a cold mirror.
+const SERIAL = new Set([
+  "src/features/session/dev/mobile.test.tsx",
+  "src/features/session/dev/session.composer.test.tsx",
+  "src/features/session/dev/session.drop.test.tsx",
+  "src/features/palette/dev/integrated.test.tsx",
+  "src/app/web.test.tsx",
+]);
+async function attempt(file, limitMs = timeoutMs) {
+  let proc;
+  try {
+    proc = Bun.spawn(["nsh", "test", "-j", "1", file], {
+      cwd: appDir,
+      stdout: "pipe",
+      stderr: "pipe",
+      detached: true,
+    });
+  } catch (error) {
+    return {
+      code: 127,
+      timedOut: false,
+      infra: `spawn failed (${String(error).split("\n")[0]})`,
+      stdout: "",
+      stderr: `${error}\n`,
+      pid: 0,
+      maps: null,
+    };
+  }
+  running.add(proc);
+  const bundleMaps = watchBundleMaps(appDir, repoRoot, proc.pid);
+  let timedOut = false;
+  let forceKill;
+  const kill = setTimeout(() => {
+    timedOut = true;
+    killGroup(proc.pid, "SIGTERM");
+    forceKill = setTimeout(() => killGroup(proc.pid, "SIGKILL"), 5000);
+  }, limitMs);
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  clearTimeout(kill);
+  clearTimeout(forceKill);
+  running.delete(proc);
+  // Infrastructure, not the test (test-headless-classify.mjs): a SIGKILL, or the
+  // child's exit logged next to NSH's "Broken pipe" line when its runner died.
+  const { infra, exitNote } = classifyAttempt({
+    code,
+    timedOut,
+    signalCode: proc.signalCode,
+    stdout,
+    stderr,
+  });
+  const logged =
+    stderr + (exitNote ? `${stderr && !stderr.endsWith("\n") ? "\n" : ""}sweep: ${exitNote}\n` : "");
+  const maps = bundleMaps.stop();
+  return { code, timedOut, infra, limitMs, stdout, stderr: logged, pid: proc.pid, maps };
+}
+
+function red(file, lookup, stdout, stderr) {
+  cache.red(file, lookup?.state ?? { file }, { stdout, stderr });
+}
+
+async function runFile(index, file, limitMs = timeoutMs) {
+  const lookup = lookups.get(file);
+  for (let tries = 1; ; tries++) {
+    const started = performance.now();
+    const { code, timedOut, infra, stdout, stderr, pid, maps } = await attempt(file, limitMs);
+    const ms = Math.round(performance.now() - started);
+    if (stderr) await emit(process.stderr, stderr);
+    const verdict = timedOut
+      ? `FAILED: ${file} (timed out after ${limitMs / 1000}s; killed)\n`
+      : code === 0
+        ? `ok: ${file}\n`
+        : "";
+    await emit(
+      process.stdout,
+      timedOut ? "" : stdout + (stdout && !stdout.endsWith("\n") ? "\n" : "") + verdict,
+    );
+    if (timedOut) {
+      // The file's output so far, under the FAILED line: what it flushed before the kill.
+      failed.push([index, file]);
+      red(file, lookup, stdout, stderr);
+      await emit(process.stdout, verdict);
+      const tail = stdout.split("\n").slice(-40).join("\n");
+      await emit(
+        process.stdout,
+        tail ? `--- last output before the kill:\n${tail}${tail.endsWith("\n") ? "" : "\n"}` : "(no output captured)\n",
+      );
+      return;
+    }
+    if (code === 0) {
+      await cache.green(file, lookup?.state ?? { file }, { pid, stdout, stderr, ms, maps });
+      return;
+    }
+    if (tries === 2 || !infra) {
+      failed.push([index, file]);
+      red(file, lookup, stdout, stderr);
+      await emit(process.stderr, `FAILED: ${file}\n`);
+      return;
+    }
+    // Infrastructure only, retried once: an assertion failure, a test timeout and
+    // a watchdog kill are never retried — the file fails.
+    infraRetries.push([index, file, infra]);
+    await emit(process.stderr, `INFRA RETRY ${file}: ${infra}\n`);
+  }
+}
+
+const indexed = files.map((file, i) => [i, file]).filter(([, file]) => lookups.get(file)?.kind !== "cached");
+// Warm-up: the first file runs alone, so the shared Rust builds (the describe program
+// and the headless runner) happen once, not four at a time on a cold tree. Its limit is
+// generous (at least 30 min): on a cold, loaded machine without a build cache the builds
+// alone can pass the per-file watchdog, which is meant for hung tests, not the warm-up.
+const parallel = indexed.filter(([, f]) => !SERIAL.has(f));
+const serial = indexed.filter(([, f]) => SERIAL.has(f));
+const warmup = parallel[0] ?? serial[0];
+if (warmup) await runFile(warmup[0], warmup[1], Math.max(timeoutMs, 30 * 60 * 1000));
+for (const [batch, count] of [
+  [parallel.filter((entry) => entry !== warmup), jobs],
+  [serial.filter((entry) => entry !== warmup), 1],
+]) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(count, batch.length) }, async () => {
+      while (next < batch.length) {
+        const [index, file] = batch[next++];
+        await runFile(index, file);
+      }
+    }),
+  );
+}
+
+failed.sort((a, b) => a[0] - b[0]);
+const names = failed.map(([, file]) => file).join(" ");
+await emit(
+  process.stdout,
+  `test-headless: ${files.length} files (${ranCount} run, ${cachedEntries.length} cached)${names ? `; failed: ${names}` : ""}\n`,
+);
+infraRetries.sort((x, y) => x[0] - y[0]);
+for (const [, file, reason] of infraRetries)
+  await emit(process.stdout, `INFRA RETRY ${file}: ${reason}\n`);
+cache.sync("push");
+if (process.env.HOORSE_SWEEP_REPORT) {
+  const report = {
+    files: files.length,
+    ran: ranCount,
+    cached: cachedEntries.map(([file, entry]) => ({ file, sha: entry.sha, at: entry.at })),
+    failed: failed.map(([, file]) => file),
+    infraRetries: infraRetries.map(([, file, reason]) => ({ file, reason })),
+    uncacheable: files.filter((file) => lookups.get(file)?.kind === "uncacheable"),
+  };
+  await Bun.write(process.env.HOORSE_SWEEP_REPORT, JSON.stringify(report));
+}
+if (names) process.exitCode = 1;

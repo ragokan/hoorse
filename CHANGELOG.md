@@ -1,0 +1,33 @@
+# Changelog
+
+What each version changed, newest first.
+
+## 0.1.0 (unreleased)
+
+First release. Hoorse monitors and controls [OpenCode](https://opencode.ai) sessions from your
+phone, tablet and desktop. Your code stays on your machines.
+
+- **One app** (NSH) for macOS, iPad and Android phones, with a compact layout on phones and Split
+  View.
+- **Sessions:** a sidebar grouped by status, a live timeline with Markdown, reasoning and tool calls, a
+  composer with `@` files, `$` skills and `/` commands, permission and question cards, subagents,
+  side chats, history with bulk archive and delete, and automations.
+- **Several hosts:** connect straight to each machine's daemon, with encrypted backup routes, a
+  Machine view of CPU, memory and disk, and Usage for Claude, Azure, OpenDesign and OpenCode Go limits.
+- **Notifications:** native on desktop, and push for Android through the Expo push service.
+- **A daemon and a CLI** (`hoorse`): the Bun daemon bridges OpenCode to the apps over an
+  authenticated WebSocket, and the CLI administers it.
+- **Hoorse Beta** installs beside Hoorse with its own identity, data folder and daemon.
+- **Appearance:** on the Mac, text sizes default to Interface 15, Content 15.5 and Code 15, and line
+  heights follow the Interface size. Six dark themes, including Monokai Pro Dark. Error and
+  diff text meet AA contrast. Settings → Appearance → Sidebar hides any nav item, and so does a nav
+  row's menu.
+- **Sidebar and chat:** a 304-point sidebar with roomier rows, and drawer rows whose title gets the
+  whole first line. Tool rows read like group summaries. A composer starts two lines tall, under a
+  fading pill rail. Question tabs wrap on wide layouts, and permission cards show their saved scope
+  on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
+- **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
+  buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
+  above its chip. A running tool group does about half the work per call. Streaming code blocks wrap
+  as settled ones do, so a reply no longer jumps when it ends. Switching sessions on a phone runs
+  less script.

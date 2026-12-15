@@ -1,0 +1,13 @@
+[package]
+name = "hoorse-android-task"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Hoorse nsh: Android's moveTaskToBack for a Back nothing in the app consumed, so the task goes to the background and keeps its state (Default's MainActivity, a76f46a0b1)."
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core = "0.9.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "0.9.0", default-features = false }

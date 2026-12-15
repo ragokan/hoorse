@@ -1,0 +1,161 @@
+{
+  "name": "Hoorse",
+  "id": "com.ragokan.hoorse",
+  "version": "0.1.0",
+  "build": 101000999,
+  "dataDir": "${homeDir}/Library/Application Support/Hoorse",
+  "window": {
+    "title": "Hoorse",
+    "defaultSize": {
+      "width": 1200,
+      "height": 800
+    },
+    "minSize": {
+      "width": 600,
+      "height": 400
+    },
+    "titleBar": {
+      "style": "hidden",
+      "controlsOffset": {
+        "x": 16,
+        "y": 16
+      }
+    },
+    "restoreBounds": true
+  },
+  "application": {
+    "quitMode": "platform"
+  },
+  "schemes": ["hoorse"],
+  "fileTypes": [{ "name": "Folder", "contentTypes": ["public.folder"] }],
+  "icon": {
+    "ios": "assets/images/icon.png",
+    "android": {
+      "foreground": "assets/images/android-icon-foreground.png",
+      "background": "#000000"
+    },
+    "macos": "assets/images/icon-macos.png"
+  },
+  "appearance": "dark",
+  "theme": "theme.json",
+  "tailwind": {
+    "radius": {
+      "sm": 2,
+      "base": 4
+    },
+    "fontWeight": {
+      "book": 450,
+      "medium": 550,
+      "bold": 650,
+      "extrabold": 700
+    },
+    "shadow": {
+      "sm": "0px 2px 4px rgba(0, 0, 0, 0.25)",
+      "md": "0px 4px 8px rgba(0, 0, 0, 0.20)",
+      "lg": "0px 14px 34px -14px rgba(0, 0, 0, 0.60)"
+    },
+    "breakpoints": {
+      "sm": 576,
+      "md": 600,
+      "lg": 992,
+      "xl": 1200
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": ["*"]
+    },
+    "fs": {
+      "read": ["${dataDir}", "${homeDir}", "/Applications", "/System/Applications"],
+      "write": ["${dataDir}", "${homeDir}/Downloads"]
+    },
+    "homeDir": true,
+    "clipboard": true,
+    "share": true,
+    "picker": true,
+    "notifications": true,
+    "application": true,
+    "openUrl": {
+      "schemes": ["https", "http", "file", "zed"]
+    },
+    "windows": {
+      "kinds": ["normal"],
+      "max": 1
+    },
+    "process": {
+      "execute": [
+        "hoorse",
+        "open",
+        "git",
+        "osascript",
+        "zed",
+        "/Applications/Zed.app/Contents/MacOS/cli"
+      ],
+      "env": ["HOORSE_HOME"]
+    },
+    "webview": {
+      "hosts": []
+    }
+  },
+  "dependencies": {
+    "nsh-extra": {
+      "version": "0.9.0",
+      "features": ["push", "share"],
+      "targets": ["android", "ios"]
+    },
+    "hoorse-push": { "path": "ext/hoorse-push", "targets": ["android"] },
+    "hoorse-crypto": { "path": "native/hoorse-crypto", "targets": ["macos", "ios", "android"] },
+    "hoorse-secure-store": {
+      "path": "native/hoorse-secure-store",
+      "targets": ["macos", "ios", "android"]
+    },
+    "hoorse-android-task": { "path": "native/hoorse-android-task", "targets": ["android"] },
+    "hoorse-local-daemon": { "path": "native/hoorse-local-daemon", "targets": ["macos"] }
+  },
+  "ios": {
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSLocalNetworkUsageDescription": "Hoorse connects to your Mac on your local network.",
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true
+      },
+      "MinimumOSVersion": "27.0",
+      "UISupportedInterfaceOrientations": [
+        "UIInterfaceOrientationPortrait",
+        "UIInterfaceOrientationPortraitUpsideDown"
+      ],
+      "UISupportedInterfaceOrientations~ipad": [
+        "UIInterfaceOrientationPortrait",
+        "UIInterfaceOrientationPortraitUpsideDown",
+        "UIInterfaceOrientationLandscapeLeft",
+        "UIInterfaceOrientationLandscapeRight"
+      ]
+    },
+    "launchScreen": {
+      "background": "#000000",
+      "image": "assets/images/splash-icon-3x.png"
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "LSMinimumSystemVersion": "27.0"
+    }
+  },
+  "android": {
+    "targetSdk": 37,
+    "usesCleartextTraffic": true,
+    "allowBackup": false,
+    "permissions": ["ACCESS_LOCAL_NETWORK"],
+    "launchScreen": {
+      "background": "#000000",
+      "image": "assets/images/splash-icon-3x.png"
+    }
+  },
+  "resolve": {
+    "conditions": ["browser", "hoorse-nsh-aot"],
+    "alias": {
+      "@noble/hashes/hmac.js": "./node_modules/@noble/hashes/hmac.js",
+      "@noble/hashes/sha2.js": "./node_modules/@noble/hashes/sha2.js"
+    }
+  }
+}

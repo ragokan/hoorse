@@ -1,0 +1,21 @@
+[package]
+name = "hoorse-secure-store"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Hoorse nsh: secrets (the saved hosts' passwords and route headers) in the Keychain on iOS and macOS, and sealed with an AndroidKeyStore AES-GCM key on Android."
+keywords = ["nshm"]
+build = "../fakes-build.rs"
+
+[dependencies]
+nsh-core = "0.9.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3.7.0"
+# The versions security-framework already pulls in, for the Keychain item's accessibility (src/apple.rs).
+security-framework-sys = "2.17.0"
+core-foundation = "0.10.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "0.9.0", default-features = false }
+ndk-context = "0.1.1"

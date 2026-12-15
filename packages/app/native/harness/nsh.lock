@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "hoorse-crypto",
+      "version": "0.1.0",
+      "path": "../hoorse-crypto",
+      "module": "hoorse-crypto"
+    },
+    {
+      "name": "hoorse-secure-store",
+      "version": "0.1.0",
+      "path": "../hoorse-secure-store",
+      "module": "hoorse-secure-store"
+    }
+  ]
+}

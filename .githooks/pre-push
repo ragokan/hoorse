@@ -1,0 +1,9 @@
+#!/bin/sh
+# Git pre-push hook: refuse a push whose new commits add old personal infrastructure values
+# (scrub-patterns.txt) or anything gitleaks flags.
+# Enable once per repository: git config core.hooksPath .githooks
+set -eu
+script_dir=$(dirname -- "$0")
+case "$script_dir" in /*) ;; *) script_dir="./$script_dir" ;; esac
+hook_dir=$(cd -- "$script_dir" && pwd)
+exec "$hook_dir/scrub-guard.sh" --pre-push "$@"

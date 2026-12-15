@@ -1,0 +1,70 @@
+// Number and date wording through the Intl NSH ships, always as "en-US": the app carries no locale data, so a
+// device in another language would format as en-US anyway, and an English regional variant keeps month-first dates.
+import { formatTimeOfDay } from "../time";
+
+const LOCALE = "en-US";
+
+function formatDate(date: Date, options: Intl.DateTimeFormatOptions): string {
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(LOCALE, options).format(date) : String(date);
+}
+
+/** `Intl.NumberFormat("en-US", { maximumFractionDigits })`: "1,234.5", "12". */
+export function formatNumber(value: number, maximumFractionDigits = 3): string {
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits }).format(value);
+}
+
+/** A whole percentage of a 0-100 value: "42%". */
+export function formatPercent(value: number): string {
+  return `${formatNumber(Math.round(value), 0)}%`;
+}
+
+/** A byte count in B, KB or MB with one decimal: "512 B", "1.5 KB", "2.0 MB". */
+export function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** "Mon". */
+export function shortWeekday(date: Date): string {
+  return formatDate(date, { weekday: "short" });
+}
+
+/** "Dec 7". */
+export function shortMonthDay(date: Date): string {
+  return formatDate(date, { month: "short", day: "numeric" });
+}
+
+/** "Dec 7, 2026, 3:00:05 PM" in local time (the medium date-time without a time zone). */
+export function formatDateTime(date: Date, seconds = false): string {
+  return formatDate(date, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: seconds ? "2-digit" : undefined,
+  });
+}
+
+/** `notation: "compact", maximumFractionDigits: 1`: "999", "12.3K", "1.5M", "2B". */
+export function formatCompact(value: number): string {
+  const abs = Math.abs(value);
+  const units: [number, string][] = [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "K"],
+  ];
+  for (const [size, suffix] of units) {
+    if (abs >= size) {
+      const scaled = Math.round((abs / size) * 10) / 10;
+      // 999.95K rounds to 1000K: Intl moves it up a unit.
+      if (scaled >= 1000 && suffix !== "T") continue;
+      return `${value < 0 ? "-" : ""}${formatNumber(scaled, 1)}${suffix}`;
+    }
+  }
+  return formatNumber(Math.round(value * 10) / 10, 1);
+}
+
+export { formatTimeOfDay };

@@ -1,0 +1,47 @@
+{
+  "name": "@hoorse/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hoorse backend server",
+  "license": "Apache-2.0",
+  "files": [
+    "src",
+    "scripts",
+    "README.md"
+  ],
+  "type": "module",
+  "types": "./src/server/exports.ts",
+  "exports": {
+    ".": "./src/server/exports.ts",
+    "./daemon-control": "./src/server/daemon-instance.ts",
+    "./configuration": "./src/server/config.ts",
+    "./auth": "./src/server/auth.ts",
+    "./runtime": "./src/server/runtime.ts"
+  },
+  "scripts": {
+    "dev": "HOORSE_NODE_ENV=development bun scripts/dev-runner.ts",
+    "start": "bun src/server/daemon-process.ts",
+    "typecheck": "bun check -p tsconfig.server.json",
+    "test": "bun run test:unit",
+    "test:unit": "bun test --isolate --path-ignore-patterns='**/dist/**' --path-ignore-patterns='**/*.e2e.test.ts'",
+    "test:watch": "bun test --watch",
+    "dev:watch": "HOORSE_NODE_ENV=development bun --watch scripts/dev-runner.ts"
+  },
+  "dependencies": {
+    "@hoorse/client": "0.1.0",
+    "@hoorse/protocol": "0.1.0",
+    "arktype": "3.0.5",
+    "opencode-improved": "git+https://ragokan@github.com/ragokan/opencode-improved.git#7f3530d15564b7526269d224e03709e834e9970a",
+    "p-limit": "^7.3.3",
+    "pino": "^10.4.0",
+    "rotating-file-stream": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15"
+  },
+  "overrides": {
+    "lightningcss": "1.33.0"
+  }
+}

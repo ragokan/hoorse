@@ -1,0 +1,170 @@
+{
+  "quota": {
+    "at": "2026-11-09T12:00:00.000Z",
+    "accounts": [
+      {
+        "id": "claude-one",
+        "label": "Work Claude",
+        "email": "claude@example.test",
+        "plan": "max",
+        "accountUuid": "fixture-uuid",
+        "enabled": true,
+        "state": "ok",
+        "reason": null,
+        "eligible": true,
+        "windows": [
+          {
+            "key": "5h",
+            "utilization": 0.42,
+            "resetAt": "2026-11-09T15:00:00.000Z",
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "header",
+            "fresh": true,
+            "threshold": 0.95
+          },
+          {
+            "key": "7d",
+            "utilization": 0.67,
+            "resetAt": "2026-11-09T15:00:00.000Z",
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "poll",
+            "fresh": true,
+            "threshold": 0.95
+          },
+          {
+            "key": "7d_sonnet",
+            "utilization": null,
+            "resetAt": null,
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "poll",
+            "fresh": false,
+            "threshold": 0.95
+          }
+        ],
+        "cooldowns": [],
+        "activeSessions": 2
+      }
+    ],
+    "pool": {
+      "accounts": 1,
+      "eligible": 1,
+      "activeSessions": 2,
+      "nextResetAt": null
+    }
+  },
+  "check": {
+    "accountId": "claude-one",
+    "ok": true,
+    "steps": [
+      {
+        "step": "usage",
+        "ok": true,
+        "detail": "Usage read"
+      }
+    ],
+    "account": {
+      "id": "claude-one",
+      "label": "Work Claude",
+      "email": "claude@example.test",
+      "plan": "max",
+      "accountUuid": "fixture-uuid",
+      "enabled": true,
+      "state": "ok",
+      "reason": null,
+      "eligible": true,
+      "windows": [
+        {
+          "key": "5h",
+          "utilization": 0.42,
+          "resetAt": "2026-11-09T15:00:00.000Z",
+          "status": "allowed",
+          "observedAt": "2026-11-09T12:00:00.000Z",
+          "source": "header",
+          "fresh": true,
+          "threshold": 0.95
+        },
+        {
+          "key": "7d",
+          "utilization": 0.67,
+          "resetAt": "2026-11-09T15:00:00.000Z",
+          "status": "allowed",
+          "observedAt": "2026-11-09T12:00:00.000Z",
+          "source": "poll",
+          "fresh": true,
+          "threshold": 0.95
+        },
+        {
+          "key": "7d_sonnet",
+          "utilization": null,
+          "resetAt": null,
+          "status": "allowed",
+          "observedAt": "2026-11-09T12:00:00.000Z",
+          "source": "poll",
+          "fresh": false,
+          "threshold": 0.95
+        }
+      ],
+      "cooldowns": [],
+      "activeSessions": 2
+    }
+  },
+  "quotaOverage": {
+    "at": "2026-11-09T12:00:00.000Z",
+    "accounts": [
+      {
+        "id": "claude-one",
+        "label": "Work Claude",
+        "email": "claude@example.test",
+        "plan": "max",
+        "accountUuid": "fixture-uuid",
+        "enabled": true,
+        "state": "limited",
+        "reason": "5h spent",
+        "eligible": false,
+        "windows": [
+          {
+            "key": "5h",
+            "utilization": 1.2,
+            "resetAt": "2026-11-09T15:00:00.000Z",
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "header",
+            "fresh": true,
+            "threshold": 0.95
+          },
+          {
+            "key": "7d",
+            "utilization": 0.67,
+            "resetAt": "2026-11-09T15:00:00.000Z",
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "poll",
+            "fresh": true,
+            "threshold": 0.95
+          },
+          {
+            "key": "7d_sonnet",
+            "utilization": null,
+            "resetAt": null,
+            "status": "allowed",
+            "observedAt": "2026-11-09T12:00:00.000Z",
+            "source": "poll",
+            "fresh": false,
+            "threshold": 0.95
+          }
+        ],
+        "cooldowns": [],
+        "activeSessions": 2
+      }
+    ],
+    "pool": {
+      "accounts": 1,
+      "eligible": 0,
+      "activeSessions": 2,
+      "nextResetAt": "2026-11-09T15:00:00.000Z"
+    }
+  }
+}

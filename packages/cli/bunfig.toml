@@ -1,0 +1,11 @@
+# Bun runs this package's source with ArkType's precompiler (docs/protocol-validation.md#precompiling).
+preload = ["../../scripts/arktype-preload.ts"]
+
+[test]
+preload = ["../../scripts/arktype-preload.ts", "./test-utils/bun-setup.ts"]
+pathIgnorePatterns = [
+  "**/dist/**",
+  "**/tests/e2e/**",
+  "**/*.real.e2e.test.ts",
+  "**/*.local.e2e.test.ts",
+]

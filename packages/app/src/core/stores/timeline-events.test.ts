@@ -1,0 +1,374 @@
+import { readyFixtureCore, until } from "../fixtures/test-helpers";
+import { expect, test, describe } from "nsh/test";
+import { computed } from "nsh";
+import { fixtureIds, fixtureTransport, type FakeTransport, fixtureLink } from "../fixtures";
+import { chatStreamWork, createChatStream } from "../model/rows";
+import type { AssistantMessage, InboxItem, MessageInfo } from "../types";
+import type { SessionTimeline } from "./session-timeline";
+
+async function ready() {
+  const { core, host } = await readyFixtureCore({ offlineHost: false });
+  return { core, host, fake: fixtureTransport(core) };
+}
+
+describe("reasoning in a timeline", () => {
+  const ASSISTANT = "msg_zz_thinking";
+  const at = { sessionID: fixtureIds.idle, assistantMessageID: ASSISTANT };
+
+  /** Starts a step that thinks "Check the " before anyone opens the chat. */
+  function thinking(fake: FakeTransport) {
+    fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+    fake.emit("session.reasoning.started", at);
+    fake.emit("session.reasoning.delta", { ...at, delta: "Check the " });
+  }
+
+  /** The fake's copy as OpenCode 2.4.5 answers a page: an open reasoning part reads "". */
+  function readsAsOpenCode(fake: FakeTransport) {
+    const state = fake.timelines.get(fixtureIds.idle)!;
+    const messages = state.messages.map((message) =>
+      message.type === "assistant"
+        ? { ...message, content: message.content.map((part) => (part.type === "reasoning" && !part.time?.completed ? { ...part, text: "" } : part)) }
+        : message,
+    );
+    fake.timelines.set(fixtureIds.idle, { ...state, messages });
+  }
+
+  function reasoning(timeline: SessionTimeline) {
+    const message = timeline.messages().find((item) => item.id === ASSISTANT) as AssistantMessage | undefined;
+    return message?.content.filter((part) => part.type === "reasoning").map((part) => ({ text: part.text, done: part.time?.completed !== undefined }));
+  }
+
+  test("a chat opened mid-reasoning shows it from the next chunk, and the whole part when it ends", async () => {
+    const { core, host, fake } = await ready();
+    thinking(fake);
+    readsAsOpenCode(fake);
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    expect(reasoning(timeline)).toEqual([{ text: "", done: false }]);
+
+    fake.emit("session.reasoning.delta", { ...at, delta: "loop bounds" });
+    expect(reasoning(timeline)).toEqual([{ text: "loop bounds", done: false }]);
+    fake.emit("session.reasoning.ended", { ...at, text: "Check the loop bounds" });
+    expect(reasoning(timeline)).toEqual([{ text: "Check the loop bounds", done: true }]);
+    // No open part: a stray delta is dropped, not opened as a new part.
+    fake.emit("session.reasoning.delta", { ...at, delta: " again" });
+    expect(reasoning(timeline)).toEqual([{ text: "Check the loop bounds", done: true }]);
+    core.dispose();
+  });
+
+  test("a read the chat starts again keeps the reasoning it shows; one after a lost stream starts from the next chunk", async () => {
+    const { core, host, fake } = await ready();
+    thinking(fake);
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    fake.emit("session.reasoning.delta", { ...at, delta: "loop" });
+    expect(reasoning(timeline)).toEqual([{ text: "Check the loop", done: false }]);
+
+    readsAsOpenCode(fake);
+    await timeline.load();
+    expect(reasoning(timeline)).toEqual([{ text: "Check the loop", done: false }]);
+    fake.emit("session.reasoning.delta", { ...at, delta: " bounds" });
+    expect(reasoning(timeline)).toEqual([{ text: "Check the loop bounds", done: false }]);
+
+    // A reset can skip deltas: the held text goes, and the reasoning shows again from the next chunk.
+    readsAsOpenCode(fake);
+    fake.frame({ type: "reset", reason: "reconnect" });
+    await until(() => reasoning(timeline)?.[0]?.text === "", "the read after the reset");
+    fake.emit("session.reasoning.delta", { ...at, delta: ", then" });
+    expect(reasoning(timeline)).toEqual([{ text: ", then", done: false }]);
+    core.dispose();
+  });
+});
+
+describe("timeline stream", () => {
+  async function open(id: string = fixtureIds.idle) {
+    const { core, host } = await readyFixtureCore({ offlineHost: false });
+    const timeline = host.openSession(id);
+    await until(() => timeline.state() === "ready", "the timeline");
+    return { core, host, timeline, fake: fixtureTransport(core), id };
+  }
+
+  function prompt(sessionID: string, id: string, delivery: "queue" | "steer", text: string): InboxItem {
+    return { id, sessionID, type: "user", delivery, time: { created: Date.now() }, payload: { text } } as InboxItem;
+  }
+
+  function streamTexts(timeline: { stream(): { items: readonly unknown[]; head: readonly unknown[] } }): string[] {
+    const snapshot = timeline.stream();
+    return [...snapshot.items, ...snapshot.head]
+      .filter((item) => (item as { kind?: string }).kind === "user_message")
+      .map((item) => (item as { text: string }).text);
+  }
+
+  test("a queued prompt stays out of stream() and messageIDs(); a steering prompt shows in both", async () => {
+    const { core, timeline, id } = await open();
+    timeline.admit(prompt(id, "msg_zz_queued", "queue", "Later: update the changelog."));
+    timeline.admit(prompt(id, "msg_zz_steer", "steer", "Also check the docs."));
+    // messages() still materializes both (the composer's queue reads inbox()).
+    const materialized = timeline.messages().map((message) => message.id);
+    expect(materialized).toContain("msg_zz_queued");
+    expect(materialized).toContain("msg_zz_steer");
+    expect(timeline.messageIDs()).toContain("msg_zz_steer");
+    expect(timeline.messageIDs()).not.toContain("msg_zz_queued");
+    expect(streamTexts(timeline)).toContain("Also check the docs.");
+    expect(streamTexts(timeline)).not.toContain("Later: update the changelog.");
+    core.dispose();
+  });
+
+  test("the history epoch holds for new messages and prompts, and moves when a message leaves", async () => {
+    const { core, timeline, fake, id } = await open();
+    expect(timeline.historyEpoch()).toBe(`${id}:0`);
+    timeline.admit(prompt(id, "msg_zz_queued", "queue", "Later."));
+    timeline.admit(prompt(id, "msg_zz_steer", "steer", "Now."));
+    expect(timeline.historyEpoch()).toBe(`${id}:0`);
+    // Rewritten history: the host no longer has the last message (a revert, a compaction).
+    const state = fake.timelines.get(id)!;
+    const dropped = state.messages[state.messages.length - 1]!.id;
+    fake.timelines.set(id, { ...state, messages: state.messages.slice(0, -1) });
+    await timeline.load();
+    expect(timeline.messageIDs()).not.toContain(dropped);
+    expect(timeline.historyEpoch()).toBe(`${id}:1`);
+    await timeline.load();
+    expect(timeline.historyEpoch()).toBe(`${id}:1`);
+    core.dispose();
+  });
+
+  test("older pages keep the epoch", async () => {
+    const { core, timeline, id } = await open(fixtureIds.longTimeline);
+    const epoch = timeline.historyEpoch();
+    expect(timeline.hasOlder()).toBe(true);
+    const before = timeline.messageIDs().length;
+    await timeline.loadOlder();
+    expect(timeline.messageIDs().length).toBeGreaterThan(before);
+    expect(timeline.historyEpoch()).toBe(epoch);
+    expect(epoch).toBe(`${id}:0`);
+    core.dispose();
+  });
+
+  test("messageIDs follows the messages when a chat left away trims its history", async () => {
+    const { core, timeline } = await open(fixtureIds.longTimeline);
+    for (let i = 0; i < 8 && timeline.hasOlder(); i++) await timeline.loadOlder();
+    const loaded = timeline.messages().length;
+    expect(loaded).toBeGreaterThan(20);
+    timeline.setAway(true);
+    await until(() => timeline.messages().length < loaded, "the away trim");
+    expect(timeline.messageIDs()).toEqual(timeline.messages().map((message) => message.id));
+    core.dispose();
+  });
+
+  function retryNotices(timeline: SessionTimeline) {
+    const snapshot = timeline.stream();
+    return [...snapshot.items, ...snapshot.head].filter((item) => item.kind === "notification" && item.message.startsWith("Retrying")).length;
+  }
+  function retryNoticeRows(timeline: SessionTimeline) {
+    return timeline.rows().filter((row) => row.kind === "notification" && row.props.message.startsWith("Retrying")).length;
+  }
+  function startRetrying(fake: FakeTransport, assistantMessageID: string, wait = 1000) {
+    const at = { sessionID: fixtureIds.idle, assistantMessageID };
+    fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+    fake.emit("session.text.started", at);
+    fake.emit("session.text.delta", { ...at, delta: "hello" });
+    fake.emit("session.retry.scheduled", { ...at, attempt: 2, at: Date.now() + wait, error: { type: "rate", message: "slow" } });
+    return at;
+  }
+
+  test("a retry notice leaves the stream and rows when the step restarts", async () => {
+    const { core, timeline, fake } = await open();
+    const at = startRetrying(fake, "msg_zz_retry_restart");
+    expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([1, 1]);
+    fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+    expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([0, 0]);
+    core.dispose();
+  });
+
+  test("a retry notice leaves the stream and rows when the user interrupts the waiting retry", async () => {
+    const { core, timeline, fake } = await open();
+    startRetrying(fake, "msg_zz_retry_interrupt", 60_000);
+    expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([1, 1]);
+    fake.emit("session.execution.interrupted", { sessionID: fixtureIds.idle });
+    expect([retryNotices(timeline), retryNoticeRows(timeline)]).toEqual([0, 0]);
+    core.dispose();
+  });
+});
+
+describe("timeline sync", () => {
+  test("opening a chat reads Loading conversation until its history shows, and nothing when hidden", async () => {
+    const { core, host, fake } = await ready();
+    fake.latencyMs = 60;
+    const timeline = host.openSession(fixtureIds.idle);
+    expect(timeline.syncState()).toEqual({ status: "loading" });
+    expect(timeline.syncState(false)).toBeNull();
+    await until(() => timeline.state() === "ready", "the timeline");
+    expect(timeline.syncState()).toBeNull();
+    core.dispose();
+  });
+
+  test("a lost stream reads Reconnecting through the catch-up after it; a repair is quiet", async () => {
+    const { core, host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    fake.frame({ type: "disconnected" });
+    expect(timeline.syncState()).toEqual({ status: "reconnecting" });
+
+    fake.latencyMs = 60;
+    fake.frame({ type: "reset", reason: "reconnect" });
+    expect(timeline.syncState()).toEqual({ status: "reconnecting" });
+    await until(() => timeline.syncState() === null, "the catch-up");
+
+    void timeline.load();
+    expect(timeline.syncState()).toEqual({ status: "catching_up", ui: "status", quiet: true });
+    await until(() => timeline.syncState() === null, "the repair");
+    core.dispose();
+  });
+
+  test("a chat this client created never reads Loading conversation", async () => {
+    const { core, host, fake } = await ready();
+    const directory = host.sessions().find((session) => session.id === fixtureIds.idle)!.location.directory;
+    const session = await host.createSession({ directory });
+    expect(host.createdSession(session.id)).toBe(true);
+    expect(host.createdSession(fixtureIds.idle)).toBe(false);
+    fake.latencyMs = 60;
+    const timeline = host.openSession(session.id);
+    expect(timeline.syncState()).toEqual({ status: "catching_up", ui: "status", quiet: true });
+    await until(() => timeline.state() === "ready", "the timeline");
+    expect(timeline.syncState()).toBeNull();
+    core.dispose();
+  });
+
+  test("a read the connection ends stays loading, and reads again once the host is back", async () => {
+    const { core, host, fake } = await ready();
+    const link = fixtureLink(core);
+    let failed = false;
+    fake.addRoute((call) => {
+      if (failed || call.method !== "GET" || !/\/session\/[^/]+\/message$/.test(call.path)) return undefined;
+      failed = true;
+      link.setStatus("offline");
+      throw Object.assign(new Error("The daemon connection closed"), { code: "connection_lost" });
+    });
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => failed, "the page read");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect([timeline.state(), timeline.error()]).toEqual(["loading", null]);
+    expect(timeline.syncState()).toBeNull();
+
+    link.setStatus("online");
+    await until(() => timeline.state() === "ready", "the read once the host is back");
+    expect(timeline.error()).toBe(null);
+    core.dispose();
+  });
+
+  test("a read a lost stream ended goes again on the stream's accepted resume", async () => {
+    const { core, host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    fake.frame({ type: "disconnected" });
+    let failed = false;
+    const stop = fake.addRoute((call) => {
+      if (failed || call.method !== "GET" || !/\/session\/[^/]+\/message$/.test(call.path)) return undefined;
+      failed = true;
+      throw Object.assign(new Error("The host is not connected."), { code: "not_connected" });
+    });
+    await timeline.load();
+    expect([timeline.state(), timeline.error()]).toEqual(["ready", null]);
+    stop();
+    const reads = fake.calls.filter((call) => /\/session\/[^/]+\/message$/.test(call.path)).length;
+    // The resume adds nothing for this session, but the read the connection ended goes again.
+    fake.frame({ type: "resumed" });
+    await until(() => fake.calls.filter((call) => /\/session\/[^/]+\/message$/.test(call.path)).length > reads, "the read again");
+    await until(() => timeline.syncState() === null, "the catch-up");
+    core.dispose();
+  });
+
+  test("a stream lost while the app is hidden comes back as a resume: quiet unless slow", async () => {
+    const { core, host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    const app = { online: true, networkKind: "wifi", wakeCount: 0 };
+    core.setAppState({ ...app, lifecycle: "background" });
+    expect(host.appVisible()).toBe(false);
+    fake.frame({ type: "disconnected" });
+    expect(timeline.syncCause()).toBe("resume");
+    expect(timeline.syncState()).toEqual({ status: "reconnecting", quiet: true });
+
+    core.setAppState({ ...app, lifecycle: "active" });
+    fake.latencyMs = 60;
+    fake.frame({ type: "reset", reason: "reconnect" });
+    expect(timeline.syncState()).toEqual({ status: "catching_up", ui: "status", quiet: true });
+    await until(() => timeline.syncState() === null, "the catch-up");
+
+    // In front, a lost stream reads Reconnecting at once.
+    fake.frame({ type: "disconnected" });
+    expect(timeline.syncCause()).toBe("reconnect");
+    expect(timeline.syncState()).toEqual({ status: "reconnecting" });
+    core.dispose();
+  });
+});
+
+
+describe("timeline per-delta work", () => {
+  test("a streamed delta leaves messageIDs and inbox signals (and their readers) untouched", async () => {
+    const { core, host, fake } = await ready();
+    const timeline = host.openSession(fixtureIds.idle);
+    await until(() => timeline.state() === "ready", "the timeline");
+    const at = { sessionID: fixtureIds.idle, assistantMessageID: "msg_zz_perf" };
+    fake.emit("session.step.started", { ...at, agent: "build", model: { providerID: "anthropic", id: "claude" }, started: Date.now() });
+    fake.emit("session.text.started", at);
+    const ids = timeline.messageIDs();
+    const inbox = timeline.inbox();
+    let idRuns = 0;
+    let inboxRuns = 0;
+    const idLength = computed(() => {
+      idRuns++;
+      return timeline.messageIDs().length;
+    });
+    const inboxLength = computed(() => {
+      inboxRuns++;
+      return timeline.inbox().length;
+    });
+    idLength();
+    inboxLength();
+    const baseIdRuns = idRuns;
+    const baseInboxRuns = inboxRuns;
+    for (let i = 0; i < 30; i++) fake.emit("session.text.delta", { ...at, delta: "word " });
+    expect(timeline.messageIDs()).toBe(ids);
+    expect(timeline.inbox()).toBe(inbox);
+    expect(idRuns).toBe(baseIdRuns);
+    expect(inboxRuns).toBe(baseInboxRuns);
+    expect(timeline.messages().some((message) => message.id === "msg_zz_perf")).toBe(true);
+    core.dispose();
+  });
+
+  test("a streamed delta reprojects only the changed suffix, not the whole chat", () => {
+    const user = (id: string, created: number): MessageInfo => ({ id, type: "user", text: id, time: { created } }) as MessageInfo;
+    const assistant = (id: string, created: number, text: string, completed?: number): MessageInfo =>
+      ({
+        id,
+        type: "assistant",
+        agent: "build",
+        model: { providerID: "p", id: "m" },
+        content: [{ type: "text", text }],
+        time: { created, ...(completed !== undefined ? { completed } : {}) },
+        finish: "stop",
+      }) as unknown as MessageInfo;
+    const idle = (id: string, created: number): MessageInfo => ({ id, type: "idle", outcome: "succeeded", time: { created } }) as MessageInfo;
+    const messages: MessageInfo[] = [];
+    for (let turn = 0; turn < 19; turn++) {
+      messages.push(user(`u${turn}`, turn * 10), assistant(`a${turn}`, turn * 10 + 1, `reply ${turn}`, turn * 10 + 2), idle(`i${turn}`, turn * 10 + 3));
+    }
+    messages.push(user("u19", 190), assistant("a19", 191, "start "));
+    const stream = createChatStream("ses_perf_stream");
+    const first = stream.update(messages);
+    expect(first.items.length).toBeGreaterThan(0);
+    const fullBefore = chatStreamWork.fullRebuilds;
+    const next = messages.slice();
+    next[next.length - 1] = assistant("a19", 191, "start more ");
+    const second = stream.update(next);
+    expect(chatStreamWork.fullRebuilds).toBe(fullBefore);
+    expect(second.items).toBe(first.items);
+    expect([...second.items, ...second.head].some((item) => item.kind === "assistant_message" && item.text === "start more ")).toBe(true);
+    // A prepend changes the start: the turns and rows rebuild once.
+    const prepended = [user("u_old", -10), assistant("a_old", -9, "older", -8), idle("i_old", -7), ...next];
+    const third = stream.update(prepended);
+    expect(chatStreamWork.fullRebuilds).toBe(fullBefore + 1);
+    expect([...third.items, ...third.head].some((item) => item.kind === "assistant_message" && item.text === "older")).toBe(true);
+  });
+});
