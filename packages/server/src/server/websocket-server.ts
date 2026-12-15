@@ -1361,18 +1361,21 @@ export class HoorseWebSocketServer {
     }
 
     try {
-      const buffer = bufferFromWsData(data);
-      const binaryHandled = this.maybeHandleBinaryFrame({
-        ws,
-        buffer,
-        activeConnection,
-        log,
-      });
-      if (binaryHandled) {
-        return;
+      let parsed: unknown;
+      if (typeof data === "string") {
+        parsed = JSON.parse(data);
+      } else {
+        const binaryHandled = this.maybeHandleBinaryFrame({
+          ws,
+          buffer: data,
+          activeConnection,
+          log,
+        });
+        if (binaryHandled) {
+          return;
+        }
+        parsed = JSON.parse(data.toString());
       }
-
-      const parsed: unknown = JSON.parse(buffer.toString());
       if (pendingConnection) {
         this.handlePendingConnectionMessage({ ws, parsed, pendingConnection });
         return;
