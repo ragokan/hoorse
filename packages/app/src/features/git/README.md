@@ -53,11 +53,25 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
 `role="button"` with the same hit slop as the other track pills. It calls `openChangesTab` with the
 session scope and lands on the only repository with changes when discovery says there is one.
 
-The pill's numbers are branch-mode totals per repository: uncommitted working-tree changes plus
-commits ahead of the base (`git.status` + `git.commits`). OpenCode's native `vcs.diff` single-folder
-read stays for a folder that is exactly one repository's root; for a folder holding repositories
-(or a subfolder of one) discovery runs first and the pill sums the repositories' own totals instead.
-A folder with no git provider at all (a parent of checkouts) therefore still gets a pill.
+OpenCode's native `vcs.diff` single-folder read stays for a folder that is exactly one repository's
+root. For a folder holding repositories (or a subfolder of one) a reader (`logic/pill.ts`) sums the
+repositories' **uncommitted** lines from `git.status`; the pill never reads commits, so commits ahead
+of the base count in the single-repo pill but not in a folder-of-repositories sum (the open Changes
+tab shows them, labelled). A folder with no git provider at all (a parent of checkouts) therefore
+still gets a pill.
+
+The reader is bounded because a folder like `~/coding` holds dozens of repositories and the pill
+is live in every visible folder:
+
+- It exists only while the folder is visible (the data-demand gate): nothing is read while the app is
+  hidden, and one fresh read (discovery + a sweep) runs on return.
+- `git.repos` runs on start, on branch/plugin/worktree events, on a reconnect and every five minutes
+  (the daemon's discovery cache), never for a file write. A repository added or removed shows by then.
+- File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
+  and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
+  rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).
+- The Changes tab reads its selected repository's status after the same kind of burst (1 s / 5 s) and
+  its commits only after branch/plugin events, a reconnect or an action, never for a file write.
 
 ## Tests
 
@@ -75,4 +89,7 @@ Run from `packages/app` with `nsh test`:
   and hidden; frames in `artifacts/git-changes/`).
 - `src/features/git/dev/changes-phone.screens.test.tsx` — phone frames (`scripts/device-test.sh android …`;
   frames in `artifacts/mobile/android/changes-phone-*.png`).
+- `src/features/git/dev/pill-reads.test.tsx` — the read counts for a folder of 30 repositories under a
+  stream of file writes (a controlled clock): no commits, no discovery, a bounded sweep, nothing while
+  hidden, commits only for branch events in the open tab.
 - `src/features/composer/dev/tracks.test.tsx` — the pill's geometry and that it is a button.

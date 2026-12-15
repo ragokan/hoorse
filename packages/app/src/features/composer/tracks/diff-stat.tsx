@@ -1,10 +1,9 @@
 // The pill's visible reads; Core owns Git activation and totals.
-import { computed, effect, resource, untracked, View } from "nsh";
+import { computed, effect, resource, signal, untracked, View } from "nsh";
 import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
 import type { FolderDiffStat, HostStore } from "../../../core";
 import { controlSizing, cx, UiText } from "../../../ui";
-import type { GitRepo } from "@hoorse/protocol/git";
-import { needsRepoSum, sumReposBranchTotals } from "../../git/logic/pill";
+import { PILL_RESCAN_MS, startPillReader, type PillRead, type PillReader } from "../../git/logic/pill";
 import { PILL_CLASS, PILL_HIT_SLOP, PILL_HOVER_CLASS } from "./bar";
 
 // OpenCode 2.4 sends no event when a file in the working tree changes, so a visible pill looks
@@ -50,31 +49,22 @@ export function useVisibleFolderDiffStat(input: {
   }));
   // The composer pill is about a folder, and a session's folder is often not a repository: it may hold
   // several repositories (nested checkouts, submodules) or be a subfolder of one. OpenCode's native
-  // single-folder totals see neither (blank for a parent folder, under-counted for a subfolder), so
-  // discovery decides: when the folder is not exactly one repository's root the pill sums the
-  // repositories' own branch totals (uncommitted changes + commits ahead of base). Discovery runs for
-  // every connected visible folder, git provider or not: a folder of checkouts has no provider.
-  const discoveryLocation = computed(() => {
-    const current = location();
-    return current?.host.connected() ? current : undefined;
-  });
-  const repoStat = resource(() => active() ? discoveryLocation() : undefined, async (target) => {
-    const discovered = await target.host.git.repos(target.directory).catch(() => ({ repos: [] as GitRepo[] }));
-    const repos = discovered.repos ?? [];
-    if (!needsRepoSum(repos, target.directory)) return { target, summed: false as const, stat: null, repos, changedRoots: [] as string[] };
-    const summed = await sumReposBranchTotals(target.host, repos);
-    const stat = summed && (summed.additions > 0 || summed.deletions > 0) ? { additions: summed.additions, deletions: summed.deletions } : null;
-    return { target, summed: true as const, stat, repos, changedRoots: summed?.changedRoots ?? [] };
-  });
+  // single-folder totals see neither (blank for a parent folder, under-counted for a subfolder), so a
+  // reader (git/logic/pill.ts) discovers the repositories of every connected visible folder, git
+  // provider or not (a folder of checkouts has no provider), and when the folder is not exactly one
+  // repository's root the pill sums the repositories' uncommitted lines (`git.status`; never commits).
+  // The reader lives only while the folder is visible, so nothing reads while the app is hidden and
+  // one fresh read runs on return. The last read stays on screen meanwhile.
+  const repoRead = signal<{ host: HostStore; directory: string; read: PillRead } | null>(null);
+  let reader: PillReader | undefined;
   const repoChangedRoots = (): string[] => {
-    const current = repoStat();
+    const current = repoRead();
     const here = location();
-    if (!current || !here || current.target.directory !== here.directory || current.target.host !== here.host) return [];
-    return current.changedRoots;
+    if (!current || !here || current.directory !== here.directory || current.host !== here.host) return [];
+    return current.read.changedRoots;
   };
-  /** Where the pill's press lands: when exactly one repository has a branch total (uncommitted
-   * changes or commits ahead), that repository; otherwise undefined (the Changes tab's own initial
-   * choice or its repo switcher). */
+  /** Where the pill's press lands: when exactly one repository has uncommitted changes, that
+   * repository; otherwise undefined (the Changes tab's own initial choice or its repo switcher). */
   const pickRepoRoot = (): string | undefined => {
     const roots = repoChangedRoots();
     return roots.length === 1 ? roots[0] : undefined;
@@ -100,15 +90,6 @@ export function useVisibleFolderDiffStat(input: {
     if (status.loading() && status()?.target !== git()) return;
     status.refetch();
   };
-  const invalidateRepoStat = () => {
-    // The resource's source is the connected folder, not the git provider: keep a read for another
-    // folder in flight, refetch the current folder (its first read included).
-    const here = location();
-    const current = repoStat();
-    if (repoStat.loading() && current && here && current.target.directory === here.directory && current.target.host === here.host) return;
-    repoStat.refetch();
-  };
-
   // A status unlike the folder's last one reads the totals again; the first look only records it.
   let probed: { target: unknown; status: string } | undefined;
   effect(() => {
@@ -123,12 +104,14 @@ export function useVisibleFolderDiffStat(input: {
     if (!target) return;
     const { host, directory } = target;
     const release = host.lease({ folders: [directory] });
+    const current = startPillReader(host, directory, (read) => repoRead.set({ host, directory, read }));
+    reader = current;
     const unsubscribe = host.events.subscribe((frame) => {
       // KEEP_IN_FLIGHT: a gap in the stream never restarts a read in flight.
       if (frame.type !== "event") {
         if (!vcs.loading()) vcs.refetch();
         if (!diff.loading()) diff.refetch();
-        if (!repoStat.loading()) repoStat.refetch();
+        current.rescan();
         return;
       }
       const eventDirectory = frame.event.location?.directory;
@@ -137,16 +120,18 @@ export function useVisibleFolderDiffStat(input: {
       // An ignored file changes nothing the totals count: the status says whether it did.
       if (type === "filesystem.changed") {
         untracked(invalidateStatus);
-        untracked(invalidateRepoStat);
+        current.poke();
       } else if (type === "plugin.updated" || type === "vcs.branch.updated" || type === "rpc.opencode-improved.worktree.changed") {
         untracked(invalidateVcs);
         untracked(invalidateDiff);
-        untracked(invalidateRepoStat);
+        current.rescan();
       }
     });
     return () => {
       unsubscribe();
       release();
+      current.stop();
+      if (reader === current) reader = undefined;
     };
   });
   pollWhileAppDataActive(() => {
@@ -155,16 +140,14 @@ export function useVisibleFolderDiffStat(input: {
   pollWhileAppDataActive(() => {
     if (!diff.loading()) diff.refetch();
   }, DIFF_BACKSTOP_MS, { when: () => active() && !!git(), immediate: false });
-  pollWhileAppDataActive(() => {
-    if (!repoStat.loading()) repoStat.refetch();
-  }, DIFF_BACKSTOP_MS, { when: () => active() && !!discoveryLocation(), immediate: false });
+  // A repository added or removed under the folder shows by the daemon's discovery cache lifetime.
+  pollWhileAppDataActive(() => reader?.rescan(), PILL_RESCAN_MS, { when: () => active() && !!location(), immediate: false });
 
   const stat = (): FolderDiffStat | null => {
-    const summed = repoStat();
+    const summed = repoRead();
     const here = location();
-    if (summed?.summed && here && summed.target.directory === here.directory && summed.target.host === here.host) {
-      const value = summed.stat;
-      return value && (value.additions > 0 || value.deletions > 0) ? value : null;
+    if (summed?.read.summed && here && summed.directory === here.directory && summed.host === here.host) {
+      return summed.read.stat;
     }
     // The native single-folder totals stay for a folder that is exactly one repository's root.
     const current = diff();

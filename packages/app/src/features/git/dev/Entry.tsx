@@ -81,6 +81,43 @@ host.on("git.nested", () => {
   transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
 });
 
+// A folder of many repositories (like ~/coding): `count` checkouts, `dirty` of them with one modified
+// file, `ahead` commits ahead of main in each. The folder itself is not a repository.
+host.on<{ count: number; dirty?: number; ahead?: number }>("git.many", (data) => {
+  transport.git.repo(FOLDERS.aurora).provider = undefined;
+  transport.git.manyRepos(FOLDERS.aurora, data.count, { dirty: data.dirty ?? 0, ahead: data.ahead ?? 0 });
+  transport.emit("plugin.updated", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// `count` file writes in the session folder (each emits filesystem.changed, as OpenCode does).
+host.on<{ count?: number }>("git.write", (data) => {
+  for (let index = 0; index < (data.count ?? 1); index += 1) {
+    transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+  }
+});
+
+// A branch moved in the session folder (plugin / vcs events make the pill discover again).
+host.on("git.branch-moved", () => {
+  transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// The reads the app made so far: counts per RPC and the replies' JSON bytes (Storage key
+// @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
+let readSeq = 0;
+host.on("git.reads", () => {
+  readSeq += 1;
+  const counts: Record<string, number> = { repos: 0, status: 0, commits: 0 };
+  const bytes: Record<string, number> = { repos: 0, status: 0, commits: 0 };
+  for (const read of transport.git.readLog) {
+    counts[read.rpc] = (counts[read.rpc] ?? 0) + 1;
+    bytes[read.rpc] = (bytes[read.rpc] ?? 0) + read.bytes;
+  }
+  void Storage.setItem("@hoorse:git-dev/reads", JSON.stringify({ seq: readSeq, counts, bytes })).catch(() => {});
+});
+host.on("git.reads-reset", () => {
+  transport.git.readLog.length = 0;
+});
+
 host.on<{ repoRoot?: string; folder?: string } | null>("git.open-changes", (payload) => {
   const data = payload ?? {};
   openChangesTab({ scope: { hostId: "local", folder: data.folder ?? FOLDERS.aurora, sessionId: "ses_fx_idle" }, ...(data.repoRoot ? { repoRoot: data.repoRoot } : {}) });

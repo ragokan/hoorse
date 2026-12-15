@@ -26,6 +26,10 @@ patches, hundreds of KB for a large change. Don't sum status counts in place of 
 status covers only uncommitted changes, including untracked files. The pill shows branch totals
 since the merge base, including commits, even when status is empty.
 
+A folder that holds repositories (or is a subfolder of one) has no usable native totals. The pill
+then sums each repository's uncommitted lines from `git.status` and never reads `git.commits`: the
+reader is coalesced, bounded and stopped while the app is hidden ([the Git feature](../packages/app/src/features/git/README.md#composer-pill)).
+
 Reread `vcs.diff` only when status changes, after a branch, plugin or worktree event or a
 reconnect, and on a five-minute refresh. OpenCode 2.4's VCS routes expose no commit SHA, so a pull,
 reset or rebase that leaves status unchanged can take until the next five-minute refresh to show,

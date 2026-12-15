@@ -121,16 +121,17 @@ test("diff controls: unified/split, wrap, hide whitespace, collapse and expand",
 test("a folder of nested repositories: the pill sums them, the switcher lists them and picks by changes", async () => {
   const app = await openMac();
   await app.host.send("git.nested");
-  // The parent folder is not a repository: the pill sums alpha (+3 uncommitted, +1 commit) and beta (+1).
-  await app.waitFor("text:+5");
+  // The parent folder is not a repository: the pill sums the repositories' uncommitted lines, alpha +3
+  // and beta +1 (commits ahead are read only by the open Changes tab).
+  await app.waitFor("text:+4");
   await openChanges(app);
   // More than one repository: the repo switcher (UI Select) shows alpha, the first with changes.
   await app.waitFor("id:git-repo-switcher");
   expect(has(app, "id:git-repo-single")).toBe(false);
   expect(app.texts()).toContain("Uncommitted changes");
   await app.waitFor("text:Commits ahead of main");
-  // alpha's one commit ahead (+1 −0) is part of the summary; the pill above showed +5 = +3 uncommitted +1
-  // (alpha) +1 (beta) uncommitted, so the two labelled parts add up to what the pill shows.
+  // alpha's one commit ahead (+1 −0) is part of the summary; the pill above showed +4 = +3 (alpha)
+  // +1 (beta) uncommitted: the pill is the sum of the repositories' "Uncommitted changes" parts.
   expect(has(app, "id:git-summary-ahead")).toBe(true);
   expect(app.texts()).toContain("1 commit");
   // Switch to beta: its one changed file shows and the commits-ahead part drops to 0.
@@ -360,13 +361,14 @@ test("hide whitespace refetches with ignoreWhitespace; diff Refresh reads again"
   app.dispose();
 });
 
-test("the pill lands on the only repository with a branch total; Track C's history opens a commit diff and Back returns", async () => {
+test("the pill lands on the only repository with uncommitted changes; Track C's history opens a commit diff and Back returns", async () => {
   const app = await openMac();
   await app.host.send("git.nested");
-  await app.waitFor("text:+5");
-  // Beta becomes clean: only alpha has totals now, so the pill opens the tab on alpha.
-  await app.host.send("git.edit", { directory: FOLDERS.aurora + "/beta", files: [] });
   await app.waitFor("text:+4");
+  // Beta becomes clean: only alpha has uncommitted changes now (the pill follows after the writes settle),
+  // so the pill opens the tab on alpha.
+  await app.host.send("git.edit", { directory: FOLDERS.aurora + "/beta", files: [] });
+  await app.waitFor("text:+3", { timeout: 8000 });
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   await app.waitFor("id:git-file-unstaged-a.txt");

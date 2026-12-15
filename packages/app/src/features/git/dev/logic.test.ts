@@ -7,6 +7,7 @@ import type { GitCommit, GitFileStatus } from "@hoorse/protocol/git";
 import { parsePatch, splitDisplayRows, unifiedDisplayRows } from "../logic/diff";
 import { hideWhitespace } from "../logic/whitespace";
 import { groupFiles, treeFileRows, uncommittedTotals } from "../logic/files";
+import { pickStatusReads } from "../logic/pill";
 import { aheadTotals, pickInitialRepo, repoBranchTotals, sumBranchTotals } from "../logic/repos";
 
 const PATCH = [
@@ -167,4 +168,30 @@ test("pickInitialRepo: own repo with changes, else first with changes, else own,
   expect(pickInitialRepo([repo("c", 1, true), repo("a", 2)])?.root).toBe("c");
   expect(pickInitialRepo([repo("c", 0, true), repo("a", 0), repo("b", 0)])?.root).toBe("c");
   expect(pickInitialRepo([repo("a", 0), repo("b", 0)])?.root).toBe("a");
+});
+
+test("pickStatusReads: every dirty repository, then a rotating slice of the clean ones, within the sweep cap", () => {
+  const roots = Array.from({ length: 30 }, (_, index) => "r" + index);
+  const dirty = new Set(["r2", "r11", "r29"]);
+  const first = pickStatusReads(roots, dirty, 0);
+  expect(first.reads.slice(0, 3)).toEqual(["r2", "r11", "r29"]);
+  expect(first.reads.length).toBe(9);
+  expect(new Set(first.reads).size).toBe(9);
+  // Clean repositories are visited in turn: 27 of them are all checked within ceil(27 / 6) = 5 sweeps.
+  const seen = new Set<string>();
+  let cursor = 0;
+  for (let sweep = 0; sweep < 5; sweep += 1) {
+    const picked = pickStatusReads(roots, dirty, cursor);
+    cursor = picked.cursor;
+    for (const root of picked.reads) seen.add(root);
+  }
+  expect(seen.size).toBe(30);
+  // More dirty repositories than the sweep allows: the cap holds and no clean one is read.
+  const many = new Set(roots.slice(0, 20));
+  const capped = pickStatusReads(roots, many, 0);
+  expect(capped.reads.length).toBe(16);
+  expect(capped.reads.every((root) => many.has(root))).toBe(true);
+  // Nothing clean to rotate through, and an empty folder.
+  expect(pickStatusReads(["a"], new Set(["a"]), 7)).toEqual({ reads: ["a"], cursor: 0 });
+  expect(pickStatusReads([], new Set(), 0)).toEqual({ reads: [], cursor: 0 });
 });

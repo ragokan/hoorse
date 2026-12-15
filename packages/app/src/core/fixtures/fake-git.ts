@@ -169,6 +169,38 @@ export class FakeGit {
   readonly diffCalls: { directory: string; path: string; staged: boolean; ignoreWhitespace: boolean }[] = [];
   /** Every git.repos read, with its refresh flag (tests assert the Refresh button). */
   readonly reposCalls: { directory: string; refresh: boolean }[] = [];
+  /** Every repos / status / commits read the app made, with the reply's JSON size (the pill's read-cost tests). */
+  readonly readLog: { rpc: "repos" | "status" | "commits"; directory: string; limit?: number; bytes: number }[] = [];
+
+  /** Records a read the app made over the host transport and returns its reply. */
+  logRead<T>(rpc: "repos" | "status" | "commits", directory: string, reply: T, limit?: number): T {
+    this.readLog.push({ rpc, directory, ...(limit === undefined ? {} : { limit }), bytes: JSON.stringify(reply).length });
+    return reply;
+  }
+
+  /**
+   * `count` nested repositories repo-0 … repo-(count-1) under `parent` (a folder of checkouts like
+   * ~/coding), `dirty` of them with one modified file and each with `ahead` commits ahead of main.
+   */
+  manyRepos(parent: string, count: number, options: { dirty?: number; ahead?: number } = {}): void {
+    const dirty = options.dirty ?? 0;
+    const ahead = options.ahead ?? 0;
+    for (let index = 0; index < count; index += 1) {
+      const repo = this.nestedRepo(parent, "repo-" + index);
+      repo.branch = { current: "feature", default: "main" };
+      repo.working = index < dirty ? [fakeVcsFile("f.txt", "modified", "@@ -1,1 +1,2 @@\n a\n+b")] : [];
+      repo.commits = Array.from({ length: ahead }, (_, n) => ({
+        sha: "c" + index + "x" + n,
+        shortSha: "c" + index + "x" + n,
+        subject: "Commit " + n,
+        authorName: "Fixture Author",
+        authorDate: "2026-12-15T10:00:00.000Z",
+        isOnRemote: false,
+        files: [fakeVcsFile("f" + n + ".txt", "modified", "@@ -1,1 +1,2 @@\n a\n+b")],
+      }));
+      repo.ahead = ahead;
+    }
+  }
 
   constructor(
     private readonly emit: (type: string, directory: string) => void,

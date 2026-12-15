@@ -9,6 +9,7 @@
 import { computed, effect, resource, signal, untracked, View } from "nsh";
 import type { GitFileStatus, GitRepo, GitStatusPayload } from "@hoorse/protocol/git";
 import {
+  appDataActive,
   type SidePanelScope,
   sidePanelPresentation,
 } from "../../app";
@@ -30,6 +31,7 @@ import {
   type FileGroup,
   type GitListFile,
 } from "./logic/files";
+import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
 import { pickInitialRepo, repoBranchTotals, type RepoBranchTotals } from "./logic/repos";
 import {
   fileKey,
@@ -56,7 +58,13 @@ function emptyStatus(): GitStatusPayload {
 
 const NO_COMMITS: { baseRef: string | null; commits: readonly never[] } = { baseRef: null, commits: [] };
 
+/** A visible tab waits this long for quiet after file writes (at most this long in a stream). */
+const TAB_REFRESH: CoalesceTiming = { delayMs: 1_000, maxWaitMs: 5_000 };
+
 export function ChangesTab(props: ChangesTabProps) {
+  // The tab reads only while it is the shown tab and the app is visible; the reads start again, with
+  // a fresh one, when the app comes back.
+  const shown = () => props.active() && appDataActive();
   const core = useCore();
   const scope = props.scope;
   const host = () => core.host(scope.hostId);
@@ -69,7 +77,10 @@ export function ChangesTab(props: ChangesTabProps) {
     return current?.filePath ? { path: current.filePath, section: current.fileSection ?? ("unstaged" as GitFileSection) } : null;
   };
   const revision = signal(0);
+  // refreshedAt re-reads the selected repository's status (and the open diff); historyAt re-reads its
+  // commits. A file write moves only the first, after the burst settles: it cannot change the commits.
   const refreshedAt = signal(0);
+  const historyAt = signal(0);
   const refreshRepos = signal(0);
   const busy = signal(false);
   const actionError = signal<string | null>(null);
@@ -82,7 +93,7 @@ export function ChangesTab(props: ChangesTabProps) {
 
   const repoSource = computed(() => {
     const current = host();
-    if (!current || !folder() || !props.active()) return null;
+    if (!current || !folder() || !shown()) return null;
     return { host: current, folder: folder(), refresh: refreshRepos() > 0, key: refreshRepos(), epoch: current.connectionEpoch() };
   });
   const repos = resource(repoSource, async (source) => {
@@ -127,7 +138,7 @@ export function ChangesTab(props: ChangesTabProps) {
   const statusSource = computed(() => {
     const current = host();
     const repo = root();
-    if (!current || !repo || !props.active()) return null;
+    if (!current || !repo || !shown()) return null;
     return { host: current, repo, rev: revision() + refreshedAt() };
   });
   const status = resource(statusSource, async (source) => {
@@ -151,7 +162,13 @@ export function ChangesTab(props: ChangesTabProps) {
 
   // The commits ahead of the base: their files' line counts are the "ahead" part of the pill's
   // numbers (the uncommitted part comes from status above). Track C's history reads the same list.
-  const commits = resource(statusSource, async (source) => {
+  const historySource = computed(() => {
+    const current = host();
+    const repo = root();
+    if (!current || !repo || !shown()) return null;
+    return { host: current, repo, rev: revision() + historyAt() };
+  });
+  const commits = resource(historySource, async (source) => {
     const reply = await source.host.git.commits(source.repo, { limit: 100 });
     return { repo: source.repo, baseRef: reply.baseRef ?? null, commits: reply.commits ?? [], error: reply.error ?? null };
   });
@@ -214,13 +231,15 @@ export function ChangesTab(props: ChangesTabProps) {
 
   // Refresh on host events: working-tree changes, branch moves, reconnects and when the tab shows
   // again. Refetch keeps the current value meanwhile, so the list does not blank on each event.
+  const writes = createCoalescer(() => refreshedAt.set(untracked(refreshedAt) + 1), TAB_REFRESH);
   effect(() => {
     const current = host();
-    if (!current || !props.active() || !online()) return;
+    if (!current || !shown() || !online()) return;
     const off = current.events.subscribe((frame) => {
       if (frame.type !== "event") {
         untracked(() => {
           refreshedAt.set(refreshedAt() + 1);
+          historyAt.set(historyAt() + 1);
           refreshRepos.set(refreshRepos() + 1);
         });
         return;
@@ -228,20 +247,31 @@ export function ChangesTab(props: ChangesTabProps) {
       const event = frame.event as { type?: string; location?: { directory?: string } };
       const type = event.type ?? "";
       if (type !== "filesystem.changed" && type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;
+      if (type === "filesystem.changed") {
+        writes.poke();
+        return;
+      }
       untracked(() => {
         refreshedAt.set(refreshedAt() + 1);
-        if (type !== "filesystem.changed") refreshRepos.set(refreshRepos() + 1);
+        historyAt.set(historyAt() + 1);
+        refreshRepos.set(refreshRepos() + 1);
       });
     });
-    return off;
+    return () => {
+      off();
+      writes.cancel();
+    };
   });
   // A new connection means what is on screen may be stale.
   effect(() => {
     const current = host();
     if (!current) return;
     current.connectionEpoch();
-    if (!props.active()) return;
-    untracked(() => refreshedAt.set(refreshedAt() + 1));
+    if (!shown()) return;
+    untracked(() => {
+      refreshedAt.set(refreshedAt() + 1);
+      historyAt.set(historyAt() + 1);
+    });
   });
 
   // ---- actions ----

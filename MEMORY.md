@@ -126,6 +126,11 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   blocks. Lists use NSH's native `List` over plain arrays with stable keys; a custom
   `ReadonlyListSource` brought back a scroll bug (`461a23a`).
 
+- A reader that runs for every visible folder must be bounded for the user's biggest folder: `~/coding`
+  holds dozens of repositories, and the pill once read status plus 200 commits from each on every file
+  write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
+  gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
+
 ## Working with agents
 
 - Start each implementer in its own worktree, from the base named in its brief, with explicit file
