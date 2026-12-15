@@ -1,14 +1,9 @@
 import { projectRows } from "hoorse-oc-plugin/project-projection";
 import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
 import { nativeResponse } from "./response.js";
+import { isRecord } from "@hoorse/protocol/guards";
 
 export { createProjectFolderProbe } from "hoorse-oc-plugin/project-projection";
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 /** Keep unknown native shapes and unreadable worktree inventories rather than hiding user data. */
 export function projectListProjection(
@@ -27,7 +22,9 @@ export function projectListProjection(
       );
       if (!response.ok) return undefined;
       const worktrees = await nativeResponse(response, false);
-      return worktrees.body.encoding === "json" ? record(worktrees.body.data)?.data : undefined;
+      return worktrees.body.encoding === "json" && isRecord(worktrees.body.data)
+        ? worktrees.body.data.data
+        : undefined;
     },
     signal,
   );

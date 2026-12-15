@@ -46,7 +46,7 @@ import {
 
 import { REGISTRY, registered } from "../packages/oc-plugin/test-utils/ci-registry";
 import { privateHome } from "../packages/oc-plugin/test-utils/private-home";
-import { deleteStage, readStage, recordStage, stageKey } from "./test-cache";
+import { DEFAULT_NODE as NODE, deleteStage, readStage, recordStage, stageKey } from "./test-cache";
 import { reach } from "./ci-reach";
 import { loadDevicesEnv } from "./devices-env";
 import { MEMORY_FLOOR_GB, admit, availableGB, holdsSlot, output } from "./heavy-slots";
@@ -84,7 +84,6 @@ export function recordRunInputs(out: string, sha: string) {
 
 /** The pinned tools: CI's job PATH, and `bun run t`'s (scripts/cached.ts). */
 const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();
-const NODE = "22.23.4";
 // From the releases' SHASUMS256.txt (github.com/oven-sh/bun/releases/tag/bun-v1.4.4 and
 // nodejs.org/dist/v22.23.4/): bun-darwin-aarch64.zip and node-v22.23.4-darwin-arm64.tar.gz.
 const BUN_SHA256 = "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";

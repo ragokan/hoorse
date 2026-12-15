@@ -182,9 +182,8 @@ export class Session {
       const err = error instanceof Error ? error : new Error(String(error));
       this.sessionLogger.error({ err }, "Error handling message");
 
-      const requestId =
-        "requestId" in msg && typeof msg.requestId === "string" ? msg.requestId : undefined;
-      if (typeof requestId === "string") {
+      const requestId = sessionRequestId(msg);
+      if (requestId !== null) {
         try {
           this.emit({
             type: "rpc_error",

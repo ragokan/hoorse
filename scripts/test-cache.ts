@@ -11,7 +11,7 @@ import { stripVTControlCharacters } from "node:util";
 import { cacheRoot } from "./cache-root.ts";
 
 export const CACHE_VERSION = "test-cache-2";
-const DEFAULT_NODE = "22.23.4";
+export const DEFAULT_NODE = "22.23.4";
 const EXTERNAL = [
   "nsh",
   "nsh/*",
