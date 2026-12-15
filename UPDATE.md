@@ -40,7 +40,8 @@ window.
    before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
 5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
    [peer-message](docs/agent-lifecycle.md#peer-messages) changes, open both sender and receiver from
-   compact rows across two projects on one host with the pinned plugin (it owns receipts and wakes).
+   compact rows across two projects on one host with the live checkout's plugin (it owns receipts and
+   wakes).
    For catalog changes, check the picker and old sessions with [historical project IDs](docs/data-model.md#plugin-storage),
    edit a displayed name and clear an inherited name. Check Open project on a native-fallback host
    with an empty hidden list. For replay changes, cold-open a cached chat while a tool is running;
@@ -497,12 +498,14 @@ server activates new or half-written source against the old `node_modules`. Keep
 stopped from the first change until the checkout is installed and validated. Begin with no subagent,
 automation or turn running.
 
-1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`
-   and needs the GitHub credential. `gh` keeps its token in the login Keychain, which an SSH shell
-   cannot use. Run the fetch from a terminal in the logged-in GUI session on that Mac, or as a
-   one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute `ProgramArguments` are
-   `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`, `GIT_TERMINAL_PROMPT=0`,
-   `GIT_ASKPASS=echo`, `/usr/bin/git`, `-C`, the checkout, `fetch`, with output files in a temp
+1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`.
+   ragokan/hoorse is public, so the fetch needs no credential and runs from any shell. Installs need
+   the GitHub credential for the private git dependency, cc-proxy (the rehearsal below, step 3, a
+   rollback and the [cc-proxy build](#build-cc-proxy)). `gh` keeps its token in the login Keychain,
+   which an SSH shell cannot use. Run those from a terminal in the logged-in GUI session on that Mac
+   (the GUI Git context), or as a one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute
+   `ProgramArguments` are `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`,
+   `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=echo` and the command, with output files in a temp
    directory. Read them, then `launchctl bootout` the job and delete the plist and directory. The Mac
    must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
    for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
