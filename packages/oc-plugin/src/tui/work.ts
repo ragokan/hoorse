@@ -208,10 +208,10 @@ export function createWorkSidebar(
     options.navigate ??
     ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
   const [state, setState] = context.storage.memory("work-sidebar", {
-    initial: { states: {} as Record<string, WorkStateResponse> },
+    initial: { states: {} as Record<string, WorkStateResponse>, clock: 0 },
   }) as [
-    { states: Record<string, WorkStateResponse> },
-    (mutate: (draft: { states: Record<string, WorkStateResponse> }) => void) => void,
+    { states: Record<string, WorkStateResponse>; clock: number },
+    (mutate: (draft: { states: Record<string, WorkStateResponse>; clock: number }) => void) => void,
   ];
   let stopped = false;
   let shownSession: string | undefined;
@@ -264,7 +264,15 @@ export function createWorkSidebar(
     const sessionID = shownSession;
     if (sessionID && shouldPoll(sessionID)) await poll(sessionID);
   }
-  const stopPolling = (options.every ?? every)(pollShown, WORK_POLL_MS);
+  /** The 30 s timer always bumps the store's clock so ages redraw, then refreshes work.state when due. */
+  async function tick() {
+    if (stopped) return;
+    setState((draft) => {
+      draft.clock = now();
+    });
+    await pollShown();
+  }
+  const stopPolling = (options.every ?? every)(tick, WORK_POLL_MS);
 
   function attention(sessionID: string, added: boolean) {
     if (!added || !sawFirst) return;
@@ -366,9 +374,11 @@ export function createWorkSidebar(
     record: WorkRecord | null,
     native: readonly NeedEntry[],
   ): boolean {
+    // Only needs_user items sound the question alert: native permissions, forms and errors have
+    // their own host prompts. Descendant needs carry a `need:` key.
     const ids = new Set<string>([
       ...(record?.needs ?? []).map((need) => need.id),
-      ...native.map((entry) => entry.key),
+      ...native.filter((entry) => entry.action?.kind === "need").map((entry) => entry.key),
     ]);
     const before = mountedNeeds.get(current);
     if (!before) {
@@ -398,8 +408,11 @@ export function createWorkSidebar(
       }
       const record = recordOf(current);
       const live = state.states[current] ?? null;
+      // Reading the store's clock makes the 30 s tick redraw the ages.
+      const clock = state.clock;
+      const at = clock > 0 ? clock : now();
       const native = [
-        ...nativeNeeds(context, current, errors, seen, now()),
+        ...nativeNeeds(context, current, errors, seen, at),
         ...descendantNeeds(current),
       ];
       const sections = workSections({
@@ -407,7 +420,7 @@ export function createWorkSidebar(
         record,
         state: live,
         native,
-        now: now(),
+        now: at,
       });
       const themeKey = themeTokenOf(context);
       const keyNow = JSON.stringify([
@@ -433,8 +446,8 @@ export function createWorkSidebar(
 
   return {
     view,
-    /** Polls every 30 s while the shown session has links or a repository. */
-    tick: pollShown,
+    /** The 30 s timer's work: bump the clock, then poll work.state when the session has links or a repo. */
+    tick,
     stop() {
       stopped = true;
       stopPolling();
