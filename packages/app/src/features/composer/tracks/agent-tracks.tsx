@@ -4,7 +4,7 @@
 // A subagent never has a sidebar row, so it opens in the side panel (`openSessionInSidePanel`);
 // the shell opens its route until the session feature registers the "session" tab kind.
 import { computed, effect, signal, untracked, View } from "nsh";
-import { actionErrorMessage, appDataActive, openSessionInSidePanel } from "../../../app";
+import { actionErrorMessage, appDataActive, openSessionInSidePanel, usePageShown } from "../../../app";
 import { composerTracks, type HostStore, type SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
 import { ensureArchived } from "../../history/archived";
@@ -31,6 +31,7 @@ export function AgentTracks(props: {
   /** The row shows or hides: the transcript's bottom clearance follows it. */
   onVisibleChange?: (visible: boolean) => void;
 }) {
+  const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
   const directory = () => info()?.location.directory ?? "";
 
@@ -91,7 +92,7 @@ export function AgentTracks(props: {
   });
   effect(() => {
     const folder = mcpFolder();
-    if (folder) retainComposerMcp(folder);
+    if (folder) retainComposerMcp(folder, pageShown);
   });
 
   const work = createBackgroundWork(props.host, props.sessionId, !props.readOnly);

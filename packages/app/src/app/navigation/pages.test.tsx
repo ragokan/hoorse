@@ -3,7 +3,7 @@
 // stay off; on a phone the Settings list keeps its scroll across a page and Back.
 //   nsh test src/app/navigation/pages.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { fixtureIds } from "../../core/fixtures";
+import { FOLDERS, fixtureIds } from "../../core/fixtures";
 import { warmUp } from "../../testing/warm-up";
 
 const SESSION_ENTRY = "../../features/session/dev/Entry.tsx";
@@ -107,6 +107,35 @@ test("the iPad: a kept chat shown again does not take the composer's focus, so n
   await app.waitFor(LONG_TAIL);
   await app.keyboard.press("z");
   expect(app.value(LONG_COMPOSER)).toBe("");
+});
+
+const CALL_COUNTS = "@hoorse:dev/session-call-counts";
+type DemandCounts = { status: Record<string, number>; mcp: Record<string, number> };
+function demandCounts(app: App): DemandCounts {
+  const raw = (app.storage() as Record<string, string>)[CALL_COUNTS];
+  return raw ? (JSON.parse(raw) as DemandCounts) : { status: {}, mcp: {} };
+}
+
+test("a kept hidden session stops its status poll and MCP retention, and reads again when shown", async () => {
+  using app = await showOver(fixtureIds.idle);
+  await app.wait(250);
+  const harbor = FOLDERS.harbor;
+  const hidden = demandCounts(app);
+  const hiddenStatus = hidden.status[harbor] ?? 0;
+  const hiddenMcp = hidden.mcp[harbor] ?? 0;
+  // Past one 2-second probe: the hidden kept screen (in harbor) sends none.
+  await app.wait(2600);
+  expect(demandCounts(app).status[harbor] ?? 0).toBe(hiddenStatus);
+  // An MCP change in the hidden screen's folder does not re-read its policy.
+  await app.host.send("dev.session-emit", { type: "rpc.opencode-improved.mcp.changed", data: { directory: harbor } });
+  await app.wait(150);
+  expect(demandCounts(app).mcp[harbor] ?? 0).toBe(hiddenMcp);
+  // Shown again, it refreshes before the next 2-second probe and re-retains its MCP folder.
+  await app.press(row(fixtureIds.longTimeline));
+  await app.waitFor(LONG_TAIL);
+  await app.waitUntil(() => (demandCounts(app).status[harbor] ?? 0) > hiddenStatus, { timeout: 1500 });
+  await app.host.send("dev.session-emit", { type: "rpc.opencode-improved.mcp.changed", data: { directory: harbor } });
+  await app.waitUntil(() => (demandCounts(app).mcp[harbor] ?? 0) > hiddenMcp, { timeout: 1000 });
 });
 
 // One turn (about 40 streamed parts): 2.6k ops with the chat kept hidden, 2.0k with it not mounted; 4.5k when its

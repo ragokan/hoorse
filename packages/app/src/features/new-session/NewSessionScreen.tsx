@@ -2,7 +2,7 @@
 // the first prompt, then the route moves to the created session; the session is created with the
 // agent, model and folder. The compact form docks at the bottom; fullscreen keeps the same Input mounted.
 import { cleanup, computed, effect, Keyboard, resource, Scroll, signal, untracked, View } from "nsh";
-import { appDataActive, chatColumnSidePadding, isCompact, isDesktop, isNative, KeyboardFillView, MenuHeader, navigate, type ScreenProps, usePaneFocus } from "../../app";
+import { appDataActive, chatColumnSidePadding, isCompact, isDesktop, isNative, KeyboardFillView, MenuHeader, navigate, type ScreenProps, usePageShown, usePaneFocus } from "../../app";
 import { errorMessage, type HostStore, isAbsoluteFolder, isFolderMissingError, useCore, worktreeOwner } from "../../core";
 import { isModelVerificationFresh } from "../../core/model/catalog";
 import { Alert, Button, cx, toast, UiText } from "../../ui";
@@ -51,6 +51,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   const core = useCore();
   void loadNewSessionPreferences().catch(() => {});
   const pane = usePaneFocus();
+  const pageShown = usePageShown();
   const hostId = props.route.hostId;
   const draftId = props.route.draftId;
   const draftHostId = props.route.draftHostId ?? hostId;
@@ -264,7 +265,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   });
   effect(() => {
     const folder = mcpFolder();
-    if (folder && connected() && appDataActive() && pane.focused()) retainComposerMcp(folder);
+    if (folder && connected() && appDataActive() && pane.focused() && pageShown()) retainComposerMcp(folder, pageShown);
   });
   const shownMcp = () => {
     const folder = mcpFolder();

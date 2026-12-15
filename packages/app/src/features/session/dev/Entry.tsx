@@ -54,6 +54,8 @@ export const ARCHIVE_PARENT_KEY = "@hoorse:dev/session-archive-parent";
 export const ARCHIVE_READS_KEY = "@hoorse:dev/session-archive-reads";
 export const PROJECTS_FAIL_KEY = "@hoorse:dev/session-projects-fail";
 export const PROJECTS_FAIL_RECORD_KEY = "@hoorse:dev/session-projects-fail-record";
+/** Counts the demand reads a hidden kept screen must stop: `{ status, mcp }`. */
+export const CALL_COUNTS_KEY = "@hoorse:dev/session-call-counts";
 const CREATED_READS_KEY = "@hoorse:dev/session-created-reads";
 
 function lagCreatedSession(core: Core) {
@@ -104,6 +106,27 @@ function recordForms(core: Core) {
     if (match && (input.method === "POST" || input.method === "DELETE")) {
       log.push(match[2] ? { form: match[1]!, action: "reply", answer: (input.body as { answer?: unknown } | undefined)?.answer } : { form: match[1]!, action: "cancel" });
       void Storage.setItem(FORMS_RECORD_KEY, JSON.stringify(log));
+    }
+    return result;
+  };
+}
+
+/** Counts `vcs.status` probes and MCP folder policy reads per folder under `CALL_COUNTS_KEY`. */
+function recordDemandCalls(core: Core) {
+  const fake = fixtureTransport(core);
+  const call = fake.call.bind(fake);
+  const counts = { status: {} as Record<string, number>, mcp: {} as Record<string, number> };
+  const save = () => void Storage.setItem(CALL_COUNTS_KEY, JSON.stringify(counts));
+  fake.call = async (input) => {
+    const result = await call(input);
+    const location = input.query?.["location[directory]"];
+    const directory = Array.isArray(location) ? (location[0] ?? "") : (location ?? "");
+    if (input.method === "GET" && input.path === "/api/vcs/status") {
+      counts.status[directory] = (counts.status[directory] ?? 0) + 1;
+      save();
+    } else if (input.path === "/api/rpc/opencode-improved/mcp.folder.get") {
+      counts.mcp[directory] = (counts.mcp[directory] ?? 0) + 1;
+      save();
     }
     return result;
   };
@@ -351,6 +374,12 @@ void Promise.all([
     }
   });
   recordForms(core);
+  recordDemandCalls(core);
+  // `app.host.send("dev.session-emit", { type, data })` emits one host event (a hidden-screen demand probe).
+  host.on("dev.session-emit", (payload) => {
+    const { type, data } = payload as { type: string; data?: Record<string, unknown> };
+    fixtureTransport(core).emit(type, data ?? {});
+  });
   if (archiveParent) archiveFixtureParent(core);
   if (route === "new") lagCreatedSession(core);
   // The archive-exit pending probe: every projects read fails, and each attempt is recorded.

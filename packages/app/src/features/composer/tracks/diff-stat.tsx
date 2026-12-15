@@ -1,6 +1,6 @@
 // The pill's visible reads; Core owns Git activation and totals.
 import { computed, effect, resource, untracked, View } from "nsh";
-import { appDataActive, pollWhileAppDataActive } from "../../../app";
+import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
 import type { FolderDiffStat, HostStore } from "../../../core";
 import { controlSizing, cx, UiText } from "../../../ui";
 import { PILL_CLASS } from "./bar";
@@ -24,6 +24,8 @@ export function useVisibleFolderDiffStat(input: {
   host: () => HostStore | undefined;
   directory: () => string;
 }): () => FolderDiffStat | null {
+  const pageShown = usePageShown();
+  const active = () => appDataActive() && pageShown();
   const host = computed(input.host);
   const directory = computed(input.directory);
   const location = computed(() => {
@@ -31,7 +33,7 @@ export function useVisibleFolderDiffStat(input: {
     const folder = directory();
     if (current?.connected() && folder) return { host: current, directory: folder };
   });
-  const activeLocation = () => appDataActive() ? location() : undefined;
+  const activeLocation = () => active() ? location() : undefined;
   const vcs = resource(activeLocation, async (target, { signal }) => ({
     target,
     info: await target.host.git.activatedInfo(target.directory, signal),
@@ -40,12 +42,12 @@ export function useVisibleFolderDiffStat(input: {
     const current = vcs();
     if (current?.info.provider === "git" && current.target === location()) return current.target;
   });
-  const diff = resource(() => appDataActive() ? git() : undefined, async (target, { signal }) => ({
+  const diff = resource(() => active() ? git() : undefined, async (target, { signal }) => ({
     target,
     stat: await target.host.git.diffStat(target.directory, signal),
   }));
   // folderStatusProbe: the working tree's status, kept per folder to compare with the next look.
-  const status = resource(() => appDataActive() ? git() : undefined, async (target, { signal }) => ({
+  const status = resource(() => active() ? git() : undefined, async (target, { signal }) => ({
     target,
     status: await target.host.git.statusProbe(target.directory, signal),
   }));
@@ -103,10 +105,10 @@ export function useVisibleFolderDiffStat(input: {
   });
   pollWhileAppDataActive(() => {
     if (!status.loading()) status.refetch();
-  }, STATUS_PROBE_MS, { when: () => !!git(), immediate: false });
+  }, STATUS_PROBE_MS, { when: () => active() && !!git(), immediate: false });
   pollWhileAppDataActive(() => {
     if (!diff.loading()) diff.refetch();
-  }, DIFF_BACKSTOP_MS, { when: () => !!git(), immediate: false });
+  }, DIFF_BACKSTOP_MS, { when: () => active() && !!git(), immediate: false });
 
   return () => {
     const current = diff();
