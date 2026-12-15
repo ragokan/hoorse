@@ -1,6 +1,7 @@
 // Session status, attention and rollup. The per-node bucket logic (display and quietness) is
 // `nodeOwnBucket` / `nodeOwnQuietness` below; the rollup is in stores/sidebar.ts.
 import { isParentQuestion } from "@hoorse/protocol/question-audience";
+import { readWork } from "@hoorse/protocol/work";
 import type { FormInfo, PermissionRequest, SessionInfo, SessionStatus } from "../types";
 
 export type ActivityState = "needs_input" | "running" | "usage_limited" | "failed" | "attention";
@@ -190,6 +191,11 @@ export function questionInput(forms: readonly FormInfo[] | undefined, delegated:
   return { human: (forms?.length ?? 0) - routed, waitingForParent: routed > 0 };
 }
 
+/** Whether the session's own work record (owner-gated; a copied record reads as none) holds an open needs_user item. */
+export function workNeedsUser(session: Pick<SessionInfo, "id" | "metadata">): boolean {
+  return (readWork(session)?.needs.length ?? 0) > 0;
+}
+
 /** A failed session's pool usage limit; `retryAt` when the pool said. */
 export interface SessionUsageLimit {
   retryAt: number | null;
@@ -210,7 +216,7 @@ export function sessionActivity(input: {
   usageLimit?: SessionUsageLimit | null;
 }): ActivityState | null {
   const forms = questionInput(input.forms, input.questionAudience);
-  if (input.permissions?.length || forms.human) return "needs_input";
+  if (input.permissions?.length || forms.human || workNeedsUser(input.session)) return "needs_input";
   if (forms.waitingForParent) return "running";
   if (input.status?.type === "busy" || input.status?.type === "retry") return "running";
   if (input.session.outcome === "failed" && (input.usageLimited || input.usageLimit)) return "usage_limited";
@@ -376,9 +382,11 @@ export function nodeOwnQuietness(session: SessionInfo, nested: boolean, sources:
   return nodeOwnStatusModel(session, nested, sources, true).bucket;
 }
 
-/** Whether the session waits on a person: a permission or a human (not parent-routed) question. */
-export function nodeNeedsInput(sources: Pick<StatusSources, "permissions" | "forms" | "questionAudience">): boolean {
-  return !!sources.permissions?.length || questionInput(sources.forms, sources.questionAudience).human > 0;
+/** Whether the session waits on a person: a permission, a human (not parent-routed) question or an open needs_user item. */
+export function nodeNeedsInput(
+  sources: Pick<StatusSources, "permissions" | "forms" | "questionAudience"> & { needsUser?: boolean },
+): boolean {
+  return !!sources.permissions?.length || questionInput(sources.forms, sources.questionAudience).human > 0 || sources.needsUser === true;
 }
 
 /**

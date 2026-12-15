@@ -73,6 +73,7 @@ import {
   settleActivities,
   subtreesWorking,
   withDescendants,
+  workNeedsUser,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
@@ -1345,10 +1346,12 @@ export class HostStore {
   }
 
   sessionNeedsInput(id: string): boolean {
+    const session = this.session(id);
     return nodeNeedsInput({
       permissions: this.sessionPermissions(id),
       forms: this.sessionForms(id),
       questionAudience: this.questionAudience(id),
+      needsUser: !!session && workNeedsUser(session),
     });
   }
 
