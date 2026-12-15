@@ -40,6 +40,7 @@ export class MessageWaiters {
   }
 
   resolve(msg: SessionOutboundMessage): void {
+    if (this.pending.size === 0) return;
     for (const waiter of Array.from(this.pending)) {
       try {
         const result = waiter.predicate(msg);
@@ -55,6 +56,7 @@ export class MessageWaiters {
     }
   }
   failForRequestId(requestId: string, error: Error): void {
+    if (this.pending.size === 0) return;
     for (const waiter of Array.from(this.pending)) {
       if (waiter.requestId !== requestId) {
         continue;

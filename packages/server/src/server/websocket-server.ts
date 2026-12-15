@@ -544,7 +544,8 @@ export class HoorseWebSocketServer {
     message: WSOutboundMessage,
     reportRejection: boolean,
   ): { sockets: WebSocketLike[]; payload: string; bytes: number } | null {
-    const writableSockets = [...sockets].filter((ws) => {
+    const writableSockets: WebSocketLike[] = [];
+    for (const ws of sockets) {
       if (
         message.type === "session" &&
         this.sessions.get(ws)?.session.delivery.permits(ws, message.message) !== true
@@ -559,10 +560,10 @@ export class HoorseWebSocketServer {
             },
             "ws_application_delivery_denied",
           );
-        return false;
+        continue;
       }
-      return ws.readyState === 1;
-    });
+      if (ws.readyState === 1) writableSockets.push(ws);
+    }
     if (writableSockets.length === 0) {
       return null;
     }

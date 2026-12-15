@@ -141,6 +141,7 @@ export class CompletionDelivery {
       this.recheck();
   }
   recheck(): void {
+    if (this.records.size === 0) return;
     const now = this.now();
     for (const record of this.records.values()) {
       // A proof queued behind OS delivery is stale too. Abort that attempt, retain the completion,
