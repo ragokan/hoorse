@@ -48,6 +48,33 @@ test("groups helpers, extensions, aliases and macOS services", () => {
   expect(processIdentity({ name: "extension", path }, owner)?.name).toBe("Tailscale");
 });
 
+test("memoizes bundle ids for the same bundle path", () => {
+  const digest = Bun.CryptoHasher.prototype.digest;
+  let hashes = 0;
+  Bun.CryptoHasher.prototype.digest = function (
+    this: Bun.CryptoHasher,
+    ...args: Parameters<typeof digest>
+  ) {
+    hashes += 1;
+    return digest.apply(this, args);
+  } as typeof digest;
+  try {
+    const bundle = "/Applications/Memoized.app";
+    const first = processIdentity(
+      { name: "Memoized", path: bundle + "/Contents/MacOS/Memoized" },
+      noOwner,
+    );
+    const second = processIdentity(
+      { name: "Helper", path: bundle + "/Contents/Frameworks/Helper.app/Contents/MacOS/Helper" },
+      noOwner,
+    );
+    expect(second?.id).toBe(first?.id);
+    expect(hashes).toBe(1);
+  } finally {
+    Bun.CryptoHasher.prototype.digest = digest;
+  }
+});
+
 test("uses one-core process percentages, including when PID identity changes", () => {
   const first = { pid: 7, name: "test", path: "", started: 111n, time: 1_000_000_000n, memory: 2 };
   const later = { ...first, time: 7_000_000_000n };

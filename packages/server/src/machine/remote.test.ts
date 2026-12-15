@@ -190,7 +190,7 @@ class FakeSsh {
 
 function machines(
   answer: (command: string) => Answer,
-  options: { destinations?: string[]; idleMs?: number } = {},
+  options: { destinations?: string[]; idleMs?: number; now?: () => number } = {},
 ) {
   const spawned: FakeSsh[] = [];
   const remote = new RemoteMachines({
@@ -203,6 +203,7 @@ function machines(
     idleMs: options.idleMs ?? 60_000,
     timeoutMs: 40,
     retryMs: 1000,
+    ...(options.now ? { now: options.now } : {}),
   });
   return { remote, spawned };
 }
@@ -230,6 +231,40 @@ test("reuses one session for every read and closes it when the last watcher leav
   expect(spawned).toHaveLength(2);
   remote.close();
   expect(spawned[1].ended).toBe(true);
+});
+
+test("coalesces concurrent samples while keeping each watcher's baseline", async () => {
+  let now = 0;
+  const samples = [
+    sample(),
+    sample({ user: "0:03.16", system: "0:01.13" }),
+    sample({ user: "0:03.22", system: "0:01.13" }),
+  ];
+  let sampleIndex = 0;
+  const { remote, spawned } = machines(
+    (command) =>
+      command === "identity" ? IDENTITY : samples[Math.min(sampleIndex++, samples.length - 1)]!,
+    { now: () => now },
+  );
+  const one = {};
+  const two = {};
+  const [first, second] = await Promise.all([
+    remote.snapshot("buildbox", one, "cpu"),
+    remote.snapshot("buildbox", two, "cpu"),
+  ]);
+  expect(first.snapshot?.cpu.total).toBeNull();
+  expect(second.snapshot?.cpu.total).toBeNull();
+  expect(spawned[0].commands).toEqual(["identity", "sample"]);
+
+  now = 3000;
+  const nextOnOne = await remote.snapshot("buildbox", one, "cpu");
+  expect(nextOnOne.snapshot?.cpu.user).toBeCloseTo((100 * 0.3) / (3 * 12));
+
+  now = 6000;
+  const nextOnTwo = await remote.snapshot("buildbox", two, "cpu");
+  expect(spawned[0].commands).toEqual(["identity", "sample", "sample", "sample"]);
+  expect(nextOnTwo.snapshot?.cpu.user).toBeCloseTo((100 * 0.36) / (6 * 12));
+  remote.close();
 });
 
 test("closes a session nobody reads, and lists a known machine without connecting", async () => {

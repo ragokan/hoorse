@@ -195,6 +195,8 @@ interface RemoteMachine {
   failure?: { reason: string; at: number };
   watchers: Set<object>;
   baselines: WeakMap<object, RemoteSample>;
+  sampling?: Promise<RemoteSample>;
+  seenAt: number;
   idle?: ReturnType<typeof setTimeout>;
 }
 
@@ -241,7 +243,7 @@ export class RemoteMachines {
     this.touch(machine);
     try {
       const { session, identity } = await this.open(machine, destination);
-      const current = parseSample(await session.request("sample"), this.options.now());
+      const current = await this.sample(machine, session);
       const previous = machine.baselines.get(watcher);
       machine.baselines.set(watcher, current);
       return { snapshot: remoteSnapshot({ identity, current, previous, sort }), reason: null };
@@ -278,9 +280,24 @@ export class RemoteMachines {
     const machine = this.machines.get(destination) ?? {
       watchers: new Set(),
       baselines: new WeakMap(),
+      seenAt: this.options.now(),
     };
     this.machines.set(destination, machine);
     return machine;
+  }
+
+  private sample(machine: RemoteMachine, session: SshSession): Promise<RemoteSample> {
+    if (!machine.sampling) {
+      const sampling = session
+        .request("sample")
+        .then((output) => parseSample(output, this.options.now()));
+      machine.sampling = sampling;
+      const clear = () => {
+        if (machine.sampling === sampling) machine.sampling = undefined;
+      };
+      sampling.then(clear, clear);
+    }
+    return machine.sampling;
   }
 
   private async open(machine: RemoteMachine, destination: string) {
@@ -316,13 +333,29 @@ export class RemoteMachines {
   }
 
   private touch(machine: RemoteMachine) {
-    clearTimeout(machine.idle);
-    machine.idle = setTimeout(() => this.closeSession(machine, "Idle"), this.options.idleMs);
-    machine.idle.unref?.();
+    machine.seenAt = this.options.now();
+    if (machine.idle) return;
+    this.armIdleTimer(machine);
+  }
+
+  private armIdleTimer(machine: RemoteMachine, delayMs = this.options.idleMs) {
+    const timeout = setTimeout(() => {
+      machine.idle = undefined;
+      const idleFor = this.options.now() - machine.seenAt;
+      if (idleFor < this.options.idleMs) {
+        this.armIdleTimer(machine, this.options.idleMs - idleFor);
+        return;
+      }
+      this.closeSession(machine, "Idle");
+    }, delayMs);
+    timeout.unref?.();
+    machine.idle = timeout;
   }
 
   private closeSession(machine: RemoteMachine, reason: string) {
     clearTimeout(machine.idle);
+    machine.idle = undefined;
+    machine.sampling = undefined;
     machine.session?.close(reason);
     machine.session = undefined;
   }
