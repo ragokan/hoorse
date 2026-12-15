@@ -1,16 +1,32 @@
+import type { ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { waitFor as waitForAssertion } from "../../../../test-utils/bun";
+import { spawnTestProcess } from "./cleanup.ts";
 import { runLocalHoorse } from "./local-cli.ts";
 
-export function isProcessRunning(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+export { isProcessRunning } from "../../../../test-utils/process-liveness";
+
+/** A shell running a long sleep and the child it started, for cleanup tests that observe both. */
+export async function spawnTestShellWithChild(): Promise<{
+  shell: ChildProcess;
+  childPid: number;
+}> {
+  const shell = spawnTestProcess("/bin/sh", ["-c", "sleep 600; true"], { stdio: "ignore" });
+  let childPid = 0;
+  await waitFor(
+    () => {
+      childPid = Number(
+        Bun.spawnSync(["pgrep", "-P", String(shell.pid!)])
+          .stdout.toString()
+          .trim(),
+      );
+      return childPid > 0;
+    },
+    5_000,
+    "the command never started its child",
+  );
+  return { shell, childPid };
 }
 
 /** The given processes that still run: a zombie has ended, though it still has its PID. */

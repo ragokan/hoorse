@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, spyOn } from "bun:test";
 import { waitFor as waitForAssertion } from "../../../../../test-utils/bun";
+import { isProcessRunning as processRunning } from "../../../../../test-utils/process-liveness";
 
 // Real process trees for the process-tree tests. Call `cleanUpProcessTrees` from `afterEach`.
 //
@@ -212,17 +213,7 @@ const ownership = createProcessOwnership();
 let tempDirs: string[] = [];
 
 export function isProcessRunning(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-
-  try {
-    // Signal 0 delivers nothing; it only asks whether the pid exists.
-    realKill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  return processRunning(pid, (id, signal) => realKill(id, signal));
 }
 
 const waitFor = (check: () => Promise<boolean> | boolean, timeout: number, message: string) =>
