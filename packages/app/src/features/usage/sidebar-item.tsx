@@ -1,7 +1,7 @@
-// The sidebar's Usage pin, a pressable line on the sidebar with a hairline ring (no fill at rest), one line at a constant 36 pt
-// on every platform (44 pt press area on touch through vertical slop) whatever the sources: with one source, its 14 pt mark, the pinned window's name ("Weekly"), a thin
-// bar and the figure; with two or more, the pre-Ink line --- each source's mark and figure side by side,
-// 12 pt apart, no window names or bars, truncating instead of wrapping (`sm`, tabular, `status-warning` /
+// The sidebar's Usage pin, a pressable line on the sidebar with a hairline ring (no fill at rest), one line at a constant 32 pt
+// on every platform (44 pt press area on touch through 6 pt vertical slop) whatever the sources: with one source, its 12 pt mark, the pinned window's name ("Weekly"), a thin
+// bar resting on the line's bottom and the figure; with two or more, the pre-Ink line --- each source's mark and figure side by side,
+// 12 pt apart, no window names or bars, truncating instead of wrapping (`xs`, tabular, `status-warning` /
 // `status-danger` when high), for the sidebar host. Only sources the host has show: the cc-proxy Claude pool once read, the OpenCode Go
 // usage while the host has a workspace with Go, the OpenDesign quota while the host has an account, and
 // the Azure costs while the host's daemon answers them; a host with none shows nothing. The owner's
@@ -28,7 +28,7 @@ import {
 } from "../../core/ext";
 import { sidebarUsageAverages } from "../../core/stores/usage";
 import { Progress } from "nsh/base";
-import { cx, Pressable, sizingClass, UiText, verticalHitSlop } from "../../ui";
+import { cx, layoutClass, Pressable, sizingClass, UiText, USAGE_PIN, verticalHitSlop } from "../../ui";
 import { UsageSourceIcon, useMinuteClock, type UsageSourceId } from "./parts";
 import { openUsageModal, usageHostSelection, usagePreferences } from "./state";
 import { windowLabel, windowPercent } from "./opendesign";
@@ -59,16 +59,23 @@ interface StripEntry {
   label: string;
 }
 
+/** A constant size from `USAGE_PIN` as a class on every layout. */
+const pinSize = (utility: string, size: number) => layoutClass(utility, { xs: size, md: size });
+
 /**
- * The pin's box (the mockup's `.usage`): 10 pt in from the sidebar's sides and 8 over the footer, 9 by 11 inside its
- * hairline around 18 pt lines, so 36 pt tall on touch too. On touch it is 12 in from the drawer's sides, with 4 pt
- * above and below it: the margins hold the 44 pt press area's vertical slop without reaching the session list above.
+ * The pin's box (the mockup's `.usage`, about 10% smaller): 10 pt in from the sidebar's sides and 8 over the footer,
+ * 10 by 6 inside its hairline around the line, 32 pt tall on every platform. On touch it is 12 in from the drawer's
+ * sides, with 6 pt above and below it: the margins hold the 44 pt press area's 6 pt vertical slop without reaching
+ * the session list above or the footer icons below.
  */
 const PIN_CLASS = cx(
   sizingClass("mx", { touch: 12, pointer: 10 }),
-  sizingClass("mt", { touch: 4, pointer: 0 }),
-  sizingClass("mb", { touch: 4, pointer: 8 }),
-  "min-h-9 px-2.5 py-2",
+  sizingClass("mt", { touch: 6, pointer: 0 }),
+  sizingClass("mb", { touch: 6, pointer: 8 }),
+  pinSize("min-h", USAGE_PIN.height),
+  pinSize("px", USAGE_PIN.paddingX),
+  pinSize("py", USAGE_PIN.paddingY),
+  pinSize("rounded", USAGE_PIN.radius),
 );
 
 /** The bar's fill by tone, as the figure's colour: high usage warns. */
@@ -178,23 +185,26 @@ function HostUsageItem(props: { host: HostStore }) {
             .map((entry) => entry.label)
             .join(", ")}`}
           class={cx(
-            "flex-row items-center justify-center gap-x-3 overflow-hidden rounded-[10px] border border-border-over-sidebar hover:bg-surface-sidebar-selected active:bg-surface2",
+            "flex-row items-center justify-center gap-x-3 overflow-hidden border border-border-over-sidebar hover:bg-surface-sidebar-selected active:bg-surface2",
             PIN_CLASS,
           )}
           testID="sidebar-usage"
-          hitSlop={verticalHitSlop(36)}
+          hitSlop={verticalHitSlop(USAGE_PIN.height)}
           onPress={openUsageModal}
         >
           <Each of={entries()} key={(entry) => entry.sourceId}>
             {(entry) => (
               // One source keeps the mockup line (mark, window, bar, figure, the bar taking the slack); two or
               // more draw only the mark and figure, the pin's 12 pt row gap between sources.
-              <View class={cx("flex-row items-center", entries().length === 1 ? "min-w-0 flex-1 gap-[9px]" : "min-w-0 gap-1.5")} testID="sidebar-usage-source">
-                <UsageSourceIcon sourceId={entry().sourceId} size={14} />
+              <View
+                class={cx("flex-row items-center", entries().length === 1 ? cx("min-w-0 flex-1", pinSize("gap", USAGE_PIN.gap)) : "min-w-0 gap-1.5")}
+                testID="sidebar-usage-source"
+              >
+                <UsageSourceIcon sourceId={entry().sourceId} size={USAGE_PIN.mark} />
                 <If when={entries().length === 1}>
                   <If when={entry().window}>
                     {(window) => (
-                      <UiText size="sm" color="foreground-secondary" numberOfLines={1} class="shrink-0" leading="sm">
+                      <UiText size="xs" color="foreground-secondary" numberOfLines={1} class="shrink-0" leading="xs">
                         {window()}
                       </UiText>
                     )}
@@ -202,21 +212,23 @@ function HostUsageItem(props: { host: HostStore }) {
                 </If>
                 <If when={entries().length === 1}>
                   <If when={entry().percent !== null}>
-                    <Progress
-                      value={Math.min(entry().percent ?? 0, 100)}
-                      accessibilityElementsHidden
-                      class="min-w-0 flex-1"
-                      trackClass="h-1 w-full overflow-hidden rounded-sm bg-foreground/9"
-                      indicatorClass={cx("h-full rounded-sm", FILL[entry().tone])}
-                    />
+                    <View class="min-w-0 flex-1 self-end" style={{ height: USAGE_PIN.barHeight }} testID="sidebar-usage-bar">
+                      <Progress
+                        value={Math.min(entry().percent ?? 0, 100)}
+                        accessibilityElementsHidden
+                        class="h-full w-full"
+                        trackClass="h-full w-full overflow-hidden rounded-sm bg-foreground/9"
+                        indicatorClass={cx("h-full rounded-sm", FILL[entry().tone])}
+                      />
+                    </View>
                   </If>
                 </If>
                 <UiText
-                  size="sm"
+                  size="xs"
                   weight="semibold"
                   color={entry().tone === "danger" ? "status-danger-text" : entry().tone === "warning" ? "status-warning" : "foreground"}
                   numberOfLines={1}
-                  leading="sm"
+                  leading="xs"
                   class={entries().length === 1 ? "shrink-0" : "min-w-0 shrink"}
                   style={{ fontVariant: ["tabular-nums"] }}
                   testID="sidebar-usage-average"

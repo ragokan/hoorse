@@ -200,6 +200,22 @@ export const TOOLBAR_STOP_SIZES: SizingValue = { touch: 32, pointer: 30 };
 /** The filled square inside Stop: 15 touch, the `sm` 14 pointer. */
 export const TOOLBAR_STOP_GLYPH_SIZES: SizingValue = { touch: 15, pointer: ICON_SIZE.sm };
 
+/**
+ * The sidebar's Usage pin (the quota indicator): 32 pt tall (from 36), with a 12 pt mark (from 14), a 3.5 pt meter
+ * bar (from 4) resting on the line's bottom instead of centred, an 8 pt inline gap, 10 x 6 padding and a 9 pt radius.
+ * The same in both sizings; the touch hit slop (`verticalHitSlop`) and the footer rows' 6 pt margins keep the 44 pt
+ * press area while the pin takes 4 pt less height.
+ */
+export const USAGE_PIN = {
+  height: 32,
+  paddingX: 10,
+  paddingY: 6,
+  radius: 9,
+  gap: 8,
+  mark: ICON_SIZE.xs,
+  barHeight: 3.5,
+} as const;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Density
 // ---------------------------------------------------------------------------------------------------------------

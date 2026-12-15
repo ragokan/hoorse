@@ -19,8 +19,8 @@ export type LadderStep = "2xs" | "xs" | "meta" | "sm" | "note" | "compact" | "lg
 
 /**
  * The UI ladder at each input's defaults, the mockup's desktop frame and phone frame. A step is a role, the same on both
- * frames: `2xs` keycaps; `xs` pills, section labels, hints; `meta` ages, footers, dividers, counts; `sm` meta lines, group
- * headers, usage; `note` the project line, chips, errors, notes (the phone's subtitles and chips); `compact` tool rows,
+ * frames: `2xs` keycaps; `xs` pills, section labels, hints, the usage pin; `meta` ages, footers, dividers, counts; `sm` meta lines, group
+ * headers; `note` the project line, chips, errors, notes (the phone's subtitles and chips); `compact` tool rows,
  * summaries, buttons, pickers (the phone's rows, 14); `base` (the setting) rows, titles, controls; `lg` the title and
  * nav on the phone, headings on the Mac; `xl` sheet titles. The phone's frame sizes its roles on their own (a meta
   * line 13 beside a chip 12.5, a tool row 14), so each input has an explicit table, not a ratio between them, and the

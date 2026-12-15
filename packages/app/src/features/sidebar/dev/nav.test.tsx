@@ -157,7 +157,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   ipad.dispose();
 });
 
-test("on a phone the Usage pin is 36 pt tall with a 44 pt press area, 4 pt above the footer icons", async () => {
+test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above the footer icons", async () => {
   const app = await open(ENTRY, {
     platform: "android" as const,
     width: 384,
@@ -175,21 +175,23 @@ test("on a phone the Usage pin is 36 pt tall with a 44 pt press area, 4 pt above
   const rows = app.layout("id:sidebar-footer-rows")!;
   const icons = app.layout("id:sidebar-footer-bottom-line")!;
   const drawer = app.layout("id:sidebar-drawer-frame")!;
-  // The touch card is the Mac's 36 pt line, with 4 pt above (the top of its press area) and 4 pt to the icons.
-  expect(pin.height).toBe(36);
-  expect(pin.y - rows.y).toBe(4);
-  expect(icons.y - (pin.y + pin.height)).toBe(4);
+  // The touch card is the Mac's 32 pt line, with 6 pt above (the top of its press area) and 6 pt to the icons.
+  expect(pin.height).toBe(32);
+  expect(pin.y - rows.y).toBe(6);
+  expect(icons.y - (pin.y + pin.height)).toBe(6);
+  // The figure takes the xs step on touch: 12 pt at the floor, never below it.
+  expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12);
   // Three sources stay inside the one line at 384 pt.
   for (let n = 0; n < 3; n++) {
     const source = app.layout(`id:sidebar-usage-source >> nth=${n}`)!;
     expect(source.x).toBeGreaterThanOrEqual(pin.x);
     expect(source.x + source.width).toBeLessThanOrEqual(pin.x + pin.width);
   }
-  // Pin bottom to the drawer's bottom: 4 to the icons + the 56 pt icon row + the 24 pt gesture inset.
-  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(4 + 56 + 24);
-  // The 36 pt card's press area reaches 44: a press 2 pt above or below the card (its 4 pt vertical slop, in the
-  // footer rows' own margins) opens Usage.
-  for (const y of [-2, pin.height + 2]) {
+  // Pin bottom to the drawer's bottom: 6 to the icons + the 56 pt icon row + the 24 pt gesture inset.
+  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(6 + 56 + 24);
+  // The 32 pt card's press area reaches 44: a press 4 pt above or below the card (inside its 6 pt vertical slop, in
+  // the footer rows' own margins) opens Usage.
+  for (const y of [-4, pin.height + 4]) {
     await app.press("id:sidebar-usage", { position: { x: pin.width / 2, y } });
     await app.waitFor("id:usage-modal-body");
     await app.keyboard.press("escape");
@@ -243,7 +245,16 @@ test("a short window shows the nav as a strip of icon buttons", async () => {
 test("the footer's Usage line shows the host's usage and opens the Usage modal, as the Usage icon does", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-footer-rows >> id:sidebar-usage");
-  expect(app.layout("id:sidebar-usage")?.height).toBe(36);
+  expect(app.layout("id:sidebar-usage")?.height).toBe(32);
+  // The meter bar is 3.5 pt tall (from 4) and rests on the bottom of the line (the text baseline block), not
+  // vertically centred: its bottom edge shares the window label's and the figure's.
+  const bar = app.layout("id:sidebar-usage-bar")!;
+  const label = app.layout("id:sidebar-usage >> text:Weekly")!;
+  const figure = app.layout("id:sidebar-usage >> text:48%")!;
+  expect(Math.abs(bar.height - 3.5)).toBeLessThanOrEqual(0.5);
+  expect(bar.height).toBeLessThan(4);
+  expect(bar.y + bar.height).toBe(label.y + label.height);
+  expect(bar.y + bar.height).toBe(figure.y + figure.height);
   await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
   await app.keyboard.press("escape");
@@ -267,8 +278,8 @@ test("Azure rides in the Usage strip, not as the footer's last item; it hides on
   await app.waitUntil(() => app.shows("id:sidebar-usage >> text:$111"));
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $111 over 7d");
   expect(app.shows("id:sidebar-azure-costs")).toBe(false);
-  // Claude and Azure share the pin's one line: 36 pt for two sources as for one.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(36);
+  // Claude and Azure share the pin's one line: 32 pt for two sources as for one.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   // The strip opens Usage, where the window is chosen.
   await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");

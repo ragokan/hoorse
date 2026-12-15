@@ -100,9 +100,9 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 | Step | Mac (14.5 / 15 / 13.5) | Phone (15 / 15.5 / 13) | Roles |
 |---|---|---|---|
 | `2xs` | 10.5 | 11 | keycaps |
-| `xs` | 11 | 11.5 | pills (the phone's 12), section labels, key hints |
+| `xs` | 11 | 11.5 | pills (the phone's 12), section labels, key hints, the usage pin |
 | `meta` | 11.5 | 11.5 | ages, footers, dividers, counts, chips (Mac) |
-| `sm` | 12 | 13 | meta lines, group headers, usage pin |
+| `sm` | 12 | 13 | meta lines, group headers |
 | `note` | 12.5 | 12.5 | header project, attachment names, notes, errors, the phone's subtitles and chips |
 | `compact` | 13 | 14 | tool rows, summaries, answered lines, buttons (Mac), the phone's rows and pickers |
 | `base` | 14.5 | 15 | nav rows, titles, controls, placeholder |

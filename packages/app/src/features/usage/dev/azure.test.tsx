@@ -59,8 +59,8 @@ test("the strip's last source is Azure: the muted mark and the pinned window's d
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => has(app, "id:sidebar-usage", "$210"));
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $210 over 7d");
-  // Claude and Azure share the pin's one 18 pt line, in 8 of padding and the 1 pt ring: 36 pt for two sources as for one.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(36);
+  // Claude and Azure share the pin's one line, in 6 of padding and the 1 pt ring: 32 pt for two sources as for one.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   const amount = app.layout("id:sidebar-usage >> text:$210")!;
   expect(amount.height).toBe(18);
   // Azure shows only once: no separate footer item any more.

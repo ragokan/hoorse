@@ -107,8 +107,8 @@ test("the strip runs Claude, OpenCode, OpenDesign, Azure", async () => {
   await app.waitUntil(() => figures(app, ["48%", "41%", "2%", "$210"]));
   const sources = [0, 1, 2, 3].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
   for (let n = 1; n < sources.length; n++) expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
-  // Four sources still share the one 36 pt line.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(36);
+  // Four sources still share the one 32 pt line.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenCode Weekly: 41% used, OpenDesign Weekly: 2% used, Azure: about $210 over 7d",
   );

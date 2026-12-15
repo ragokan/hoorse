@@ -88,7 +88,7 @@ ignores one it reads before that).
     values on load.
   - `dev/nav.test.tsx` (14): nav rows route and selected state, Search (Command Center), hover shortcut,
     strip layout under 600 pt and back, footer (Add project opens the flow and the chosen folder's
-    route; Settings, Hosts falling back to Settings › Saved hosts), the Usage pin (one line at a constant 36 pt on every platform, with a 44 pt touch press area --- mark and figure per source, the window name and bar only for a single source; opens the Usage modal, as the Usage icon does),
+    route; Settings, Hosts falling back to Settings › Saved hosts), the Usage pin (one line at a constant 32 pt on every platform, with a 44 pt touch press area --- mark and figure per source, the window name and bar only for a single source; opens the Usage modal, as the Usage icon does),
     Cmd+1…9 and Cmd+[ / ], Cmd+Shift+D / Cmd+Shift+A, shortcuts while the sidebar is collapsed; Cmd+N
     on a session route (that host and folder), off a host's route with two hosts (the chooser, then the
     chosen host) and with one (at once); the New session row in the route's folder, and off a host's route on the oldest host
