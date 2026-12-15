@@ -48,9 +48,8 @@ function FontProbe() {
 export function AppearanceProvider(props: { children?: JSX.Element }) {
   void startAppearance();
   return (
-    // `antialiased` (`-webkit-font-smoothing: antialiased`): every text inherits it (NSH's `fontSmoothing`;
-    // AppKit's own inputs keep the system's smoothing).
-    <View class="flex-1 antialiased">
+    // Text and Inputs draw with the platform's font smoothing (NSH's `fontSmoothing: "auto"`, the default), so they match.
+    <View class="flex-1">
       <FontProbe />
       <If when={appearanceReady()}>{props.children}</If>
     </View>

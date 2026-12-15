@@ -2,7 +2,7 @@
 // so never use Tailwind's fixed `text-sm` / `text-base`.
 
 import { type AccessibilityRole, context, Text as NshText, type JSX, type StyleProp, type TextStyle, type Tokens } from "nsh";
-import { isMacOS, touchPrimaryPointer } from "../app/platform/form-factor";
+import { touchPrimaryPointer } from "../app/platform/form-factor";
 import { codeFontStyle, codeFontWeight, fontSizes } from "./appearance/store";
 import { UI_STEPS, type UiStep } from "./appearance/theme";
 
@@ -71,14 +71,10 @@ const WEIGHT_CLASS: Record<TextWeight, string> = {
 export const CHAT_BODY_WEIGHT_CLASS = WEIGHT_CLASS.book;
 
 /**
- * The composer's text, placeholder and layout-copy weight class: the chat body's token (`CHAT_BODY_WEIGHT_CLASS`),
- * except on the native Mac. NSH draws an Input in an AppKit text view, which keeps the system's font smoothing while
- * the app's own text inherits `antialiased` (`AppearanceProvider`); at 500 the smoothed glyphs carry about a quarter
- * more ink than the chat paragraph, and regular (400) draws as heavy there. Delete the Mac branch once NSH applies
- * `fontSmoothing` to Input (#6252; `nsh-platform-macos/src/text_input.rs:4134` never reads it, `text.rs:4052`
- * draws Text with it).
+ * The composer's text, placeholder and layout-copy weight class: the chat body's (`CHAT_BODY_WEIGHT_CLASS`) on every
+ * platform. The app and its Inputs both draw with the platform's font smoothing (`auto`), so they match at one weight.
  */
-export const COMPOSER_TEXT_WEIGHT_CLASS = isMacOS ? WEIGHT_CLASS.normal : CHAT_BODY_WEIGHT_CLASS;
+export const COMPOSER_TEXT_WEIGHT_CLASS = CHAT_BODY_WEIGHT_CLASS;
 
 /** The stream's lift per weight: regular text to the book (500) reading weight, then a step (50) up. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
@@ -128,8 +124,8 @@ export function bookText(): boolean {
 }
 
 /**
- * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), 400 on
- * the native Mac (NSH #6252) and book (500) elsewhere; empty outside, so the input keeps its own weight.
+ * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), book (500)
+ * on every platform; empty outside, so the input keeps its own weight.
  */
 export function scopedInputWeightClass(): string {
   return bookText() ? COMPOSER_TEXT_WEIGHT_CLASS : "";

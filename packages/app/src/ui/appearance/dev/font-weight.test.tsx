@@ -19,17 +19,17 @@ for (const platform of ["macos", "ios", "android"] as const) {
   });
 }
 
-test("the composer text takes the chat body's 500, except regular 400 on the Mac where AppKit smooths the input", async () => {
-  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+test("the composer text takes the chat body's 500 on every platform (Mac Inputs smooth like Text under auto)", async () => {
+  for (const platform of ["macos", "ios", "android"] as const) {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Composer text");
-    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, weight]);
+    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, 500]);
     app.dispose();
   }
 });
 
-test("an input inside BookTextProvider takes the composer weight: 400 on the Mac, 500 elsewhere", async () => {
-  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+test("an input inside BookTextProvider takes the composer weight, 500 on every platform", async () => {
+  for (const [platform, weight] of [["macos", 500], ["ios", 500], ["android", 500]] as const) {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Scoped input text");
     expect([platform, app.spanStyle("text:Scoped input text").fontWeight]).toEqual([platform, weight]);
