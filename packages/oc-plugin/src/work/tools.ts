@@ -262,12 +262,17 @@ export function createWorkTools(ctx: Context): Info[] {
         additionalProperties: false,
       },
       async execute(input, context) {
+        const empty = { content: JSON.stringify({ removed: [] }), metadata: { removed: [] } };
         const rawRef = field(input, "ref")?.trim() ?? "";
-        if (!rawRef) refuse("That isn't a valid GitHub issue or pull request reference");
+        if (!rawRef) return empty;
         const signal = toolSignal(context);
-        const defaultRepo = await defaultRepoFor(rawRef, ctx.location.directory, signal);
+        let defaultRepo: string | undefined;
+        if (shortRepo(rawRef)) {
+          // An unlinked or unaddressable ref is not an error: it simply removed nothing.
+          defaultRepo = (await githubRemote(ctx.location.directory, signal)) ?? undefined;
+        }
         const parsed = parseRef(rawRef, defaultRepo);
-        if (!parsed) return { content: JSON.stringify({ removed: [] }), metadata: { removed: [] } };
+        if (!parsed) return empty;
         const canonical = formatRef(parsed.repo, parsed.number);
         return workWrite(
           context.sessionID,
