@@ -513,7 +513,7 @@ const flags = Promise.all([
       };
       fake.sessions.set(id, info);
       fake.timelines.set(id, { messages: [], pending: [], info });
-      fake.data.edges.push({ parentSessionID: parent.id, sessionID: id, operationID: `op_fx_subagent_${index + 1}`, permanent: false });
+      fake.data.edges.push({ parentSessionID: parent.id, sessionID: id, operationID: `op_fx_subagent_${index + 1}` });
     });
     await core.host("local")?.sync();
   }),

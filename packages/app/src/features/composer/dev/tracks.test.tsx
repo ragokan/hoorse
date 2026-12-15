@@ -119,7 +119,8 @@ test("subagents: segments, rows with facts, opening a child, archiving one", asy
   const done = app.layout("id:subagents-track-row-ses_fx_child_done")!;
   const running = app.layout("id:subagents-track-row-ses_fx_child_running")!;
   expect(done.y < running.y).toBe(true);
-  expect(has(app, "text:explore · anthropic/claude-sonnet-5-5")).toBe(true);
+  expect(labels(app)).toContain("explore · anthropic/");
+  expect(labels(app)).toContain("claude-sonnet-5-5");
   expect(has(app, "text:permanent")).toBe(false);
   expect(has(app, "id:subagents-track-archive-finished")).toBe(true);
   // The row's archive action, revealed on hover, archives that child after inspecting it.
@@ -247,6 +248,7 @@ test("subagents: a narrow phone row truncates only the model ID and keeps the pr
   };
   const openPhone = async (width: number) => {
     const app = await open(ENTRY, { platform: "android" as const, width, height: 800, safeArea: { top: 24, bottom: 24 }, storage });
+    await app.waitFor("id:launch-cover", { state: "gone" });
     await app.waitFor("id:subagents-track-header");
     await app.press("id:subagents-track-header");
     await app.waitFor("id:subagents-track-row-ses_fx_subagent_1");
