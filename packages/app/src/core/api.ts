@@ -1,6 +1,7 @@
 // Typed helpers over `transport.call`: native OpenCode routes and opencode-improved plugin RPCs.
 // The routes, bodies and policies follow docs/client-api.md §4-5.
 import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeList } from "@opencode/client";
+import type { WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
 import type {
@@ -275,6 +276,10 @@ export class OpenCodeApi {
   /** Busy sessions: a missing entry means idle. */
   activeSessions(signal?: AbortSignal) {
     return this.native<{ data: Record<string, unknown> }>("GET", "/api/session/active", { signal }).then((reply) => reply.data);
+  }
+  /** Live link, repository and gh state for the Work card (`work.state`). */
+  workState(sessionID: string): Promise<WorkStateResponse> {
+    return this.rpc<WorkStateResponse>("work.state", { sessionID });
   }
   pendingInputs(sessions: { id: string; location: { directory: string } }[], signal?: AbortSignal) {
     return this.rpc<{ permissions: PermissionRequest[]; forms: FormInfo[] }>(
