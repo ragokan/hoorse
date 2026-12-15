@@ -156,12 +156,15 @@ function Shimmer(props: {
     trackLength.set(track().length);
   });
   const steps = computed(() => indicatorSteps(shimmerDurationMs(props.label.trim().length + (props.secondaryLabel?.trim().length ?? 0))));
+  // A value read through the parent's props is written again by every streamed chunk that hands the row a new group
+  // object; as a computed, an unchanged "visible" does not stop and restart the sweep.
+  const visible = computed(() => props.visible);
   effect(() => {
-    if (!props.visible) return;
+    if (!visible()) return;
     cleanup(playShimmerSweep(motion, 0, 1, steps(), Date.now()));
   });
   return (
-    <View class="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: props.visible ? 1 : 0 }} accessibilityElementsHidden testID="tool-shimmer">
+    <View class="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: visible() ? 1 : 0 }} accessibilityElementsHidden testID="tool-shimmer">
       <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: track().band, translate: [x, 0], maskImage: SHIMMER_MASK, overflow: "hidden" }}>
         <View class="absolute bottom-0 left-0 top-0 flex-row items-center" style={{ width: props.rowWidth, translate: [back, 0], paddingVertical: props.lines?.pad }}>
           <Text class={`${props.labelFont} ${props.lines ? "min-w-0 shrink" : "shrink-0"} text-palette-white`} style={props.lines?.style ?? { numberOfLines: 1 }}>
@@ -238,15 +241,17 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
     );
 
   // A failed call keeps its own glyph, in red; a group's summary with a failure shows a warning triangle in orange.
+  // The glyph is built when its name changes, not when anything it reads is written again: a row whose call or
+  // group is handed over as a new object with the same icon keeps its Image (a streamed chunk rebuilt every one).
+  const iconName = computed(() => (props.isError && props.summary ? "triangle-alert" : (props.icon ?? (props.isError ? "triangle-alert" : null))));
   const iconNode = (extra?: string) => {
-    const name = props.isError && props.summary ? "triangle-alert" : (props.icon ?? (props.isError ? "triangle-alert" : null));
+    const name = iconName();
     if (!name) return null;
-    const color = props.isError ? (props.summary ? "status-warning" : "status-danger") : (props.iconColor ?? "foreground-muted");
     return (
       <Icon
         name={name}
         size={GLYPH_SIZE}
-        color={color}
+        color={props.isError ? (props.summary ? "status-warning" : "status-danger") : (props.iconColor ?? "foreground-muted")}
         hoverColor={props.isError || props.iconColor ? undefined : "foreground"}
         class={extra}
         testID={props.summary ? "tool-summary-glyph" : "tool-row-glyph"}
