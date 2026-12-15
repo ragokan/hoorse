@@ -104,6 +104,7 @@ export {
   configureFolderOpen,
   configureHosts,
   folderOpenDeps,
+  formatConnectionStatus,
   hostExists,
   hostIdForServerId,
   registryLoaded,
@@ -464,7 +465,6 @@ export {
 
 // Host unreachable
 export {
-  formatConnectionStatus,
   hostConnection,
   hostLabel,
   HostUnreachable,

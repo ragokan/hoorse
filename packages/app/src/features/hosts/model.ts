@@ -3,7 +3,7 @@
 import type { ConnectionStatus, Core, HostStore } from "../../core";
 
 export { hostAddress } from "../../core";
-import { appVersion } from "../../app";
+import { appVersion, formatConnectionStatus } from "../../app";
 
 export type HostConnectionStatus = "online" | "connecting" | "offline" | "error";
 
@@ -13,19 +13,7 @@ export function hostConnectionStatus(status: ConnectionStatus): HostConnectionSt
   return "offline";
 }
 
-/** Formats a host connection status as a display label. */
-export function formatConnectionStatus(status: HostConnectionStatus): string {
-  switch (status) {
-    case "online":
-      return "Online";
-    case "connecting":
-      return "Connecting";
-    case "error":
-      return "Error";
-    default:
-      return "Offline";
-  }
-}
+export { formatConnectionStatus };
 
 export function isLocalHost(host: HostStore): boolean {
   return host.entry().kind === "local";

@@ -3,6 +3,7 @@
 // feature, and a failed read keeps the last report. `createReadSource` is core's `ExtResource`.
 // The source follows the host's connection.
 import { AzureCostReport, type AzureCostWindow } from "@hoorse/protocol/azure-costs";
+import { formatUsd } from "../../core/ext/format";
 import { ExtResource, type ReadState } from "../../core/ext/resource";
 import type { UsagePreferences } from "../../core/ext/usage/preferences";
 import type { HostStore } from "../../core/stores/host-store";
@@ -33,7 +34,7 @@ export function formatAzureCost(costUsd: number): string {
 
 /** The panel's figure keeps cents, so a slow day still moves. */
 export function formatAzureCostExact(costUsd: number): string {
-  return "$" + (costUsd < 0.01 ? costUsd.toFixed(4) : costUsd.toFixed(2));
+  return formatUsd(costUsd);
 }
 
 /**

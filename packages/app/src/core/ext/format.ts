@@ -25,6 +25,11 @@ export function formatFileSize(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** A dollar figure with cents, or four decimals under a cent: "$0.0042". */
+export function formatUsd(amount: number): string {
+  return "$" + (amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2));
+}
+
 /** "Mon". */
 export function shortWeekday(date: Date): string {
   return formatDate(date, { weekday: "short" });

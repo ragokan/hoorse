@@ -3,7 +3,7 @@
 // searcher with `setFolderFileSearcher`.
 import { effect, signal } from "nsh";
 import { openInSidePanel } from "../../app";
-import { errorMessage, type HostStore } from "../../core";
+import { errorMessage, escapeExplorerPath, type HostStore } from "../../core";
 
 export const FILE_SEARCH_DEBOUNCE_MS = 100;
 export const FILE_SEARCH_LIMIT = 100;
@@ -45,11 +45,6 @@ export function setFolderFileSearcher(next: FolderFileSearcher): () => void {
   return () => {
     searcher = previous;
   };
-}
-
-/** Escape a leading tilde, which the file service reserves for the host home. */
-function escapeExplorerPath(path: string): string {
-  return path === "~" || path.startsWith("~/") ? `./${path}` : path;
 }
 
 export interface FolderFileSearchSource {
