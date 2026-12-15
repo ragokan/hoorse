@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join } from "node:path";
+import { type Activity, type ActivityAgent, type AgentActivity, NO_ACTIVITY } from "./activity";
 import type { People, Person } from "./people";
 
 export interface AgentRule {
@@ -18,6 +19,8 @@ export interface AgentRule {
   /** The people besides its owner who see and use it. */
   sharedWith: string[];
   mainSessionId?: string;
+  /** Archived by its owner: nobody sees it until they restore it (Settings → Archived). */
+  archived?: true;
 }
 
 export interface AgentView {
@@ -27,6 +30,8 @@ export interface AgentView {
   owner: string;
   sharedWith: string[];
   mainSessionId?: string;
+  /** The main conversation's last message, running turn, waiting requests and the caller's unread replies. */
+  activity: AgentActivity;
   /** Always true: apps built before owners read it as "not everyone's". */
   private: true;
 }
@@ -39,9 +44,12 @@ export interface PersonView {
   seesAll: false;
 }
 
-/** The one visibility rule: an agent is seen by its owner and the people it is shared with. Nobody sees them all. */
+/**
+ * The one visibility rule: an agent is seen by its owner and the people it is shared with. Nobody sees them all, and
+ * nobody sees an archived agent.
+ */
 export function canSee(person: Pick<Person, "id">, rule: AgentRule): boolean {
-  return rule.owner === person.id || rule.sharedWith.includes(person.id);
+  return !rule.archived && (rule.owner === person.id || rule.sharedWith.includes(person.id));
 }
 
 function ids(value: unknown, owner: string): string[] {
@@ -64,6 +72,17 @@ export interface AgentsBackend {
 
 export class AgentError extends Error {}
 
+/** One agents.json row; a row without an owner is `local`'s. */
+function ruleOf(row: Record<string, unknown>, local: string): AgentRule {
+  const owner = typeof row.owner === "string" && row.owner ? row.owner : local;
+  return {
+    owner,
+    sharedWith: ids(row.sharedWith, owner),
+    ...(typeof row.mainSessionId === "string" ? { mainSessionId: row.mainSessionId } : {}),
+    ...(row.archived === true ? { archived: true as const } : {}),
+  };
+}
+
 const AVATAR_MAX_BYTES = 96 * 1024;
 const AVATAR_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -83,7 +102,12 @@ export class Agents {
   readonly file: string;
   readonly entriesFile: string;
   private cached:
-    | { key: string; rules: Map<string, AgentRule>; raw: Record<string, unknown> }
+    | {
+        key: string;
+        rules: Map<string, AgentRule>;
+        raw: Record<string, unknown>;
+        mainSessions: ReadonlySet<string>;
+      }
     | undefined;
   private hiddenCache = new Map<string, ReadonlySet<string>>();
   private visibleCache = new Map<string, ReadonlySet<string>>();
@@ -94,6 +118,7 @@ export class Agents {
     readonly root: string,
     readonly people: People,
     private readonly backend: AgentsBackend,
+    private readonly activity?: Activity,
   ) {
     this.agentsDir = join(root, "agents");
     this.file = join(root, "daemon", "agents.json");
@@ -123,15 +148,8 @@ export class Agents {
     const local = this.people.current().local;
     const rules = new Map<string, AgentRule>();
     const entries = record(raw.agents) ?? {};
-    for (const [directory, value] of Object.entries(entries)) {
-      const row = record(value) ?? {};
-      const owner = typeof row.owner === "string" && row.owner ? row.owner : local;
-      rules.set(directory, {
-        owner,
-        sharedWith: ids(row.sharedWith, owner),
-        ...(typeof row.mainSessionId === "string" ? { mainSessionId: row.mainSessionId } : {}),
-      });
-    }
+    for (const [directory, value] of Object.entries(entries))
+      rules.set(directory, ruleOf(record(value) ?? {}, local));
     if (existsSync(this.agentsDir))
       for (const name of readdirSync(this.agentsDir)) {
         if (name.startsWith(".")) continue;
@@ -139,7 +157,9 @@ export class Agents {
         if (!rules.has(directory) && statSync(directory).isDirectory())
           rules.set(directory, { owner: local, sharedWith: [] });
       }
-    this.cached = { key, rules, raw };
+    const mainSessions = new Set<string>();
+    for (const rule of rules.values()) if (rule.mainSessionId) mainSessions.add(rule.mainSessionId);
+    this.cached = { key, rules, raw, mainSessions };
     this.hiddenCache.clear();
     this.visibleCache.clear();
     return this.cached;
@@ -147,6 +167,11 @@ export class Agents {
 
   rule(directory: string): AgentRule | undefined {
     return this.state().rules.get(directory);
+  }
+
+  /** Every agent's main session id. */
+  mainSessions(): ReadonlySet<string> {
+    return this.state().mainSessions;
   }
 
   /**
@@ -209,8 +234,16 @@ export class Agents {
     return names;
   }
 
-  private async views(directories: string[]): Promise<AgentView[]> {
-    const projects = await this.backend.projects().catch(() => []);
+  private async views(person: Person, directories: string[]): Promise<AgentView[]> {
+    const conversations: ActivityAgent[] = [];
+    for (const directory of directories) {
+      const mainSessionId = this.rule(directory)?.mainSessionId;
+      conversations.push(mainSessionId ? { directory, mainSessionId } : { directory });
+    }
+    const [projects, activity] = await Promise.all([
+      this.backend.projects().catch(() => []),
+      this.activity?.of(person.id, conversations),
+    ]);
     const byFolder = new Map(projects.map((project) => [project.worktree, project]));
     const names = this.entryNames();
     return directories.map((directory) => {
@@ -230,6 +263,7 @@ export class Agents {
         owner: rule.owner,
         sharedWith: [...rule.sharedWith],
         ...(rule.mainSessionId ? { mainSessionId: rule.mainSessionId } : {}),
+        activity: activity?.get(directory) ?? NO_ACTIVITY,
         private: true as const,
       };
     });
@@ -240,7 +274,7 @@ export class Agents {
     const visible = [...rules]
       .filter(([, rule]) => canSee(person, rule))
       .map(([directory]) => directory);
-    const views = await this.views(visible);
+    const views = await this.views(person, visible);
     return views.sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -276,7 +310,13 @@ export class Agents {
       throw new AgentError("sharedWith names someone who isn't in the household");
     this.write(directory, { ...rule, sharedWith: ids(value.sharedWith, rule.owner) });
     this.backend.changed();
-    return (await this.views([directory]))[0]!;
+    return (await this.views(person, [directory]))[0]!;
+  }
+
+  /** The person has read the agent's main conversation: its unread count drops to nothing, on every device. */
+  read(person: Person, input: unknown): void {
+    const { rule } = this.visibleRule(person, record(input)?.directory);
+    if (rule.mainSessionId) this.activity?.read(person.id, rule.mainSessionId);
   }
 
   /** The agent's main conversation, created on its first open (one creation at a time per agent). */
@@ -295,8 +335,12 @@ export class Agents {
       const folder = await this.backend.sessionFolder(rule.mainSessionId);
       if (folder === directory) return rule.mainSessionId;
     }
-    const [view] = await this.views([directory]);
-    const sessionId = await this.backend.createSession(directory, view!.name);
+    const projects = await this.backend.projects().catch(() => []);
+    const project = projects.find((candidate) => candidate.worktree === directory);
+    const sessionId = await this.backend.createSession(
+      directory,
+      project?.name || this.entryNames().get(directory) || basename(directory),
+    );
     this.write(directory, { ...this.rule(directory)!, mainSessionId: sessionId });
     this.backend.changed();
     return sessionId;
