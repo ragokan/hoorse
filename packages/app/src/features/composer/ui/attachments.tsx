@@ -8,7 +8,6 @@ import { cx, Icon, Lightbox, Menu, MenuItem, TooltipContent, UiText } from "../.
 import type { ComposerFile } from "../logic/files";
 import { getFileTypeLabel } from "../logic/files";
 import { composerToolbarGeometry, touchComposerControls } from "../logic/geometry";
-import { TOOLBAR_DISC_GLYPH_SIZES } from "../../../ui/mobile/sizing";
 import { ComposerMenuSheet } from "./composer-sheet";
 
 export interface AttachmentMenuItem {
@@ -19,26 +18,23 @@ export interface AttachmentMenuItem {
   onSelect: () => void;
 }
 
-/** Attach's plus: the shared disc glyph (16 touch) inside the 32 pt disc; 15 with a pointer. */
-const ATTACH_GLYPH = { touch: TOOLBAR_DISC_GLYPH_SIZES.touch, pointer: 15 } as const;
-
 export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disabled: boolean }) {
   const open = signal(false);
   const touch = touchComposerControls;
   const geometry = () => composerToolbarGeometry(touch(), isCompact());
   const trigger = () => {
-    const slop = geometry().slop;
+    // Attach's own slop: its smaller disc still reaches the 44 pt touch / 28 pt pointer floor.
+    const slop = geometry().attachSlop;
     return (
     <View
       class={cx(
         "group shrink-0 items-center justify-center rounded-full border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
         props.disabled && "opacity-50",
       )}
-      // The gap before the next control: 6 touch-sized, the toolbar gap (4) pointer-sized.
-      style={{ width: geometry().disc, height: geometry().disc, marginRight: touch() ? 6 : geometry().gap }}
+      style={{ width: geometry().attachDisc, height: geometry().attachDisc, marginRight: geometry().attachGap }}
       role={isCompact() ? "button" : undefined}
       disabled={isCompact() ? props.disabled : undefined}
-      hitSlop={slop === undefined ? undefined : { top: slop, bottom: slop, left: slop, right: slop }}
+      hitSlop={slop > 0 ? { top: slop, bottom: slop, left: slop, right: slop } : undefined}
       accessibilityLabel="Add attachment"
       testID="message-input-attach-button"
       tooltip={isNative ? undefined : <TooltipContent label="Add attachment" placement="top" offset={8} />}
@@ -47,7 +43,7 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
         open.set(true);
       } : undefined}
     >
-      <Icon name="plus" size={touch() ? ATTACH_GLYPH.touch : ATTACH_GLYPH.pointer} color="foreground-secondary" hoverColor="foreground" />
+      <Icon name="plus" size={geometry().attachGlyph} color="foreground-secondary" hoverColor="foreground" />
     </View>
     );
   };

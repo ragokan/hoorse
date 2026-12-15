@@ -1,7 +1,7 @@
-// The context window meter in the composer's toolbar, before Send: a 32 pt touch disc (28 on the pointer) with the ring
-// and, on the desktop, a hover card above it with the summary. Pointer sizing: the ring 20, stroke 2; touch sizing:
-// 16 at 2 — smaller than the attach, model and send discs it sits among, inside the same disc-sized press frame.
-// The track surface3, the progress drawn clockwise from twelve. Touch-sized the disc
+// The context window meter in the composer's toolbar, before Send: a 32 pt touch frame (28 on the pointer) with the ring
+// and, on the desktop, a hover card above it with the summary. Pointer sizing: the ring 16, stroke 1.75; touch sizing:
+// 12 at 1.75 — smaller than the attach, model and send discs it sits among, inside the same disc-sized press frame.
+// The track surface3, the progress drawn clockwise from twelve. Touch-sized the frame
 // takes 6 pt of hit slop on each side to the 44 pt target.
 import { Canvas, signal, token, View } from "nsh";
 import { isCompact, isNative } from "../../../app";

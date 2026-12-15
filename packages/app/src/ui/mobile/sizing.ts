@@ -116,7 +116,7 @@ export const ICON_BUTTON_SIZING: Record<"large" | "small", SizingValue> = {
 export const TOOLBAR_CONTROL_SIZES: SizingValue = { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT };
 export const TOOLBAR_CONTROL_HEIGHT: LayoutValue = bySizing(TOOLBAR_CONTROL_SIZES);
 
-/** The disc of a filled toolbar control (send, stop, Create) and the frame of every other toolbar control: 32 touch, 28 pointer. */
+/** The disc of a filled toolbar control (Send, Create) and the frame of the other toolbar controls (Attach has its own table): 32 touch, 28 pointer. */
 export const TOOLBAR_DISC_SIZES: SizingValue = { touch: 32, pointer: TOOLBAR_CONTROL_SIZES.pointer };
 export const TOOLBAR_DISC_SIZE: LayoutValue = bySizing(TOOLBAR_DISC_SIZES);
 
@@ -170,7 +170,7 @@ export function toolbarGlyphsFor(sizing: ControlSizing): ToolbarGlyphs {
   return TOOLBAR_GLYPHS[sizing];
 }
 
-/** The context ring in a toolbar row: 20 pt pointer-sized and 16 touch-sized at a 2 pt stroke, smaller than the
+/** The context ring in a toolbar row: 16 pt pointer-sized and 12 touch-sized at a 1.75 pt stroke, smaller than the
  * 28/32 pt discs it sits among; the press frame and its slop are unchanged. */
 export interface ToolbarRing {
   size: number;
@@ -178,12 +178,19 @@ export interface ToolbarRing {
 }
 
 export const TOOLBAR_RINGS: Record<ControlSizing, ToolbarRing> = {
-  touch: { size: 16, strokeWidth: 2 },
-  pointer: { size: 20, strokeWidth: 2 },
+  touch: { size: 12, strokeWidth: 1.75 },
+  pointer: { size: 16, strokeWidth: 1.75 },
 };
 
-/** The glyph inside a toolbar disc (Send's arrow, Attach's plus): 16 touch, 16 pointer. */
+/** The glyph inside a filled toolbar disc (Send's arrow, Create's corner arrow): 16 touch, 16 pointer. */
 export const TOOLBAR_DISC_GLYPH_SIZES: SizingValue = { touch: 16, pointer: ICON_SIZE.md };
+
+/**
+ * Attach's round + disc and its glyph: two steps below the 32/28 discs around it, 26/12 touch and 24/12 pointer.
+ * The frame shrinks with the disc; Attach's hit slop and gap (geometry.ts) keep its press target at 44 / 28.
+ */
+export const TOOLBAR_ATTACH_SIZES: SizingValue = { touch: 26, pointer: 24 };
+export const TOOLBAR_ATTACH_GLYPH_SIZES: SizingValue = { touch: 12, pointer: 12 };
 
 /**
  * Stop (Ink & Signal): a 30 pt rounded square pointer-sized and a 32 pt disc touch-sized, each inside the toolbar row (28 /

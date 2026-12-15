@@ -100,16 +100,19 @@ describe("composer.test", () => {
     const gapEmpty = () => app.layout("id:message-input-toolbar")!.y - (app.layout("id:message-input")!.y + app.layout("id:message-input")!.height);
     expect(gapEmpty()).toBe(8);
     expect(app.layout("id:message-input-toolbar")?.height).toBe(28);
-    // Pointer sizing: the + and the context-usage ring are 28 pt, like the send disc below (no touch slop).
+    // Pointer sizing: the context ring's frame stays 28 pt like the send disc; Attach is 24 with 2 pt of slop.
     const pointer = composerToolbarGeometry(false, false);
-    expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 20, 2, undefined]);
+    expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
+    expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
     expect(pointer.ring).toBeLessThan(pointer.disc);
-    for (const id of ["message-input-attach-button", "context-window-meter"]) {
+    expect(pointer.attachDisc).toBeLessThan(pointer.disc);
+    for (const [id, size] of [["message-input-attach-button", 24], ["context-window-meter", 28]] as const) {
       const frame = app.layout(`id:${id}`)!;
-      expect([frame.width, frame.height]).toEqual([28, 28]);
+      expect([frame.width, frame.height]).toEqual([size, size]);
     }
     // The + takes the toolbar's 4 pt gap before the model chip, like the gaps between the other controls.
     const attach = app.layout("id:message-input-attach-button")!;
+    expect(attach.width + 2 * (pointer.attachSlop ?? 0)).toBe(28);
     const chip = app.layout("id:combined-model-selector")!;
     expect(chip.x - (attach.x + attach.width)).toBe(4);
     await app.type("id:message-input", "One");
