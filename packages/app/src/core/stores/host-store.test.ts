@@ -3,7 +3,7 @@
 // rename, archive) and message paging. Runs the real HostStore on the in-memory FakeTransport.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
-import { effect } from "nsh";
+import { computed, effect } from "nsh";
 import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
 import { buildSidebarProjects, buildStatusGroups, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
@@ -711,6 +711,32 @@ describe("actions", () => {
     const before = reads();
     fake.emit("session.model.selected", { sessionID: fixtureIds.idle, model: { providerID: "q", id: "gamma" } });
     await until(() => reads() > before, "the re-read after an external switch");
+    core.dispose();
+  });
+
+  test("a session's status does not recompute when another session's timeline opens", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const other = fixtureIds.longTimeline;
+    let evaluations = 0;
+    const status = computed(() => {
+      evaluations += 1;
+      return host.sessionStatus(other)?.type;
+    });
+    expect(status()).toBe("busy");
+    const before = evaluations;
+    const timeline = host.openSession(fixtureIds.working);
+    await until(() => timeline.state() === "ready", "the other session's timeline");
+    expect(status()).toBe("busy");
+    expect(evaluations).toBe(before);
+    timeline.release();
+    expect(status()).toBe("busy");
+    expect(evaluations).toBe(before);
+    // Its own timeline's creation is the session's concern and recomputes it once.
+    const own = host.openSession(other);
+    await until(() => own.state() === "ready", "its own timeline");
+    expect(status()).not.toBeUndefined();
+    expect(evaluations).toBe(before + 1);
+    own.release();
     core.dispose();
   });
 

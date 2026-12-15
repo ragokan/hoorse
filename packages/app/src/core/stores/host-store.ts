@@ -423,6 +423,7 @@ export class HostStore {
     for (const jobs of this.jobReads.values()) jobs.dispose();
     for (const todos of this.todoReads.values()) todos.dispose();
     this.timelines.clear();
+    this.timelineRevisionSignals.clear();
     this.pageLimits.clear();
     this.catalogs.clear();
     this.commandCatalogs.clear();
@@ -992,6 +993,23 @@ export class HostStore {
     });
   }
 
+  private readonly timelineRevisionSignals = new Map<string, { read: Accessor<number>; bump: () => void }>();
+
+  /** Per-session timeline creation/removal revision: a status reads only its own session's. */
+  private timelineRevision(id: string): number {
+    let entry = this.timelineRevisionSignals.get(id);
+    if (!entry) {
+      const revision = signal(0);
+      entry = { read: () => revision(), bump: () => revision.update((n) => n + 1) };
+      this.timelineRevisionSignals.set(id, entry);
+    }
+    return entry.read();
+  }
+
+  private bumpTimelineRevision(id: string) {
+    this.timelineRevisionSignals.get(id)?.bump();
+  }
+
   private sortedSource: ReadonlyMap<string, SessionInfo> | null = null;
   private sorted: SessionInfo[] = [];
   /** Non-archived sessions of the host (plus ones archived since the last read), newest update first. */
@@ -1014,7 +1032,7 @@ export class HostStore {
     const active = this.activeSignal().has(id);
     if (!active && !this.sessionsSignal().has(id)) return undefined;
     if (!active) return { type: "idle" };
-    this.timelinesVersion();
+    this.timelineRevision(id);
     const retry = this.timelines.get(id)?.timeline.retry();
     if (retry) return { type: "retry", attempt: retry.attempt, next: retry.at, message: retry.error.message };
     return { type: "busy" };
@@ -1377,6 +1395,7 @@ export class HostStore {
       // its rows in its first frame.
       holder.timeline.start();
       this.timelinesVersion.update((n) => n + 1);
+      this.bumpTimelineRevision(sessionID);
     }
     this.resident.delete(sessionID);
     entry.refs++;
@@ -1420,6 +1439,8 @@ export class HostStore {
       this.pageLimits.delete(sessionID);
     }
     this.timelinesVersion.update((n) => n + 1);
+    this.bumpTimelineRevision(sessionID);
+    this.timelineRevisionSignals.delete(sessionID);
   }
 
   /**
