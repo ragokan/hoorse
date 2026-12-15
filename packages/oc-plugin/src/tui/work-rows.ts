@@ -350,8 +350,10 @@ function repoSection(state: WorkStateResponse | null): Section | null {
     if (checkout.pr === null) {
       rows.push({ key: "repo:pr", segments: [{ text: "No pull request yet", tone: "muted" }] });
     } else if (checkout.pr) {
-      // BranchPr carries no title; the linked ref's live title fills it when the PR is also linked.
-      rows.push(prRow(checkout.pr, "repo:pr", state?.links[checkout.pr.ref]?.title));
+      // The PR's own title; an older answer without one falls back to the linked ref's live title.
+      rows.push(
+        prRow(checkout.pr, "repo:pr", checkout.pr.title ?? state?.links[checkout.pr.ref]?.title),
+      );
     }
     if (checkout.last) {
       rows.push({

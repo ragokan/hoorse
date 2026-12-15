@@ -192,7 +192,7 @@ export function workTreeWithPr(now = Date.now()): WorkStateResponse {
     },
     repo: {
       kind: "tree",
-      checkout: { ...checkout, pr: { ref: prRef, number: 681, state: "open", url: "https://github.com/hoorse/hoorse/pull/681", checks: { passed: 9, total: 9, state: "pass" } } },
+      checkout: { ...checkout, pr: { ref: prRef, number: 681, state: "open", url: "https://github.com/hoorse/hoorse/pull/681", title: "Move the pill to the background", checks: { passed: 9, total: 9, state: "pass" } } },
     },
     gh: "ok",
   };

@@ -204,6 +204,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
         number: 681,
         state: "open",
         url: "https://github.com/acme/widget/pull/681",
+        title: "Branch PR",
         checks: { passed: 1, total: 1, state: "pass" },
       },
     },

@@ -127,7 +127,7 @@ function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | 
                 {`#${value().number}`}
               </UiText>
               <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
-                {value().ref}
+                {value().title ?? props.state?.links[value().ref]?.title ?? "Pull request"}
               </UiText>
             </View>
             <LinkRowStatusValue status={branchPrStatus(value(), props.state?.links[value().ref])} stale={props.state?.links[value().ref]?.stale === true} />

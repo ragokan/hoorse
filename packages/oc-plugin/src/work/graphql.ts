@@ -3,14 +3,15 @@
 // recorded-fixture tests can check every state combination without a process.
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import { workCache, type Cached } from "./cache";
-import type {
-  BranchPr,
-  ChecksSummary,
-  LinkKind,
-  LinkState,
-  LinkStateName,
-  MergeState,
-  ReviewState,
+import {
+  WORK_LIMITS,
+  type BranchPr,
+  type ChecksSummary,
+  type LinkKind,
+  type LinkState,
+  type LinkStateName,
+  type MergeState,
+  type ReviewState,
 } from "./shared";
 
 export interface QueryTarget {
@@ -77,6 +78,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+/** A title within WORK_LIMITS.title characters, marked with an ellipsis when cut. */
+function clipTitle(value: string | null): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const points = Array.from(trimmed);
+  if (points.length <= WORK_LIMITS.title) return trimmed;
+  return `${points
+    .slice(0, WORK_LIMITS.title - 1)
+    .join("")
+    .trimEnd()}…`;
 }
 
 function linkedStateName(node: Record<string, unknown>): LinkStateName {
@@ -247,6 +260,8 @@ function branchPrOf(node: Record<string, unknown>, nameWithOwner: string): Branc
     state: linkedStateName(node),
     url,
   };
+  const title = clipTitle(text(node.title));
+  if (title) pr.title = title;
   const checks = checksOf(node);
   if (checks) pr.checks = checks;
   return pr;

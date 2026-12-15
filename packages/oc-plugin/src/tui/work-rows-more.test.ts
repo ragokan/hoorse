@@ -112,6 +112,7 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
           number: 681,
           state: "open",
           url: "https://x/681",
+          title: "Move the pill to the background",
           checks: { passed: 9, total: 9, state: "pass" },
         },
       },
@@ -123,7 +124,7 @@ test("a work tree draws branch, changes, pull request and last commit", () => {
   expect(out[1]).toContain("↑8");
   expect(out[2]).toContain("3 uncommitted files");
   expect(out[2]).toContain("+46 −12");
-  expect(out[3]).toContain("#681");
+  expect(out[3]).toContain("#681 Move the pill");
   expect(out[3]).toContain("● 9/9");
   expect(out[4]).toBe("8789c9c Tidy the shared checks row");
   for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);

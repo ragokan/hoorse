@@ -174,6 +174,8 @@ export interface BranchPr {
   number: number;
   state: LinkStateName;
   url: string;
+  /** The pull request's title, cut to WORK_LIMITS.title characters; absent when GitHub gave none. */
+  title?: string;
   checks?: ChecksSummary;
 }
 

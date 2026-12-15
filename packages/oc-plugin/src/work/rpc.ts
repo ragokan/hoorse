@@ -49,6 +49,7 @@ const branchPr = {
     number: { type: "integer", minimum: 1 },
     state: stateName,
     url: { type: "string" },
+    title: text,
     checks: checksSummary,
   },
 } as const;

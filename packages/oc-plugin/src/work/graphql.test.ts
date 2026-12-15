@@ -279,12 +279,38 @@ test("the branch lookup returns the first pull request, with its number, state a
     number: 681,
     state: "open",
     url: "https://github.com/Acme/Widget/pull/681",
+    title: "Branch PR",
     checks: { passed: 1, total: 1, state: "pass" },
   });
   expect(
     parseRepoResponse(recorded({ pr: { nodes: [] } }), { repo: "acme/widget", numbers: [] }, 1)!
       .branchPr,
   ).toBeNull();
+});
+
+test("a branch pull request's title is cut to the link title limit and absent when GitHub gave none", () => {
+  const node = (title: unknown) => ({
+    number: 7,
+    title,
+    url: "https://github.com/Acme/Widget/pull/7",
+    state: "OPEN",
+    isDraft: false,
+    merged: false,
+    baseRefName: "main",
+    headRefName: "feat/x",
+  });
+  const read = (title: unknown) =>
+    parseRepoResponse(
+      recorded({ pr: { nodes: [node(title)] } }),
+      { repo: "acme/widget", numbers: [], branch: "feat/x" },
+      1,
+    )!.branchPr;
+  const long = read("x".repeat(200))!.title!;
+  expect(Array.from(long)).toHaveLength(120);
+  expect(long.endsWith("…")).toBe(true);
+  expect(read("  Short title  ")!.title).toBe("Short title");
+  expect(read("   ")).not.toHaveProperty("title");
+  expect(read(null)).not.toHaveProperty("title");
 });
 
 test("withBases resolves a base branch to a linked PR in the same repository and keeps branch names otherwise", () => {
