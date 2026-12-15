@@ -112,7 +112,7 @@ function openRequestedFile(filePath: ScopedPath): Promise<FileHandle> {
 }
 
 export async function streamExplorerFile(
-  { root, relativePath }: ReadFileParams,
+  { root, relativePath, maxBytes }: ReadFileParams & { maxBytes?: number },
   consume: (file: FileExplorerFileStream) => Promise<void>,
 ): Promise<void> {
   const filePath = await resolveScopedPath({ root, relativePath });
@@ -125,6 +125,9 @@ export async function streamExplorerFile(
     }
 
     const advertisedSize = Number(stats.size);
+    if (maxBytes && advertisedSize > maxBytes) {
+      throw new Error("File is too large to display");
+    }
     const advertisedRevision = fileRevision(stats);
     const { kind, mimeType } = await sniffFileType(handle, filePath.resolvedPath, advertisedSize);
 

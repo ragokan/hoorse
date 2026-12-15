@@ -2,6 +2,7 @@ import { waitFor } from "../../../../../../test-utils/bun.js";
 import {
   mkdirSync,
   mkdtempSync,
+  promises as fileSystem,
   readdirSync,
   realpathSync,
   rmSync,
@@ -545,6 +546,34 @@ describe("FilesSession", () => {
         payload: expect.objectContaining({ error: "File is too large to display" }),
       }),
     ]);
+  });
+
+  test("opens a maxBytes-limited preview once", async () => {
+    const cwd = makeDir("folder-files-read-single-open-");
+    writeFileSync(join(cwd, "notes.txt"), "hello world");
+    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
+    const originalOpen = fileSystem.open;
+    let opens = 0;
+    fileSystem.open = (async (...args: Parameters<typeof originalOpen>) => {
+      opens += 1;
+      return originalOpen(...args);
+    }) as typeof originalOpen;
+    try {
+      await subsystem.handleFileExplorerRequest({
+        type: "file_explorer_request",
+        cwd,
+        path: "notes.txt",
+        mode: "file",
+        requestId: "req-read-single-open",
+        acceptBinary: true,
+        maxBytes: 1024,
+      });
+    } finally {
+      fileSystem.open = originalOpen;
+    }
+    expect(opens).toBe(1);
+    expect(emitted).toEqual([]);
+    expect(binary.length).toBeGreaterThan(0);
   });
 
   test("streams a real file larger than the socket limit as paced ordered chunks", async () => {
