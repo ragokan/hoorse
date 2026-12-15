@@ -1,3 +1,4 @@
+import { promises as fileSystem } from "node:fs";
 import { mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,9 +16,10 @@ function inertHandle(): ReturnType<typeof setTimeout> {
 class ObservationControls implements FileObserverDependencies {
   watches = 0;
   closes = 0;
+  intervals = 0;
   private change: ((filename: string | null) => void) | null = null;
-  private timeout: (() => void | Promise<void>) | null = null;
-  private interval: (() => void | Promise<void>) | null = null;
+  private timeouts = new Map<ReturnType<typeof setTimeout>, () => void | Promise<void>>();
+  private intervalCallbacks = new Map<ReturnType<typeof setInterval>, () => void | Promise<void>>();
 
   watchDirectory(_directory: string, onChange: (filename: string | null) => void) {
     this.watches += 1;
@@ -26,24 +28,27 @@ class ObservationControls implements FileObserverDependencies {
   }
 
   setTimeout(callback: () => void | Promise<void>): ReturnType<typeof setTimeout> {
-    this.timeout = callback;
-    return inertHandle();
+    const handle = inertHandle();
+    this.timeouts.set(handle, callback);
+    return handle;
   }
 
-  clearTimeout(): void {
-    this.timeout = null;
+  clearTimeout(handle: ReturnType<typeof setTimeout>): void {
+    this.timeouts.delete(handle);
   }
 
   setInterval(callback: () => void | Promise<void>): ReturnType<typeof setInterval> {
-    this.interval = callback;
-    return inertHandle();
+    const handle = inertHandle();
+    this.intervals += 1;
+    this.intervalCallbacks.set(handle, callback);
+    return handle;
   }
 
-  clearInterval(): void {
-    this.interval = null;
+  clearInterval(handle: ReturnType<typeof setInterval>): void {
+    this.intervalCallbacks.delete(handle);
   }
 
-  signalFileChange(filename: string): void {
+  signalFileChange(filename: string | null): void {
     this.change?.(filename);
   }
 
@@ -53,9 +58,13 @@ class ObservationControls implements FileObserverDependencies {
   }
 
   async flushPendingChange(): Promise<void> {
-    const timeout = this.timeout;
-    this.timeout = null;
-    await timeout?.();
+    const callbacks = [...this.timeouts.values()];
+    this.timeouts.clear();
+    for (const callback of callbacks) await callback();
+  }
+
+  async tickIntervals(): Promise<void> {
+    await Promise.all([...this.intervalCallbacks.values()].map((callback) => callback()));
   }
 }
 
@@ -183,6 +192,39 @@ describe("FileObserver", () => {
     expect(updates).toEqual([{ cwd: aliasRoot, path: "file.txt" }]);
     direct.unsubscribe();
     alias.unsubscribe();
+  });
+
+  test("idle polling ticks stat unchanged files without opening them", async () => {
+    const root = await workspace();
+    const controls = new ObservationControls();
+    controls.watchDirectory = () => {
+      throw new Error("private detail");
+    };
+    const observer = new FileObserver(controls);
+    const updates: string[] = [];
+    const subscription = await observer.subscribe({ cwd: root, path: "file.txt" }, (version) =>
+      updates.push(version.status),
+    );
+    expect(controls.intervals).toBe(1);
+    const originalOpen = fileSystem.open;
+    let opens = 0;
+    fileSystem.open = (async (...args: Parameters<typeof originalOpen>) => {
+      opens += 1;
+      return originalOpen(...args);
+    }) as typeof originalOpen;
+    try {
+      await controls.tickIntervals();
+      await controls.tickIntervals();
+      expect(opens).toBe(0);
+      expect(updates).toEqual([]);
+      await writeFile(path.join(root, "file.txt"), "changed content", "utf8");
+      await controls.tickIntervals();
+      expect(opens).toBe(1);
+      expect(updates).toEqual(["ready"]);
+    } finally {
+      fileSystem.open = originalOpen;
+      subscription.unsubscribe();
+    }
   });
 
   test("publishes deletion without dropping the subscription", async () => {

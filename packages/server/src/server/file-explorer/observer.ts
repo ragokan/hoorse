@@ -1,7 +1,12 @@
 import { watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import type { FileVersion } from "@hoorse/protocol/messages";
-import { getExplorerFileVersion, resolveExplorerFilePath } from "./service.js";
+import {
+  getExplorerFileVersion,
+  resolveExplorerFilePath,
+  statExplorerFileVersion,
+  type ExplorerFileStat,
+} from "./service.js";
 import type { Logger } from "pino";
 
 interface FileWatch {
@@ -153,6 +158,13 @@ export class FileObserver {
 
   private async restate(target: string, observed: ObservedFile): Promise<void> {
     if (this.observed.get(target) !== observed) return;
+    const stat = await statExplorerFileVersion({
+      root: observed.cwd,
+      relativePath: observed.path,
+    });
+    const currentFingerprint = statFingerprint(stat);
+    if ([...observed.listeners.values()].every((sub) => sub.fingerprint === currentFingerprint))
+      return;
     const version = await getExplorerFileVersion({
       root: observed.cwd,
       relativePath: observed.path,
@@ -185,6 +197,10 @@ export class FileObserver {
 function fingerprint(version: FileVersion): string {
   if (version.status !== "ready") return version.status;
   return `${version.status}:${version.revision ?? `${version.size}:${version.modifiedAt}`}`;
+}
+
+function statFingerprint(stat: ExplorerFileStat): string {
+  return stat.status === "ready" ? `ready:${stat.revision}` : stat.status;
 }
 
 export const folderFileObserver = new FileObserver();
