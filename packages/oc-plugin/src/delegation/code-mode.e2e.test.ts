@@ -1,0 +1,407 @@
+import { expect, test } from "bun:test";
+import type { ModelTurn } from "../../test-utils/opencode-model.js";
+import { startService, type Fixture } from "./fixture-service.js";
+import { callTool } from "./fixture-tools.js";
+import { callRPC, record, toolValue } from "./fixture-rpc.js";
+import { eventually } from "../../test-utils/fixtures";
+import { delegationNamespace } from "./code-mode.js";
+import { childTitled, modelRequests, rootSession } from "./subagent-fixture.js";
+
+const delegationTools = [
+  "models",
+  "peer_status",
+  "subagent_list",
+  "subagent_status",
+  "subagent_wait",
+  "subagent_cancel",
+  "subagent_archive",
+];
+const directTools = ["subagent", "subagent_send", "peer_send"];
+
+function deny(action: string) {
+  return {
+    mode: "all" as const,
+    model: "hoorse-test/scripted",
+    permissions: [{ action, resource: "*", effect: "deny" as const }],
+  };
+}
+
+/** Runs one scripted parent turn and returns what the model was sent for it. */
+async function ask(service: Fixture, sessionID: string, turns: ModelTurn[]) {
+  const index = modelRequests(service, "scripted");
+  turns.forEach((turn, offset) => {
+    service.turns[index + offset] = turn;
+  });
+  await service.client.session.prompt({ sessionID, text: "Go" });
+  await service.client.experimental.session.wait({ sessionID });
+  const body = record(
+    service.model.requests.filter((request) => request.model === "scripted")[index]!.body,
+  );
+  const tools = body.tools as {
+    function: { name: string; description: string; parameters: unknown };
+  }[];
+  return {
+    direct: tools.map((tool) => tool.function.name),
+    described: new Map(tools.map((tool) => [tool.function.name, tool.function])),
+    // The Code Mode catalog is part of the system instructions, not of the tool list.
+    instructions: JSON.stringify(body.messages),
+  };
+}
+
+function nestedCalls(state: Awaited<ReturnType<typeof callTool>>) {
+  if (state.status !== "completed") throw new Error("Expected a completed execute call");
+  const calls = state.metadata?.toolCalls;
+  return (Array.isArray(calls) ? calls : []) as { tool: string; status: string }[];
+}
+
+function json(state: Awaited<ReturnType<typeof callTool>>) {
+  if (state.status !== "completed" || state.content[0]?.type !== "text")
+    throw new Error("Expected a completed execute call with text");
+  return record(JSON.parse(state.content[0].text));
+}
+
+test("delegation reads are Code Mode only; webfetch keeps its native direct placement", async () => {
+  const service = await startService();
+  const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("hello web") });
+  try {
+    const parent = await rootSession(service);
+    const launched = await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Code Mode child",
+      prompt: "Finish",
+      group: "cm",
+      permanent: true,
+    });
+    expect(launched.status).toBe("completed");
+    const child = (await service.client.session.list({ parentID: parent.id })).data[0]!;
+    await service.client.experimental.session.wait({ sessionID: child.id });
+
+    // The model is sent the action tools and `execute`, and a catalog naming the rest.
+    const sent = await ask(service, parent.id, [{ text: "Nothing to run" }]);
+    for (const name of [...directTools, "execute", "webfetch"]) expect(sent.direct).toContain(name);
+    for (const name of delegationTools) {
+      expect(sent.direct).not.toContain(name);
+      expect(sent.direct).not.toContain(`delegation_${name}`);
+    }
+    for (const name of delegationTools)
+      expect(sent.instructions).toContain(`tools.delegation.${name}(`);
+    expect(sent.instructions).not.toContain("tools.delegation.subagent_send(");
+    expect(sent.instructions).not.toContain("tools.web.");
+    // The launch tool's guidance names the call inside `execute` and the fallback direct tools.
+    const launchGuidance = sent.described.get("subagent")!.description;
+    expect(launchGuidance).toContain("Inside execute, call tools.delegation.subagent_wait");
+    expect(launchGuidance).toContain(
+      "delegation_subagent_wait or delegation_subagent_status when execute is unavailable",
+    );
+    expect(sent.instructions).toContain(delegationNamespace.description);
+
+    const read = await callTool(service.client, parent.id, "execute", {
+      code: `const [list, status] = await Promise.all([
+        tools.delegation.subagent_list({}),
+        tools.delegation.subagent_status({ sessionID: ${JSON.stringify(child.id)} }),
+      ]);
+      return JSON.stringify({ list: JSON.parse(list), status: JSON.parse(status) });`,
+    });
+    const result = json(read);
+    expect(record((result.list as { local: unknown[] }).local[0]).id).toBe(child.id);
+    expect(record(record(result.status).session).id).toBe(child.id);
+    const page = await callTool(service.client, parent.id, "webfetch", {
+      url: web.url.toString(),
+      format: "text",
+    });
+    expect(page.status === "completed" && page.content).toContainEqual({
+      type: "text",
+      text: "hello web",
+    });
+    // Hoorse summarizes an `execute` row from these names, e.g. "delegation.subagent_list +1".
+    expect(
+      nestedCalls(read)
+        .map((call) => call.tool)
+        .toSorted(),
+    ).toEqual(["delegation.subagent_list", "delegation.subagent_status"]);
+
+    // A wait settles through the same path.
+    const waited = await callTool(service.client, parent.id, "execute", {
+      code: 'return await tools.delegation.subagent_wait({ group: "cm" });',
+    });
+    const settled = json(waited);
+    expect(settled).toMatchObject({ group: "cm", status: "completed" });
+    expect(
+      nestedCalls(waited)
+        .map((call) => call.tool)
+        .toSorted(),
+    ).toEqual(["delegation.subagent_wait"]);
+    expect(nestedCalls(waited).every((call) => call.status === "completed")).toBe(true);
+
+    // A refusal inside the script still names the tool it reached, for the row summary.
+    const refused = await callTool(service.client, parent.id, "execute", {
+      code: 'return await tools.delegation.subagent_status({ sessionID: "ses_unrelated" });',
+    });
+    expect(refused.status).toBe("completed");
+    if (refused.status !== "completed") throw new Error("unreachable");
+    expect(refused.metadata?.error).toBe(true);
+    expect(nestedCalls(refused)).toEqual([
+      expect.objectContaining({ tool: "delegation.subagent_status", status: "error" }),
+    ]);
+  } finally {
+    web.stop(true);
+    await service.close();
+  }
+}, 90_000);
+
+test("denying execute lists the same tools directly, and denying a tool removes only that tool", async () => {
+  const service = await startService({
+    agents: {
+      noexec: deny("execute"),
+      nowait: deny("subagent_wait"),
+      noweb: deny("webfetch"),
+    },
+  });
+  try {
+    const session = (agent: string) =>
+      service.client.session.create({ agent, location: { directory: service.directory } });
+
+    // Without Code Mode OpenCode lists its tools directly, under their namespaced names.
+    const fallback = await session("noexec");
+    const direct = await ask(service, fallback.id, [
+      { toolCalls: [{ name: "delegation_subagent_list", args: {} }] },
+      { text: "Listed" },
+    ]);
+    expect(direct.direct).not.toContain("execute");
+    expect(direct.direct).toContain("peer_send");
+    for (const name of delegationTools) expect(direct.direct).toContain(`delegation_${name}`);
+    expect(direct.direct).toContain("webfetch");
+    expect(direct.instructions).not.toContain("tools.delegation.");
+    // Listed directly, each tool's own guidance still says what to call: the name it has now, and
+    // the Code Mode spelling other text and the skill use.
+    for (const name of ["delegation_subagent_wait", "delegation_subagent_status"]) {
+      const description = direct.described.get(name)!.description;
+      expect(description).toContain(
+        "tools.delegation.subagent_wait or tools.delegation.subagent_status",
+      );
+      expect(description).toContain(
+        "delegation_subagent_wait or delegation_subagent_status when execute is unavailable",
+      );
+    }
+    expect(direct.described.get("subagent")!.description).toContain(
+      "delegation_subagent_status when execute is unavailable",
+    );
+    // The retired host surface is absent in the direct fallback too.
+    const hostArgument = JSON.stringify(direct.described.get("subagent")!.parameters);
+    expect(JSON.parse(hostArgument).properties).not.toHaveProperty("host");
+    expect(direct.direct).not.toContain("delegation_hosts");
+    const listed = (await service.client.session.context({ sessionID: fallback.id })).flatMap(
+      (message) =>
+        message.type === "assistant"
+          ? message.content.filter(
+              (part) => part.type === "tool" && part.name === "delegation_subagent_list",
+            )
+          : [],
+    );
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ state: { status: "completed" } });
+
+    // A deny rule for one tool hides it from the catalog and refuses it inside a script.
+    const waitless = await session("nowait");
+    const hidden = await ask(service, waitless.id, [{ text: "Nothing to run" }]);
+    expect(hidden.instructions).not.toContain("tools.delegation.subagent_wait(");
+    expect(hidden.instructions).toContain("tools.delegation.subagent_status(");
+    const attempt = await callTool(service.client, waitless.id, "execute", {
+      code: 'return await tools.delegation.subagent_wait({ group: "cm" });',
+    });
+    expect(attempt.status === "completed" && attempt.metadata?.error).toBe(true);
+
+    const webless = await session("noweb");
+    const noweb = await ask(service, webless.id, [{ text: "Nothing to run" }]);
+    expect(noweb.direct).not.toContain("webfetch");
+    expect(noweb.direct).toContain("execute");
+  } finally {
+    await service.close();
+  }
+}, 90_000);
+
+function results(state: Awaited<ReturnType<typeof callTool>>): string[] {
+  if (state.status !== "completed" || state.content[0]?.type !== "text")
+    throw new Error("Expected a completed execute call with text");
+  return JSON.parse(state.content[0].text);
+}
+
+test("cancel and archive give the same outcome when a script repeats them or runs again", async () => {
+  // Both tools are safe across retries independently of the per-call ID.
+  const service = await startService();
+  try {
+    const parent = await rootSession(service);
+    const workerTurns = () => modelRequests(service, "worker");
+    service.worker[workerTurns()] = {
+      text: Array.from({ length: 200 }, () => "Still working."),
+      delayMs: 50,
+    };
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Runner",
+      prompt: "Work for a long time",
+      permanent: true,
+    });
+    const runner = await childTitled(service, parent.id, "Runner");
+    await eventually(async () =>
+      expect(Object.keys(await service.client.session.active())).toContain(runner.id),
+    );
+
+    const cancel = `const target = { sessionID: ${JSON.stringify(runner.id)} };
+      const first = await tools.delegation.subagent_cancel(target);
+      const second = await tools.delegation.subagent_cancel(target);
+      const [third, fourth] = await Promise.all([
+        tools.delegation.subagent_cancel(target),
+        tools.delegation.subagent_cancel(target),
+      ]);
+      return JSON.stringify([first, second, third, fourth]);`;
+    const interrupted = results(
+      await callTool(service.client, parent.id, "execute", { code: cancel }),
+    );
+    expect(interrupted).toHaveLength(4);
+    for (const result of interrupted)
+      expect(JSON.parse(result)).toEqual({ status: "interrupted", sessionIDs: [runner.id] });
+    expect(Object.keys(await service.client.session.active())).not.toContain(runner.id);
+    const turnsAfterCancel = workerTurns();
+    // The same program as a new call: nothing is resumed, and the child stays stopped.
+    const again = results(await callTool(service.client, parent.id, "execute", { code: cancel }));
+    expect(again).toEqual(interrupted);
+    expect(Object.keys(await service.client.session.active())).not.toContain(runner.id);
+    expect(workerTurns()).toBe(turnsAfterCancel);
+
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Finished",
+      prompt: "Finish",
+      permanent: true,
+    });
+    const finished = await childTitled(service, parent.id, "Finished");
+    await service.client.experimental.session.wait({ sessionID: finished.id });
+    const archive = `const target = { sessionID: ${JSON.stringify(finished.id)} };
+      const inspected = JSON.parse(await tools.delegation.subagent_archive(target));
+      const confirm = { ...target, expectedTreeRevision: inspected.expectedTreeRevision };
+      const outcomes = [];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          outcomes.push(await tools.delegation.subagent_archive(confirm));
+        } catch (error) {
+          outcomes.push("refused: " + String(error));
+        }
+      }
+      return JSON.stringify(outcomes);`;
+    const [archived, repeated] = results(
+      await callTool(service.client, parent.id, "execute", { code: archive }),
+    );
+    expect(JSON.parse(archived!)).toEqual({ status: "archived", sessionIDs: [finished.id] });
+    // The revision it confirmed no longer describes the tree, so the repeat is refused.
+    expect(repeated).toContain("descendant tree changed");
+    const stamp = (await service.client.session.get({ sessionID: finished.id })).time.archived;
+    expect(stamp).toBeDefined();
+    // Running the program again re-inspects and archives nothing a second time.
+    const rerun = results(await callTool(service.client, parent.id, "execute", { code: archive }));
+    expect(JSON.parse(rerun[0]!)).toMatchObject({ status: "archived" });
+    expect((await service.client.session.get({ sessionID: finished.id })).time.archived).toBe(
+      stamp,
+    );
+  } finally {
+    await service.close();
+  }
+}, 90_000);
+
+test("subagent_send stays a direct tool and a script cannot reach it", async () => {
+  const service = await startService();
+  try {
+    const parent = await rootSession(service);
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Receiver",
+      prompt: "Wait for messages",
+      permanent: true,
+    });
+    const child = await childTitled(service, parent.id, "Receiver");
+    await service.client.experimental.session.wait({ sessionID: child.id });
+    const received = async () =>
+      (await service.client.session.context({ sessionID: child.id })).flatMap((message) =>
+        message.type === "user" ? [message.text] : [],
+      );
+    const before = (await received()).length;
+
+    // Not in the catalog, so a script cannot reach it and nothing is delivered.
+    const nested = await callTool(service.client, parent.id, "execute", {
+      code: `return await tools.delegation.subagent_send({ sessionID: ${JSON.stringify(child.id)}, prompt: "from a script", delivery: "queue" });`,
+    });
+    expect(nested.status === "completed" && nested.metadata?.error).toBe(true);
+    await service.client.experimental.session.wait({ sessionID: child.id });
+    expect(await received()).toHaveLength(before);
+
+    // As separate direct calls each send has its own call identity, so both are delivered.
+    for (const prompt of ["first direct", "second direct"]) {
+      const sent = await callTool(service.client, parent.id, "subagent_send", {
+        sessionID: child.id,
+        prompt,
+        delivery: "queue",
+      });
+      expect(toolValue(sent)).toMatchObject({ status: "admitted", delivery: "queue" });
+      await service.client.experimental.session.wait({ sessionID: child.id });
+    }
+    const delivered = await received();
+    expect(delivered).toContain("first direct");
+    expect(delivered).toContain("second direct");
+  } finally {
+    await service.close();
+  }
+}, 90_000);
+
+test("subagent (launch) stays a direct tool: a script cannot launch, and direct launches are tracked", async () => {
+  // OpenCode exposes launch directly. The plugin adds placement and tracking without moving it.
+  const service = await startService();
+  try {
+    const parent = await rootSession(service);
+    const sent = await ask(service, parent.id, [{ text: "Nothing to run" }]);
+    expect(sent.direct).toContain("subagent");
+    expect(sent.instructions).not.toContain("tools.delegation.subagent(");
+    const children = async () => (await service.client.session.list({ parentID: parent.id })).data;
+    const edges = async () => record(await callRPC(service, "edges.list", {})).edges as unknown[];
+
+    const nested = await callTool(service.client, parent.id, "execute", {
+      code: `return await tools.delegation.subagent({ agent: "worker", description: "From a script", prompt: "Never runs" });`,
+    });
+    expect(nested.status === "completed" && nested.metadata?.error).toBe(true);
+    expect(await children()).toHaveLength(0);
+    expect(await edges()).toHaveLength(0);
+
+    // Separate direct calls each have their own identity: every child has exactly one edge.
+    for (const title of ["First", "Second"]) {
+      const launch = await callTool(service.client, parent.id, "subagent", {
+        agent: "worker",
+        description: title,
+        prompt: `Task ${title}`,
+        permanent: true,
+      });
+      expect(launch.status).toBe("completed");
+      expect(JSON.stringify(launch)).toContain("working in the background");
+    }
+    const launched = await children();
+    expect(launched.map((child) => child.title).toSorted()).toEqual(["First", "Second"]);
+    expect((await edges()).map((edge) => record(edge).sessionID).toSorted()).toEqual(
+      launched.map((child) => child.id).toSorted(),
+    );
+    // What Hoorse's working pill and completion rows read: the native tree and the parent's
+    // completion notices, neither of which comes from the launch tool part.
+    for (const child of launched) {
+      expect(child.parentID).toBe(parent.id);
+      await service.client.experimental.session.wait({ sessionID: child.id });
+    }
+    await eventually(async () => {
+      const notices = (
+        await service.client.message.list({ sessionID: parent.id, type: "synthetic" })
+      ).data;
+      const reported = notices.flatMap((message) =>
+        message.metadata?.source === "subagent" ? [message.metadata.childID] : [],
+      );
+      expect(reported.toSorted()).toEqual(launched.map((child) => child.id).toSorted());
+    });
+  } finally {
+    await service.close();
+  }
+}, 90_000);

@@ -1,0 +1,5 @@
+{
+  "name": "catalog-acceptance",
+  "type": "module",
+  "exports": "./index.ts"
+}

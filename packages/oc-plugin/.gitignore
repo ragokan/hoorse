@@ -1,0 +1,9 @@
+node_modules/
+aot/
+*.tsbuildinfo
+.dev/
+artifacts/
+coverage/
+dist/
+*.log
+.env

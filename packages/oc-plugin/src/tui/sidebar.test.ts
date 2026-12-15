@@ -1,0 +1,260 @@
+import { expect, test } from "bun:test";
+import type { Plugin } from "@opencode/plugin/tui";
+import type { UsageSource } from "../usage-sidebar/rpc";
+import { registerUsageSidebar, type Dom } from "./sidebar";
+
+interface Node {
+  tag?: string;
+  text?: string;
+  props: Record<string, unknown>;
+  children: Node[];
+}
+const dom: Dom = {
+  createElement: (tag) => ({ tag, props: {}, children: [] }),
+  createTextNode: (text) => ({ text, props: {}, children: [] }),
+  insertNode: (parent, node) => (parent as Node).children.push(node as Node),
+  setProp: (node, name, value) => ((node as Node).props[name] = value),
+};
+/**
+ * A section as lines of text; a figure in a color other than muted shows as `[color:text]`. OpenTUI
+ * colors a span through `style.fg` and ignores a plain `fg` there.
+ */
+function lines(section: Node): string[] {
+  const flat = (node: Node): string => {
+    if (node.text !== undefined) return node.text;
+    const inner = node.children.map(flat).join("");
+    if (node.tag !== "span") return inner;
+    const style = node.props.style as { fg?: unknown } | undefined;
+    return style?.fg === undefined || style.fg === "muted"
+      ? inner
+      : `[${String(style.fg)}:${inner}]`;
+  };
+  return section.children.map(flat);
+}
+
+const SOURCES: UsageSource[] = [
+  {
+    id: "claude",
+    label: "Claude",
+    unit: "percent",
+    windows: [
+      { label: "5h", value: 29 },
+      { label: "7d", value: 80.4 },
+    ],
+  },
+  {
+    id: "azure",
+    label: "Azure",
+    unit: "usd",
+    windows: [
+      { label: "1d", value: 10.2 },
+      { label: "7d", value: 250 },
+    ],
+  },
+];
+
+const OPENDESIGN: UsageSource = {
+  id: "opendesign",
+  label: "OpenDesign",
+  unit: "percent",
+  windows: [
+    { label: "5h", value: 12 },
+    { label: "7d", value: 40 },
+  ],
+};
+
+type Answer<T> = () => Promise<T>;
+const down = () => Promise.reject(new Error("down"));
+
+function fakeContext(
+  answers: Answer<{ sources: UsageSource[] }>[],
+  limitsAnswers: Answer<unknown>[] = [],
+) {
+  const store = { sources: [] as UsageSource[], opencode: null as unknown };
+  const limitsCalls: unknown[] = [];
+  const claims: { placement: string; render: (input: { sessionID: string }) => unknown }[] = [];
+  const calls: unknown[] = [];
+  const session = {
+    messages: [
+      {
+        id: "a1",
+        type: "assistant",
+        tokens: { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } },
+        model: { providerID: "p", id: "m" },
+      },
+    ],
+    cost: 1.5,
+  };
+  const context = {
+    location: { directory: "/work" },
+    theme: {
+      text: {
+        base: "base",
+        muted: "muted",
+        feedback: { warning: { base: "warning" }, error: { base: "error" } },
+      },
+    },
+    storage: {
+      memory: () => [store, (mutate: (draft: typeof store) => void) => mutate(store)],
+    },
+    client: {
+      rpc: () => ({
+        "usage.sidebar.get": (input: unknown, options: unknown) => {
+          calls.push([input, options]);
+          return (answers.shift() ?? down)();
+        },
+      }),
+      experimental: {
+        usage: {
+          limits: (input: unknown) => {
+            limitsCalls.push(input);
+            return (limitsAnswers.shift() ?? down)();
+          },
+        },
+      },
+    },
+    data: {
+      location: {
+        default: () => ({ directory: "/default" }),
+        model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
+      },
+      session: {
+        get: () => ({ location: { directory: "/work" } }),
+        message: { list: () => session.messages },
+        cost: () => session.cost,
+      },
+    },
+    ui: {
+      slot(claim: Record<string, unknown>) {
+        const placement = "prepend" in claim ? "prepend" : "append";
+        claims.push({ placement, render: claim.render as (typeof claims)[number]["render"] });
+        return () => {};
+      },
+    },
+  };
+  return {
+    context: context as unknown as Plugin.Context,
+    claims,
+    calls,
+    limitsCalls,
+    session,
+    store,
+  };
+}
+
+/** Mounts one claim and returns its accessor's nodes, as the slot's children memo reads them. */
+function mount(claim: { render: (input: { sessionID: string }) => unknown }) {
+  const contents = claim.render({ sessionID: "ses_1" });
+  return contents === null ? null : (contents as () => Node[]);
+}
+
+test("with the built-in Context off, Context and then Usage come first in the sidebar", async () => {
+  const fake = fakeContext([async () => ({ sources: SOURCES })]);
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => true });
+  await Bun.sleep(0);
+  expect(fake.calls).toEqual([[{}, { location: { directory: "/work" } }]]);
+  expect(fake.limitsCalls).toEqual([{ location: { directory: "/work" } }]);
+  const [prepend, append] = fake.claims;
+  expect([prepend!.placement, append!.placement]).toEqual(["prepend", "append"]);
+  expect(mount(append!)).toBeNull();
+  const nodes = mount(prepend!)!();
+  expect(nodes.map(lines)).toEqual([
+    ["Context", "12,345 tokens", "6% used", "$1.50 spent"],
+    ["Usage", "Claude 5h %29 / 7d [warning:%80]", "Azure  1d $10 / 7d $250"],
+  ]);
+  stop();
+});
+
+test("with the built-in Context on, Usage alone goes after the built-in sections", async () => {
+  const fake = fakeContext([async () => ({ sources: SOURCES.slice(1) })]);
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => false });
+  await Bun.sleep(0);
+  const [prepend, append] = fake.claims;
+  expect(mount(prepend!)).toBeNull();
+  expect(mount(append!)!().map(lines)).toEqual([["Usage", "Azure 1d $10 / 7d $250"]]);
+  stop();
+});
+
+test("nodes are kept while the figures hold, rebuilt when one changes, and a section without any is left out", async () => {
+  const fake = fakeContext([async () => ({ sources: [] })]);
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => true });
+  await Bun.sleep(0);
+  const view = mount(fake.claims[0]!)!;
+  const first = view();
+  expect(first.map(lines)).toEqual([["Context", "12,345 tokens", "6% used", "$1.50 spent"]]);
+  // A streamed reply that has not moved the token count re-runs the accessor without new nodes.
+  expect(view()).toBe(first);
+  fake.session.messages[0]!.tokens.output = 1345;
+  expect(view().map(lines)).toEqual([["Context", "13,345 tokens", "7% used", "$1.50 spent"]]);
+  fake.session.messages = [];
+  fake.session.cost = 0;
+  expect(view()).toEqual([]);
+  stop();
+});
+
+test("OpenCode Go comes before OpenDesign and Azure, keeps its figures through a failed read, and leaves with the plan", async () => {
+  const meter = (percent: number, limited = false) => ({ percent, limited, resetsAt: 0 });
+  const go = { rolling: meter(3), weekly: meter(64, true), monthly: meter(20) };
+  const fake = fakeContext(
+    [async () => ({ sources: [OPENDESIGN, ...SOURCES] })],
+    [async () => ({ data: { go } }), down, async () => ({ data: null })],
+  );
+  let tick: (() => Promise<void>) | undefined;
+  const stop = registerUsageSidebar(fake.context, dom, {
+    contextReplaced: () => false,
+    every: (run) => ((tick = run), () => {}),
+  });
+  await Bun.sleep(0);
+  const view = mount(fake.claims[1]!)!;
+  const withGo = [
+    "Usage",
+    "Claude     5h %29 / 7d [warning:%80]",
+    "OpenCode   5h %3  / 7d [error:%100]",
+    "OpenDesign 5h %12 / 7d %40",
+    "Azure      1d $10 / 7d $250",
+  ];
+  expect(view().map(lines)).toEqual([withGo]);
+  await tick!();
+  expect(view().map(lines)).toEqual([withGo]);
+  await tick!();
+  expect(view().map(lines)).toEqual([
+    [
+      "Usage",
+      "Claude     5h %29 / 7d [warning:%80]",
+      "OpenDesign 5h %12 / 7d %40",
+      "Azure      1d $10 / 7d $250",
+    ],
+  ]);
+  expect(fake.limitsCalls).toHaveLength(3);
+  stop();
+});
+
+test("polls each minute, keeps the last figures when the server does not answer, and stops", async () => {
+  const fake = fakeContext([
+    async () => ({ sources: SOURCES }),
+    async () => {
+      throw new Error("down");
+    },
+    async () => ({ sources: SOURCES.slice(0, 1) }),
+  ]);
+  let tick: (() => Promise<void>) | undefined;
+  let interval: number | undefined;
+  const stop = registerUsageSidebar(fake.context, dom, {
+    contextReplaced: () => true,
+    every(run, ms) {
+      tick = run;
+      interval = ms;
+      return () => (tick = undefined);
+    },
+  });
+  await Bun.sleep(0);
+  expect(interval).toBe(60_000);
+  expect(fake.store.sources).toHaveLength(2);
+  await tick!();
+  expect(fake.calls).toHaveLength(2);
+  expect(fake.store.sources).toHaveLength(2);
+  await tick!();
+  expect(fake.store.sources).toHaveLength(1);
+  stop();
+  expect(tick).toBeUndefined();
+});

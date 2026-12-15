@@ -1,0 +1,153 @@
+import { expect, test } from "bun:test";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { startOpenCode } from "../../test-utils/opencode";
+import { eventually, git, improvedPlugin, repository, requests } from "../../test-utils/fixtures";
+
+test("project presentation discovers static icons without changing native icon ownership", async () => {
+  const service = await startOpenCode({ plugins: [improvedPlugin], config: { snapshots: false } });
+  const api = requests(service);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>';
+  const expected = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  try {
+    const directory = await repository(service.root, "static-icons");
+    await mkdir(join(directory, "static"));
+    await Bun.write(join(directory, "static/favicon.svg"), svg);
+    const session = await service.client.session.create({ location: { directory } });
+    const control = join(service.root, "data/opencode-improved/control");
+    await mkdir(control, { recursive: true });
+    const unsupported = await api.request(
+      "/api/rpc/opencode-improved/projects.legacy_missing",
+      control,
+      { input: null },
+    );
+    expect(unsupported.status).toBe(400);
+    expect(await unsupported.json()).toMatchObject({
+      _tag: "RpcError",
+      type: "rpc.method_not_found",
+      message: "Unknown RPC method: opencode-improved.projects.legacy_missing",
+    });
+    // Removed with Codex quota reporting: an older Hoorse meets the same typed refusal.
+    for (const method of ["accounts.preferences.get", "usage.codex.get"]) {
+      const removed = await api.request(`/api/rpc/opencode-improved/${method}`, control, {
+        input: {},
+      });
+      expect(removed.status).toBe(400);
+      expect(await removed.json()).toMatchObject({
+        _tag: "RpcError",
+        type: "rpc.method_not_found",
+        message: `Unknown RPC method: opencode-improved.${method}`,
+      });
+    }
+    const raw = () =>
+      service.client.project
+        .list()
+        .then((rows) => rows.find((row) => row.id === session.projectID));
+    expect((await raw())?.icon?.url).toBeUndefined();
+    const projected = async () =>
+      (await api.rpc(control, "projects.list", null)).find(
+        (row: { id: string }) => row.id === session.projectID,
+      );
+    expect((await projected()).icon.url).toBe(expected);
+    expect((await raw())?.icon?.url).toBeUndefined();
+    expect((await raw())?.icon?.override).toBeUndefined();
+    const manual =
+      "data:image/svg+xml;base64," + Buffer.from(svg.replace("blue", "red")).toString("base64");
+    await api.rpc(control, "projects.update", {
+      projectID: session.projectID,
+      icon: { override: manual, color: "red" },
+    });
+    expect((await projected()).icon.override).toBe(manual);
+    expect((await projected()).icon.url).toBeUndefined();
+    await api.rpc(control, "projects.update", {
+      projectID: session.projectID,
+      icon: { override: "" },
+    });
+    expect((await projected()).icon).toMatchObject({ url: expected, color: "red" });
+    expect((await raw())?.icon?.url).toBeUndefined();
+    expect((await raw())?.icon?.override).toBeUndefined();
+    const nativeDirectory = await repository(service.root, "native-icons");
+    // Native identity uses the root commit; these independent fixtures must not share it.
+    await Bun.write(join(nativeDirectory, "file.txt"), "native icon fixture\n");
+    await git(nativeDirectory, "add", "file.txt");
+    await git(nativeDirectory, "commit", "--amend", "--no-edit");
+    await mkdir(join(nativeDirectory, "public"));
+    await mkdir(join(nativeDirectory, "static"));
+    await Bun.write(join(nativeDirectory, "public/favicon.svg"), svg.replace("blue", "green"));
+    await Bun.write(join(nativeDirectory, "static/favicon.svg"), svg);
+    const nativeSession = await service.client.session.create({
+      location: { directory: nativeDirectory },
+    });
+    expect(nativeSession.projectID).not.toBe(session.projectID);
+    let nativeURL: string | undefined;
+    await eventually(async () => {
+      nativeURL = (await service.client.project.list()).find(
+        (row) => row.id === nativeSession.projectID,
+      )?.icon?.url;
+      expect(nativeURL).toBeString();
+    });
+    const rows = await api.rpc(control, "projects.list", null);
+    expect(rows.find((row: { id: string }) => row.id === nativeSession.projectID)?.icon?.url).toBe(
+      nativeURL,
+    );
+    expect(nativeURL).not.toBe(expected);
+  } finally {
+    await service.stop();
+  }
+}, 30_000);
+
+test("projects update preserves commands and hide round-trips with a revision", async () => {
+  const service = await startOpenCode({
+    plugins: [improvedPlugin],
+    config: { snapshots: false },
+  });
+  const api = requests(service);
+  try {
+    const directory = await repository(service.root);
+    const location = await api.json("/api/location", directory);
+    const projectID = location.project.id;
+    const commands = { start: "printf preserved > setup.txt" };
+    await api.json(`/api/project/${projectID}`, undefined, { commands }, "PATCH");
+    const control = join(service.root, "data/opencode-improved/control");
+    await mkdir(control, { recursive: true });
+    const updated = await api.rpc(control, "projects.update", {
+      projectID,
+      name: "Renamed",
+      icon: { color: "purple", override: "GitBranch" },
+    });
+    expect(updated.name).toBe("Renamed");
+    expect(updated.icon.color).toBe("purple");
+    expect(updated.commands).toEqual(commands);
+    expect(updated.canonical).toBe(directory);
+    const tree = await service.client.worktree.create({ projectID, name: "native-project-setup" });
+    expect(
+      (await service.client.worktree.list({ projectID })).find(
+        (row) => row.directory === tree.directory,
+      ),
+    ).toMatchObject({ strategy: "git" });
+    expect(await Bun.file(join(tree.directory, "setup.txt")).text()).toBe("preserved");
+    const before = await api.rpc(control, "projects.hidden.list", null);
+    const hidden = await api.rpc(control, "projects.hide", { projectID, hidden: true });
+    expect(hidden.projectIDs).toContain(projectID);
+    expect(hidden.rev).toBe(before.rev + 1);
+    expect(await api.rpc(control, "projects.hidden.list", null)).toEqual(hidden);
+    const visible = await api.rpc(control, "projects.hide", { projectID, hidden: false });
+    expect(visible.projectIDs).not.toContain(projectID);
+    expect(visible.rev).toBe(hidden.rev + 1);
+    const projects = await api.json("/api/project");
+    expect(projects.find((project: { id: string }) => project.id === projectID).commands).toEqual(
+      commands,
+    );
+    const wrongFolder = await api.request("/api/rpc/opencode-improved/projects.hide", directory, {
+      input: { projectID, hidden: true },
+    });
+    expect(await wrongFolder.json()).toEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({ code: "control_folder_required" }),
+      }),
+    );
+  } finally {
+    await service.stop();
+  }
+}, 35000);

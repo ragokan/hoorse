@@ -1,0 +1,6 @@
+{
+  "name": "opencode-improved-catalog-probe",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts"
+}

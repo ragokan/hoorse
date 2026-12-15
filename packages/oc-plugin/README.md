@@ -1,0 +1,748 @@
+# opencode-improved
+
+Private OpenCode V2 plugin for delegation and accounts.
+[cc-proxy](https://github.com/ragokan/cc-proxy) supplies the Claude subscription pool as a pinned
+private dependency and builds its own account and launch CLI. Do not build it in a checkout
+OpenCode loads.
+
+Requires OpenCode 2.5.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+load its source entry without bundling a second runtime. Plugin ID and RPC namespace
+remain `opencode-improved`.
+
+Run `bun install --frozen-lockfile`, then `npm run typecheck`, `npm run lint`,
+`npm run format:check` and `npm test`. The test script runs each file in a separate process with private OpenCode services and a fake
+model. The cached test binary is installed by `bun test-utils/opencode-binary.ts`.
+
+**Validation.** ArkType Types in `src/**/*.schema.ts` check outside input: plugin storage,
+`opencode.jsonc` edits, RPC requests, OpenCode's service registration, replies and events, and
+cc-proxy's switch event. `ark emit` precompiles them into `aot/`, which is generated and gitignored:
+`bun install` runs it as `prepare` (a no-op while the schemas are unchanged), and `npm run aot` forces it.
+Git dependency consumers must list `opencode-improved` in their root `trustedDependencies` so Bun
+runs `prepare`.
+Runtime code imports the validators from `#aot/…` and `ArkErrors` from `arktype/runtime`, so the plugin
+never loads ArkType's parser. Run `bun install` after a checkout that changes a schema, before
+OpenCode loads the clone. `arktype.config.ts` must stay identical to
+cc-proxy's, whose pool loads in the same process. `src/golden/` holds the outcomes the
+hand-written parsers returned; a validator change that alters one fails `golden.test.ts`.
+`.allows()` skips morphs, and with undeclared keys deleted ArkType 3.0.4 turns a narrow written
+after an object's keys into one, in that object and in every Type holding it, whatever the holder
+declares. A narrowed object read through `.allows()` declares its own `"+": "ignore"`; a narrow on
+bare `object` before `.and()` adds keys, as `Entry` does, is unaffected; call a Type whose array
+or tuple narrows. `src/arktype-allows.test.ts` covers every `.allows()` call.
+Tool input OpenCode already checked against its JSON Schema, option scalars and the side-chat
+and pending-form readers stay hand-written.
+
+**Local CI.** Run `bun scripts/ci-local.ts [<commit-ish>]` on an Apple Silicon Mac.
+CI runs on demand; GitHub Actions is retired. The gate uses the target commit's own script in a
+detached worktree, with a single run lock, pinned Bun, a private home and temp directory, and no
+provider CLI or credentials. Run it from a clone OpenCode does not load.
+
+- The default gate runs typecheck, lint, code formatting, the binary build and unit tests.
+- Before pinning a release, run `bun scripts/ci-local.ts --full <commit-ish>`. This adds six
+  service and integration shards balanced by `test-utils/ci-timings.json`.
+- Use `--jobs` to list jobs or `--only <job>,...` to select them. `--keep` leaves the
+  worktrees in `~/.cache/oi-ci/trees/` for inspection. Remove them with `git worktree remove --force`
+  once done.
+- Passing jobs are reused on identical inputs, including across commits. Docs and research notes
+  do not invalidate a pass; bundled skill Markdown is a runtime asset. CI does not format docs.
+  Use `--force` to run every selected job again.
+
+**Run records.** Each run writes a record in `~/.cache/oi-ci/runs/<id>/` under the lock before it
+starts anything. Step guardians, steps and the processes `spawnTestProcess` and the delegation
+catalog's test server detach register their PID and start time there before they run (`scripts/ci-registry.ts`), and the lock's holder clears
+the record only once `reap()` confirms all of them gone. Before its checkout, a run settles every
+record not cleared: it waits while that run's holder still runs (its `lockf` was killed), stops its
+processes, and refuses with exit 75, naming them, when they are not confirmed gone.
+`--clear-run-records` forgets such records without stopping anything. A run refuses a commit whose
+`scripts/ci-local-guard.ts` lacks its `PROTOCOL`; test that commit with its own script. The
+guardian is the same file in Hoorse. Its limits:
+
+- `~/.cache/oi-ci` is the gate's one authority. Do not delete or replace the lock or a record during
+  a run, and never clear a record by deleting the lock; another HOME is another gate, and a launcher
+  older than the run record ignores records.
+- A detached process nothing registered, and that the reaper did not see under a registered one
+  before its parent exited, is only reported: detached Git or Claude renewal helpers once launchd
+  adopts them, say.
+- A registered group whose leader is gone stays the run's while it has members, also in a later
+  run's recovery: a group ID reused after its group emptied unseen is taken for the run's. A PID
+  reused within the same second, or between the last check and `kill()`, can be signalled.
+- CI is no sandbox: a job's code runs as you.
+
+Read `~/.local/state/oi-ci/<full-sha>/result` for the last complete default verdict, or
+`result-full` for the last full verdict. Each run has a timestamped subdirectory with
+`summary.txt` (wall time, CPU-seconds and reuse), `result` and a log per executed job.
+`--only` does not update the complete verdicts.
+
+Private test servers, including plain/managed replacements, must use the harness's
+`spawnTestProcess` guardian. Native managed services ignore stdin closure, so caller
+`finally` blocks alone cannot prevent leaks after a killed test runner.
+
+Use OpenCode's native `general` and `explore` subagents. The plugin preserves their catalog
+entries, config/Markdown overrides and native `disabled: true` behavior; it supplies no
+model-pinned presets or separate Agent denylist.
+
+A new local child uses, in order, the caller's `model`, the Agent's configured
+model, then its parent's current model. Unconfigured General and Explore inherit the parent.
+Pass `provider/model` (optionally `#variant`) to select a chat model explicitly, or set
+`agents.general.model` / `agents.explore.model` in native config for a persistent default.
+Continuing the same Agent keeps the child's current model unless a model is passed; changing
+Agents applies the new Agent's configured model when present. Delegation stays within one OpenCode service.
+Children start in their parent's folder, including an existing worktree. Use Git or OpenCode to
+create checkouts. Archive and unarchive never change a checkout; unarchive requires the original
+folder to exist.
+
+For one-shot helpers and reviewers, `permanent` defaults to `false`: finished children,
+including failed or interrupted ones, are eligible for automatic archive after ten minutes.
+Use `permanent: true` for sessions needing follow-ups and manually archive them when done.
+Every unarchived descendant gets its own idle window. Active native automations owned by a member
+hold the tree, including delayed automatic resumes; disabled automations in one Location do not
+hold others.
+Pending pool admission holds the tree before its native row exists; successful recovery
+also holds it until completion delivery is released. Cancelled or released intents do not hold it.
+OpenCode's process gets 256 in-flight fetches from Bun (`BUN_CONFIG_MAX_HTTP_REQUESTS`) and
+queues the rest. The plugin's own-service calls share that pool with MCP servers, model
+providers and OpenCode's own fetches, and an open event stream holds its slot until it closes.
+Every Location shares one stream to this OpenCode service (`src/runtime/event-hub.ts`).
+Each Location evaluates its own copy of the plugin, so the streams are keyed process-wide, never by
+a module's client object. With a stream per watched child, a busy host can fill the pool; until
+enough holders close, no plugin RPC that reads its own server finishes, nor do OpenCode's model
+catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded. Native admission
+streams are bounded process-wide too: at most 32, or half the configured fetch limit if smaller,
+so own-service requests keep capacity while admissions wait.
+
+The delegation depth limit is the last config document that sets `experimental.subagent_depth`
+(default 1); a later document with other experimental keys does not hide it. A rejected model or
+validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
+deliver is refused before it revives an automatically archived child.
+
+Manual and UI archive interrupt a running child before archiving it. OpenCode 2.2.7 then reports
+that cancellation to the child's parent, archived or not, and the wake can start after the
+parent's own interrupt. Once the archive is written the plugin reads the native execution map and
+interrupts any archived member it finds running, so no archived session stays marked running.
+The wasted wake request itself cannot be prevented from the plugin.
+
+Automatic archive refreshes native eligibility and recovery ownership after policy-history reads
+and before native mutation. OpenCode has no conditional archive or shared native
+automation-admission transaction: an automation can still arrive between the final read and write.
+The guards are not atomic and promise no bound on that gap. Usage-limit automatic-resume
+automations are created at failure; rescheduling during execution is followed by completion's
+fresh ten-minute idle window.
+
+`subagent` always returns immediately. OpenCode reports local child idle to its native
+parent, including follow-ups and quota recovery, and wakes an idle parent. Coalesced inputs
+share a report; internal tool loops add none. A `state="running"` report means background work
+remains. The plugin owns local attention notices, not completion delivery or a foreground executor.
+Composite wait/status still cover pending forms, native descendants, and quota-recovery holds.
+Use wait/status when a group's results are needed now or for a pending question; otherwise
+rely on the native report.
+An automation targeting `{ subagent }` starts a native descendant (`ses_aut_…`) without a
+plugin delegation edge. Its work holds subtree settlement while running; its normal completion
+does not wake the parent. Completed run children can archive with an eligible delegated ancestor.
+
+## Terminal titles
+
+The plugin's TUI part (`./tui`, `src/tui/`) drops the `OC | ` prefix OpenCode 2.5.0 hardcodes in
+session and plugin-page terminal titles: a session titled "Fix the build" shows as `Fix the build`.
+It wraps the TUI renderer's `setTerminalTitle`, so OpenCode still decides when to set a title,
+truncates it at 40 characters and shows plain `OpenCode` on the home screen and for untitled
+sessions. OpenCode sets the first title before TUI plugins load, so on load the plugin rewrites
+the current one, for a session opened with `--session` or `--continue`. It writes nothing while
+`terminal.title` is `false` in `cli.json`; it reads that from the TUI's "Disable terminal title"
+command label, and skips the rewrite if OpenCode renames that command.
+
+## Usage sidebar
+
+The TUI part adds a Usage section to the session sidebar with the figures of Hoorse's usage strip
+and OpenCode Go's, each line a source and its windows. In each window column the figures start in
+one column, and the `/` dividers line up after the widest figure. A percent's sign comes first
+(`%17`):
+
+```
+Usage
+Claude     5h %28   / 7d %73
+OpenCode   5h %0    / 7d %0
+OpenDesign 5h %34   / 7d %16
+Azure      1d $0.14 / 7d $134
+```
+
+- **Claude**: the cc-proxy pool's mean percent used over its enabled accounts, as Hoorse computes
+  it. With accounts on one plan, that is the share of the pool's combined limit.
+- **OpenCode**: the OpenCode Go plan's rolling 5-hour and weekly meters, which the TUI reads from
+  OpenCode's `experimental.usage.limits`. A meter at its limit reads 100%. The monthly meter is left
+  out, since a third window does not fit the sidebar's 42 columns.
+- **OpenDesign**: the coding plan's 5-hour and 7-day credits, read with the control key of
+  `~/.amr/config.json`, which is sent only to `amr-api.open-design.ai`.
+- **Azure**: azure-usage-proxy's dollar estimate for the last 24 hours (`1d`) and 7 days, found from
+  the base URLs of the `azure` and `azure-*` providers. Proxies are summed once each, as the Hoorse
+  daemon does.
+
+A source the host lacks has no line, and a section without lines is hidden. From 70% used a figure
+shows in the theme's warning color, and above 90% in its error color. The server part answers
+`usage.sidebar.get` on the `opencode-improved` RPC. Azure is cached for 5 minutes and OpenDesign for
+a minute, and both keep their last figure through a failed read. The TUI asks for both
+`usage.sidebar.get` and the Go meters once a minute, and keeps each one's last answer while the
+server does not reply.
+
+OpenCode draws plugin claims after its own sidebar sections (Context, Limit, MCP, Todo), so Usage
+lands under them. To put it right under Context, turn off the built-in Context section in `cli.json`:
+
+```json
+{ "plugins": ["-opencode.sidebar.context"] }
+```
+
+The plugin then draws Context itself, as OpenCode 2.5.1 does (tokens of the last reply, percent of
+the model's context window, spend), followed by Usage, at the top of the sidebar. It reads the plugin
+list as OpenCode does (`*`, `prefix.*`, a later entry turning the section back on), from `cli.json`
+or `OPENCODE_CLI_CONFIG_CONTENT`. Each sidebar decides when it opens, so a change applies to the next
+session opened.
+
+## Image budget
+
+Screenshots pile up in a session: every request carries every image it has seen. The plugin
+changes only what a model is sent; OpenCode's stored parts and blobs keep the originals.
+
+- Each image goes at most 1568 px on the long edge, the size Claude reduces larger ones to, and an
+  opaque PNG goes as JPEG quality 80 when that is smaller. A PNG with more than 5% of a 64x64
+  sample below alpha 250 stays PNG. An image of more than 24 megapixels is sent as it is. This uses
+  `Bun.Image`; without it images pass unchanged.
+- Once a request's images pass 8 MiB of base64, or 90 images (Anthropic refuses 100), the oldest
+  become a one-line note until about 4 MiB and 60 images are left. The cut is replayed from the
+  whole image sequence, so the next request cuts at the same place and the prompt cache breaks only
+  when the kept images pass a limit again. Images in the newest user or tool message, and the
+  prompt that started the turn, stay.
+- A request a Claude pool host refuses with 413 is retried once with only the newest two images,
+  and the protected ones, by the transport below. A refusal of a request with no images is not
+  retried.
+
+**The cache break at a turn boundary.** The protected images are the only ones kept behind the cut.
+When a new prompt starts the next turn, the previous turn's protection ends, and any of its images
+that lie behind the cut become notes. That edits the prefix once, at the start of the turn, and
+only when there are such images; within a turn the cut moves only as above.
+
+Where it runs depends on who sends the request:
+
+- Native providers: the `context`, `compaction` and `generate` hooks (`src/media/register.ts`)
+  apply the downscale and the budget before a request is sent. A request the provider refuses
+  anyway is OpenCode's to recover: core classifies Anthropic's `request_too_large` and
+  bare 413s as payload-too-large, learns a lower inline-media bound, trims older media and retries
+  (at most four attempts) before it compacts, and never calls the `retry` hook for them, so the
+  plugin has no reactive retry of its own on this path.
+- Claude (`claude-agent`): the hooks leave its messages alone. Claude Code keeps its own history,
+  and claude-agent resumes it only while each step's history hashes the same as the last one's
+  (the hash covers every byte of an image), so an image edited in a hook would restart each
+  existing session that holds one, once on the deploy and once on a rollback. The downscale and the
+  budget run in the transport instead (`src/media/upstream.ts`): the pool owner applies them to
+  each upstream Messages request in cc-proxy's transport, remote-pool clients' included, and the
+  relay below applies them on the client. The downscale is keyed by the image's SHA-256 and
+  deterministic, so an image goes out the same at every step and the prompt cache holds. Images
+  inside a `<conversation-checkpoint>` document, how claude-agent replays older history, are
+  budgeted too. A body the transport cannot read (not JSON, compressed, or one it fails on) is sent
+  exactly as it came; a failure is logged once as `media.budget_failed`. Only the bytes of the
+  replaced images change, so numbers, escapes and key order in the rest of the body are the
+  client's.
+- A remote-pool client (`remotePool` in its cc-proxy config) runs a relay on `127.0.0.1` and an
+  ephemeral port inside OpenCode (`src/accounts/claude/relay.ts`). Launches hand it to
+  `cc-proxy run` as `CC_PROXY_REMOTE_RELAY`, and Claude sends every request through it. The relay
+  applies the same downscale, budget and 413 retry, so a screenshot-heavy request leaves the host at
+  most about 8 MiB, and passes everything else unchanged: method, path, headers with the pool key
+  and session, and the pool host's status, headers and stream. Its connections time out after 255 s
+  without traffic. When the relay cannot start, a warning (`cc-proxy.relay_unavailable`) is logged
+  once and launches go to the pool host directly, as they also do when `cc-proxy run` finds the
+  published relay not answering. A cc-proxy without the hook ignores the variable. If the relay
+  stops mid-turn, that turn fails with Claude's connection error and the next launch goes direct.
+- The pool host accepts uploads up to 40 MiB (cc-proxy's `remoteListen`). Each admitted request
+  buffers its body, so the worst case is `maxConcurrent` × 40 MiB: 3.75 GiB at 96 concurrent
+  requests, 5 GiB at the limit of 128. Size `maxConcurrent` against the host's RAM.
+- `src/media/real-claude.e2e.test.ts` runs the real Claude CLI through the launcher, `cc-proxy run`
+  and the relay against a fake pool host, with no login: set `OI_REAL_CLAUDE` to the binary and
+  `OI_CC_PROXY_SOURCE` to a cc-proxy checkout with the relay hook. CI keeps real provider CLIs
+  off its PATH, so it skips there. `src/media/claude-history.test.ts` checks the resume rule
+  against a copy of claude-agent's hashing (`fixtures/claude-history.ts`, from OpenCode 2.4.5, the same in 2.4.6, 2.5.0 and 2.5.1).
+
+## Session alerts
+
+OpenCode's built-in `opencode.notifications` TUI plugin plays its done, question, permission and
+error sounds, and shows its system notification, for every session the shared service reports, so
+every open terminal chimes for every session on the host. `src/session-attention/` is an opt-in TUI
+plugin with the same events, sounds, notifications and repeat suppression that alerts only for
+sessions open in that terminal: the routed session, the session behind a plugin page such as
+`/diff`, open tabs, and their subagents. A terminal that has left a session stays quiet for it. The
+failure toast is unchanged: OpenCode shows it for any session and offers to open it.
+
+It is not part of `./tui`, so it loads only where `cli.json` lists it after disabling the built-in:
+
+```json
+{ "plugins": ["-opencode.notifications", "/path/to/opencode-improved/src/session-attention"] }
+```
+
+Without the disable directive, the open session alerts twice. It copies OpenCode 2.5.1's plugin.
+
+## MCP supervisor
+
+OpenCode treats a local MCP server's exit as final: its tools stay gone until the server is
+reconnected by hand. On macOS `cua-driver mcp` relays to the CuaDriver.app daemon and exits with
+code 1 ("daemon control session closed; reconnect the MCP client") whenever that daemon goes away,
+although a new `cua-driver mcp` starts the daemon again. `src/mcp-supervise/mcp-supervise.ts` is a
+standalone stdio supervisor, not part of the plugin; put it in front of the server's command:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "cua": {
+        "type": "local",
+        "command": [
+          "/path/to/bun",
+          "--no-env-file",
+          "--config=/dev/null",
+          "/path/to/opencode-improved/src/mcp-supervise/mcp-supervise.ts",
+          "cua-driver",
+          "mcp"
+        ]
+      }
+    }
+  }
+}
+```
+
+OpenCode starts a local server in the session's folder, where plain `bun` would load that folder's
+`.env` into the server's environment and run its `bunfig.toml` preload; the two flags prevent both.
+
+When the server exits while OpenCode is connected, the supervisor answers every request the server
+left unanswered with an error asking for a retry (a GUI action may already have happened, so none
+is resent). It restarts the server after 250 ms, doubling up to 10 s (the delay resets once a
+server has stayed up for 30 s), resends OpenCode's `initialize` and `notifications/initialized`, and
+sends `notifications/<kind>/list_changed` for each list the server says can change. Requests that
+arrive during a restart wait and go to the new server; once no server has been ready for 15 s they
+fail at once until one is. A reply to a request from an exited server is dropped. OpenCode's
+connection stays open throughout; closing stdin or sending SIGTERM stops the server and the
+supervisor. `MCP_SUPERVISE_MIN_DELAY_MS`, `MCP_SUPERVISE_MAX_DELAY_MS`, `MCP_SUPERVISE_FAIL_FAST_MS`
+and `MCP_SUPERVISE_INIT_TIMEOUT_MS` (30 s for a restarted server to answer `initialize`) override
+the times. A server's own state does not survive a restart: cua-driver's snapshots and element
+tokens are gone, as after a manual reconnect.
+
+## Model fallback
+
+`modelFallback` in the plugin options lists chains of interchangeable models, each in preference
+order:
+
+```json
+{
+  "package": "/path/to/opencode-improved",
+  "options": {
+    "modelFallback": {
+      "chains": [
+        [
+          "opendesign/deepseek-v4.1-flash-eco",
+          "opendesign/deepseek-v4.1-flash",
+          "opencode-go/deepseek-v4.1-flash"
+        ],
+        ["opencode-go/muse-ember-1.1-free", "opendesign/muse-ember-1.1"]
+      ],
+      "cooldownSeconds": 300
+    }
+  }
+}
+```
+
+When a request fails for a session whose model is in a chain, the plugin's `retry` hook puts that
+model on cooldown, switches the session to the first other model of the chain that the catalog
+offers and whose cooldown has ended, and retries at once. Any error counts: a rate limit, a quota or
+OpenCode Go limit, a server error or a refused request. OpenCode's retry resolves the session's
+model again, so the new model answers the same turn, and the model picker, the assistant message and
+usage show the model that answered. If that model fails too, the chain goes on; once every other
+model is cooling down, OpenCode's own retry policy applies. The hook only sees failures OpenCode
+offers for a retry: a context overflow, which it compacts instead, does not move on, and after 10
+retries in one turn OpenCode stops.
+
+An entry can name a variant (`provider/model#high`). Otherwise the session's variant carries over
+when the next model has it, such as Muse Ember's `#max` on both providers, and the next model's
+default applies when it does not.
+
+A model cools down for `cooldownSeconds` (default 300), or longer when the provider asks for a longer
+wait. Cooldowns are shared by every folder's sessions and reset when OpenCode restarts. The first
+prompt after the cooldown of the session's original model has ended switches the session back
+before that prompt runs. A session whose model was changed by hand after the fallback keeps it. Each
+switched session's original model and current fallback are kept in plugin storage, so after a
+restart the next prompt switches back. Models in no chain, such as Claude, keep OpenCode's retries
+and the Claude pool handling.
+
+Switching models starts the provider's prompt cache over, and a response that failed mid-stream
+continues on the next model. Invalid options are logged as `model_fallback.invalid_options` and
+leave the feature off.
+
+## Notification settlement
+
+A session that starts a background job (shell, subagent, image or Code Mode) and ends its turn
+is idle to native `session.active`: OpenCode wakes it only when the job
+finishes. Settlement, `subagent_status`/`subagent_wait`
+therefore count a member that owns a running job as running, exactly like an executing session, for
+the root and all native descendants. This keeps a tree from being reported settled
+(and Hoorse from pushing "finished") while its children are still working. OpenCode's job list is
+process-wide, one `GET /api/experimental/job` answers for every Location, so it is read once per
+snapshot pass and filtered by the tree's members, never per member or per Location. A session hands
+its work between executing and owning a job without ever being idle (it starts a job while it
+executes, and a finished job wakes it), so the read is bracketed: `session.active`, the job list,
+`session.active` again, and a member is running if any of them shows it. Only a `running` job counts;
+`completed`, `error` and `cancelled` do not. A whole new turn can still start a job and end between
+two of those reads, so no read shows it: every member's `time.busy`/`time.idle` is read again after
+the bracket, and any change since the snapshot began (a turn ran) is not settled. The automatic
+archive's final guard does the same, and holds the archive. The rules:
+
+- A job read that fails, stalls past two seconds or returns a status or row this plugin does not
+  recognize makes the proof `unknown`, never settled. Running evidence (an executing session or a
+  pending recovery) still wins over it, and `subagent_status` marks such a read `jobsUnavailable`.
+- The UI-only `sessions.settlement` proof has a four-second local deadline. Hoorse's five-second
+  attempt also covers session/ancestry reads, turn binding and plugin activation, so it can cancel
+  the proof before those four seconds pass. The proof's own deadline or a session deleted during the read answers HTTP 200 with
+  `running: false`, `settled: false` and the fixed `reason` `deadline` or `session_missing`; neither
+  authorizes delivery. Caller cancellation stays cancellation. Unexpected failures still fail the
+  RPC, including a joined read with both an expected and an unexpected failure.
+- Notification settlement alone retires a completed descendant whose own folder is verified missing,
+  after fresh native execution, job, recovery and inbox checks prove it idle. Readable form/permission
+  lists must be empty. Native pending form/permission APIs require the member's Location, so this
+  policy relies on no active turn implying no pending form when those lists cannot be read.
+  Unreadable idle checks do not retire it. The direct UI root, status/wait and archive/restore stay conservative.
+  The `/api/form` and `/api/permission/request` catalogs are also Location-scoped, not global
+  alternatives for a missing member.
+  A restored folder is proven normally on the next attempt; no retirement bypass is persisted.
+  Retirement is one INFO count per proof root with reason `location_missing_idle`, capped at
+  twenty roots per process so retirements cannot flood the log.
+  Pending-input reads overlap at most three members (nine native requests) per snapshot, bounding
+  cold Location startup work too; archived history remains excluded. Delayed-read fixture timings
+  measure request overlap, not activation cost across many cold worktrees.
+- Repeated proof deadlines, caller cancellations or unavailable local native transport spanning
+  30 seconds produce one
+  `settlement.proof_budget_exhausted` problem per root, at most once per twelve hours per process.
+  The fixed reasons are `settlement_deadline`, `settlement_cancelled` and
+  `settlement_native_unavailable`. Local connection resets, proxy 5xx/non-JSON, missing routes and
+  oversized replies stay unknown, not silent successes. Its fixed guidance points to OpenCode,
+  large trees, archiving finished workers or restoring missing folders.
+  A normal proof reply ends the incident and records INFO recovery. A failure gap longer than
+  120 seconds closes the old streak before starting a fresh grace; an abandoned root cannot spend
+  a later incident's warning/quiet period. Caller cancellation includes
+  Hoorse's shared attempt budget; the plugin cannot distinguish that from other caller cancellations,
+  or observe a budget spent before the RPC reaches it.
+- A 404 from the job route is never read as an old server. Every supported server has it: a 404 is a proxy page, a
+  mis-route or a removal, and it fails closed like any unreadable list (unknown, with one
+  `delegation.jobs_route_not_found` warning per process). Nothing is remembered between proofs.
+  Only a client that does not expose the call at all (a test double) reads as before jobs existed.
+- A job that never ends, such as a dev server, keeps its tree running, so no completion push is sent
+  until it stops.
+- An archived child's orphaned job does not hold notification settlement. Status and wait can
+  still report its running job.
+- Automatic cleanup and archive inspection use the same running work, so a child that only waits for
+  a background job is never automatically archived and an
+  archive inspection lists it as `running`. A job list that cannot be read makes cleanup skip its
+  pass (`JobsUnreadableError`), holds an automatic archive and leaves a manual inspection `unknown`,
+  including when the route answers 404. A manual archive still interrupts the session it archives, which does not stop its job, so confirm it only when the job may be abandoned.
+
+## Same-host peer messages
+
+Use `peer_send({ sessionID, message })` to message an existing session on the same OpenCode
+service, even in a different project. It returns after native inbox admission. Steer joins the
+next step of a running turn; use `delivery: "queue"` to wait for the next turn. Either wakes an
+idle session unless it has a staged rewind. A staged rewind stays intact and the send reports
+`pending`. The receiver sees agent-authored synthetic input, can reply with `peer_send`, and
+gets no user approval, form answer, or permission from it.
+
+Read a peer without waking it using `tools.delegation.peer_status({ sessionID })` inside
+`execute`, or `delegation_peer_status` when `execute` is unavailable. Both tools need a complete
+target ID in eligible text in the caller's chat, or a prior peer message from that target.
+Reply rights require a matching live synthetic row in the original receiving chat. Admission
+alone grants nothing. A cancellation that removes the item without delivery grants nothing.
+If the final wake re-admits the item after a racing cancellation and it reaches the chat, that
+actual delivery grants reply rights. IDs in a peer message don't grant access to anyone else.
+
+Only live root-session user turns grant access from text. Native children can reply but cannot
+grant themselves access from their turns. The plugin reads former quiet helpers' saved ancestry
+for this rule only. Copied fork history, removed or rewound text, automations, separate input
+injected by this plugin, synthetic input, attachments, tool output, and assistant text do not count.
+Text a slash command you run produces **does** count, including IDs in the template or its
+`!` shell expansion. Text that an installed plugin's prompt hook adds to the user turn also
+counts: installed plugins are code you chose to run. This is a guard against mistakes and injected
+text, not a security boundary. Session IDs are not guessable, and a shell-capable agent with
+local OpenCode access can already address another session with `opencode run -s`.
+
+You cannot send to yourself, a missing session, or an archived session. A message can use up to
+16 KiB of UTF-8. Each sender has eight sends per rolling minute across targets. Each pair has
+six sends total in both directions until either chat gets new eligible user text. An uncertain
+admission reserves quota once. On `uncertain`, pass the returned `operationID` to
+`peer_status` to check the original receipt without waking the target. `not-observed` means
+neither the inbox nor live history proved delivery for a retained operation; a late write can
+still land. A new send is a new operation, even when the text is identical.
+
+The plugin indexes the last 64 send attempts per pair. Older operations still resolve while the
+native inbox or live history holds their matching receipt; otherwise status reports `not-retained`.
+The native receipt carries a plugin signature, so rotating the index does not revoke reply rights.
+A promoted receipt counts even if the original post-admission lookup failed, provided the
+receiving chat is live and not archived or in a staged rewind. The plugin keeps archive refusals
+until either endpoint is deleted. If a pair accumulates 64 archive refusals, it stops accepting new
+sends rather than forget a refusal. Cleanup removes expired sender quotas and deleted pairs in
+bounded passes. Live pairs don't expire due to inactivity.
+
+The plugin admits without waking, checks for native archive, and cancels a still-pending item if
+it finds the target archived. Native archive and wake do not share a transaction: archive can still
+race the final check and wake, or an already running receiver can consume the message. A detected
+archive race returns `archived` and never grants reply rights for that operation. OpenCode 2.4.5
+has no wake-only API or cancellation tombstone. The plugin checks again immediately before
+the same-ID wake and skips it if the item is gone. A native cancel between that last check and
+the wake request can still be undone by same-ID admission.
+
+## Delegation tools
+
+These read, wait, cancel and archive tools are Code Mode tools, not direct ones. `subagent_status`,
+`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and the native
+`models` form the `delegation` namespace (`src/delegation/code-mode.ts`, declared once in
+`src/delegation-catalog/register.ts`). An agent calls them inside `execute`, for example
+`await tools.delegation.subagent_wait({ group })`; the plugin's tools return JSON text to parse.
+Each moved tool keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
+existing deny rule still hides it and refuses it, and is `pinned`: OpenCode inlines catalog entries
+only up to a token budget and leaves the rest to `search`, so an unpinned tool can drop out of a busy
+session's instructions (`src/delegation-catalog/code-mode-catalog.e2e.test.ts`). An
+Agent that denies `execute` is listed the same tools directly, as `delegation_subagent_wait`
+and so on, so tool descriptions and attention notices name both spellings
+(`tools.delegation.subagent_wait` inside `execute`, `delegation_subagent_wait` when `execute` is
+unavailable; `delegationNames` and `delegationUsage` in `src/delegation/code-mode.ts` write them).
+OpenCode records each nested call in the `execute` call's metadata
+(`toolCalls[].tool`, e.g. `delegation.subagent_wait`), which Hoorse summarizes. A tool's own
+`context.progress` would overwrite that list, so these tools never report progress.
+
+`subagent_send` delivers its prompt with `delivery: "steer"` unless the caller passes `"queue"`: a
+steer joins the child's running turn at its next step, a queue waits for the child's current work
+and runs as a new turn, and an idle child starts a turn either way.
+
+`subagent` keeps OpenCode's native direct placement, and `subagent_send` keeps its direct name.
+OpenCode assigns each nested Code Mode call a distinct `id` and preserves the outer
+`messageID`. Hoorse's working pill reads the native
+session tree and recorded edges, and completion rows use native `metadata.source: "subagent"`
+notices, not the launch tool part.
+
+The closed launch schema declares native `agent`, `description`, `prompt`, `model`, `sessionID`
+plus `permanent` and `group`. Native input repair strips retired arguments. The two plugin
+policy arguments are unavailable when host tool injection is off.
+
+Local children retain the safety exception for a parent's single allow-all override: clear it
+before the first prompt so the child's Agent restrictions still apply. Native 2.3.0 inheritance
+otherwise lets that override defeat even an explicit Agent deny. Other saved parent rules inherit,
+and continuing a child preserves its choice.
+
+Interrupted-turn recovery and lost-report replay require native `serve --service`, not plain
+`serve`. Use the persisted shared service when you need recovery after process restart.
+
+Cleanup uses current native catalogs for its work set, pass-local preliminary-read sharing,
+private admission budgets and a persisted cursor. Large trees accumulate work credits for an
+isolated fresh attempt; the work budget is amortized, not a hard per-pass ceiling. Final archive
+guards never reuse the sweep cache. Complete catalog/history reads remain prerequisites; the
+budgets do not cap total RPCs or pass duration. Deletion remains settled after reload/restart
+without removing delegation history. Unexpected failures back off; five attempts switch to a twelve-hour safety-net
+cadence until recovery or a new delegation.
+
+Problems and diagnostics go to OpenCode's log: a problem is a warning with a fixed code and
+message, a diagnostic is a failure (warning) or recovery (INFO) transition. They carry reason
+codes, never raw transport errors, credentials, prompts or response bodies. `info.get.problems` is
+always empty; older Hoorse daemons still read the field. A condition that keeps failing, such as
+a cleanup pass or a background fiber, logs once per quiet period rather than on every retry. Stream loss never authorizes replay, and cleanup skips a pass it
+cannot verify.
+
+The plugin finds its own OpenCode server through OpenCode's registration file, which the shared
+service (`opencode serve --service`) writes; Hoorse runs only that service. The registration must
+name this process and answer an authenticated `/api/info`. A server without a registration, such
+as a plain `opencode serve`, has no subagents, accounts or other RPCs that call it back. At load
+the plugin removes `OPENCODE_PASSWORD` and `OPENCODE_SERVER_PASSWORD` from the environment,
+including the native one, so tools, terminals and MCP children never inherit a plain server's
+password. MCP children start after plugin load only when the
+plugin is already installed; a package still being installed starts them first.
+
+Hoorse pins this repository to an exact commit. OpenCode loads the deployed absolute path as a
+local plugin and does not auto-update it. Deploy its locked source and skill assets, then install
+production dependencies with scripts disabled. OpenCode themes and the TUI theme
+selector come from each host's dotfiles, not from this repository.
+Build dist/cc-proxy at the dependency pin; keep the in-process
+pool and launcher on the same cc-proxy commit. See
+[Hoorse deployment](https://github.com/ragokan/hoorse/blob/main/UPDATE.md).
+
+Daemon annotation delivery
+and app message-schema acceptance stay in Hoorse's `packages/server/src/opencode/plugin-*.e2e.test.ts`
+suites. This repository has no runtime or test dependency on Hoorse.
+
+Claude sessions launch through ccProxyPath with the run subcommand. Manage accounts with
+cc-proxy. The plugin carries OpenCode session, parent and fork IDs to the launcher and owns
+pool activation [inside OpenCode](#cc-proxy-ownership). Hoorse reads that pool through
+`ccproxy.quota.get` and `ccproxy.accounts.check`, which return cc-proxy's own `/quota` and
+`/accounts/:id/check` replies, and invalidates on `ccproxy.event`, which carries each pool event once
+per process, plus a `quota` event when the pool starts. A process that does not own the proxy answers `ccproxy.unavailable`.
+
+Web tools use OpenCode's native catalog, including through Claude's MCP bridge. The default
+catalog offers direct `webfetch` and `websearch` when available. With `experimental.full_codemode`,
+`execute` offers `tools.websearch({ query })` (a flat array of results), and its `fetch` replaces the
+direct `webfetch` tool. The plugin does not supply a search provider or override permissions.
+Configure `websearch.provider` and allow the `websearch` permission in OpenCode to search without
+prompting. Agent-specific permissions
+can override the global rule, and an Agent that denies the `websearch` permission is not offered the
+tool. `websearch: false` disables native search; the setting removes the direct tool
+(`src/accounts/claude/websearch.test.ts`). Search providers
+may require their own connection or environment credential.
+
+cc-proxy supplies the Claude model list, so `providers["claude-agent"]` needs no hand-written
+models. Keep native Claude Agent `configDir` unset when using cc-proxy: OpenCode would select
+folders for its own transcript lookup and rotation, while cc-proxy chooses the actual account
+home. The plugin points OpenCode at its launcher when OpenCode imports it, so OpenCode's
+startup model probe also runs through cc-proxy and learns each model's context window. A
+launch that starts before setup waits up to 20 seconds for `ccProxyPath`. If the saved list
+is not one a probe through cc-proxy produced, the plugin asks OpenCode to check Claude again,
+which in OpenCode 2.2.6 means switching the Claude Agent connection. Examples are an alias
+list saved before this launcher or a model added since. Two external connections alternate,
+so a second "Claude Agent" connection appears after the first check.
+
+Plugin options for Claude:
+
+| Option                 | Default                                            | Purpose                                                                                                                                  |
+| ---------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `ccProxyPath`          | `cc-proxy`                                         | Standalone cc-proxy executable. A missing executable produces an explicit error.                                                         |
+| `ccProxyRoot`          | unset                                              | Absolute account/state root. Activates one retained proxy in a non-stdio OpenCode `serve` process; see [ownership](#cc-proxy-ownership). |
+| `ccProxyUrl`           | owned proxy, else root config port (7474 if unset) | Proxy origin for the `/cc/v1/events` hand-off subscription.                                                                              |
+| `ccProxyHelperHome`    | `<root>/helper`                                    | Credential-free home used by OpenCode's resume lookup. cc-proxy maintains its shared `projects` link.                                    |
+| `ccProxyEventsGraceMs` | `30000`                                            | How long the `/cc/v1/events` stream may stay down before it is a reported problem; the proxy can be starting. Fixtures shorten it.       |
+
+### cc-proxy ownership
+
+With an absolute ccProxyRoot, the first active Location in a non-stdio OpenCode serve process
+starts one process-wide pool. Cold discovery alone does not activate a Location. One-shot stdio
+children do not become owners; they use the existing loopback API or the launcher's offline
+fallback. The plugin retains the first owner across Location eviction and source reload. Root
+changes need an authorized restart. Valid pool config edits still apply live.
+
+OPENCODE_IMPROVED_CC_PROXY_OWNER=1 or 0 gives the intended process an explicit override; do not
+export it in a shell profile. Capture and scrub it before spawning children. An invalid override
+or unclassified argv with a configured root is reported once. The owner retries an unavailable
+loopback bind or busy SQLite startup without taking over a listener. Only the owning process
+uses the pool for Claude auth feedback.
+
+A host whose cc-proxy `config.json` sets `remotePool` uses another host's pool and runs nothing
+of cc-proxy ([remote pool host](https://github.com/ragokan/cc-proxy#remote-pool-host)). The
+plugin starts no owner and follows no event stream; each launch execs Claude Code at the pool
+host, with no offline fallback to this host's logins. Each Hoorse quota read or Check reads the
+pool host's status once. Check cannot renew a login there: it rereads the status. The pool host
+sends its clients no events, so the plugin reads its status every 30 seconds while a Location is
+loaded and sends `ccproxy.event` (`quota`) when it changes, including when the pool host goes away
+or comes back. Hoorse then reads again.
+
+Embedding tests join cleanup with shutdownPluginService(). Production OpenCode has no plugin
+stop hook for this owner: process exit releases the listener, and the next server must warm a
+Location again. On macOS keep the service in the login user's GUI context and verify Keychain
+access in that process.
+
+Set context windows per model with native `providers.<provider>.models.<model>.limit.context`
+in `opencode.jsonc`; aliases and newly discovered models need their own entries. In isolated
+OpenCode 2.2.7 tests, context-only retained existing input and output limits after discovery.
+For Claude models whose native
+output limit is known to be zero, set `limit.output: 0` too: before Claude's discovery finishes,
+a context-only entry can temporarily use OpenCode's default output limit instead.
+
+The SSE client lazily reads `~/.cc-proxy/secrets/api-token`, re-reads it after a 401,
+and reconnects with backoff. It abandons an attempt that has no response headers after 15 s or
+receives nothing (the proxy sends a heartbeat every 15 s) for 45 s, then reconnects. Session switches and reconnects change the routing
+marker at the next user turn, preserving Claude's parked tool results until then.
+Disconnects invalidate the retained transport immediately. While disconnected,
+each new user turn relaunches through cc-proxy, so recovery does not wait for SSE.
+A remote pool client has no event stream by design and is not disconnected: its marker
+holds across user turns, and only a placement change in the pool host's polled status
+(its availability, an account's enabled, state or eligibility, or the pool becoming spent)
+queues a handoff at the next user turn. Window utilization ticks do not.
+OpenCode restarts Claude with resume; no continuation prompt is sent.
+When the proxy is unavailable, cc-proxy owns fallback to the last pinned home;
+the plugin's event subscription never blocks a session.
+
+With OpenCode's native automations enabled by default, a positively identified
+cc-proxy pool refusal with a usable countdown creates one native one-shot recovery
+in the same Claude session/model. The deadline is the reported recovery plus a
+**60-second buffer** and a stable **0–30-second per-session jitter**
+(`POOL_RESUME_BUFFER_MS` / `POOL_RESUME_JITTER_MS`); there is no plugin retry setting.
+Native failure stays failed. Ordinary provider errors and unknown reset times do
+not schedule work. Each genuine user-work generation gets at most **three automatic
+resume attempts** (`POOL_RESUME_MAX_ATTEMPTS`), reserved durably before admission.
+A still-exhausted scheduled wake uses the next buffered attempt. If a background result
+wakes the session early and hits the same reset window, the original wake and budget stay.
+OpenCode retains the terminal result; the wrapper closes the session's Claude transport so
+the process does not wait for the reset. Successors, Location reloads and full process restarts do
+not reset the budget. A direct user prompt or an explicit **`subagent_send` from the
+child's parent agent** starts new work and resets it: the parent is
+the child's user. Parent sends carry explicit `parent-work` input provenance; they
+do not rely on missing schedule metadata. Once spent,
+no further resume is scheduled: retain the amber **“Usage limited”** warning without
+a recovery promise, and deliver the normal failure notification. There is no budget
+configuration knob.
+
+The plugin still owns this recovery: native `ClaudeSessionHooks` explicitly sets `retry:false`
+because Claude Code owns request retries. Generic request rate-limit/retry-after handling does
+not parse cc-proxy's exit-75 stderr countdown and cannot replace the durable recovery automation.
+`src/accounts/claude/exhaustion.test.ts` requires exactly one refused launch and the preserved countdown.
+
+Plugin-internal inputs carry `opencodeImprovedInput: { type: "automatic", kind }`
+provenance and **never** reset a spent budget: scheduled wakes, completion/attention
+and child-input notices, and any other plugin
+injection. Native `metadata.automation` and legacy `metadata.schedule` are always automatic; the prompt hook stamps
+that provenance before checking the reset boundary. Unknown reserved provenance is
+non-resetting. Explicit parent work carries `type: "parent-work"`; unmarked native
+prompts remain the direct-user path. Synthetic execution alone does not grant a
+fresh budget.
+
+The native row is named `Claude pool auto-resume` and carries the exact
+`POOL_RESUME_PROMPT` from `src/accounts/claude/quota-delay.ts`. It is a one-shot prompt
+automation owned by and targeting the stopped session. Clients read its active `nextDueAt` through
+`/api/experimental/automation?sessionID=…`; unrelated automations are not recovery.
+OpenCode migrates live plain-prompt schedules with the same name, prompt and owner/target,
+renaming `sch_…` to `aut_…`; the plugin reads old pointers with the new ID. Finished schedules
+are not migrated. OpenCode admits the wake as a user-type message with `metadata.automation`,
+and its text explicitly identifies
+automatic recovery—not a new user request. New prompts, archive/delete and a subsequent
+execution that finishes without renewing recovery cancel the pending wake. **An idle native Stop emits no event:**
+clients must delete the owned automation before calling interrupt, and invalidate
+their automation read after cancellation and native execution/reconnect events.
+Native OpenCode has no automation-change event or atomic cancel of an already-admitting
+wake. Ambiguous create responses retain ownership intent and never authorize a
+second create from an empty read in the same process. Ownership records carry a
+process generation: after a full process restart, reconciliation adopts a matching
+native row or releases an old intent whose row is definitively absent. A Location
+with automations disabled defers its own reconciliation without starving other Locations.
+Unexpected transient failures are recorded per entry; the scan still processes the
+remaining entries, then propagates the failures to the existing subscription
+retry/backoff owner. A final-event failure therefore retries without new session
+activity or a restart.
+
+**Accepted cancellation race:** a create whose acknowledgement was lost can
+become visible only after cancellation. Deleting that row during prompt preparation
+cannot veto native admission, so one late automatic turn may still run. The recovery
+message tells the agent to check history and, if a user-authored message arrived after
+the usage-limit stop, **do nothing, use no tools, create no schedule and end immediately**.
+Automatic schedule messages do not count as newer user requests. The plugin removes
+the cancelled row and does not re-arm its wake, even if that turn is still usage-limited.
+The intended impact is one short no-op turn, not atomic cancellation: brevity/no-op
+compliance is an agent instruction, not a native execution fence.
+
+For a matching native row with `status: "active"`, use raw epoch-ms `nextDueAt` to
+show amber **“Usage limited · resumes automatically at HH:MM”** with cancel via
+`DELETE /api/experimental/automation/:id` (`client.experimental.automation.delete({ automationID })`).
+Keep the native failed outcome and suppress the generic “Session failed” notification
+for this recognized recovery state. Do not promise recovery when automations are disabled
+or no usable reset exists. To disable automations, set top-level `"automations": false`;
+manual prompts still work when disabled.
+
+Pending recovery holds delegation settlement and automatic cleanup until reconciliation releases
+ownership. Native OpenCode reports recovery completion. Releasing a hold publishes
+`rpc.opencode-improved.delegation.changed` so observers can refresh without polling. Exact-owned completed automation
+rows are retired during reconciliation; a successor is durably owned before its predecessor is
+retired. Unrelated user automations remain intact.
+
+Native 2.3's initial parent report is `state="error"` and carries the usage-limit countdown, not
+the buffered automatic-resume deadline; waiting automations do not count toward its running-background tag.
+The tool's static guidance tells callers not to replace or re-prompt that child and to use
+wait/status. Recovery requires enabled automations, a usable reset and an unspent attempt budget.
+
+Cleanup integrations that already check active native automations can additionally
+call exported **`hasPendingPoolAdmission(ctx, sessionID)`** from
+`src/accounts/claude/auto-resume.ts`. This storage-only check covers the window before
+a native row exists, excluding cancelled/released intents. The existing
+`hasPoolRecovery(ctx, sessionID)` also covers later completion holds and remains used
+by successful-child cleanup; neither check adds polling or performs a native read.
