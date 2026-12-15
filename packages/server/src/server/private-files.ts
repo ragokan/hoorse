@@ -144,12 +144,7 @@ export async function writePrivateFileAtomic(filePath: string, data: string): Pr
     `.${path.basename(destination)}.${process.pid}.${crypto.randomUUID()}`,
   );
   try {
-    const handle = await open(temporary, "wx", PRIVATE_FILE_MODE);
-    try {
-      await Bun.write(Bun.file(handle.fd), data);
-    } finally {
-      await handle.close();
-    }
+    await writePrivateTempFile(temporary, data);
     await rename(temporary, destination);
     await ensurePrivateFileAsync(destination);
   } catch (error) {
@@ -171,14 +166,7 @@ export async function createPrivateFileExclusive(filePath: string, data: string)
     `.${path.basename(filePath)}.${process.pid}.${crypto.randomUUID()}`,
   );
   try {
-    const handle = await open(temporary, "wx", PRIVATE_FILE_MODE);
-    try {
-      await Bun.write(Bun.file(handle.fd), data);
-      // On disk before the name exists, so a power loss cannot leave an empty file under it.
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
+    await writePrivateTempFile(temporary, data, true);
     await ensurePrivateFileAsync(temporary);
     // A hard link publishes the finished file at once and fails if the name is taken.
     await link(temporary, filePath);
@@ -189,6 +177,17 @@ export async function createPrivateFileExclusive(filePath: string, data: string)
     throw error;
   } finally {
     await rm(temporary, { force: true });
+  }
+}
+
+async function writePrivateTempFile(temporary: string, data: string, sync = false): Promise<void> {
+  const handle = await open(temporary, "wx", PRIVATE_FILE_MODE);
+  try {
+    await Bun.write(Bun.file(handle.fd), data);
+    // On disk before the name exists, so a power loss cannot leave an empty file under it.
+    if (sync) await handle.sync();
+  } finally {
+    await handle.close();
   }
 }
 
