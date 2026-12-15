@@ -6,6 +6,9 @@ import type { Core } from "../../core";
 import { registerDashboardScreen } from "../dashboard/register";
 import { registerUserMessageAuthor } from "../people/author";
 import { registerHeaderLeading } from "./header";
+import { registerSettingsNavigation } from "../../features/settings/navigation";
+import { trustmeSettingsNav } from "../settings/nav";
+import { registerTrustmeSettings } from "../settings/register";
 import { registerShareOverlay } from "./share";
 import { TrustmeSidebar } from "./sidebar";
 import { trustmeAgents } from "./store";
@@ -25,6 +28,8 @@ export function registerTrustme(core: Core): () => void {
     registerUserMessageAuthor(),
     registerHeaderLeading(),
     registerShareOverlay(),
+    registerTrustmeSettings(),
+    registerSettingsNavigation(trustmeSettingsNav),
   ];
   return () => {
     if (currentCore === core) currentCore = null;
