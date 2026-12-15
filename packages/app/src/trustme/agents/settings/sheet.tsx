@@ -4,13 +4,14 @@
 import { cleanup, signal, View } from "nsh";
 import { isCompact } from "../../../app";
 import type { HostStore } from "../../../core";
-import { Button, confirmDialog, FormDialog, SegmentedControl, UiText } from "../../../ui";
+import { Button, confirmDialog, FormDialog, UiText } from "../../../ui";
 import { trustmePeople } from "../../people/store";
 import { trustmeAgents } from "../store";
 import { createDraft, type SettingsDraft } from "./draft";
 import { GeneralTab } from "./general";
 import { loadSettings } from "./load";
 import { archiveAgent, refreshAgents, writeAgentSettings } from "./rpc";
+import { Segments } from "./segments";
 import { SharingSection } from "./sharing";
 import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
 import type { AgentSettings } from "./types";
@@ -168,9 +169,8 @@ function SettingsForm(props: { host: HostStore; directory: string; settings: Age
       submit={{ label: "Save", onPress: save, disabled: !draft.dirty() || !draft.valid(), testID: "trustme-settings-save" }}
       testID="trustme-settings-dialog"
     >
-      <SegmentedControl
-        size="md"
-        wrap
+      <Segments
+        label="Settings sections"
         value={tab()}
         onChange={(next) => tab.set(next)}
         options={[

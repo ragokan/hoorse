@@ -2,8 +2,9 @@
 import { signal, View, type Accessor } from "nsh";
 import { isCompact } from "../../../app";
 import type { HostStore } from "../../../core";
-import { FormField, SegmentedControl, Select, TextField, UiText } from "../../../ui";
+import { FormField, Select, TextField, UiText } from "../../../ui";
 import { choicesFromCatalog, FALLBACK_MODELS, withCurrent, type ModelChoice } from "./model-options";
+import { Segments } from "./segments";
 import { PicturePicker, type PictureSource } from "./picture";
 import type { PictureChoice } from "./draft";
 
@@ -48,9 +49,8 @@ export function ModelFields(props: {
       </FormField>
       <If when={levels().length > 0}>
         <FormField label="Thinking">
-          <SegmentedControl
-            size="md"
-            wrap
+          <Segments
+            label="Thinking"
             value={props.variant || "default"}
             options={[{ value: "default", label: "Default" }, ...levels().map((level) => ({ value: level, label: level, testID: `${props.testID}-thinking-${level}` }))]}
             onChange={(level) => props.onVariant(level === "default" ? "" : level)}
