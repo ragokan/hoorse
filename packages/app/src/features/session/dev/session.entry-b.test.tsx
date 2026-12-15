@@ -664,7 +664,7 @@ describe("session.tracks.test", () => {
 
   test("while the outline rail shows, the composer's lane takes the chat column's gutters", async () => {
     // A 946 pane (past the 304 sidebar): the rail's gutters are 60 on the left and 16 on the right (the 16 pt
-    // floor; the 880 column leaves only 6), and the column fills the 870 that is left.
+    // floor; the 968 column is wider than the room left), and the column fills the 870 that is left.
     const app = await session(MEDIA, 1250);
     await app.waitFor("id:chat-outline-rail");
     await app.waitFor("id:composer-mcp-pill");
@@ -674,7 +674,7 @@ describe("session.tracks.test", () => {
     // The composer keeps its own 16 inside the lane: 60 - 16 on the left, 16 - 16 on the right.
     expect(composer.x - list.x).toBe(44);
     expect(list.x + list.width - (composer.x + composer.width)).toBe(0);
-    // Its column (the tracks' pills) is the chat's own 880 column in the 870 the pane leaves, edge to edge.
+    // Its column (the tracks' pills) is the chat's own 968 column capped to the 870 the pane leaves, edge to edge.
     const message = last(app, "id:assistant-message");
     expect(message.x - list.x).toBe(60);
     expect(app.layout("id:composer-mcp-pill")!.x).toBe(message.x);
@@ -684,14 +684,14 @@ describe("session.tracks.test", () => {
   });
 
   test("the composer column is the transcript's column, edge to edge, at 1280 and 1600", async () => {
-    for (const width of [1280, 1600]) {
+    for (const [width, columnWidth] of [[1280, 900], [1600, 968]] as const) {
       const app = await session(MEDIA, width);
       await app.waitFor("id:message-input-surface");
       await app.waitFor("id:assistant-message");
       const content = last(app, "id:assistant-message");
       const surface = app.layout("id:message-input-surface")!;
-      // The transcript is one 880 pt column; the composer is that same column now, not a narrower dock.
-      expect(content.width).toBe(880);
+      // The transcript is one 968 pt column; the 1280 pane's outline rail leaves it 900, and the composer is that same column.
+      expect(content.width).toBe(columnWidth);
       expect(surface.width).toBe(content.width);
       expect(surface.x).toBe(content.x);
       app.dispose();
@@ -757,7 +757,7 @@ describe("session.chat-width.test", () => {
   const PANEL_KEY = "@hoorse:app/panel-state";
   const MEDIA = TIMELINE_FIXTURE_IDS.media;
   const CHOICES = [
-    { id: "standard", width: 880 },
+    { id: "standard", width: 968 },
     { id: "wide", width: 1040 },
     { id: "wider", width: 1240 },
     { id: "full", width: null },

@@ -91,16 +91,16 @@ test("stored sizes equal to the previous generation's defaults are the ones the 
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "5")).toEqual([]);
 });
 
-test("chat width choices: Standard 880, Wide 1040, Wider 1240, Full window no cap", () => {
+test("chat width choices: Standard 968, Wide 1040, Wider 1240, Full window no cap", () => {
   expect(CHAT_WIDTH_CHOICES.map((choice) => [choice.id, choice.label, choice.width])).toEqual([
-    ["standard", "Standard", 880],
+    ["standard", "Standard", 968],
     ["wide", "Wide", 1040],
     ["wider", "Wider", 1240],
     ["full", "Full window", null],
   ]);
-  expect(CHAT_WIDTH_CHOICES.map((choice) => chatWidthToken(choice.id))).toEqual(["880px", "1040px", "1240px", "100%"]);
+  expect(CHAT_WIDTH_CHOICES.map((choice) => chatWidthToken(choice.id))).toEqual(["968px", "1040px", "1240px", "100%"]);
   expect(chatWidthMax("full")).toBeNull();
-  expect(chatWidthMax("standard")).toBe(880);
+  expect(chatWidthMax("standard")).toBe(968);
 });
 
 test("a stored chat width parses; an unknown or missing value reads as Standard", () => {

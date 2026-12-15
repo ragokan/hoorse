@@ -9,7 +9,7 @@ Features never style `nsh/base` controls themselves and never write raw colors: 
 ## Tokens
 
 `theme.json` is generated (`bun src/ui/appearance/generate-theme-json.ts`) with the defaults (Monokai Pro Darker,
-UI 14.5, content 15, code 13.5, content and dock width 880 Standard). At run time `AppearanceProvider` replaces it with
+UI 14.5, content 15, code 13.5, content and dock width 968 Standard). At run time `AppearanceProvider` replaces it with
 the user's settings via `setTheme`. Token names are the `theme.colors` keys kebab-cased, with the same
 meaning (packages/app/docs/design.md §5):
 
@@ -25,7 +25,7 @@ meaning (packages/app/docs/design.md §5):
 | Selection | `terminal-selection-background` (the selection tint, Markdown's text selection; the terminal palette is gone with the Terminal) | `selection:bg-terminal-selection-background` |
 | Palette | `palette-white`, `palette-black`, `palette-{blue,green,red,amber}-<n>` (Tailwind 3 hex; never `text-amber-500`) | `text-palette-amber-500` |
 | Identity | `identity-fg-<name>` (the identity colours as text, glyphs, tiles and swatches); 24 names ordered for the picker grids, `indigo periwinkle violet mauve rose pink blush red coral orange stone amber gold lime forest mint emerald aqua teal lagoon cyan sky azure blue` (`IDENTITY_COLOR_NAMES`, shared with the host palette) | `bg-identity-fg-sky` |
-| Sizes (numbers) | `text-size-{2xs,xs,meta,sm,note,compact,base,lg,xl,2xl,3xl,4xl,content,code}`, `line-height-{sm,base,content,bubble,code}` (`LINE_HEIGHT_RATIO` × the size: 1.4 UI text, 1.6 content and code), `content-max-width` (the transcript: Standard 880, Wide 1040, Wider 1240 or Full window 100%), `dock-max-width` (the composer, the cards waiting for an answer and the notices: the same column and width) | `text-(length:--text-size-base)`, `leading-(--line-height-base)`, `max-w-(--content-max-width)` |
+| Sizes (numbers) | `text-size-{2xs,xs,meta,sm,note,compact,base,lg,xl,2xl,3xl,4xl,content,code}`, `line-height-{sm,base,content,bubble,code}` (`LINE_HEIGHT_RATIO` × the size: 1.4 UI text, 1.6 content and code), `content-max-width` (the transcript: Standard 968, Wide 1040, Wider 1240 or Full window 100%), `dock-max-width` (the composer, the cards waiting for an answer and the notices: the same column and width) | `text-(length:--text-size-base)`, `leading-(--line-height-base)`, `max-w-(--content-max-width)` |
 | Fonts | `font-sans` (UI), `font-mono` (code: SF Mono where installed, else Menlo) | `font-mono` |
 | shadcn extras | `card`, `primary-foreground`, `secondary`, `muted`, `input`, `ring`, `sidebar*` (for NSH built-ins only) | |
 

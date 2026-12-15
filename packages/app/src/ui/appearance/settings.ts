@@ -14,11 +14,11 @@ export const MIN_CODE_FONT_SIZE = 9;
 export const MAX_CODE_FONT_SIZE = 22;
 
 /** The transcript's column (`content-max-width`), centred; Markdown previews take it too. The dock takes it as well. */
-export const CONTENT_MAX_WIDTH = 880;
+export const CONTENT_MAX_WIDTH = 968;
 
 /** A chat column width choice: its stored id, label and width in points (`null`: Full window, no cap). */
 export const CHAT_WIDTH_CHOICES = [
-  { id: "standard", label: "Standard", width: 880 },
+  { id: "standard", label: "Standard", width: 968 },
   { id: "wide", label: "Wide", width: 1040 },
   { id: "wider", label: "Wider", width: 1240 },
   { id: "full", label: "Full window", width: null },
@@ -26,7 +26,7 @@ export const CHAT_WIDTH_CHOICES = [
 
 export type ChatWidth = (typeof CHAT_WIDTH_CHOICES)[number]["id"];
 
-/** The default chat width: today's 880 pt column. */
+/** The default chat width: today's 968 pt column. */
 export const DEFAULT_CHAT_WIDTH: ChatWidth = "standard";
 
 /** A stored chat width id the choices have, else Standard (unknown, missing, not a string). */
@@ -85,7 +85,7 @@ export interface AppearanceSettings {
   contentFontSize: number;
   /** 9–22 in half points: `text-size-code`. */
   codeFontSize: number;
-  /** A `CHAT_WIDTH_CHOICES` id; Standard is the 880 pt column. */
+  /** A `CHAT_WIDTH_CHOICES` id; Standard is the 968 pt column. */
   chatWidth: ChatWidth;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
   sidebarNavItems: SidebarNavPreference[];
