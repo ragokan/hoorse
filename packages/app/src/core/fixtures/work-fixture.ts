@@ -80,7 +80,7 @@ function record(sessionID: string, rev: number, links: WorkRecord["links"], need
 }
 
 /** The work.state answers by session id. */
-export function workFixtureStates(now: number): Record<string, WorkStateResponse> {
+export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "signed-out"): Record<string, WorkStateResponse> {
   const links: WorkStateResponse["links"] = {
     "rendair/rendair#675": {
       title: "Better Auth reads",
@@ -165,8 +165,8 @@ export function workFixtureStates(now: number): Record<string, WorkStateResponse
     }),
   };
   return {
-    [WORK_IDS.card]: { links, repo: checkouts, gh: "signed-out" },
-    [WORK_IDS.child]: { links: {}, repo: checkouts, gh: "signed-out" },
+    [WORK_IDS.card]: { links, repo: checkouts, gh },
+    [WORK_IDS.child]: { links: {}, repo: checkouts, gh },
     [WORK_IDS.tree]: { links: {}, repo: tree, gh: "ok" },
     [WORK_IDS.noGh]: { links: {}, repo: null, gh: "missing" },
   };
@@ -199,7 +199,16 @@ export function workTreeWithPr(now = Date.now()): WorkStateResponse {
 }
 
 /** Seeds the Work fixtures on `transport` (sessions, records, permissions, a question, a collector for work.state). */
-export function seedWorkFixture(transport: FakeTransport, now = Date.now()): void {
+export interface WorkFixtureOptions {
+  /** A pending shell permission on the card session (a third need). Default true. */
+  permission?: boolean;
+  /** What `work.state` says about gh (a non-ok value draws the footer). Default "signed-out". */
+  gh?: WorkStateResponse["gh"];
+}
+
+export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
+  // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
+  const minute = Math.floor(now / MIN) * MIN;
   const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
@@ -215,8 +224,8 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now()): voi
   const tree = transport.sessions.get(WORK_IDS.tree)!;
   const noGh = transport.sessions.get(WORK_IDS.noGh)!;
   const links = workFixtureLinks(now);
-  const needOwn = { id: "need_fx_slug", title: "Pick the admin route slug", detail: "/admin/search or /admin/find?", messageID: "msg_fx_work_need_1", callID: "call_fx_work_need_1", created: now - 12 * MIN, agent: "Build" };
-  const needChild = { id: "need_fx_review", title: "Run gh pr review 679", messageID: "msg_fx_work_need_2", callID: "call_fx_work_need_2", created: now - 2 * MIN, agent: "Build" };
+  const needOwn = { id: "need_fx_slug", title: "Pick the admin route slug", detail: "/admin/search or /admin/find?", messageID: "msg_fx_work_need_1", callID: "call_fx_work_need_1", created: minute - 12 * MIN, agent: "Build" };
+  const needChild = { id: "need_fx_review", title: "Run gh pr review 679", messageID: "msg_fx_work_need_2", callID: "call_fx_work_need_2", created: minute - 2 * MIN, agent: "Build" };
   const setMetadata = (session: SessionInfo, work: WorkRecord) => {
     const next = { ...session, metadata: { ...session.metadata, "opencode-improved.work": work } };
     transport.sessions.set(session.id, next);
@@ -227,12 +236,12 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now()): voi
   setMetadata(child, record(child.id, 1, [], [needChild]));
   setMetadata(noGh, record(noGh.id, 1, links.slice(0, 1), []));
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).
-  if (!transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {
+  if (options.permission !== false && !transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {
     transport.permissions = [
       ...transport.permissions,
       { id: "per_fx_work_edit", sessionID: WORK_IDS.card, action: "shell", resources: ["bun run test:e2e"], metadata: { command: "bun run test:e2e" } },
     ];
   }
   // `work.state` answers live in `transport.workStates` (a test swaps an entry to change state, stale or failure).
-  for (const [id, value] of Object.entries(workFixtureStates(now))) transport.workStates.set(id, value);
+  for (const [id, value] of Object.entries(workFixtureStates(now, options.gh))) transport.workStates.set(id, value);
 }

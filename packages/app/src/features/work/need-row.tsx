@@ -5,6 +5,7 @@ import { View, type JSX } from "nsh";
 import { describeCompactTimeAgo, nowMinute } from "../../core";
 import { Icon, Pressable, UiText, cx } from "../../ui";
 import { isDismissible, type Need } from "./needs";
+import { dismissHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
@@ -75,6 +76,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
                 <Pressable
                   class="size-[22px] items-center justify-center rounded-[6px] bg-surface3 hover:bg-surface4"
                   focusRing="inside"
+                  hitSlop={dismissHitSlop("pointer")}
                   accessibilityLabel={`Dismiss ${need().title}`}
                   testID={`work-need-dismiss-${need().needID}`}
                   onPress={dismiss}
@@ -90,6 +92,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
           <Pressable
             class="size-[30px] shrink-0 items-center justify-center rounded-[8px] bg-surface3 active:bg-surface4"
             focusRing="inside"
+            hitSlop={dismissHitSlop("touch")}
             accessibilityLabel={`Dismiss ${need().title}`}
             testID={`work-need-dismiss-${need().needID}`}
             onPress={dismiss}

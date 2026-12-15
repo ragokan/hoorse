@@ -6,12 +6,12 @@ import { type App, open, test } from "nsh/test";
 const KEY = "@hoorse:dev/work-card";
 let drawn = true;
 
-async function frame(session: string, variant: string, width: number, height: number): Promise<App> {
+async function frame(session: string, variant: string, width: number, height: number, sidebar = false): Promise<App> {
   const app = await open("./Entry.tsx", {
     platform: "macos",
     width,
     height,
-    storage: { [KEY]: JSON.stringify({ session, variant }) },
+    storage: { [KEY]: JSON.stringify({ session, variant, sidebar }) },
   });
   await app.waitFor("id:work-card", { timeout: 20_000 });
   await app.wait(400);
@@ -34,6 +34,11 @@ test("01 column at 1280 x 720", async () => {
   await shot(app, "01-column");
 });
 
+test("01b column with three needs (a pending permission)", async () => {
+  using app = await frame("card-3", "column", 1280, 720);
+  await shot(app, "01b-column-three-needs");
+});
+
 test("03 unfolded link #680", async () => {
   using app = await frame("card", "column", 1280, 720);
   await app.press("id:work-link-rendair/rendair#680");
@@ -53,6 +58,11 @@ test("05 popover at 1200", async () => {
   await shot(app, "05-popover");
 });
 
+test("05b popover at 1200 with the sidebar open", async () => {
+  using app = await frame("card", "popover", 1200, 720, true);
+  await shot(app, "05b-popover-sidebar-open");
+});
+
 test("06 tab variant (380 pt panel)", async () => {
   using app = await frame("card", "tab", 1280, 720);
   await shot(app, "06-tab");
@@ -61,4 +71,10 @@ test("06 tab variant (380 pt panel)", async () => {
 test("07 phone sheet 390 x 844", async () => {
   using app = await frame("card", "sheet", 390, 844);
   await shot(app, "07-sheet");
+});
+
+test("08 gh footer (signed out)", async () => {
+  using app = await frame("gh-footer", "column", 1280, 720);
+  await app.waitFor("id:work-gh-note");
+  await shot(app, "08-gh-footer");
 });

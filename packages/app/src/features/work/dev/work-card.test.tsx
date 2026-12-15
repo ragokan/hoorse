@@ -24,7 +24,19 @@ test("the column card shows needs, links and repositories", async () => {
   expect(app.shows("text:in rendair")).toBe(true);
   expect(app.shows("text:rendair-next-v1")).toBe(true);
   expect(app.shows("text:6 more checkouts")).toBe(true);
-  expect(app.shows("text:gh isn't signed in on this host")).toBe(true);
+  // The mockup's data: two needs, gh ok (no footer).
+  expect(app.shows("text:Run gh pr review 679")).toBe(true);
+  expect(app.shows("text:bun run test:e2e")).toBe(false);
+  expect(app.shows("text:gh isn't signed in on this host")).toBe(false);
+});
+
+test("a pending permission is a third need; a signed-out gh draws the footer once", async () => {
+  using three = await start("card-3", "column");
+  await three.waitFor("text:bun run test:e2e");
+  expect(three.shows("text:Permission")).toBe(true);
+  using footer = await start("gh-footer", "column");
+  await footer.waitFor("id:work-gh-note");
+  expect(footer.shows("text:gh isn't signed in on this host")).toBe(true);
 });
 
 test("a dismissal removes the row; a link unfolds on its own", async () => {

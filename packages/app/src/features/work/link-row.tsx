@@ -14,6 +14,7 @@ import {
 import { Icon, Pressable, UiText, cx } from "../../ui";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
 import { linkStatus, linkedLabel, type LinkRowStatus, type StatusPart } from "./format";
+import { actionHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
@@ -255,7 +256,7 @@ function LinkDetails(props: {
       </DetailRow>
       <View class="mt-[4px] flex-row items-center gap-[14px]">
         <If when={props.link.messageID}>
-          <Pressable focusRing="inside" accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>
+          <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>
             <UiText size="xs" color="foreground-secondary" style={UNDERLINE}>
               Show in chat
             </UiText>
@@ -263,7 +264,7 @@ function LinkDetails(props: {
         </If>
         <If when={live()?.url}>
           {(url) => (
-            <Pressable focusRing="inside" accessibilityLabel="Open on GitHub" testID="work-link-github" onPress={() => props.onOpenUrl(url())}>
+            <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Open on GitHub" testID="work-link-github" onPress={() => props.onOpenUrl(url())}>
               <View class="flex-row items-center gap-[4px]">
                 <UiText size="xs" color="foreground-secondary" style={UNDERLINE}>
                   GitHub

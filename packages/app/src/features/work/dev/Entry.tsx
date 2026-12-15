@@ -1,5 +1,8 @@
 // Dev entry for the Work card: the card over the fixture host in one placement, as a screenshot or test opens it.
-// Storage "@hoorse:dev/work-card" holds JSON { session: "card" | "tree" | "tree-pr" | "no-gh", variant: "column" | "popover" | "tab" | "sheet" }.
+// Storage "@hoorse:dev/work-card" holds JSON { session, variant, sidebar? }: session "card" is the mockup's data (two needs, four links,
+// a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
+// work tree without and with a pull request, "no-gh" a session whose gh is missing; variant "column" | "popover" | "tab" | "sheet";
+// sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -13,10 +16,12 @@ export const WORK_DEV_KEY = "@hoorse:dev/work-card";
 
 const core = createFixtureCore({ offlineHost: false });
 const ready = signal(false);
-const config = signal<{ session: string; variant: WorkVariant }>({ session: "card", variant: "column" });
+const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean }>({ session: "card", variant: "column" });
 
 const SESSIONS: Record<string, string> = {
   card: WORK_IDS.card,
+  "card-3": WORK_IDS.card,
+  "gh-footer": WORK_IDS.card,
   tree: WORK_IDS.tree,
   "tree-pr": WORK_IDS.tree,
   "no-gh": WORK_IDS.noGh,
@@ -28,7 +33,11 @@ async function start() {
   const host = core.host("local")!;
   while (host.phase() !== "ready") await new Promise((resolve) => setTimeout(resolve, 20));
   const fake = fixtureTransport(core);
-  seedWorkFixture(fake);
+  const session = config().session;
+  seedWorkFixture(fake, Date.now(), {
+    permission: session === "card-3" || session === "tree" || session === "tree-pr" || session === "no-gh",
+    gh: session === "gh-footer" ? "signed-out" : "ok",
+  });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   await host.sync();
   // A session without a record learns it has a repository from its first work.state read.
@@ -42,7 +51,11 @@ function Page() {
   const tab = () => config().variant === "tab";
   const sheet = () => config().variant === "sheet";
   return (
-    <View class="flex-1 bg-surface0" testID="work-dev-page">
+    <View class="flex-1 flex-row bg-surface0" testID="work-dev-page">
+      <If when={config().sidebar}>
+        <View class="h-full w-[280px] bg-surface-sidebar" testID="work-dev-sidebar" />
+      </If>
+      <View class="flex-1">
       <If when={ready()}>
         <If when={tab()}>
           <View class="h-full w-[380px] self-end bg-surface-sidebar" testID="work-dev-panel">
@@ -60,6 +73,7 @@ function Page() {
           </View>
         </If>
       </If>
+      </View>
     </View>
   );
 }

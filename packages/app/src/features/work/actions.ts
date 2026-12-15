@@ -2,16 +2,25 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 import { openUrl } from "nsh";
 import type { CheckoutState } from "@hoorse/protocol/work";
-import { navigate, openSessionInSidePanel } from "../../app";
+import { navigate, openSessionInSidePanel, type SidePanelScope } from "../../app";
+import { openRepository } from "./open-repository";
 import { jumpToMessage, scrollWorkStreamToEnd, type JumpTarget } from "./jump";
 import type { Need } from "./needs";
 
-/**
- * The card's Repository row (a checkout, or a work tree's PR row): opens the checkout's branch pull
- * request URL when it has one, else nothing. One exported seam so the git Changes tab can replace it.
- */
-export function openRepository(checkout: CheckoutState | null | undefined): void {
-  openRepositoryUrl(checkout?.pr?.url);
+/** What a Repository row opens through: the seam first, the branch pull request URL when the seam declines. */
+export interface RepositoryOpeners {
+  seam: (scope: SidePanelScope, checkoutPath: string) => boolean;
+  url: (url: string | null | undefined) => void;
+}
+
+/** A checkout row (or a work tree's PR row) pressed: the Changes tab through the seam, else the branch PR URL (nothing without one). */
+export function openCheckout(
+  scope: SidePanelScope,
+  checkout: Pick<CheckoutState, "path" | "pr">,
+  via: RepositoryOpeners = { seam: openRepository, url: openRepositoryUrl },
+): void {
+  if (via.seam(scope, checkout.path)) return;
+  via.url(checkout.pr?.url);
 }
 
 /** Opens an https URL in the browser (the card's GitHub link and the repository seam). */

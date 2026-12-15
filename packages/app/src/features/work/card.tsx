@@ -10,7 +10,7 @@ import { useRetainedPanelActive } from "../../app";
 import { ScrollArea, UiText, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { SHADOW_CLASS } from "../../ui/tokens";
-import { jumpToNeed, openRepository, openRepositoryUrl } from "./actions";
+import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage } from "./jump";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
@@ -92,6 +92,12 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     model().observe();
   });
   const leaves = () => props.onNavigate?.();
+  /** The session's side-panel scope: its folder is the session record's location.directory (as the turn actions read it). */
+  const scope = () => ({
+    hostId: props.hostId,
+    folder: core.host(props.hostId)?.session(props.sessionId)?.location.directory ?? "",
+    sessionId: props.sessionId,
+  });
   const needs = () => model().needs();
   const links = () => model().links();
   const state = () => model().state();
@@ -190,7 +196,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
             touch={touch}
             moreOpen={() => moreOpen()}
             onToggleMore={() => moreOpen.set(!moreOpen())}
-            onOpenRepository={openRepository}
+            onOpenRepository={(checkout) => openCheckout(scope(), checkout)}
           />
         </View>
       </If>
