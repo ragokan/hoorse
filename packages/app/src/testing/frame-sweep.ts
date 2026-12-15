@@ -36,7 +36,7 @@ export interface Phase {
   steady: boolean;
 }
 
-export type FlickerKind = "count-changed" | "count-dip" | "anchor-moved" | "anchor-toggled" | "anchor-bounced" | "text-gap" | "mount-burst";
+export type FlickerKind = "count-changed" | "count-dip" | "anchor-moved" | "anchor-toggled" | "anchor-bounced" | "anchor-overshot" | "text-gap" | "mount-burst";
 
 export interface Flicker {
   frame: number;
@@ -153,6 +153,14 @@ export function findFlickers(frames: Frame[], probe: SweepProbe, phases: Phase[]
         if (ph.steady && !same(a, b)) note(i, a && b && geometryMoved(a, b) ? "anchor-moved" : "anchor-toggled", name, describe(a, b));
         if (!same(a, b) && lo <= i - 2 && seen.slice(lo, i - 1).some((v) => same(v, b)))
           note(i, "anchor-bounced", name, describe(a, b) + " (back to an earlier place)");
+        // A view that goes one way and then the other within two frames: a row placed in a stale spot for a frame.
+        const before = seen[i - 2];
+        if (lo <= i - 2 && before && a && b) {
+          const first = a.y - before.y;
+          const second = b.y - a.y;
+          if (Math.abs(first) > MOVE_TOLERANCE && Math.abs(second) > MOVE_TOLERANCE && Math.sign(first) !== Math.sign(second))
+            note(i, "anchor-overshot", name, "y " + before.y + " -> " + a.y + " -> " + b.y);
+        }
       }
     }
 
