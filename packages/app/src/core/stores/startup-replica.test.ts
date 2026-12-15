@@ -388,3 +388,94 @@ describe("replica v3 bounds, round-trip and wipes", () => {
     }
   });
 });
+
+async function savedReplica(storage: ReturnType<typeof memoryTailStorage>, predicate: (replica: CachedReplica) => boolean, label: string) {
+  const store = createReplicaStore(storage, "local");
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const replica = await store.load();
+    if (replica && predicate(replica)) return replica;
+    await sleep(10);
+  }
+  throw new Error(`no saved replica: ${label}`);
+}
+
+describe("replica v3 saves only what answered", () => {
+  test("a side read still in flight when the replica is saved leaves its field out, then the answer is saved", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    const gate = deferred<void>();
+    fake.addRoute(async (call) => {
+      if (call.method === "GET" && call.path === "/api/project") await gate.promise;
+      return undefined;
+    });
+    fake.addRpcHandler(async (method) => {
+      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") await gate.promise;
+      return undefined;
+    });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list while the side reads are held");
+      const early = await savedReplica(storage, (replica) => replica.catalog.length > 0, "the catalog");
+      expect(early.projects).toBeUndefined();
+      expect(early.hiddenProjectIDs).toBeUndefined();
+      expect(early.controlFolder).toBeUndefined();
+      gate.resolve();
+      const late = await savedReplica(
+        storage,
+        (replica) => (replica.projects?.length ?? 0) > 0 && replica.hiddenProjectIDs !== undefined && replica.controlFolder === FIXTURE_CONTROL,
+        "the answers",
+      );
+      expect(late.projects!.length).toBeGreaterThan(0);
+    } finally {
+      gate.resolve();
+      await sleep(10);
+      host.dispose();
+    }
+  });
+
+  test("side reads that fail are not saved as empty answers", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const failure = new Error("offline");
+    fake.failures.set("GET /api/project", failure);
+    fake.addRpcHandler(async (method) => {
+      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") throw failure;
+      return undefined;
+    });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await sleep(600);
+      const saved = await savedReplica(storage, (replica) => replica.catalog.length > 0, "the catalog");
+      expect(saved.projects).toBeUndefined();
+      expect(saved.hiddenProjectIDs).toBeUndefined();
+      expect(saved.controlFolder).toBeUndefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a folder nothing names any more is dropped from the saved replica", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const gone = "/removed/old-worktree";
+    const seed = fixtureReplica(fake);
+    await createReplicaStore(storage, "local").save({ ...seed, folders: { ...seed.folders, [gone]: { directory: gone, projectID: "global" } } });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      link.setStatus("online");
+      await until(() => host.phase() === "ready" && !host.foldersLoading(), "the fresh sync");
+      const saved = await savedReplica(
+        storage,
+        (replica) => replica.folders !== undefined && Object.keys(replica.folders).length > 0 && !(gone in replica.folders),
+        "the pruned folders",
+      );
+      expect(Object.keys(saved.folders!).length).toBeGreaterThan(0);
+    } finally {
+      host.dispose();
+    }
+  });
+});

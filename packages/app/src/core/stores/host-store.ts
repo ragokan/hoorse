@@ -224,6 +224,8 @@ export class HostStore {
   private readonly connectionEpochSignal = signal(0);
   private readonly projectsSignal = signal<readonly CatalogProject[]>([]);
   private readonly hiddenSignal = signal<readonly string[]>([]);
+  /** Whether the hidden projects hold an answer (a read's or the replica's), not the empty start: only an answer is saved. */
+  private hiddenKnown = false;
   private readonly controlFolderSignal = signal<string | null>(null);
   private readonly edgesSignal = signal<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }>({
     edges: [],
@@ -808,7 +810,10 @@ export class HostStore {
         const controlSeeded = seed.controlFolder !== undefined && this.controlFolderSignal() === seed.controlFolder;
         if (seed.projects !== undefined && projectsSeeded) this.projectsSignal.set([]);
         if (seed.controlFolder !== undefined && controlSeeded) this.controlFolderSignal.set(null);
-        if (seed.hiddenProjectIDs !== undefined && this.hiddenSignal() === seed.hiddenProjectIDs) this.hiddenSignal.set([]);
+        if (seed.hiddenProjectIDs !== undefined && this.hiddenSignal() === seed.hiddenProjectIDs) {
+          this.hiddenSignal.set([]);
+          this.hiddenKnown = false;
+        }
         if (seed.folders !== undefined) {
           const next = new Map(this.foldersSignal());
           let changed = false;
@@ -856,7 +861,7 @@ export class HostStore {
       if (replica.controlFolder !== undefined && this.controlFolderSignal() === null)
         this.controlFolderSignal.set(replica.controlFolder);
       if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0)
-        this.hiddenSignal.set(replica.hiddenProjectIDs);
+        this.setHidden(replica.hiddenProjectIDs);
       if (replica.projects !== undefined) {
         answers.projects = true;
         answersChanged = true;
@@ -890,6 +895,11 @@ export class HostStore {
     });
   }
 
+  private setHidden(ids: readonly string[]): void {
+    this.hiddenKnown = true;
+    this.hiddenSignal.set(ids);
+  }
+
   /** Keeps the replica current (debounced): the catalog and pending cards as they stand now. */
   private saveReplica(): void {
     if (!this.replica || this.disposed) return;
@@ -907,18 +917,28 @@ export class HostStore {
         pending[sessionID] = { permissions, forms: pending[sessionID]?.forms ?? [] };
       for (const [sessionID, forms] of this.formsSignal())
         pending[sessionID] = { permissions: pending[sessionID]?.permissions ?? [], forms };
+      const catalog = [...this.sessionsSignal().values()];
+      const answered = this.foldersAnsweredSignal();
+      const errors = this.projectReadErrors();
+      // A read that has not answered (or failed) saves nothing: a seed of its empty start would release rows
+      // against no projects after the next restart, then jump when the real answer lands.
+      const projects = answered.projects && !errors.projects ? [...this.projectsSignal()] : undefined;
+      const controlFolder = answered.control && !errors.control ? this.controlFolderSignal() : undefined;
+      const hiddenProjectIDs = this.hiddenKnown && !errors.hidden ? [...this.hiddenSignal()] : undefined;
+      // Only folders something still names (a catalog session, a project folder, the control folder), so a
+      // removed folder is not resolved again at every start.
+      const named = new Set<string>();
+      for (const session of catalog) if (session.location?.directory) named.add(session.location.directory);
+      for (const project of this.projectsSignal()) {
+        named.add(project.canonical);
+        for (const sandbox of project.sandboxes) named.add(sandbox);
+      }
+      if (this.controlFolderSignal()) named.add(this.controlFolderSignal()!);
       const folders: Record<string, SidebarFolderIdentity | null> = {};
       for (const [directory, entry] of this.foldersSignal()) {
-        if (entry.identity !== undefined) folders[directory] = entry.identity;
+        if (entry.identity !== undefined && named.has(directory)) folders[directory] = entry.identity;
       }
-      return {
-        catalog: [...this.sessionsSignal().values()],
-        pending,
-        projects: [...this.projectsSignal()],
-        folders,
-        hiddenProjectIDs: [...this.hiddenSignal()],
-        controlFolder: this.controlFolderSignal(),
-      };
+      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder };
     });
     await this.replica.save(replica).catch((failure: unknown) =>
       console.warn("OpenCode stored replica could not be written", failure),
@@ -1877,7 +1897,7 @@ export class HostStore {
       (value) => {
         if (!current()) return;
         batch(() => {
-          this.hiddenSignal.set(value?.projectIDs ?? []);
+          this.setHidden(value?.projectIDs ?? []);
           this.setProjectReadError("hidden", null);
         });
         this.saveReplica();
@@ -3341,9 +3361,9 @@ export class HostStore {
     let hidden: HiddenProjectList;
     if (Array.isArray(result?.projectIDs)) {
       hidden = { projectIDs: result.projectIDs, rev: typeof result.rev === "number" ? result.rev : 0 };
-      if (!this.disposed) this.hiddenSignal.set(hidden.projectIDs);
+      if (!this.disposed) this.setHidden(hidden.projectIDs);
     } else {
-      if (!this.disposed) this.hiddenSignal.set([...new Set([...this.hiddenSignal(), projectID])]);
+      if (!this.disposed) this.setHidden([...new Set([...this.hiddenSignal(), projectID])]);
       hidden = await this.refreshHiddenProjects().catch(() => ({ projectIDs: [...this.hiddenSignal()], rev: 0 }));
     }
     this.saveReplica();
@@ -3399,7 +3419,7 @@ export class HostStore {
     }
     this.setProjectReadError("hidden", null);
     const hidden = { projectIDs: Array.isArray(result?.projectIDs) ? result.projectIDs : [], rev: typeof result?.rev === "number" ? result.rev : 0 };
-    if (!this.disposed) this.hiddenSignal.set(hidden.projectIDs);
+    if (!this.disposed) this.setHidden(hidden.projectIDs);
     this.saveReplica();
     return hidden;
   }
@@ -3453,7 +3473,7 @@ export class HostStore {
     for (const projectID of hidden) {
       try {
         const result = await this.api.rpc<{ projectIDs?: string[] }>("projects.hide", { projectID, hidden: false });
-        if (Array.isArray(result?.projectIDs)) this.hiddenSignal.set(result.projectIDs);
+        if (Array.isArray(result?.projectIDs)) this.setHidden(result.projectIDs);
       } catch {
         // A lost reply is not a failure if the flag is already gone. Check below.
       }
