@@ -476,25 +476,6 @@ export class HoorseWebSocketServer {
       return new Response("Origin not allowed", { status: 403 });
     }
   }
-  public broadcast(message: WSOutboundMessage): void {
-    // Session-owned observers route broadcasts to each physical source.
-    if (message.type === "session") {
-      for (const connection of new Set(this.sessions.values())) {
-        connection.session.publish(message.message);
-      }
-      return;
-    }
-    this.sendMessageToSockets(this.sessions.keys(), message);
-  }
-  public listSessions(): Session[] {
-    return Array.from(
-      new Set(
-        [...this.sessions.values(), ...this.externalSessionsByKey.values()].map(
-          (connection) => connection.session,
-        ),
-      ),
-    );
-  }
   public prepareForShutdown(): void {
     this.connectionLifecycle = "stopping";
   }

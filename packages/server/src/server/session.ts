@@ -233,9 +233,6 @@ export class Session {
   public getPermissions(): DaemonPermission[] {
     return this.authorization.listPermissions();
   }
-  public publish(message: SessionOutboundMessage): void {
-    this.emit(message);
-  }
   private dispatchControlMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     switch (msg.type) {
       case "restart_server_request":
