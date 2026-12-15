@@ -1127,6 +1127,24 @@ export class HostStore {
     return this.runningJobsSignal() ?? EMPTY;
   }
 
+  private readonly runningJobsIndex = new WeakMap<readonly RunningJob[], ReadonlyMap<string, readonly RunningJob[]>>();
+
+  private jobsBySession(jobs: readonly RunningJob[]): ReadonlyMap<string, readonly RunningJob[]> {
+    let index = this.runningJobsIndex.get(jobs);
+    if (!index) {
+      const grouped = new Map<string, RunningJob[]>();
+      for (const job of jobs) {
+        const sessionID = job.sessionID;
+        const list = grouped.get(sessionID);
+        if (list) list.push(job);
+        else grouped.set(sessionID, [job]);
+      }
+      index = grouped;
+      this.runningJobsIndex.set(jobs, index);
+    }
+    return index;
+  }
+
   /**
    * A session's running jobs of any kind (tracked).
    * A session that owns one still works: an idle one reads "Waiting", and its attention waits
@@ -1135,8 +1153,7 @@ export class HostStore {
   sessionRunningJobs(id: string): readonly RunningJob[] {
     const jobs = this.runningJobsSignal();
     if (!jobs?.length) return EMPTY;
-    const own = jobs.filter((job) => job.sessionID === id);
-    return own.length ? own : EMPTY;
+    return this.jobsBySession(jobs).get(id) ?? EMPTY;
   }
 
   /**
