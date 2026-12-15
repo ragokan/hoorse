@@ -11,7 +11,8 @@
  * The blocks may refer back into the last 32 KiB of text the socket sent before, so a socket's
  * frames, each followed by `SYNC_FLUSH_TAIL`, read as one continuous DEFLATE stream. Web and desktop
  * feed them to one `DecompressionStream` (`compressed-text-stream.ts`); native apps inflate each
- * against that window (`compressed-text-codec.ts`). A frame the client cannot read leaves its window
+ * against a `TextFrameWindow` (`compressed-text-codec.ts`) with their native inflater. A frame the
+ * client cannot read leaves its window
  * behind for good, so the client drops the socket and reconnects; a new socket starts a new stream.
  * The readers live apart from these constants so that each bundle carries only its own.
  */

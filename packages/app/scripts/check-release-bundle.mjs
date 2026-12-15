@@ -32,8 +32,8 @@ async function check(bundle, { trustme = false } = {}) {
     if (own) trustmeModules.push(own[1]);
   }
   const text = await Bun.file(bundle).text();
-  // Compressed text frames are inflated by hoorse-crypto (hosts/text-frames.ts): the JS inflater (protocol inflate-raw.ts,
-  // whose module the sourcemap still lists) is not shipped. One of its error messages tells.
+  // Compressed text frames are inflated by hoorse-crypto (hosts/text-frames.ts): the JS inflater
+  // is not shipped. One of its error messages tells.
   if (text.includes("Oversubscribed Huffman code")) throw new Error(`The JS text frame inflater is in ${bundle}`);
   const [origin] = protocol;
   if (protocol.size !== 1 || !/^(?!.*\/(?:vendor|node_modules)\/).*\/protocol\/aot\/(?:nsh|[a-f0-9]{64})$/.test(origin)) {

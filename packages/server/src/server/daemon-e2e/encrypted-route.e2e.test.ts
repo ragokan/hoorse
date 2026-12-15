@@ -13,7 +13,7 @@ import {
 } from "@hoorse/client/e2ee";
 import { nobleE2eePrimitives } from "@hoorse/client/e2ee/noble";
 import { DaemonClient, type TextFrameReader } from "@hoorse/client/internal/daemon-client";
-import { TextFrameInflater } from "@hoorse/protocol/binary-frames/compressed-text-codec";
+import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
 import { createWebSocketTransportFactory } from "@hoorse/client/internal/daemon-client-websocket-transport";
 import type { DaemonTransportFactory } from "@hoorse/client/internal/daemon-client-transport-types";
 import { hashDaemonPassword } from "../auth.js";
@@ -156,11 +156,11 @@ describe("encrypted route on a real daemon", () => {
   test("an app that asks for compressed text gets it on /ws and plain text inside the channel", async () => {
     const compressedFrames: Record<string, number> = { plain: 0, encrypted: 0 };
     const reader = (label: string) => (): TextFrameReader => {
-      const inflater = new TextFrameInflater();
+      const stream = new TextFrameStreamReader();
       return {
         read: (frame) => {
           compressedFrames[label]! += 1;
-          return new TextDecoder().decode(inflater.inflate(frame));
+          return stream.read(frame);
         },
       };
     };

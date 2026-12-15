@@ -9,7 +9,7 @@ import {
   sendPhysicalFrame,
   sendPhysicalFrameAndWait,
 } from "./physical-socket.js";
-import { TextFrameInflater } from "@hoorse/protocol/binary-frames/compressed-text-codec";
+import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
 
 test("sockets remain exempt until they send an application ping", () => {
   let now = 0;
@@ -193,14 +193,14 @@ function rawSocket(result: () => number) {
   return { raw, sent, terminated: () => terminated };
 }
 
-test("once admitted, compressed text goes out as binary frames the app reads in order", () => {
+test("once admitted, compressed text goes out as binary frames the app reads in order", async () => {
   const { raw, sent } = rawSocket(() => 1);
   const socket = new BunPhysicalSocket(raw);
   // Before admission the socket holds no compressor and sends text as it did before.
   socket.send('{"type":"pong"}');
   expect(sent.splice(0)).toEqual([{ data: '{"type":"pong"}', compress: false }]);
   socket.compressText();
-  const inflater = new TextFrameInflater();
+  const reader = new TextFrameStreamReader();
   const texts = Array.from({ length: 30 }, (_, n) =>
     JSON.stringify({
       type: "session",
@@ -214,7 +214,9 @@ test("once admitted, compressed text goes out as binary frames the app reads in 
   expect(sent.every((frame) => typeof frame.data !== "string" && !frame.compress)).toBe(true);
   expect(sent).toHaveLength(texts.length + 1);
   const frames = sent.slice(0, texts.length).map((frame) => frame.data as Uint8Array);
-  expect(frames.map((frame) => Buffer.from(inflater.inflate(frame)).toString())).toEqual(texts);
+  const decoded: string[] = [];
+  for (const frame of frames) decoded.push(await reader.read(frame));
+  expect(decoded).toEqual(texts);
   // Each delta compresses against the ones before it.
   expect(frames[20]!.byteLength).toBeLessThan(Buffer.byteLength(texts[20]!) / 4);
   expect([...(sent.at(-1)!.data as Uint8Array)]).toEqual([0x11, 1, 2]);

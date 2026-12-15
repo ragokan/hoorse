@@ -16,7 +16,6 @@ import {
 import { fakeTime, flushMicrotasks } from "./fake-time";
 import type { WebSocketFactory, WebSocketLike } from "../daemon-client-transport-types";
 import { encodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/file-transfer";
-import { TextFrameInflater } from "@hoorse/protocol/binary-frames/compressed-text-codec";
 
 const URL_ = "ws://127.0.0.1:3737/ws";
 const CLIENT_ID = "wire-client-1";
@@ -253,12 +252,13 @@ function makeClient(harness: Harness, overrides: Record<string, unknown> = {}): 
     clientType: "mobile",
     appVersion: "nsh-0.8.20",
     clientInfo: { platform: "desktop", name: "studio", osVersion: "macOS 26.1" },
-    // Mirrors src/core/hosts/text-frames.ts: one inflater per connection with a text decoder.
-    createTextFrameReader: () => {
-      const inflater = new TextFrameInflater();
-      const decoder = new TextDecoder();
-      return { read: (frame: Uint8Array) => decoder.decode(inflater.inflate(frame)) };
-    },
+    // The scripted daemon sends no compressed frames here; hosts/client-wire.test.ts reads them
+    // with the native inflater on QuickJS. The reader's presence asks the daemon for `deflate`.
+    createTextFrameReader: () => ({
+      read: () => {
+        throw new Error("No compressed frames in the wire capture");
+      },
+    }),
     // The app reads ~/.hoorse/local-credential fresh on every attempt (hosts/discovery.ts).
     localCredential: async () => TOKEN,
     connectTimeoutMs: 4000,

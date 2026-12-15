@@ -1,11 +1,15 @@
 import { FileTransferOpcode, encodeFileTransferFrame } from "@hoorse/protocol/binary-frames/index";
-import { adler32, COMPRESSED_TEXT_OPCODE } from "@hoorse/protocol/binary-frames/compressed-text";
 import {
-  TextFrameInflater,
-  TextFrameWindow,
-} from "@hoorse/protocol/binary-frames/compressed-text-codec";
+  adler32,
+  COMPRESSED_TEXT_OPCODE,
+  compressedTextBlocks,
+  InflateError,
+  readCompressedTextHeader,
+} from "@hoorse/protocol/binary-frames/compressed-text";
+import { TextFrameWindow } from "@hoorse/protocol/binary-frames/compressed-text-codec";
 import { TextFrameStreamReader } from "@hoorse/protocol/binary-frames/compressed-text-stream";
-import { constants, deflateRawSync } from "node:zlib";
+import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
+import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
 import { waitFor } from "../../../test-utils/bun.js";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
@@ -36,12 +40,29 @@ function retryDelay(client: DaemonClient, now: number): number {
   return Date.parse(state.nextRetryAt) - now;
 }
 
-// The native and web text frame readers.
+// A synchronous reader over zlib, like the app's native one, and the web stream reader.
+function zlibTextFrameReader() {
+  const window = new TextFrameWindow();
+  const decoder = new TextDecoder();
+  return {
+    read(frame: Uint8Array): string {
+      const { length, checksum } = readCompressedTextHeader(frame, MAX_WEBSOCKET_MESSAGE_BYTES);
+      const dictionary = window.dictionary();
+      const text = new Uint8Array(
+        inflateRawSync(compressedTextBlocks(frame), {
+          finishFlush: constants.Z_SYNC_FLUSH,
+          ...(dictionary.length > 0 ? { dictionary } : {}),
+        }),
+      );
+      if (text.length !== length || adler32(text) !== checksum)
+        throw new InflateError("Compressed text does not match its header");
+      window.append(text);
+      return decoder.decode(text);
+    },
+  };
+}
 const textFrameReaders = {
-  native: () => {
-    const inflater = new TextFrameInflater();
-    return { read: (frame: Uint8Array) => new TextDecoder().decode(inflater.inflate(frame)) };
-  },
+  native: () => zlibTextFrameReader(),
   stream: () => new TextFrameStreamReader(),
 };
 
