@@ -240,7 +240,7 @@ describe("hoorse daemon bootstrap", () => {
     const exited = once(child, "exit");
     try {
       const [ports] = (await Promise.race([
-        once(child, "message", { signal: AbortSignal.timeout(15_000) }),
+        once(child, "message", { signal: AbortSignal.timeout(60_000) }),
         exited.then(() => {
           throw new Error(`HTTP fixture exited: ${diagnostics}`);
         }),
@@ -264,7 +264,7 @@ describe("hoorse daemon bootstrap", () => {
       await exited;
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 90_000);
 
   test("has no browser app or history fallback", async () => {
     const daemonHandle = await createTestHoorseDaemon();

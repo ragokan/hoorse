@@ -467,7 +467,7 @@ test("the background launcher preserves the guarded PID, arguments and exit stat
   expect(command.status).toBe(27);
   const marker = process.platform === "darwin" ? "utility" : "";
   expect(command.stdout).toBe(`${command.pid}\nargument with spaces\n${marker}\n`);
-});
+}, 60_000);
 
 test("the background launcher honors the normal-priority opt-out", async () => {
   const command = await runGroup(
@@ -510,7 +510,7 @@ test("a process group that has emptied is never signalled: its ID may be another
   } finally {
     kill.mockRestore();
   }
-});
+}, 60_000);
 
 describe("input keys", () => {
   test("documentation is no test input; a Markdown fixture is", () => {

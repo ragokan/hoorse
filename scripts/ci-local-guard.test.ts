@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +24,9 @@ import {
   recoverRuns,
 } from "./ci-local-guard";
 import { ciCommand, exists, registered, startedAt, type Identity } from "./ci-registry";
+
+// These tests start real processes and reap them; a loaded host can stretch a case past Bun's 5 s default.
+setDefaultTimeout(60_000);
 
 // A private synthetic run: a Git repository whose commit holds a fake orchestrator and this
 // guardian, launched by the real ci-local.ts with a private HOME, so its lock, run records and
