@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeDaemon, type FakeDaemon } from "./test/fakes/fake-daemon";
-import { runChecks, type ChecksOptions } from "./checks";
+import { request, runChecks, type ChecksOptions } from "./checks";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -220,6 +220,46 @@ describe("trustme acceptance checks", () => {
     // The tunnel-host probes still pass: they do not need a JWT.
     expect(results.find((entry) => entry.name === "tunnel-host-no-jwt-403")!.ok).toBe(true);
     expect(results.find((entry) => entry.name === "tunnel-plain-routes-refused")!.ok).toBe(true);
+  });
+
+  test("with a service token the bootstrap-and-shell check goes through Access", async () => {
+    const h = await harness();
+    // A stand-in for Access: it admits the service token and forwards with the JWT on the tunnel host.
+    const access = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(incoming) {
+        const admitted =
+          incoming.headers.get("cf-access-client-id") === "client.access" &&
+          incoming.headers.get("cf-access-client-secret") === "client-secret";
+        if (!admitted) return new Response("", { status: 401 });
+        const reply = await request({
+          port: h.options.daemonPort,
+          path: new URL(incoming.url).pathname,
+          hostHeader: h.options.hostname,
+          headers: { "cf-access-jwt-assertion": h.options.jwt! },
+        });
+        const type = String(reply.headers["content-type"] ?? "text/plain");
+        return new Response(reply.body, {
+          status: reply.status,
+          headers: { "content-type": type },
+        });
+      },
+    });
+    cleanups.push(() => access.stop(true));
+    const options = { ...h.options, jwt: undefined, tunnelUrl: `http://127.0.0.1:${access.port}` };
+    const token = {
+      CF_ACCESS_CLIENT_ID: "client.access",
+      CF_ACCESS_CLIENT_SECRET: "client-secret",
+    };
+    const name = "bootstrap-and-shell-with-jwt";
+    const admitted = (await runChecks(options, token)).find((entry) => entry.name === name)!;
+    expect(admitted.ok).toBe(true);
+    expect(admitted.detail).toContain("through http://127.0.0.1:");
+    const wrong = { ...token, CF_ACCESS_CLIENT_SECRET: "wrong" };
+    const refused = (await runChecks(options, wrong)).find((entry) => entry.name === name)!;
+    expect(refused.ok).toBe(false);
+    expect(refused.detail).toContain("401");
   });
 
   test("a daemon that answers on the tunnel host without a JWT fails the tunnel probes", async () => {

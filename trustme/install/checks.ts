@@ -1037,31 +1037,47 @@ async function checkTunnelPlainRoutesRefused(options: ChecksOptions): Promise<Ch
   };
 }
 
-/** With a service token and the tunnel URL, Access sets CF_Authorization on the response; its value is the JWT. */
-async function jwtFromServiceToken(
-  options: ChecksOptions,
-  env: NodeJS.ProcessEnv,
-): Promise<string | undefined> {
-  if (options.jwt || !options.tunnelUrl) return options.jwt;
+/**
+ * How the bootstrap-and-shell check reaches the daemon as a household member: on loopback with the tunnel
+ * `Host` and a JWT, or through Access itself with a service token (Access adds the JWT on the way in; it sets
+ * no cookie for service tokens, so there is none to read back).
+ */
+type MemberRoute =
+  | { kind: "jwt"; jwt: string }
+  | { kind: "service-token"; url: string; headers: Record<string, string> };
+
+function memberRoute(options: ChecksOptions, env: NodeJS.ProcessEnv): MemberRoute | undefined {
+  if (options.jwt) return { kind: "jwt", jwt: options.jwt };
   const clientId = env.CF_ACCESS_CLIENT_ID?.trim();
   const clientSecret = env.CF_ACCESS_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) return undefined;
-  try {
-    const response = await fetch(`${options.tunnelUrl}/trustme/bootstrap.json`, {
-      headers: { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret },
-      redirect: "manual",
-    });
-    const cookies = response.headers.getSetCookie?.() ?? [];
-    for (const cookie of cookies) {
-      const match = /^CF_Authorization=([^;]+)/.exec(cookie);
-      if (match?.[1]) return decodeURIComponent(match[1]);
-    }
-    // A redirected or 401 response means no Access session was issued for this token.
-    return undefined;
-  } catch {
-    // An unreachable tunnel fails the check below with the missing-JWT reason.
-    return undefined;
+  if (!options.tunnelUrl || !clientId || !clientSecret) return undefined;
+  return {
+    kind: "service-token",
+    url: options.tunnelUrl,
+    headers: { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret },
+  };
+}
+
+type MemberGet = (path: string) => Promise<HttpReply>;
+
+function memberGet(options: ChecksOptions, route: MemberRoute): MemberGet {
+  if (route.kind === "jwt") {
+    const headers = { "cf-access-jwt-assertion": route.jwt };
+    return (path) =>
+      request({ port: options.daemonPort, path, hostHeader: options.hostname, headers });
   }
+  return async (path) => {
+    const response = await fetch(route.url + path, {
+      headers: route.headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: await response.text(),
+    };
+  };
 }
 
 interface BootstrapBody {
@@ -1084,17 +1100,9 @@ function isBootstrapBody(body: unknown): body is BootstrapBody {
   );
 }
 
-async function probeBootstrap(
-  options: ChecksOptions,
-  headers: Record<string, string>,
-): Promise<{ problem?: string; summary: string }> {
+async function probeBootstrap(get: MemberGet): Promise<{ problem?: string; summary: string }> {
   try {
-    const reply = await request({
-      port: options.daemonPort,
-      path: "/trustme/bootstrap.json",
-      hostHeader: options.hostname,
-      headers,
-    });
+    const reply = await get("/trustme/bootstrap.json");
     if (reply.status !== 200)
       return {
         problem: `/trustme/bootstrap.json returned ${reply.status}: ${excerpt(reply.body)}`,
@@ -1119,15 +1127,10 @@ async function probeBootstrap(
 
 async function probeShell(
   options: ChecksOptions,
-  headers: Record<string, string>,
+  get: MemberGet,
 ): Promise<{ problem?: string; detail: string }> {
   try {
-    const shell = await request({
-      port: options.daemonPort,
-      path: "/",
-      hostHeader: options.hostname,
-      headers,
-    });
+    const shell = await get("/");
     if (shell.status !== 200)
       return { problem: `/ returned ${shell.status}: ${excerpt(shell.body)}`, detail: "" };
     const type = String(shell.headers["content-type"] ?? "");
@@ -1153,24 +1156,24 @@ async function probeShell(
 
 async function checkBootstrapAndShell(
   options: ChecksOptions,
-  jwt: string | undefined,
+  route: MemberRoute | undefined,
 ): Promise<CheckResult> {
   const name = "bootstrap-and-shell-with-jwt";
-  if (!jwt) {
+  if (!route) {
     return {
       name,
       ok: false,
       detail:
-        "no valid Access JWT available: pass --jwt-file, or --tunnel-url with CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET",
+        "no valid Access JWT or service token available: pass --jwt-file, or --tunnel-url with CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET",
     };
   }
-  const headers = { "cf-access-jwt-assertion": jwt };
+  const get = memberGet(options, route);
   const problems: string[] = [];
-  let summary = "";
-  const bootstrap = await probeBootstrap(options, headers);
+  let summary = route.kind === "service-token" ? `through ${route.url}: ` : "";
+  const bootstrap = await probeBootstrap(get);
   if (bootstrap.problem) problems.push(bootstrap.problem);
-  else summary = bootstrap.summary;
-  const shell = await probeShell(options, headers);
+  else summary += bootstrap.summary;
+  const shell = await probeShell(options, get);
   if (shell.problem) problems.push(shell.problem);
   if (shell.detail) summary += shell.detail;
   return {
@@ -1185,7 +1188,7 @@ export async function runChecks(
   options: ChecksOptions,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<CheckResult[]> {
-  const jwt = await jwtFromServiceToken(options, env);
+  const route = memberRoute(options, env);
   const baseline = readCoding(options);
   const results: CheckResult[] = [];
   results.push(await checkInstanceRegistered(options));
@@ -1196,14 +1199,14 @@ export async function runChecks(
   results.push(await checkDaemonLocally(options));
   results.push(await checkTunnelHostWithoutJwt(options));
   results.push(await checkTunnelPlainRoutesRefused(options));
-  results.push(await checkBootstrapAndShell(options, jwt));
+  results.push(await checkBootstrapAndShell(options, route));
   return results;
 }
 
 function jwtPlan(options: ChecksOptions, hasServiceToken: boolean): string {
   if (options.jwt) return "provided";
   if (!options.tunnelUrl) return "not provided (bootstrap-and-shell check will fail)";
-  return `from ${options.tunnelUrl} with service token headers (${hasServiceToken ? "env set" : "env missing"})`;
+  return `service token headers through ${options.tunnelUrl} (${hasServiceToken ? "env set" : "env missing"})`;
 }
 
 function dryRunPlan(options: ChecksOptions): string[] {

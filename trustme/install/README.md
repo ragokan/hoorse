@@ -105,10 +105,10 @@ Prints PASS/FAIL for each cutover check and exits 0 only when all pass (1 otherw
   `{ serverId, e2eePublicKey, daemonVersion, me: { id, name } }` and `/` returns the web shell
   (text/html, byte-identical to `<root>/web/index.html`).
 
-For the JWT: pass `--jwt` / `--jwt-file`, or `--tunnel-url https://<host>` together with
-`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (an Access service token); the script reads the
-`CF_Authorization` cookie Access sets on a service-token request. Without any JWT the last check
-fails with that explanation while the tunnel probes still run.
+For the last check: pass `--jwt` / `--jwt-file` to send the JWT to the daemon on loopback, or
+`--tunnel-url https://<host>` together with `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (an Access
+service token) to send the requests through Access itself, which adds the JWT on the way in. Without either
+the last check fails with that explanation while the tunnel probes still run.
 
 ## tunnel.ts
 
