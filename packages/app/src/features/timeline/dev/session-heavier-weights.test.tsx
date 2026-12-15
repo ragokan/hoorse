@@ -57,6 +57,16 @@ test("macos: the question card's buttons keep their control weight in the stream
   app.dispose();
 });
 
+test("macos: an expanded todo list's task rows draw at the stream's weight (450)", async () => {
+  const app = await openSession("macos", 1280);
+  await app.press("id:todo-list-card >> nth=0 >> id:tool-call-badge-header");
+  await app.waitFor("id:task-list-row", { timeout: 10000 });
+  for (const [index, label] of ["Add full jitter to backoff()", "Cap dispatcher attempts", "Write tests for the jitter range"].entries()) {
+    expect([label, app.spanStyle(`id:task-list-row >> nth=${index} >> text:${label}`).fontWeight]).toEqual([label, 450]);
+  }
+  app.dispose();
+});
+
 test("macos: a tool call's detail sections draw their code at the regular weight", async () => {
   const app = await open("./HeavierToolDetailsEntry.tsx", { platform: "macos", width: 1100, height: 1200, colorScheme: "dark" });
   await app.waitFor("text:/heavier-input/", { timeout: 10000 });

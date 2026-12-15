@@ -398,10 +398,12 @@ export function TaskListRow(props: { task: TodoEntry }) {
       </View>
       <Text
         class={cx(
-          // The mockup's `.tg`: 13 on the Mac, 12.5 on a phone.
-          isCompact() ? textSize.note : textSize.compact,
+          // The mockup's `.tg`: 13 on the Mac, 12.5 on a phone; one weight step heavier in the session stream (`textClass`).
+          textClass({
+            size: isCompact() ? "note" : "compact",
+            color: completed() || running() ? "foreground" : "foreground-secondary",
+          }),
           "min-w-0 shrink grow basis-auto",
-          completed() || running() ? "text-foreground" : "text-foreground-secondary",
         )}
       >
         {text()}
