@@ -218,6 +218,13 @@ export function localSessionNotifications(platform: { desktop: boolean } = { des
   return platform.desktop;
 }
 
+const badgeOwned = signal(false);
+
+/** Whether `useSessionNotifications` is running and owns the Dock badge. */
+export function sessionNotificationsBadgeOwner(): boolean {
+  return badgeOwned();
+}
+
 /**
  * Runs inside a component (the system service): notifies for each host's attention events, keeps the
  * Dock badge, and opens a pressed notification's session with `open`. `focused` is the session on
@@ -232,6 +239,10 @@ export function useSessionNotifications(input: {
 }): void {
   if (!(input.enabled ?? localSessionNotifications())) return;
   void loadNotificationSettings();
+  effect(() => {
+    badgeOwned.set(true);
+    return () => badgeOwned.set(false);
+  });
   effect(() => {
     const stops = input.core.hosts().map((host) => {
       const stopEvents = host.events.subscribe((frame) => {

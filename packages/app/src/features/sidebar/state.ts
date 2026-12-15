@@ -15,6 +15,7 @@ import {
   type SidebarStatusGroup,
 } from "../../core";
 import { route } from "../../app";
+import { sessionNotificationsBadgeOwner } from "../system/notifications";
 import { branchReaderFor } from "./branch-reader";
 import {
   SIDEBAR_GROUP_LIMIT,
@@ -243,9 +244,11 @@ export function createSidebarState(core: Core): SidebarState {
   const operations = signal<Readonly<Record<string, RowOperation>>>({});
 
   // The Dock badge: sessions that want the user, settled per host: a parent's
-  // attention waits on its descendants.
+  // attention waits on its descendants. On desktop the system notifications service owns it
+  // (useSessionNotifications); the mounted sidebar owns it only off the desktop.
   let lastBadge: number | undefined = -1;
   effect(() => {
+    if (sessionNotificationsBadgeOwner()) return;
     const count = dockBadgeCount(core.hosts().flatMap((store) => store.settledActivities()));
     if (count === lastBadge) return;
     lastBadge = count;
