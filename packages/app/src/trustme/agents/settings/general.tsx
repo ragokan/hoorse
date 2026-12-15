@@ -82,7 +82,7 @@ export function GeneralTab(props: {
           size={isCompact() ? "md" : "sm"}
           testID="trustme-settings-name"
           accessibilityLabel="Agent name"
-          defaultValue={props.name()}
+          value={props.name()}
           onChange={props.onName}
           maxLength={60}
           disabled={props.disabled}

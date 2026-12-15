@@ -18,7 +18,7 @@ export function InstructionsTab(props: { settings: AgentSettings; draft: Setting
         multiline
         testID="trustme-settings-instructions-text"
         accessibilityLabel="Instructions"
-        defaultValue={props.draft.instructions()}
+        value={props.draft.instructions()}
         onChange={(text) => props.draft.instructions.set(text)}
         placeholder="What should this agent do, and how?"
         style={{ minHeight: 260 }}
@@ -138,7 +138,7 @@ export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettin
         )}
       </Each>
       <FormField label="Instructions">
-        <TextField multiline readonly testID="trustme-settings-instructions-text" accessibilityLabel="Instructions" defaultValue={props.settings.instructions} style={{ minHeight: 160 }} />
+        <TextField multiline readonly testID="trustme-settings-instructions-text" accessibilityLabel="Instructions" value={props.settings.instructions} style={{ minHeight: 160 }} />
       </FormField>
     </View>
   );

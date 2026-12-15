@@ -27,8 +27,11 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   await app.waitFor("id:trustme-settings-general");
   expect(app.texts()).toContain("Harbor Assistant · Settings");
   expect(app.enabled("id:trustme-settings-save")).toBe(false);
+  // The fields show what the agent has (the web target showed them empty when they only took a default value).
+  expect(app.value("id:trustme-settings-name")).toBe("Harbor Assistant");
   await app.press("id:trustme-settings-tab-instructions");
   await app.waitFor("id:trustme-settings-instructions-text");
+  expect(app.value("id:trustme-settings-instructions-text")).toContain("Keep the harbour schedule.");
   expect(app.texts().some((text) => text.includes("These are the agent's AGENTS.md."))).toBe(true);
   await app.press("id:trustme-settings-tab-tools");
   await app.waitFor("id:trustme-settings-gmail");
