@@ -49,11 +49,15 @@ function parseNumstat(stdout: string): Map<string, Numstat> {
   return map;
 }
 
-async function untrackedStats(root: string, filePath: string): Promise<{ additions: number; deletions: number; binary: boolean }> {
+async function untrackedStats(
+  root: string,
+  filePath: string,
+): Promise<{ additions: number; deletions: number; binary: boolean }> {
   try {
     const info = await stat(path.join(root, filePath));
     // Do not read huge untracked files just to count lines: report 0 lines for files over 1 MiB.
-    if (!info.isFile() || info.size > 1024 * 1024) return { additions: 0, deletions: 0, binary: false };
+    if (!info.isFile() || info.size > 1024 * 1024)
+      return { additions: 0, deletions: 0, binary: false };
     const text = await Bun.file(path.join(root, filePath)).text();
     if (text.includes("\u0000")) return { additions: 0, deletions: 0, binary: true };
     if (text.length === 0) return { additions: 0, deletions: 0, binary: false };
@@ -65,7 +69,9 @@ async function untrackedStats(root: string, filePath: string): Promise<{ additio
   }
 }
 
-async function currentOperation(root: string): Promise<"merge" | "rebase" | "cherry-pick" | "revert" | null> {
+async function currentOperation(
+  root: string,
+): Promise<"merge" | "rebase" | "cherry-pick" | "revert" | null> {
   const gitDir = await runGit(root, ["rev-parse", "--git-dir"]);
   if (gitDir.code !== 0) return null;
   const dir = path.resolve(root, gitDir.stdout.trim());
@@ -100,8 +106,23 @@ export async function readStatus(directory: string): Promise<GitStatusPayload> {
       "--untracked-files=all",
       "--find-renames",
     ]),
-    runGit(root, ["--no-optional-locks", "diff", "--numstat", "-z", "--find-renames", "--no-ext-diff"]),
-    runGit(root, ["--no-optional-locks", "diff", "--cached", "--numstat", "-z", "--find-renames", "--no-ext-diff"]),
+    runGit(root, [
+      "--no-optional-locks",
+      "diff",
+      "--numstat",
+      "-z",
+      "--find-renames",
+      "--no-ext-diff",
+    ]),
+    runGit(root, [
+      "--no-optional-locks",
+      "diff",
+      "--cached",
+      "--numstat",
+      "-z",
+      "--find-renames",
+      "--no-ext-diff",
+    ]),
     currentOperation(root),
   ]);
   if (status.code !== 0) {
@@ -272,6 +293,6 @@ function fileEntry(
     deletions: unstagedStats?.deletions ?? 0,
     stagedAdditions: stagedStats?.additions ?? 0,
     stagedDeletions: stagedStats?.deletions ?? 0,
-    ...((stagedStats?.binary || unstagedStats?.binary) ? { binary: true } : {}),
+    ...(stagedStats?.binary || unstagedStats?.binary ? { binary: true } : {}),
   };
 }

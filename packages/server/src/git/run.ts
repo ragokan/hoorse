@@ -49,7 +49,12 @@ export async function runGit(
       timeout: options.timeoutMs ?? READ_TIMEOUT_MS,
     });
   } catch (error) {
-    return { code: 128, stdout: "", stderr: error instanceof Error ? error.message : String(error), truncated: false };
+    return {
+      code: 128,
+      stdout: "",
+      stderr: error instanceof Error ? error.message : String(error),
+      truncated: false,
+    };
   }
   active.add(proc);
   try {
@@ -58,7 +63,12 @@ export async function runGit(
       new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
       proc.exited,
     ]);
-    return { code, stdout: stdout.text, stderr: stderr.slice(0, 64 * 1024), truncated: stdout.truncated };
+    return {
+      code,
+      stdout: stdout.text,
+      stderr: stderr.slice(0, 64 * 1024),
+      truncated: stdout.truncated,
+    };
   } finally {
     active.delete(proc);
   }
@@ -76,7 +86,9 @@ export function killActiveGit(): void {
   active.clear();
 }
 
-async function readCapped(stream: ReadableStream<Uint8Array>): Promise<{ text: string; truncated: boolean }> {
+async function readCapped(
+  stream: ReadableStream<Uint8Array>,
+): Promise<{ text: string; truncated: boolean }> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -147,7 +159,9 @@ const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", 
  * system folders as repositories (the Files pane's own guard: a repository rooted there would let
  * git read or write the whole machine).
  */
-export async function resolveRepository(directory: string): Promise<{ root: string } | { error: string }> {
+export async function resolveRepository(
+  directory: string,
+): Promise<{ root: string } | { error: string }> {
   const root = await findRepositoryRoot(directory);
   if (!root) return { error: "Not a Git repository." };
   let home: string | null = null;
@@ -171,7 +185,13 @@ export function safeRepoPath(root: string, input: string): string | null {
   if (!input || input.includes("\0")) return null;
   if (path.isAbsolute(input) || input.startsWith("~")) return null;
   const normalized = path.posix.normalize(input.replaceAll("\\", "/"));
-  if (normalized === "." || normalized === ".." || normalized.startsWith("../") || normalized.startsWith("/")) return null;
+  if (
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../") ||
+    normalized.startsWith("/")
+  )
+    return null;
   const joined = path.resolve(root, normalized);
   if (joined !== root && !joined.startsWith(root + path.sep)) return null;
   return normalized;

@@ -24,7 +24,8 @@ export async function listBranches(
       "refs/heads",
     ]),
   ]);
-  if (refs.code !== 0) return { current: null, branches: [], error: refs.stderr.trim() || "git for-each-ref failed" };
+  if (refs.code !== 0)
+    return { current: null, branches: [], error: refs.stderr.trim() || "git for-each-ref failed" };
   const current = head.code === 0 ? head.stdout.trim() || null : null;
   const needle = search?.trim().toLowerCase() ?? "";
   const max = limit ?? DEFAULT_BRANCH_LIMIT;
@@ -60,15 +61,30 @@ function parseBranchLine(line: string, current: string | null): GitBranch | null
 async function resolveBase(root: string, explicit?: string): Promise<string | null> {
   const candidates: string[] = [];
   if (explicit) candidates.push(explicit);
-  const head = await runGit(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  const head = await runGit(root, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "refs/remotes/origin/HEAD",
+  ]);
   if (head.code === 0 && head.stdout.trim()) candidates.push(head.stdout.trim());
   candidates.push("origin/main", "origin/master", "main", "master");
   for (const candidate of candidates) {
     if (explicit && candidate === explicit) {
-      const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`]);
+      const verify = await runGit(root, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `${candidate}^{commit}`,
+      ]);
       return verify.code === 0 ? candidate : null;
     }
-    const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`]);
+    const verify = await runGit(root, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${candidate}^{commit}`,
+    ]);
     if (verify.code === 0) return candidate;
   }
   return null;
@@ -94,7 +110,9 @@ function nameStatusKind(letter: string | undefined): GitFileChangeKind {
 }
 
 /** numstat -z entries (no renames): "add\tdel\tpath\0". */
-function parseNumstat(stdout: string): { additions: number; deletions: number; binary: boolean; path: string }[] {
+function parseNumstat(
+  stdout: string,
+): { additions: number; deletions: number; binary: boolean; path: string }[] {
   const entries: { additions: number; deletions: number; binary: boolean; path: string }[] = [];
   let i = 0;
   while (i < stdout.length) {
@@ -119,8 +137,14 @@ function parseNumstat(stdout: string): { additions: number; deletions: number; b
 }
 
 /** Files one commit touched: status letters from diff-tree and line counts from numstat. No patches. */
-async function commitFiles(root: string, sha: string, isRoot: boolean): Promise<NonNullable<GitCommit["files"]>> {
-  const base = isRoot ? ["show", "--no-ext-diff", "--format="] : ["diff-tree", "--no-commit-id", "--no-ext-diff", "-r"];
+async function commitFiles(
+  root: string,
+  sha: string,
+  isRoot: boolean,
+): Promise<NonNullable<GitCommit["files"]>> {
+  const base = isRoot
+    ? ["show", "--no-ext-diff", "--format="]
+    : ["diff-tree", "--no-commit-id", "--no-ext-diff", "-r"];
   const [names, numstat] = await Promise.all([
     runGit(root, [...base, "--no-renames", "--name-status", "-z", sha]),
     runGit(root, [...base, "--no-renames", "--numstat", "-z", sha]),
@@ -179,7 +203,14 @@ export async function listCommits(
   if (log.code !== 0) return { baseRef, commits: [], error: log.stderr.trim() || "git log failed" };
 
   // Every commit reachable from any remote-tracking branch, read once.
-  const remotes = await runGit(root, ["--no-optional-locks", "log", "--format=%H", "--remotes", "-n", "5000"]);
+  const remotes = await runGit(root, [
+    "--no-optional-locks",
+    "log",
+    "--format=%H",
+    "--remotes",
+    "-n",
+    "5000",
+  ]);
   const onRemote = new Set(remotes.code === 0 ? remotes.stdout.split("\n").filter(Boolean) : []);
 
   const commits: GitCommit[] = [];

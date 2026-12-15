@@ -1,6 +1,15 @@
-import { gitErrorText, NETWORK_TIMEOUT_MS, resolveRepository, runGit, safeRepoPath } from "./run.js";
+import {
+  gitErrorText,
+  NETWORK_TIMEOUT_MS,
+  resolveRepository,
+  runGit,
+  safeRepoPath,
+} from "./run.js";
 
-function normalizePaths(root: string, paths: string[] | undefined): { paths: string[] } | { error: string } {
+function normalizePaths(
+  root: string,
+  paths: string[] | undefined,
+): { paths: string[] } | { error: string } {
   if (!paths || paths.length === 0) return { error: "No paths were given." };
   const safe: string[] = [];
   for (const input of paths) {
@@ -20,7 +29,10 @@ function summary(result: { stdout: string; stderr: string }): string | undefined
   return text.slice(-4).join(" · ").slice(0, 500);
 }
 
-export async function stagePaths(directory: string, input: { paths?: string[]; all?: boolean }): Promise<{ error: string | null }> {
+export async function stagePaths(
+  directory: string,
+  input: { paths?: string[]; all?: boolean },
+): Promise<{ error: string | null }> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error };
   const root = found.root;
@@ -41,12 +53,24 @@ async function resetIndexPaths(root: string, paths: string[] | null): Promise<vo
   if (reset.code === 0) return;
   // Unborn HEAD has no commit for reset; remove the paths from the index directly.
   const rm = paths
-    ? await runGit(root, ["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", ...paths])
+    ? await runGit(root, [
+        "--literal-pathspecs",
+        "rm",
+        "--cached",
+        "-r",
+        "-q",
+        "--ignore-unmatch",
+        "--",
+        ...paths,
+      ])
     : await runGit(root, ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "."]);
   void rm;
 }
 
-export async function unstagePaths(directory: string, input: { paths?: string[]; all?: boolean }): Promise<{ error: string | null }> {
+export async function unstagePaths(
+  directory: string,
+  input: { paths?: string[]; all?: boolean },
+): Promise<{ error: string | null }> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error };
   const root = found.root;
@@ -61,7 +85,10 @@ export async function unstagePaths(directory: string, input: { paths?: string[];
 }
 
 /** Porcelain status lines for one literal path, parsed as (code, path) pairs. */
-async function statusOf(root: string, path: string): Promise<{ untracked: string[]; tracked: string[]; unmerged: string[] }> {
+async function statusOf(
+  root: string,
+  path: string,
+): Promise<{ untracked: string[]; tracked: string[]; unmerged: string[] }> {
   const status = await runGit(root, [
     "--no-optional-locks",
     "status",
@@ -123,7 +150,14 @@ export async function discardPaths(
         return { error: `${path} is untracked; confirming removal is required.` };
       }
       // Never -x: ignored build output must stay.
-      const clean = await runGit(root, ["--literal-pathspecs", "clean", "-fd", "-q", "--", ...state.untracked]);
+      const clean = await runGit(root, [
+        "--literal-pathspecs",
+        "clean",
+        "-fd",
+        "-q",
+        "--",
+        ...state.untracked,
+      ]);
       if (clean.code !== 0) return { error: gitErrorText(clean, `Could not remove ${path}.`) };
     }
   }
@@ -149,19 +183,30 @@ export async function commitChanges(
 export async function checkoutBranch(
   directory: string,
   input: { branch: string; create?: boolean; startPoint?: string },
-): Promise<{ error: string | null; branch?: string; reason?: "dirty" | "invalid" | "not_found" | null }> {
+): Promise<{
+  error: string | null;
+  branch?: string;
+  reason?: "dirty" | "invalid" | "not_found" | null;
+}> {
   const found = await resolveRepository(directory);
   if ("error" in found) return { error: found.error, reason: "invalid" };
   const root = found.root;
   const name = input.branch.trim();
-  if (!name || name.startsWith("-")) return { error: "Enter a valid branch name.", reason: "invalid" };
+  if (!name || name.startsWith("-"))
+    return { error: "Enter a valid branch name.", reason: "invalid" };
   const format = await runGit(root, ["check-ref-format", "--branch", name]);
   if (format.code !== 0) return { error: "Enter a valid branch name.", reason: "invalid" };
   if (input.create) {
     const args = ["switch", "-c", name];
     if (input.startPoint) {
-      const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${input.startPoint}^{commit}`]);
-      if (verify.code !== 0) return { error: `Start point ${input.startPoint} was not found.`, reason: "not_found" };
+      const verify = await runGit(root, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `${input.startPoint}^{commit}`,
+      ]);
+      if (verify.code !== 0)
+        return { error: `Start point ${input.startPoint} was not found.`, reason: "not_found" };
       args.push(input.startPoint);
     }
     const created = await runGit(root, args);
@@ -177,8 +222,16 @@ export async function checkoutBranch(
     const status = await runGit(root, ["--no-optional-locks", "status", "--porcelain=v1"]);
     const dirty = status.code === 0 && status.stdout.trim().length > 0;
     const error = gitErrorText(switched, `Could not switch to ${name}.`);
-    if (dirty && /overwritten|local changes|would be|untracked working tree files/i.test(switched.stderr + error)) {
-      return { error: "Uncommitted changes would be overwritten. Commit them or stash them first.", reason: "dirty" };
+    if (
+      dirty &&
+      /overwritten|local changes|would be|untracked working tree files/i.test(
+        switched.stderr + error,
+      )
+    ) {
+      return {
+        error: "Uncommitted changes would be overwritten. Commit them or stash them first.",
+        reason: "dirty",
+      };
     }
     return { error, reason: dirty && pushedReason(switched.stderr) ? "dirty" : null };
   }
@@ -199,10 +252,17 @@ export async function stashAction(
   if (input.action === "push") {
     const message = (input.message ?? "").trim();
     if (message.length > 200) return { error: "Stash message is too long." };
-    const args = ["stash", "push", "--include-untracked", "-m", message || "hoorse: work in progress"];
+    const args = [
+      "stash",
+      "push",
+      "--include-untracked",
+      "-m",
+      message || "hoorse: work in progress",
+    ];
     const pushed = await runGit(root, args);
     if (pushed.code !== 0) return { error: gitErrorText(pushed, "git stash failed") };
-    if (/No local changes to save/i.test(pushed.stdout)) return { error: "No local changes to stash." };
+    if (/No local changes to save/i.test(pushed.stdout))
+      return { error: "No local changes to stash." };
     return { error: null };
   }
   const popped = await runGit(root, ["stash", "pop", "-q"]);
@@ -232,15 +292,27 @@ export async function syncAction(
   const branch = await runGit(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch.code !== 0) return { ok: false, error: "Cannot push a detached HEAD." };
   const branchName = branch.stdout.trim();
-  const upstream = await runGit(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  const upstream = await runGit(root, [
+    "rev-parse",
+    "--abbrev-ref",
+    "--symbolic-full-name",
+    "@{u}",
+  ]);
   const args = upstream.code === 0 ? ["push"] : ["push", "--set-upstream", "origin", branchName];
   const pushed = await runGit(root, args, options);
   if (pushed.code !== 0) {
     const text = pushed.stderr + pushed.stdout;
     if (/non-fast-forward|rejected|fetch first/i.test(text)) {
-      return { ok: false, error: "Push rejected: the remote has commits you do not have. Pull first." };
+      return {
+        ok: false,
+        error: "Push rejected: the remote has commits you do not have. Pull first.",
+      };
     }
-    if (/no configured push destination|does not appear to be a git repository|No such remote/i.test(text)) {
+    if (
+      /no configured push destination|does not appear to be a git repository|No such remote/i.test(
+        text,
+      )
+    ) {
       return { ok: false, error: "No remote is configured for this repository." };
     }
     return { ok: false, error: gitErrorText(pushed, "git push failed") };

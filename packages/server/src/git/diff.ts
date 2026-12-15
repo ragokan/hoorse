@@ -25,7 +25,9 @@ function countPatch(patch: string): { additions: number; deletions: number; line
   return { additions, deletions, lines };
 }
 
-function numstatKind(stdout: string): { additions: number; deletions: number; binary: boolean } | null {
+function numstatKind(
+  stdout: string,
+): { additions: number; deletions: number; binary: boolean } | null {
   const tab1 = stdout.indexOf("\t");
   if (tab1 === -1) return null;
   const tab2 = stdout.indexOf("\t", tab1 + 1);
@@ -61,7 +63,13 @@ function kindFromNameStatus(status: string): GitFileChangeKind {
 }
 
 async function isTracked(root: string, filePath: string): Promise<boolean> {
-  const result = await runGit(root, ["--no-optional-locks", "ls-files", "--error-unmatch", "--", filePath]);
+  const result = await runGit(root, [
+    "--no-optional-locks",
+    "ls-files",
+    "--error-unmatch",
+    "--",
+    filePath,
+  ]);
   return result.code === 0;
 }
 
@@ -71,21 +79,56 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
   try {
     info = await stat(full);
   } catch {
-    return { path: filePath, status: "untracked", additions: 0, deletions: 0, patch: "", tooLarge: false };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: 0,
+      deletions: 0,
+      patch: "",
+      tooLarge: false,
+    };
   }
   if (!info.isFile()) {
-    return { path: filePath, status: "untracked", additions: 0, deletions: 0, binary: true, patch: "" };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: 0,
+      deletions: 0,
+      binary: true,
+      patch: "",
+    };
   }
   if (info.size > MAX_UNTRACKED_BYTES) {
-    return { path: filePath, status: "untracked", additions: 0, deletions: 0, patch: "", tooLarge: true };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: 0,
+      deletions: 0,
+      patch: "",
+      tooLarge: true,
+    };
   }
   const bytes = new Uint8Array(await Bun.file(full).arrayBuffer());
   if (bytes.includes(0)) {
-    return { path: filePath, status: "untracked", additions: 0, deletions: 0, binary: true, patch: "" };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: 0,
+      deletions: 0,
+      binary: true,
+      patch: "",
+    };
   }
   const text = new TextDecoder().decode(bytes);
   if (text.length === 0) {
-    return { path: filePath, status: "untracked", additions: 0, deletions: 0, patch: "", tooLarge: false };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: 0,
+      deletions: 0,
+      patch: "",
+      tooLarge: false,
+    };
   }
   const endsWithNewline = text.endsWith("\n");
   const body = endsWithNewline ? text.slice(0, -1) : text;
@@ -100,9 +143,23 @@ async function buildUntracked(root: string, filePath: string): Promise<GitFileDi
     ...(endsWithNewline ? [] : ["\\ No newline at end of file"]),
   ].join("\n");
   if (patch.length > MAX_PATCH_BYTES || lines.length + 5 > MAX_PATCH_LINES) {
-    return { path: filePath, status: "untracked", additions: lines.length, deletions: 0, patch: "", tooLarge: true };
+    return {
+      path: filePath,
+      status: "untracked",
+      additions: lines.length,
+      deletions: 0,
+      patch: "",
+      tooLarge: true,
+    };
   }
-  return { path: filePath, status: "untracked", additions: lines.length, deletions: 0, patch, tooLarge: false };
+  return {
+    path: filePath,
+    status: "untracked",
+    additions: lines.length,
+    deletions: 0,
+    patch,
+    tooLarge: false,
+  };
 }
 
 /**
@@ -141,7 +198,8 @@ export async function readFileDiff(input: {
     `-U${context}`,
     ...(input.ignoreWhitespace ? ["--ignore-all-space"] : []),
   ];
-  const pathspec = originalPath && originalPath !== filePath ? [originalPath, filePath] : [filePath];
+  const pathspec =
+    originalPath && originalPath !== filePath ? [originalPath, filePath] : [filePath];
   const [patchResult, numstatResult, nameStatus] = await Promise.all([
     runGit(root, [...common, "--patch", "--", ...pathspec]),
     runGit(root, [...common, "--numstat", "-z", "--", ...pathspec]),
@@ -150,7 +208,16 @@ export async function readFileDiff(input: {
   if (patchResult.code !== 0) {
     return { file: null, error: patchResult.stderr.trim() || "git diff failed" };
   }
-  return { file: buildDiffFile(filePath, originalPath, patchResult, numstatResult.stdout, nameStatus.stdout), error: null };
+  return {
+    file: buildDiffFile(
+      filePath,
+      originalPath,
+      patchResult,
+      numstatResult.stdout,
+      nameStatus.stdout,
+    ),
+    error: null,
+  };
 }
 
 /** Builds the bounded GitFileDiff from the three git outputs (patch, numstat, name-status). */
@@ -163,7 +230,8 @@ function buildDiffFile(
 ): GitFileDiff {
   const numstat = numstatKind(numstatStdout);
   const statusParts = nameStatusStdout.split("\0").filter((part) => part.length > 0);
-  const status: GitFileChangeKind = statusParts.length > 0 ? kindFromNameStatus(statusParts[0]!) : "modified";
+  const status: GitFileChangeKind =
+    statusParts.length > 0 ? kindFromNameStatus(statusParts[0]!) : "modified";
   const base = {
     path: filePath,
     ...(originalPath && originalPath !== filePath ? { originalPath } : {}),
@@ -193,7 +261,8 @@ export async function readCommitDiff(
   const found = await resolveRepository(directory);
   if ("error" in found) return { files: [], truncated: false, error: found.error };
   const root = found.root;
-  if (!/^[0-9a-fA-F]{4,64}$/.test(sha)) return { files: [], truncated: false, error: "Invalid commit." };
+  if (!/^[0-9a-fA-F]{4,64}$/.test(sha))
+    return { files: [], truncated: false, error: "Invalid commit." };
   const verify = await runGit(root, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
   if (verify.code !== 0) return { files: [], truncated: false, error: "Commit not found." };
   const names = await runGit(root, [
@@ -206,7 +275,8 @@ export async function readCommitDiff(
     "--format=",
     sha,
   ]);
-  if (names.code !== 0) return { files: [], truncated: false, error: names.stderr.trim() || "git show failed" };
+  if (names.code !== 0)
+    return { files: [], truncated: false, error: names.stderr.trim() || "git show failed" };
   const parts = names.stdout.split("\0").filter((part) => part.length > 0);
   const files: GitFileDiff[] = [];
   const maxFiles = 200;
@@ -238,7 +308,10 @@ export async function readCommitDiff(
     const stats = numstatKind(numstat.stdout);
     const patch = diff.stdout;
     const counted = countPatch(patch);
-    const tooLarge = diff.truncated || Buffer.byteLength(patch, "utf8") > MAX_PATCH_BYTES || counted.lines > MAX_PATCH_LINES;
+    const tooLarge =
+      diff.truncated ||
+      Buffer.byteLength(patch, "utf8") > MAX_PATCH_BYTES ||
+      counted.lines > MAX_PATCH_LINES;
     files.push({
       path: filePath,
       status,

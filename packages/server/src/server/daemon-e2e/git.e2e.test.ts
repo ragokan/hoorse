@@ -36,7 +36,13 @@ async function git(cwd: string, args: string[], env: Record<string, string> = {}
 // The daemon's git children inherit this process's environment: isolate them from the user's config
 // and make sure no GIT_DIR/GIT_WORK_TREE leaks in, then restore everything when the file finishes.
 const savedEnv: Record<string, string | undefined> = {};
-const CLEARED = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+const CLEARED = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+];
 beforeAll(() => {
   for (const key of [...Object.keys(GIT_ENV), ...CLEARED]) savedEnv[key] = process.env[key];
   for (const key of CLEARED) delete process.env[key];
@@ -127,7 +133,14 @@ describe("git daemon RPCs", () => {
     const tracked = dirty.payload.files!.find((file) => file.path === "hello.txt")!;
     expect(tracked).toMatchObject({ index: ".", worktree: "M", staged: false, untracked: false });
     const added = dirty.payload.files!.find((file) => file.path === "new file.txt")!;
-    expect(added).toMatchObject({ index: "?", worktree: "?", staged: false, untracked: true, additions: 1, deletions: 0 });
+    expect(added).toMatchObject({
+      index: "?",
+      worktree: "?",
+      staged: false,
+      untracked: true,
+      additions: 1,
+      deletions: 0,
+    });
 
     // Unstaged worktree diff for the tracked file.
     const diff = await ask<Extract<GitOutboundMessage, { type: "git.diff.response" }>>({
@@ -138,7 +151,13 @@ describe("git daemon RPCs", () => {
       staged: false,
     });
     expect(diff.payload.error).toBeNull();
-    expect(diff.payload.file).toMatchObject({ path: "hello.txt", status: "modified", additions: 1, deletions: 1, tooLarge: false });
+    expect(diff.payload.file).toMatchObject({
+      path: "hello.txt",
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      tooLarge: false,
+    });
     expect(diff.payload.file!.patch).toContain("-two");
     expect(diff.payload.file!.patch).toContain("+TWO");
 
@@ -150,7 +169,11 @@ describe("git daemon RPCs", () => {
       path: "new file.txt",
       staged: false,
     });
-    expect(untrackedDiff.payload.file).toMatchObject({ path: "new file.txt", status: "untracked", additions: 1 });
+    expect(untrackedDiff.payload.file).toMatchObject({
+      path: "new file.txt",
+      status: "untracked",
+      additions: 1,
+    });
     expect(untrackedDiff.payload.file!.patch).toContain("+added");
 
     // Stage the modified file: status flips to staged and the cached diff appears.
@@ -209,18 +232,24 @@ describe("git daemon RPCs", () => {
     expect(emptyCommit.payload.error).toBe("A commit message is required.");
 
     // Discard the untracked file requires untracked: true; without it the file stays.
-    const refusedDiscard = await ask<Extract<GitOutboundMessage, { type: "git.discard.response" }>>({
-      type: "git.discard.request",
-      requestId: "x1",
-      directory: root,
-      paths: ["new file.txt"],
-    });
+    const refusedDiscard = await ask<Extract<GitOutboundMessage, { type: "git.discard.response" }>>(
+      {
+        type: "git.discard.request",
+        requestId: "x1",
+        directory: root,
+        paths: ["new file.txt"],
+      },
+    );
     expect(refusedDiscard.payload.error).toContain("untracked");
-    expect((await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
-      type: "git.status.request",
-      requestId: "s4",
-      directory: root,
-    })).payload.files!.length).toBe(1);
+    expect(
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+          type: "git.status.request",
+          requestId: "s4",
+          directory: root,
+        })
+      ).payload.files!.length,
+    ).toBe(1);
     const discarded = await ask<Extract<GitOutboundMessage, { type: "git.discard.response" }>>({
       type: "git.discard.request",
       requestId: "x2",
@@ -238,7 +267,9 @@ describe("git daemon RPCs", () => {
       directory: root,
       paths: ["hello.txt"],
     });
-    const stagedThenDiscarded = await ask<Extract<GitOutboundMessage, { type: "git.discard.response" }>>({
+    const stagedThenDiscarded = await ask<
+      Extract<GitOutboundMessage, { type: "git.discard.response" }>
+    >({
       type: "git.discard.request",
       requestId: "x3",
       directory: root,
@@ -281,7 +312,11 @@ describe("git daemon RPCs", () => {
     });
     expect(branches.payload.current).toBe("main");
     expect(branches.payload.branches!.map((branch) => branch.name)).toEqual(["main"]);
-    expect(branches.payload.branches![0]).toMatchObject({ name: "main", current: true, upstream: "origin/main" });
+    expect(branches.payload.branches![0]).toMatchObject({
+      name: "main",
+      current: true,
+      upstream: "origin/main",
+    });
 
     const commits = await ask<Extract<GitOutboundMessage, { type: "git.commits.response" }>>({
       type: "git.commits.request",
@@ -318,7 +353,9 @@ describe("git daemon RPCs", () => {
     const aheadCommit = (await git(root, ["rev-parse", "HEAD"])).trim();
 
     // Create and switch branch; checkout a dirty switch refusal is reported as reason "dirty".
-    const created = await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+    const created = await ask<
+      Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>
+    >({
       type: "git.branch.checkout.request",
       requestId: "b2",
       directory: root,
@@ -326,21 +363,29 @@ describe("git daemon RPCs", () => {
       create: true,
     });
     expect(created.payload).toMatchObject({ error: null, branch: "feature/x", reason: null });
-    expect((await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
-      type: "git.status.request",
-      requestId: "s1",
-      directory: root,
-    })).payload.branch).toBe("feature/x");
+    expect(
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+          type: "git.status.request",
+          requestId: "s1",
+          directory: root,
+        })
+      ).payload.branch,
+    ).toBe("feature/x");
 
     // Invalid branch name and missing branch are refused with reasons.
-    const invalid = await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+    const invalid = await ask<
+      Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>
+    >({
       type: "git.branch.checkout.request",
       requestId: "b3",
       directory: root,
       branch: "-bad",
     });
     expect(invalid.payload).toMatchObject({ reason: "invalid" });
-    const missing = await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+    const missing = await ask<
+      Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>
+    >({
       type: "git.branch.checkout.request",
       requestId: "b4",
       directory: root,
@@ -353,18 +398,24 @@ describe("git daemon RPCs", () => {
     await writeFile(join(root, "hello.txt"), "feature\n");
     await git(root, ["commit", "-q", "-am", "feature change"]);
     await writeFile(join(root, "hello.txt"), "dirty\n");
-    const dirtySwitch = await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+    const dirtySwitch = await ask<
+      Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>
+    >({
       type: "git.branch.checkout.request",
       requestId: "b5",
       directory: root,
       branch: "main",
     });
     expect(dirtySwitch.payload.reason).toBe("dirty");
-    expect((await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
-      type: "git.status.request",
-      requestId: "s2",
-      directory: root,
-    })).payload.branch).toBe("feature/x");
+    expect(
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+          type: "git.status.request",
+          requestId: "s2",
+          directory: root,
+        })
+      ).payload.branch,
+    ).toBe("feature/x");
 
     // Stash pushes with untracked included, then switch is clean and works.
     await writeFile(join(root, "scratch.txt"), "temp\n");
@@ -376,12 +427,18 @@ describe("git daemon RPCs", () => {
       message: "wip",
     });
     expect(stashed.payload.error).toBeNull();
-    expect((await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
-      type: "git.status.request",
-      requestId: "s3",
-      directory: root,
-    })).payload.files).toEqual([]);
-    const nowClean = await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+    expect(
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.status.response" }>>({
+          type: "git.status.request",
+          requestId: "s3",
+          directory: root,
+        })
+      ).payload.files,
+    ).toEqual([]);
+    const nowClean = await ask<
+      Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>
+    >({
       type: "git.branch.checkout.request",
       requestId: "b6",
       directory: root,
@@ -391,12 +448,14 @@ describe("git daemon RPCs", () => {
 
     // Switch back to feature/x and pop the stash: the modified file and untracked file return.
     expect(
-      (await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
-        type: "git.branch.checkout.request",
-        requestId: "b7",
-        directory: root,
-        branch: "feature/x",
-      })).payload.error,
+      (
+        await ask<Extract<GitOutboundMessage, { type: "git.branch.checkout.response" }>>({
+          type: "git.branch.checkout.request",
+          requestId: "b7",
+          directory: root,
+          branch: "feature/x",
+        })
+      ).payload.error,
     ).toBeNull();
     const popped = await ask<Extract<GitOutboundMessage, { type: "git.stash.response" }>>({
       type: "git.stash.request",
@@ -463,8 +522,16 @@ describe("git daemon RPCs", () => {
     });
     expect(status.payload.isRepo).toBe(true);
     // Mutations are refused: rpc_error with access_denied for files.write.
-    reader.send({ type: "git.stage.request", requestId: "w1", directory: root, paths: ["hello.txt"] });
+    reader.send({
+      type: "git.stage.request",
+      requestId: "w1",
+      directory: root,
+      paths: ["hello.txt"],
+    });
     const refusal = await reader.reply("rpc_error", "w1", { timeout: 5000 });
-    expect(refusal.payload).toMatchObject({ code: "access_denied", requestType: "git.stage.request" });
+    expect(refusal.payload).toMatchObject({
+      code: "access_denied",
+      requestType: "git.stage.request",
+    });
   });
 });

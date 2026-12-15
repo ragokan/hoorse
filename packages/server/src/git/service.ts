@@ -3,7 +3,15 @@
 import type { GitInboundRequest, GitOutboundMessage } from "@hoorse/protocol/git-messages";
 import { readFileDiff, readCommitDiff } from "./diff.js";
 import { listBranches, listCommits } from "./history.js";
-import { checkoutBranch, commitChanges, discardPaths, stagePaths, stashAction, syncAction, unstagePaths } from "./mutations.js";
+import {
+  checkoutBranch,
+  commitChanges,
+  discardPaths,
+  stagePaths,
+  stashAction,
+  syncAction,
+  unstagePaths,
+} from "./mutations.js";
 import { findRepositoryRoot } from "./run.js";
 import { readStatus } from "./status.js";
 
@@ -46,7 +54,10 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
         context: message.context,
         ignoreWhitespace: message.ignoreWhitespace,
       });
-      return { type: "git.diff.response", payload: { requestId, file: result.file, error: result.error } };
+      return {
+        type: "git.diff.response",
+        payload: { requestId, file: result.file, error: result.error },
+      };
     }
     case "git.branches.request": {
       const result = await listBranches(message.directory, message.search, message.limit);
@@ -61,11 +72,15 @@ export async function handleGitRequest(message: GitInboundRequest): Promise<GitO
       return { type: "git.commitDiff.response", payload: { requestId, ...result } };
     }
     case "git.stage.request": {
-      const result = await serialized(message.directory, () => stagePaths(message.directory, { paths: message.paths, all: message.all }));
+      const result = await serialized(message.directory, () =>
+        stagePaths(message.directory, { paths: message.paths, all: message.all }),
+      );
       return { type: "git.stage.response", payload: { requestId, error: result.error } };
     }
     case "git.unstage.request": {
-      const result = await serialized(message.directory, () => unstagePaths(message.directory, { paths: message.paths, all: message.all }));
+      const result = await serialized(message.directory, () =>
+        unstagePaths(message.directory, { paths: message.paths, all: message.all }),
+      );
       return { type: "git.unstage.response", payload: { requestId, error: result.error } };
     }
     case "git.discard.request": {

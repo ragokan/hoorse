@@ -359,7 +359,9 @@ export class Session {
   }
   private dispatchDaemonMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     if (msg.type.startsWith("git.") && msg.type.endsWith(".request")) {
-      return this.handleGit(msg as Extract<SessionInboundMessage, { type: `git.${string}.request` }>);
+      return this.handleGit(
+        msg as Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
+      );
     }
     switch (msg.type) {
       case "machine.snapshot.request":

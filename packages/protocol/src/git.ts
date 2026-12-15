@@ -6,7 +6,9 @@ const nonEmpty = "string >= 1";
 const nonEmptyArray = type(nonEmpty).array();
 
 /** Porcelain v2 status letters: "." is unchanged and "?" is untracked. */
-export const GitPorcelainLetter = type("'.' | 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | 'U' | '?' | '!' | ' '");
+export const GitPorcelainLetter = type(
+  "'.' | 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | 'U' | '?' | '!' | ' '",
+);
 export type GitPorcelainLetter = typeof GitPorcelainLetter.infer;
 
 export const GitFileStatus = type({
