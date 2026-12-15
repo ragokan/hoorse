@@ -1,8 +1,9 @@
 // Trustme's OpenCode plugin (docs/trustme.md). Only the Trustme OpenCode instance loads it (trustme/instance/config.ts
-// writes its config); a coding OpenCode never does. It imports nothing at run time, so OpenCode loads it straight from
-// the Hoorse checkout with no install of its own.
+// writes its config); a coding OpenCode never does. At run time it imports only its own files and Node built-ins, so
+// OpenCode loads it straight from the Hoorse checkout with no install of its own (plugin.test.ts).
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
+import { registerTrustmeAgents } from "./agents/register";
 import { register } from "./settings/index";
 
 const plugin: Plugin.Plugin = {
@@ -17,6 +18,7 @@ const plugin: Plugin.Plugin = {
         agent.mode = TRUSTME_AGENT.mode;
         agent.instructions = TRUSTME_AGENT.instructions;
       });
+      registerTrustmeAgents(editor);
       editor.default(TRUSTME_AGENT.id);
     });
     return await register(ctx);

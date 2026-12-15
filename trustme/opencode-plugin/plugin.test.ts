@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { awaitLocationActivation, startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
@@ -8,14 +8,26 @@ import { TRUSTME_AGENT } from "./src/agents";
 
 const plugin = pathToFileURL(import.meta.dir).href;
 
-test("the plugin imports only types at run time, so OpenCode loads it with no install of its own", async () => {
-  const dir = join(import.meta.dir, "src");
-  // Only the entry's own files; the tool modules under src/<area>/ use Node built-ins and relative imports.
+async function sourceFiles(dir: string): Promise<string[]> {
+  const files: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-    const source = await readFile(join(dir, entry.name), "utf8");
-    for (const [line] of source.matchAll(/^import .*$/gm))
-      expect([entry.name, /^import type |from "\.\//.test(line)]).toEqual([entry.name, true]);
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await sourceFiles(path)));
+    else if (entry.isFile() && path.endsWith(".ts")) files.push(path);
+  }
+  return files;
+}
+
+test("the plugin imports only types, relative files and node builtins at run time, so OpenCode loads it with no install of its own", async () => {
+  const dir = join(import.meta.dir, "src");
+  const transpiler = new Bun.Transpiler({ loader: "ts" });
+  for (const path of await sourceFiles(dir)) {
+    // scanImports leaves out type-only imports, which vanish at run time.
+    for (const { path: imported } of transpiler.scanImports(await readFile(path, "utf8")))
+      expect([relative(dir, path), imported.startsWith("./") || imported.startsWith("../") || imported.startsWith("node:")]).toEqual([
+        relative(dir, path),
+        true,
+      ]);
   }
 });
 
