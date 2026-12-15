@@ -4,7 +4,7 @@
 // chat no screen shows keeps its newest page (from its reading place, about 512 KB at most).
 import { readyFixtureCore, sleep, until } from "../fixtures/test-helpers";
 import { expect, test } from "nsh/test";
-import { preloadEnvironment } from "../cache/preload";
+import { preloadEnvironment, WARM_CHARS } from "../cache/preload";
 import { isSettledPage } from "../cache/tail-store";
 import { memoryTailStorage } from "../cache/tail-storage";
 import type { Core } from "../core";
@@ -397,5 +397,42 @@ test("a chat left with no screen keeps at most about 512 KB of messages, but alw
   await sleep(10);
   expect(host.heldSessions()).toContain("ses_away_run");
   expect(idsOf(run)).toEqual(running.map((message) => message.id));
+  core.dispose();
+});
+test("the pages read into memory take at most WARM_CHARS together, newest first, and leave when a chat opens", async () => {
+  const storage = memoryTailStorage();
+  // The fixture's settled chats that have messages (the running ones are held live, not warmed).
+  const ids = [fixtureIds.idle, fixtureIds.readyToReview, fixtureIds.failed];
+  const first = await readyFixtureCore({ offlineHost: false, now: NOW, tails: storage }, "the host");
+  for (const id of ids) {
+    const timeline = first.host.openSession(id);
+    await until(() => timeline.state() === "ready", id);
+    timeline.release();
+    // Saved now: the saves of a chat's page are otherwise spaced out.
+    await first.host.flushTails();
+    await until(() => storage.values.has(`opencode-tails:local:tail:${id}`), `the kept page of ${id}`);
+  }
+  first.core.dispose();
+  // As if each page were 3 MiB (the index's character counts are what the bound reads).
+  const indexKey = "opencode-tails:local:index";
+  const index = JSON.parse(storage.values.get(indexKey)!);
+  const PAGE_CHARS = 3 * 1024 * 1024;
+  for (const id of ids) index.entries[id].chars = PAGE_CHARS;
+  storage.values.set(indexKey, JSON.stringify(index));
+
+  const { core, host } = await phone({ storage });
+  await sleep(20);
+  host.warmStored(ids);
+  await sleep(60);
+  const updated = (id: string) => host.session(id)!.time.updated;
+  const fit = Math.floor(WARM_CHARS / PAGE_CHARS);
+  expect(fit).toBeLessThan(ids.length);
+  // The newest chats first: the rest are read at their switch.
+  const taken = ids.filter((id) => host.takeWarmed(id, updated(id)) !== null);
+  expect(taken).toEqual(ids.slice(0, fit));
+  // A later call with the older chats only warms what fits again.
+  host.warmStored(ids.slice(fit));
+  await sleep(60);
+  expect(ids.slice(fit).filter((id) => host.takeWarmed(id, updated(id)) !== null)).toEqual(ids.slice(fit, fit + fit));
   core.dispose();
 });

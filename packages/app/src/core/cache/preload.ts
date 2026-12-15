@@ -6,9 +6,8 @@
 // sidebar reads the newest root chats that changed at once (`pull`).
 // `createCore` starts it on phones for every host and on desktops for remote hosts only: a local
 // daemon opens in about 10 ms, so preloading its chats would only copy them.
-import { effect } from "nsh";
 import { isConnectionEnded, isNotFound, type Page } from "../api";
-import { reducedData } from "../hosts/reduced-data";
+import { onReducedDataChange, reducedData } from "../hosts/reduced-data";
 import type { MessageInfo, SessionInfo } from "../types";
 import { CACHE_MESSAGES } from "./tail-store";
 import { lastInteraction, onInteraction } from "./interaction";
@@ -27,6 +26,8 @@ export const PULL_ROOTS = 6;
 export const PULL_MS = 5_000;
 /** The same open reads the stored pages of about a phone sidebar's screenful into memory (`HostStore.pullRoots`). */
 export const WARM_ROOTS = 12;
+/** The stored pages held in memory together (`HostStore.warmStored`), in characters: with pages of up to 2 MB, twelve could take 24 MiB. */
+export const WARM_CHARS = 8 * 1024 * 1024;
 const DESKTOP_OS: ReadonlySet<string> = new Set(["macos", "windows", "linux"]);
 
 /**
@@ -94,27 +95,8 @@ export interface PreloadEnvironment {
   whenIdle(run: () => void): () => void;
 }
 
-// Low Data Mode is a macOS setting too, and desktop preloads are background reads like a phone's:
-// reducedData(true) reads NSH's network().constrained on every platform.
-const reducedListeners = new Set<() => void>();
-let watchingReduced = false;
-function onReducedDataChange(listener: () => void): () => void {
-  reducedListeners.add(listener);
-  if (!watchingReduced) {
-    watchingReduced = true;
-    let first = true;
-    effect(() => {
-      reducedData(true); // Tracked: the effect runs again when network() changes.
-      if (first) {
-        first = false;
-        return;
-      }
-      for (const each of [...reducedListeners]) each();
-    });
-  }
-  return () => void reducedListeners.delete(listener);
-}
-
+// Low Data Mode is a macOS setting too, and desktop preloads are background reads like a phone's: both calls
+// pass `true`, so the desktop reads NSH's network().constrained as the phones do (hosts/reduced-data.ts).
 export const preloadEnvironment: PreloadEnvironment = {
   now: () => Date.now(),
   setTimeout: (run, delay) => setTimeout(run, delay),
@@ -122,7 +104,7 @@ export const preloadEnvironment: PreloadEnvironment = {
   lastInteraction,
   onInteraction,
   reducedData: () => reducedData(true),
-  onReducedDataChange,
+  onReducedDataChange: (listener) => onReducedDataChange(listener, true),
   // NSH has no requestIdleCallback: the next turn of the event loop stands in for the idle frame.
   whenIdle(run) {
     const timer = setTimeout(run, 0);

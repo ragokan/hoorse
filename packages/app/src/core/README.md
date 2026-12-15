@@ -690,9 +690,8 @@ Gaps:
   a fresh answer replaces its seed once, without an empty state in between. It does not persist a
   resume cursor or folder forms; a cold start re-reads them from the host.
 - Phones keep 1 MB of chat pages and up to 256 Ki characters of replica per host in NSH Storage. The caps leave room for settings and drafts.
-- The in-memory warm set (`HostStore.warmStored`, `WARM_ROOTS` chats) has no character bound yet: it
-  lives in the host store, not in `cache/preload.ts`. With the 2 MB page cap it can hold more than the
-  8 MiB budget.
+- The in-memory warm set (`HostStore.warmStored`, `WARM_ROOTS` chats) holds at most `WARM_CHARS` (8 MiB
+  of stored characters) together, newest chats first; pages are up to 2 MB, so twelve would take 24 MiB.
 - The file storage isn't run by `nsh test` (no `${dataDir}` there); the unit tests use the memory
   store. The web keeps 1 MB per host in Storage, where OPFS files could keep more, because NSH gives
   the web no `${dataDir}` root.

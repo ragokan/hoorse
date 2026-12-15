@@ -244,6 +244,8 @@ export function createTailStore(options: { storage: TailStorage; key: string; no
     open,
     /** The `time.updated` of the page stored for the session, once the index is read. */
     stored: (sessionID: string): number | undefined => index?.entries[sessionID]?.updated,
+    /** The characters of the page stored for the session, once the index is read. */
+    size: (sessionID: string): number | undefined => index?.entries[sessionID]?.chars,
     /** The stored page, only when it was stored at `updated`. */
     async get(sessionID: string, updated: number): Promise<CachedSession | null> {
       const current = await open();

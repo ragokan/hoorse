@@ -130,7 +130,7 @@ import { buildSessionNotification, sessionAssistantPreview, type SessionAttentio
 import { SessionTimeline } from "./session-timeline";
 import { CACHE_MESSAGES, CACHE_SAVE_INTERVAL_MS, CACHE_SAVE_QUIET_MS, isSettledPage, type CachedSession, type TailStore } from "../cache/tail-store";
 import type { CachedReplica, ReplicaStore } from "../cache/replica-store";
-import { createRootPreload, preloadEnvironment, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
+import { createRootPreload, preloadEnvironment, WARM_CHARS, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
 import { FolderCatalog } from "./catalog-store";
 import { COMMAND_CATALOG_EVENTS, CommandCatalog } from "./command-catalog";
 import { createFilesApi, createGitApi, escapeExplorerPath, type FilesApi, type GitApi } from "./services";
@@ -515,13 +515,22 @@ export class HostStore {
    * (`warmStored`): a switch to one shows them in its first frame
    * (`takeWarmed`). Read at the switch, the page came after the screen's first frame. Only pages
    * stored at the chat's current `time.updated`, of chats not already open; a page leaves memory
-   * when a later call doesn't name its chat.
+   * when a later call doesn't name its chat. The pages take at most `WARM_CHARS` together, newest
+   * first: a chat whose page would pass it is read at its switch, as before. (A chat that opens
+   * leaves the set at once, `takeWarmed`, so no open chat is ever in it.)
    */
   warmStored(ids: readonly string[]): void {
     const tails = this.tails;
     if (!tails || this.disposed) return;
-    this.warmed = new Map([...this.warmed].filter(([id]) => ids.includes(id)));
-    for (const id of ids) {
+    let chars = 0;
+    const keep = ids.filter((id) => {
+      const size = tails.size(id) ?? 0;
+      if (chars + size > WARM_CHARS) return false;
+      chars += size;
+      return true;
+    });
+    this.warmed = new Map([...this.warmed].filter(([id]) => keep.includes(id)));
+    for (const id of keep) {
       const updated = untracked(() => this.session(id))?.time.updated;
       if (
         updated === undefined ||
