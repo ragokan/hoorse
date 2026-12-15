@@ -38,7 +38,7 @@ const rowNames = (app: App) => {
 
 test("tree: root listing, folders first, hidden files shown by default, expand and collapse", async () => {
   const app = await openFiles();
-  // Show hidden files is on by default (the source's explorerShowHiddenFiles: true), so the dotfile is listed.
+  // Show hidden files is on by default (explorerShowHiddenFiles: true), so the dotfile is listed.
   expect(rowNames(app)).toEqual(["assets", "docs", "src", ".env.example", "package.json", "README.md"]);
   await app.press("label:src");
   await app.waitFor("label:retry");
@@ -131,7 +131,7 @@ test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the ta
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("role:tab[package.json]"));
   await app.waitFor("id:file-explorer-pane");
-  // The fixed Files tab cannot close: Cmd+W hides the panel instead (panel.tsx's handler), and Cmd+L brings it back.
+  // The fixed Files tab cannot close: Cmd+W hides the panel instead, and Cmd+L brings it back.
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("id:file-explorer-pane"));
   await app.keyboard.press("mod+l");
@@ -157,7 +157,7 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
   await app.press("label:package.json");
   await app.waitFor("id:file-code-viewer");
   expect(app.shows("id:file-panel-bar")).toBe(true);
-  // The pager counts a trailing newline's empty last line, as the source's pages do.
+  // The pager counts a trailing newline's empty last line.
   expect(app.texts()).toContain("6 lines");
   expect(app.texts()).toContain("65 B");
   // The file's text, with no Preview | Source control and no pages.

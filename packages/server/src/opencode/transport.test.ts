@@ -1134,7 +1134,7 @@ const SessionEventDataSchema = type({ sessionID: "string" });
 
 test("unlisted and refused routes fail closed without reaching OpenCode", async () => {
   const { openCodeRpcMethods } = await import("@hoorse/protocol/opencode-rpc-methods");
-  // 0.8.17 removed every terminal and Git panel method; the rows below send a few of them.
+  // Every terminal and Git panel method has been removed; the rows below send a few of them.
   expect(Object.keys(openCodeRpcMethods).filter((name) => /^(terminal|git)\./.test(name))).toEqual(
     [],
   );
@@ -1157,7 +1157,7 @@ test("unlisted and refused routes fail closed without reaching OpenCode", async 
         { method: "GET" as const, path: "http://127.0.0.1:3737/api/info" },
         { method: "POST" as const, path: "/api/rpc/other-plugin/x", body: { input: {} } },
         { method: "POST" as const, path: "/api/rpc/opencode-improved/peer.launch", body: {} },
-        // Removed in 0.8.17; older apps still send them.
+        // Removed in an earlier version; older clients still send them.
         {
           method: "POST" as const,
           path: "/api/rpc/opencode-improved/terminal.catalog.invalidate",
@@ -1174,7 +1174,7 @@ test("unlisted and refused routes fail closed without reaching OpenCode", async 
           query: { "location[directory]": folder },
           body: { input: { query: "", limit: 20 } },
         },
-        // Removed in 0.9.0; older apps still send them.
+        // Removed in an earlier version; older clients still send them.
         {
           method: "POST" as const,
           path: "/api/rpc/opencode-improved/usage.codex.get",

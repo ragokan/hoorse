@@ -1,5 +1,4 @@
-// The palette's built-in rows: every folder and session on every host (the source's `useBuiltInRows`
-// in command-center.tsx), read from the Core.
+// The palette's built-in rows: every folder and session on every host, read from the Core.
 import { navigate } from "../../app";
 import {
   folderName,
@@ -124,7 +123,7 @@ export function buildBuiltInRows(core: Core, archiveDemand: boolean): BuiltInRow
 const FOLDER_ACTIVITY_PRIORITY: ActivityState[] = ["needs_input", "failed", "usage_limited", "running", "attention"];
 
 /**
- * The most urgent activity among a folder's live sessions (folder-activity.ts), settled: attention waits as
+ * The most urgent activity among a folder's live sessions, settled: attention waits as
  * running while a session's subtree still works. Reactive; the palette follows it only while open.
  */
 export function folderActivity(host: HostStore | undefined, directory: string): ActivityState | null {
@@ -140,7 +139,7 @@ export function folderActivity(host: HostStore | undefined, directory: string): 
   return FOLDER_ACTIVITY_PRIORITY.find((state) => states.has(state)) ?? null;
 }
 
-/** What a palette row can draw of a session's rolled-up bucket (command-center.tsx `rowActivity`). */
+/** What a palette row can draw of a session's rolled-up bucket. */
 export function sessionRowActivity(core: Core, node: SessionNode): ActivityState | null {
   const bucket: StatusBucket | undefined = rollupBuckets(core.hosts(), [node]).get(sidebarRowSource(node));
   if (!bucket) return null;

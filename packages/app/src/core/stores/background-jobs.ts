@@ -15,7 +15,7 @@ export type { JobInfo } from "@opencode/client";
 export type JobState = ReadState<readonly JobInfo[]>;
 
 /**
- * An update applied to a session's job list (jobs.ts `applyJobUpdate`): a new running job joins;
+ * An update applied to a session's job list (`applyJobUpdate`): a new running job joins;
  * an older or already-finished start is ignored; finished jobs past the newest 10 drop out.
  */
 export function applyJobUpdate(jobs: readonly JobInfo[], update: JobInfo): readonly JobInfo[] {
@@ -43,7 +43,7 @@ export function jobUpdate(event: { type: string; data: unknown }): JobInfo | und
 }
 
 /**
- * One session's running jobs and their later updates (jobs.ts `createSessionJobRead`): the list
+ * One session's running jobs and their later updates: the list
  * (`experimental.job.list` with `descendants: false, status: "running"`, oldest first) with
  * `experimental.job.updated` applied, including updates that arrived while the list was read.
  * `state()` (tracked) is the app's `ReadState`: disconnected until retained on a connected host;
@@ -136,7 +136,7 @@ export async function readShellDetails(api: OpenCodeApi, directory: string, id: 
   return data;
 }
 
-/** At most this much of a running command's output shows, its newest end (tool-calls/live-shell-output.ts). */
+/** At most this much of a running command's output shows, its newest end. */
 export const LIVE_SHELL_OUTPUT_WINDOW = 65_536;
 /** How often a running command's open details and the Background work panel read new output. */
 export const LIVE_SHELL_OUTPUT_POLL_MS = 1_000;

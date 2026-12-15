@@ -62,9 +62,8 @@ function navActive(id: SidebarNavId): boolean {
 }
 
 /**
- * `firstRowTrailing` sits at the end of the first row (the strip's end): the compact drawer's close button
- * (left-sidebar.tsx MobileSidebar). `onBeforeNavigate` runs before every row but Search navigates (the
- * drawer closes first).
+ * `firstRowTrailing` sits at the end of the first row (the strip's end): the compact drawer's close button.
+ * `onBeforeNavigate` runs before every row but Search navigates (the drawer closes first).
  */
 export function SidebarNavRows(props: {
   layout: "rows" | "strip";

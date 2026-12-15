@@ -4,17 +4,17 @@ import { fontSizes } from "../appearance/store";
 import { type ColorToken, UiText } from "../text";
 import { cx } from "./shared";
 
-/** How shortcuts are spelled (utils/format-shortcut.ts `ShortcutOs`). */
+/** How shortcuts are spelled. */
 export type ShortcutOs = "mac" | "non-mac";
 
-/** The spelling here (utils/shortcut-platform.ts `getShortcutOs`): Apple's symbols on the Mac and iOS, names elsewhere. */
+/** The spelling here: Apple's symbols on the Mac and iOS, names elsewhere. */
 export function shortcutOs(): ShortcutOs {
   return platform.os === "macos" || platform.os === "ios" ? "mac" : "non-mac";
 }
 
 /**
- * Whether shortcut chips show (keyboard/availability.ts `useHardwareKeyboardPresent`): iOS and Android detect no
- * hardware keyboard, so their shortcut hints are off (keyboard/internal/presence.ts); the desktops have one.
+ * Whether shortcut chips show: iOS and Android detect no hardware keyboard, so their shortcut hints are off; the
+ * desktops have one.
  */
 export function hardwareKeyboardPresent(): boolean {
   return !isNative;
@@ -43,7 +43,7 @@ const MAC_SYMBOLS: Record<string, string> = { mod: "⌘", shift: "⇧", alt: "�
 const NON_MAC_LABELS: Record<string, string> = { mod: "Ctrl", shift: "Shift", alt: "Alt", ctrl: "Ctrl", meta: "Win" };
 
 /**
- * One combo as `os` spells it (utils/format-shortcut.ts `formatShortcut`): `["mod","shift","k"]` is `⇧⌘K` on the
+ * One combo as `os` spells it: `["mod","shift","k"]` is `⇧⌘K` on the
  * Mac and iOS, `Ctrl+Shift+K` elsewhere (Android).
  */
 export function formatShortcut(keys: string[], os: ShortcutOs = shortcutOs()): string {

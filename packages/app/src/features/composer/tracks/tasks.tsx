@@ -1,5 +1,5 @@
 // The tasks pill: "2/7 tasks", the panel's rows, and an error alert with Retry. The row is the
-// timeline's TaskListRow (components/task-list-row.tsx).
+// timeline's TaskListRow.
 import { View } from "nsh";
 import type { TodoEntry } from "../../../core";
 import { Alert, Button } from "../../../ui";

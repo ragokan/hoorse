@@ -1,6 +1,6 @@
-// The panel's "+" menu: New Side chat says why it is off (side-panel/new-tab-menu.tsx: `newTab.sideChat.reason`, set
-// in session/frame.tsx `sideChatReason`). Here the action's `reason` (src/app actions registry) comes from a
-// stand-in for the session feature's `session.side-chat` registration (files/dev/Entry.tsx, `files.side-chat`).
+// The panel's "+" menu: New Side chat says why it is off (`newTab.sideChat.reason`). Here the action's `reason`
+// (src/app actions registry) comes from a stand-in for the session feature's `session.side-chat` registration
+// (files/dev/Entry.tsx, `files.side-chat`).
 //   nsh test src/features/panel/dev/new-tab-menu.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 

@@ -4,9 +4,9 @@
 # It runs in a mirror checkout per device (scripts/mirror.sh), so its build never clobbers the main tree's;
 # artifacts/ is copied back afterwards.
 #
-#   scripts/device-test.sh ios path/to/x.test.tsx [nsh test args...]
-#   scripts/device-test.sh android path/to/x.test.tsx [nsh test args...]
-#   scripts/device-test.sh phone path/to/x.test.tsx [nsh test args...]   (HOORSE_PHONE_ADB and HOORSE_PHONE_WINDOW_END required)
+#   scripts/device-test.sh ios <test-file> [nsh test args...]
+#   scripts/device-test.sh android <test-file> [nsh test args...]
+#   scripts/device-test.sh phone <test-file> [nsh test args...]   (HOORSE_PHONE_ADB and HOORSE_PHONE_WINDOW_END required)
 #
 # Physical-device ids stay out of this repo: set HOORSE_PHONE_ADB (the phone's adb service name,
 # adb-<serial>-<id>._adb-tls-connect._tcp) and HOORSE_PHONE_WINDOW_END (the epoch second the window you grant ends)

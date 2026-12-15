@@ -17,7 +17,7 @@ export interface SessionTabTarget {
   [field: string]: unknown;
   hostId: string;
   sessionID: string;
-  /** The session works in another folder than the panel's (panel.tsx renders it without a parent). */
+  /** The session works in another folder than the panel's (rendered without a parent). */
   independent?: true;
 }
 
@@ -30,7 +30,7 @@ export interface OpenSessionInSidePanelInput {
  * Shows a session in the route folder's side panel: the tab already showing it (a session or a side
  * chat tab), else a new `session` tab. Where it can't (no folder on the route, the session is the route's
  * own, or no feature registered the `session` kind yet) it opens the session's route instead, putting
- * the folder's sheet down and giving the chat the focus (use-parent-agent.ts).
+ * the folder's sheet down and giving the chat the focus.
  */
 export function openSessionInSidePanel(input: OpenSessionInSidePanelInput): void {
   untracked(() => {

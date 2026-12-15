@@ -1,10 +1,10 @@
-// Each platform's default font stacks (styles/font-stacks.web.ts, .ios.ts, font-stacks.ts) and how they resolve.
+// Each platform's default font stacks and how they resolve.
 //   nsh test src/ui/appearance/fonts.test.tsx
 import { platform } from "nsh";
 import { expect, open, test } from "nsh/test";
 import { DEFAULT_FONT_STACKS, DEFAULT_MONO_FONT_STACK, FONT_STACK_PLATFORM, resolveFontStack } from "./fonts";
 
-test("the source's stacks per platform; the Mac's is the web file's", () => {
+test("stacks per platform; the Mac's is the desktop stack", () => {
   expect(DEFAULT_FONT_STACKS.ios).toEqual({ ui: "system-ui", mono: "ui-monospace" });
   expect(DEFAULT_FONT_STACKS.android).toEqual({ ui: "normal", mono: "monospace" });
   expect(DEFAULT_FONT_STACKS.desktop.mono.split(", ")[0]).toBe("SFMono-Regular");

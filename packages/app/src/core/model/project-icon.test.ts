@@ -1,9 +1,8 @@
-// Project icon checks and the URL import (projects/icon-validation.ts, import-project-icon.ts and
-// import-project-icon.test.ts), over Uint8Array bytes and a stub fetch.
+// Project icon checks and the URL import, over Uint8Array bytes and a stub fetch.
 import { expect, test } from "nsh/test";
 import { MAX_ICON_BYTES, detectIconMimeType, importProjectIconFromUrl, validateProjectIcon, type IconResponse } from "./project-icon";
 
-// The source test's 32×32 PNG.
+// A 32×32 PNG.
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAQElEQVR4nO2XsREAMAiE2H+O3xO3SBoKe+/UF3D4s6gBG8FaQjpDCyKL4vWM6B0bkBiSLSglLDcxMTVbcspzPT/SEoiXRWeLmgAAAABJRU5ErkJggg==";
 const IMAGE = Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));

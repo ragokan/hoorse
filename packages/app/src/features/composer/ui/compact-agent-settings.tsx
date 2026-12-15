@@ -1,4 +1,4 @@
-// phone-agent-sheet.tsx and phone-model-page.tsx: one set of pages in a sheet or wide-window dialog.
+// One set of pages in a sheet or wide-window dialog.
 import { computed, effect, Keyboard, type JSX, keymap, List, type ListRef, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { CatalogModel } from "../../../core";
@@ -14,7 +14,7 @@ import {
 import type { AgentControlsModel, SpeedChoice } from "./agent-controls";
 import { type ComposerPickerInput, type ComposerPickerItem, listEntries, PickerEmpty, PickerError, PickerItemRow, PickerLoading, SectionHeading } from "./model-picker";
 
-// A row: 44 pt minimum (the 0.9.0 size), 16 pt in, 12 pt between its parts. Hover, press and the keyboard ring come from Pressable.
+// A row: 44 pt minimum, 16 pt in, 12 pt between its parts. Hover, press and the keyboard ring come from Pressable.
 const HOME_ROW = "min-h-11 flex-row items-center gap-3 px-4 py-2 disabled:opacity-50";
 // The sheet rests at 72 % of the window: its rows and gaps fit (the 90 % snap shows more when dragged).
 const SNAP_POINTS: SnapPoint[] = ["72%", "90%"];

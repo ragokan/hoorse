@@ -36,7 +36,7 @@ const cli = async (app: App) => (await calls(app)).filter((call) => call.file.en
 const files = async (app: App) => (await app.fake(MAC, "files")) as Record<string, string>;
 const running = async (app: App) => (await app.fake(MAC, "running")) as number[];
 
-/** The app's own file named `name` (its data folder, the source's userData), once written. */
+/** The app's own file named `name` (its data folder), once written. */
 async function appFile(app: App, name: string): Promise<[string, string]> {
   const deadline = Date.now() + 5_000;
   for (;;) {
@@ -103,7 +103,7 @@ test("local daemon: off by default; the launch starts nothing and the section sh
     await app.wait(100);
     expect(app.shows("id:desktop-local-daemon-status")).toBe(false);
     expect(app.count("id:desktop-local-daemon-start")).toBe(0);
-    // Only the login shell ran (main.ts ensureLoginShellEnv at launch): no hoorse, no launchctl.
+    // Only the login shell ran (ensureLoginShellEnv at launch): no hoorse, no launchctl.
     expect((await calls(app)).map((call) => call.file)).toEqual(["/bin/zsh"]);
     expect(await running(app)).toEqual([]);
     await app.quitRequest();
@@ -158,7 +158,7 @@ test("local daemon: the service's daemon is used, shows where it listens, and ke
     async (app) => {
       await app.waitFor("id:desktop-local-daemon-reachable-lan");
       await app.waitFor("id:opencode-service-state");
-      // local-opencode-section.tsx: the local daemon's OpenCode service, under Local daemon.
+      // The local daemon's OpenCode service, under Local daemon.
       expect(app.layout("id:opencode-service-section")!.y).toBeGreaterThan(app.layout("id:desktop-local-daemon")!.y);
       expect(app.shows("id:opencode-restart-row")).toBe(false);
       const texts = app.texts();

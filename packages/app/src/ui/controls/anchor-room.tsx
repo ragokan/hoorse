@@ -8,10 +8,10 @@
 import { cleanup, effect, type JSX, keyboardFrame, safeArea, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { keyboardAnchor, reserveKeyboardLayoutShift } from "../../app/platform/keyboard-shift";
 
-/** placement.ts `OFFSET_FROM_ANCHOR` (`SPACING[3]`). */
+/** Gap kept between an overlay and its anchor (`SPACING[3]`). */
 const OFFSET_FROM_ANCHOR = 12;
 
-/** placement.ts `placeAboveAnchor`'s `maxHeight`: the room above an anchor whose top is `anchorTop` in the root view. */
+/** The room above an anchor whose top is `anchorTop` in the root view. */
 export function roomAboveAnchor(input: { anchorTop: number; reservedLift: number; topInset: number }): number {
   return Math.max(0, input.anchorTop - input.reservedLift - input.topInset - OFFSET_FROM_ANCHOR * 2);
 }

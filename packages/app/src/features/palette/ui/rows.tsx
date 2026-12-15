@@ -1,6 +1,5 @@
-// The Command Center's rows (command-center.tsx ResultContent, SessionResultContent,
-// FolderResultIcon, SubtitleWithTimestamp, QueryHighlightedText; components/status-icon.tsx;
-// components/ui/highlighted-text.tsx). Heights come from list-metrics; content centers in them.
+// The Command Center's rows: result content, session result content, folder result icon, subtitle with
+// timestamp, and query-highlighted text. Heights come from list-metrics; content centers in them.
 import { Text, View, type JSX } from "nsh";
 import { describeTimeAgo, nowMinute, projectColorName, projectIdentityKey, type ActivityState, type Core } from "../../../core";
 import {
@@ -33,8 +32,8 @@ const ICON_SLOT = "w-4 items-center justify-center";
 const ICON_SLOT_STYLE = { height: LINE.singleLine };
 
 /**
- * Text with the query's terms marked (QueryHighlightedText): marks are `surface3` spans in
- * `foreground`, the source's quiet tint.
+ * Text with the query's terms marked: marks are `surface3` spans in
+ * `foreground`, a quiet tint.
  */
 export function HighlightedText(props: {
   query: string;
@@ -81,7 +80,7 @@ const DOT_COLOR: Partial<Record<ActivityState, string>> = {
 };
 
 /**
- * StatusIcon (components/status-icon.tsx): the row's art with its activity in the corner. Running
+ * StatusIcon: the row's art with its activity in the corner. Running
  * is the ring, failed / usage limited / attention an 8 pt dot with a 1 pt knockout border in the
  * row's backdrop (`surface0`, `surface1` while highlighted), needs input the 12 pt alert.
  */
@@ -340,7 +339,7 @@ function ActionContent(props: { result: Extract<CommandCenterResult, { kind: "co
           </If>
         </View>
       </View>
-      {/* Kbd draws nothing without a hardware keyboard (iOS, Android), as the source's Shortcut. */}
+      {/* Kbd draws nothing without a hardware keyboard (iOS, Android). */}
       <If when={presentation().shortcutKeys}>
         {(chord) => <Kbd chord={chord()} class="shrink-0" />}
       </If>

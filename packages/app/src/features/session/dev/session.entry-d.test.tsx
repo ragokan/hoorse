@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several former test files: each keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-d.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
@@ -304,7 +304,7 @@ describe("session.questions.test", () => {
       await app.wheel("id:agent-stream-list", { y: -200 });
       tops.push(await settledTop(app, anchor));
     }
-    // Every notch slides the transcript down the viewport (b11 read 144, 344, 344, 344 here).
+    // Every notch slides the transcript down the viewport.
     for (let i = 1; i < tops.length; i++) expect(tops[i]! - tops[i - 1]!).toBeGreaterThan(100);
   });
 
@@ -394,7 +394,7 @@ describe("session.questions.test", () => {
       expect(tab.x).toBeGreaterThanOrEqual(nav.x);
       expect(tab.x + tab.width).toBeLessThanOrEqual(nav.x + nav.width);
     }
-    // 0.9.0's tabs read at 15; a label may sit 2 under that, no further: the `compact` step, 14.5.
+    // Tabs read at 15; a label may sit 2 under that, no further: the `compact` step, 14.5.
     expect(app.spanStyle("id:question-form-question-nav-1 >> text:/Which cache/").fontSize).toBe(14.5);
     app.dispose();
   });
@@ -648,7 +648,7 @@ describe("session.side-chat.test", () => {
     await app.waitFor("id:side-chat-availability");
     await app.waitFor("id:agent-stream-empty");
     expect(app.enabled("id:side-chat-availability")).toBe(false);
-    // The panel's New tab menu shows why (new-tab-menu.tsx: the action's `reason`, `sideChatReason`).
+    // The panel's New tab menu shows why (the action's `reason`, `sideChatReason`).
     await app.press("id:side-panel-toggle");
     await app.press("id:side-panel-new-tab");
     await app.waitFor("id:side-panel-new-side-chat");
@@ -673,7 +673,7 @@ describe("session.side-chat.test", () => {
     expect(app.count("id:session-screen >> id:composer-parent-agent-pill")).toBe(0);
     // The tab's glyph carries the child's status (sessionActivityState): it is working, so the running ring.
     await app.waitFor("role:tab[Subagent: scan npm licenses] >> label:Agent running");
-    // The tab is named after the child; it closes without asking (panel.tsx closePanelTab).
+    // The tab is named after the child; it closes without asking.
     await app.waitFor("label:Close Subagent: scan npm licenses");
     await app.hover("label:Close Subagent: scan npm licenses");
     await app.press("label:Close Subagent: scan npm licenses");
@@ -682,7 +682,7 @@ describe("session.side-chat.test", () => {
   });
 
   test("a route naming a hidden child session opens its parent with the child in the side panel", async () => {
-    // hidden-session-opening.tsx: deep links, notification taps and the restored route all pass
+    // Deep links, notification taps and the restored route all pass
     // the session route, which substitutes the visible ancestor and panels the child.
     using app = await open("./Entry.tsx", { platform: "macos", width: 1440, height: 900, storage: { [ROUTE_KEY]: fixtureIds.childDone } });
     await app.waitFor("id:side-chat-session");

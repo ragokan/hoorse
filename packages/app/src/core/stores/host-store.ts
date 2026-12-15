@@ -1,12 +1,9 @@
 // Everything for one host: the host-wide session catalog with live status, pending permissions
 // and questions, projects, session edges, "done" marks, open timelines, folder catalogs, and
-// every action. Mirrors what packages/app/src/opencode/upstream-adapter.ts reads (catalog:
-// sessions + active + sessions.pending.list; projects.list folded; hidden; info; edges) and the
-// discovery-tier events it applies. Also the app's per-session status inputs beyond the catalog:
-// question audiences (session-attention/question-audience.ts: native ancestry), usage limits
-// (opencode/usage-limit.ts), running jobs (opencode/running-jobs.ts), folder
-// identities (folders/use-folder-identity.ts) and whether the host is this Mac's daemon
-// (hooks/use-is-local-daemon.ts).
+// every action. Reads the catalog (sessions + active + sessions.pending.list; projects.list
+// folded; hidden; info; edges) and applies the discovery-tier events. Also holds the app's
+// per-session status inputs beyond the catalog: question audiences (native ancestry), usage
+// limits, running jobs, folder identities, and whether the host is this Mac's daemon.
 import { batch, signal, untracked, type Accessor } from "nsh";
 import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
@@ -141,12 +138,12 @@ import { createFilesApi, createGitApi, escapeExplorerPath, type FilesApi, type G
 export type HostPhase = "disconnected" | "syncing" | "ready" | "error";
 
 /**
- * Running sessions no screen holds that stay live (opencode/index.ts `LINGERING_SESSIONS`, six since
- * 0.8.19): left while they run, and on a phone the running root chats (`lingerLeft`).
+ * Running sessions no screen holds that stay live (opencode/index.ts `LINGERING_SESSIONS`, six):
+ * left while they run, and on a phone the running root chats (`lingerLeft`).
  */
 export const LINGERING_SESSIONS = 6;
 
-/** Just-left idle chats kept resident, trimmed (`SessionTimeline.setAway`), oldest first (upstream-adapter.ts). */
+/** Just-left idle chats kept resident, trimmed (`SessionTimeline.setAway`), oldest first. */
 export const RESIDENT_SESSIONS = 6;
 
 /** The plugin's hidden projects (`projects.hidden.list` / `projects.hide`): ids and a revision. */
@@ -204,7 +201,7 @@ export class HostStore {
   readonly files: FilesApi;
   /** Native VCS reads: branch labels (`git.info`) and the composer's +N −M pill (`git.diffStat`). */
   readonly git: GitApi;
-  /** Settings → Host → Devices: the host's connected clients (0.8.17). */
+  /** Settings → Host → Devices: the host's connected clients. */
   readonly devices: DevicesApi;
 
   private readonly sessionsSignal = signal<ReadonlyMap<string, SessionInfo>>(emptyMap());
@@ -215,7 +212,7 @@ export class HostStore {
   private readonly formsSignal = signal<ReadonlyMap<string, readonly FormInfo[]>>(emptyMap());
   /** Whether the app is in front (`setVisible`, from `core.setAppState`). */
   private readonly visibleSignal = signal(true);
-  /** host-runtime.ts `connectionEpoch`: bumped each time the host comes online. */
+  /** `connectionEpoch`: bumped each time the host comes online. */
   private readonly connectionEpochSignal = signal(0);
   private readonly projectsSignal = signal<readonly CatalogProject[]>([]);
   private readonly hiddenSignal = signal<readonly string[]>([]);
@@ -289,12 +286,12 @@ export class HostStore {
 
   private readonly timelines = new Map<string, { timeline: SessionTimeline; refs: number }>();
   /**
-   * Each open session's page budget (opencode/message-pages.ts; the app store's `pageLimits`): it
+   * Each open session's page budget (the app store's `pageLimits`): it
    * halves on the tunnel's `too_large` and lasts while the session's timeline is open.
    */
   private readonly pageLimits = new Map<string, number>();
   /**
-   * A page of a session's messages as the app reads it (native-store.ts `readPage`): through the
+   * A page of a session's messages as the app reads it (`readPage`): through the
    * session's budget, and from `sessions.message_index` when a single message is too large.
    */
   readonly readMessagePage: ReadMessagePage = createMessagePageReader(
@@ -425,15 +422,14 @@ export class HostStore {
   readonly error: Accessor<string | null> = () => this.errorSignal();
   readonly connected: Accessor<boolean> = () => this.link.status() === "online";
   /**
-   * How many times the host has come online since this store was made (tracked; host-runtime.ts
-   * `connectionEpoch`, `useHostRuntimeConnectionEpoch`): 0 before the first connection, then one more
-   * on each. A new number means a new connection: the app was away from the host, and anything
-   * written meanwhile is missing from what was read before. A route switch goes offline and back,
-   * so it counts too, as the source counts its hop.
+   * How many times the host has come online since this store was made (tracked): 0 before the first
+   * connection, then one more on each. A new number means a new connection: the app was away from the
+   * host, and anything written meanwhile is missing from what was read before. A route switch goes
+   * offline and back, so it counts too.
    */
   readonly connectionEpoch: Accessor<number> = () => this.connectionEpochSignal();
   /**
-   * Whether the app is in front (tracked; the source's window visibility). A chat whose stream goes
+   * Whether the app is in front (tracked; window visibility). A chat whose stream goes
    * down while the app is hidden reads again as a "resume", which earns its toast only when slow
    * (`SessionTimeline.syncState`).
    */
@@ -467,7 +463,7 @@ export class HostStore {
   }
 
   /**
-   * A phone's sidebar opened (opencode/index.ts `pullRoots`, 0.8.19): read the newest root chats that
+   * A phone's sidebar opened (opencode/index.ts `pullRoots`): read the newest root chats that
    * changed (`pull` in cache/preload.ts), and the stored pages of the newest `WARM_ROOTS` into memory
    * (`warmStored`), so a switch to one shows its rows in its first frame. No-op off the phones.
    */
@@ -482,9 +478,9 @@ export class HostStore {
   }
 
   /**
-   * The sidebar's own chats, newest first (upstream-adapter.ts `preloadTargets`, `runningRoots`): no
-   * subagents, archived chats or Side chats, which the sidebar lists under their owners. What the
-   * preload reads, the sidebar's pull warms and a phone keeps live while they run.
+   * The sidebar's own chats, newest first: no subagents, archived chats or Side chats, which the sidebar
+   * lists under their owners. What the preload reads, the sidebar's pull warms and a phone keeps live
+   * while they run.
    */
   private rootChats(): SessionInfo[] {
     const sideChats = this.sideChatOwners();
@@ -493,7 +489,7 @@ export class HostStore {
 
   /**
    * Reads the stored pages of the chats a switch is likely to open next into memory
-   * (upstream-adapter.ts `warmStored`, 0.8.19): a switch to one shows them in its first frame
+   * (`warmStored`): a switch to one shows them in its first frame
    * (`takeWarmed`). Read at the switch, the page came after the screen's first frame. Only pages
    * stored at the chat's current `time.updated`, of chats not already open; a page leaves memory
    * when a later call doesn't name its chat.
@@ -554,12 +550,12 @@ export class HostStore {
 
   // ---- running sessions kept live (opencode/index.ts `lingerLeft`, `holdRunning`) ----
 
-  /**
-   * The running root chats a phone keeps live, newest first, at most `LINGERING_SESSIONS`
-   * (upstream-adapter.ts `runningRoots`, index.ts `runningRoots`, 0.8.19): the sidebar's own chats,
-   * never subagents. None off the phones (no preload) or under Low Data Mode or Data Saver, and none
-   * whose held read failed until its run ends (`refusedRunning`).
-   */
+   /**
+    * The running root chats a phone keeps live, newest first, at most `LINGERING_SESSIONS`
+    * (index.ts `runningRoots`): the sidebar's own chats,
+    * never subagents. None off the phones (no preload) or under Low Data Mode or Data Saver, and none
+    * whose held read failed until its run ends (`refusedRunning`).
+    */
   private runningRoots(): string[] {
     // While the host is away a status is unknown: the chats that started running meanwhile join once it is back.
     if (!this.preload || this.preloadEnv.reducedData() || !this.connected()) return [];
@@ -662,7 +658,7 @@ export class HostStore {
 
   /**
    * A read of an open chat failed, as the host answered (`SessionTimeline.load`). A held session no
-   * screen shows fails only itself (upstream-adapter.ts `heldFailure`, index.ts `dropLingering`): it
+   * screen shows fails only itself (index.ts `dropLingering`): it
    * is let go, and a running one is not held again until its run ends. A return reads it as any chat.
    */
   noteReadFailure(sessionID: string, failure: unknown): void {
@@ -685,12 +681,11 @@ export class HostStore {
 
   private preloadHost(): PreloadHost {
     return {
-      // upstream-adapter.ts `preloadTargets`: the sidebar's own chats (`rootChats`, no Side chats), less the
-      // open ones. The source also passes over a chat whose family is open, which its replica loads and
-      // keeps current with the open one; here opening a subagent loads only the subagent, so its root
-      // stays a target. It skips the chats its reconnect reads again for the cache (`keptReads`), which
-      // core has no counterpart of, and counts a page held in memory as stored (`retained`): core
-      // writes each page to the tail store as it keeps it.
+      // Preload targets: the sidebar's own chats (`rootChats`, no Side chats), less the
+      // open ones. A chat whose family is open is not passed over: opening a subagent loads
+      // only the subagent, so its root stays a target. Chats whose reconnect reads them
+      // again for the cache (`keptReads`) are not skipped, and a page held in memory is not
+      // counted as stored (`retained`): core writes each page to the tail store as it keeps it.
       targets: (limit) =>
         untracked(() => {
           const active = this.activeSignal();
@@ -936,7 +931,7 @@ export class HostStore {
   }
 
   /**
-   * The OpenCode event stream's status (tracked; the source's `store.getTransportState()?.events`):
+   * The OpenCode event stream's status (tracked):
    * `live`, `upstream_down` (the daemon cannot reach OpenCode), `disconnected`, `failed` with the
    * refusal's `{code, message}`, or `idle` / `subscribing`. Null while the transport reports none
    * (no connection yet). `availability()` folds this into the host callout's states.
@@ -955,10 +950,9 @@ export class HostStore {
   }
 
   /**
-   * The connection this host is reached through while connected (tracked; host-runtime.ts
-   * `snapshot.activeConnection`), null otherwise. The host page's badge: `directTcp` its `display`
-   * address, the route carrying the session (a backup's address while on one, 0.8.17); a socket
-   * (`directSocket`, which this app doesn't use) reads "Local".
+   * The connection this host is reached through while connected (tracked), null otherwise. The host
+   * page's badge: `directTcp` its `display` address, the route carrying the session (a backup's
+   * address while on one); a socket (`directSocket`, which this app doesn't use) reads "Local".
    */
   activeConnection(): ActiveConnection | null {
     return this.connected() ? activeConnection(this.entry(), this.link.activeRoute?.() ?? null) : null;
@@ -1081,10 +1075,10 @@ export class HostStore {
   }
 
   /**
-   * Who a session's answerable questions are for (session-attention/question-audience.ts, 0.8.17;
-   * tracked): `true` for a native child, whose questions go to its parent agent, so it reads
-   * "Working" instead of "Needs input"; `false` for a top-level session, which shows Needs input as
-   * soon as a question arrives; undefined while the catalog doesn't hold the session (human input).
+   * Who a session's answerable questions are for (tracked): `true` for a native child, whose
+   * questions go to its parent agent, so it reads "Working" instead of "Needs input"; `false` for
+   * a top-level session, which shows Needs input as soon as a question arrives; undefined while
+   * the catalog doesn't hold the session (human input).
    * Native ancestry alone decides, as the plugin routes them: nothing is read.
    */
   questionAudience(id: string): QuestionAudience {
@@ -1109,14 +1103,14 @@ export class HostStore {
 
   /**
    * Every running job of the host (tracked; empty until read): shells, Code Mode, subagent launches
-   * and media (0.8.17). Read again on `hoorse.background-shells.changed` and each connect.
+   * and media. Read again on `hoorse.background-shells.changed` and each connect.
    */
   runningJobs(): readonly RunningJob[] {
     return this.runningJobsSignal() ?? EMPTY;
   }
 
   /**
-   * A session's running jobs of any kind (tracked; opencode/running-jobs.ts `sessionRunningJobs`).
+   * A session's running jobs of any kind (tracked).
    * A session that owns one still works: an idle one reads "Waiting", and its attention waits
    * (`settledActivities`).
    */
@@ -1128,9 +1122,8 @@ export class HostStore {
   }
 
   /**
-   * One session's activity with what the settled rule reads (session-attention/activity.ts
-   * `sessionActivitySources`): working is OpenCode running it or a job it owns. `ids` holds the
-   * host's catalog IDs (a child of one of them is nested). Tracked.
+   * One session's activity with what the settled rule reads: working is OpenCode running it or a
+   * job it owns. `ids` holds the host's catalog IDs (a child of one of them is nested). Tracked.
    */
   settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
     const status = this.sessionStatus(session.id);
@@ -1179,7 +1172,7 @@ export class HostStore {
   /**
    * The folder behind a session location (`location.get`, `api.folderLocation`; cached per directory):
    * undefined until answered (or when the read failed), null when the folder no longer exists.
-   * Another spelling of a folder (a symlink, an alias) keeps its own `directory` and shares its project (0.8.17).
+   * Another spelling of a folder (a symlink, an alias) keeps its own `directory` and shares its project.
    */
   folderIdentity(directory: string): SidebarFolderIdentity | null | undefined {
     const entry = this.foldersSignal().get(directory);
@@ -1201,7 +1194,7 @@ export class HostStore {
   }
 
   /**
-   * Whether "Mark as done" applies to the session itself (use-mark-done.ts `canMark`). A tree row
+   * Whether "Mark as done" applies to the session itself. A tree row
    * also needs a quiet subtree: use `SidebarModel.canMarkDone(node)`. `nested` defaults to the
    * native parent being in the catalog.
    */
@@ -1280,7 +1273,7 @@ export class HostStore {
   readonly controlFolder: Accessor<string | null> = () => this.controlFolderSignal();
   /**
    * The first read of the host's projects or its control folder is under way (tracked;
-   * command-center.tsx `foldersLoading`, react-query's `isLoading`): the host is connected and one of
+   * mirrors a query's `isLoading`): the host is connected and one of
    * them hasn't answered yet, with data or an error. Answers stay through a reconnect, as the
    * query cache keeps its data, so only a host's first reads load.
    */
@@ -1364,7 +1357,7 @@ export class HostStore {
   }
 
   /**
-   * A just-left idle chat stays resident (upstream-adapter.ts), trimmed to its newest page or its reading place
+   * A just-left idle chat stays resident, trimmed to its newest page or its reading place
    * down (`SessionTimeline.setAway`): a return shows it at once without a read. Bounded like the lingering set;
    * the oldest resident goes first.
    */
@@ -1382,7 +1375,7 @@ export class HostStore {
 
   /**
    * A Side chat's creation time, or undefined for any other session (tracked): the stream hides
-   * the history it inherited from the fork (opencode-session-stream.tsx `useSideChatCreatedAt`).
+   * the history it inherited from the fork.
    * It is a Side chat when `sideChats(owner)` lists it, the owner being the panel's scope session
    * or else the fork's parent. Without a scope, a session another session lists also counts (the
    * timeline doesn't know which panel shows it; a Side chat forked from a session other than its
@@ -1401,7 +1394,7 @@ export class HostStore {
   }
 
   /**
-   * A session's Side chats (side-chat/source.ts), tracked: its own annotation's `sideChats` and
+   * A session's Side chats, tracked: its own annotation's `sideChats` and
    * `rev`; loading until the session is in the catalog; an error when its own annotation is invalid.
    */
   sideChats(sessionID: string): SideChatsState {
@@ -1413,14 +1406,14 @@ export class HostStore {
     return state;
   }
   private readonly sideChatReads = new Map<string, { session: SessionInfo | undefined; state: SideChatsState }>();
-  /** Side chat opens in progress or resumable, per scope key and parent (side-chat/host.ts `forkAttempts`). */
+  /** Side chat opens in progress or resumable, per scope key and parent. */
   private readonly sideChatAttempts = new Map<
     string,
     { fork: { id: string; title: string | undefined } | null; renamed: boolean; pending: Promise<string> | null }
   >();
 
   /**
-   * Opens a Side chat (side-chat/host.ts `resumeSideChat`, actions.ts `forkSideChat`): forks
+   * Opens a Side chat (actions.ts `forkSideChat`): forks
    * `parentSessionID` (the scope's session by default), names the fork "Side chat" and lists it in
    * the scope session's annotation (`annotations.apply` `side-chat.open`). Resolves the fork's id;
    * showing it in the side panel is the caller's.
@@ -1507,7 +1500,7 @@ export class HostStore {
   }
 
   /**
-   * Closes a Side chat (side-chat/host.ts `archive`): archives it as `archiveBranch` does
+   * Closes a Side chat: archives it as `archiveBranch` does
    * (`confirm` sees the inspection; false when declined), fails with "Side chat was not archived"
    * unless the host's reply lists it, then drops it from the scope session's annotation
    * (`side-chat.close`). The scope's own session is no Side chat ("The parent session is not a
@@ -1547,9 +1540,9 @@ export class HostStore {
   private launchedIndex = new WeakMap<readonly JobInfo[], ReadonlySet<string>>();
 
   /**
-   * A session's background jobs: shells, subagents, images, videos and scripts
-   * (background-work/jobs.ts; the app's `sessionBackgroundJobs`). One shared read per session;
-   * retain it while it shows (`retainWhileMounted(host.backgroundJobs(id))`), read `state()`.
+   * A session's background jobs: shells, subagents, images, videos and scripts.
+   * One shared read per session; retain it while it shows
+   * (`retainWhileMounted(host.backgroundJobs(id))`), read `state()`.
    */
   backgroundJobs(sessionID: string): SessionBackgroundJobs {
     let jobs = this.jobReads.get(sessionID);
@@ -1566,9 +1559,9 @@ export class HostStore {
   }
 
   /**
-   * The children a parent's running subagent jobs launched (subagents/use-subagents.ts
-   * `readLaunchedChildren`): a child counts as working while its job runs. Tracked over
-   * `backgroundJobs(parentID)`, which the caller retains; empty until it has read.
+   * The children a parent's running subagent jobs launched: a child counts as working while
+   * its job runs. Tracked over `backgroundJobs(parentID)`, which the caller retains; empty
+   * until it has read.
    */
   launchedSubagents(parentID: string): ReadonlySet<string> {
     const jobs = this.backgroundJobs(parentID).data();
@@ -1592,7 +1585,7 @@ export class HostStore {
     return session.location.directory;
   }
 
-  /** A session's shell's details (`shell.get` at the session's folder; background-work/host.ts). */
+  /** A session's shell's details (`shell.get` at the session's folder). */
   async readShell(sessionID: string, shellID: string, signal?: AbortSignal): Promise<ShellDetails> {
     return readShellDetails(this.api, await this.sessionDirectory(sessionID, signal), shellID, signal);
   }
@@ -1603,10 +1596,10 @@ export class HostStore {
   }
 
   /**
-   * A running command's or background shell's output so far (tool-calls/live-shell-output.ts, 0.8.17):
-   * the newest `LIVE_SHELL_OUTPUT_WINDOW`, reading only what it printed after `previous`. Poll it
-   * every `LIVE_SHELL_OUTPUT_POLL_MS` while the output shows (an expanded row, an open sheet, an
-   * open Background work disclosure), passing the last result back.
+   * A running command's or background shell's output so far: the newest `LIVE_SHELL_OUTPUT_WINDOW`,
+   * reading only what it printed after `previous`. Poll it every `LIVE_SHELL_OUTPUT_POLL_MS` while
+   * the output shows (an expanded row, an open sheet, an open Background work disclosure), passing
+   * the last result back.
    */
   async readLiveShellOutput(
     sessionID: string,
@@ -1619,18 +1612,17 @@ export class HostStore {
   }
 
   /**
-   * "Move to background" (session/screen.tsx `backgroundCommand`; `session.background`): the
-   * shells the running turn waits on keep running as background jobs and the turn goes on. The
-   * offer is `timeline.backgroundCommand()`.
+   * "Move to background" (`session.background`): the shells the running turn waits on keep
+   * running as background jobs and the turn goes on. The offer is `timeline.backgroundCommand()`.
    */
   async moveToBackground(sessionID: string, signal?: AbortSignal): Promise<void> {
     await this.api.native("POST", `/api/session/${sessionID}/background`, { ...(signal ? { signal } : {}) });
   }
 
   /**
-   * A session's task list from its whole history (composer/task-list/native-todos.ts): the last
-   * successful `todowrite`, scanned back through every assistant page. Retain it while the tasks
-   * show; read `state()`. Finished scans are kept across launches (`@hoorse:todo-scans`).
+   * A session's task list from its whole history: the last successful `todowrite`, scanned back
+   * through every assistant page. Retain it while the tasks show; read `state()`. Finished scans
+   * are kept across launches (`@hoorse:todo-scans`).
    */
   sessionTodos(sessionID: string): SessionTodos {
     let todos = this.todoReads.get(sessionID);
@@ -1754,7 +1746,7 @@ export class HostStore {
         this.syncErrorSignal.set(error);
         this.phaseSignal.set("error");
       });
-      // The projects and the control folder are queries of their own in the source: they answer
+      // The projects and the control folder are queries of their own: they answer
       // whatever the session list did.
       void side.then(([projects, , info]) => {
         if (seq !== this.syncSeq || this.disposed) return;
@@ -1774,7 +1766,7 @@ export class HostStore {
     this.foldersAnsweredSignal.set({ ...current, ...Object.fromEntries(parts.map((part) => [part, true])) });
   }
 
-  /** projects.list (1.5 s deadline, then native /api/project), worktrees folded (projects/read.ts). */
+  /** projects.list (1.5 s deadline, then native /api/project), worktrees folded. */
   private async readProjects(): Promise<CatalogProject[]> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let metadata: Project[] = [];
@@ -1867,7 +1859,7 @@ export class HostStore {
       if (removed.length) this.forgetSessions(removed);
     });
     // A catalog entry read again after its event (a run's start moves `time.updated`): the preload and
-    // the running chats a phone holds look again, as the source's follow its catalog store.
+    // the running chats a phone holds look again at the catalog.
     this.notifyPreload();
   }
 
@@ -2281,7 +2273,7 @@ export class HostStore {
         else {
           const limit = poolUsageLimitFromError(idle.error);
           if (!limit) value = null;
-          // A pool that names its reset time (another Mac's, 0.8.18) gives it; a countdown counts from the idle record.
+          // A pool that names its reset time (another Mac's) gives it; a countdown counts from the idle record.
           else value = { retryAt: poolUsageLimitRetryAt(limit, idle.time?.created) };
         }
       } catch {
@@ -2334,7 +2326,7 @@ export class HostStore {
     if (this.disposed || !this.connected()) return;
     const seq = ++this.runningJobsSeq;
     try {
-      // Every kind: a session that owns a running Code Mode, subagent or media job still works (0.8.17).
+      // Every kind: a session that owns a running Code Mode, subagent or media job still works.
       const { data } = await this.api.native<{ data: JobInfo[] }>("GET", "/api/experimental/job", {
         query: { status: "running" },
       });
@@ -2360,7 +2352,7 @@ export class HostStore {
     queueMicrotask(async () => {
       let identity: SidebarFolderIdentity | null | undefined;
       try {
-        // OpenCode's own Location (0.8.17): the folder as spelled, so a symlinked folder and the
+        // OpenCode's own Location: the folder as spelled, so a symlinked folder and the
         // folder it points to stay separate folders of one project.
         identity = await this.api.folderLocation(directory);
       } catch (error) {
@@ -2405,7 +2397,7 @@ export class HostStore {
   // ---- actions ----
 
   /**
-   * Whether this client created the session in this run (opencode/created-session.ts): its chat
+   * Whether this client created the session in this run: its chat
    * starts empty, so there is nothing to catch up and no "Loading conversation".
    */
   createdSession(sessionID: string): boolean {
@@ -2444,15 +2436,15 @@ export class HostStore {
 
   /**
    * Creates a session in `directory`, then sends `text` as its first prompt when given. `title`
-   * is New session's optional title field (0.8.16): blank lets OpenCode name it from the first
+   * is New session's optional title field: blank lets OpenCode name it from the first
    * message. `permissions` are the session's rules from its first moment (New session's Mode).
    *
-   * `modelVerifiedAt` is when the form's catalog read found `model` selectable
-   * (new-session/commands.ts, 0.8.17): within `MODEL_VERIFICATION_MS`, and no older than the
-   * folder's latest catalog read, the model is sent as is; otherwise, or when absent, the
-   * folder's catalog is read again first and a model the host dropped resolves to an alias, the
-   * default or the first selectable one (`resolveAvailableModel`) — or to no model at all when
-   * the catalog offers nothing selectable, never the unresolved reference.
+   * `modelVerifiedAt` is when the form's catalog read found `model` selectable: within
+   * `MODEL_VERIFICATION_MS`, and no older than the folder's latest catalog read, the model is
+   * sent as is; otherwise, or when absent, the folder's catalog is read again first and a model
+   * the host dropped resolves to an alias, the default or the first selectable one
+   * (`resolveAvailableModel`) — or to no model at all when the catalog offers nothing
+   * selectable, never the unresolved reference.
    */
   async createSession(input: {
     directory: string;
@@ -2485,7 +2477,7 @@ export class HostStore {
     return session;
   }
 
-  /** The host's current catalog decides what runs (new-session/commands.ts `currentModel`). */
+  /** The host's current catalog decides what runs. */
   private async currentModel(directory: string, model: ModelRef): Promise<ModelRef | undefined> {
     const catalog = (await this.api.models(directory)) ?? [];
     if (isAvailableModel(model, catalog)) return model;
@@ -2508,10 +2500,10 @@ export class HostStore {
       skills?: SkillAttachment[];
       /** Agents the text mentions (`{ name, mention }`). */
       agents?: AgentAttachment[];
-      /** The prompt's metadata, carried with it (session/queue-first.ts copies a queued item's). */
+      /** The prompt's metadata, carried with it (a queued item's metadata is copied over). */
       metadata?: Record<string, unknown>;
       /**
-       * False admits it to the inbox without starting a turn (session/queue-first.ts: Queue first
+       * False admits it to the inbox without starting a turn (Queue first
        * re-admits the queue behind a `resume: true` prompt). Omitted: the host's default.
        */
       resume?: boolean;
@@ -2536,7 +2528,7 @@ export class HostStore {
   }
 
   /**
-   * /btw (side-chat/actions.ts `btwQuestions.ask`, `session.generate`): asks `prompt` from the
+   * /btw (`session.generate`): asks `prompt` from the
    * session's context without adding to its history; resolves the answer's text.
    */
   async generate(sessionID: string, prompt: string, signal?: AbortSignal): Promise<string> {
@@ -2546,7 +2538,7 @@ export class HostStore {
   }
 
   /**
-   * A session's automatic Claude resumes (opencode/pool-resume.ts; `usePoolResumeControls`): retain it
+   * A session's automatic Claude resumes (`usePoolResumeControls`): retain it
    * while shown. Read again on the session's execution, inbox, archive and delete events, on config
    * changes, reconnects and `refreshPoolResumes()`. `rows()` lists them while the read is ready.
    */
@@ -2574,7 +2566,7 @@ export class HostStore {
   }
 
   /**
-   * /compact (session/screen.tsx, `session.compact`): compacts the session's context. It returns once OpenCode accepts
+   * /compact (`session.compact`): compacts the session's context. It returns once OpenCode accepts
    * it; the compaction arrives as events (the "Compacting..." then "Context manually compacted" marker). Mid-turn it
    * waits in the session's inbox for the turn to end.
    */
@@ -2621,7 +2613,7 @@ export class HostStore {
   }
 
   /**
-   * The app's whole archive flow (sidebar/archive.ts `archiveBranch`): inspect; when the host
+   * The app's whole archive flow: inspect; when the host
    * offers local recovery, inspect again with `scope: "local"` ("Local archive recovery is
    * unavailable." if it does not answer locally); ask `confirm` with the inspection; archive the
    * revision confirmed. Resolves false when `confirm` declines.
@@ -2663,8 +2655,8 @@ export class HostStore {
   // ---- fork / rewind (round 7) ----
 
   /**
-   * `session.fork` (session/screen.tsx `fork`: the footer's Fork and the reply's native fork):
-   * copies the messages before `before` (exclusive), or the whole session without it, and puts the
+   * `session.fork`: the footer's Fork and the reply's native fork.
+   * Copies the messages before `before` (exclusive), or the whole session without it, and puts the
    * fork in the catalog so its route opens at once.
    */
   async fork(sessionID: string, options: { before?: string; signal?: AbortSignal } = {}): Promise<SessionInfo> {
@@ -2674,7 +2666,7 @@ export class HostStore {
   }
 
   /**
-   * The reply menu's "Fork" (components/assistant-fork-menu.tsx native mode): forks through the
+   * The reply menu's "Fork": forks through the
    * reply `throughMessageID`, its closing idle record included. Needs the session open; throws
    * "That reply is no longer available. Refresh the session before forking." otherwise.
    */
@@ -2691,7 +2683,7 @@ export class HostStore {
   }
 
   /**
-   * The reply menu's "Fork with transcript" (session/fork-transcript.ts): the conversation through
+   * The reply menu's "Fork with transcript": the conversation through
    * `throughMessageID` as text and as the new session's "Chat history.txt" attachment. The app
    * then opens a new-session draft in the same folder with `file` attached and the open
    * composer's agent and model; that draft is the caller's. Pass `describeTool` to name tool calls
@@ -2723,8 +2715,8 @@ export class HostStore {
   }
 
   /**
-   * Whether the user message rewind menu is offered (session/screen.tsx `revertUserMessage`): the
-   * host is connected and the session is known, not archived and not running.
+   * Whether the user message rewind menu is offered: the host is connected and the session is
+   * known, not archived and not running.
    */
   canRewind(sessionID: string): boolean {
     const info = this.session(sessionID);
@@ -2732,10 +2724,10 @@ export class HostStore {
   }
 
   /**
-   * The rewind menu's action (session/rewind.ts `rewindSession`): stages a revert to the user
+   * The rewind menu's action: stages a revert to the user
    * message `messageID` (`files`: "Rewind conversation and files"), then commits it, then re-reads
    * the session and its timeline. A failed commit throws `RewindIncompleteError` ("Rewind didn't
-   * finish. Choose the message again to complete it.") and leaves the stage, as the app does.
+   * finish. Choose the message again to complete it.") and leaves the stage in place.
    * Resolves the rewound prompt's text for `restoreComposerTextIfEmpty`, or null when it did nothing:
    * `messageID` is not a loaded, delivered prompt of the open session, or a turn is running.
    * `signal` only skips the re-reads, as in the app.
@@ -2802,8 +2794,7 @@ export class HostStore {
   }
 
   /**
-   * Unarchive the way the app does (archived-agent-callout.tsx, sidebar/session-actions.ts
-   * `unarchiveSessionBranch`, History's restore): the session, then each archived child, depth
+   * Unarchive a session: the session, then each archived child, depth
    * first. Given an id it reads the branch first (`archivedBranch`); a session the archive does not
    * list, or whose read failed, is restored alone. `onRestored` reports each session restored
    * before a later failure ends the walk (the app reports a child's failure as a toast once the
@@ -2904,9 +2895,9 @@ export class HostStore {
 
   /** Records that the user viewed the session (clears unread). Only call when the user opens it. */
   /**
-   * Marks a session read (annotations/read-session.ts `acknowledgeSessionRead`): clears a manual
-   * "unread" mark, then views it up to its idle time when it completed since it was last viewed. `known` is the
-   * caller's row (the source passes `node.session`), for a session this host's list does not hold.
+   * Marks a session read: clears a manual "unread" mark, then views it up to its idle time when it
+   * completed since it was last viewed. `known` is the caller's row, for a session this host's list
+   * does not hold.
    */
   async markRead(sessionID: string, known?: SessionInfo): Promise<void> {
     const session = this.session(sessionID) ?? known;
@@ -3023,14 +3014,14 @@ export class HostStore {
     return hidden;
   }
 
-  /** The sidebar's "Remove project" (sidebar-workspace-list.tsx): hides it. Files on disk are unchanged. */
+  /** The sidebar's "Remove project": hides it. Files on disk are unchanged. */
   async removeProject(projectID: string): Promise<void> {
     await this.hideProject(projectID);
   }
 
   /**
    * Why the project catalog didn't read (tracked; the projects screen's "Couldn't load projects from
-   * host …" banner, use-project-catalog.ts): the failed projects list, else the control folder
+   * host …" banner): the failed projects list, else the control folder
    * (`info.get`), else the hidden list, from the last sync or refresh of each. Null when all read.
    * The raw error: format it as the feature does (`settingsError`).
    */
@@ -3094,10 +3085,10 @@ export class HostStore {
   }
 
   /**
-   * Restores a hidden project before opening one of its folders (projects/commands.ts `unhide`):
-   * un-hides every hidden id of the project's family (worktree folders folded into it), then checks
-   * it took. Throws "Project is still hidden…" when it did not. `hiddenProjectIDs()` follows every
-   * read and reply; after an un-hide `controlFolder()` is read again.
+   * Restores a hidden project before opening one of its folders: un-hides every hidden id of the
+   * project's family (worktree folders folded into it), then checks it took. Throws "Project is
+   * still hidden…" when it did not. `hiddenProjectIDs()` follows every read and reply; after an
+   * un-hide `controlFolder()` is read again.
    */
   async unhideProject(folder: { projectID: string; directory: string }): Promise<void> {
     const hiddenIDs = (await this.refreshHiddenProjects()).projectIDs;
@@ -3144,11 +3135,11 @@ export class HostStore {
   }
 
   /**
-   * The folder's commands and skills for a view that reads them now (agent-commands `AgentCommandsProvider`'s query,
-   * enabled while its chat can write). The first holder, or the first after it went stale, reads them; held, they
-   * follow the folder's catalog events and restarts. Released by the last holder, they are stale (data/freshness.ts:
-   * the folder's events stop arriving once no view holds it) and kept for the next holder to show while it reads.
-   */
+    * The folder's commands and skills for a view that reads them now (agent-commands `AgentCommandsProvider`'s query,
+    * enabled while its chat can write). The first holder, or the first after it went stale, reads them; held, they
+    * follow the folder's catalog events and restarts. Released by the last holder, they are stale (the folder's events
+    * stop arriving once no view holds it) and kept for the next holder to show while it reads.
+    */
   holdCommandCatalog(directory: string): { catalog: CommandCatalog; release: () => void } {
     let catalog = this.commandCatalogs.get(directory);
     if (!catalog) {
@@ -3253,7 +3244,7 @@ export class HostStore {
   }
 
   /**
-   * Prepares attachments as the app does (attachments/prompt-file.ts): each file at most 4 MiB
+   * Prepares attachments: each file at most 4 MiB
    * with `usedBytes` already in the draft, inlined when it is ≤ 256 KiB or an image, else uploaded
    * here and sent as `file:`. Checks the whole selection before uploading anything.
    */
@@ -3263,7 +3254,7 @@ export class HostStore {
   }
 
   /**
-   * A file in `directory` as an attachment source (session/attachments.tsx `folderDrop`): read
+   * A file in `directory` as an attachment source: read
    * through the folder service (up to 4 MiB + 1, so an oversized file is refused), the whole file or
    * a line range. Pass it to `preparePromptFiles`, or use `attachFolderFile`.
    */
@@ -3310,7 +3301,7 @@ export class HostStore {
   }
 
   /**
-   * Host folders matching a typed query (add-project-flow.tsx): an absolute path searches its
+   * Host folders matching a typed query: an absolute path searches its
    * parent for the last segment, anything else searches the home folder by name. Absolute paths
    * come back, ranked by the daemon (`directory_suggestions`, folders only, 30 by default).
    */
@@ -3355,7 +3346,7 @@ export class HostStore {
   }
 
   /**
-   * The folder behind a path and its project, as OpenCode's `location.get` reads it (0.8.17: the
+   * The folder behind a path and its project, as OpenCode's `location.get` reads it (the
    * path exactly as typed, symlinks and capitals included). Throws "Host is disconnected." or
    * "This folder no longer exists.".
    */
@@ -3386,7 +3377,7 @@ export class HostStore {
     if (invalid) throw new Error(invalid);
     const trimmed = name.trim();
     // The parent as OpenCode's `location.get` reads it (kept as typed), then the daemon's
-    // `createDirectory` straight away (add-project-flow.tsx `createProjectDirectory`).
+    // `createDirectory` straight away.
     const parent = await this.resolveProjectFolder(parentPath);
     const transport = this.link.transport;
     const payload = await transport.createDirectory({ cwd: parent.directory, parentPath: ".", name: trimmed });
@@ -3395,7 +3386,7 @@ export class HostStore {
   }
 
   /**
-   * Adds (opens) a folder as a project (add-project-flow.tsx `openSelectedProject`): resolves it,
+   * Adds (opens) a folder as a project: resolves it,
    * restores it if its project was hidden, and returns the folder to start a new session in.
    * OpenCode makes the project when the first session there is created.
    */

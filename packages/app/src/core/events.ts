@@ -18,7 +18,7 @@ export const REMOVED_SESSIONS_KEPT = 2048;
 
 export type EventListener = (frame: EventFrame) => void;
 
-/** What a demand lease asks the host's event stream to cover (leases.ts `LeaseDemand`). */
+/** What a demand lease asks the host's event stream to cover. */
 export interface LeaseDemand {
   folders?: readonly string[];
   sessions?: readonly string[];
@@ -35,7 +35,7 @@ export class DemandLeaseError extends Error {
   }
 }
 
-/** A lease's state (leases.ts `LeaseState`). */
+/** A lease's state. */
 export type LeaseState = { phase: "active" | "released" } | { phase: "error"; error: DemandLeaseError };
 
 /** Call it to release; `state()` is tracked; `update` changes what it asks for. */
@@ -65,7 +65,7 @@ interface LeaseUnion {
   sessions: string[];
 }
 
-/** The union of lease selections, validated (leases.ts `union`, without the limits). */
+/** The union of lease selections, validated (without the limits). */
 function leaseUnion(selections: Iterable<LeaseDemand>, removed: ReadonlySet<string>): LeaseUnion {
   const folders = new Set<string>();
   const sessions = new Set<string>();
@@ -159,7 +159,7 @@ export class EventHub {
   }
 
   /**
-   * A demand lease (leases.ts `lease`; the app's `useHostDemandLease`): asks for `folders` and
+   * A demand lease: asks for `folders` and
    * `sessions` until released. `state()` (tracked) is `active`, `released`, or `error` with a
    * `DemandLeaseError`: an invalid folder or session id, the union over `DEMAND_LIMITS` (it is
    * admitted once others release), or the daemon's refusal of its folders (`bad_request`). An
@@ -184,7 +184,7 @@ export class EventHub {
     });
   }
 
-  /** Whether a session left the demand because it was deleted (leases.ts `isRemoved`). */
+  /** Whether a session left the demand because it was deleted. */
   isSessionRemoved(sessionID: string): boolean {
     return this.removedSessions.has(sessionID);
   }
@@ -275,7 +275,7 @@ export class EventHub {
     }
   }
 
-  /** leases.ts `accepted`: records what the daemon took; retries earlier refusals but the last. */
+  /** Records what the daemon took; retries earlier refusals but the last. */
   private accepted() {
     this.acceptedEntries = new Map(this.appliedEntries);
     this.refusedDemand = "";
@@ -302,7 +302,7 @@ export class EventHub {
   }
 
   /**
-   * leases.ts `reject`: the daemon refuses a whole union for a missing folder. Rolls back the newest
+   * `reject`: the daemon refuses a whole union for a missing folder. Rolls back the newest
    * folder contribution not yet accepted (to its accepted selection), until the union changes.
    */
   private reject(error: DemandLeaseError): boolean {

@@ -1,8 +1,7 @@
 // Add host's probe and save (host-runtime probeAndUpsertDirectConnection) over core: `probeHost` connects
 // once and reads the daemon's serverId and hostname; `HostRegistry.probeAndUpsert` then saves the address on
 // the host with that serverId, or a new saved host (docs/connected-hosts.md: a host is its daemon's serverId).
-// What stays here is the form's rules and the failure copy (direct-connection-form.ts,
-// connection-failure-copy.ts), and a replaceable prober for tests and the dev entry.
+// What stays here is the form's rules and the failure copy, and a replaceable prober for tests and the dev entry.
 import {
   parseConnectionUri,
   serializeConnectionUri,
@@ -36,7 +35,7 @@ export function currentHostProber(): HostProber {
   return prober;
 }
 
-// ---- the form's rules (direct-connection-host.ts, direct-connection-form.ts) ------------------
+// ---- the form's rules ------------------------------------------------------------------------
 
 export interface DirectConnectionDraft {
   host: string;
@@ -165,7 +164,7 @@ function technicalDetails(details: (string | null)[]): string | null {
   return unique.join(" — ");
 }
 
-/** connection-failure-copy.ts buildConnectionFailureCopy, over core's `HostProbeError`. */
+/** Builds the connection-failure copy (title, detail, raw) over core's `HostProbeError`. */
 export function buildConnectionFailureCopy(endpoint: string, error: unknown): { title: string; detail: string | null; raw: string | null } {
   const labels = DIRECT_CONNECTION_LABELS;
   const title = labels.failedToConnect(endpoint);

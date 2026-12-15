@@ -559,7 +559,7 @@ describe("actions", () => {
     core.dispose();
   });
 
-  test("Create re-reads a stale model against the catalog and sends Mode's permissions (0.8.17)", async () => {
+  test("Create re-reads a stale model against the catalog and sends Mode's permissions", async () => {
     const { core, host } = await ready({ autoReply: false });
     const fake = fixtureTransport(core);
     const permissions = [{ permission: "edit", pattern: "*", action: "ask" }] as never;

@@ -34,7 +34,7 @@ export interface NavigateOptions {
 }
 
 /**
- * Where closing Settings lands (settingsCloseAction): `settings.close` (use-shortcuts.ts `closeSettings` +
+ * Where closing Settings lands (settingsCloseAction): `settings.close` (`closeSettings` +
  * `toggleSettings`) pops the stack on the compact layout (`router.back()`); wide it replaces Settings with the
  * remembered last session (`navigateToLastSession`), so closing returns to the session the user was on, not to
  * whatever preceded Settings in history. With no remembered session it re-resolves the startup route
@@ -193,7 +193,7 @@ export function resetNavigation(start: Route = { kind: "startup" }): void {
 /**
  * Routes worth reopening at launch. Settings, Welcome and the startup splash are not, nor History's
  * read-only open of an archived session (`archived`): Settings return and the next launch keep the
- * last live one (navigate-to-last-session.ts `useRememberSessionRoute`).
+ * last live one (`useRememberSessionRoute`).
  */
 export function isRestorableRoute(r: Route): boolean {
   return (
@@ -208,7 +208,7 @@ export function isRestorableRoute(r: Route): boolean {
 }
 
 /**
- * Where the app opens (`app/index.tsx`): the last route when its host still exists, else New
+ * Where the app opens: the last route when its host still exists, else New
  * Session on the first host, else Welcome.
  */
 export function resolveStartupRoute(input: { lastRoute: Route | null; hostIds: readonly string[] }): Route {

@@ -45,7 +45,7 @@ export function sessionAgentControls(input: {
   sessionId: string;
   disabled: () => boolean;
   onError: (message: string) => void;
-  /** A picker/select/sheet closed: refocus the editor (desktop), as the source's focusInput. */
+  /** A picker/select/sheet closed: refocus the editor (desktop). */
   onPickerClose?: () => void;
 }) {
   const info = () => input.host()?.session(input.sessionId);
@@ -179,7 +179,7 @@ export function sessionAgentControls(input: {
     },
     /**
      * The composer shows an unset level as its resolved level and unset rules as Full access:
-     * apply them before a send (resolved-selection.ts), so the run matches what is shown.
+     * apply them before a send, so the run matches what is shown.
      */
     async applyShownSelection() {
       const host = input.host();
@@ -191,8 +191,8 @@ export function sessionAgentControls(input: {
         await host.setModel(input.sessionId, { ...current.model, variant: shown.effort });
       else if (!current.model && ref && shown.effort && ref.variant !== shown.effort)
         await host.setModel(input.sessionId, { ...ref, variant: shown.effort });
-      // Full access only when neither the session nor its Agent has rules of its own
-      // (resolved-selection.ts planSelectionApply): an Agent's Ask/custom rules are kept.
+      // Full access only when neither the session nor its Agent has rules of its own:
+      // an Agent's Ask/custom rules are kept.
       const shownAgent = untracked(agent);
       if (!current.permissions?.length && shownAgent && !shownAgent.permissions?.length)
         await host.setPermissions(input.sessionId, DEFAULT_PERMISSION_RULES);
@@ -212,7 +212,7 @@ export function newSessionAgentControls(input: {
   disabled: () => boolean;
   selection: () => DraftSelection | undefined;
   onSelectionChange: (selection: Omit<DraftSelection, "hostId">) => void;
-  /** A picker/select closed: refocus the editor (desktop), as the source's focusInput. */
+  /** A picker/select closed: refocus the editor (desktop). */
   onPickerClose?: () => void;
 }) {
   const catalog = computed(() => {
@@ -221,7 +221,7 @@ export function newSessionAgentControls(input: {
     return directory && host ? host.catalog(directory) : null;
   });
   const reads = catalogReads(catalog);
-  // A saved Agent the host no longer lists is dropped (new-session/model.ts liveAgent):
+  // A saved Agent the host no longer lists is dropped:
   // creating with its name fails with Agent not found. Until the catalog is read it is kept.
   const agentID = () => {
     const saved = input.selection()?.agent || undefined;
@@ -239,7 +239,7 @@ export function newSessionAgentControls(input: {
   /**
    * The model the form shows and creates with: a saved alias or retired model resolves against
    * the catalog to the model that will actually run (an alias, the host default, then the first
-   * selectable), its thinking level resolved (new-workspace-screen.tsx resolveModel). The saved
+   * selectable), its thinking level resolved. The saved
    * choice itself is not rewritten here; sending and picking save the resolved one.
    */
   const selectedModel = (): ModelRef | null => {

@@ -1,4 +1,4 @@
-// A just-created session's grace window (opencode/created-session.ts): a session this client
+// A just-created session's grace window: a session this client
 // created exists, so a read that answers "not found" moments later raced the write or reached
 // a lagging replica; it is not a deletion (the session's own `session.deleted` event is). Reads
 // for such a session repeat on a short backoff instead of being believed, and a catalog sync

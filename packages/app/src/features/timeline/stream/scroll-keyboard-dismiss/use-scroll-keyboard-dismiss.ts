@@ -13,7 +13,7 @@
 // NSH's list events expose none (its touch events do carry one).
 //
 // Keyboard. Keyboard.dismiss() unfocuses the focused input and hides the keyboard (nsh's KeyboardModule). NSH has no
-// accessor for the focused input, so production runs the dismissal alone; `blur` is the source's step, which the tests
+// accessor for the focused input, so production runs the dismissal alone; `blur` is a separate step, which the tests
 // fill in to pin the sequence.
 import { context, Keyboard, type Point } from "nsh";
 import { keyboardShift } from "../../../../app/platform/keyboard-shift";
@@ -30,7 +30,7 @@ import {
 export interface ScrollKeyboardDismissEnv {
   now(): number;
   shift(): number;
-  /** The source's blur of the focused input, before the dismissal. Unset in production (see above). */
+  /** Blur of the focused input, before the dismissal. Unset in production (see above). */
   blur?(): void;
   dismiss(): void;
 }
@@ -60,7 +60,7 @@ export interface ScrollKeyboardDismissHandlers {
   onScrollDragEnd(event: { offset: Point }): void;
 }
 
-/** The source's hook for one list: the gesture lives in this closure, so each list has its own. */
+/** Creates the keyboard-dismiss handlers for one list: the gesture lives in this closure, so each list has its own. */
 export function createScrollKeyboardDismiss(
   env: ScrollKeyboardDismissEnv = SCROLL_KEYBOARD_DISMISS_ENV,
 ): ScrollKeyboardDismissHandlers {
@@ -79,8 +79,8 @@ export function createScrollKeyboardDismiss(
     onScrollDragEnd(event) {
       const release = releaseDrag(gesture, sample(event));
       gesture = release.gesture;
-      // `shift` is the keyboard's overlap, as the source's useKeyboardShift().shift. With no software keyboard (a
-      // hardware keyboard's focused composer) nothing is dismissed.
+      // `shift` is the keyboard's overlap. With no software keyboard (a hardware keyboard's focused composer) nothing
+      // is dismissed.
       if (!release.shouldDismiss || env.shift() <= 0) return;
       env.blur?.();
       env.dismiss();

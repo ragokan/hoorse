@@ -67,14 +67,13 @@ export type RouteOf<K extends RouteKind> = Extract<Route, { kind: K }>;
 export const DEFAULT_SETTINGS_PAGE = "hosts";
 /**
  * Bare `/settings` (`{ page: "" }`): the compact layout's root list, which pushes each page on the
- * stack (app/settings/index.tsx ROOT_VIEW); wide, Settings shows DEFAULT_SETTINGS_PAGE for it.
+ * stack; wide, Settings shows DEFAULT_SETTINGS_PAGE for it.
  */
 export const SETTINGS_ROOT_PAGE = "";
 
 /**
- * This device's sections that were merged into another page or removed (utils/host-routes.ts
- * MERGED_SETTINGS_SECTION_SLUGS): their addresses still open a page. General is gone: its settings are
- * fixed at their defaults, so its addresses open Saved hosts.
+ * This device's sections that were merged into another page or removed: their addresses still open a
+ * page. General is gone: its settings are fixed at their defaults, so its addresses open Saved hosts.
  */
 const MERGED_SETTINGS_PAGES: Readonly<Record<string, string>> = {
   general: "hosts",
@@ -120,7 +119,7 @@ export function isFocusModeRoute(route: Route): boolean {
   return route.kind === "session" || route.kind === "folder";
 }
 
-/** Routes outside a host that still show the app chrome (`sidebar/layout.ts` showAppChrome). */
+/** Routes outside a host that still show the app chrome. */
 const HOSTLESS_CHROME_ROUTES: ReadonlySet<RouteKind> = new Set(["history", "automations", "machine", "open-project"]);
 
 /** `showAppChrome && !settings`: the sidebar belongs on this route (before the user's toggles). */

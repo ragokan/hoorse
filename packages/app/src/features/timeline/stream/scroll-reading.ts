@@ -1,6 +1,6 @@
 // The stream view's scroll decisions: when the scroll-to-bottom button's state actually changes, and
 // which message the reader is in. Kept pure so a scroll's worth of events can be replayed through them
-// and counted (scroll-reading.test.ts); the view applies what they decide.
+// and counted; the view applies what they decide.
 //
 // The reading row is the one at the viewport's top: a row partly scrolled off still counts (the
 // outline highlighted it when the top edge was measured with `measureScrollPosition`), and a top row

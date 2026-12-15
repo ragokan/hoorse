@@ -26,7 +26,7 @@ export { hostLabel, hostAddress, sortedHosts, formatConnectionStatus } from "./m
 /** Saved hosts: the list, local daemon and local OpenCode status; with a host, that host's page. */
 export function SavedHostsPage(props: { hostId?: string }) {
   const core = CoreContext();
-  // local-opencode-section.tsx: the local daemon's OpenCode service, under Local daemon.
+  // The local daemon's OpenCode service, under Local daemon.
   const localServerId = useLocalDaemonServerId(core);
   const hostsForLocalService = () => {
     const serverId = localServerId();
@@ -39,7 +39,7 @@ export function SavedHostsPage(props: { hostId?: string }) {
       else={
         <>
           <DeviceHostsSection onSelectHost={openDeviceHost} onAddHost={addHostFromSettings} />
-          {/* device-hosts-page.tsx: only the desktop app runs a local daemon (`isDesktopApp`): the Mac app with its nshm. */}
+          {/* Only the desktop app runs a local daemon (`isDesktopApp`): the Mac app with its nshm. */}
           <If when={isDesktop && core && localDaemonAvailable()}>
             <LocalDaemonSection />
             <Each of={hostsForLocalService()} key={(host) => host.id}>

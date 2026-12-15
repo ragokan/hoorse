@@ -10,7 +10,7 @@
 // A pasted session ID: Storage "@hoorse:dev/palette-pasted" = "1" seeds a session with an OpenCode-shaped ID
 // (PASTED_SESSION_ID) on studio, which the fixture's own `ses_fx_*` IDs are too short to be.
 // Build box (the fixture's second host) stays offline: History's host filter retries offline hosts as it
-// opens (`retryOnOpen`, the source's HostPicker), and the fixture link would connect on a retry.
+// opens (`retryOnOpen`), and the fixture link would connect on a retry.
 import { keymap, mount, Storage } from "nsh";
 import { HoorseApp, runAction } from "../../../app";
 import { withExtFixtures } from "../../../core/ext/fixtures";
@@ -86,7 +86,7 @@ keymap.bind(
 
 const core = createFixtureCore();
 // The daemon's ext (the OpenCode service among it), as the app has: the session screen takes writes, and so offers
-// its rewind, only while the service is ready and connected (session/screen.tsx `serviceAllowsWrites`).
+// its rewind, only while the service is ready and connected.
 const ext = withExtFixtures(core);
 fixtureLink(core, "buildbox").retry = () => {};
 // The session screens (and their rewind, for the Rewind latest turn rows) only on request, read before mounting.

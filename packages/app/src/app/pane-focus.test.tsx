@@ -40,7 +40,7 @@ test("⌘F goes to the focused pane: the chat or the side panel's tab", async ()
   await app.waitUntil(() => state(app).startsWith("focus:chat"));
 
   // Hiding the panel gives the chat the focus; a column hidden with the focus takes it back when it
-  // shows again (side-panel/layout.tsx hiddenWithPaneFocus).
+  // shows again.
   await tap("id:viewer-surface");
   await app.waitUntil(() => state(app).startsWith("focus:panel"));
   await app.keyboard.press("mod+l");

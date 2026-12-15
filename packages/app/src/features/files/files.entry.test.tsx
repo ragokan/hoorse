@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/files.entry.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
 
@@ -131,7 +131,7 @@ describe("files-download.test", () => {
     app.dispose();
   });
 
-  test("a file with no preview offers Download (pane.tsx), which saves its bytes", async () => {
+  test("a file with no preview offers Download, which saves its bytes", async () => {
     const app = await openFiles();
     app.host.send("files.openLine", { path: "assets/archive.bin" });
     await app.waitFor("id:file-binary");
@@ -260,10 +260,10 @@ describe("files-links.test", () => {
     // ../assets/logo.png of docs/with-image.md.
     await app.waitUntil(() => reads(app).some((path) => path.endsWith("assets/logo.png")));
     // The preview draws it from the read (Markdown's `renderImage`), not from a `data:` URL written into the text,
-    // labelled with the document's alt text.
+     // labelled with the document's alt text.
     await app.waitFor("id:markdown-preview-image");
     expect(app.accessibility("id:markdown-preview-image")?.name).toBe("Aurora logo");
-    // ../assets/diagram.png doesn't exist: the source's fallback text in its place (source.ts `imageFallbackText`).
+    // ../assets/diagram.png doesn't exist: the fallback text appears in its place (source.ts `imageFallbackText`).
     await app.waitFor("text:Old diagram (unavailable)");
     expect(app.count("id:markdown-preview-image")).toBe(1);
     app.dispose();

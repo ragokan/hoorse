@@ -70,13 +70,13 @@ export interface HostEntry {
   /**
    * The local daemon's hostname from its pid file, until its daemon reports one (server_info): the name the
    * local host reads before its first connect. In memory only; connecting saves the name the daemon reports.
-   */
+    */
   hostname?: string;
   /**
-   * When this host was first saved (ISO; host-connection.ts `createdAt`): the oldest host is the
-   * default of the sidebar surfaces (`entriesByAge`, `hostsByAge`). The local host is there from
-   * the first launch, so it reads as the epoch (`LOCAL_HOST_CREATED_AT`). A merged host keeps the
-   * earliest; a host saved before this field reads as the time it was loaded.
+   * When this host was first saved (ISO): the oldest host is the default of the sidebar surfaces
+   * (`entriesByAge`, `hostsByAge`). The local host is there from the first launch, so it reads as
+   * the epoch (`LOCAL_HOST_CREATED_AT`). A merged host keeps the earliest; a host saved before
+   * this field reads as the time it was loaded.
    */
   createdAt?: string;
   /**
@@ -113,7 +113,7 @@ export function hostRoutes(entry: Pick<HostEntry, "kind" | "url" | "e2eePublicKe
   }
 }
 
-/** host-runtime.ts `ActiveConnection`: what the host page's connection badge shows. */
+/** `ActiveConnection`: what the host page's connection badge shows. */
 export type ActiveConnection =
   | { type: "directTcp"; endpoint: string; display: string }
   | { type: "directSocket"; endpoint: string; display: "socket" };
@@ -126,7 +126,7 @@ export function hostCreatedAt(entry: Pick<HostEntry, "kind" | "createdAt">): str
   return entry.createdAt ?? (entry.kind === "local" ? LOCAL_HOST_CREATED_AT : "\uffff");
 }
 
-/** Oldest first (sidebar-host.tsx `useHostsByAge`); ties keep their order. */
+/** Oldest first; ties keep their order. */
 export function sortHostsByAge<T>(items: readonly T[], entry: (item: T) => Pick<HostEntry, "kind" | "createdAt">): T[] {
   return items
     .map((item, index) => ({ item, index, key: hostCreatedAt(entry(item)) }))
@@ -166,7 +166,7 @@ export function hostAddress(url: string): string {
   }
 }
 
-/** An address that reports a saved host's serverId but wasn't typed for it (host-runtime.ts). */
+/** An address that reports a saved host's serverId but wasn't typed for it. */
 export class HostIdentityClaimRefusedError extends Error {
   constructor(label: string) {
     super(`This address reports the server id of ${label}.`);
@@ -205,8 +205,8 @@ export class HostRegistry {
   private readonly local = signal<HostEntry>(LOCAL_ENTRY);
   private readonly localRemovedSignal = signal(false);
   /**
-   * Saved rows this build can't read, kept hidden and written back unchanged (host-connection.ts
-   * `readHostRegistry` `unreadable`): a malformed row, or a second row for a loaded serverId. A host
+   * Saved rows this build can't read, kept hidden and written back unchanged (`readHostRegistry`
+   * `unreadable`): a malformed row, or a second row for a loaded serverId. A host
    * saved again under a hidden row's serverId retires it, keeping its name, appearance and age
    * (`hiddenHostMetadata`).
    */
@@ -244,7 +244,7 @@ export class HostRegistry {
   readonly entries: Accessor<HostEntry[]> = () =>
     this.includeLocal && !this.localRemovedSignal() ? [this.local(), ...this.remotes()] : this.remotes();
 
-  /** Every host, oldest first (tracked; sidebar-host.tsx `useHostsByAge`): the first is the default. */
+  /** Every host, oldest first (tracked): the first is the default. */
   readonly entriesByAge: Accessor<HostEntry[]> = () => sortHostsByAge(this.entries(), (entry) => entry);
 
   entry(id: string): HostEntry | undefined {
@@ -320,7 +320,7 @@ export class HostRegistry {
   }
 
   /**
-   * Removes a host from this device (device-hosts-page.tsx "Remove host"; any host, the local one
+   * Removes a host from this device (the "Remove host" action; any host, the local one
    * too). Its label, appearance and clientId go with it. The local host stays removed until Add
    * host reaches this machine's daemon again (`upsertHost`) or `restoreLocal()`.
    */
@@ -396,8 +396,7 @@ export class HostRegistry {
   }
 
   /**
-   * Saves a probed address on the host its daemon names (host-connection.ts
-   * `upsertHostInProfiles`; docs/connected-hosts.md "One connection per host"):
+   * Saves a probed address on the host its daemon names (docs/connected-hosts.md "One connection per host"):
    *
    * - **This machine's daemon** (`serverId` is the local daemon's): the local host, restored if it
    *   was removed. It keeps connecting through discovery; saved remotes with that serverId merge into it.
@@ -448,7 +447,7 @@ export class HostRegistry {
     const matches = remotes.filter((entry) => entry.serverId === serverId || entry.url === url);
     if (!matches.length) {
       // A hidden row for this serverId (a saved host this build can't read): the new host keeps its name,
-      // appearance and age, and the row retires (host-connection.ts `newHostProfile`).
+      // appearance and age, and the row retires.
       const hidden = this.retireHidden(serverId);
       const hiddenLabel = typeof hidden?.label === "string" ? hidden.label.trim() : "";
       const id = newRemoteId();
@@ -479,7 +478,7 @@ export class HostRegistry {
     // A hidden row for a serverId a saved host now holds retires with the next save.
     this.retireHidden(serverId);
     const previous = matches.find((entry) => entry.serverId === serverId) ?? matches[0]!;
-    // An encrypted primary at the address is another connection (host-connection.ts ids it `e2ee:`).
+    // An encrypted primary at the address is another connection (its id is prefixed `e2ee:`).
     const sameConnection = previous.url === url && previous.e2eePublicKey === key;
     // Backups are pinned to the daemon that answered when they were added: only the same server
     // id keeps them, minus one at the new primary's address (upsertHostInProfiles).
@@ -700,7 +699,7 @@ export class HostRegistry {
       await this.save();
     } catch (error) {
       // The removal did not persist: the host stays listed (and no later save silently persists
-      // the failed removal either), host-runtime.ts `removeHost`.
+      // the failed removal either).
       const current = this.remotes().slice();
       if (!current.some((entry) => entry.id === id || entry.url === removed.url || (removed.serverId && entry.serverId === removed.serverId))) {
         current.splice(index, 0, removed);
@@ -744,7 +743,7 @@ export class HostRegistry {
       const parsed = hosts ? (JSON.parse(hosts) as { remotes?: unknown; localRemoved?: unknown }) : {};
       this.localRemovedSignal.set(parsed.localRemoved === true);
       const rows = Array.isArray(parsed.remotes) ? (parsed.remotes as unknown[]) : [];
-      // A host saved before creation times reads as now (host-connection.ts `record.createdAt ?? now`).
+      // A host saved before creation times reads as now.
       const now = new Date().toISOString();
       const remotes: HostEntry[] = [];
       const hidden: Record<string, unknown>[] = [];

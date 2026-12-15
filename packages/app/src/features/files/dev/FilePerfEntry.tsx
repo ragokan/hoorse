@@ -1,8 +1,7 @@
-// Throwaway dev entry for measuring the code and file views under `nsh test --trace`
-// (file-views.perf.test.tsx): a 1,000-line file page (the paging bound), a 300-line read
+// Throwaway dev entry for measuring the code and file views under `nsh test --trace`:
+// a 1,000-line file page (the paging bound), a 300-line read
 // and write tool detail, then buttons that open a 5,000-line and a 50,000-line file (each
 // read whole in the desktop Editor).
-//   nsh test --trace src/features/files/dev/file-views.perf.test.tsx
 import { mount, signal, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

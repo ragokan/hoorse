@@ -98,7 +98,7 @@ export function sizedValue(sizes: SizingValue): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// control-geometry.ts: the sizes that depend on the sizing.
+// Control geometry: the sizes that depend on the sizing.
 // ---------------------------------------------------------------------------------------------------------------
 
 const TIGHT_CONTROL_HEIGHT = 28;
@@ -194,12 +194,12 @@ export const TOOLBAR_STOP_SIZES: SizingValue = { touch: 32, pointer: 30 };
 export const TOOLBAR_STOP_GLYPH_SIZES: SizingValue = { touch: 15, pointer: ICON_SIZE.sm };
 
 // ---------------------------------------------------------------------------------------------------------------
-// styles/density.ts
+// Density
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
  * Density sizes for surfaces that opt into touch sizing: rows and icons take their touch sizes where controls
- * do and their pointer sizes elsewhere (styles/density.ts `density`).
+ * do and their pointer sizes elsewhere.
  */
 export const density = {
   /** A list row such as a sidebar entry. */
@@ -212,7 +212,7 @@ export const density = {
   blockGap: { xs: 12, md: 16 } as LayoutValue,
 };
 
-/** The width or height of a slot that holds an icon of `size` (styles/density.ts `densityIconBox`). */
+/** The width or height of a slot that holds an icon of `size`. */
 export function densityIconBox(size: IconSizeStep): LayoutValue {
   return bySizing(iconSizeFor(size));
 }
@@ -222,7 +222,7 @@ export function densityIconSize(size: IconSizeStep): number {
   return layoutValue(densityIconBox(size));
 }
 
-/** A menu row is a tight row: touch-sized wherever controls are (menu/menu-geometry.ts `MENU_ITEM_HEIGHT`). */
+/** A menu row is a tight row: touch-sized wherever controls are. */
 export const MENU_ITEM_HEIGHT: LayoutValue = density.tightRowHeight;
 
 /**

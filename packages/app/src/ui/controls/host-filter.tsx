@@ -168,7 +168,7 @@ export function hostStatusLabel(status: string): string {
   return labels[status] ?? status;
 }
 
-/** Whether the dot is the Connecting ring (host-status-dot.tsx `dotConnecting`: 1.5 pt border, no fill). */
+/** Whether the dot is the Connecting ring (1.5 pt border, no fill). */
 export function hostStatusDotRing(status: string): boolean {
   return status === "connecting";
 }

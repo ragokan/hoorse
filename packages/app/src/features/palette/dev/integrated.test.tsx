@@ -77,7 +77,7 @@ test("on a session route New session opens on that host without asking", async (
   app.dispose();
 });
 
-test("settings search: a page's keywords find it, and Sidebar is no settings page (navigation.ts)", async () => {
+test("settings search: a page's keywords find it, and Sidebar is no settings page", async () => {
   const app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:sidebar-history");
   await searchPalette(app, "sidebar");
@@ -92,7 +92,7 @@ test("settings search: a page's keywords find it, and Sidebar is no settings pag
   app.dispose();
 });
 
-test("Settings' Search button opens the Command Center, and closing it gives the shortcuts back (search-trigger.tsx)", async () => {
+test("Settings' Search button opens the Command Center, and closing it gives the shortcuts back", async () => {
   const app = await open(FIXTURE_APP, WINDOW);
   await app.waitFor("id:sidebar-history");
   await runFromPalette(app, "local daemon", "root:settings:hosts");
@@ -263,7 +263,7 @@ test("Android phone: the Command Center is a bottom sheet with 44 pt rows; no Ke
   expect(app.count("id:command-center-backdrop")).toBe(0);
   await app.waitFor(NEW_SESSION_ROW);
   expect(app.layout(NEW_SESSION_ROW)!.height).toBe(44);
-  // No shortcut chips without a hardware keyboard (shortcut.tsx: never reported on iOS and Android).
+  // No shortcut chips without a hardware keyboard (a hardware keyboard is never reported on iOS and Android).
   expect(app.texts().filter((text) => text.includes("⌘"))).toEqual([]);
   await app.type("id:command-center-input", "keyboard");
   await app.wait(200);

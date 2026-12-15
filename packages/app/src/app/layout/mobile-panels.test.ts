@@ -1,5 +1,5 @@
-// The session list Back opens from a chat is the root of Back (Default's d779d7600c, stores/panel-store/state.test.ts,
-// "panel-store root session list"): its next press leaves the app, while a list the user opened is an overlay.
+// The session list Back opens from a chat is the root of Back ("panel-store root session list"): its next press leaves
+// the app, while a list the user opened is an overlay.
 import { expect, test } from "nsh/test";
 import {
   dismissMobileAgentList,

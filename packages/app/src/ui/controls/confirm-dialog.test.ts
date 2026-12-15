@@ -1,4 +1,4 @@
-// Confirm-dialog route scope (confirm-dialog-store.ts `setRoute`/`origin`): a request asked on
+// Confirm-dialog route scope (`setRoute`/`origin`): a request asked on
 // one page answers "no" when the user leaves it, shown or waiting; an app-wide request survives.
 //   nsh test src/ui/controls/confirm-dialog.test.ts
 import { expect, test } from "nsh/test";

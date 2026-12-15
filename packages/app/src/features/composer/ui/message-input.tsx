@@ -26,7 +26,7 @@ import {
 import { AttachButton, type AttachmentMenuItem, AttachmentTray, type PendingAttachment, SendError } from "./attachments";
 import { CompletionsPopover } from "./completions";
 
-/** Space kept between the end of the placeholder and the focus hint (focus-hint-room.web.ts GAP). */
+/** Space kept between the end of the placeholder and the focus hint. */
 const FOCUS_HINT_GAP = 8;
 
 export interface MessageInputHandle {
@@ -351,13 +351,14 @@ export function MessageInput(props: MessageInputProps) {
     // typeface padding between two and three lines.
     return renderedLines() > 2 || (lineHeightInPoints() > 0 && contentHeight() >= 2.5 * lineHeightInPoints());
   };
-  // The browser blurs the focused textarea while its window isn't key and focuses it again on return
-  // (input.tsx handleInputBlur / handleInputFocus): the border and the hint show the input at rest meanwhile.
+  // The browser blurs the focused textarea while its window isn't key and focuses it again on return:
+  // the border and the hint show the input at rest meanwhile.
   const shownFocused = () => props.focused.get() && (isNative || (appActive() && focusedAppWindow() !== null));
-  // input.tsx FocusHint: `isActiveComposer` (the pane takes the keys), `!isFullscreen && isWeb && !isInputFocused &&
-  // isTextEmpty`; whether it fits beside the placeholder decides the rest, at any width.
+  // The focus hint shows when the composer is active (the pane takes the keys), the app is not fullscreen, runs on
+  // the web or desktop, the input is unfocused and the text is empty; whether it fits beside the placeholder decides
+  // the rest, at any width.
   const showFocusHint = () => isDesktop && pane.interactive() && !fullscreen() && !shownFocused() && !text();
-  // focus-hint-room.web.ts: the hint sits over the editor's top right, so it shows only while the
+  // The hint sits over the editor's top right, so it shows only while the
   // placeholder, on one line, ends 8 before it. The placeholder's width comes from a hidden copy laid out with the
   // editor's fonts, the hint's from the hint itself (laid out invisible while it does not fit); a narrow window or a
   // chat beside the side panel hides the hint.

@@ -1,7 +1,7 @@
 import { type JSX, View } from "nsh";
 import { BottomSheet, BottomSheetScroll, SHEET_BACKDROP_OPACITY, UiText } from "../../../ui";
 
-/** The compact menu header and bottom inset (components/ui/menu/menu-surface.tsx). */
+/** The compact menu header and bottom inset. */
 export function ComposerMenuSheet(props: {
   open: boolean;
   title: string;

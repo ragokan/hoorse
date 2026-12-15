@@ -32,7 +32,7 @@ export function UsageModal() {
     return current.serverId ? { hosts: current.hosts, serverId: current.serverId, onSelect: current.select } : undefined;
   };
   return (
-    // The host filter's label gives way at phone widths, so "Usage" stays readable (usage/usage-modal.tsx:154).
+    // The host filter's label gives way at phone widths, so "Usage" stays readable.
     <Dialog
       open={usageModalOpen()}
       onClose={closeUsageModal}
@@ -62,7 +62,7 @@ export function UsageModal() {
 }
 
 function HostUsageControls(props: { host: HostStore; hostSelection?: UsageHostSelection }) {
-  // The modal stays mounted after its Close button, so the read follows whether it is shown (usage-modal.tsx 3b5f8b0c12).
+  // The modal stays mounted after its Close button, so the read follows whether it is shown.
   const openDesign = useOpenDesignUsage(props.host, usageModalOpen);
   const openCode = useOpenCodeUsage(props.host, usageModalOpen);
   const azure = useAzureCosts(props.host);

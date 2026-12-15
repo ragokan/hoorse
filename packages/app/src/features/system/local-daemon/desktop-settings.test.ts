@@ -1,5 +1,5 @@
 // The user data folder is memory-files.ts' (the nshm's file calls in the app); "a folder where the
-// file is" stands in for the source's `rm(file); mkdir(file)`.
+// file is" is used to simulate a failing file write.
 //   nsh test -j 1 src/features/system/local-daemon/desktop-settings.test.ts
 import { describe, expect, test } from "nsh/test";
 import type { DesktopSettings } from "@hoorse/protocol/desktop-bridge";
@@ -138,7 +138,7 @@ describe("desktop-settings", () => {
     await expect(store.patch({ notifications: { playSound: false } })).rejects.toThrow();
     expect(await store.get()).toEqual(before);
     files.unblock(settingsFilePath);
-    // The failed write's temporary file is the source's too (it isn't cleaned up); drop it here.
+    // The failed write's temporary file isn't cleaned up; drop it here.
     for (const name of files.list(userDataPath)) files.files.delete(`${userDataPath}/${name}`);
     const expected = { notifications: { playSound: true }, daemon: { runWhileOpen: true } };
     expect(await store.patch({ daemon: { runWhileOpen: true } })).toEqual(expected);

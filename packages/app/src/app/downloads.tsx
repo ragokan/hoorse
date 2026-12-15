@@ -7,7 +7,7 @@
 // - The web: not offered (`canDownloadFiles()`).
 // The cap is NSH `writeFile`'s 8 MiB single-write limit (no append exists): a larger file is refused
 // before it is written, with the limit named. A progress toast (percent, speed, ETA, bar) tracks the
-// read. Lifting the cap needs a native append (0.9.1).
+// read. Lifting the cap needs a native append.
 import fs from "fs/promises";
 import os from "os";
 import { platform, View, type JSX, type ViewRef } from "nsh";
@@ -125,13 +125,13 @@ function displayPath(path: string): string {
   return path;
 }
 
-/** download-store.ts `formatSpeed`. */
+/** Formats a transfer rate in bytes per second as a human-readable string. */
 export function formatDownloadSpeed(bytesPerSecond: number): string {
   if (bytesPerSecond < 1024) return `${Math.round(bytesPerSecond)} B/s`;
   return `${formatFileSize(bytesPerSecond)}/s`;
 }
 
-/** download-store.ts `formatEta`. */
+/** Formats a remaining duration in seconds as a human-readable ETA. */
 export function formatDownloadEta(seconds: number): string {
   if (seconds < 1) return "< 1s";
   if (seconds < 60) return `${Math.round(seconds)}s`;
@@ -144,7 +144,7 @@ interface DownloadProgress {
   eta: number;
 }
 
-/** The progress toast's body (components/download-toast.tsx): the name, percent/speed/ETA, the bar. */
+/** The progress toast's body: the name, percent/speed/ETA, the bar. */
 function downloadToastMessage(fileName: string, progress: DownloadProgress | null): JSX.Element {
   return (
     <View class="min-w-[220px] gap-1">

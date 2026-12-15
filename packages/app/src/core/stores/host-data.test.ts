@@ -105,7 +105,7 @@ describe("archive", () => {
         expect(asked).toBe(true);
         expect(host.session(id)?.time.archived).toBeGreaterThan(0);
       }
-      // A 0.8.12 plugin's empty legacy lists archive too.
+      // An older plugin's empty legacy lists archive too.
       fake.archiveInspectionExtra[fixtureIds.failed] = { worktrees: [], remote: [], recovery: { available: false, pendingInputUnknownSessionIDs: [], unverifiedRemoteRoots: [] } };
       expect(await host.archiveBranch(fixtureIds.failed, () => true)).toBe(true);
       core.dispose();
@@ -155,7 +155,7 @@ describe("git", () => {
     });
   });
 
-  describe("the composer's +N −M pill (0.8.16)", () => {
+  describe("the composer's +N −M pill", () => {
     test("the status probe: the working tree's counts at the folder, without patches; a change reads differently", async () => {
       // `statusProbe`: compared with the last look, not summed.
       const { core, host, fake, lastCall } = await ready();

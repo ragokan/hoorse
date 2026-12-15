@@ -1,4 +1,4 @@
-// A model picker over a synthetic catalog (picker-list.test.tsx): 300 models of one provider
+// A model picker over a synthetic catalog: 300 models of one provider
 // (30 under Storage "@hoorse:dev/picker-list-mode" = "small"), sized exactly as WideModelControl
 // sizes it (modelPickerSize), within the window as WideModelControl's room above its chip caps it.
 import { computed, mount, signal, Storage, Text, View, windowSize } from "nsh";

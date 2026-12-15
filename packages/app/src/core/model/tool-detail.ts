@@ -130,7 +130,7 @@ export function toolImages(tool: AssistantTool): ToolImage[] | undefined {
   return images.length ? images : undefined;
 }
 
-// ---- question/settled.ts ----
+// ---- question outcomes ----
 
 function unansweredOutcome(state: Extract<AssistantTool["state"], { status: "completed" | "error" }>): QuestionCard["outcome"] {
   if (state.status !== "error") return "unavailable";

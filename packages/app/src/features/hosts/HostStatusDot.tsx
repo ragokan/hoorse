@@ -1,6 +1,6 @@
-// components/host-status-dot.tsx: an 8 pt dot, `status-success` online, `status-danger` error,
-// `foreground-muted` offline; connecting is neutral too, a 1.5 pt ring in the radio's off colour (`foreground` at 30 %; a host asleep or
-// off reads Connecting until its check gives up, and that is not a fault). Screen readers hear the status.
+// An 8 pt dot, `status-success` online, `status-danger` error, `foreground-muted` offline; connecting is neutral too,
+// a 1.5 pt ring in the radio's off colour (`foreground` at 30 %; a host asleep or off reads Connecting until its check
+// gives up, and that is not a fault). Screen readers hear the status.
 import { View } from "nsh";
 import type { HostStore } from "../../core";
 import { formatConnectionStatus, hostConnectionStatus, type HostConnectionStatus } from "./model";

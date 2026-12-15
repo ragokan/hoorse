@@ -1,4 +1,4 @@
-// The shared indicator clock (indicator-motion/steps.ts, synced-loader/state.ts).
+// The shared indicator clock.
 //   nsh test src/ui/motion.test.ts
 import type { MotionSpec } from "nsh";
 import { expect, test } from "nsh/test";

@@ -110,7 +110,7 @@ test("polling pauses while the app isn't actively visible and resumes at once on
   app.dispose();
 });
 
-test("every return reads at once, as the source's polling restarts on focus: within the 3 s, and after polling stopped", async () => {
+test("every return reads at once, as polling restarts on focus: within the 3 s, and after polling stopped", async () => {
   let app = await open(ENTRY, at());
   await app.waitFor("id:machine-metadata");
   const reads = () => Number(app.storage()["@hoorse:dev/machine-reads"] ?? 0);

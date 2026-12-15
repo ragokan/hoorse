@@ -1,6 +1,6 @@
 // The app's view of the desktop
-// settings main keeps (`get_desktop_settings`, `patch_desktop_settings`), with the source's optimistic
-// update, rollback and error toasts (desktop/hooks/desktop-ipc-error.ts). The query and the mutation
+// settings main keeps (`get_desktop_settings`, `patch_desktop_settings`), with an optimistic
+// update, rollback and error toasts. The query and the mutation
 // are signals here. Only `daemon.runWhileOpen` has a reader: Settings › Notifications keeps its own
 // sound setting (desktop-settings.ts).
 import { signal } from "nsh";
@@ -14,7 +14,7 @@ const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   daemon: { runWhileOpen: false },
 };
 
-/** desktop-ipc-error.ts `reportDesktopIpcError`. */
+/** Logs a desktop IPC error and shows it to the user as a toast. */
 function reportDesktopIpcError(input: { logLabel: string; message: string; error: unknown }): void {
   console.error(input.logLabel, input.error);
   toast.error(input.message);

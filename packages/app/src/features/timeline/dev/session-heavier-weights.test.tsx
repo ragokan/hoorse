@@ -1,5 +1,5 @@
 // The session stream draws one weight step (50) heavier: chat and Markdown body 400 -> 450, headings and
-// strong text 650 -> 700; code stays regular (400, the user's b12 call: the mono faces snap 600 to bold),
+// strong text 650 -> 700; code stays regular (400, the mono faces snap 600 to bold),
 // thinking and turn meta 450, the permission card's question 450. Controls in the stream (the cards' buttons, the
 // question tabs) keep their control weights: Accept and Next 650, Deny and Dismiss 550. The composer under the stream and
 // the header above it keep their weights.

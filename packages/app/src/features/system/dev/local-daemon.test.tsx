@@ -1,11 +1,11 @@
-// The Mac app's launch and quit with the local daemon (desktop/src/main.ts: `startLocalDaemonIfEnabled`
-// at launch, `createQuitLifecycle` on `before-quit`), headless over App.tsx itself and the fake Mac of
+// The Mac app's launch and quit with the local daemon (`startLocalDaemonIfEnabled` at launch,
+// `createQuitLifecycle` on `before-quit`), headless over App.tsx itself and the fake Mac of
 // `hoorse-local-daemon` (native/hoorse-local-daemon/src/fake.rs): no real daemon, shell or file is
 // touched. Each test relaunches: the first app writes the default desktop settings, the test changes
 // the Mac (the setting, a daemon another launcher runs), and the next app starts on it.
 //   nsh test -j 1 src/features/system/dev/local-daemon.test.tsx
-// The launch/quit wiring only: the adoption, restart and crash decisions are guarded by the pure
-// tests in ../local-daemon/local-daemon.test.ts, which this file previously duplicated at the App layer.
+// The launch/quit wiring only: the adoption, restart and crash decisions are guarded by pure tests
+// that this file previously duplicated at the App layer.
 import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "../../../../App.tsx";
@@ -74,7 +74,7 @@ test("Run while open on and no daemon: the launch starts it, and quitting stops 
   const app = await relaunch(async (_first, runWhileOpen) => runWhileOpen(true));
   try {
     // No Settings, no press: the launch itself starts the daemon, before the app's first frame is quiet
-    // (main.ts starts it as the app is ready, alongside the window).
+    // (it starts as the app is ready, alongside the window).
     expect((await cli(app)).map((call) => call.args.slice(0, 2))).toEqual([["daemon", "start"]]);
     const [pid] = await until(app, async () => (await running(app)).length === 1 && (await running(app)), "the daemon started");
     const [shell, start] = await calls(app);

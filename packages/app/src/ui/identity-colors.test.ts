@@ -1,4 +1,4 @@
-// The shared identity palette (hosts and projects): 24 colours, 0.9.0's ten unchanged, each tile's initial at
+// The shared identity palette (hosts and projects): 24 colours, the original ten unchanged, each tile's initial at
 // WCAG AA on all six dark themes, and every pair that involves an added colour (and every grid neighbour) at
 // least 0.08 OKLab ΔE apart.
 //   nsh test src/ui/identity-colors.test.ts
@@ -29,11 +29,11 @@ test("the identity palette has 24 colours; the host palette is the same list", (
   expect([...HOST_IDENTITY_COLOR_NAMES]).toEqual(names);
 });
 
-test("the unpicked default palette is 0.9.0's ten names in order", () => {
+test("the unpicked default palette is the original ten names in order", () => {
   expect([...DEFAULT_IDENTITY_COLOR_NAMES]).toEqual(["violet", "sky", "emerald", "orange", "pink", "indigo", "teal", "red", "amber", "blue"]);
 });
 
-test("0.9.0's ten names keep their exact colours", () => {
+test("the original ten names keep their exact colours", () => {
   for (const [name, hex] of Object.entries(UP_TO_090)) {
     expect(names).toContain(name as never);
     expect(IDENTITY_FOREGROUND_DARK[name as keyof typeof UP_TO_090]).toBe(hex);
@@ -56,7 +56,7 @@ test("every initial is ≥ 4.5:1 on its tile in all six dark themes", () => {
 test("added colours and grid neighbours are ≥ 0.08 ΔE OK apart", () => {
   const added = names.filter((name) => !(name in UP_TO_090));
   const failures: string[] = [];
-  // 0.9.0's ten settled pairs (sky/blue is 0.027) are locked by their exact hexes above; every colour this change
+  // The ten settled pairs (sky/blue is 0.027) are locked by their exact hexes above; every colour this change
   // adds is checked against all 24, as is every side-by-side or stacked pair in the grids.
   for (const first of added) {
     for (const second of names) {

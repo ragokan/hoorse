@@ -41,7 +41,7 @@ export interface StatusPresentation {
   dot: ColorToken | null;
 }
 
-/** Labels, badge variants, glyphs and dots per bucket (workspace-status/badge.tsx, status-dot-color.ts). */
+/** Labels, badge variants, glyphs and dots per bucket. */
 export const STATUS_PRESENTATION: Record<StatusBucket, StatusPresentation> = {
   needs_input: { label: "Needs input", badge: "warning", glyph: "circle-alert", glyphColor: "status-dot-warning", dot: "status-dot-warning" },
   running: { label: "Working", badge: "running", glyph: "circle-dot", glyphColor: "status-dot-running", dot: "status-dot-running" },
@@ -54,7 +54,7 @@ export const STATUS_PRESENTATION: Record<StatusBucket, StatusPresentation> = {
   unknown: { label: "Unknown", badge: "muted", glyph: "circle-question-mark", glyphColor: "foreground-muted", dot: null },
 };
 
-/** Status indicator geometry (status-indicator-geometry.ts, status-ring/geometry.ts). */
+/** Status indicator geometry. */
 export const STATUS_GEOMETRY = {
   filledDot: 6,
   dot: 8,
@@ -89,12 +89,12 @@ export function StatusDot(props: { color: ColorToken; size?: number; class?: str
   );
 }
 
-/** status-ring/geometry.ts `STATUS_RING_STEPS`: the quarter takes 27 positions per 900 ms turn. */
+/** The quarter takes 27 positions per 900 ms turn. */
 const STATUS_RING_STEPS = indicatorSteps(MOTION.statusRingPeriod);
 
 /**
  * The running indicator (status-ring): a 6 pt dot inside a 1.5 pt ring at 0.3 opacity, with a 90°
- * head at 0.9 turning once per 900 ms in 27 steps (thirty a second, status-ring/geometry.ts); the frame
+ * head at 0.9 turning once per 900 ms in 27 steps (thirty a second); the frame
  * (14 pt) fills with `backdrop` to knock out art below. Each ring starts on the step the shared clock is on
  * and turns with every other indicator (`playOnSharedClock`), so rings mounted apart turn together.
  */
@@ -147,9 +147,9 @@ export function StatusIndicator(props: { bucket: StatusBucket; backdrop?: Status
   );
 }
 
-/** status-icon.tsx: the buckets that mark a glyph with a dot (running has the ring, needs input the alert). */
+/** The buckets that mark a glyph with a dot (running has the ring, needs input the alert). */
 const ICON_DOT_BUCKETS: ReadonlySet<StatusBucket> = new Set(["failed", "usage_limited", "attention"]);
-/** status-icon.tsx `DEFAULT_STATUS_DOT_OFFSET`, `STATUS_ALERT_OFFSET` and the ring's (`getStatusRingOffset`). */
+/** Offsets for the status dot, the needs-input alert, and the running ring (derived from the dot's offset). */
 const ICON_DOT_OFFSET = -2;
 const ICON_ALERT_OFFSET = -3;
 const ICON_RING_OFFSET = ICON_DOT_OFFSET - (STATUS_GEOMETRY.ringFrame - STATUS_GEOMETRY.dot) / 2;
@@ -157,7 +157,7 @@ const ICON_RING_OFFSET = ICON_DOT_OFFSET - (STATUS_GEOMETRY.ringFrame - STATUS_G
 const ICON_ALERT_FILL = (STATUS_GEOMETRY.alert * 20) / 24;
 
 /**
- * StatusIcon (components/status-icon.tsx): a 14 pt glyph, centred, with its activity's mark past its bottom-right
+ * StatusIcon: a 14 pt glyph, centred, with its activity's mark past its bottom-right
  * corner: the running ring (`StatusRing`, 5 pt out, its frame knocked out of `backdrop`), an 8 pt dot 2 pt out
  * with a 1 pt `backdrop` border (failed, usage limited, attention), or the 12 pt needs-input alert 3 pt out
  * (CircleAlert filled with the needs-input color and stroked `surface0`). Other buckets, and null, draw the glyph

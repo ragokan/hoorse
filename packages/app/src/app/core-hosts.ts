@@ -28,8 +28,7 @@ export function coreHosts(core: Core): ShellHosts {
       return sshHostForRoutes(hostRoutes(entry)?.routes ?? []);
     },
     isLocalHost: (hostId) => core.host(hostId)?.entry().kind === "local",
-    // main.ts localServerId: the running local daemon's serverId (its pid file) must be the one this
-    // host is connected to.
+    // The running local daemon's serverId (its pid file) must be the one this host is connected to.
     async confirmLocalHost(hostId) {
       const host = core.host(hostId);
       if (!host || host.entry().kind !== "local" || !host.connected()) return false;
@@ -47,7 +46,7 @@ export function coreHosts(core: Core): ShellHosts {
     async isDirectory(hostId, folder, path) {
       const host = core.host(hostId);
       if (!host) return false;
-      // Listing is the folder test (path-open.ts): a dotted name can be either, and a file or a
+      // Listing is the folder test: a dotted name can be either, and a file or a
       // missing path is refused.
       try {
         await host.files.list(folder, path);

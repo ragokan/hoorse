@@ -145,7 +145,7 @@ export function LocalDaemonSection() {
         return undefined;
       })
       .catch((error) => {
-        // desktop-ipc-error.ts reportDesktopIpcError.
+        // Reported via reportDesktopIpcError.
         console.error("[LocalDaemon] Failed to start", error);
         toast.error("Unable to start the daemon.");
       })

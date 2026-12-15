@@ -2,7 +2,7 @@
 // `Push.on("press")` events, whose payload is the intent's extras that HoorsePush.java put there:
 // `id` (the payload's tag or the FCM message id) and `body` (the push's data, JSON).
 // nsh-extra keeps the press that launched the app until the first listener, so `subscribe` alone covers the
-// launch (the source's `takeLaunchTap`, expo's kept last response, has nothing left to read here).
+// launch.
 
 export interface NotificationTap {
   id: string;
@@ -31,7 +31,7 @@ export function parseNotificationOpenTarget(data: unknown): NotificationOpenTarg
   return { kind: "host", serverId };
 }
 
-/** nsh-extra's press payload (`{ id, body }` extras) as the source's tap: `body` parsed as the data. */
+/** nsh-extra's press payload (`{ id, body }` extras): `body` is parsed as the data. */
 export function tapFromPress(payload: unknown, fallbackId: string): NotificationTap {
   const extras = typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload : {};
   // HoorsePush.java's `id`; FCM's own display of a notification message (the app in the background) puts the
@@ -52,7 +52,7 @@ export function tapFromPress(payload: unknown, fallbackId: string): Notification
   };
 }
 
-/** The tap source over nsh-extra's `Push` (source.native.ts over expo-notifications). */
+/** The tap source over nsh-extra's `Push`. */
 export function createPushOpenSource(push: { on(event: "press", listener: (event: { payload: unknown }) => void): () => void }): NotificationOpenSource {
   let presses = 0;
   return {

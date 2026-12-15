@@ -1,4 +1,4 @@
-// tool-calls/background-command/context.tsx: the first pill moves blocking shells aside.
+// The first pill moves blocking shells aside.
 import { View } from "nsh";
 import { shortcutOf } from "../../../app";
 import { cx, Kbd, Spinner, UiText } from "../../../ui";

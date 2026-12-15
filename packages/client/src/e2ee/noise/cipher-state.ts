@@ -15,7 +15,7 @@ export class NoiseProtocolError extends Error {
 }
 
 export class CipherState {
-  // Hoorse: the AEAD comes from the caller's primitives (../primitives.ts); there is no default.
+  // Hoorse: the AEAD comes from the caller's primitives; there is no default.
   private readonly primitives: E2eePrimitives;
   private k: Uint8Array | null = null;
   private n = 0n;

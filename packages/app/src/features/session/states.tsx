@@ -166,7 +166,7 @@ export function HistorySyncOverlay() {
 
 type SyncToast = "loading" | "reconnecting" | "updating";
 
-/** sync-status.tsx `toastState`: the toast a sync state earns (`catching_up` reads "Updating messages"). */
+/** `toastState`: the toast a sync state earns (`catching_up` reads "Updating messages"). */
 function syncToast(sync: TimelineSyncState): { state: SyncToast | null; quiet: boolean } {
   if (!sync) return { state: null, quiet: false };
   const quiet = "quiet" in sync && sync.quiet === true;
@@ -175,7 +175,7 @@ function syncToast(sync: TimelineSyncState): { state: SyncToast | null; quiet: b
 }
 
 /**
- * use-shown-after-delay.ts: true once `active` has stayed true for `delayMs`. A shorter spell never shows,
+ * True once `active` has stayed true for `delayMs`. A shorter spell never shows,
  * so work that finishes inside the delay leaves no flash; turning `active` off hides it at once.
  */
 function shownAfterDelay(active: () => boolean, delayMs: () => number): () => boolean {
@@ -192,7 +192,7 @@ function shownAfterDelay(active: () => boolean, delayMs: () => number): () => bo
 }
 
 /**
- * `TimelineSyncStatus` (timeline/sync-status.tsx): the chat's sync state (`SessionTimeline.syncState`) as the
+ * `TimelineSyncStatus`: the chat's sync state (`SessionTimeline.syncState`) as the
  * panel's toast. "Loading conversation" (a chat that hasn't shown its history being read) and "Reconnecting" show
  * at once; "Updating messages" after `UPDATING_TOAST_DELAY_MS`, so a check that finds nothing never flashes; a
  * `quiet` state only once it outlasts `QUIET_TOAST_CEILING_MS`. It stays until the sync ends (no dismiss).

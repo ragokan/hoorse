@@ -1,4 +1,4 @@
-// Host › Models (models/settings-page.tsx ModelsSettingsPage): the control folder's selectable models,
+// Host › Models: the control folder's selectable models,
 // grouped by provider, with their id, thinking levels and limits. Over `modelsSettings(host)`.
 import { List, View } from "nsh";
 import type { HostStore } from "../../core";

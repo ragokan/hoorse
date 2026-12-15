@@ -1,7 +1,6 @@
-// Host › MCP servers (mcp-servers/host-screen.tsx, screens/settings/mcp-servers-page.tsx,
-// mcp-servers/project-controls.tsx and scope-picker.tsx): the host's declarations with default on/off and
-// remove (servers are declared in OpenCode's config), then one project's on/off, host default and reconnect. Over `hostMcp(host)`, inside a
-// SettingsWriteScope (screens/settings-screen.tsx wraps the page in one).
+// Host › MCP servers: the host's declarations with default on/off and remove (servers are declared in
+// OpenCode's config), then one project's on/off, host default and reconnect. Over `hostMcp(host)`, inside a
+// SettingsWriteScope.
 import { cleanup, signal, View } from "nsh";
 import { route } from "../../app";
 import type { HostStore } from "../../core";

@@ -36,8 +36,7 @@ function retryDelay(client: DaemonClient, now: number): number {
   return Date.parse(state.nextRetryAt) - now;
 }
 
-// The native app's reader (packages/app/src/runtime/text-frame-reader.native.ts) and the web one
-// (packages/app/src/runtime/text-frame-reader.ts).
+// The native and web text frame readers.
 const textFrameReaders = {
   native: () => {
     const inflater = new TextFrameInflater();

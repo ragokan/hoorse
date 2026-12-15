@@ -34,12 +34,12 @@ function surfaceContext(): SurfaceActionContext {
   };
 }
 
-/** Oldest first (root-registration.tsx sorts by `createdAt`): a choice prefers the first. */
+/** Oldest first (sorted by `createdAt`): a choice prefers the first. */
 function surfaceHosts(core: Core): SurfaceHost[] {
   return hostsByAge(core).map((host) => ({ serverId: host.id, label: host.name() }));
 }
 
-/** The host the route or the settings page is about (root-registration.tsx `activeServerId`). */
+/** The host the route or the settings page is about. */
 function activeServerId(context: CommandContext): string | null {
   const current = route();
   if (current.kind === "settings") return current.hostId ?? null;
@@ -47,7 +47,7 @@ function activeServerId(context: CommandContext): string | null {
 }
 
 /**
- * New session (root-registration.tsx `startSession`): on the route's host in the route's folder, else
+ * New session: on the route's host in the route's folder, else
  * on the host the chooser picks (one host is taken at once; none opens Add host).
  */
 function startSession(core: Core, context: CommandContext) {
@@ -139,7 +139,7 @@ export function buildRootContributions(core: Core, context: CommandContext): Com
     section: "Actions",
     hostSection: "Host",
     beforeRun: closeCommandCenter,
-    // The resolution's hosts, asked as the source's navigation surfaces do (the add-project chooser).
+    // The resolution's hosts, asked as the navigation surfaces do (the add-project chooser).
     chooseHost: (input) =>
       void chooseHost(core, {
         title: input.title,
@@ -154,7 +154,7 @@ export function buildRootContributions(core: Core, context: CommandContext): Com
     availableActions.push(surface);
   }
   // Listed where a hardware keyboard can be told present (useHardwareKeyboardPresent): never on iOS and Android,
-  // whose presence is always false (keyboard/internal/presence.ts).
+  // whose presence is always false.
   if (!isNative)
     availableActions.push({
     id: "keyboard-shortcuts",
@@ -175,7 +175,7 @@ export function buildRootContributions(core: Core, context: CommandContext): Com
   return availableActions;
 }
 
-// ── Mark All as Read (session-attention/action.tsx) ─────────────────────────────────────────────
+// ── Mark All as Read ─────────────────────────────────────────────────────────────────────────────
 
 type MarkAllReadState =
   | { status: "idle" }
@@ -185,7 +185,7 @@ type MarkAllReadState =
 const markAllReadState = signal<MarkAllReadState>({ status: "idle" });
 
 /**
- * Mark All's own discovery (the source's `clearSessionAttention`): every native page at
+ * Mark All's own discovery: every native page at
  * limit 1000, following `cursor.next` even after a short page, guarded against an empty page
  * or a repeated cursor. The shared catalog read (listAllSessions) keeps its short-page stop.
  */
@@ -205,7 +205,7 @@ export async function discoverSessionsForMarkRead(host: Pick<HostStore, "api">):
   } while (cursor);
   return [...sessions.values()];
 }
-/** Marks every unread session read on every online host (or `only`), with the source's toasts. */
+/** Marks every unread session read on every online host (or `only`), with toasts. */
 export async function markAllRead(core: Core, only?: readonly string[]): Promise<void> {
   const hosts = core.hosts().filter((host) => host.connected() && (!only || only.includes(host.id)));
   let completed = 0;
@@ -299,7 +299,7 @@ function markAllReadContributions(core: Core): CommandCenterContribution[] {
   ];
 }
 
-// ── Mark as done (session-done/commands.tsx) ────────────────────────────────────────────────────
+// ── Mark as done ────────────────────────────────────────────────────────────────────────────────
 
 const markingDone = signal<string | null>(null);
 
@@ -350,7 +350,7 @@ function sessionDoneContributions(core: Core, context: CommandContext): CommandC
   ];
 }
 
-// ── Folder actions (folder-registration.tsx) ────────────────────────────────────────────────────
+// ── Folder actions ──────────────────────────────────────────────────────────────────────────────
 
 /** Which shell action each dispatching folder row runs: the row lists only while it is registered. */
 const FOLDER_ROW_ACTIONS: Record<string, string> = {
@@ -457,7 +457,7 @@ export function buildFolderContributions(core: Core, context: CommandContext): C
   });
 }
 
-/** Registers the palette's own sources while mounted (the source's CommandCenterRootActions). */
+/** Registers the palette's own sources while mounted. */
 export function CommandCenterSources(props: { core: Core }) {
   const context = () => commandContext(props.core);
   useCommandCenterActions({ sourceId: "root", enabled: () => true, actions: () => buildRootContributions(props.core, context()) });

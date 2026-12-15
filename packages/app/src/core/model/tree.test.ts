@@ -169,7 +169,7 @@ function node(id: string, directory = "/repo", children: SessionNode[] = [], ser
   return { serverId, session: session(id, { projectID, location: { directory } }), children };
 }
 
-describe("sidebar rows (row-projection.ts, 0.8.16)", () => {
+describe("sidebar rows", () => {
   test("lists root sessions only, whatever their children's folder or host", () => {
     const child = node("child");
     const parent = node("parent", "/repo", [child, node("folder", "/elsewhere"), node("remote", "/repo", [], "remote")]);

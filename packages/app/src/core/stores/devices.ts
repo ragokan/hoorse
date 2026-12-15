@@ -6,7 +6,7 @@ import type { ConnectedClientsState } from "../transport";
 import type { ServerInfo } from "../types";
 
 /**
- * What the host's latest server_info says about its list (devices-page.tsx `useListable`):
+ * What the host's latest server_info says about its list:
  * `unknown` before any, `unreadable` without `daemon.read`, else `listing`.
  */
 export type DevicesListable = "unknown" | "unreadable" | "listing";

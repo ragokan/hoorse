@@ -3,7 +3,7 @@
 
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from "../tokens";
 
-/** The storage key of the app settings object (`hooks/use-settings/keys.ts`). */
+/** The storage key of the app settings object. */
 export const APP_SETTINGS_KEY = "@hoorse:app-settings";
 
 export const MIN_UI_BASE_FONT_SIZE = 10;
@@ -158,7 +158,8 @@ type SizeKeys = "uiBaseFontSize" | "contentFontSize" | "codeFontSize";
 
 /**
  * The defaults earlier generations shipped, by input: generation 1 is beta 7 and earlier (UI 15, chat text 16, code 15,
- * on every device), generation 2 is beta 8's Ink & Signal scale, generation 3 the raised defaults up to b11. Settings saved all the size keys on any change, so a
+ * on every device), generation 2 is beta 8's Ink & Signal scale, generation 3 the raised defaults from earlier builds.
+ * Settings saved all the size keys on any change, so a
  * saved value equal to one of these is a size the user never chose.
  */
 const OLD_DEFAULT_SIZES: Record<"1" | "2" | "3", Record<SizeInput, Record<SizeKeys, number>>> = {
@@ -185,7 +186,7 @@ export function isNewerTypeScaleMarker(marker?: string | null): boolean {
 
 /**
  * The saved size keys that hold the previous generation's default, for this device's input and the stored marker
- * (absent or "1": beta 7's defaults; "2": beta 8's; "3": b11's). The one-time migration drops them so the sizes follow the new
+ * (absent or "1": an earlier default set; "2": a later one; "3": the most recent). The one-time migration drops them so the sizes follow the new
  * defaults; any other size stays. A newer marker (a build after this one wrote the blob) migrates nothing.
  */
 export function oldDefaultSizeKeys(raw: Record<string, unknown>, input: SizeInput, marker?: string | null): string[] {

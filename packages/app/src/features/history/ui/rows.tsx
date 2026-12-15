@@ -1,5 +1,5 @@
 // History's list (desktop layout): date sections, rows with the selection box, folder › session title,
-// badges and the project / host / branch / time columns, and the row's delete button and menu (row-actions.tsx).
+// badges and the project / host / branch / time columns, and the row's delete button and menu.
 import { cleanup, keymap, List, signal, View, type Signal } from "nsh";
 import { actionMenuTitle, createFocusRegion, DEFAULT_ACTIONS, FocusRegionView, isCompact, isNative, type FocusRegion } from "../../../app";
 import { describeTimeAgo, nowMinute, type Core, type SessionNode } from "../../../core";
@@ -79,8 +79,8 @@ export function AgentList(props: {
   onRowPress?: () => void;
 }) {
   const items = () => historyListItems(props.agents);
-  // Rows lay out by the width of a row's main area, between its selection box and its actions
-  // (history/row-layout.ts); a row reports it as it lays out. Until then the rows are stacked.
+  // Rows lay out by the width of a row's main area, between its selection box and its actions;
+  // a row reports it as it lays out. Until then the rows are stacked.
   const mainWidth = signal(0);
   const layout = (): HistoryRowLayout => historyRowLayout(mainWidth(), isCompact());
   return (
@@ -92,7 +92,7 @@ export function AgentList(props: {
       estimatedItemSize={56}
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, minHeight: 0 }}
-      // agent-list.tsx listContent: paddingHorizontal xs 12, md 24 (a List's content class keeps the
+      // Content padding: paddingHorizontal xs 12, md 24 (a List's content class keeps the
       // breakpoint it mounted at, so the width is chosen here).
       contentClass={cx("pt-4 pb-6 gap-1", isCompact() ? "px-3" : "px-6")}
       testID="sessions-content"
@@ -135,11 +135,11 @@ function SessionRow(props: {
   scope: HistoryRowScope;
   onPress?: (controls?: readonly FocusRegion[]) => void;
   layout: () => HistoryRowLayout;
-  /** The row's main area width, inside its padding (agent-list.tsx `measureRows`). */
+  /** The row's main area width, inside its padding. */
   onMeasure: (width: number) => void;
 }) {
   const node = () => props.node();
-  // The delete-error alert as a keep control (list-focus.web.ts): Retry hands the focus to the
+  // The delete-error alert as a keep control: Retry hands the focus to the
   // list only while focus is inside the alert (e.g. on Dismiss); focus elsewhere stays.
   const alertRegion = createFocusRegion();
   const id = () => node().session.id;
@@ -203,7 +203,7 @@ function SessionRow(props: {
           accessibilityLabel={`${folderDisplayName() || projectName()} ${sessionName()}`}
           disabled={actions().pending()}
           testID={`session-${id()}`}
-          // agent-list.tsx row: below md it rounds (lg) and keeps 4 pt under it.
+          // Row: below md it rounds (lg) and keeps 4 pt under it.
           class={cx(
             "min-w-0 flex-1 flex-row items-center px-3 py-2 max-md:rounded-lg max-md:mb-1 hover:bg-surface1 active:bg-surface2",
             selected() && "bg-surface2 hover:bg-surface2"
@@ -213,7 +213,7 @@ function SessionRow(props: {
             handlers().onPress(event);
           }}
           onLongPress={() => handlers().onLongPress?.()}
-          // agent-list.tsx: a 400 ms hold starts the selection (how touch selects: the box shows on hover).
+          // a 400 ms hold starts the selection (how touch selects: the box shows on hover).
           delayLongPress={400}
           // px-3 on each side: the main area is what the content and the columns share.
           onLayout={(event) => props.onMeasure(event.bounds.size.width - 24)}
@@ -307,7 +307,7 @@ function SessionRow(props: {
             </View>
           </If>
         </View>
-        {/* agent-list.tsx: a compact row gives its actions' room to the selection while one is under way. */}
+        {/* A compact row gives its actions' room to the selection while one is under way. */}
         <If when={!(isCompact() && selecting())}>
           <RowActions node={node} actions={actions()} openMenu={props.scope.openMenu} rowKey={key()} onKeepFocus={props.onPress} alertRegion={alertRegion} />
         </If>
@@ -347,7 +347,7 @@ function MetaSeparator() {
 }
 
 /**
- * A row's selection box (history/row-checkbox.tsx): a 28 pt slot holding a 20 pt box, radius 4,
+ * A row's selection box: a 28 pt slot holding a 20 pt box, radius 4,
  * 1 pt `foreground-muted` border; selected it fills `accent` with a 14 pt check. It keeps its space
  * hidden and shows while a selection is under way or the pointer is on the row.
  */
@@ -359,7 +359,7 @@ function RowCheckbox(props: {
   testID: string;
 }) {
   // Space presses the focused box (a view that takes presses); Shift+Space passes Shift on, so it ranges as
-  // Shift+click does (use-checkbox-space-key.ts). Bound while the box has the focus, it comes before the press.
+  // Shift+click does. Bound while the box has the focus, it comes before the press.
   let unbindShiftSpace: (() => void) | undefined;
   const releaseShiftSpace = () => {
     unbindShiftSpace?.();
@@ -418,7 +418,7 @@ function RowActions(props: {
   const pinned = () => openMenu() === props.rowKey || props.actions.deleting();
   return (
     <View class="shrink-0 justify-center">
-      {/* No hover on touch: the actions always show (row-actions.tsx: `hovered || isNative || compact`). */}
+      {/* No hover on touch: the actions always show (`hovered || isNative || compact`). */}
       <View class={cx("flex-row items-center", sizingClass("gap", { touch: 4, pointer: 8 }), !pinned() && !isNative && !isCompact() && "opacity-0 group-hover:opacity-100")}>
         <If
           when={props.actions.deleting()}

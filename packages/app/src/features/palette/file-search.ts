@@ -47,7 +47,7 @@ export function setFolderFileSearcher(next: FolderFileSearcher): () => void {
   };
 }
 
-/** Escape a leading tilde, which the file service reserves for the host home (explorer-paths.ts). */
+/** Escape a leading tilde, which the file service reserves for the host home. */
 function escapeExplorerPath(path: string): string {
   return path === "~" || path.startsWith("~/") ? `./${path}` : path;
 }
@@ -63,7 +63,7 @@ export interface FolderFileSearchSource {
 }
 
 /**
- * The source's `useFolderFileSearch`, as signals: call in a component body. Results of the previous
+ * Folder file search as signals: call in a component body. Results of the previous
  * query stay while the next one loads.
  */
 export function createFolderFileSearch(input: {

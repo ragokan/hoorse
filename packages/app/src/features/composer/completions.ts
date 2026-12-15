@@ -23,7 +23,7 @@ import {
   type ResolvedClientSlashCommand,
 } from "./logic/client-commands";
 
-/** The app's commands as slash rows (use-agent-autocomplete.ts: the client source first). */
+/** The app's commands as slash rows (client commands come first). */
 const CLIENT_ENTRIES: CommandEntry[] = CLIENT_SLASH_COMMANDS.map((command) => ({
   name: command.name,
   description: command.autocompleteDescription,
@@ -248,7 +248,7 @@ export function createCompletions(input: {
     },
     select,
     /**
-     * Escape: a command typed as the whole message is cleared (the source's behavior), anything else
+     * Escape: a command typed as the whole message is cleared, anything else
      * just closes the list until the caret moves to another completion.
      */
     escape() {

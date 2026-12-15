@@ -1,6 +1,4 @@
-// Dev entry for the chat's sync toast alone (states.tsx `TimelineSyncStatus`), as the source's
-// timeline/sync-status.browser.test.tsx renders it: each button sets the sync state it names.
-//   nsh test src/features/session/dev/sync-status.test.tsx
+// Dev entry for the chat's sync toast alone (states.tsx `TimelineSyncStatus`): each button sets the sync state it names.
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import type { TimelineSyncState } from "../../../core/model/sync-status";

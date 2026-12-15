@@ -1,5 +1,5 @@
 // Destinations are NSH routes; SETTINGS_NAVIGATION / HOST_NAVIGATION are the shell's settings page registry
-// (`settingsPages`), whose icons are already ui Icon names (surface-icons.ts mapped).
+// (`settingsPages`), whose icons are already ui Icon names.
 import type { IconName } from "../../../ui";
 import type { Route, SettingsPage } from "../../../app";
 
@@ -30,7 +30,7 @@ export type SurfaceAction = SurfaceActionBase &
   (
     | {
         scope: "global";
-        /** The source's `isSettingsNavigationAvailable`: every page applies on macOS desktop. */
+        /** Every settings page is available on macOS desktop. */
         available?(): boolean;
         run(context: SurfaceActionContext): void;
       }
@@ -42,7 +42,7 @@ export type SurfaceAction = SurfaceActionBase &
     | { scope: "folder"; run(context: SurfaceActionContext, project: SurfaceProject): void }
   );
 
-/** surface-icons.ts, as ui Icon names. */
+/** Surface icons, as ui Icon names. */
 export const SURFACE_ICONS = {
   Home: "house",
   History: "rotate-ccw-clock",

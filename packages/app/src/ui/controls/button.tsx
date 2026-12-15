@@ -49,9 +49,8 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 };
 
 /**
- * Geometry of the variants that set their own (welcome-screen.tsx `actionButton`: row, gap 12, padding-y
- * 16, radius xl, 1 px border; back-header.tsx `backButton`: padding 8, radius lg). Plain Pressables in the
- * source: no press feedback.
+ * Geometry of the variants that set their own (action button: row, gap 12, padding-y 16, radius xl,
+ * 1 px border; back button: padding 8, radius lg). Plain Pressables: no press feedback.
  */
 const OWN_GEOMETRY: Partial<Record<ButtonVariant, string>> = {
   "tile-primary": "gap-3 py-4 rounded-xl",

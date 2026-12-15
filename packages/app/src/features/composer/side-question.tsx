@@ -85,7 +85,7 @@ function markRead(questionID: string) {
   setAnswer(questionID, { ...answer, unread: false });
 }
 
-/** The tab kind (panel.tsx `btw`, workspace-tab-presentation.tsx BtwPresentation), registered on the first /btw. */
+/** The tab kind for `btw`, registered on the first /btw. */
 function ensureBtwKind() {
   if (kindRegistered) return;
   kindRegistered = true;
@@ -169,7 +169,7 @@ function SideQuestionPanel(props: { scope: SidePanelScope; questionID: string; a
   );
 }
 
-/** side-chat/answer-actions.tsx: Send to main chat (appends to the session's composer), Copy. */
+/** Send to main chat (appends to the session's composer), Copy. */
 function SideAnswerActions(props: { answer: BtwAnswer; text: string; parentAvailable: boolean }) {
   const pending = signal(false);
   const error = signal<string | null>(null);

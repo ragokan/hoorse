@@ -145,7 +145,7 @@ test("a dropped read shows on its card, and the line clears once the source read
   await app.press("id:usage-opencode-refresh");
   await app.waitFor("id:usage-opencode-refresh-error");
   expect(has(app, "id:usage-opencode", "Connection lost")).toBe(true);
-  // The source's quiet retry (about a second) reads again and answers: the card heals without a press.
+  // The quiet retry (about a second) reads again and answers: the card heals without a press.
   await app.clock!.runFor(2_000);
   await app.waitUntil(() => !app.shows("id:usage-opencode-refresh-error"));
   expect(has(app, "id:usage-opencode", "23% used")).toBe(true);

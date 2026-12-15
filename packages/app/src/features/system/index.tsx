@@ -2,7 +2,7 @@
 // notifications and the Dock badge, open in editor / reveal in Finder, and Settings › Notifications.
 // `registerSystemFeature()` registers the page, the background service (notifications, the Dock badge),
 // the app-wide add host dialogs (an overlay), and, given the Mac's `hoorse-local-daemon` nshm, the local
-// daemon as desktop/src/main.ts runs it: started or adopted at launch when "Run the local daemon while
+// daemon: started or adopted at launch when "Run the local daemon while
 // Hoorse is open" is on, its status pushed to the app (LocalDaemonListener), and the daemon this app
 // started stopped on quit.
 import { signal } from "nsh";
@@ -36,7 +36,7 @@ export * from "./notifications";
 export { NotificationsPage, readNotificationPermission } from "./NotificationsPage";
 export * from "./open";
 
-/** The session on screen while the app is actively visible (session-context.tsx `focusedSessionID`). */
+/** The session on screen while the app is actively visible. */
 export function focusedSession(): NotificationTarget | null {
   if (!appActivelyVisible()) return null;
   const r = route();
@@ -82,9 +82,9 @@ export function SystemServices() {
 }
 
 /**
- * main.ts `closeAllTransportSessions`: the connections main carries to this Mac's daemon close before
- * it stops (local-transport.ts: the app's sockets to the local daemon, not its remote hosts'). Here
- * that is the local host's link, and a saved host that is this Mac's daemon (`isLocal()`).
+ * Closes the connections the app holds to this Mac's daemon before it stops (the app's sockets to
+ * the local daemon, not its remote hosts'). Here that is the local host's link, and a saved host
+ * that is this Mac's daemon (`isLocal()`).
  */
 function closeLocalDaemonConnections(core: Core | undefined): void {
   for (const host of core?.hosts() ?? []) {
@@ -93,14 +93,14 @@ function closeLocalDaemonConnections(core: Core | undefined): void {
 }
 
 /**
- * main.ts, for the local daemon: the controller over the Mac's system, the start at launch when the
+ * For the local daemon: the controller over the Mac's system, the start at launch when the
  * setting is on (the window opens alongside; the listener retries the host once the daemon is up),
  * and the quit that stops the daemon this app started. Returns the removers.
  */
 function installLocalDaemon(localDaemon: LocalDaemonSystem, core: Core | undefined): (() => void)[] {
   configureLocalDaemonSystem(localDaemon);
   if (!localDaemonAvailable()) return [() => configureLocalDaemonSystem(null)];
-  // main.ts `void ensureLoginShellEnv()` at load: the controller is made once it arrives.
+  // `void ensureLoginShellEnv()` at load: the controller is made once it arrives.
   void getLocalDaemon().catch((error) => console.error("[local-daemon] setup failed", error));
   void startLocalDaemonIfEnabled().catch((error) => {
     console.error("[local-daemon] start at launch failed", error);

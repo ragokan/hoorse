@@ -65,8 +65,7 @@ export function FolderEditorButtons(props: FolderEditorButtonsProps) {
 
 /**
  * The slot's default: the session header opens its session's folder with the active file tab, the
- * folder screen's (no session) only while the side panel has the focus (session/frame.tsx and
- * workspace-screen.tsx read `activeFile` that way).
+ * folder screen's (no session) only while the side panel has the focus (`activeFile` is read that way).
  */
 function HeaderEditorButtons(props: { scope: SidePanelScope; session: { hostId: string; sessionId: string } | null }) {
   const activeFile = () => {

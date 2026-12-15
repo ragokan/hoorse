@@ -184,7 +184,7 @@ export function resolveNextAgentModeId(input: {
   return input.modeOptions[nextIndex]?.id ?? null;
 }
 
-/** agent-controls/icons.ts getAgentModeIcon. */
+/** Returns the icon for an agent mode: "shield-off" for "allow", "shield" otherwise. */
 export function agentModeIcon(modeId: string): IconName {
   return modeId === "allow" ? "shield-off" : "shield";
 }
@@ -247,7 +247,7 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["opendesign", "opendesign"],
 ]);
 
-/** components/icons/model-provider-brand.ts: the mark a provider's models show (an `Icon` name). */
+/** The mark a provider's models show (an `Icon` name). */
 export function modelProviderBrand(providerID: string | undefined): ModelProviderBrand {
   return (providerID && BRAND_BY_PROVIDER.get(providerID)) || "opencode";
 }

@@ -1,7 +1,7 @@
 // Single-tilde strikethrough for the display path. The source renderer (MD4C, subscripts off) strikes
 // a `~…~` pair, but NSH 0.9 TextView strikes only `~~…~~`, so the display source doubles a pair
 // MD4C would strike, when TextView's own `~~` handling then reproduces MD4C's result. The
-// copy-as-HTML path (html.ts) is untouched: it keeps single tildes literal, as the source's
+// copy-as-HTML path (html.ts) is untouched: it keeps single tildes literal, as
 // `gfmStrikethrough({ singleTilde: false })` does.
 //
 // Pairing follows MD4C as shipped in react-native-enriched-markdown (md4c.c, subscripts off — see
@@ -42,7 +42,7 @@
 // `asMicromarkReads` finds them, plus Image and footnote-shaped links). Bare URLs are left whole
 // on purpose although MD4C's permissive autolinks truncate a URL at its first tilde and strike
 // inside it: TextView autolinks the whole URL either way, an existing difference from MD4C that
-// this transform does not widen. The oracle test (tilde-oracle.test.ts) lists every remaining
+// this transform does not widen. The oracle test lists every remaining
 // difference from MD4C with its reason.
 import { parser as commonMark, Autolink, Table } from "@lezer/markdown";
 import { WITHOUT_HTML } from "./html";

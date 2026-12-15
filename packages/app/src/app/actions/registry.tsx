@@ -345,7 +345,7 @@ function bindGroup(
     pendingChord = firsts.length ? { stroke, at: now } : null;
     const single = newestEnabled(singles);
     if (single) {
-      // A binding that handles the press disarms the chord (keyboard-shortcuts.ts chordPrefix).
+      // A binding that handles the press disarms the chord.
       pendingChord = null;
       single.run({ source: "keyboard", keystroke: e.keystroke });
     }

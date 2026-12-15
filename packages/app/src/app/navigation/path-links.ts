@@ -95,7 +95,7 @@ export async function openPathLink(link: PathLink): Promise<PathLinkDestination 
   switch (destination.kind) {
     case "file": {
       if (!scope) return null;
-      // The file service reserves a leading ~ for the host home (explorer-paths.ts escapeExplorerPath).
+      // The file service reserves a leading ~ for the host home.
       const path = destination.inFolder && isHomePath(destination.path) ? `./${destination.path}` : destination.path;
       const { kind: _kind, inFolder: _inFolder, ...lines } = destination;
       openInSidePanel({ scope, target: { kind: "file", ...lines, path } });

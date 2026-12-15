@@ -1,7 +1,6 @@
-// The sidebar's callouts (contexts/sidebar-callout-state.ts + sidebar-callout-context.tsx): features show
-// a card under the session list, the sidebar draws the one with the highest priority (the earliest shown
-// among equals). A callout with a `dismissalKey` stays dismissed across launches (Storage), and shows only
-// once the stored dismissals have loaded.
+// The sidebar's callouts: features show a card under the session list, the sidebar draws the one with the
+// highest priority (the earliest shown among equals). A callout with a `dismissalKey` stays dismissed across
+// launches (Storage), and shows only once the stored dismissals have loaded.
 import { batch, signal, untracked } from "nsh";
 import { readJson, STORAGE_KEYS, writeJson } from "../storage";
 

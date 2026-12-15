@@ -1,7 +1,6 @@
-// Throwaway dev entry for the lone-CR gutter case (file-views.editor.test.tsx): one read tool
+// Throwaway dev entry for the lone-CR gutter case: one read tool
 // detail whose content carries a lone carriage return, which the Editor counts as a line break
 // but a plain split on \n does not.
-//   nsh test src/features/files/dev/file-views.editor.test.tsx
 import { mount, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

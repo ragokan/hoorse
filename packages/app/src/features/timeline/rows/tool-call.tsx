@@ -91,7 +91,7 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
     running,
     diffCounts,
     openFilePath: () => env.openFile,
-    // view.tsx `liveOutput`: a running command's details read its output so far.
+    // `liveOutput`: a running command's details read its output so far.
     liveOutput: () =>
       liveShellOutputSource({ status: props.status, detail: presentation().detail, metadata: props.metadata }, env.timeline.sessionID),
   };

@@ -45,7 +45,7 @@ export function Sidebar() {
   return (
     <SidebarContext.Provider value={state}>
       <View class="min-h-0 flex-1" testID="session-sidebar">
-        {/* The compact drawer (left-sidebar.tsx MobileSidebar): the round X ends the first row and a row
+        {/* The compact drawer: the round X ends the first row and a row
             closes the drawer before it navigates. The shell pads the drawer's safe areas. */}
         <If when={isCompact()} else={<SidebarNavRows layout={navLayout()} />}>
           <SidebarNavRows
@@ -67,8 +67,8 @@ export function Sidebar() {
 }
 
 /**
- * The shell's active callout (sidebar-callout-slot.tsx): iOS, Android and every compact sidebar show only
- * the callouts marked `native` (left-sidebar.tsx `SidebarCalloutSlot nativeOnly`).
+ * The shell's active callout: iOS, Android and every compact sidebar show only
+ * the callouts marked `native`.
  */
 function SidebarCalloutSlot() {
   return (
@@ -104,7 +104,7 @@ function SidebarList() {
   return (
     <View class="min-h-0 flex-1" testID="sidebar-session-list">
       <If when={!loading()} else={<SidebarListSkeleton />}>
-        {/* The source's list hides its scroll indicator (showsVerticalScrollIndicator={false}). */}
+        {/* The list hides its scroll indicator (showsVerticalScrollIndicator={false}). */}
         <View class="min-h-0 flex-1" testID="sidebar-status-list">
           <SessionList
             header={
@@ -130,9 +130,9 @@ function SidebarList() {
 }
 
 /**
- * A reachable host whose sessions cannot be shown (sidebar/availability.ts over the Core's
- * `availability()`: unavailable, unsupported version, refused subscription, failed read): what went
- * wrong, Retry where it can help (re-subscribe or re-read) and Host settings.
+ * A reachable host whose sessions cannot be shown (per the Core's `availability()`: unavailable,
+ * unsupported version, refused subscription, failed read): what went wrong, Retry where it can
+ * help (re-subscribe or re-read) and Host settings.
  */
 function HostCallout(props: { host: HostStore }) {
   const actions = (): CalloutAction[] => [

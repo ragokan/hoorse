@@ -1,7 +1,7 @@
-// The launcher form's folder fallback (new-session/state.ts, from new-session/model.ts
-// dropMissingFolder): a folder a read proved missing stops being targeted, the form moves to
-// the most recently active project that is not missing, and the error clears. The last two tests cover
-// the remembered pick (preferences.ts): a failed save keeps it for the run, and concurrent picks are each kept.
+// The launcher form's folder fallback (new-session/state.ts, dropMissingFolder): a folder a read proved
+// missing stops being targeted, the form moves to the most recently active project that is not missing,
+// and the error clears. The last two tests cover the remembered pick (preferences.ts): a failed save keeps
+// it for the run, and concurrent picks are each kept.
 //   nsh test src/features/new-session/state.test.ts
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";

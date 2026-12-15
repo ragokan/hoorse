@@ -1,7 +1,7 @@
 // The completion list above the composer (pointer sizing): surface1, 1 px border-accent, radius lg,
 // shadow md; rows min 36, px 12, py 8, a leading slot 18 wide, `surface2` while highlighted.
-// It sits 12 pt above the composer (placement.ts `OFFSET_FROM_ANCHOR`), and its height stops at the room above it
-// (src/ui's `anchorRoom`, the composer's top measured at rest, less the keyboard's
+// It sits 12 pt above the composer (`OFFSET_FROM_ANCHOR`), and its height stops at the room above it
+// (`anchorRoom`, the composer's top measured at rest, less the keyboard's
 // lift and the top inset), though never under one whole row (min 46).
 import { effect, Scroll, View, windowSize, type ViewRef } from "nsh";
 import { isNative } from "../../../app";
@@ -15,7 +15,7 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
   const cap = () => (isNative ? Math.min(320, windowSize().height * 0.4) : 320);
   // The rows by option id, for the reveal below.
   const rows = new Map<string, ViewRef | undefined>();
-  // Keep the highlighted row in view (autocomplete.tsx revealPendingRow): a fresh result set rests at the composer end
+  // Keep the highlighted row in view: a fresh result set rests at the composer end
   // (its last, best row), and moving the highlight reveals that row. The reveal measures the row itself, so a row of
   // any text size comes into view whole, with no row-height model or scroll offset of the list's own.
   effect(() => {

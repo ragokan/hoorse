@@ -59,7 +59,7 @@ test("the host filter narrows to one host; an offline host shows Host offline", 
   app.dispose();
 });
 
-test("opening the host filter retries an offline host, as the source's picker does", async () => {
+test("opening the host filter retries an offline host", async () => {
   const app = await open(ENTRY, at({ "@hoorse:dev/automations-hosts": "reconnects" }));
   await app.waitFor("id:automation-row-aut_fx_standup");
   await app.press("id:automations-host-filter-trigger");
@@ -209,7 +209,7 @@ test("pause, resume and delete from the row menu", async () => {
   app.dispose();
 });
 
-test("an automation change reads its session's automatic Claude resumes again (the source's store refresh)", async () => {
+test("an automation change reads its session's automatic Claude resumes again", async () => {
   const app = await open(ENTRY, at({ "@hoorse:dev/automations-pool-resume": "on" }));
   const rows = () => app.storage()["@hoorse:dev/automations-pool-resume-rows"];
   await app.waitFor("id:automation-menu-aut_fx_pool_resume");

@@ -98,7 +98,7 @@ export interface ToolbarSelectOption {
 }
 
 /**
- * A toolbar combobox (the source's `Combobox` with `desktopPlacement="top-start"` and a min width):
+ * A toolbar combobox (`desktopPlacement="top-start"` with a min width):
  * src/ui's Select opening above the pill, with the toolbar pill as its trigger.
  */
 export function ToolbarSelect(props: {

@@ -19,7 +19,7 @@ const sizesAt = (input: "pointer" | "touch") => {
   return scaleFontSize(uiBaseFontSize, contentFontSize, codeFontSize, input);
 };
 
-test("the Mac's defaults are 15 / 15.5 / 15: the desktop table at 15, with sm and note held at 0.9.0's 13", () => {
+test("the Mac's defaults are 15 / 15.5 / 15: the desktop table at 15, with sm and note held at 13", () => {
   expect(sizesAt("pointer")).toEqual({
     "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, compact: 14.5, base: 15,
     lg: 16.5, xl: 18.5, "2xl": 20.5, "3xl": 24, "4xl": 28, h1: 25, h2: 21, h3: 18, h4: 16, content: 15.5, code: 15,
@@ -77,7 +77,7 @@ test("stored sizes equal to the previous generation's defaults are the ones the 
   // Each input drops only its own beta 8 defaults.
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 15, contentFontSize: 15 }, "pointer", "2")).toEqual([]);
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 13.5, contentFontSize: 13.5 }, "touch", "2")).toEqual([]);
-  // b11 and earlier 0.9.1 betas (marker "3"): the pointer's 14.5 / 15 / 13.5 go to the raised 15 / 15.5 / 15; a size the user
+  // Earlier betas (marker "3"): the pointer's 14.5 / 15 / 13.5 go to the raised 15 / 15.5 / 15; a size the user
   // picked stays. The touch's 15 / 15.5 / 13 are its defaults still, so dropping them changes nothing.
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "3")).toEqual(["uiBaseFontSize", "contentFontSize", "codeFontSize"]);
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 16, codeFontSize: 12 }, "pointer", "3")).toEqual(["uiBaseFontSize"]);

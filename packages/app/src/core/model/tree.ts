@@ -148,7 +148,7 @@ export function projectSessionTree(
 
 type TreeOptions = Parameters<typeof projectSessionTree>[1];
 
-/** Whether two lists hold the same objects in the same order (opencode/stable-rows.ts). */
+/** Whether two lists hold the same objects in the same order. */
 export function sameElements<Value>(left: readonly Value[] | undefined, right: readonly Value[] | undefined): boolean {
   if (left === right) return true;
   if (!left || !right || left.length !== right.length) return false;
@@ -223,7 +223,7 @@ export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, 
 }
 
 /**
- * Hides rows whose folder identity is still being read (sidebar-model.tsx `resolvedFolderNodes`),
+ * Hides rows whose folder identity is still being read,
  * so a row does not appear and then move or vanish. `pending` holds `folderIdentityKey`s.
  */
 export function resolvedFolderNodes(nodes: readonly SessionNode[], pending: ReadonlySet<string>): SessionNode[] {
@@ -236,7 +236,7 @@ export function resolvedFolderNodes(nodes: readonly SessionNode[], pending: Read
 
 /**
  * Hides only confirmed-missing folders (identity null), keeping every row of a missing folder
- * that still needs attention (projects/groups.ts `filterMissingFolderNodes`). A hidden row's
+ * that still needs attention. A hidden row's
  * children are promoted.
  */
 export function filterMissingFolderNodes(
@@ -263,7 +263,7 @@ export function filterMissingFolderNodes(
 }
 
 /**
- * A projection's rows, each listing a node over its children (row-projection.ts `createRowNodes`).
+ * A projection's rows, each listing a node over its children.
  * A row is the same object as the last one this projection made for that node while its children
  * are, so projecting an unchanged tree again re-renders no row. Each projection keeps its own: two
  * passes over the same node with different children would otherwise replace each other's row on

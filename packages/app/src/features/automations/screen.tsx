@@ -79,7 +79,7 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
   const actionError = signal<Error | null>(null);
   const sheet = signal<Sheet | null>(null);
   const sheetOpen = signal(false);
-  /** What runs once the closing sheet has gone (the source's `afterDismiss`, run by `dismissSheet`). */
+  /** What runs once the closing sheet has gone (run by `dismissSheet`). */
   let afterDismiss: (() => void) | null = null;
   const closeSheet = () => sheetOpen.set(false);
   // The sheet's exit finished (its Dialog's onDismiss): drop it, then do what waited for it.

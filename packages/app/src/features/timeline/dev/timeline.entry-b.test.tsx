@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/dev/timeline.entry-b.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { KNOWN_SESSION_MENTION } from "./samples";
@@ -274,9 +274,9 @@ describe("timeline.markdown.test", () => {
     });
   }
 
-  // The source drops a `<kbd>` tag before the engine reads the text (components/markdown/html.ts
-  // `normalizeMarkdownHtml`), so keys read as the text around them: no code font, fill or weight.
-  test("<kbd> keys read as the text around them, as the source drops the tags", async () => {
+  // `<kbd>` tags are dropped before the engine reads the text, so keys read as the text around them:
+  // no code font, fill or weight.
+  test("<kbd> keys read as the text around them, as the tags are dropped", async () => {
     const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:markdown-bold-code");
     const style = (text: string) => app.spanStyle(`id:markdown-bold-code >> text:${text} >> nth=0`);
@@ -287,7 +287,7 @@ describe("timeline.markdown.test", () => {
     app.dispose();
   });
 
-  // HTML in a reply, as the source shows it on every platform. components/markdown/html.ts `normalizeMarkdownHtml` (which
+  // HTML in a reply, shown the same way on every platform. `normalizeMarkdownHtml` (which
   // source.ts `prepareMarkdownSource` runs first) turns `<b>`, `<i>`, `<code>`, `<a href>` and `<summary>` into
   // Markdown, block tags and table cells into paragraph breaks and spaces, and drops comments and every other tag, their
   // text staying. The engine reads the rest with raw HTML off (MD4CParser.cpp `MD_FLAG_NOHTMLSPANS`: an inline `<?pi?>`
@@ -295,7 +295,7 @@ describe("timeline.markdown.test", () => {
   const INLINE_TAGS = ["under", "marked", "sup", "sub", "small", "inserted", "spanned", "fonted", "struck", "deleted"];
 
   for (const platform of ["macos", "ios", "android"] as const) {
-    test(`${platform}: HTML reads as the source turns it into Markdown; other tags go, their text staying`, async () => {
+    test(`${platform}: HTML is turned into Markdown; other tags go, their text staying`, async () => {
       const app = await open("./Entry.tsx", { platform, width: 1100, height: 900 });
       await app.waitFor("id:markdown-html");
       const style = (text: string) => app.spanStyle(`id:markdown-html >> text:${text} >> nth=0`);

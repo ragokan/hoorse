@@ -13,7 +13,7 @@ import { resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag
 import { nextAttachmentId, PROMPT_FILES_MAX_BYTES, type ComposerFile } from "./logic/files";
 import type { AttachmentMenuItem, PendingAttachment } from "./ui/attachments";
 
-// hooks/picked-image-normalizer.ts: bound a camera photo before crossing the prompt's budget.
+// Bound a camera photo before crossing the prompt's budget.
 const MAX_PICKED_IMAGE_EDGE = 2000;
 const JPEG_COMPRESS = 0.85;
 const RASTER_IMAGE_MIME = /^image\/(png|jpeg|gif|webp|bmp|heic|heif|tiff|avif)$/;
@@ -58,7 +58,7 @@ export interface FileDropSink {
   /**
    * Files dropped on the session: web `files` as their File sources, local `uris` read by path,
    * and `folderFiles` (a Files-tree drag's payloads, read through the host's folder service).
-   * Links are ignored, as the source's drop ignores them.
+   * Links are ignored.
    */
   drop(event: {
     uris: readonly string[];
@@ -195,7 +195,7 @@ export function attachmentController(input: {
   ];
 
   /**
-   * Files dropped on the session (the source's `drop`): every file goes through the same accept
+   * Files dropped on the session: every file goes through the same accept
    * pipeline as a picker selection, so inline/upload splitting, the 4 MiB budget and errors
    * match. Local paths are read on this device, as a picked file's bytes are.
    */
@@ -212,12 +212,12 @@ export function attachmentController(input: {
     if (paths.length) void select(async () => [...sources, ...await localFileSources(paths)]);
     else if (sources.length) void accept(sources);
     // A Files-tree drag (folder-drag.ts): read the dragged file through the host's folder
-    // service, as the source's folderDrop resolves it against this session's host and folder.
+    // service, resolving it against this session's host and folder.
     const folderFiles = event.folderFiles ?? [];
     if (folderFiles.length) void attachFolderFiles(folderFiles);
   }
 
-  /** Reads dragged folder files into the draft (the source's folderDrop): whole file or line range, within the budget. */
+  /** Reads dragged folder files into the draft: whole file or line range, within the budget. */
   async function attachFolderFiles(payloads: readonly FolderFileDragPayload[]) {
     const store = untracked(input.host);
     const folder = input.directory ? untracked(input.directory) : null;
@@ -253,7 +253,7 @@ export function attachmentController(input: {
       }
       const sources = event.files.map(fileSource);
       if (source === "native") {
-        // composer/native-pasted-image.ts: the native editor accepts raster images.
+        // The native editor accepts raster images.
         for (const file of sources) {
           const mime = file.mimeType.split(";", 1)[0]!.trim().toLowerCase();
           file.mimeType = mime === "image/jpg" ? "image/jpeg" : mime;

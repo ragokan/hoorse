@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several former test files; each keeps its tests under its own describe.
 // Run: nsh test src/features/composer/logic/logic.test.ts
 import { describe, expect, test } from "nsh/test";
 import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";

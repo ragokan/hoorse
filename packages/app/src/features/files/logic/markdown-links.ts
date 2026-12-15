@@ -1,7 +1,7 @@
-// A Markdown preview's link (markdown-preview/index.tsx: AssistantFileLinkResolverProvider with the
-// document's folder as `relativePathBase`, and the timeline's classifyLinkTarget): a web address
-// opens outside; a path opens the file, resolved next to the document, with an optional `#L12` or
-// `#L12-L20` line target. Folder-relative paths throughout.
+// A Markdown preview's link (AssistantFileLinkResolverProvider with the document's folder as
+// `relativePathBase`, and the timeline's classifyLinkTarget): a web address opens outside; a path
+// opens the file, resolved next to the document, with an optional `#L12` or `#L12-L20` line
+// target. Folder-relative paths throughout.
 
 export type MarkdownLinkTarget =
   | { kind: "web"; url: string }

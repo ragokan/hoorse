@@ -26,7 +26,7 @@ function ValueFilter<Value extends string>(props: {
   options: readonly FilterOption<Value>[];
   onChange: (value: Value) => void;
   displayLabel?: string;
-  /** The source's `scrollable` menus with a `maxHeight` (the folder filter's 360). */
+  /** Makes the menu scrollable with a `maxHeight` (the folder filter uses 360). */
   maxHeight?: number;
 }) {
   const label = () => props.displayLabel ?? props.options.find((option) => option.value === props.value)?.label ?? props.value;
@@ -39,7 +39,7 @@ function ValueFilter<Value extends string>(props: {
       compactMode="sheet"
       trigger={
         <View role="button" accessibilityLabel={`${props.title}: ${label()}`} testID={`sessions-${props.kind}-filter-trigger`}>
-          {/* filter-menu.tsx: `size={compact ? "md" : "sm"}`. */}
+          {/* Trigger size: `size={compact ? "md" : "sm"}`. */}
           <DropdownTrigger label={label()} size={isCompact() ? "md" : "sm"} />
         </View>
       }

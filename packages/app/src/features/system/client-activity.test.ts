@@ -1,4 +1,4 @@
-// The client-activity tracker (hooks/client-activity-tracker.ts): session focus, app visibility, system idle and the
+// The client-activity tracker: session focus, app visibility, system idle and the
 // completion-notifications flag as the daemon's presence reads them (docs/notifications.md).
 //   nsh test src/features/system/client-activity.test.ts
 import { describe, expect, test } from "nsh/test";

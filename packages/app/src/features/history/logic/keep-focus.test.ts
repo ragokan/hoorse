@@ -1,4 +1,4 @@
-// keepFocus (list-focus.web.ts `keep`): the list takes the focus only from a pressed control that holds it. The
+// keepFocus: the list takes the focus only from a pressed control that holds it. The
 // held-press choreography itself cannot be written with the headless pointer, so the rule is tested on fake regions.
 //   nsh test src/features/history/logic/keep-focus.test.ts
 import { expect, test } from "nsh/test";

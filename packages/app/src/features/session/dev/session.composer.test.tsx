@@ -1,8 +1,7 @@
-// Headless checks of where the composer sits at the bottom of the session pane on the Mac, against the
-// source's layout: the dock pads its composer 16 from the pane's bottom (composer/dock/index.tsx `composer`,
-// paddingBottom spacing[4]), and the tracks bar floats 10 above the composer (COMPOSER_PILL_CLEARANCE.wide),
-// with nothing between the two when no request card is docked (composer/index.tsx `inputAreaContent`).
-// And Stop's condition: the session runs, or it owns an automatic resume (session/pool-resume.tsx `canStop`).
+// Headless checks of where the composer sits at the bottom of the session pane on the Mac: the dock pads its
+// composer 16 from the pane's bottom (paddingBottom spacing[4]), and the tracks bar floats 10 above the
+// composer (COMPOSER_PILL_CLEARANCE.wide), with nothing between the two when no request card is docked.
+// And Stop's condition: the session runs, or it owns an automatic resume.
 //   nsh test src/features/session/dev/session.composer.test.tsx
 import { expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
@@ -47,7 +46,7 @@ test("the composer sits 16 above the pane's bottom and 8 under the pills", async
 });
 
 test("a notice above the composer sits right on its input, outside the column's 12", async () => {
-  // session/screen.tsx: the notices' ScrollView and the question bar's column come before the composer in
+  // The notices' ScrollView and the question bar's column come before the composer in
   // `inputAreaWrapper`, outside `inputAreaContent`'s gap.
   const app = await session(MEDIA, { service: "older" });
   await app.waitFor("id:session-service-version");
@@ -65,7 +64,7 @@ test("the archived callout keeps the dock's 16 under its own 16", async () => {
   app.dispose();
 });
 test("an idle session that owns an automatic resume offers Stop, which cancels it", async () => {
-  // session/screen.tsx: isAgentRunning={poolResume.canStop}, `running || owned.length > 0`; stop() says so.
+  // The agent counts as running when `poolResume.canStop` is set (`running || owned.length > 0`); stop() says so.
   const app = await session(MEDIA, { poolResume: [MEDIA] });
   await app.waitFor("id:pool-resume-notice");
   await app.waitFor("id:message-input-stop-button");
@@ -77,7 +76,7 @@ test("an idle session that owns an automatic resume offers Stop, which cancels i
 });
 
 test("Stop and the composer's actions follow the session's writability, not only the host's connection", async () => {
-  // session/screen.tsx sessionAllowsWrites (connected, the lease active, the service taking writes, no version
+  // sessionAllowsWrites (connected, the lease active, the service taking writes, no version
   // mismatch): ComposerCancelButton disabled={!writable || !!action.pending}; stop() refuses without it.
   const app = await session(MEDIA, { service: "stopped", poolResume: [MEDIA] });
   await app.waitFor("text:OpenCode service: unavailable.");

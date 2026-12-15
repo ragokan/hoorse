@@ -30,7 +30,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
 
 test("a generated project icon takes the colour its project name alone derives", async () => {
   // core/model/projects.ts projectIdentityKey(name) = JSON.stringify(["project", name.trim().toLowerCase()]): the
-  // same colour on every host, folder, pin and grouping. harbor-api hashes over the original ten colours of 0.9.0
+  // same colour on every host, folder, pin and grouping. harbor-api hashes over the original ten colours
   // (emerald); the 14 added palette colours are picked only. Ink & Signal fills the icon with the light tone.
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
@@ -89,16 +89,15 @@ test("only top-level sessions are rows: a parent has no disclosure chip, and its
   expect(app.count("id:sidebar-workspace-expand-ses_fx_parent")).toBe(0);
   expect(app.count("id:sidebar-session-row-ses_fx_child_running")).toBe(0);
   expect(app.count("id:sidebar-session-row-ses_fx_child_done")).toBe(0);
-  // The parent itself is idle while ses_fx_child_running works: it waits on it (status-model.ts
-  // rollupSessionStatus).
+  // The parent itself is idle while ses_fx_child_running works: it waits on it (rollupSessionStatus).
   expect(app.accessibility("id:session-row-status-ses_fx_parent")?.label).toBe("Session status: Waiting");
   app.dispose();
 });
 
-// The host badge draws the host's colour as 0.8.20's hosts/host-badge.tsx did: the identity table's foreground
-// tone (identity-fg-<name>, identityForeground in the source) for both the name and the server glyph, in every
-// theme. Settings' preview and the compact header use the same component, and the picker swatch is that same
-// tone, so the colour tapped in the picker is the colour drawn at the sidebar badge, the host page and the header.
+// The host badge draws the host's colour from the identity table's foreground tone (identity-fg-<name>,
+// identityForeground) for both the name and the server glyph, in every theme. Settings' preview and the compact
+// header use the same component, and the picker swatch is that same tone, so the colour tapped in the picker is
+// the colour drawn at the sidebar badge, the host page and the header.
 test("every host colour draws one hex: picker swatch, sidebar badge and host page match", async () => {
   for (const theme of ["monokaiDarker", "dark"]) {
     const app = await open("./host-badge-entry.tsx", {
@@ -211,8 +210,9 @@ test("meta line: beside a status pill the branch stays whole and only the folder
     const pill = app.layout(`${row} >> id:sidebar-workspace-status-chip`)!;
     // The branch is not cut beside the pill: it measures what it measures with room to spare.
     expect(Math.abs(branchText.width - naturalBranch)).toBeLessThan(0.5);
-    // b9's pill (11 pt label, 7 pt padding): 80 wide for Needs input, 101 for Ready to review. At the 12.5 pt
-    // label (0.9.0's was 13) with the padding taken back, the pill is no wider than that plus the label's own growth.
+    // The pill (11 pt label, 7 pt padding) was 80 wide for Needs input, 101 for Ready to review. At the 12.5 pt
+    // label (an earlier build used 13) with the padding taken back, the pill is no wider than that plus the label's
+    // own growth.
     expect(pill.width).toBeLessThanOrEqual(pillMax);
   }
   app.dispose();

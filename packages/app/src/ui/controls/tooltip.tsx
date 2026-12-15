@@ -60,7 +60,7 @@ export interface TooltipContentProps {
   maxWidth?: number;
   /**
    * The label's size (default `base`, `fontSize.base`: HeaderToggleButton's, MenuItem's and the tab's tooltips).
-   * A toolbar button's is `sm` (pane-content-toolbar.tsx `ToolbarButton` `tooltipText`).
+   * A toolbar button's tooltip is `sm`.
    */
   labelSize?: "sm" | "base";
   /**

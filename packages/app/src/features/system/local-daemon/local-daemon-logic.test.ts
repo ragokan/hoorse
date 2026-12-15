@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/system/local-daemon/local-daemon-logic.test.ts
 import { describe, expect, test } from "nsh/test";
 import { BETA_PROFILE, DESKTOP_PROFILE, STABLE_PROFILE } from "./desktop-profile";
@@ -286,7 +286,7 @@ describe("editor-launcher.test", () => {
         // The environment the login shell reported, not launchd's.
         expect(launch!.options?.env?.PATH).toBe(LOGIN_PATH);
         expect(launch!.options?.env?.HOME).toBe("/Users/me");
-        // Never killed: a CLI still running after the grace has handed off, as the source's detached spawn.
+        // Never killed: a CLI still running after the grace has handed off, as with a detached spawn.
         expect(launch!.options?.timeoutMs ?? null).toBeNull();
         expect(launch!.options?.killSignal ?? null).toBeNull();
       },
@@ -748,7 +748,7 @@ describe("local-daemon-status.test", () => {
       expect(retried).toEqual(["studio"]);
     });
 
-    test("checks a saved host with the daemon's server ID, as the source does", () => {
+    test("checks a saved host with the daemon's server ID", () => {
       const { core, retried } = coreWith([
         { name: "studio", kind: "local", serverId: "srv_local" },
         { name: "Same daemon over its address", kind: "direct", serverId: "srv_local" },

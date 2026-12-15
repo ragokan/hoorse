@@ -18,7 +18,7 @@ import type { SessionInfo } from "../types";
 describe("client wire", () => {
   afterEach(() => setMachineNameReader(null));
 
-  describe("the 0.9.1 wire validators on QuickJS", () => {
+  describe("the wire validators on QuickJS", () => {
     test("hello and server_info preserve optional fields and apply their own validation rules", () => {
       assertPrecompiled("Hoorse wire test");
       const hello = { type: "hello", protocolVersion: 2, clientId: "phone", clientType: "mobile" };

@@ -1,5 +1,5 @@
 // Running the app's slash commands from the session composer, including /compact (`session.compact`). /btw asks
-// through side-question.tsx (btwQuestions.ask); /side forks through side-chat/host.ts
+// through side-question.tsx (btwQuestions.ask); /side forks through
 // `bindSideChatActions(...).fork` (HostStore.openSideChat) into a Side chat tab.
 import { activeSidePanelScope, chatSessionForScope, navigate, openInSidePanel, scopeKey, shellHosts, type SidePanelScope } from "../../app";
 import type { HostStore, ModelRef, PermissionRule, SessionInfo } from "../../core";
@@ -16,7 +16,7 @@ export interface ClientCommandContext {
   hostId: string;
   sessionId: string;
   draft: ComposerDraft;
-  /** The composer's committed selection (the source's AgentControlsProps). */
+  /** The composer's committed selection. */
   providerID: string | undefined;
   agent: string | undefined;
   model: ModelRef | null;

@@ -2,7 +2,7 @@
 // mounted (a fixed tab's Collapse all was undone by a remount per write). The active tab and the two
 // before it stay mounted, hidden (retention.ts), so showing another tab and coming back mounts nothing;
 // a tab that falls out of the last three mounts again when it shows, and its state survived. A folder's
-// panel mounts no tab until it first shows, then keeps it mounted while collapsed (side-panel/column.tsx).
+// panel mounts no tab until it first shows, then keeps it mounted while collapsed.
 import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/tab-state-app.tsx";

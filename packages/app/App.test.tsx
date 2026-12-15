@@ -108,7 +108,7 @@ test("shortcuts fire actions: Cmd+L opens the side panel on a session, Cmd+Shift
   expect(app.layout("id:side-panel-column")?.width).toBe(399);
   await app.waitFor("id:side-panel-tab-files");
 
-  // The Changes tab and its ⇧⌘G are gone (0.8.16): Files is the only fixed tab.
+  // The Changes tab and its ⇧⌘G are gone: Files is the only fixed tab.
   expect(app.shows("id:side-panel-tab-changes")).toBe(false);
   await app.keyboard.press("mod+shift+g");
   await app.wait(100);

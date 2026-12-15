@@ -1,7 +1,6 @@
-// Throwaway dev entry for code-view.menu.test.tsx: one read-only code view with a long line (it scrolls
+// Throwaway dev entry: one read-only code view with a long line (it scrolls
 // sideways instead of wrapping), a probe reading the phone drawer's horizontal-scroll registry, and a
 // toggle that unmounts the code view (its cleanup must unregister the scroll).
-//   nsh test src/features/files/dev/code-view.menu.test.tsx
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { horizontalScrolledRight } from "../../../app/layout/mobile-panels";

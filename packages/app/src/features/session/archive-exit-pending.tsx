@@ -1,5 +1,4 @@
-// The main pane of an archived session whose project is not known yet (default app:
-// packages/app/src/navigation/archive-exit-pending.tsx). Its own worktree may be gone, so this shows
+// The main pane of an archived session whose project is not known yet. Its own worktree may be gone, so this shows
 // neither it nor the transcript. The header keeps the sidebar toggle, so navigation works while
 // the project loads or its read fails. It never navigates: the archive exit does that once the
 // destination folder is known.

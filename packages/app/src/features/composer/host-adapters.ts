@@ -1,4 +1,4 @@
-// The folder's commands and skills over Core's HostStore (opencode/native-reads.ts), as the composer's `/` and `$`
+// The folder's commands and skills over Core's HostStore, as the composer's `/` and `$`
 // lists read them: one catalog each.
 import type { HostStore } from "../../core";
 import type { CommandEntry } from "./logic/autocomplete";

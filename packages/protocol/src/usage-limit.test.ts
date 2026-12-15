@@ -78,7 +78,7 @@ test("recognizes pool text when the provider response is unreadable", () => {
 });
 
 test("recognizes a remote pool host's reset time", () => {
-  // cc-proxy names the reset instead of a countdown for a host on remotePool (proxy/attempt.ts).
+  // cc-proxy names the reset instead of a countdown for a host on remotePool.
   const resetAt = Date.parse("2026-12-06T19:00:00.000Z");
   const message = "cc-proxy: all accounts are spent until 2026-12-06T19:00:00.000Z";
   const body = JSON.stringify({ type: "error", error: { type: "rate_limit_error", message } });

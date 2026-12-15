@@ -9,7 +9,7 @@ function hashIdentityKey(key: string): number {
   return hash;
 }
 
-/** The identity color an unpicked key gets: 0.9.0's original ten colours (the 14 added ones are picked only). */
+/** The identity color an unpicked key gets: the original ten colours (the 14 added ones are picked only). */
 export function deriveIdentityColorName(key: string): IdentityColorName {
   return DEFAULT_IDENTITY_COLOR_NAMES[hashIdentityKey(key) % DEFAULT_IDENTITY_COLOR_NAMES.length];
 }
@@ -73,7 +73,7 @@ export interface ProjectIconProps {
 }
 
 /**
- * A project's icon (project-icon-view.tsx): its picked or detected image filling a rounded square, or a solid square
+ * A project's icon: its picked or detected image filling a rounded square, or a solid square
  * in its identity color's light tone (`identity-fg-*`) with radius `round(size × 0.25)` and a bold initial in the
  * side surface's color.
  */

@@ -1,5 +1,5 @@
-// The file calls the owner record and the desktop settings make: Node's `fs/promises` in the source,
-// the `hoorse-local-daemon` nshm here (`HoorseLocalDaemon` has these methods). NSH's `fs/promises`
+// The file calls the owner record and the desktop settings make go through the `hoorse-local-daemon` nshm
+// (`HoorseLocalDaemon` has these methods). NSH's `fs/promises`
 // writes no permission bits, and the owner record is the user's alone (mode 0600).
 export interface DaemonFiles {
   /** The file's text, or null when there is none (ENOENT); rejects otherwise. */
@@ -13,7 +13,7 @@ export interface DaemonFiles {
   makeDir(path: string): Promise<void>;
 }
 
-/** The temporary file a write goes through before its rename (`<file>.tmp.<pid>.<uuid>` in the source). */
+/** The temporary file a write goes through before its rename (`<file>.tmp.<pid>.<uuid>`). */
 export function tempPathFor(filePath: string): string {
   return `${filePath}.tmp.${crypto.randomUUID()}`;
 }

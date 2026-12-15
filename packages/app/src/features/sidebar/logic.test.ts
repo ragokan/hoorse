@@ -104,7 +104,7 @@ test("branch answers", () => {
   expect(vcsCurrentBranch(null)).toBe("");
 });
 
-// ---- virtualized list lines (sidebar-row-window.web.tsx displayIndex) -------------------------
+// ---- virtualized list lines (displayIndex) -------------------------
 
 const preview = (visibleNodes: SessionNode[], canToggle = false, expanded = false, leadingNodes: SessionNode[] = []) => ({
   leadingNodes,

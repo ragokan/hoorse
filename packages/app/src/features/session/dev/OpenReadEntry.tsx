@@ -1,6 +1,6 @@
 // Probes for acknowledging the open chat (open-session-read.tsx) in the fixture app: the session
 // feature registered, the views the host was sent, and controls for the route, a later completion
-// and the host's link. For open-read.test.tsx.
+// and the host's link.
 import { mount, signal, Text, untracked, View } from "nsh";
 import { navigate, HoorseApp } from "../../../app";
 import { fixtureIds, fixtureLink, fixtureTransport } from "../../../core/fixtures";

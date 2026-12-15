@@ -1,4 +1,4 @@
-// Shortcut help: the Shift+? dialog of every binding (components/keyboard-shortcuts-dialog.tsx).
+// Shortcut help: the Shift+? dialog of every binding.
 // `registerShortcutsFeature()` registers `shortcuts.dialog.toggle` (Shift+?) and mounts the dialog.
 // See README.md.
 import { registerAction, registerOverlay } from "../../app";

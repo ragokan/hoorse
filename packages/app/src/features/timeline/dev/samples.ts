@@ -50,7 +50,7 @@ Last paragraph.`;
 
 export const KNOWN_SESSION_MENTION = "ses_0123456789abcdefghijklmnop";
 
-/** A reply naming files of harbor-api (src/dispatch/backoff.ts, package.json) and others in its inline code. */
+/** A reply naming files of harbor-api (package.json) and others in its inline code. */
 export const FILE_LINKS_SAMPLE = `Download its \`google-services.json\`, then open \`backoff.ts\` at \`src/dispatch/backoff.ts:2\`.
 
 Also \`/Users/demo/code/harbor-api/package.json\`, the docs at \`https://example.com/docs\`, and [the helper](src/dispatch/backoff.ts#L3).
@@ -90,7 +90,7 @@ Plain \`plain code\`, **bold with \`strong code\`**, *emphasis with \`em code\`*
 Keys: <kbd>Ctrl</kbd>+<kbd>C</kbd>, and **bold <kbd>Shift</kbd>**.
 `;
 
-/** HTML in a reply, which the source turns into Markdown or drops (components/markdown/html.ts, MD4CParser.cpp). */
+/** HTML in a reply, which is turned into Markdown or dropped (MD4CParser.cpp). */
 export const HTML_SAMPLE = `Inline <u>under</u> <mark>marked</mark> <sup>sup</sup> <sub>sub</sub> <small>small</small> <ins>inserted</ins> <span style="color: red">spanned</span> <font color="blue">fonted</font> <s>struck</s> <del>deleted</del> plain.
 
 Converted <b>html bold</b>, <i>html italic</i>, <code>html code</code> and <a href="https://example.com">html link</a>.<!-- hidden comment -->

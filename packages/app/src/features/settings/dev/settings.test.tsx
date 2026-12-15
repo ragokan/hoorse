@@ -482,7 +482,7 @@ test("Appearance: sizes saved at the old defaults follow the new defaults once; 
   expect(settings(app)).toEqual({ uiBaseFontSize: 15, contentFontSize: 14, codeFontSize: 13 });
   expect(sizes(app)).toEqual(["15", "14", "13"]);
   app.dispose();
-  // b11's Mac defaults (marker "3": 14.5 / 15 / 13.5) follow the raised 15 / 15.5 / 15 once; a size the user picked stays.
+  // Earlier Mac defaults (marker "3": 14.5 / 15 / 13.5) follow the raised 15 / 15.5 / 15 once; a size the user picked stays.
   app = await open_({ theme: "monokaiPro", uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, { [marker]: "3" });
   await app.waitFor("id:appearance-theme-trigger");
   await app.waitUntil(() => app.storage()[marker] === "4");
@@ -495,7 +495,7 @@ test("Appearance: sizes saved at the old defaults follow the new defaults once; 
   expect(settings(app)).toEqual({ contentFontSize: 16, codeFontSize: 12 });
   expect(sizes(app)).toEqual(["15", "16", "12"]);
   app.dispose();
-  // Once at the current marker, a stored b11 default is the user's.
+  // Once at the current marker, a stored earlier default is the user's.
   app = await open_({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, { [marker]: "4" });
   await app.waitFor("id:appearance-theme-trigger");
   expect(settings(app)).toEqual({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 });
@@ -546,7 +546,7 @@ test("Shortcuts: the shortcuts dialog's rows by section with the keys that fire 
   const texts = app.texts();
   for (const section of ["GENERAL", "FOLDERS & SESSIONS", "SIDE PANEL", "LAYOUT", "AGENT INPUT"]) expect(texts).toContain(section);
   const keys = (selector: string) => app.accessibility(`id:shortcut-keys-${selector}`)?.name;
-  // Rows carry the source's help ids (keyboard-shortcuts.ts `help.id`).
+  // Rows carry the shortcut help ids.
   expect(keys("command-center-toggle")).toBe("⌘P");
   expect(keys("command-center-files")).toBe("Not set");
   expect(keys("session-jump-index")).toBe("⌘1-9");
@@ -565,7 +565,7 @@ test("the Host group's picker: each host with the connection in use, the active 
   expect(app.texts().slice(-5)).toEqual(["studio", "127.0.0.1:3737", "Build box", "buildbox.local:3737", "Add host"]);
   expect(app.accessibility("id:settings-host-picker-item-local")?.selected).toBe(true);
   expect(app.accessibility("id:settings-host-picker-item-buildbox")?.selected).toBe(false);
-  // No search with a handful of hosts; Add host is a row of its own (no separator in the source's list).
+  // No search with a handful of hosts; Add host is a row of its own (no separator in the list).
   expect(app.shows("id:settings-add-host")).toBe(true);
   expect(app.layout("id:settings-host-picker-menu")!.width).toBeGreaterThanOrEqual(238);
   app.dispose();

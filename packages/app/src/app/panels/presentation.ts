@@ -1,4 +1,4 @@
-// How the side panel presents (side-panel/presentation.ts resolveSidePanelPresentation): a column while
+// How the side panel presents: a column while
 // the main column fits the chat and the narrowest panel, else a bottom sheet. Its own module so the
 // store's reveal and hide can read it without importing the route-aware `active.ts`.
 import { SIDE_PANEL_COLUMN_MIN_WINDOW_WIDTH } from "../constants";

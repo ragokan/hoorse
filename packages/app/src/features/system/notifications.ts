@@ -1,9 +1,8 @@
-// Session notifications and the Dock badge (desktop/session-notifications.web.ts, hooks/use-mac-dock-badge.ts,
-// utils/desktop-badge-state.ts) over NSH `Notifications`: a session that completes, fails, asks for a
+// Session notifications and the Dock badge over NSH `Notifications`: a session that completes, fails, asks for a
 // permission or asks a question notifies unless it is the one on screen; pressing it opens the session.
 // The copy is core's (`readSessionAttention`, `host.sessionNotification`: a completion's body is its reply).
 // The Dock shows how many sessions need the user (attention, needs input, usage limited, failed); a session's
-// attention waits while it or a descendant still works (session-attention/activity.ts readSettledActivities).
+// attention waits while it or a descendant still works.
 import { cleanup, effect, Notifications, type NotificationPermission, signal, Storage, untracked } from "nsh";
 import { isDesktop, isMacOS } from "../../app";
 import {
@@ -75,7 +74,7 @@ export function setNotificationSound(value: boolean, options: { persist?: boolea
 // ---- the Dock badge --------------------------------------------------------------------------
 
 /**
- * Every host's settled activities, for core's `dockBadgeCount` (use-mac-dock-badge.ts): `HostStore.settledActivities`
+ * Every host's settled activities, for core's `dockBadgeCount`: `HostStore.settledActivities`
  * holds a session's attention while it, a subagent or one of its running jobs (`sessionRunningJobs`) still works.
  */
 export function sessionActivities(hosts: readonly HostStore[]): (ActivityState | null)[] {
@@ -123,16 +122,16 @@ function remember(id: string): boolean {
   return true;
 }
 
-/** The form a form.created event carries (session-notifications.web.ts `formOf`), if any. */
+/** The form a form.created event carries, if any. */
 function formOf(data: unknown): unknown {
   return data && typeof data === "object" && "form" in data ? (data as { form?: unknown }).form : undefined;
 }
 
 /**
- * Whether a failure stays quiet because an automation will resume the session on schedule
- * (session-notifications.web.ts `scheduledPoolResume`): a fresh read of the session's pool
- * resumes, suppressed only by a row with a real deadline. Any read failure keeps the failure
- * notification (notifications.md, "On failure, both senders read the target session's schedule").
+ * Whether a failure stays quiet because an automation will resume the session on schedule:
+ * a fresh read of the session's pool resumes, suppressed only by a row with a real deadline.
+ * Any read failure keeps the failure notification (notifications.md, "On failure, both senders
+ * read the target session's schedule").
  */
 async function scheduledPoolResume(host: HostStore, sessionID: string): Promise<boolean> {
   const read = host.poolResume(sessionID);
@@ -152,9 +151,9 @@ async function scheduledPoolResume(host: HostStore, sessionID: string): Promise<
 
 /**
  * The desktop completion for one daemon `notifications.completion` announcement, or null: another
- * host's, the session on screen, or a repeat (session-notifications.web.ts's message path). The
- * daemon settled the subtree and checked the viewed watermark before sending (notifications.md);
- * the native succeeded event never notifies here.
+ * host's, the session on screen, or a repeat. The daemon settled the subtree and checked the
+ * viewed watermark before sending (notifications.md); the native succeeded event never notifies
+ * here.
  */
 export function completionNotificationFor(
   host: HostStore,
@@ -178,7 +177,7 @@ export function completionNotificationFor(
 }
 /**
  * What one event shows, or null: not an attention event, the session on screen (`focused`, read again
- * once the copy is built, as the source does), a quiet child, already shown, or no copy
+ * once the copy is built), a quiet child, already shown, or no copy
  * (`host.sessionNotification`: an unknown session).
  */
 export async function notificationFor(
@@ -199,7 +198,7 @@ export async function notificationFor(
   const session = host.session(attention.sessionID);
   if (quietChild(attention, session, host)) return null;
   // A question the plugin routes to the parent agent does not notify from the child, and a
-  // failure an automation will resume on schedule does not notify either (the source's suppressed()).
+  // failure an automation will resume on schedule does not notify either.
   if (attention.type === "form.created" && isParentQuestion(formOf(event.data)) && session?.parentID) return null;
   if (attention.type === "session.execution.failed" && (await scheduledPoolResume(host, attention.sessionID))) return null;
   const dedupe = JSON.stringify([host.id, attention.sessionID, attention.type, attention.eventID ?? event.id ?? ""]);
@@ -211,7 +210,7 @@ export async function notificationFor(
 
 /**
  * Whether this device shows the app's own session notifications and badge. Only the desktop app does: on iOS and
- * Android desktop/session-notifications.ts is a no-op and utils/os-notifications.ts returns early ("mobile/native
+ * Android local session notifications are a no-op and OS notifications return early ("mobile/native
  * notifications should be remote push only"), and MacDockBadgeSync renders nothing off the Mac. Android's come
  * from the host as push (src/features/push); iOS shows none.
  */
@@ -276,7 +275,7 @@ export function useSessionNotifications(input: {
   });
 }
 
-// ---- client presence (hooks/use-client-activity.ts, client-activity-tracker.ts) ----------------
+// ---- client presence ----------------------------------------------------------------------------
 
 interface PresenceHost {
   host: HostStore;
@@ -290,7 +289,7 @@ function focusedSessionOf(input: { focused: () => NotificationTarget | null }, h
 }
 
 /**
- * One presence tracker per host (the source's per-host SessionProvider hook): the focused session
+ * One presence tracker per host: the focused session
  * (the route while the app is actively visible, `focused`), whether the app is on screen
  * (`visible`), real user activity and, on the Mac, the system idle time drive the heartbeat the
  * daemon routes completions by (docs/notifications.md, Presence). The completion-notifications

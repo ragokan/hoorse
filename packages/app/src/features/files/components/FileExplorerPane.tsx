@@ -251,7 +251,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   };
 
   // Files sees no change on its own: it reads a folder when it opens and on Refresh. A new
-  // connection (`host.connectionEpoch()`, the source's `useHostRuntimeConnectionEpoch`) means the app
+  // connection (`host.connectionEpoch()`) means the app
   // was away from the host, as after a stay in the background, and anything written meanwhile is
   // missing; so is what a refresh that failed meanwhile would have shown. Once the host is back on a
   // new connection, read again as Refresh does. A hidden pane reads nothing: it reads once it shows
@@ -426,7 +426,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
                 estimatedItemSize={32}
                 contentStyle={{ paddingTop: 8, paddingBottom: 16 }}
                 class="min-h-0 flex-1"
-                // The source draws its overlay bar on the tree (file-explorer-pane.tsx `useOverlayFlatListScrollbar`): grab / grabbing.
+                // The tree draws an overlay scrollbar: grab / grabbing.
                 scrollbar={isNative ? true : SCROLLBAR_THEME}
                 testID="file-explorer-tree-scroll"
               >
@@ -523,7 +523,7 @@ function TreeRowItem(props: TreeRowItemProps) {
     const current = entry();
     // Add to chat goes to the session showing this folder (FolderAddToChat); with none, no item.
     const scope = props.scope;
-    // A folder opens in Zed (file-explorer-pane.tsx useOpenDirectoryInEditor).
+    // A folder opens in Zed.
     const openInZed = current.kind === "directory" ? directoryEditorOpener(scope) : null;
     return fileActions({
       ...folderFileActions(props.scope, current.path, { kind: current.kind, inTree: true, host: core.host(scope.hostId) }),

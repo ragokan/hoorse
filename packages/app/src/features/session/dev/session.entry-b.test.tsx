@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged in a test consolidation: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-b.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
@@ -640,7 +640,7 @@ describe("session.tracks.test", () => {
     expect(app.layout("id:bottom-overlay-inset")!.height).toBe(TAIL_CLEARANCE - FOOTER_SPACING);
     const footer = last(app, "id:turn-footer-row");
     const footerContentBottom = footer.y + footer.height - FOOTER_SPACING;
-    // The last row ends at least the source's 20 above the pills.
+    // The last row ends at least 20 above the pills.
     expect(pill.y - footerContentBottom).toBeGreaterThanOrEqual(20);
     // Scroll to bottom sits 45 above the list's bottom, above the pills.
     expect(controlOffset(app)).toBe(CONTROL_CLEARANCE);

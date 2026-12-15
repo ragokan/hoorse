@@ -76,8 +76,8 @@ test("android phone: a file opens in the sheet with its touch toolbar; the heade
   for (const key of ["copy-path", "copy-relative-path", "open-file"]) {
     expect(app.shows("id:file-sheet-" + key)).toBe(key !== "open-file");
   }
-  // No Finder and no default app on a phone (the source's desktop host is missing there). Download is there: the
-  // file goes to the share sheet (download-store.ts shareSavedFile).
+  // No Finder and no default app on a phone (the desktop host is missing there). Download is there: the
+  // file goes to the share sheet.
   for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-sheet-" + key)).toBe(false);
   expect(app.shows("id:file-sheet-download")).toBe(true);
   await app.press("id:file-sheet-copy-path");
@@ -197,7 +197,7 @@ test("macOS keeps the pointer sizes: a 44 point toolbar, 20 point buttons, Finde
   expect(app.shows("role:menuitem[Open in default app]")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("role:menu"));
-  // A folder opens in Zed on the Mac (file-explorer-pane.tsx useOpenDirectoryInEditor), and no menu offers any other editor.
+  // A folder opens in Zed on the Mac, and no menu offers any other editor.
   await app.press("id:side-panel-tab-files");
   await app.waitFor("label:docs");
   await app.rightClick("label:docs");

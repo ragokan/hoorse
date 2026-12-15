@@ -27,7 +27,7 @@ import { FilePanelLoading } from "./loading";
 /** An image larger than this isn't read (it would be held in memory as one string): it is unavailable. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
-/** What a document image shows (components/markdown/image-decoding.ts `getMarkdownImageStatus`). */
+/** What a document image shows. */
 type DocumentImageState =
   | { status: "pending" }
   | { status: "ready"; url: string; image?: ImageUrl }
@@ -47,7 +47,7 @@ interface DocumentImages {
 }
 
 /**
- * The document's relative images (components/markdown/images.ts `useMarkdownSource`, image-source.ts): each one
+ * The document's relative images: each one
  * the preview draws is resolved next to the document and read from the host once it is online, then shown from
  * its bytes. One that names no file, isn't an image or is over 4 MiB, or whose read fails while the host is online,
  * is unavailable; a failed read is read again once the host is back, and one still waiting stays pending.
@@ -92,7 +92,7 @@ function createDocumentImages(input: { host: () => HostStore | undefined; scope:
     const current = input.host();
     const sources = wanted();
     if (!current || hostReadState(current) !== "online") {
-      // The source's query, enabled again with the connection: a failed read is read again.
+      // The query is enabled again with the connection: a failed read is read again.
       for (const source of failed) requested.delete(source);
       failed.clear();
       return;
@@ -116,10 +116,10 @@ function createDocumentImages(input: { host: () => HostStore | undefined; scope:
 
 /**
  * One image of the document, drawn in TextView's place (Markdown's `renderImage`): a relative image from its read,
- * a web, `data:` or `blob:` image as it is, in the source's box (styles.ts: `image` alone in its paragraph, the
- * text's width, 320 tall, contained, radius 8; `inlineImage` in a line of text, a square the line's height). While a
- * relative image loads, the box stays empty (source.ts `PENDING_MARKDOWN_IMAGE`); one that can't show says so in the
- * text (`imageFallbackText`: "<alt> (unavailable)").
+ * a web, `data:` or `blob:` image as it is, in its box (`image` alone in its paragraph: the text's width, 320 tall,
+ * contained, radius 8; `inlineImage` in a line of text: a square the line's height). While a relative image loads,
+ * the box stays empty (source.ts `PENDING_MARKDOWN_IMAGE`); one that can't show says so in the text
+ * (`imageFallbackText`: "<alt> (unavailable)").
  */
 function DocumentImage(props: {
   image: TextViewImage;

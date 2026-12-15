@@ -1,6 +1,6 @@
-// Shell keystrokes ("mod+shift+[", "escape escape") as ui Kbd chords: one combo per stroke, key
-// names as the source's ShortcutKey (`Esc`, `Enter`, `Backspace`, `Up`…). A bare Shift+/ shows as "?",
-// as the source's "Shift+?" binding does (`defaultDisplayKeys: ["?"]`); Mod+Shift+/ stays ⇧⌘/.
+// Shell keystrokes ("mod+shift+[", "escape escape") as ui Kbd chords: one combo per stroke, with
+// key names such as `Esc`, `Enter`, `Backspace`, `Up`…. A bare Shift+/ shows as "?"
+// (`defaultDisplayKeys: ["?"]`); Mod+Shift+/ stays ⇧⌘/.
 const KEY_NAMES: Record<string, string> = {
   escape: "Esc",
   enter: "Enter",

@@ -105,7 +105,7 @@ void Promise.all([
       // keep the default
     }
     const core = createFixtureCore({ offlineHost: true });
-    // Opening the host filter retries offline hosts (the source's HostPicker); the fixture link would connect.
+    // Opening the host filter retries offline hosts; the fixture link would connect.
     if (hosts !== "reconnects") fixtureLink(core, "buildbox").retry = () => {};
     withExtFixtures(core);
     const fixture = extFixture(core);

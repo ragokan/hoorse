@@ -1,4 +1,4 @@
-// Main's status pushes (`onLocalDaemonStatus`, the source's `local-daemon-status` event) written to the
+// Main's status pushes (`onLocalDaemonStatus`, the `local-daemon-status` event) written to the
 // status query, and the host of a daemon that came up checked now instead of after its backoff.
 import { cleanup } from "nsh";
 import type { Core } from "../../../core";
@@ -6,8 +6,8 @@ import { onLocalDaemonStatus, localDaemonAvailable } from "./local-daemon-native
 import { parseLocalDaemonStatus, setLocalDaemonStatusData } from "./local-daemon-status";
 
 /**
- * host-runtime.ts `retryHost(serverId)`: check the host with this server ID now. The source finds it
- * among the saved hosts, "This computer" saved with its serverId. Core's local host keeps none until it
+ * `retryHost(serverId)`: check the host with this server ID now. It is found among the saved hosts,
+ * "This computer" saved with its serverId. Core's local host keeps none until it
  * first connects in this launch: it follows discovery, the lock in the home the controller resolved
  * (hosts/discovery.ts `setLocalDaemonHome`), so it is this daemon's host whatever it last knew. A
  * launch that found no daemon thus dials the moment the daemon it started listens. A connected host

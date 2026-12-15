@@ -1,7 +1,6 @@
-// The composer's filled toolbar discs: Send (composer/input/input.tsx `sendButton`, `sendButtonDisc`,
-// `SendButtonContent`) and Stop (composer/index.tsx `ComposerCancelButton`), at either sizing: Send a 28 / 32 pt disc
+// The composer's filled toolbar discs: Send and Stop, at either sizing: Send a 28 / 32 pt disc
 // (`TOOLBAR_DISC_SIZES`, glyph 16), Stop a 30 pt rounded square / 32 pt disc (`TOOLBAR_STOP_SIZES`, glyph 14 / 15).
-// Touch-sized it also takes Send's press contact (composer/input/send-contact.ts).
+// Touch-sized it also takes Send's press contact.
 import { Button as BaseButton } from "nsh/base";
 import { cleanup, View } from "nsh";
 import { Icon, type IconName } from "../icons/Icon";
@@ -60,10 +59,10 @@ export interface DiscButtonProps {
   onLongPress?: () => void;
   /**
    * Touch: a finger went down on it (`true`) or the contact ended (`false`): released, cancelled, or the button went away
-   * with the finger still down. send-contact.ts `useSendContact`: while it is down the caller keeps Send in place.
+   * with the finger still down. While it is down the caller keeps Send in place.
    */
   onContact?: (down: boolean) => void;
-  /** Touch: the caller still holds a contact (`onContact`), so a disabled disc keeps taking it (`useSendGesture`'s `!held && disabled`). */
+  /** Touch: the caller still holds a contact (`onContact`), so a disabled disc keeps taking it. */
   held?: boolean;
 }
 
@@ -123,13 +122,13 @@ export function DiscButton(props: DiscButtonProps) {
 
 /**
  * Touch-sized: a plain view, which hears long presses and the touch's end (`nsh/base`'s Button has neither). One
- * contact presses once (send-contact.ts `useSendGesture`): NSH's long press is never followed by a press
+ * contact presses once: NSH's long press is never followed by a press
  * (touch-and-gestures.md), so a long press's release sends nothing more.
  */
 function TouchDisc(props: DiscButtonProps & { tone: DiscTone }) {
   const size = SIZES[props.tone].touch;
   const slop = floorSlop(size, "touch");
-  // The view going away with the finger down never hears its end (send-contact.ts `targetGone`).
+  // The view going away with the finger down never hears its end.
   cleanup(() => {
     if (props.held) props.onContact?.(false);
   });

@@ -24,5 +24,5 @@ export function resolveSendTooltipLabel(input: { submitButtonAccessibilityLabel:
   return "Send";
 }
 
-/** The input's placeholder, the mockup's at every width (composer/index.tsx's short copy). */
+/** The input's placeholder, the mockup's at every width. */
 export const MESSAGE_PLACEHOLDER = "Message, @files, $skills, /commands";

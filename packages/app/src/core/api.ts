@@ -78,8 +78,7 @@ export function isConnectionEnded(error: unknown): boolean {
 
 /**
  * A display message for any thrown value: the host's own words for a request it refused
- * (the daemon error's `userMessage`), without the requestType/code its message appends
- * (utils/error-messages.ts `toUserFacingErrorMessage`).
+ * (the daemon error's `userMessage`), without the requestType/code its message appends.
  */
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -342,7 +341,7 @@ export class OpenCodeApi {
       agents?: unknown[];
       skills?: unknown[];
       metadata?: Record<string, unknown>;
-      /** False admits the prompt without starting a turn (session/queue-first.ts replacements). */
+      /** False admits the prompt without starting a turn. */
       resume?: boolean;
     },
   ) {
@@ -363,7 +362,7 @@ export class OpenCodeApi {
   }
   /**
    * `session.fork`: a new session holding the messages before `before` (exclusive), or all of
-   * them without it (session/screen.tsx `fork`).
+   * them without it.
    */
   fork(sessionID: string, before?: string, signal?: AbortSignal) {
     return this.native<{ data: SessionInfo }>("POST", `/api/session/${sessionID}/fork`, {
@@ -372,7 +371,7 @@ export class OpenCodeApi {
     }).then((reply) => reply.data);
   }
   /**
-   * `session.generate` (Side chat's /btw, side-chat/actions.ts `btwQuestions.ask`): a one-off
+   * `session.generate` (Side chat's /btw): a one-off
    * answer to `prompt` from the session's context, outside its history. Resolves its text.
    */
   generate(sessionID: string, input: { prompt: string }, signal?: AbortSignal) {
@@ -392,7 +391,7 @@ export class OpenCodeApi {
   revertCommit(sessionID: string, signal?: AbortSignal) {
     return this.native<void>("POST", `/api/session/${sessionID}/revert/commit`, { signal });
   }
-  /** `sessions.inspect_archive`; `scope: "local"` previews the local recovery (sidebar/archive.ts). */
+  /** `sessions.inspect_archive`; `scope: "local"` previews the local recovery. */
   inspectArchive(sessionID: string, scope?: "local") {
     return this.rpc<ArchiveInspection>("sessions.inspect_archive", { sessionID, ...(scope ? { scope } : {}) });
   }
@@ -555,8 +554,7 @@ export class OpenCodeApi {
     });
   }
   /**
-   * `vcs.status`: each uncommitted file's counts without patches. The diff-stat pill's probe
-   * (composer/folder-diff-stat.ts).
+   * `vcs.status`: each uncommitted file's counts without patches. The diff-stat pill's probe.
    */
   vcsStatus(dir: string, signal?: AbortSignal) {
     return this.native<VcsStatusOutput>("GET", "/api/vcs/status", { dir, signal });

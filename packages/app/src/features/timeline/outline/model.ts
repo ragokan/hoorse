@@ -21,10 +21,10 @@ export interface ChatPromptIndex {
 export const CHAT_OUTLINE_RAIL_WIDTH = 36;
 /** `SPACING[2]`. */
 export const CHAT_OUTLINE_RAIL_LEFT = 8;
-/** The pane must be this wide for the rail (column.web.ts `@container (min-width: 918px)`). */
+/** The pane must be this wide for the rail (`@container (min-width: 918px)`). */
 export const CHAT_OUTLINE_MIN_PANEL_WIDTH = 918;
 /**
- * The column's side padding while the rail shows (column.web.ts): the left clears the rail; the right
+ * The column's side padding while the rail shows: the left clears the rail; the right
  * is `clamp(16, width - left - contentMaxWidth, left)`, so a centered column keeps its center.
  * `contentMaxWidth` is `null` for Full window: no cap, so the right keeps the base padding.
  */
@@ -86,7 +86,7 @@ export function resolveActivePromptID(prompts: readonly ChatPrompt[], anchorMess
   return active;
 }
 
-// ---- hover intent (hover-intent.ts) ----
+// ---- hover intent ----
 
 export interface ChatOutlineHoverIntent {
   enter(point: { x: number; y: number }): void;

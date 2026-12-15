@@ -1,5 +1,5 @@
-// The session rename for touch layouts (session-rename/use-session-rename.tsx `modal`): where the row can't rename
-// in place (iOS, Android, the compact layout), Rename opens src/ui's `RenameDialog` (components/rename-modal.tsx).
+// The session rename for touch layouts: where the row can't rename in place (iOS, Android, the compact layout),
+// Rename opens src/ui's `RenameDialog`.
 import { untracked } from "nsh";
 import { errorMessage } from "../../../core";
 import { RenameDialog } from "../../../ui";

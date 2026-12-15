@@ -90,7 +90,7 @@ export interface InlineTextFieldProps {
 }
 
 /**
- * Edits a title in place (session-rename/inline-title-field.tsx): a bare single-line input as big as the
+ * Edits a title in place: a bare single-line input as big as the
  * slot it replaces (100 % of it), with a 1 pt `accent` outline 2 pt outside the box, radius sm, so
  * swapping it in for the text never moves the row. It takes the focus with its text selected; Enter and
  * blur commit, Escape cancels, one outcome only (Enter keeps the focus; the owner decides where it goes).
@@ -136,7 +136,7 @@ export function InlineTextField(props: InlineTextFieldProps) {
 
 export interface SearchInputProps extends Omit<BareInputProps, "size" | "multiline"> {
   /**
-   * `inline` (default): a popover's search row under its header (adaptive-modal-sheet.tsx `inlineSearchRow`:
+   * `inline` (default): a popover's search row under its header (`inlineSearchRow`:
    * row, gap 8, padding 12 × 8, a 1 pt `border` line below, a 14 pt muted glyph; the model picker's).
    * `sheet`: a dialog header's (`searchRow`: padding 24 sides, 12 below, a 16 pt glyph, no line).
    */

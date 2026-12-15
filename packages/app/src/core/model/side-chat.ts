@@ -5,7 +5,7 @@ import { SideChatArchived as SideChatArchivedSchema } from "@hoorse/protocol/app
 import { ArkErrors } from "arktype/runtime";
 import type { SessionInfo } from "../types";
 
-/** The Side chat a fork is named on open (side-chat/host.ts). */
+/** The Side chat a fork is named on open. */
 export const SIDE_CHAT_TITLE = "Side chat";
 
 /** `sessions.archive`'s reply as Side chat's archive reads it; throws unless it is one. */

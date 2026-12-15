@@ -1,6 +1,6 @@
 // Pure sidebar logic.
 // No UI and no signals: everything here is a function of its arguments, tested in logic.test.ts.
-// The settled-activity rule (session-attention/activity.ts) and the Dock badge's count are the Core's:
+// The settled-activity rule and the Dock badge's count are the Core's:
 // `HostStore.settledActivities`, `withDescendants`, `dockBadgeCount`.
 import type { SessionNode, SidebarStatusGroup, StatusBucket } from "../../core";
 import { branchOf } from "../../core/model/git";
@@ -10,7 +10,7 @@ export function sessionRowKey(node: Pick<SessionNode, "serverId"> & { session: {
   return JSON.stringify([node.serverId, node.session.id]);
 }
 
-// ---- components/sidebar/sidebar-workspace-title.ts -------------------------------------------
+// ---- Sidebar workspace title -----------------------------------------------------------------
 
 export function resolveSidebarSessionAccessibilityLabel(input: {
   title: string;
@@ -23,9 +23,9 @@ export function resolveSidebarSessionAccessibilityLabel(input: {
     .join(", ");
 }
 
-// ---- components/sidebar/sidebar-group-visibility.ts ------------------------------------------
+// ---- Sidebar group visibility ------------------------------------------------------------------
 
-/** Keep the 0.7 capacity: a group shows this many rows before "Show more". */
+/** A group shows this many rows before "Show more". */
 export const SIDEBAR_GROUP_LIMIT = 7;
 
 /** The session the route shows (`parseHostSessionRoute`). */
@@ -66,13 +66,13 @@ export function selectSidebarGroupVisibility(input: {
   return { leadingNodes, visibleNodes, canToggle };
 }
 
-/** A group's preview plus whether the user expanded it (use-sidebar-group-previews.ts). */
+/** A group's preview plus whether the user expanded it. */
 export interface SidebarGroupPreview extends SidebarGroupVisibility {
   expanded: boolean;
 }
 
 /**
- * Roots that always show in a collapsed group (use-sidebar-group-previews.ts `activeRoots`):
+ * Roots that always show in a collapsed group:
  * every bucket but done and unknown, and idle only where the host supports Mark as done.
  */
 export function isActiveRoot(bucket: StatusBucket, doneSupported: boolean): boolean {
@@ -81,7 +81,7 @@ export function isActiveRoot(bucket: StatusBucket, doneSupported: boolean): bool
   return true;
 }
 
-// ---- components/sidebar/workspace-meta-row/meta-items.ts + display-preferences/row-items.ts --
+// ---- Workspace meta row items --
 
 export type MetaRowItem = { kind: "host" } | { kind: "project" | "branch"; name: string };
 
@@ -100,7 +100,7 @@ export function selectMetaRowItems(input: {
 // ---- hosts/appearance.ts (host badges: the Core's `hostBadges`) ---------------------------------
 
 /**
- * `showHostLabels` (sidebar-model.tsx): the Host row item is on and the rows span more than one
+ * `showHostLabels`: the Host row item is on and the rows span more than one
  * host (every project's host and every session's, children included).
  */
 export function representedHostCount(projectHosts: readonly string[], nodes: readonly SessionNode[]): number {
@@ -115,16 +115,16 @@ export function representedHostCount(projectHosts: readonly string[], nodes: rea
   return hosts.size;
 }
 
-// ---- utils/project-display-name.ts -----------------------------------------------------------
+// ---- project display name ----------------------------------------------------------------------
 
-/** The initial a generated project icon shows (project-leading-visual.tsx): the last path segment's first letter. */
+/** The initial a generated project icon shows: the last path segment's first letter. */
 export function projectInitial(displayName: string): string {
   const trimmed = displayName.trim();
   const segments = trimmed.split("/").filter(Boolean);
   return (segments[segments.length - 1] || trimmed).charAt(0).toUpperCase();
 }
 
-// ---- components/desktop-sidebar-layout.ts ----------------------------------------------------
+// ---- sidebar layout ----------------------------------------------------------------------------
 
 /** A window shorter than this cannot stack the nav rows above a usable session list. */
 const SHORT_WINDOW_HEIGHT = 600;
@@ -133,7 +133,7 @@ export function resolveSidebarNavLayout(windowHeight: number): "rows" | "strip" 
   return windowHeight < SHORT_WINDOW_HEIGHT ? "strip" : "rows";
 }
 
-// ---- sidebar/navigation.tsx ------------------------------------------------------------------
+// ---- sidebar navigation ------------------------------------------------------------------------
 
 /**
  * The rows Cmd+1…9 and Cmd+[ / ] walk, in sidebar order: each shown group's previewed rows (top-level
@@ -175,7 +175,7 @@ export function sidebarShortcutNumber(targets: readonly SessionSelection[], serv
   return index >= 0 && index < 9 ? index + 1 : null;
 }
 
-// ---- components/sidebar/sidebar-row-backdrop.ts ----------------------------------------------
+// ---- Sidebar row backdrop ----------------------------------------------------------------------
 
 export type SidebarSurfaceBackdrop = "surface-sidebar" | "surface-sidebar-hover" | "surface-sidebar-selected" | "surface2";
 
@@ -185,17 +185,17 @@ export function getSidebarRowBackdrop(input: { selected?: boolean; isHovered?: b
   return "surface-sidebar";
 }
 
-// ---- hooks/history-session-metadata.ts -------------------------------------------------------
+// ---- Session metadata -------------------------------------------------------------------------
 
 /** The current branch out of a `/api/vcs` answer (2.5.1: `{ location, data: { branch: { current } } }`). */
 export function vcsCurrentBranch(answer: unknown): string {
   return branchOf(answer);
 }
 
-// ---- components/sidebar/sidebar-row-window.web.tsx (displayIndex) ----------------------------
+// ---- Row window (displayIndex) ----------------------------------------------------------------
 
 /**
- * One line of the virtualized session list. The source's web row window indexes the same lines
+ * One line of the virtualized session list. The web row window indexes the same lines
  * (`displayIndex`): a status group's header, its previewed rows and "Show more" / "Show less" (no gap line: the
  * next header's own 12 pt top is the mockup's break). `block` names the group a line belongs to (`status:<bucket>`).
  */
@@ -211,7 +211,7 @@ export interface SidebarEntryGroup {
   preview: SidebarGroupPreview;
 }
 
-/** The groups' lines in display order (sidebar-status-list.tsx). */
+/** The groups' lines in display order. */
 export function buildSidebarEntries(groups: readonly SidebarEntryGroup[]): SidebarEntry[] {
   const entries: SidebarEntry[] = [];
   for (const { group, collapsed, preview } of groups) {

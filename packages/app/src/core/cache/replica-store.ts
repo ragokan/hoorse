@@ -1,5 +1,4 @@
-// The cold-start replica (opencode/replica-cache.ts `CachedReplica`, the catalog and pending
-// half): one bounded value per host holding the last synced session catalog and the pending
+// The cold-start replica: one bounded value per host holding the last synced session catalog and the pending
 // permission/form cards, so a cold start (online or offline) shows the host's sessions and
 // waits-for-you cards from the previous run instead of empty states until the host answers.
 // The chat pages are the tail store's (cache/tail-store.ts): with the catalog seeded, a kept
@@ -8,9 +7,9 @@
 import type { FormInfo, PermissionRequest, SessionInfo } from "../types";
 import type { Budget, TailStorage } from "./tail-store";
 
-/** How much catalog a cold start keeps (replica-cache.ts `CACHE_CATALOG`). */
+/** How much catalog a cold start keeps. */
 export const REPLICA_CATALOG = 500;
-/** The stored value's size cap in characters (replica-cache.ts `CACHE_BYTES`, native): one value a cold start parses whole. */
+/** The stored value's size cap in characters (native): one value a cold start parses whole. */
 export const REPLICA_CHARS = 1536 * 1024;
 // Previous envelopes may contain permission metadata and form defaults; do not load them.
 const REPLICA_VERSION = 2;

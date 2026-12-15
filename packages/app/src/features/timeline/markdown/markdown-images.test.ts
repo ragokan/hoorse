@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged into one file: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown-images.test.ts
 import { describe, expect, test } from "nsh/test";
 import { isRemoteImageLoaded, isRemoteImageSource, loadRemoteImage, remoteImageHost } from "./remote-images";

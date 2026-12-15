@@ -170,7 +170,7 @@ test("a pick does not flicker when the switch response beats the session event",
   expect(order).toEqual(["post", "refresh"]);
   expect(controls.model.selectedModel()).toEqual({ providerID: "p", id: "gamma" });
 });
-// resolveAvailableModel in the launcher (new-workspace-screen.tsx): a saved alias or retired
+// resolveAvailableModel in the launcher: a saved alias or retired
 // model is shown and created as the model that will actually run, thinking resolved; Create
 // carries the catalog read's verification time so it does not re-read the catalog first.
 test("the launcher resolves a stale saved model for display and verifies it at Create", async () => {

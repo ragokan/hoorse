@@ -46,14 +46,14 @@ import { OverlayLayer, OverlaySlot, SidebarSlot } from "./slots";
 const HANDLE_POINT = 1;
 
 /**
- * The handles' highlights. The source shows them on a timer after the pointer rests on the handle
- * and hides them at once when it leaves; here the indicator's colour snaps (duration 0) after a
+ * The handles' highlights. They show on a timer after the pointer rests on the handle
+ * and hide at once when it leaves; here the indicator's colour snaps (duration 0) after a
  * hover delay and back with none. Tailwind classes are static, so the delays are written out:
  * SIDEBAR_HANDLE_HIGHLIGHT_DELAY_MS (100) and SIDE_PANEL_HANDLE_HIGHLIGHT_DELAY_MS (150).
  *
- * Sidebar (sidebar-resize-handle.tsx, `clipped`): a 1 pt line of foreground at 25% over the sidebar's
+ * Sidebar (`clipped`): a 1 pt line of foreground at 25% over the sidebar's
  * own right border (the strip is `right: -1`, 6 wide, the line 5 in), hover only: the gap, over the group's border.
- * Side panel (resize-handle.tsx): a 3 pt accent bar from 1 pt before the boundary (`left: -1`), centered on the
+ * Side panel: a 3 pt accent bar from 1 pt before the boundary (`left: -1`), centered on the
  * 1 pt gap (the border), at once while pressed or dragged.
  */
 const SIDEBAR_HANDLE_CLASS =
@@ -64,11 +64,11 @@ const SIDE_PANEL_HANDLE_CLASS =
 /**
  * The sidebar column: `surface-sidebar` with a right `border` (the handle's gap beside it, see HANDLE_POINT; the
  * drawer has none), its chrome row under the traffic lights with the sidebar toggle at its right end (the mockup's
- * `.sb-top`: 12 pt in).
- * It keeps clear of the top and bottom safe areas; the left one the shell's surface pads from 600 pt up
- * (WindowLayoutSurface; resolveDesktopSidebarInsetLeft is 0 docked). As the compact drawer it spans
- * the window (left-sidebar.tsx MobileSidebar).
- */
+  * `.sb-top`: 12 pt in).
+  * It keeps clear of the top and bottom safe areas; the left one the shell's surface pads from 600 pt up
+  * (WindowLayoutSurface; resolveDesktopSidebarInsetLeft is 0 docked). As the compact drawer it spans
+  * the window.
+  */
 function SidebarFrame(props: { drawer?: boolean }) {
   return (
     <View
@@ -90,7 +90,7 @@ function SidebarFrame(props: { drawer?: boolean }) {
         </View>
       </If>
       <View class="min-h-0 flex-1">
-        {/* left-sidebar.tsx: the panel's activity follows the sidebar showing. */}
+        {/* The panel's activity follows the sidebar showing. */}
         <RetainedPanelActivity active={sidebarActive()}>
           <SidebarSlot.Outlet />
         </RetainedPanelActivity>
@@ -100,7 +100,7 @@ function SidebarFrame(props: { drawer?: boolean }) {
 }
 
 /**
- * The sidebar toggle beside the traffic lights (`_layout.tsx` windowSidebarToggle) while the sidebar is closed:
+ * The sidebar toggle beside the traffic lights while the sidebar is closed:
  * absolute at the window's top-left, 1 pt down, a 44 pt row padded past the lights (78 + 12), the 28 pt button
  * pulled 8 pt left. Shown while the window owns the toggle (the route has a sidebar, the lights show), the layout
  * isn't compact (a compact header draws its own hamburger there) and no docked sidebar holds the corner (its chrome
@@ -206,7 +206,7 @@ export function AppShell(props: { children?: JSX.Element }) {
       <SidePanelSheet />
       <OverlaySlot.Outlet />
       <OverlayLayer />
-      {/* App-shell toast placement: below the header (toast-host.tsx, placement "app-shell"):
+      {/* App-shell toast placement: below the header (placement "app-shell"):
           insets.top + the compact header's top padding + the header row. */}
       <ToastHost
         topOffset={safeInsets().top + (isCompact() ? compactHeaderTopPadding() + (isNative && isCompact() ? COMPACT_PHONE_HEADER_HEIGHT : HEADER_INNER_HEIGHT_MOBILE) : HEADER_INNER_HEIGHT)}

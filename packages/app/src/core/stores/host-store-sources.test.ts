@@ -44,7 +44,7 @@ describe("isLocal", () => {
   });
 });
 
-describe("question audience (0.8.17: native ancestry)", () => {
+describe("question audience (native ancestry)", () => {
   test("a native child's question reads Working at once; a root's reads Needs input at once", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const fake = fixtureTransport(core);
@@ -74,7 +74,7 @@ describe("question audience (0.8.17: native ancestry)", () => {
 });
 
 describe("usage limits", () => {
-  test("another Mac's pool names its reset time, which the limit reads as is (0.8.18)", async () => {
+  test("another Mac's pool names its reset time, which the limit reads as is", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const fake = fixtureTransport(core);
     const resetAt = "2099-01-01T08:30:00Z";
@@ -123,7 +123,7 @@ describe("background shells", () => {
     expect(host.sessionBucket(fixtureIds.idle)).toBe("waiting");
     // The badge model reads the same running job.
     expect(host.sessionStatusModel(fixtureIds.idle).label).toBe("Waiting");
-    // The session itself still allows Mark as done (use-mark-done.ts); its row is not quiet.
+    // The session itself still allows Mark as done; its row is not quiet.
     expect(host.canMarkDone(fixtureIds.idle)).toBe(true);
     const row = findNode(sessionTree(core.hosts()), fixtureIds.idle)!;
     expect(rollupBuckets(core.hosts(), [row], "quietness").get(row)).toBe("waiting");
@@ -134,7 +134,7 @@ describe("background shells", () => {
   });
 });
 
-describe("running jobs of any kind (0.8.17)", () => {
+describe("running jobs of any kind", () => {
   test("a Code Mode job reads Waiting and holds the session's attention until it reports back", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const fake = fixtureTransport(core);

@@ -33,7 +33,7 @@ export interface PanelTabKind<T extends PanelTarget = PanelTarget> {
   /** Kept across launches (default true). */
   persist?: boolean;
   /**
-   * The tab's unread mark (reactive; workspace-tab-presentation.tsx `unread`): a side chat's reply that
+   * The tab's unread mark (reactive): a side chat's reply that
    * finished while it wasn't looked at, a /btw answer not yet read. The row never marks the active tab.
    */
   unread?: (target: T) => boolean;
@@ -44,7 +44,7 @@ export interface PanelTabKind<T extends PanelTarget = PanelTarget> {
   status?: (target: T) => ActivityState | null;
   /**
    * A tab the user types in (a side chat): opening it (`openInSidePanel`) gives the side
-   * panel the folder's focus, so its keys (⌘F) go to it (side-panel/open.ts `typing`).
+   * panel the folder's focus, so its keys (⌘F) go to it.
    */
   focusOnOpen?: boolean;
   /**
@@ -90,8 +90,7 @@ export function resourceKeyOf(target: PanelTarget): string {
 }
 
 /**
- * The fixed tabs' presentation until a feature registers their kinds
- * (screens/workspace/workspace-tab-presentation.tsx).
+ * The fixed tabs' presentation until a feature registers their kinds.
  */
 const BUILT_IN: Record<string, { label: string; icon: IconName; tooltip: string }> = {
   files: { label: "Files", icon: "files", tooltip: "Browse workspace files" },

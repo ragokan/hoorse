@@ -272,7 +272,7 @@ export function Select(props: SelectProps) {
 }
 
 /**
- * A titled `Select` on iOS and Android (select-field.tsx): the trigger, a button labelled "<label> (<value>)", opens
+ * A titled `Select` on iOS and Android: the trigger, a button labelled "<label> (<value>)", opens
  * `ComboboxPopover` titled `title`; "Loading..." stands for the rows while `loading` has none. Disabled, it
  * doesn't open.
  */
@@ -336,7 +336,7 @@ export interface DropdownTriggerProps {
 }
 
 /**
- * An outlined button-shaped trigger with a chevron (dropdown-trigger.tsx): `border-accent` 1 px, button
+ * An outlined button-shaped trigger with a chevron: `border-accent` 1 px, button
  * geometry (default `sm`), label `foreground`, chevron at the button icon size, muted, nudged 1 pt down.
  */
 export function DropdownTrigger(props: DropdownTriggerProps) {
@@ -381,7 +381,7 @@ export interface ComboboxProps {
 }
 
 /**
- * A searchable list in the combobox look (ui/combobox.tsx): typing filters the rows; the input sits in a
+ * A searchable list in the combobox look: typing filters the rows; the input sits in a
  * field chrome; rows, popup and check are `Select`'s.
  */
 export function Combobox(props: ComboboxProps) {

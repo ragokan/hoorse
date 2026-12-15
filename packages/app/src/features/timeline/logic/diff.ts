@@ -206,7 +206,7 @@ const PREVIEW_MAX_ROWS = 1_000;
 const PREVIEW_MAX_CHARACTERS = 128_000;
 
 /**
- * Past 1,000 rows, 128,000 characters or 8,000 runs a diff is not previewed (git/diff-preview.ts). Runs
+ * Past 1,000 rows, 128,000 characters or 8,000 runs a diff is not previewed. Runs
  * are the lines' word segments (the native view's rows are the real bound now; no tokens are attached).
  */
 export function isDiffPreviewTooLarge(lines: Iterable<DiffLine>): boolean {

@@ -1,4 +1,4 @@
-// The b10 projector oracle (rows.ts at 1980f56f94), kept unchanged for the differential fuzz in
+// The projector oracle (rows.ts), kept unchanged for the differential fuzz in
 // rows-stream.test.ts: the incremental createChatStream must produce the same rows, items, head and state.
 import { poolUsageLimit, poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import { poolUsageLimitFromError, poolUsageLimitMessage } from "./usage-limit";

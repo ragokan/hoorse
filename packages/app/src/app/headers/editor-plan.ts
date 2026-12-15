@@ -60,7 +60,7 @@ export function resolveFolderFilePaths(input: { path: string; folderRoot: string
   return { absolutePath: `${within}${relativePath}`, relativePath };
 }
 
-// ── planner.ts ──────────────────────────────────────────────────────────────────────────────────
+// ── Planner ─────────────────────────────────────────────────────────────────────────────────────
 
 export interface PlanEditorOpenInput {
   editorId: DesktopEditorId;
@@ -102,7 +102,7 @@ export function planEditorOpen(input: PlanEditorOpenInput): OpenDesktopTargetInp
   };
 }
 
-// ── ssh-host.ts ─────────────────────────────────────────────────────────────────────────────────
+// ── SSH host ────────────────────────────────────────────────────────────────────────────────────
 
 // A hostname or IPv4 address, as the URL parser lowercases it. IPv6 keeps its brackets and fails.
 const SSH_HOST = /^[a-z0-9][a-z0-9.-]{0,252}$/;
@@ -140,7 +140,7 @@ export function editorOpenHost(hostId: string): { isLocal: boolean; sshHost: str
   return { isLocal: false, sshHost: hosts.sshHost?.(hostId) ?? null };
 }
 
-// ── directory.ts ────────────────────────────────────────────────────────────────────────────────
+// ── Open in editor ──────────────────────────────────────────────────────────────────────────────
 
 /**
  * Opens a folder inside the folder `scope` names in Zed: here for this Mac's own host,

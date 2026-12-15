@@ -1,7 +1,6 @@
-// Android remote push (the source's push-notifications/ and notification-open/): registers the Expo push token
-// with every connected host (session-context.tsx `startPushNotifications`), revokes it when a host is removed
-// (host-runtime.ts `removeHost`), and opens the session a pressed notification names (NotificationOpenRouter).
-// iOS, the Mac and the web do nothing, as in the source, where iOS remote push is off. The native side is
+// Android remote push: registers the Expo push token with every connected host, revokes it when a host is
+// removed, and opens the session a pressed notification names (NotificationOpenRouter).
+// iOS, the Mac and the web do nothing, since iOS remote push is off. The native side is
 // ext/hoorse-push (FCM as nsh-extra's push provider); see README.md.
 import { appInfo, effect, Notifications, platform, signal, Storage } from "nsh";
 import type { Core, HostStore } from "../../core";

@@ -116,7 +116,7 @@ describe("WS outbound ArkType validation", () => {
     }
   });
 
-  // Bundling resolves the source's `.js` imports, as a packaged consumer does, and fails on a
+  // Bundling resolves the `.js` imports, as a packaged consumer does, and fails on a
   // definition the precompiler refuses.
   it("precompiles every validator into small functions", async () => {
     // A single function for the whole protocol made V8's Maglev tier spend ~800 MB and seconds compiling it.

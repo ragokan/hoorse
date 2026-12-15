@@ -5,7 +5,7 @@
 // object falls back whole when it isn't an object (arrays included), keys this build doesn't know
 // stay at every level (`"+": "ignore"`), and the version reads as 1.
 //
-// `notifications.playSound` is kept here as in the source, and nothing in Hoorse nsh reads it: its
+// `notifications.playSound` is kept here, and nothing in Hoorse nsh reads it: its
 // notification sound is Settings › Notifications' own (Storage `@hoorse:system/notifications`).
 import type { DesktopSettings, DesktopSettingsPatch } from "@hoorse/protocol/desktop-bridge";
 import { isRecord } from "@hoorse/protocol/guards";

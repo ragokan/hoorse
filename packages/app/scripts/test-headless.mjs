@@ -1,12 +1,12 @@
 // The headless test sweep CI runs (packages/app/AGENTS.md): every *.test.ts(x) under src/,
 // ext/ and dev/, each on its own engine in its own process (`nsh test -j 1 <file>`) — the
 // isolation the serial runner gave, with several files in flight at once (
-// HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own
-// (since a75b67240), but the Rust builds in target/ are shared: see the warm-up below.
+// HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own,
+// but the Rust builds in target/ are shared: see the warm-up below.
 // Left out, as before: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs
 // those on the simulator and emulator), the live tests (network: "live", which talk to the
 // real daemon), and one dev file that already failed on NSH main 4e51a98 (verified
-// 2026-12-11, so it is not a 0.9.0 regression):
+// 2026-12-11, so it is not a regression):
 // - src/features/files/dev/file-views.reread.test.tsx — both cases hit the runner's 30 s limit
 //   waiting for the paged reader's scroll reveal under the headless macOS runner.
 // Run it by hand with `nsh test -j 1 <file>`; lift the exclusion when it passes again.

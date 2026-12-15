@@ -1,7 +1,7 @@
 // The host's Azure costs, one read source per window. The daemon reads the usage proxy behind the host's Azure providers
 // (`azure.costs.get.request`); a null report means no proxy is configured on the host, which hides the
-// feature, and a failed read keeps the last report. The source's `createReadSource` is core's `ExtResource`.
-// The source follows the host's connection (as OpenDesign's source does).
+// feature, and a failed read keeps the last report. `createReadSource` is core's `ExtResource`.
+// The source follows the host's connection.
 import { AzureCostReport, type AzureCostWindow } from "@hoorse/protocol/azure-costs";
 import { ExtResource, type ReadState } from "../../core/ext/resource";
 import type { UsagePreferences } from "../../core/ext/usage/preferences";

@@ -185,7 +185,7 @@ export async function loadExplorerPrefs(): Promise<void> {
   }
 }
 
-// ---- Reveal requests (file-explorer/reveal-request.ts)
+// ---- Reveal requests
 
 export interface RevealRequest {
   path: string;

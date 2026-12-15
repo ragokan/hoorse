@@ -1,11 +1,11 @@
 // Which presentation `nsh/base`'s pickers take, so src/ui styles the one that shows, and the compact sheet look
-// they share (adaptive-modal-sheet.tsx `SheetBackground` / `SheetHandle`, menu-surface.tsx's sheet).
+// they share.
 import { platform, View, windowSize } from "nsh";
 import type { MenuPresentation } from "nsh/base";
 import { isCompact } from "../../app/platform/form-factor";
 import { FIT_CONTENT_MAX_HEIGHT, SHEET_HANDLE_BAR_CLASS } from "./bottom-sheet";
 
-/** How a menu presents in a compact window (menu-context.ts `MenuCompactMode`): an anchored popover, or a bottom sheet. */
+/** How a menu presents in a compact window: an anchored popover, or a bottom sheet. */
 export type MenuCompactMode = "popover" | "sheet";
 
 /**

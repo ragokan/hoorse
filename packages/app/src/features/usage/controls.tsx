@@ -101,7 +101,7 @@ export function UsageOptions() {
       testID="usage-options-menu"
     />
   );
-  // usage/options.tsx:40: `DropdownMenu compactMode="sheet"`, `DropdownMenuContent align="end" width={340} sheetTitle`.
+  // `DropdownMenu compactMode="sheet"`, `DropdownMenuContent align="end" width={340} sheetTitle`.
   return (
     <Popover
       open={open()}

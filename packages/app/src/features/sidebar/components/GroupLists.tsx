@@ -43,8 +43,7 @@ export function GroupToggleRow(props: { expanded: boolean; onPress: () => void; 
 // ---- by status -------------------------------------------------------------------------------
 
 /**
- * A status group's glyph at rest (sidebar-status-list.tsx `StatusGroupLeadingVisual`): the pinned group's
- * is the muted pin; every other group's is its status glyph.
+ * A status group's glyph at rest: the pinned group's is the muted pin; every other group's is its status glyph.
  */
 function StatusGroupLeadingVisual(props: { group: SidebarStatusGroup }) {
   return (

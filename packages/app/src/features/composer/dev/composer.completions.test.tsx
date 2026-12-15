@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/composer/dev/composer.completions.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { callLog } from "./call-log";
@@ -71,7 +71,7 @@ describe("completions.test", () => {
     await app.keyboard.press("enter");
     await app.waitUntil(() => app.value("id:message-input") === "/side ");
     expect(find(app, "POST", "/api/session/ses_fx_idle/command").length).toBe(0);
-    // Escape on a lone leading command clears it (use-completions.ts dismiss).
+    // Escape on a lone leading command clears it.
     await app.clear("id:message-input");
     await app.type("id:message-input", "/");
     await app.waitFor("id:composer-autocomplete-list");
@@ -195,7 +195,7 @@ describe("completions.test", () => {
     await app.waitFor("id:composer-file-attachment-pill");
     await app.keyboard.press("enter");
     const prompt = await waitForCall(app, "POST", "/api/session/ses_fx_idle/prompt");
-    // Read through the folder service (folderDrop) and inlined, as the source does for small files.
+    // Read through the folder service (folderDrop) and inlined for small files.
     const files = prompt.body?.files as { name?: string; uri?: string }[] | undefined;
     expect(files?.some((file) => file.name === "src/scheduler.ts" && file.uri?.startsWith("data:"))).toBe(true);
     app.dispose();

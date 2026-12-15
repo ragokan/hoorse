@@ -282,7 +282,7 @@ export class FakeTransport implements HostTransport {
   /** Media hashes answered 413 (the daemon's too-large refusal). */
   readonly tooLargeMedia = new Set<string>();
   /**
-   * The host's connected clients (Settings → Host → Devices, 0.8.17): this Mac (the caller), then
+   * The host's connected clients (Settings → Host → Devices): this Mac (the caller), then
    * an iPad over Tailscale. Change it with `setConnectedClients`.
    */
   connectedClients: ConnectedClient[] = fixtureConnectedClients(Date.now());
@@ -841,7 +841,7 @@ export class FakeTransport implements HostTransport {
     this.setPins(this.pins.filter((entry) => entry.sessionID !== sessionID));
   }
 
-  /** OpenCode's clear on archive (opencode-improved annotations/marks-store.ts): the pin and the Done mark go. */
+  /** Clears marks on archive: the pin and the Done mark go. */
   private clearMarks(sessionID: string): void {
     this.clearPin(sessionID);
     if (this.done.some((entry) => entry.sessionID === sessionID)) {
@@ -1453,7 +1453,7 @@ export class FakeTransport implements HostTransport {
       return json({ location: { directory }, data });
     }
     if (path === "/api/location" && method === "GET") {
-      // `location.get` keeps the folder as spelled (0.8.17): a symlink or another spelling is its own
+      // `location.get` keeps the folder as spelled: a symlink or another spelling is its own
       // Location of the target's project. A missing folder is refused.
       const folder = this.fakeFolder(q("location[directory]") ?? "");
       // The project holding the folder (a subfolder's too), as native VCS reports it.
@@ -1614,7 +1614,7 @@ export class FakeTransport implements HostTransport {
       case "sessions.inspect_archive": {
         const session = this.session(input.sessionID);
         const children = this.descendants(session.id);
-        // A folder that cannot be inspected offers a local-only archive (sidebar/archive.ts).
+        // A folder that cannot be inspected offers a local-only archive.
         const recovery = this.archiveRecovery.has(session.id);
         const local = recovery && input.scope === "local";
         return {
@@ -1694,7 +1694,7 @@ export class FakeTransport implements HostTransport {
     return session;
   }
 
-  /** `session.fork`: a new session with the source's messages before `before` (all without it). */
+  /** `session.fork`: a new session with the source session's messages before `before` (all without it). */
   private fork(sessionID: string, before: string | undefined): SessionInfo {
     const source = this.session(sessionID);
     const messages = this.timelines.get(sessionID)?.messages ?? [];

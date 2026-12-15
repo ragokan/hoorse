@@ -1,5 +1,5 @@
-// Leaving a removed host on the compact Settings stack (navigation/settings-navigation.test.ts):
-// planReturnAfterHostRemoval's plans (src/app/navigation/stack.test.ts covers the pops themselves).
+// Leaving a removed host on the compact Settings stack: planReturnAfterHostRemoval's plans
+// (src/app/navigation/stack.test.ts covers the pops themselves).
 //   nsh test src/features/settings/dev/host-removal.test.ts
 import { expect, test } from "nsh/test";
 import type { Route } from "../../../app";

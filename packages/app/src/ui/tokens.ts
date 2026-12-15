@@ -1,6 +1,6 @@
 // Raw color data of the app's theme: the only TS file allowed to hold hex values (AGENTS.md).
 //
-// Ink & Signal (0.9.1, mockup 01): every surface, line, text level and status colour of a theme is mixed from its
+// Ink & Signal (mockup 01): every surface, line, text level and status colour of a theme is mixed from its
 // palette (`InkPalette`), once, when this module loads (`THEME_OPTIONS`): nothing is computed while rendering.
 // The Monokai palettes are the filters' own; Hoorse Dark has no Monokai palette, so its inputs are its own surface,
 // text and status-dot colours. The colour maths is src/ui/color.ts.
@@ -246,7 +246,7 @@ function buildInkColors(ink: InkPalette) {
     statusDotRunning: ink.cyan,
     statusDotWaiting: ink.cyan,
 
-    // Markdown's text selection (`components/markdown/styles.ts`).
+    // Markdown's text selection.
     terminal: { selectionBackground: "rgba(255, 255, 255, 0.2)" },
 
     // Code colours (NSH's theme `syntax` group, #6065): Monokai Pro's mapping, from this theme's own palette:
@@ -334,7 +334,7 @@ export interface ThemeOption {
   colors: SemanticColors;
 }
 
-/** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are appearance-section.tsx `THEME_LABELS`. */
+/** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. */
 export const THEME_OPTIONS: readonly ThemeOption[] = [
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
   { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
@@ -352,14 +352,14 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 }
 
 // ---------------------------------------------------------------------------
-// Identity colors (styles/identity-colors.ts). Order is load-bearing.
+// Identity colors. Order is load-bearing.
 // ---------------------------------------------------------------------------
 
 // The names live in core so the host palette uses the same list; the colours stay here (theme tokens).
 export { DEFAULT_IDENTITY_COLOR_NAMES, IDENTITY_COLOR_NAMES, type DefaultIdentityColorName, type IdentityColorName } from "../core/model/identity-colors";
 
 export const IDENTITY_FOREGROUND_DARK: Record<IdentityColorName, string> = {
-  // 0.9.0's exact colours: keep them, stored host colours and projects name them.
+  // Exact colours kept as-is: stored host colours and projects name them.
   indigo: "#9299d5",
   violet: "#a392d5",
   pink: "#d87da3",

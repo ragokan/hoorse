@@ -1,4 +1,4 @@
-// Tab retention (side-panel/retention.ts): the active tab and the most recent tabs before it
+// Tab retention: the active tab and the most recent tabs before it
 // stay mounted (hidden), up to the shared limit of three, so switching away and back keeps a
 // file's or a side chat's scroll position and drafts.
 const RETAINED_PANEL_TAB_LIMIT = 3;

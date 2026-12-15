@@ -33,13 +33,13 @@ const FAKE_DATA_DIR = "/Users/fake/Library/Application Support/Hoorse";
 
 let system: LocalDaemonSystem | null = null;
 let userDataPath: string | null = null;
-/** `process.env` of the source's main process: the app's own environment, then the login shell's. */
+/** `process.env` of the main process: the app's own environment, then the login shell's. */
 let processEnv: ProcessEnv = {};
 
 /**
  * How long to wait for an editor CLI to report a spawn failure before its launch counts as
  * started. The spawn itself answers within milliseconds; a CLI still running after this has
- * handed off to the editor and is left detached (never killed), as the source's detached spawn.
+ * handed off to the editor and is left detached (never killed).
  */
 const EDITOR_SPAWN_GRACE_MS = 2_000;
 
@@ -56,11 +56,11 @@ function loginShellDeps(): LoginShellEnvDependencies {
 /**
  * Editor launches through this system (desktop/editors.ts `configureDesktopEditorLauncher`): the
  * login shell's environment first (its PATH), then the editor CLI by execFile with that
- * environment, which runs the candidates nsh.json's `process.execute` grants cannot name (a tool
- * on the login PATH, the tool in ~/Applications). The CLI is never killed: a spawn failure
- * surfaces at once and falls through; a CLI still running after the grace has handed off and
- * keeps running detached, exactly as the source's spawn does.
- */
+  * environment, which runs the candidates nsh.json's `process.execute` grants cannot name (a tool
+  * on the login PATH, the tool in ~/Applications). The CLI is never killed: a spawn failure
+  * surfaces at once and falls through; a CLI still running after the grace has handed off and
+  * keeps running detached.
+  */
 function editorLauncher(): { ensureEnv(): Promise<void>; loginPath(): string | null; spawnDetached(input: { command: string; args: readonly string[] }): Promise<void> } {
   return {
     ensureEnv: () => ensureLoginShellEnv(loginShellDeps()),
@@ -96,8 +96,8 @@ export function configureLocalDaemonSystem(next: LocalDaemonSystem | null): void
   userDataPath = next ? (process.dataDir ?? (next.real() ? null : FAKE_DATA_DIR)) : null;
   processEnv = next ? { ...next.hostEnv() } : {};
   configureDesktopEditorLauncher(next ? editorLauncher() : null);
-  // Prewarm the login-shell environment at boot (main.ts `void ensureLoginShellEnv()`), so the
-  // first editor click does not wait on the user's shell. It caches; failures keep the host env.
+  // Prewarm the login-shell environment at boot, so the first editor click does not wait
+  // on the user's shell. It caches; failures keep the host env.
   if (next && userDataPath !== null) void ensureLoginShellEnv(loginShellDeps());
 }
 
@@ -222,7 +222,7 @@ const OWNED_CHECK_INTERVAL_MS = 5_000;
 
 let localDaemon: Promise<LocalDaemon> | null = null;
 let createdLocalDaemon: LocalDaemon | null = null;
-/** The crash check's timer: the source's `unref()`ed interval, which ends with the app's process here. */
+/** The crash check's timer: an `unref()`ed interval, which ends with the app's process here. */
 let ownedCheck: ReturnType<typeof setInterval> | null = null;
 
 /** Created after the login shell environment arrives, since HOORSE_HOME and PATH come from it. */
@@ -321,7 +321,7 @@ export async function startLocalDaemonFromSettings(): Promise<LocalDaemonStatus>
 let commandHandlers: Record<string, DesktopCommandHandler> | null = null;
 
 /**
- * commands.ts: what the app asks main for (`invokeDesktopCommand`), called directly here:
+ * What the app asks main for (`invokeDesktopCommand`), called directly here:
  * `get_desktop_settings`, `patch_desktop_settings`, `desktop_local_daemon_status`,
  * `desktop_local_daemon_start`.
  */

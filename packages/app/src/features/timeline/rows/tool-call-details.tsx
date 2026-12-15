@@ -39,10 +39,10 @@ const CODE_WELL = `${BOX} bg-surface-well`;
 const WELL_PADDING = "px-[14px] py-[11px]";
 /**
  * A well under a tool row or in the tool sheet is a box of its own (the code block's frame: mockup 01 draws no card around
- * an open row); in a card it is the well alone, and the card's ring is the one frame.
- */
+  * an open row); in a card it is the well alone, and the card's ring is the one frame.
+  */
 const wellClass = (boxed: boolean) => (boxed ? CODE_WELL : "bg-surface-well");
-/** The line number gutter (highlighted-content.tsx). */
+/** The line number gutter. */
 const GUTTER_TEXT = `font-mono ${textSize.code} ${lineHeight.code} text-foreground-muted`;
 
 type DetailWithScript = ToolCallDetail;
@@ -119,10 +119,10 @@ const toolPaneLine = () => lineHeightOf(appearanceSettings().codeFontSize, "code
 
 /**
  * A read or write's code in nsh's native read-only Editor (desktop; phones render
- * HighlightedLinesMobile below) (highlighted-content.tsx's HighlightedLines):
- * syntax colors from the file's name, long lines scrolling sideways inside the view, and - when
+ * HighlightedLinesMobile below): syntax colors from the file's name, long lines
+ * scrolling sideways inside the view, and - when
  * `startLine` is set (a read) - the file's own line numbers. The Editor has no first-line offset
- * in 0.9 (it numbers from 1 within the text shown), so inside the cap a TSX gutter column beside
+ * (it numbers from 1 within the text shown), so inside the cap a TSX gutter column beside
  * the Editor carries them: one right-aligned text of the numbers joined by newlines at the same
  * code-line rows (tool code does not wrap and folding is off, so gutter and Editor rows match 1:1, and
  * the Editor does not scroll inside its box there). Past the cap the Editor scrolls inside its
@@ -452,9 +452,8 @@ function SubAgentSections(props: { detail: Extract<ToolCallDetail, { type: "sub_
 }
 
 /** One result file of a tool call's details (tool-call-details.tsx `ToolResultFiles`): an image, inline
- * or stored as `media:`, shows as a pressable image opening in the lightbox (the source's
- * `NativeUserMessageImage`); a stored original is read for its preview, and anything else keeps the
- * name/mime pill. */
+ * or stored as `media:`, shows as a pressable image opening in the lightbox; a stored original is read
+ * for its preview, and anything else keeps the name/mime pill. */
 function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[number] }) {
   const env = useOptionalTimeline();
   const file = props.file;
@@ -724,7 +723,7 @@ export interface ToolCallDetailsContentProps {
   class?: string;
 }
 
-/** How far above the end a reader can be and still follow a running command's newest line (use-follow-end.ts). */
+/** How far above the end a reader can be and still follow a running command's newest line. */
 const FOLLOW_END_SLACK = 24;
 
 /**
@@ -783,8 +782,8 @@ function createFollowEnd(running: () => boolean) {
   };
 }
 
-// The newest window of each running command read so far (the source's query cache), so details that open
-// again carry on from where the last read ended.
+// The newest window of each running command read so far, so details that open again carry on from where the
+// last read ended.
 const liveReads = new WeakMap<HostStore, Map<string, LiveShellOutput>>();
 const LIVE_READS_KEPT = 16;
 

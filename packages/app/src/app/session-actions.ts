@@ -1,4 +1,4 @@
-// A session's actions (session/actions.ts openSessionActions): one runs at a time per session; its
+// A session's actions: one runs at a time per session; its
 // label is the pending state ("Archiving…" disables the session's other actions) and a
 // failure is the session's action error, which the session screen shows by its composer until the
 // next send clears it. While no mounted component shows a session's errors

@@ -1,5 +1,4 @@
-// The horizontal scrollers' registry the drawer's open swipe reads (contexts/horizontal-scroll-context.tsx,
-// gestures.ts `failWhileScrolled`):
+// The horizontal scrollers' registry the drawer's open swipe reads:
 //   nsh test src/app/layout/horizontal-scroll.test.ts
 import { expect, test } from "nsh/test";
 import { horizontalScrolledRight, registerHorizontalScrollOffset, unregisterHorizontalScrollOffset } from "./mobile-panels";

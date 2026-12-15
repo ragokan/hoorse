@@ -162,7 +162,7 @@ test("tabs select and close", async () => {
   await app.waitFor("text:selected: side-chat · open: 3");
 });
 
-test("tabs: a tab's status mark sits past its glyph's bottom-right corner (status-icon.tsx)", async () => {
+test("tabs: a tab's status mark sits past its glyph's bottom-right corner", async () => {
   const app = await openGallery("tabs");
   await app.waitFor("id:st-running-icon");
   // The glyph's 14 pt frame; the mark's right and bottom edges past the frame's.
@@ -224,7 +224,7 @@ test("pressables: rows select, variants press, expanded reaches screen readers",
 
 test("IconButton expanded: a panel toggle is announced, not highlighted; a popup trigger highlights while open", async () => {
   const app = await openGallery("pressables");
-  // icon-button-chrome.ts highlights on `open` (a menu trigger's state) only; header-toggle-button.tsx sets none.
+  // Icon buttons highlight on `open` (a menu trigger's state) only; the panel toggle sets none.
   // The toggle shares Sort's state: pressing Sort opens it with the pointer elsewhere.
   await app.press("id:pressable-sort");
   expect(app.accessibility("id:iconbtn-expanded")?.expanded).toBe(true);

@@ -1,6 +1,6 @@
 // Phone checks on the Android emulator (scripts/device-test.sh android): what the software keyboard does to the
 // transcript when a question's own field types. A headless run has no keyboard and no native focus scroll, so the
-// layout of the lifted transcript shows only here. Session questions headless: session.questions.test.tsx.
+// layout of the lifted transcript shows only here.
 //   scripts/device-test.sh android src/features/session/dev/session.questions.device.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";

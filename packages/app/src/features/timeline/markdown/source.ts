@@ -1,5 +1,4 @@
-// Source adaptation for the timeline's Markdown (components/markdown/renderer.tsx, source.ts,
-// link-target.ts), reduced to what NSH's TextView needs.
+// Source adaptation for the timeline's Markdown (source.ts), reduced to what NSH's TextView needs.
 import type { TextViewBlock, TextViewDocument } from "nsh/base";
 
 // Schemes a Markdown link may carry. `file:` is a folder file link the file-link resolver opens.
@@ -45,7 +44,7 @@ function collectLinkLabels(node: unknown, url: string, labels: string[]) {
 
 /**
  * Native asks before a web link opens unless every link to it shows its own URL
- * (link-target.ts `shouldConfirmExternalLink`): a label that differs from the target, or a target
+ * (`shouldConfirmExternalLink`): a label that differs from the target, or a target
  * the document never shows as a link, asks. A bare URL the text links shows itself and opens.
  */
 export function shouldConfirmExternalLink(document: TextViewDocument, url: string): boolean {
@@ -95,7 +94,7 @@ function transformQuote(block: TextViewBlock): TextViewBlock {
 }
 
 /**
- * Quotes become custom nodes: the source's quote has a copy button (quote-block.web.tsx), which the
+ * Quotes become custom nodes: they have a copy button, which the
  * TextView's own blockquote does not draw. An alert stays a blockquote: TextView draws its icon and title.
  */
 export function withQuoteNodes(document: TextViewDocument): TextViewDocument {

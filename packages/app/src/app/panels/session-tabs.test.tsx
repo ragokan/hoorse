@@ -1,6 +1,6 @@
-// openSessionInSidePanel (agent-tracks.tsx openHiddenSubagent, use-parent-agent.ts open): a session tab in
+// openSessionInSidePanel (agent-tracks.tsx openHiddenSubagent): a session tab in
 // the route folder's panel, the tab already showing it, or the session's route where the panel can't.
-//   nsh test src/app/panels/session-tabs.test.ts
+//   nsh test src/app/panels/session-tabs.test.tsx
 import { Text } from "nsh";
 import { expect, test } from "nsh/test";
 import { resetNavigation, route } from "../navigation/router";

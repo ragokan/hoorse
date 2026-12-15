@@ -1,5 +1,5 @@
-// The actions the shell itself handles: the layout toggles (`_layout.tsx` toggleAgentList,
-// side-panel/layout.tsx's handler), settings, the side panel tabs and Window › Bring All to Front.
+// The actions the shell itself handles: the layout toggles (toggleAgentList and the side panel handler),
+// settings, the side panel tabs and Window › Bring All to Front.
 // Features register the rest (session.*, command-center.*, message-input.*…) with registerAction.
 import { registerActions } from "./registry";
 import { isSettingsRoute } from "../navigation/routes";
@@ -65,7 +65,7 @@ export function registerShellActions(): () => void {
       },
     },
     { id: "settings.toggle", run: () => toggleSettings() },
-    // Escape closes Settings only wide (use-shortcuts.ts: `!compact && closeSettings(...)`);
+    // Escape closes Settings only wide (`!compact && closeSettings(...)`);
     // compact leaves it to the stack's own Back.
     { id: "settings.close", when: () => isSettingsRoute(route()) && !isCompact(), run: () => closeSettings() },
     {
@@ -77,7 +77,7 @@ export function registerShellActions(): () => void {
       },
     },
     {
-      // panel.tsx's handler (priority 120, in the column and the sheet alike): on the fixed
+      // The side panel's handler (priority 120, in the column and the sheet alike): on the fixed
       // Files tab ⌘W hides the panel; on another tab it closes that tab.
       id: "folder.tab.close.current",
       when: () => {

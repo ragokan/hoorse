@@ -29,7 +29,7 @@ export function usageHostSelection(core: Core) {
   };
 }
 
-// ── The minute clock (utils/relative-time-ticker.ts "minute") ─────────────────────────────────────
+// ── The minute clock ─────────────────────────────────────────────────────────────────────────────
 
 const MINUTE_MS = 60_000;
 const now = signal(Date.now());

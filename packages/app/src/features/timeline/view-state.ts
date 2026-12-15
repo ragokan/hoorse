@@ -25,7 +25,7 @@ export interface DisclosureHoldRequest {
   apply: () => void;
 }
 
-/** What the lightbox shows for an image (attachment-lightbox.tsx `ImageLightboxSource`). */
+/** What the lightbox shows for an image. */
 export type LightboxOriginal = { type: "uri"; uri: string } | { type: "failed" } | { type: "too-large" };
 
 /** An image the lightbox shows (a tool image's original or a user message's attachment). */
@@ -169,10 +169,10 @@ export interface TimelineEnvironment {
   /**
    * The session's `/command` and `$skill` hints (agent-commands `AgentCommandsProvider`): null while its chat can't
    * write. A reply links each it names and a press inserts it into the composer.
-   */
+    */
   commandHints?: () => CommandHints | null;
   /**
-   * The user message's rewind (session/screen.tsx `revertUserMessage`): rewinds to the delivered prompt
+   * The user message's rewind: rewinds to the delivered prompt
    * `messageID` (`files`: conversation and files). Undefined while the session takes no writes or a turn runs,
    * which hides the rewind menu.
    */

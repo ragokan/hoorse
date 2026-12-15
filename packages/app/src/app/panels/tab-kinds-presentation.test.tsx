@@ -4,7 +4,7 @@ import { signal, Text } from "nsh";
 import { expect, test } from "nsh/test";
 import { registerPanelTabKind, tabStatus, tabTitle, tabUnread } from "./tab-kinds";
 
-test("unread and status come from the kind (workspace-tab-presentation.tsx unread / statusBucket); none without them", () => {
+test("unread and status come from the kind; none without them", () => {
   const unread = signal(true);
   const off = registerPanelTabKind<{ kind: "probe"; id: string }>({
     kind: "probe",

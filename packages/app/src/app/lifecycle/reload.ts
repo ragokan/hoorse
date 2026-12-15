@@ -12,7 +12,7 @@ import { rememberSelectionForRoute } from "../navigation/last-session-selection"
 import { isRestorableRoute, route } from "../navigation/router";
 import { STORAGE_KEYS, writeJson } from "../storage";
 
-/** How long a reload waits for pending saves (main.ts CACHE_FLUSH_DEADLINE_MS). */
+/** How long a reload waits for pending saves. */
 export const RELOAD_FLUSH_DEADLINE_MS = 2_000;
 
 const generationSignal = signal(0);
@@ -66,8 +66,8 @@ export async function reloadApp(): Promise<boolean> {
         ? { kind: "session" as const, hostId: current.hostId, sessionId: current.sessionId }
         : current;
     // An archived open is saved as its live last route (above), but never remembered as the
-    // selection: ?archived=1 opens keep the last live selection (navigate-to-last-session.ts,
-    // use-archived-session-exit.ts: only a released or live session is remembered).
+    // selection: ?archived=1 opens keep the last live selection (only a released or live
+    // session is remembered).
     const rememberOnReload = !(current.kind === "session" && current.archived);
     const flush = Promise.allSettled([
       ...[...flushers].map(async (run) => run()),

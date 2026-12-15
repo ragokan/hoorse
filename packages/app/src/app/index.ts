@@ -32,7 +32,7 @@ export {
   type WindowChromeCorners,
 } from "./window/region";
 export { appBuild, appVersion, isDevelopmentBuild, MIN_DAEMON_VERSION } from "./app-info";
-// Saving a host's file on this device (download-store.ts): ~/Downloads on the Mac, the share sheet on phones.
+// Saving a host's file on this device: ~/Downloads on the Mac, the share sheet on phones.
 export {
   canDownloadFiles,
   configureDownloads,
@@ -280,7 +280,7 @@ export {
   toggleSettings,
   type NavigateOptions,
 } from "./navigation/router";
-// The last session selection (stores/last-session-selection.ts): the session or new-session draft
+// The last session selection: the session or new-session draft
 // the user was last on, across launches and routes.
 export {
   createLastSessionSelectionStore,
@@ -462,7 +462,7 @@ export {
   type SettingsPageScope,
 } from "./settings/pages";
 
-// Host unreachable (screens/workspace/workspace-route-state-views.tsx)
+// Host unreachable
 export {
   formatConnectionStatus,
   hostConnection,

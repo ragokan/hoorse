@@ -72,7 +72,7 @@ export function createBackgroundWork(host: () => HostStore | undefined, sessionI
   });
   const jobs = computed(() => inventory()?.data());
   const phase = () => inventory()?.state().phase;
-  // The model's error status (background-work/model.ts `stale`): an automatic retry must not
+  // The model's error status: an automatic retry must not
   // remove Retry while the user is reaching for it, so the failure latches until a read lands
   // ready (or an explicit retry clears it below). Rows stay shown stale meanwhile.
   const loadFailed = signal(false);
@@ -89,7 +89,7 @@ export function createBackgroundWork(host: () => HostStore | undefined, sessionI
   const project = (jobs: readonly JobInfo[]): BackgroundWorkItem[] => {
     const seen = new Set<string>();
     for (const job of jobs) {
-      // A subagent is not a background task (Hoorse background-work/host.ts project()): it shows in the
+      // A subagent is not a background task: it shows in the
       // subagents track, and launchedSubagents still reads its job, so a waiting parent keeps working.
       if (job.kind === "subagent") continue;
       const id = job.kind === "shell" ? job.shellID : job.id;

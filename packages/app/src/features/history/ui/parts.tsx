@@ -1,5 +1,5 @@
 // History's small parts: the query-highlighted text (the palette's, typo-tolerant), the summary row
-// (history/summary.tsx) and the host errors banner. The host filter pill is src/ui's `HostFilter`.
+// and the host errors banner. The host filter pill is src/ui's `HostFilter`.
 import { View } from "nsh";
 import { Button, Icon, UiText } from "../../../ui";
 import { HighlightedText as PaletteHighlightedText } from "../../palette/ui/rows";

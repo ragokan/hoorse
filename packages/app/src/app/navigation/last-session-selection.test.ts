@@ -256,7 +256,7 @@ test("only live session and new-session routes remember a selection", () => {
   for (const route of others) expect(selectionForRoute(route)).toBe(null);
 });
 
-test("an empty draft id is kept, as the source keeps it", () => {
+test("an empty draft id is kept", () => {
   expect(selectionForRoute({ kind: "new", hostId: "remote", folder: "/work", draftId: "", draftHostId: "" })).toEqual({
     serverId: "remote",
     newSession: { folder: "/work", draftId: "", draftServerId: "" },

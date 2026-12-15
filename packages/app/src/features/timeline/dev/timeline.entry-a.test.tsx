@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged test files (app-features-a): each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/dev/timeline.entry-a.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
@@ -135,8 +135,8 @@ describe("timeline.cards.test", () => {
   });
 
   test("typing an answer keeps the focus in the input, key after key", async () => {
-    // Every key changes the draft, and the input stays the one being typed in (the source's `FieldInput`
-    // keeps its view and its focus across renders).
+    // Every key changes the draft, and the input stays the one being typed in (it keeps its view and its focus
+    // across renders).
     const app = await cards();
     await app.type("id:question-form-input", "Valkey");
     expect(app.value("id:question-form-input")).toBe("Valkey");
@@ -162,7 +162,7 @@ describe("timeline.cards.test", () => {
   });
 
   test("Submit keeps the keyboard focus while it sends and after a failed send", async () => {
-    // The source's buttons stay the same views while the answer is sent and when it comes back.
+    // The buttons stay the same views while the answer is sent and when it comes back.
     const app = await cards({ platform: "macos" });
     await app.press("id:dev-fail-replies");
     await app.press("label:Redis");
@@ -275,13 +275,14 @@ describe("timeline.controls.test", () => {
     await app.waitFor("id:diff-line:old:2");
     // The headless runner reports nsh's own base tint for the row view (its green/red at 12%); a real window draws the
     // app's `diff-add-line` and `diff-remove-line` over it (`classes`, DiffViewer), which diff-themes.screens.test.tsx
-    // checks on the pixels.
+     // checks on the pixels.
     expect(app.viewStyle("id:diff-line:new:2")?.backgroundColor).toBe("#4ade801f");
     expect(app.viewStyle("id:diff-line:old:2")?.backgroundColor).toBe("#f871711f");
-    // The +/- signs are their own texts beside the code, as the source's prefix glyphs were part of the line.
+    // The +/- signs are their own texts beside the code, not part of the line.
     await app.waitUntil(() => app.texts().includes("+") && app.texts().includes("\u2212"));
     // The code face at its weight (`codeFontStyle()`: SF Mono SemiBold), its keyword in the theme's syntax
-    // colours (the default Monokai Pro Darker's red). The native parse lands after the first frame (plain until then), hence the wait.
+    // colours (the default Monokai Pro Darker's red). The native parse lands after the first frame (plain until then),
+    // hence the wait.
     await app.waitUntil(() => app.spanStyle("id:diff-viewer >> text:const base").color === "#fc618dff", { timeout: 10_000 });
     const added = app.spanStyle("id:diff-viewer >> text:const base");
     expect(added.fontFamily).toBe("ui-monospace");

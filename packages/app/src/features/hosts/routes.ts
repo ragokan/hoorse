@@ -42,7 +42,7 @@ export function routeKeyFaultsOf(host: HostStore): RouteKeyFaults {
 }
 
 
-// ---- Add backup address (backup-route-form.ts) -------------------------------------------------
+// ---- Add backup address -------------------------------------------------------------------------
 
 export interface BackupRouteDraft {
   address: string;

@@ -1,7 +1,6 @@
-// Host › Projects (screens/projects-screen.tsx and components/project-edit-sheet.tsx): the host's visible
-// projects. Each row has a pencil that edits the project's name and icon in a popup, and Remove (hide). The list is
-// core's (use-project-catalog.ts: `projectOptions` over the host's projects, control folder and hidden ids); Remove is
-// `host.hideProject`; edits go through `hostProjects(host)`.
+// Host › Projects: the host's visible projects. Each row has a pencil that edits the project's name and icon in a
+// popup, and Remove (hide). The list is core's `projectOptions` over the host's projects, control folder and hidden
+// ids; Remove is `host.hideProject`; edits go through `hostProjects(host)`.
 import { computed, List, Picker, signal, View, type Accessor } from "nsh";
 import { isCompact, isDesktop } from "../../app";
 import {
@@ -48,7 +47,7 @@ import {
 } from "../../ui";
 import { errorMessage, useHost } from "./shared";
 
-/** The form's control size: `md` on compact layouts, `sm` otherwise (the source's `FieldControlSize`). */
+/** The form's control size: `md` on compact layouts, `sm` otherwise. */
 const fieldSize = () => (isCompact() ? "md" : "sm");
 
 function initialOf(name: string): string {
@@ -84,7 +83,7 @@ export function ProjectsPage(props: { hostId?: string }) {
 // ---- list ------------------------------------------------------------------------------------
 
 /**
- * use-project-catalog.ts: `data` (no control folder) and `visibleProjects` (no hidden ones either), empty
+ * Returns `data` (no control folder) and `visibleProjects` (no hidden ones either), empty
  * until the control folder is known: nothing can be told apart from it before.
  */
 function catalogProjects(host: HostStore, withHidden: boolean): CatalogProject[] {
@@ -100,7 +99,7 @@ function ProjectsList(props: { host: HostStore }) {
   const visible = () => catalogProjects(props.host, false);
   // The list waits for the control folder (nothing can be told apart from it before).
   const loading = () => props.host.connected() && props.host.controlFolder() === null;
-  // use-project-catalog.ts: the failed projects read (core's `projectsError`), or the lost connection.
+  // The failed projects read (core's `projectsError`), or the lost connection.
   const error = (): unknown => {
     const failed = props.host.projectsError();
     if (failed) return failed;
@@ -327,7 +326,7 @@ function ProjectEditSheet(props: {
     });
     if (!file) return;
     if (file.status === "tooLarge" || !file.file) throw new Error("Icon must be 512 KB or smaller");
-    // icon-validation.ts: 512 KB, a PNG, JPEG, GIF, WebP or ICO by its bytes, square up to 1024×1024.
+    // Icons are limited to 512 KB, a PNG, JPEG, GIF, WebP or ICO by its bytes, square up to 1024×1024.
     const icon = validateProjectIcon(new Uint8Array(await file.file.arrayBuffer()));
     form.setPickedImage({ fileName: file.name, mimeType: icon.mimeType, data: icon.data });
     imagePreview.set(null);

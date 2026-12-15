@@ -204,7 +204,7 @@ describe("status sources", () => {
     return { connected: true, status: idle, permissions: [], forms: [], done: false, ...changes };
   }
 
-  describe("running jobs (0.8.17)", () => {
+  describe("running jobs", () => {
     test("attention waits while the session or a descendant works; input and failure never wait", () => {
       const entries = [
         { id: "parent", activity: "attention" as const, working: false },

@@ -1,4 +1,4 @@
-// The one identity palette's names, ordered by hue and tone for the picker grids. 0.9.0's ten names keep their exact
+// The one identity palette's names, ordered by hue and tone for the picker grids. The ten original names keep their exact
 // colours (src/ui/tokens.ts); hosts and projects share this list and its stored values.
 export const IDENTITY_COLOR_NAMES = [
   "indigo",
@@ -27,7 +27,7 @@ export const IDENTITY_COLOR_NAMES = [
   "blue",
 ] as const;
 
-/** 0.9.0's original ten colours: unpicked Default colours hash over this list only (added colours are picked). */
+/** The original ten colours: unpicked Default colours hash over this list only (added colours are picked). */
 export const DEFAULT_IDENTITY_COLOR_NAMES = [
   "violet",
   "sky",

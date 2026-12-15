@@ -1,4 +1,4 @@
-// File drops on the session (the source's FileDropZone): dropping local files on the session
+// File drops on the session: dropping local files on the session
 // screen attaches them to its composer. It needs the session's Composer to hand its drop sink to
 // the screen (Composer forwards `registerDropSink` to its SessionComposer). Headless (`dropFiles`
 // is a headless step) and on a Mac:

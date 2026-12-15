@@ -1,6 +1,5 @@
-// `anchorRoom` (autocomplete-popover/index.tsx's measured anchor, placement.ts's room): a list above an anchor
-// stops 12 pt under the top inset, measured again as the anchor grows and when the list opens again. The keyboard's
-// lift has no headless keyboard to drive it; `roomAboveAnchor` takes it off.
+// `anchorRoom`: a list above an anchor stops 12 pt under the top inset, measured again as the anchor grows and when the
+// list opens again. The keyboard's lift has no headless keyboard to drive it; `roomAboveAnchor` takes it off.
 import { type App, expect, open, test } from "nsh/test";
 import { roomAboveAnchor } from "../anchor-room";
 

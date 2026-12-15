@@ -35,7 +35,7 @@ export function popupAnimationProps(animation: PopupAnimation): {
   };
 }
 
-/** Floating surface (hover-card.tsx `surface`, menus): `surface1`, 1 px `border` (the faint line), radius 8, shadow md. */
+/** Floating surface (hover cards, menus): `surface1`, 1 px `border` (the faint line), radius 8, shadow md. */
 export const POPOVER_CLASS = "bg-surface1 border border-border rounded-lg shadow-md overflow-hidden";
 /** POPOVER_CLASS in two parts, for a card whose own view takes the border (HoverCard `watchesPresses={false}`). */
 const POPOVER_FRAME_CLASS = "bg-surface1 rounded-lg shadow-md overflow-hidden";
@@ -62,8 +62,8 @@ export interface PopoverProps {
   /** The user tried to close it (Escape, a press outside), whether or not it closes. */
   onCancel?: () => void;
   /**
-   * In the compact layout (menu-context.ts `compactMode`): `"popover"` (default) stays a popover; `"sheet"` shows
-   * the content in a bottom sheet instead (menu-surface.tsx `MenuSheetSurface`: as tall as its content up to 80 %
+   * In the compact layout (`compactMode`): `"popover"` (default) stays a popover; `"sheet"` shows
+   * the content in a bottom sheet instead (`MenuSheetSurface`: as tall as its content up to 80 %
    * of the window, the 0.52 backdrop, gorhom's handle, `sheetTitle` above, the safe area's inset plus 4 below). The
    * trigger keeps opening it. Read when it is made.
    */
@@ -118,7 +118,7 @@ function TriggeredPopover(props: PopoverProps) {
 }
 
 /**
- * `Popover` with `compactMode="sheet"` in the compact layout (menu-surface.tsx `MenuSheetSurface`): the trigger
+ * `Popover` with `compactMode="sheet"` in the compact layout (`MenuSheetSurface`): the trigger
  * opens a content-sized `BottomSheet`; the content is a menu page (4 pt above and below) under `sheetTitle`, in a
  * scroller that clears the safe area's bottom inset by 4 (`MenuSheetScrollView`). The sheet lifts over the
  * keyboard (gorhom's `keyboardBehavior="interactive"`, what a content-sized sheet does).
@@ -193,7 +193,7 @@ export interface HoverCardProps {
   align?: "start" | "center" | "end";
   offset?: number;
   /**
-   * Stays closed, and closes, while true (ui/hover-card.tsx `disabled`): the turn stats' card while its
+   * Stays closed, and closes, while true: the turn stats' card while its
    * press popover is open.
    */
   disabled?: boolean;
@@ -218,22 +218,22 @@ export interface HoverCardProps {
 }
 
 /**
- * The open hover card's close (ui/hover-card.tsx `openCardCloseByLayer`): one card at a time. A card that opens
+ * The open hover card's close: one card at a time. A card that opens
  * closes it at once, with no close grace and no fade, instead of leaving it beside the new one for those 180 ms,
- * which stacked a card per row the pointer crossed. The source keeps one per overlay layer, so a card in a card
+ * which stacked a card per row the pointer crossed. One close is kept per overlay layer, so a card in a card
  * opens over it; no card here holds another.
  */
 let openCardClose: (() => void) | null = null;
 
 /**
- * A hover-opened card (ui/hover-card.tsx): the popover surface, 100 ms close grace, 80 ms fade in and out, one
- * open at a time. On iOS and Android it never shows (the source's card is web-only: its trigger is drawn alone).
+ * A hover-opened card: the popover surface, 100 ms close grace, 80 ms fade in and out, one
+ * open at a time. On iOS and Android it never shows (the card is web-only: its trigger is drawn alone).
  */
 export function HoverCard(props: HoverCardProps) {
   if (isNative) return props.trigger;
   // Controlled always, so another card's opening can close it.
   const ownOpen = signal(false);
-  // A card another trigger's card replaced goes at once: no ending look, no fade (hover-card.tsx `fadesOut`).
+  // A card another trigger's card replaced goes at once: no ending look, no fade.
   const fadesOut = signal(true);
   const open = () => !props.disabled && (props.open ?? ownOpen());
   const closeNow = () => {

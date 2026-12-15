@@ -1,6 +1,6 @@
-// The Command Center's open state and contribution registry (the source's keyboard-shortcuts-store
-// `commandCenterOpen` / `commandCenterScope`, store.ts and provider.tsx). Opening reports to the
-// shell (`setCommandCenterOpen`), so shortcuts conditioned on a closed palette stand down.
+// The Command Center's open state and contribution registry (`commandCenterOpen` / `commandCenterScope`,
+// store.ts and provider.tsx). Opening reports to the shell (`setCommandCenterOpen`), so shortcuts
+// conditioned on a closed palette stand down.
 import { cleanup, effect, signal } from "nsh";
 import { setCommandCenterOpen } from "../../app";
 import type { CommandCenterContribution, CommandCenterContributionSnapshot } from "./logic/contributions";
@@ -61,7 +61,7 @@ export function replaceCommandCenterContributions(
 const noContributions: readonly CommandCenterContribution[] = [];
 
 /**
- * The source's `useCommandCenterActions`: call in a component body. While `enabled()` holds, the
+ * `useCommandCenterActions`: call in a component body. While `enabled()` holds, the
  * palette lists `actions()` under `sourceId`; all inputs are tracked, and the registration goes with
  * the component. `loading()`: still resolving what it will list, before it is enabled or with part of
  * its list; the Command Center has not settled, so its selection keeps following the first result.

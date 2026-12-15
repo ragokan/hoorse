@@ -1,4 +1,4 @@
-// The side panel's session and Side chat tabs' marks (workspace-tab-presentation.tsx `unread`, `statusBucket`).
+// The side panel's session and Side chat tabs' marks (`unread`, `statusBucket`).
 //   nsh test src/features/session/tab-presentation.test.ts
 import { expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
@@ -19,7 +19,7 @@ async function readyCore() {
   return { core, host };
 }
 
-test("status: sessionActivityState, with the source's \"done\" as no mark", async () => {
+test("status: sessionActivityState, with \"done\" as no mark", async () => {
   const { host } = await readyCore();
   expect(sessionTabStatus(host, fixtureIds.needsPermission)).toBe("needs_input");
   expect(sessionTabStatus(host, fixtureIds.needsAnswer)).toBe("needs_input");

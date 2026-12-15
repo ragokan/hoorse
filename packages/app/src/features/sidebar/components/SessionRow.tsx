@@ -43,7 +43,7 @@ const KEBAB_BOX_CLASS = cx(
   sizingClass("mt", { touch: -5, pointer: 0 }).replaceAll("mt-[-", "-mt-["),
 );
 
-/** The live kebab (sidebar-workspace-menu.tsx trigger). */
+/** The live kebab (workspace menu trigger). */
 const KEBAB_CLASS = cx("group ml-0.5 hover:bg-surface2", KEBAB_BOX_CLASS);
 
 /** The kebab's glyph: 14 pt on a pointer, 18 on touch. */
@@ -103,8 +103,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
   const kebabOpen = signal(false);
   const colourOpen = signal(false);
   const imagePicking = signal(false);
-  // The row itself, which takes the keyboard back when a rename ends by Enter or Escape
-  // (use-session-rename.tsx focusRow).
+  // The row itself, which takes the keyboard back when a rename ends by Enter or Escape.
   let rowRef: ViewRef | undefined;
   onRecycle(
     () => sessionRowKey(props.node),
@@ -177,7 +176,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                 contextOpen.set(open);
                 if (open) hovered.set(false);
               }}
-              // The context menu offers the folder; the kebab does not (sidebar-workspace-row.tsx offers it there only by project, which is gone).
+              // The context menu offers the folder; the kebab does not.
               items={<SessionMenuItems actions={actions} node={node} selected={selected} withFolder onProjectColour={() => colourOpen.set(true)} />}
             >
               <View
@@ -317,7 +316,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                         </View>
                       </View>
                       <View class="min-w-0 flex-row items-center gap-[5px]" style={{ height: rowLine() }} testID="sidebar-workspace-meta-line">
-                        {/* The host's pin (sidebar-workspace-row-content.tsx): the muted pin, ahead of what the row reports. */}
+                        {/* The muted pin, ahead of what the row reports. */}
                         <If when={actions.pinned()}>
                           <View class="shrink-0 items-center justify-center" testID="sidebar-workspace-pinned-indicator" accessibilityLabel="Pinned">
                             <Icon name="pin" size={sizedValue(META_GLYPH)} color="foreground-muted" />
@@ -457,7 +456,7 @@ function MetaItem(props: { item: MetaRowItem; hostBadge: HostBadgeModel | null }
 }
 
 /**
- * Pin or unpin without opening the menu (sidebar-workspace-row.tsx `SessionPinButton`). It shares the kebab's
+ * Pin or unpin without opening the menu. It shares the kebab's
  * reveal, so a row's trailing slot keeps its width while hover changes; on touch it is always shown.
  */
 function SessionPinButton(props: { actions: SessionActions }) {

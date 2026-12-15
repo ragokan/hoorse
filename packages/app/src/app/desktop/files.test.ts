@@ -119,7 +119,7 @@ test("another host, or a local host whose daemon is not the one running, is refu
   error = null;
   await openPathInDefaultApp({ hostId: "local", path: `${HOME}/code/app/README.md` }).catch((e: unknown) => (error = e));
   expect(error instanceof DesktopFileError && error.message === "This file is on another host").toBe(true);
-  // Reveal in Finder is gated to local hosts without the daemon recheck, as in the source.
+  // Reveal in Finder is gated to local hosts without the daemon recheck.
   await revealPathInFinder({ hostId: "local", path: "~/code/app" });
   expect(stale.opened).toEqual([["-R", `${HOME}/code/app`]]);
   stale.restore();

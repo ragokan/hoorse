@@ -1,4 +1,4 @@
-// A session's automatic Claude resumes (opencode/pool-resume.ts): read while retained, read again on
+// A session's automatic Claude resumes: read while retained, read again on
 // the session's execution/inbox/archive/delete events, config changes and reconnects; cancel reads,
 // deletes and reads again; Stop cancels then interrupts.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";

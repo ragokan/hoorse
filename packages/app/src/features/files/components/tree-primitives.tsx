@@ -116,7 +116,7 @@ export function ToolbarButton(props: {
   icon: IconName;
   selected?: boolean;
   disabled?: boolean;
-  /** The source's explorer buttons pass 8 (`ToolbarButton hitSlop`): presses that land near the frame count. */
+  /** Explorer buttons pass 8: presses that land near the frame count. */
   hitSlop?: number | Partial<Edges>;
   testID?: string;
   onPress: () => void;

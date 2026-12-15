@@ -1,7 +1,6 @@
 // Android Back in the compact shell (src/app/layout/MobilePanels.tsx, the catch-all in src/app/root.tsx): the session
-// list Back opens from a chat is the root of Back, and a press nothing else consumes leaves the app through leaveApp
-// (Default's d779d7600c, back-handler.android.ts). Headless runs link no native task module, so the fixture stands in
-// for it and counts the moves (`leaves:N`).
+// list Back opens from a chat is the root of Back, and a press nothing else consumes leaves the app through leaveApp.
+// Headless runs link no native task module, so the fixture stands in for it and counts the moves (`leaves:N`).
 import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/mobile-app.tsx";

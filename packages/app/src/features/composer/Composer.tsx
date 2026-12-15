@@ -31,7 +31,7 @@ export interface ComposerProps {
   hostId: string;
   sessionId: string;
   /**
-   * The dock above the queued prompts: the session's notices (session/screen.tsx renders them above the composer).
+   * The dock above the queued prompts: the session's notices, rendered above the composer.
    */
   dock?: JSX.Element;
   autoFocus?: boolean;
@@ -47,8 +47,8 @@ export interface ComposerProps {
   setFullscreen?: (fullscreen: boolean) => void;
   inlineCapacity?: number;
   /**
-   * The session takes changes (session/screen.tsx `sessionAllowsWrites`: its lease active, its service taking
-   * writes, no version mismatch, not archived), on top of the host's connection. Without it, the connection.
+   * The session takes changes (its lease active, its service taking writes, no version mismatch, not archived),
+   * on top of the host's connection. Without it, the connection.
    */
   writable?: () => boolean;
   /** Registers this composer's file-drop sink with the session's drop zone (null on unmount). */
@@ -78,7 +78,7 @@ export function Composer(props: ComposerProps) {
   );
 }
 
-/** session/pool-resume.tsx `canceled`: Stop also cancelled the session's automatic resume. */
+/** Stop also cancelled the session's automatic resume. */
 const POOL_RESUME_CANCELED = "Automatic resume canceled. An already-starting turn may still arrive.";
 
 /** The dock's flexShrink weight: far above the input's 1, so the input keeps its height until the dock is gone. */
@@ -96,10 +96,10 @@ function SessionComposer(props: ComposerProps) {
   const sessionId = props.sessionId;
   const session = { hostId, sessionId };
   useSessionActionErrors(session);
-  // Pane ownership of the composer's shortcuts (session/keyboard.tsx, agent-controls):
+  // Pane ownership of the composer's shortcuts (agent-controls):
   // isActiveComposer — this pane has the folder's focus. The panel pane is interactive only as
   // a column; as a sheet it is the focused pane while the sheet covers the chat. The chat pane
-  // behind the sheet is not active (the source's hasOverlayAbove early return), and a composer
+  // behind the sheet is not active, and a composer
   // outside every pane (a dev entry) is always active.
   const inPanel = pane.pane === "panel";
   const sheetUp = () => pane.pane !== null && sidePanelSheetVisible();
@@ -115,13 +115,13 @@ function SessionComposer(props: ComposerProps) {
   const info = () => host()?.session(sessionId);
   const directory = () => info()?.location.directory ?? null;
   const connected = () => host()?.connected() ?? false;
-  // session/screen.tsx `writable`: what gates sending, queueing, client commands, attachments and Stop; the
+  // `writable` gates sending, queueing, client commands, attachments and Stop; the
   // input itself follows the connection (`isConnected`).
   const writable = () => connected() && (props.writable?.() ?? true);
   const status = () => host()?.sessionStatus(sessionId);
   const isRunning = () => sessionIsRunning(status());
-  // session/pool-resume.tsx usePoolResumeControls: an automatic resume the session owns can be stopped too;
-  // `canStop` is what the source gives the input as isAgentRunning and the interrupt shortcut as running.
+  // An automatic resume the session owns can be stopped too;
+  // `canStop` is what the input receives as isAgentRunning and the interrupt shortcut as running.
   const poolResume = untracked(host)?.poolResume(sessionId);
   if (poolResume) cleanup(poolResume.retain());
   const canStop = () => isRunning() || (poolResume?.rows().length ?? 0) > 0;
@@ -141,7 +141,7 @@ function SessionComposer(props: ComposerProps) {
     onPickerClose: () => { if (isDesktop) input?.focus(); },
   });
   // The Command Center's Model/Thinking/Mode rows for this session, while its pane is focused and
-  // the controls take writes (agent-control-registration.tsx in the source).
+  // the controls take writes.
   useAgentControlPalette({
     model: controls.model,
     serverId: hostId,
@@ -150,7 +150,7 @@ function SessionComposer(props: ComposerProps) {
     enabled: () => pane.focused() && !controls.model.disabled(),
   });
 
-  // session/screen.tsx submitPrompt: apply the shown selection, then route a leading /command and $skills.
+  // submitPrompt: apply the shown selection, then route a leading /command and $skills.
   // `first`: Queue first's admission instead of a plain prompt.
   const admitWith = async (submission: Submission, options: { signal: AbortSignal }, first?: QueueFirst) => {
     const current = host();
@@ -186,7 +186,7 @@ function SessionComposer(props: ComposerProps) {
       model: untracked(controls.model.selectedModel),
       permissions: untracked(controls.selectedPermissions),
       running: untracked(isRunning),
-      // session/screen.tsx applyShownSelection: a failure is logged, the command still runs.
+      // applyShownSelection: a failure is logged, the command still runs.
       applyShownSelection: () =>
         controls.applyShownSelection().catch((error) => {
           console.error("[Composer] could not apply the shown level and mode before compacting", error);
@@ -225,7 +225,7 @@ function SessionComposer(props: ComposerProps) {
       const current = host();
       if (current) await current.sendQueuedNow(sessionId, id);
     });
-  // session/screen.tsx interrupt: poolResume.stop() ("Interrupting"; refused unless writable), then the input
+  // Interrupt: poolResume.stop() ("Interrupting"; refused unless writable), then the input
   // takes the focus.
   function interrupt() {
     if (untracked(writable) && !untracked(pending)) {
@@ -345,7 +345,7 @@ function SessionComposer(props: ComposerProps) {
     return error === undefined ? undefined : actionErrorMessage(error);
   };
 
-  // A file added to this session moves focus to its input, as the source's onAddToChat does.
+  // A file added to this session moves focus to its input.
   cleanup(
     onAddedToChat((session) => {
       if (session.hostId === hostId && session.sessionId === sessionId) input?.focus();

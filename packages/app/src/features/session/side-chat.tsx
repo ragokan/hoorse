@@ -73,7 +73,7 @@ export async function confirmSessionArchive(sessionID: string, inspection: Archi
   return question ? confirmDialog(question) : true;
 }
 
-/** The side chat tab kind (panel.tsx's `side-chat` case). Returns its remover. */
+/** The side chat tab kind. Returns its remover. */
 export function registerSideChatTabKind(): () => void {
   return registerPanelTabKind<SideChatTarget>({
     kind: SIDE_CHAT_KIND,
@@ -106,11 +106,10 @@ export function registerSideChatTabKind(): () => void {
 }
 
 /**
- * The session tab kind (panel.tsx's `session` case, frame.tsx `Session: SideChat`): a subagent, or the way back to
- * a parent, shown by the Side chat's panel. Its parent is the route's session (panel.tsx `parentSessionID`), none
- * when the session works in another folder (`independent`). Kept across launches; it closes without asking
- * (panel.tsx `closePanelTab`). No unread mark (the source's `hasUnreadCompletion` is the Side chat's). Returns its
- * remover.
+ * The session tab kind (frame.tsx `Session: SideChat`): a subagent, or the way back to a parent, shown by the Side
+ * chat's panel. Its parent is the route's session, none when the session works in another folder (`independent`).
+ * Kept across launches; it closes without asking. No unread mark (the unread-completion mark belongs to the Side
+ * chat). Returns its remover.
  */
 export function registerSessionTabKind(): () => void {
   return registerPanelTabKind<SessionTabTarget>({
@@ -310,8 +309,8 @@ export function sessionSideChats(props: SessionSideChatsProps) {
     registerAction({
       id: SIDE_CHAT_ACTION,
       // Gated on the fork target's readiness (the palette/shortcut path); the menu shows the
-      // route-based reason through `reason` below (new-tab-menu.tsx reads the action's reason,
-      // which is this target-aware one — the header button uses the route-based `reason`).
+      // route-based reason through `reason` below (the action's reason is this target-aware
+      // one — the header button uses the route-based `reason`).
       reason: () => baseReason() ?? (panelTargetReady() ? null : "Available after the first response"),
       run: (context: ActionContext) => {
         const scope = untracked(props.scope);
@@ -370,7 +369,7 @@ export interface ManagedSideChatAnswer {
 }
 
 /**
- * ManagedSideChatActions' answer (side-sessions/managed-actions.tsx): null unless the owner
+ * The managed Side chat actions' answer: null unless the owner
  * lists this session as a Side chat. The answer is the last assistant item outside the running
  * turn (the snapshot's items plus head, minus the running turn), with the user item before it
  * as its question; null answer until the Side chat has one (the subtitle still shows).
@@ -403,10 +402,9 @@ export function managedSideChatAnswer(input: {
 }
 
 /**
- * The managed Side chat footer's actions (side-chat/answer-actions.tsx SideAnswerActions, as
- * the /btw panel's): Send to main chat appends the question and answer to the parent composer's
- * draft; Copy puts the answer on the clipboard. Rendered at the stream's end by SessionView for
- * a panel session with a parent.
+ * The managed Side chat footer's actions: Send to main chat appends the question and answer to
+ * the parent composer's draft; Copy puts the answer on the clipboard. Rendered at the stream's
+ * end by SessionView for a panel session with a parent.
  */
 export function ManagedSideChatActions(props: {
   host: HostStore;

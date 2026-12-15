@@ -65,8 +65,8 @@ export function sessionForkHandler(input: {
       const selection = untracked(input.selection);
       const result = await runSessionAction(ref, "Preparing transcript", async (): Promise<RouteOf<"new">> => {
         const { file } = await host.forkTranscript(ref.sessionId, boundaryMessageId, { describeTool: describeTranscriptTool });
-        // A fresh draft of its own (the source's `new-workspace:<draftId>` checkpoint) with the transcript and
-        // `buildDraftAgentSetup`'s setup: the composer's selection, else the session's own.
+        // A fresh draft of its own with the transcript and `buildDraftAgentSetup`'s setup: the composer's selection,
+        // else the session's own.
         return prepareNewSessionDraft({
           hostId: ref.hostId,
           folder: session.location.directory,

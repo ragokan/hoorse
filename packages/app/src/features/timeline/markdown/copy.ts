@@ -1,4 +1,4 @@
-// The copy feedback shared by the timeline's copy buttons (block-copy-button.tsx, turn-copy-button):
+// The copy feedback shared by the timeline's copy buttons (turn-copy-button):
 // idle → copying → copied for 1500 ms, or failed until the next press.
 import { cleanup, signal } from "nsh";
 import { Clipboard } from "nsh";
@@ -46,7 +46,7 @@ export function createCopyFeedback() {
   };
 }
 
-/** The copy button's label for each state (`stateLabel` in block-copy-button.tsx). */
+/** The copy button's label for each state. */
 export function copyStateLabel(state: CopyState, idle: string): string {
   switch (state) {
     case "copying":

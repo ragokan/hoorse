@@ -1,6 +1,6 @@
 // Missing Intl pieces in NSH. Its QuickJS has `Intl` with DateTimeFormat, NumberFormat,
 // RelativeTimeFormat and ListFormat, but no Segmenter, Collator or PluralRules. A protocol module
-// that builds an `Intl.Segmenter` when it loads (protocol/session-notification.ts) throws on import,
+// that builds an `Intl.Segmenter` when it loads throws on import,
 // so core installs a fallback Segmenter before importing such a module (see notifications.ts; the
 // barrel imports this file first). Sorting uses `compareText` (collate.ts) instead of a Collator.
 // No protocol module core imports uses PluralRules.

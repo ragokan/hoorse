@@ -1,5 +1,5 @@
-// Shared pieces of the host settings pages: the host a page shows, the write scope (version-status.tsx
-// SettingsWriteScope), and the plain card rows the source draws with settingsStyles directly.
+// Shared pieces of the host settings pages: the host a page shows, the write scope (SettingsWriteScope), and the
+// plain card rows drawn with settingsStyles directly.
 import { context, View, type JSX } from "nsh";
 import { useCore, type HostStore } from "../../core";
 import { hostOverview, retainWhileMounted, settingsWritesAllowed } from "../../core/ext";

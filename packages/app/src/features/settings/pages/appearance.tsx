@@ -1,5 +1,5 @@
-// Settings › Appearance (screens/settings/appearance/appearance-section.tsx): Theme, Fonts (sizes that commit
-// on blur or Return), and a live preview in NSH's built-in code colors.
+// Settings › Appearance: Theme, Fonts (sizes that commit on blur or Return), and a live preview in NSH's built-in
+// code colors.
 import { effect, type JSX, signal, untracked, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import {

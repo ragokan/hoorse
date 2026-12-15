@@ -1,6 +1,6 @@
 // The pointer cursors of src/ui (cursor.ts). No NSH API reads a cursor, so this drives the controls into every state and
 // `scripts/check-cursors.mjs` runs it under `nsh test --trace` (which prints each view's `cursor` beside its test id)
-// and checks what it shows. The helpers' own rule is tested in ../cursor.test.ts.
+// and checks what it shows.
 import { expect, open, test } from "nsh/test";
 
 test("macOS: the controls take their states, for the cursor trace", async () => {

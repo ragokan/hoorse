@@ -25,7 +25,7 @@ export function SidebarFooter() {
           onPress={addProject}
         />
         <FooterIconButton label="Usage" icon="gauge" testID="sidebar-usage-icon" onPress={openUsage} />
-        {/* The host picker against the button (the shell's `hosts.open`, the source's `openHosts(hostPickerRef)`). */}
+        {/* The host picker against the button (the shell's `hosts.open`). */}
         <FooterIconButton
           label="Hosts"
           icon="server"
@@ -46,7 +46,7 @@ export function SidebarFooter() {
   );
 }
 
-/** The footer rows above the icon line: Usage, which shows nothing for a host without usage (left-sidebar.tsx). */
+/** The footer rows above the icon line: Usage, which shows nothing for a host without usage. */
 function SidebarFooterRows() {
   return (
     <View testID="sidebar-footer-rows">

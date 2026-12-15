@@ -230,7 +230,7 @@ export function Muted(props: { children?: JSX.Element; color?: ColorToken; testI
 export const REFRESH_OFFLINE_REASON = "Connect to this host to refresh";
 
 /**
- * A card's own Refresh, as the Claude card's CardRefreshButton has it: the button spins while the card's source reads, and
+ * A card's own Refresh: the button spins while the card's source reads, and
  * a failed read becomes the card's message for as long as the source keeps that failure (`failure`: the source's
  * readFailure, so a read the source runs again on its own clears it, and a timed-out read shows). `refresh` re-reads the
  * source and never rejects. The value stays through a failure. `reading` is true while any read of the source runs (Refresh

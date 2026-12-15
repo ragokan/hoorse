@@ -708,7 +708,7 @@ describe("version skew in inbound messages", () => {
       const socket = await openRawSocket(daemon.port);
       socket.ws.send(hello({ clientId: "version-skew" }));
       await waitFor(() => expect(socket.frames.some(isServerInfo)).toBe(true));
-      // A 0.8.3 app asking a 0.8.2 daemon for a request added in 0.8.3.
+      // A newer app asking an older daemon for a request added in the newer version.
       socket.ws.send(
         JSON.stringify({
           type: "session",

@@ -3,8 +3,8 @@
 export { formatFileSize } from "../../../core/ext/format";
 
 /**
- * Above this size a file is not read at all; below it, paging bounds what renders. The source's
- * native budget (the web's is 50 MiB): NSH's window runs in the app's one JS runtime.
+ * Above this size a file is not read at all; below it, paging bounds what renders. The native budget
+ * (the web's is 50 MiB): NSH's window runs in the app's one JS runtime.
  */
 export const MAX_VIEWABLE_BYTES = 10 * 1024 * 1024;
 

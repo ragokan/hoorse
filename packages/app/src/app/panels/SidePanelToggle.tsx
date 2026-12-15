@@ -1,4 +1,4 @@
-// The side panel's toggle (side-panel/toggle-button.tsx, layout.tsx SidePanelToggle). Who draws it
+// The side panel's toggle (layout.tsx SidePanelToggle). Who draws it
 // (resolveSidePanelToggleOwner): with the window's traffic lights, the column draws its own at the
 // right of its tab rail while it shows, and a screen header draws one only while the panel is
 // hidden; without them, the header always does.

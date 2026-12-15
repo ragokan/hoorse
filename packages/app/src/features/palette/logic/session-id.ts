@@ -27,8 +27,8 @@ export interface AppAddress {
 }
 
 /**
- * This app's own address (`appAddress`). The NSH app serves no pages of its own, as the source's native
- * app: its Hoorse links are the custom-scheme ones.
+ * This app's own address (`appAddress`). The NSH app serves no pages of its own: its Hoorse links are the
+ * custom-scheme ones.
  */
 export const APP_ADDRESS: AppAddress | null = null;
 

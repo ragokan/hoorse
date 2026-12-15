@@ -1,5 +1,5 @@
-// Archived sessions on demand, shared by History and the Command Center (the source's
-// `useSidebarTree({ archived })` loading and failure state). `ensureArchived` reads a host's archived
+// Archived sessions on demand, shared by History and the Command Center (loading and failure state
+// for the archived tree). `ensureArchived` reads a host's archived
 // list once per demand; the Core keeps it (`archivedSessions()`) and drops entries as they change.
 import { signal } from "nsh";
 import { errorMessage, projectSessionTree, type HostStore, type SessionInfo, type SessionNode } from "../../core";

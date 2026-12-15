@@ -118,7 +118,7 @@ function HandleBody(props: {
 }) {
   const snapshot = useStoreSignal(props.handle);
   const online = () => props.hostState() === "online";
-  // A hidden tab stops observing (the source's retained-panel and app-visibility check), and so does
+  // A hidden tab stops observing (retained-panel and app-visibility check), and so does
   // one waiting for its host to read a file it has not shown: the subscription starts once the host
   // is online, and one the tab has shown survives the reconnect.
   effect(() => props.handle.setObserving(props.active() && (online() || snapshot().status === "ready")));
@@ -175,7 +175,7 @@ function HandleBody(props: {
           }
           const current = untracked(panel);
           if (key === "binary" || !current) {
-            // pane.tsx: Download (outline, the download glyph) through the app's download service.
+            // Download (outline, the download glyph) through the app's download service.
             const download = props.host ? fileDownloader(props.host, props.path, props.scope.folder) : undefined;
             return (
               <View class={CENTER_STATE} testID="file-binary">

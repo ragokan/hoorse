@@ -88,7 +88,7 @@ const SIDE_CHAT_ACTION = "session.side-chat";
 
 /**
  * The "+" after the last tab: New Side chat, from the feature that registers it. While the action is off the item
- * says why (new-tab-menu.tsx: the action's `reason`, as `newTab.sideChat.reason`); with no action registered there
+ * says why (the action's `reason`, as `newTab.sideChat.reason`); with no action registered there
  * is no main chat to fork.
  */
 export function SidePanelNewTabMenu(props: { scope?: SidePanelScope }) {

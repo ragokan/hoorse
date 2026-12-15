@@ -79,12 +79,12 @@ export interface FilesApi {
   onTreeChange(listener: (change: FileTreeChange) => void): () => void;
 }
 
-/** The daemon reserves a leading `~` for the home folder (explorer-paths.ts `escapeExplorerPath`). */
+/** The daemon reserves a leading `~` for the home folder. */
 export function escapeExplorerPath(path: string): string {
   return path === "~" || path.startsWith("~/") ? `./${path}` : path;
 }
 
-/** The listing that shows `path` (explorer-paths.ts `parentExplorerPath`). */
+/** The listing that shows `path`. */
 export function parentExplorerPath(path: string): string {
   const normalized = path.replace(/^\.\/+/, "").replace(/\/+$/, "");
   const separator = normalized.lastIndexOf("/");
@@ -187,7 +187,7 @@ export interface FolderDiffStat {
   deletions: number;
 }
 
-/** The pill's `vcs.diff` query (hooks/history-session-metadata.ts `sidebarDiffQuery`). */
+/** The pill's `vcs.diff` query. */
 export const FOLDER_DIFF_QUERY = { mode: "branch", untracked: "files", context: 0 } as const;
 
 /**
@@ -209,24 +209,23 @@ export interface GitApi {
   /**
    * `info`, read again once when the first answer has no current branch: a cold read can come
    * back empty while OpenCode finishes repository detection, so wait for `plugin.updated` or one
-   * second first (history-session-metadata.ts `historyBranchQuery`, opencode/vcs-activation.ts).
+   * second first.
    */
   activatedInfo(directory: string, signal?: AbortSignal): Promise<VcsInfo>;
   /**
    * The composer's +N −M pill: `vcs.diff { mode: "branch", untracked: "files", context: 0 }`
    * summed (`sidebarDiffQuery`). An empty first read waits for activation as `activatedInfo` and
    * reads once more. Read it only where `activatedInfo`'s provider is "git".
-   */
+    */
   diffStat(directory: string, signal?: AbortSignal): Promise<FolderDiffStat>;
   /**
-   * The pill as the composer shows it (folder-diff-stat.ts `useVisibleFolderDiffStat`): null
-   * outside a git repository or without changed lines, else `diffStat`.
+   * The pill as the composer shows it: null outside a git repository or without changed lines,
+   * else `diffStat`.
    */
   folderDiffStat(directory: string, signal?: AbortSignal): Promise<FolderDiffStat | null>;
   /**
-   * `GET /api/vcs/status` as one string to compare with the last (folder-diff-stat.ts
-   * `folderStatusProbe`): each uncommitted file's counts, about 90 bytes a file. The pill reads the
-   * diff again when it changes.
+   * `GET /api/vcs/status` as one string to compare with the last: each uncommitted file's counts,
+   * about 90 bytes a file. The pill reads the diff again when it changes.
    */
   statusProbe(directory: string, signal?: AbortSignal): Promise<string>;
 }

@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged into this file: each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/composer/tracks/track-logic.test.ts
 import { signal } from "nsh";
 import { describe, expect, test } from "nsh/test";

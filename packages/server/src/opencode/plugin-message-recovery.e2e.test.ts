@@ -6,7 +6,7 @@ import { startOpenCode } from "../../../../test-utils/opencode";
 import { startFakeModel } from "../../../../test-utils/opencode-model";
 import { copyPlugin } from "opencode-improved/src/delegation-catalog/fixtures/plugin-copy.js";
 
-// The plugin's `sessions.message_index` output (opencode-improved src/messages/register.ts), as far as
+// The plugin's `sessions.message_index` output, as far as
 // this test reads it.
 interface MessageIndexOutput {
   data: { id: string; byteSize: number; sha256?: string }[];

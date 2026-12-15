@@ -30,7 +30,7 @@ interface Entry {
 /** Forms whose drafts are kept, newest edit last. A form answered elsewhere never comes back to clear its own. */
 const KEPT_DRAFTS = 32;
 
-/** The draft store (the source's createFormDrafts; a fresh one per test, the singleton below for the app). */
+/** The draft store (a fresh one per test, the singleton below for the app). */
 export function createFormDrafts() {
   const entries = new Map<string, Entry>();
   const keyOf = (serverId: string, sessionID: string, formID: string) =>

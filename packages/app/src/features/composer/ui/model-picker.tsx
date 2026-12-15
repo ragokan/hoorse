@@ -159,7 +159,7 @@ export function ModelPickerBody(props: {
 }) {
   const state = signal<ModelPickerState>(createModelPickerState(untracked(() => props.input)));
   // While an IME composes in the search, its keys belong to the candidate UI: no picker cursor
-  // moves and Enter does not select (keyboard-ime.ts in the source; the message editor guards alike).
+  // moves and Enter does not select (the message editor guards alike).
   const composing = signal(false);
   // A catalog that arrives after the popover opened still opens on the selected model's provider.
   let seeded = untracked(() => props.input.providers.length > 0);
@@ -482,7 +482,7 @@ export function PickerItemRow(props: {
           <BrowserRow
             label={item().agent.name}
             description={item().agent.summary}
-            // model-picker-panes.tsx AgentIcon: the star in the Agent's own color, muted without one.
+            // The star icon uses the Agent's own color, muted when it has none.
             leading={<Icon name="star" size={14} color="foreground-muted" runtimeColor={item().agent.agent.color} testID={`model-profile-star-${item().agent.id}`} />}
             active={props.active}
             onPress={() => props.onSelectAgent(item().agent.id)}

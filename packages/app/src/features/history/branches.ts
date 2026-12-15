@@ -1,6 +1,5 @@
-// A folder's current branch for History's rows and search (history-session-metadata.ts
-// `historyBranchQuery`): read once per folder from the host's vcs, only for git projects, and kept
-// for five seconds before a newer read may replace it.
+// A folder's current branch for History's rows and search (`historyBranchQuery`): read once per folder from the
+// host's vcs, only for git projects, and kept for five seconds before a newer read may replace it.
 import { signal } from "nsh";
 import type { HostStore } from "../../core";
 import { branchOf } from "../../core/model/git";

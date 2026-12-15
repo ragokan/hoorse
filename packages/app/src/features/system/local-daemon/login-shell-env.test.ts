@@ -2,7 +2,7 @@
 // prints `env -0` between its markers
 // (login-shell-env.ts says why), so the answers here are NUL-separated entries, not JSON.
 //
-// Some of the source's real-zsh cases (`describeIfZsh`) run here over
+// Real-zsh cases (`describeIfZsh`) run here over
 // what the nshm's `execFile` answers for each: headless tests never run real processes. Not ported:
 // "applies PATH from the user's login shell" and "loads the user's zshrc", which only the real shell can
 // answer: native/hoorse-local-daemon's `cargo test` runs this command under the real /bin/zsh with a HOME
@@ -495,7 +495,7 @@ describe("runShellWith (the nshm's execFile)", () => {
   });
 });
 /**
- * The source's real-zsh cases, with what the nshm's `execFile` answers for each (`runShellWith`); its
+ * The real-zsh cases, with what the nshm's `execFile` answers for each (`runShellWith`); its
  * answers for a real deadline, signal and missing file are native/hoorse-local-daemon's system.rs tests.
  */
 describe("login shell env over the nshm's answers", () => {

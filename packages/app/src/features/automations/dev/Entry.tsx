@@ -57,7 +57,7 @@ function DevRouter(props: { target: Route }) {
   return null;
 }
 
-/** The session's automatic Claude resumes, read as its screen keeps them (session/pool-resume.tsx). */
+/** The session's automatic Claude resumes, read as its screen keeps them. */
 function PoolResumeWatch() {
   const read = useCore().host("local")!.poolResume(fixtureIds.working);
   cleanup(read.retain());
@@ -143,8 +143,8 @@ void Promise.all([
       // keep the default
     }
     const core = createFixtureCore({ offlineHost: hosts !== "one" });
-    // Build box is down: opening the host filter retries offline hosts (the source's HostPicker), and the
-    // fixture link would connect on a retry.
+    // Build box is down: opening the host filter retries offline hosts, and the fixture link would connect on a
+    // retry.
     if (hosts !== "one" && hosts !== "reconnects") fixtureLink(core, "buildbox").retry = () => {};
     if (detail) probeDetail(core, detail);
     withExtFixtures(core);

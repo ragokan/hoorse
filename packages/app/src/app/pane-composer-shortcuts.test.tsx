@@ -91,7 +91,7 @@ test("the composer's mode and effort shortcuts act on the focused pane's compose
 });
 
 test("Cmd+E reaches the Side chat in a reopened sheet, before any press inside it", async () => {
-  // The default's coversChat (side-panel/panel.tsx SidePanelBody): the sheet's content is the focused pane
+  // The default's coversChat: the sheet's content is the focused pane
   // unless the focus is "none", so its composer takes shortcuts without a press inside the sheet first.
   const app = await open(ENTRY, { ...NARROW, storage: { [ROUTE_KEY]: "ses_fx_timeline" } });
   await app.waitFor(MAIN);

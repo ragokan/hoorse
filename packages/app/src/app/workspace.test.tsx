@@ -35,7 +35,7 @@ test("with traffic lights the header's toggle shows while the panel is hidden, t
   app.dispose();
 });
 
-test("sheet and column hand off (handoff.ts): a column the user opened stays hidden when the window narrows", async () => {
+test("sheet and column hand off: a column the user opened stays hidden when the window narrows", async () => {
   const app = await openApp();
   await app.waitUntil(() => state(app).includes("open:false"));
   await app.press("id:side-panel-toggle");

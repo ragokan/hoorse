@@ -7,8 +7,8 @@
 // cell renders its row again only when it is handed another item (`Each` keyed by kind and id);
 // the row reads its item in bindings, and per-item state lives in the timeline view state.
 //
-// Related pieces: the queued-prompt filter (opencode/upstream-adapter.ts), Find in chat (chat-find/), the chat
-// outline and the prompt jump picker (chat-outline/, opencode-session-stream.tsx), tool image mosaics
+// Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
+// outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, signal, untracked, View } from "nsh";
 import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
@@ -155,7 +155,7 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
   );
 }
 
-/** The tool call sheet's call for a stream item (view.tsx `resolveToolCall`): a tool call or a reasoning block. */
+/** The tool call sheet's call for a stream item: a tool call or a reasoning block. */
 function sheetCallOf(item: StreamItem | undefined, cwd: string | undefined): ToolCallProps | null {
   if (item?.kind === "thought") {
     return { itemId: item.id, toolName: "thinking", args: item.text, status: item.status === "ready" ? "completed" : "executing" };
@@ -448,7 +448,7 @@ function StreamCell(props: { layout: () => StreamLayoutItem; model: StreamModel 
 // ---------------------------------------------------------------------------------------------
 // The view
 
-/** What a screen can do to the stream from outside (the source's AgentStreamView ref). */
+/** What a screen can do to the stream from outside (the AgentStreamView ref). */
 export interface AgentStreamController {
   /** Follows the stream to its end (a prompt went out: submitPrompt's scrollToBottom). */
   scrollToEnd(animated?: boolean): void;
@@ -481,24 +481,24 @@ export interface AgentStreamViewProps {
   bottomOverlayRailHeight?: number;
   /**
    * The chat column's gutters while the outline rail shows, else null. The session's composer lane follows
-   * them (column.web.ts `[data-chat-rail-lane]`).
+   * them.
    */
   onColumnInsetsChange?: (insets: { left: number; right: number } | null) => void;
   /**
-   * iOS and Android: the height of the header floating over the stream's top edge (agent-stream/top-overlay.ts
-   * `useStreamTopOverlayInset`). The rows start under it and scroll beneath it.
+   * iOS and Android: the height of the header floating over the stream's top edge. The rows start under it and
+   * scroll beneath it.
    */
   topOverlayInset?: number;
   /** How far the keyboard lifts the whole stream (its layout offset, `top: -keyboardLift`); the empty state follows it. */
   keyboardLift?: number;
   /**
-   * The session's pending permission and question cards at the transcript's end, after the turn footer
-   * (session/screen.tsx `pendingRequests`, view.tsx `renderLiveAuxiliaryNode`). `shown` false is the source's null.
+   * The session's pending permission and question cards at the transcript's end, after the turn footer.
+   * `shown` false renders nothing.
    */
   pendingRequests?: { shown: () => boolean; render: () => JSX.Element };
   /**
-   * The stream footer's own tail content after the pending cards (session/screen.tsx
-   * `renderFooter`: the managed Side chat's last-answer actions). `shown` false is the null.
+   * The stream footer's own tail content after the pending cards (the managed Side chat's last-answer actions).
+   * `shown` false is the null.
    */
   footer?: { shown: () => boolean; render: () => JSX.Element };
 }
@@ -537,7 +537,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const timeline = env.timeline;
 
   // The session's chat stream (core's `createChatStream` over the messages), without the prompts queued for
-  // delivery (`messageIDs` of upstream-adapter.ts): the composer's queue shows those.
+  // delivery: the composer's queue shows those.
   // While its window is in the background (NSH `lifecycle`: minimized, hidden, a phone app away) or its page doesn't
   // show (a session screen kept hidden, one under Settings) the view keeps the stream it shows and the timeline runs on
   // alone; it catches up as it shows again.
@@ -546,7 +546,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     shown && (lifecycle() === "background" || !pageShown()) ? shown : timeline.stream(),
   );
 
-  // The history epoch (native-history.ts): a message leaving the timeline (a revert, a compaction rewrite)
+  // The history epoch: a message leaving the timeline (a revert, a compaction rewrite)
   // invalidates what Find and the prompt index read.
   const epoch = () => timeline.historyEpoch();
 
@@ -587,7 +587,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const restoring = signal(restoreTarget !== null);
   const requestsShown = () => props.pendingRequests?.shown() ?? false;
   const footerShown = () => props.footer?.shown() ?? false;
-  // strategy-web.tsx `shouldRenderEmpty`: nothing at the tail either (no turn footer, no pending card).
+  // Empty only when there is nothing at the tail either (no turn footer, no pending card).
   const empty = () => ready() && rows().length === 0 && !running() && !layout().auxiliaryTurnFooter && !requestsShown();
   const startersShown = () => props.emptyStarters?.shown() ?? false;
   // The empty state is centred in the stream, which the keyboard lifts (`keyboardLift`). It follows the lift, but never
@@ -657,8 +657,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     else applyPaginationTransition(evaluateHistoryStartPagination(pagination(), paginationInput()));
   };
 
-  /** Waits for the initial history page (native-history.ts `waitForInitialHistory`): a search
-   * typed before it lands waits with it instead of settling on the still-empty loaded set. */
+  /** Waits for the initial history page: a search typed before it lands waits with it instead of
+   * settling on the still-empty loaded set. */
   const waitForInitialHistory = async (signal?: AbortSignal) => {
     while (timeline.state() === "loading") {
       signal?.throwIfAborted();
@@ -739,7 +739,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   cleanup(() => find.dispose());
   const findOpen = () => find.state().open;
   const EMPTY_FIND_ITEMS: readonly { id: string }[] = [];
-  // find/index.tsx: iOS and Android have no chat find. While the find bar is closed only a history
+  // iOS and Android have no chat find. While the find bar is closed only a history
   // change matters; the open bar follows the live stream.
   effect(() => {
     if (!isDesktop) return;
@@ -747,7 +747,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     if (!findOpen()) find.updateHistory(current, EMPTY_FIND_ITEMS);
     else find.updateHistory(current, streamItems());
   });
-  // chat-find/index.web.tsx: the keys are the chat's only while its pane is interactive (`usePaneFocus`
+  // The keys are the chat's only while its pane is interactive (`usePaneFocus`
   // isInteractive), so ⌘F in a focused side panel goes to the panel.
   const pane = usePaneFocus();
   effect(() => {
@@ -808,7 +808,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   };
   // `native-prompt-index` is keyed by the epoch and the latest prompt: a new prompt reads again. Only the
   // wide desktop's rail reads it as the chat runs; elsewhere the jump picker reads it while it is open
-  // (opencode-session-stream.tsx `shouldReadPromptIndex`).
+  // (see `shouldReadPromptIndex`).
   effect(() => {
     if (!ready() || !env.host.connected() || !((isDesktop && !isCompact()) || pickerOpen())) return;
     const current = epoch();
@@ -836,7 +836,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const pendingBleed = () => (isNative && isCompact() ? PHONE_TRANSCRIPT_TEXT_INSET : 0);
   const columnMaxWidth = (): number | null => chatWidthMax(appearanceSettings().chatWidth);
   const gutters = () => (railShown() ? chatColumnRailGutters(paneWidth(), columnMaxWidth()) : { left: sideGutter(), right: sideGutter() });
-  // The rail lanes (column.web.ts): the list's content, Scroll to bottom and the session's composer lane.
+  // The rail lanes: the list's content, Scroll to bottom and the session's composer lane.
   const railInsets = computed(() => (railShown() ? gutters() : null), {
     equals: (a, b) => a === b || (!!a && !!b && a.left === b.left && a.right === b.right),
   });
@@ -846,7 +846,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   });
   // Pending cards that end the transcript sit docked: DOCK_GAP over the pills or the composer, with no list padding under them.
   const cardsEndStream = () => requestsShown() && !footerShown();
-  // view.tsx `renderLiveAuxiliary`: a turn footer at the tail already leaves TURN_FOOTER_BOTTOM_SPACING, unless pending
+  // A turn footer at the tail already leaves TURN_FOOTER_BOTTOM_SPACING, unless pending
   // cards follow it.
   const tailInset = () =>
     cardsEndStream()
@@ -912,7 +912,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     if (railShown()) untracked(measureReading);
   });
 
-  // ---- Reading position (reading-restoration.ts, useTabReadingPosition) ----
+  // ---- Reading position ----
   const restoreRow = computed(() => restoring() && rows().find(
     (row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget,
   ));
@@ -1063,8 +1063,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     openPromptJump: () => pickerOpen.set(true),
   });
 
-  // A flick toward older messages closes the software keyboard, as the source's native strategy does
-  // (scroll-keyboard-dismiss/). Native only: the desktop and the web have no software keyboard to close.
+  // A flick toward older messages closes the software keyboard. Native only: the desktop and the web have no
+  // software keyboard to close.
   const keyboardDismiss = isNative ? createScrollKeyboardDismiss(ScrollKeyboardDismissContext()) : null;
   return (
     <TimelineContext.Provider value={env}>
@@ -1094,7 +1094,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           alignment="bottom"
           estimatedItemSize={72}
           // The desktop's forward list pads 18 above and below; the native list pads none but the floating
-          // header's height above (strategy-native.tsx `topOverlayInset`).
+          // header's height above (`topOverlayInset`).
           contentStyle={{
             paddingTop: isNative ? (props.topOverlayInset ?? 0) : 18,
             paddingBottom: isNative || cardsEndStream() ? 0 : 18,
@@ -1115,7 +1115,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             keyboardDismiss?.onScrollDragStart(event);
           }}
           onScrollDragEnd={keyboardDismiss?.onScrollDragEnd}
-          // strategy-native.tsx: rows hold controls that work with the keyboard up (a pending question's options under
+          // Rows hold controls that work with the keyboard up (a pending question's options under
           // its own input): "never" would spend the first tap on dismissing the keyboard; "handled" still dismisses
           // it for taps on plain content.
           keyboardShouldPersistTaps={isNative ? "handled" : undefined}
@@ -1269,7 +1269,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           onDismiss={env.view.clearToolCall}
         />
       </View>
-      {/* After the stream, as opencode-session-stream.tsx places it: below the list and its Scroll to bottom. */}
+      {/* After the stream: below the list and its Scroll to bottom. */}
       <If when={timeline.olderError() !== null}>
         <TimelineSyncErrorCallout retrying={timeline.loadingOlder()} onRetry={() => void timeline.loadOlder()} />
       </If>

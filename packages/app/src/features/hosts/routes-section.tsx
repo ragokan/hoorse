@@ -1,4 +1,4 @@
-// Saved hosts › a host › Addresses (screens/settings/host-routes-section.tsx, backup-route-form.ts): the
+// Saved hosts › a host › Addresses: the
 // addresses this device reaches the host through, in dial order. The first is the primary; the rest are
 // encrypted backups added here. A row shows Connected on the route carrying the session, the host's status on
 // the first, "Couldn't verify" or the key-change error, and a backup's Actions (Move up, Remove after a
@@ -202,11 +202,11 @@ export function HostRoutesSection(props: { host: HostStore }) {
   );
 }
 
-// ---- Add backup address (backup-route-form.ts) -------------------------------------------------
+// ---- Add backup address -------------------------------------------------------------------------
 
 function AddBackupRouteSheet(props: { host: HostStore; onClose: () => void }) {
   // BackupRouteFormModel: a field's issue shows once it was edited or a submit was attempted. Only iOS and Android
-  // send a Cloudflare Access token (the source's `isNative` branch); elsewhere the draft has only the address.
+  // send a Cloudflare Access token; elsewhere the draft has only the address.
   const draft = signal<BackupRouteDraft>({ address: "", clientId: "", clientSecret: "" });
   const touched = signal<Partial<Record<keyof BackupRouteDraft, boolean>>>({});
   const attempted = signal(false);

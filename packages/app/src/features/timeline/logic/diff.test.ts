@@ -150,7 +150,7 @@ test("p5: hunk lines with no marker are context, prefixed for the native parser"
 // ---- Seeded fuzz: the prepared patch, read back by a port of nsh-base's patch parser, must show the
 // same lines (same kinds, same text) as the app's own tolerant parser shows for the generated patch.
 // Deterministic: one LCG stream, fixed seed, every mode generated in rotation. The parser port is
-// nsh-base 0.9.0 src/diff/patch.rs reduced to hunk lines (counts enforced, so a bad recount fails).
+// nsh-base src/diff/patch.rs reduced to hunk lines (counts enforced, so a bad recount fails).
 
 type PlRow = { k: "ctx" | "add" | "del" | "nonl"; t: string };
 

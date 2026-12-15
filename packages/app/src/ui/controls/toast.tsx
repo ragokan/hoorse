@@ -112,7 +112,7 @@ function createToastStore(): ToastStore {
 }
 
 /**
- * The toast API (toast-host.tsx `useToastHost`): one toast at a time, the newest replacing the last.
+ * The toast API: one toast at a time, the newest replacing the last.
  * `toast.show(message, { variant })`, `toast.copied(label?)`, `toast.error(message)` (3200 ms).
  * Returns a function that dismisses it.
  */
@@ -135,7 +135,7 @@ const DEFAULT_ICON: Record<ToastVariant, { name: IconName; color: ColorToken } |
 };
 
 /**
- * Where toasts show (toast-host.tsx): at the top, 8 pt below `topOffset`, 16 pt from the sides, centered,
+ * Where toasts show: at the top, 8 pt below `topOffset`, 16 pt from the sides, centered,
  * 92 % wide up to 480. The toast: `surface0`, radius 16, 1 px border (`border`; blue 300 info, amber 500 warning,
  * destructive error at 22 %, the mockup's `.errbox` ring), padding 12×8, gap 8, shadow md, an 18 pt glyph and the message `base`; 140 ms fades.
  * Mount once over the app's content (an absolutely positioned layer).

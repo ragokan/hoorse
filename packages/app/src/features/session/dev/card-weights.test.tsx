@@ -1,4 +1,4 @@
-// The question and permission cards' weights in the session stream (Mac, 15 / 15.5 / 15): the user's b11 card read
+// The question and permission cards' weights in the session stream (Mac, 15 / 15.5 / 15): the user's card read
 // "some texts too bold, some too thin". Two steps carry the card: 450 for what is read (tabs, option labels,
 // descriptions, the hint, the permission's question) and 550 for its heading (the question, the permission's title)
 // and its buttons, the primary too (the user: "also lighten Next"; its fill marks it). Sizes do not change.

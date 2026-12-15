@@ -1,6 +1,6 @@
-// HTML in a reply as the source shows it, by `normalizeMarkdownHtml` (components/markdown/html.ts), which source.ts
+// HTML in a reply is handled by `normalizeMarkdownHtml` (html.ts), which source.ts
 // `prepareMarkdownSource` runs on every text before the engine reads it,
-// on every platform (images.ts `useMarkdownSource`): `<b>`/`<strong>` and `<i>`/`<em>` become `**` and `*`, `<code>` a
+// on every platform: `<b>`/`<strong>` and `<i>`/`<em>` become `**` and `*`, `<code>` a
 // code span, `<a href>` a link, `<img>` an image, `<br>` a hard break, `<summary>` a bold paragraph, `<details>`, block
 // tags (`<p>`, `<div>`, `<h1>`, `<table>`, `<pre>` ...) and table cells paragraph breaks or spaces, and comments and
 // every other tag go, their text staying (`<u>`, `<mark>`, `<sup>`, `<sub>`, `<small>`, `<kbd>`, `<span>` ...).
@@ -8,7 +8,7 @@
 // web's wasm build: `MD_FLAG_NOHTMLSPANS`), so a `<` still there shows as written (markdown.tsx parses with
 // `html: false`), and drops an HTML block whole (`leaveBlock`: `tryPromoteHtmlBlock` keeps only a `<video src>`, whose
 // tag this has already taken out): `dropHtmlBlocks`.
-// micromark finds the HTML and the code in the source; a lezer CommonMark parse finds them here (as html.ts does).
+// A lezer CommonMark parse finds the HTML and the code in the source (as html.ts does).
 import { parser as commonMark } from "@lezer/markdown";
 import type { Tree } from "@lezer/common";
 import { TextView } from "nsh/base";
@@ -137,8 +137,8 @@ export function normalizeMarkdownHtml(source: string): string {
       ? BLOCK_TAGS.has(previousTag.name) && /^\s*$/.test(source.slice(previousTag.end, offset))
       : /^\s*$/.test(source.slice(0, offset));
     previousTag = { name, end: offset + raw.length };
-    // Its own keys only: the source's `EMPHASIS[name]` also finds `Object.prototype`'s, so a `<constructor>` tag there
-    // writes the engine's text of `Object` ("function Object() { [native code] }"); here it goes as any other tag.
+    // Its own keys only: a plain `EMPHASIS[name]` lookup also finds `Object.prototype`'s, so a `<constructor>` tag would
+    // write the engine's text of `Object` ("function Object() { [native code] }"); here it goes as any other tag.
     if (Object.prototype.hasOwnProperty.call(EMPHASIS, name)) return EMPHASIS[name]!;
     const boundary = layoutBoundary(name, source, raw, offset, closing, startsAfterBoundary);
     if (boundary !== null) return boundary;

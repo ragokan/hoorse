@@ -1,9 +1,8 @@
-// A half-answered question keeps its answer when its chat is left and reopened (the design is in
-// session/form-drafts.ts). Leaving the chat unmounts the screen, which would lose the picked option, the
-// "Other" text, the second page's text and the page without a draft. Here: answer part of the fixture's
-// three-page question, leave through nine other chats, come back, and expect everything restored, on the
-// desktop layout and on a phone. The last two tests: a form answered elsewhere settles its draft away, and
-// removing a host drops only its drafts (over FormDraftsEntry.tsx).
+// A half-answered question keeps its answer when its chat is left and reopened. Leaving the chat unmounts the
+// screen, which would lose the picked option, the "Other" text, the second page's text and the page without a
+// draft. Here: answer part of the fixture's three-page question, leave through nine other chats, come back, and
+// expect everything restored, on the desktop layout and on a phone. The last two tests: a form answered elsewhere
+// settles its draft away, and removing a host drops only its drafts (over FormDraftsEntry.tsx).
 //   nsh test -j 1 src/features/session/dev/session.question-draft.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
@@ -16,7 +15,7 @@ const FORMS_EXTERNAL_KEY = "@hoorse:dev/session-forms-external";
 const LAST_ROUTE_KEY = "@hoorse:app/last-route";
 const MAC = { platform: "macos" as const, width: 1280, height: 900 };
 const ANDROID = { platform: "android" as const, width: 390, height: 844, safeArea: { top: 24, bottom: 24 } };
-/** Nine other fixture chats, as in the source spec (past any screen retention). */
+/** Nine other fixture chats (past any screen retention). */
 const DETOURS = [
   fixtureIds.working,
   fixtureIds.waitingRetry,
@@ -67,7 +66,7 @@ async function scrollRowIntoView(app: App, id: string) {
   }
 }
 
-/** Leaves for another chat through the sidebar (the phone's drawer first), as the source spec does. */
+/** Leaves for another chat through the sidebar (the phone's drawer first). */
 async function openChat(app: App, id: string, compact: boolean) {
   if (compact) {
     await app.press("id:header-menu-button");

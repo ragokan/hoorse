@@ -2,7 +2,6 @@
 // the side panel, Files and New session (a transcript fork's draft) registered, as the app does
 // before the first frame.
 //   nsh build src/features/session/dev/Entry.tsx -o .nsh/session-out
-//   nsh test src/features/session/dev/session.test.tsx
 // Storage "@hoorse:dev/session-route" names the session, "<sessionId>" or "<hostId>/<sessionId>"
 // (default: the long timeline on the local fixture host), History's read-only open "archived:<sessionId>"
 // (or "archived:<hostId>/<sessionId>"), or a folder: "folder:<path>" or "folder:<hostId>:<path>". Storage "@hoorse:dev/session-fixture" holds the

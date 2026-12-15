@@ -12,7 +12,7 @@ const ascii = (bytes: Uint8Array, start: number, end: number) =>
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** The image type of `bytes` by its signature, or null (icon-validation.ts `detectMimeType`). */
+/** The image type of `bytes` by its signature, or null. */
 export function detectIconMimeType(bytes: Uint8Array): string | null {
   if (bytes.length >= 8 && PNG_SIGNATURE.every((byte, at) => bytes[at] === byte)) return "image/png";
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";

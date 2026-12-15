@@ -1,4 +1,4 @@
-// composer/folder-diff-stat.ts: the pill's visible reads; Core owns Git activation and totals.
+// The pill's visible reads; Core owns Git activation and totals.
 import { computed, effect, resource, untracked, View } from "nsh";
 import { appDataActive, pollWhileAppDataActive } from "../../../app";
 import type { FolderDiffStat, HostStore } from "../../../core";
@@ -115,7 +115,6 @@ export function useVisibleFolderDiffStat(input: {
   };
 }
 
-// components/diff-stat.tsx
 const compactFormatter = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 export function formatDiffCount(count: number): string {
   return compactFormatter.format(count).toLowerCase();

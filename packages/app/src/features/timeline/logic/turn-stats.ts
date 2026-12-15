@@ -141,9 +141,9 @@ export function sessionTurnTokensPerSecond(
 }
 
 /** All messages in one native execution (trigger through idle); every assistant step counts, not just
- * the final text. Token accounting matches context-window/usage.ts: output and reasoning are separate,
- * and total includes cache reads/writes. Repeated context in subsequent steps is deliberately counted
- * again. Speed and duration are OpenCode's SessionTurn, measured at the execution's last step.
+ * the final text. Token accounting: output and reasoning are separate, and total includes cache
+ * reads/writes. Repeated context in subsequent steps is deliberately counted again. Speed and duration
+ * are OpenCode's SessionTurn, measured at the execution's last step.
  */
 export function deriveTurnStats(
   messages: readonly MessageInfo[],

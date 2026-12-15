@@ -1,5 +1,4 @@
-// Open in Zed and reveal in Finder: src/app's desktop targets (desktop/editors.ts, the source's
-// desktop/src/features/editor-targets after ED1: Zed and a reveal-only Finder).
+// Open in Zed and reveal in Finder: src/app's desktop targets (desktop/editors.ts: Zed and a reveal-only Finder).
 // `revealInFinder` and `openInEditor` go through `openDesktopTarget`, so the launches live there. Open in
 // default app has no export there (its `openPathInDefaultApp` needs a host and refuses files outside its
 // allow-list), so `openWithDefaultApp` stays here: `open <path>` over the process capability (open).

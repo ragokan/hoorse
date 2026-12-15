@@ -1,4 +1,4 @@
-// The sidebar callout registry (contexts/sidebar-callout-state.test.ts): priority and order, replacing by
+// The sidebar callout registry: priority and order, replacing by
 // id, removers that remove only their own showing, `nativeOnly`, and dismissals that persist.
 //   nsh test src/app/layout/sidebar-callouts.test.ts
 import { Storage } from "nsh";

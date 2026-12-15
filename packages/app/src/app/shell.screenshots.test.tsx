@@ -14,10 +14,10 @@ const shot = createShot(200, (name: string) => `artifacts/app/${name}.png`);
 /**
  * The sidebar toggle, 28 pt: docked, at the right end of the sidebar's chrome row (303 − 12 − 28, centred in the
  * 43 pt above its border); closed, the window's beside the lights (78 + 12 − 8, 1 + (43 − 28) / 2). Headless
- * rounds the half point.
- */
+  * rounds the half point.
+  */
 function expectSidebarToggle(app: App, at: { x: number; y: number }) {
-  // sidebar-menu-toggle.tsx: `aria-expanded` says whether the sidebar is open; HeaderToggleButton draws no highlight for it.
+  // `aria-expanded` says whether the sidebar is open; HeaderToggleButton draws no highlight for it.
   expect(app.accessibility("id:menu-button")?.expanded).toBe(app.shows("id:sidebar"));
   expect(app.viewStyle("id:menu-button")?.backgroundColor ?? null).toBe(null);
   const toggle = box(app, "menu-button");
@@ -48,8 +48,8 @@ test("shell geometry: docked, handle hover, resize, collapsed", async () => {
 
   await app.press("label:Close menu");
   await app.waitUntil(() => !app.shows("id:sidebar-frame"));
-  // The press leaves the pointer on the toggle, and a hovered toggle is highlighted (icon-button-chrome.ts
-  // `hovered`): move it off before the no-highlight check, which is about the sidebar's open state only.
+  // The press leaves the pointer on the toggle, and a hovered toggle is highlighted: move it off before the
+  // no-highlight check, which is about the sidebar's open state only.
   await app.hover("id:placeholder-new");
   // The main column owns the corner: the header pads past the traffic lights, the window's toggle beside them.
   expectSidebarToggle(app, { x: 82, y: 8.5 });

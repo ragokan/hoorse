@@ -491,7 +491,7 @@ test("the fixture host keeps its newest main chats' pages, never a subagent or a
   core.dispose();
 });
 
-test("the fixture host never keeps a Side chat's page (upstream-adapter.ts preloadTargets)", async () => {
+test("the fixture host never keeps a Side chat's page (preloadTargets)", async () => {
   const tails = memoryTailStorage();
   const core = createFixtureCore({ offlineHost: false, tails });
   const host = core.host("local")!;

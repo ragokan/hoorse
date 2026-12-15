@@ -44,7 +44,7 @@ interface FormState {
   fields: Field[];
   values: Record<string, FormValue>;
   texts: Record<string, string>;
-  /** The current question's page, kept inside the fields still active (the source's model page). */
+  /** The current question's page, kept inside the fields still active. */
   page: number;
   phase: Phase;
   outcome: Outcome | null;
@@ -252,7 +252,7 @@ function Option(props: OptionProps) {
         onLayout={props.onLayout}
         onSelect={props.onPress}
       >
-        {/* A radio can't uncheck itself; the source's re-press clears the answer, so the checked option's
+        {/* A radio can't uncheck itself; re-pressing clears the answer, so the checked option's
             content takes that press. */}
         <View class="flex-1 flex-row items-start gap-3" onPress={props.selected && !props.disabled ? props.onPress : undefined}>
           <OptionContent label={props.label} description={props.description} selected={props.selected} multiple={false} />
@@ -428,7 +428,7 @@ function FormFieldView(props: { field: Field; model: Model; disabled: boolean; f
 /**
  * Tabs, one per question, with a check on answered ones; hidden for a lone question. Wide layouts show titled tabs that wrap
  * onto further rows when a form has too many for one, each the mockup's chip (`.chip`) at the Mac's 28 pt target: 28 tall and
- * radius 14, its padding less the hairline, the label at `compact` (0.9.0's 15, at most 2 under: 14), the presses landing up to
+ * radius 14, its padding less the hairline, the label at `compact` (an earlier 15, at most 2 under: 14), the presses landing up to
  * 44 touch-sized; a tab is at least 72 wide and at most 320, a really long title cut there, and the rows sit a press pitch
  * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact phones show numbered chips, 44 wide and 26 tall with radius 14 (9 pt of hit slop above and
  * below: 44 pressed), with the active question's title as one bold, ellipsized line under them; the chips wrap onto another row
@@ -616,7 +616,7 @@ function QuestionActions(props: { view: () => QuestionActionsView; layout: () =>
 export interface QuestionFormCardProps {
   form: FormInfo;
   host: HostStore;
-  /** Where the answer in progress outlives this card (form-drafts.ts), as in the source. */
+  /** Where the answer in progress outlives this card (form-drafts.ts). */
   draft: FormDraftSlot;
   writable: boolean;
 }
@@ -680,7 +680,7 @@ export function QuestionFormCard(props: QuestionFormCardProps) {
           <Markdown text={fieldQuestionText(props.form, field())} compact="question" />
         </View>
       </View>
-      {/* One view per question (the source's `key={field.key}`), handed its field untracked: `state()` makes the
+      {/* One view per question, handed its field untracked: `state()` makes the
           field again on every edit, and the view's choices of what to show (ternaries) would follow it and build
           their branch again, the input and the options losing the focus at the first key. */}
       <Each of={fieldKey() ? [fieldKey()] : []} key={(key) => key}>

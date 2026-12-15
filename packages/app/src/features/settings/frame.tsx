@@ -45,7 +45,7 @@ export const DEVICE_HOSTS_PAGE = "hosts";
 
 /**
  * isSettingsNavigationAvailable: Shortcuts needs a hardware keyboard and Notifications the desktop app. iOS and
- * Android detect no hardware keyboard (keyboard/internal/presence.ts), so both are desktop pages.
+ * Android detect no hardware keyboard, so both are desktop pages.
  */
 export function settingsPageAvailable(page: SettingsPage): boolean {
   if (page.hardwareKeyboardOnly && !isDesktop) return false;
@@ -56,7 +56,7 @@ function availablePages(scope: "device" | "host"): SettingsPage[] {
   return settingsPages(scope).filter(settingsPageAvailable);
 }
 
-/** The source's `isCompactLayout ? router.push(target) : router.replace(target)`: a stack on compact, one detail on wide. */
+/** Pushes onto the stack on compact layouts, replaces the single detail route on wide ones. */
 function openSettingsRoute(target: Route): void {
   navigate(target, isCompact() ? {} : { replace: true });
 }
@@ -119,7 +119,7 @@ export function openDeviceHost(hostId: string): void {
   openSettingsRoute({ kind: "settings", page: DEVICE_HOSTS_PAGE, hostId });
 }
 
-/** How the compact Settings stack leaves a removed host (settings-navigation.ts HostRemovalReturn). */
+/** How the compact Settings stack leaves a removed host. */
 export type HostRemovalReturn =
   /** Pop the removed host's entries, then open Saved hosts unless it is already below them. */
   | { kind: "pop"; count: number; pushSavedHosts: boolean }
@@ -147,9 +147,8 @@ export function planReturnAfterHostRemoval(entries: readonly Route[], hostId: st
 }
 
 /**
- * Leaving a removed host (settings-navigation.ts returnAfterHostRemoval): compact follows
- * `planReturnAfterHostRemoval` over the Settings stack; wide replaces its one page with Saved hosts while it
- * names the host.
+ * Leaving a removed host: compact follows `planReturnAfterHostRemoval` over the Settings stack; wide replaces its
+ * one page with Saved hosts while it names the host.
  */
 export function returnAfterHostRemoval(hostId: string): void {
   const current = route();
@@ -233,7 +232,7 @@ function SidebarGroup(props: { label?: string; children?: JSX.Element }) {
   );
 }
 
-/** components/sidebar/sidebar-header-row.tsx, "header" variant: 36 tall, 8 in, a bottom border. */
+/** The "header" variant: 36 tall, 8 in, a bottom border. */
 export function SidebarHeaderRow(props: { icon: IconName; label: string; testID?: string; onPress: () => void }) {
   return (
     <View class="justify-center border-b border-border px-2 select-none" style={{ height: HEADER_INNER_HEIGHT }}>
@@ -255,7 +254,7 @@ export function SidebarHeaderRow(props: { icon: IconName; label: string; testID?
 }
 
 /**
- * The Host group's picker (settings-screen.tsx `HostPicker` over the shared host picker): a quiet row
+ * The Host group's picker (`HostPicker` over the shared host picker): a quiet row
  * opening the hosts (status dot, label, the connection in use; the active one checked), then Add host;
  * below it, start-aligned, min width 240, no search. Opening retries offline hosts.
  */
@@ -424,7 +423,7 @@ export function SettingsSearchTrigger() {
       tooltip={isDesktop ? "Search" : undefined}
       tooltipDelay={TOOLTIP_DELAY.toolbar}
       testID="settings-search"
-      // search-trigger.tsx: `openCommandCenter()`, which reports to the shell's open flag itself.
+      // `openCommandCenter()` reports to the shell's open flag itself.
       onPress={() => openCommandCenter()}
     />
   );

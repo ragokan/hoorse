@@ -1,7 +1,6 @@
 // Dev entry for the composer and new-session packages: the shell over the fixture Core with a dev
 // session screen (the session's messages, then the Composer) and the New session screen.
 //   nsh build src/features/composer/dev/Entry.tsx -o .nsh/composer-out
-//   nsh test src/features/composer/dev/composer.test.tsx
 // Storage "@hoorse:dev/composer-route" picks the route: "session:<id>" (default the idle session),
 // "new" or "new:<draftId>". Every host call is recorded in Storage "@hoorse:dev/composer-calls" (method, path, query,
 // body with long strings cut) for the tests. Core's FakeTransport answers the host calls.

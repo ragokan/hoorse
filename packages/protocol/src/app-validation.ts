@@ -1,6 +1,6 @@
 // What the NSH app validates that no other program does: OpenCode's job updates and usage reply,
 // the MCP folder policy, a `sessions.archive` reply, and the stored usage
-// preferences. Zod owned these until 0.9.1. Precompiled with the rest of protocol, so the app ships no
+// preferences. Zod used to own these. Precompiled with the rest of protocol, so the app ships no
 // schema parser (docs/protocol-validation.md).
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";

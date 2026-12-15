@@ -228,7 +228,7 @@ function FlowRow(props: { option: FlowRowOption; active: boolean }) {
           {props.option.title}
         </UiText>
         <If when={props.option.subtitle}>
-          {/* A path's start is cut (the source's right-to-left trick on the web). */}
+          {/* A path's start is cut (right-to-left trick on the web). */}
           <UiText
             size="sm"
             color="foreground-muted"
@@ -431,7 +431,7 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
     const current = page();
     if (current.kind === "host") {
       const hosts = state().hosts;
-      // The rows name a host by its daemon's id, as the source's do; the flow keys hosts by Core id.
+      // The rows name a host by its daemon's id; the flow keys hosts by Core id.
       const daemonId = (choice: AddProjectHost) => core.host(choice.serverId)?.serverId() ?? choice.serverId;
       const byDaemonId = hosts.map((choice) => ({ hostId: daemonId(choice), label: choice.label, canBrowse: choice.canBrowse }));
       const matching = new Set(filterAddProjectHosts(byDaemonId, current.query).map((choice) => choice.hostId));

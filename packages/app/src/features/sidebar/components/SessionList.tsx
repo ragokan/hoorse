@@ -1,8 +1,7 @@
-// The session list, virtualized: the lines of sidebar-row-window.web.tsx's display index (a status group's
+// The session list, virtualized: the lines of the display index (a status group's
 // header, its rows and "Show more") in NSH's List, which lays out only the lines near the
-// viewport and recycles their cells. Rows are matched by key, so updates keep the reader's place (the source's
-// topology anchor). When the route's session changes, its row scrolls to the middle unless all of it shows
-// (use-reveal-selected-row.ts, RowWindow.reveal).
+// viewport and recycles their cells. Rows are matched by key, so updates keep the reader's place (a
+// topology anchor). When the route's session changes, its row scrolls to the middle unless all of it shows.
 import { effect, List, signal, untracked, View, type JSX, type ListRef } from "nsh";
 import type { SidebarEntry } from "../logic";
 import { sizedValue } from "../../../ui";

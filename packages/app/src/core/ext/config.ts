@@ -93,7 +93,7 @@ const ERROR_LABELS: Record<string, string> = {
   terminal_service_owner_mismatch: "The OpenCode service identity could not be verified.",
 };
 
-/** The Settings pages' message for a failure (settings/config.ts `settingsError`). */
+/** The Settings pages' message for a failure. */
 export function settingsError(error: unknown): string {
   const code = errorCode(error);
   if (code && ERROR_LABELS[code]) return ERROR_LABELS[code]!;

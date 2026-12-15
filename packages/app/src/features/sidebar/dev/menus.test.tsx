@@ -22,7 +22,7 @@ test("the kebab opens the session menu; Copy session ID copies it", async () => 
 });
 
 test("the context menu offers Open in file manager; the kebab does not", async () => {
-  // sidebar-workspace-row.tsx: the ContextMenuContent passes openInFileManagerPath always, the kebab
+  // The ContextMenuContent passes openInFileManagerPath always, the kebab
   // (SessionRowRightGroup) only when the rows are grouped by project, which the sidebar no longer offers.
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
@@ -89,7 +89,7 @@ test("Rename edits the title in place; Enter saves it", async () => {
   app.dispose();
 });
 
-test("Rename takes the focus with the title selected: a key replaces it (inline-title-field.tsx)", async () => {
+test("Rename takes the focus with the title selected: a key replaces it", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.hover("id:sidebar-session-row-ses_fx_idle");
@@ -157,7 +157,7 @@ test("Mark as unread puts a read idle session back in Ready to review", async ()
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").not.toContain("Ready to review");
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-mark-as-unread-ses_fx_idle");
-  // The source's SessionMenuItems order: Mark as unread, then Mark as done.
+  // The session menu order: Mark as unread, then Mark as done.
   const texts = app.texts();
   expect(texts.indexOf("Mark as unread")).toBeLessThan(texts.indexOf("Mark as done"));
   await app.press("id:sidebar-workspace-menu-mark-as-unread-ses_fx_idle");

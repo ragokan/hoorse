@@ -113,7 +113,7 @@ test("phone: the combobox opens its sheet from the trigger and chooses", async (
   expect(app.texts()).toContain("choice:opt-3");
 });
 
-test("phone: the touch DiscButton: 32 pt; a contact holds until the finger lifts, through disabled; one contact presses once (send-contact.ts)", async () => {
+test("phone: the touch DiscButton: 32 pt; a contact holds until the finger lifts, through disabled; one contact presses once", async () => {
   // `dragAndHold` keeps a finger down headless (resting 600 ms, past the 500 ms long press); a device run skips this.
   const HOLD_PAST_LONG_PRESS = { hold: 600 };
   const app = await launchOn(PHONE);
@@ -215,7 +215,7 @@ test("phone: a titled select opens its titled sheet and chooses", async () => {
   if (!app) return;
   await app.press("id:m-select");
   await app.waitFor("id:m-select-option-violet");
-  // select-field.tsx: the Combobox sheet titled `title` (adaptive sheet header) over the rows.
+  // The Combobox sheet titled `title` (adaptive sheet header) over the rows.
   expect(app.shows("id:m-select-picker >> text:Color")).toBe(true);
   await shot(app, "phone-select-sheet");
   await app.press("id:m-select-option-violet");

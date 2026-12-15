@@ -48,11 +48,11 @@ export interface AgentControlsModel {
   /** The mode cycle shortcut shown in the mode tooltip while this composer is the active one. */
   modeCycleKeys?: Accessor<string[] | undefined>;
   /** A picker/select/sheet just closed: the composer refocuses its editor (desktop), as the
-   * source's `onDropdownClose={focusInput}` does, so typing continues where it left off. */
+   * `onDropdownClose` focus handling does, so typing continues where it left off. */
   refocusOnClose?: () => void;
 }
 
-/** The controls row (agent-controls/index.tsx container): a row, gap 4, clipped. */
+/** The controls row: a row, gap 4, clipped. */
 export function AgentControls(props: { model: AgentControlsModel }) {
   const m = props.model;
   const availableWidth = signal(0);
@@ -296,7 +296,7 @@ function WideModelControl(props: {
   const searchActive = signal(false);
   let cancelSearch: (() => void) | undefined;
   useOverlayKeys(m.modelPickerOpen);
-  // Escape is held back while the search has text: the source's picker clears the search on Escape
+  // Escape is held back while the search has text: the picker clears the search on Escape
   // and closes on the next one. The model browser sits on surface0 with the list border (combobox
   // desktopContainer).
   return (

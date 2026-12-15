@@ -1,5 +1,5 @@
 // The route → screen registry and the main column's outlet. Features register the screen of a route
-// kind; kinds without one show the shell's placeholder screens (../screens/placeholders.tsx).
+// kind; kinds without one show the shell's placeholder screens.
 import { computed, context, effect, signal, untracked, type JSX, View } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { history, route } from "./router";

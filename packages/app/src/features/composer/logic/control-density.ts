@@ -1,4 +1,4 @@
-// The toolbar floors from composer/agent-controls/layout.ts.
+// The toolbar floors are defined here.
 import { composerToolbarGeometry, TOOLBAR_CARET_SIZE, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP } from "./geometry";
 
 const DENSITIES = ["full", "condensed", "tight", "compact", "iconOnly"] as const;

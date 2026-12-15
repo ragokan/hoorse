@@ -61,7 +61,7 @@ export interface ArchiveInspectionLike {
 }
 
 /**
- * buildLocalArchiveQuestion (archive/question.ts): the explicit local-only warning a missing-folder
+ * buildLocalArchiveQuestion: the explicit local-only warning a missing-folder
  * archive always asks, folders kept, running local work stopped, unchecked pending input named.
  */
 export function buildLocalArchiveQuestion(inspection: ArchiveInspectionLike): ConfirmDialogInput {

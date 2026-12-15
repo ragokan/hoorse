@@ -1,7 +1,7 @@
 // The pill rail over the transcript's bottom edge, its pills and their panels (the mockup's `.chips`). Pointer
 // sizing (wide): the bar floats over the transcript with no background, px 16, 8 above the composer;
-// the track is the content column, a row 6 apart; a pill is 29.4 tall in both sizings (5% over the earlier 28,
-// still under 0.9.0's 32 min-height), px 10.5, radius 14.7, a 1 px
+// the track is the content column, a row 6 apart; a pill is 29.4 tall in both sizings (5% over the earlier 28),
+// px 10.5, radius 14.7, a 1 px
 // border on surface1 (surface2 hovered, pressed or open), its label sm secondary (foreground
 // open); segments 16 apart, a mark 6 from its text; the panel opens above, start-aligned, 12 off,
 // 280 to 620 wide, at most 440 tall, scrolling; a row is min 32, inset 4, px 8, py 4, radius md,
@@ -28,11 +28,11 @@ import {
 } from "../../../ui";
 import { ComposerMenuSheet } from "../ui/composer-sheet";
 
-/** Gap between the pill row and the composer: the mockup's 8 (`.chips` margin-bottom), on every width. */
+/** Gap between the pill row and the composer: 8 (`.chips` margin-bottom), on every width. */
 const COMPOSER_PILL_CLEARANCE = 8;
 /** How far the pill rail's fade runs past the pills' top, dissolving the transcript text behind it. */
 export const COMPOSER_PILL_FADE_OVERHANG = 24;
-/** A pill's height: 29.4 pt in both sizings (`PILL_CLASS`) — 5% over 28, under 0.9.0's 32 min-height. */
+/** A pill's height: 29.4 pt in both sizings (`PILL_CLASS`), 5% over 28. */
 const PILL_HEIGHT: SizingValue = { touch: 29.4, pointer: 29.4 };
 const pillHeight = () => sizedValue(PILL_HEIGHT);
 /** Above and below a pill, up to its press target: 28 pt with a pointer (the pill is taller, so none), 44 pt on touch. */
@@ -45,8 +45,8 @@ export const composerTrackTailClearance = () => (isCompact() ? 24 : 20) + compos
 /** resolveComposerTrackControlClearance: where the transcript's bottom controls sit, the pills' gap over the rail. */
 export const composerTrackControlClearance = () => COMPOSER_PILL_CLEARANCE + composerTrackRailHeight();
 
-/** A chip's label: `sm` pointer-sized, its phone chips' `note` touch-sized — both 13 pt, the 0.9.0 size, so the
- * label stays put while the pill around it grew 5%. */
+/** A chip's label: `sm` pointer-sized, its phone chips' `note` touch-sized — both 13 pt, so the label stays put
+ * while the pill around it grew 5%. */
 export const chipLabelSize = (): "sm" | "note" => (controlSizing() === "touch" ? "note" : "sm");
 
 /** A pill's leading glyph: 14.7 pt pointer-sized beside the sm label, 12.6 pt touch-sized beside note (5% over 14/12). */
@@ -127,7 +127,7 @@ export interface ComposerTrackPillSegment {
 
 
 
-/** The source's ActivityState with "done" (the inactive dot). */
+/** ActivityState with "done" (the inactive dot). */
 export type TrackBucket = ActivityState | "done";
 
 /** What a row reaches to close the panel it sits in (the menu context's selectItem). */

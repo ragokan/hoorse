@@ -216,7 +216,7 @@ export interface FormFieldProps {
 }
 
 /**
- * Label, control and hint (form-field.tsx `Field`): gap 8, the label `base` muted, the hint `sm` muted
+ * Label, control and hint: gap 8, the label `base` muted, the hint `sm` muted
  * at `round(sm × 1.4)`, an error `sm` red 300 on one line.
  */
 export function FormField(props: FormFieldProps) {
@@ -251,11 +251,11 @@ export interface SearchFieldProps {
   clearAccessibilityLabel?: string;
   testID?: string;
   clearTestID?: string;
-  /** The field's own input (search-field.tsx `SearchFieldHandle`), for a caller that must release it rather than whichever input has focus. */
+  /** The field's own input (`SearchFieldHandle`), for a caller that must release it rather than whichever input has focus. */
   ref?: (handle: SearchFieldHandle) => void;
 }
 
-/** search-field.tsx `SearchFieldHandle`: whether the field's input has the focus, and releasing it. */
+/** `SearchFieldHandle`: whether the field's input has the focus, and releasing it. */
 export interface SearchFieldHandle {
   isFocused(): boolean;
   blur(): void;

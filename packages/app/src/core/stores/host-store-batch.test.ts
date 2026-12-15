@@ -1,4 +1,4 @@
-// Batched publishing of folder identities and usage limits (0.9.1): N reads resolving in one
+// Batched publishing of folder identities and usage limits: N reads resolving in one
 // burst publish once, not once per result. Before the batching, each resolution cloned the whole
 // host map and set the signal (300 folders: 300 sets, 44,850 copied entries, and a dependent
 // recomputation per set). The probe below is a computed reading every identity: it re-evaluates

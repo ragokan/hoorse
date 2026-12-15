@@ -1,4 +1,4 @@
-// The window pin, the figures, readAzureCosts, reportsFrom / showsAzureCosts, and the source's refresh and recovery
+// The window pin, the figures, readAzureCosts, reportsFrom / showsAzureCosts, and the refresh and recovery
 // over a fake daemon. (The 30-minute re-read is on the test clock in dev/azure.test.tsx: no fake timers here.)
 //   nsh test src/features/usage/azure-costs.test.ts
 import { expect, test as it } from "nsh/test";
@@ -78,7 +78,7 @@ it("the window defaults to 7 days and reads a stored Azure pin", () => {
   }
 });
 
-it("keeps what 0.8.18 saved and drops an Azure pin of another shape", () => {
+it("keeps previously saved pins and drops an Azure pin of another shape", () => {
   const read = (value: unknown) => parseUsagePreferences(value);
   expect(read({ pins: [{ sourceId: "claude", windowId: "5h" }] }).pins).toEqual([{ sourceId: "claude", windowId: "5h" }]);
   expect(read({ pins: [{ sourceId: "azure", windowId: "all" }, { sourceId: "azure" }] }).pins).toEqual([]);

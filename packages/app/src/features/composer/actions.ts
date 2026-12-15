@@ -2,7 +2,7 @@
 // message-input.model-toggle, message-input.effort-cycle, message-input.mode-cycle and
 // session.interrupt), registered while a composer is mounted. The timeline must not register them.
 //
-// Pane ownership (session/keyboard.tsx, composer/agent-controls/index.tsx): the model toggle,
+// Pane ownership: the model toggle,
 // effort and mode cycles, interrupt and the background move act only on the active composer
 // (`isActiveComposer`: its pane has the folder's focus while its tab shows) — `active` here.
 // ⌘E (message-input.focus) is the exception: the framed main chat always offers it (priority

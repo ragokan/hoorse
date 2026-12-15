@@ -1,6 +1,6 @@
-// Per-session side panel state (folder-tabs/model.ts buildFolderTabPersistenceKey, the exact
-// {serverId, folderId, sessionID} scope): two sessions in one folder have separate file tabs,
-// preview tab, active tab and open flag, and a folder screen's panel (sessionId null) is its own.
+// Per-session side panel state (the exact {serverId, folderId, sessionID} scope): two sessions in one
+// folder have separate file tabs, preview tab, active tab and open flag, and a folder screen's panel
+// (sessionId null) is its own.
 //   nsh test src/app/panels/side-panel-scope.test.tsx
 import { expect, test } from "nsh/test";
 import {

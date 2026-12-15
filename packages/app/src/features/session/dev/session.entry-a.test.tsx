@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged in a test shrink (app-features-a): each former file keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-a.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
@@ -369,7 +369,7 @@ describe("session.test", () => {
     expect(app.count("id:session-composer")).toBe(1);
     await app.waitFor("id:permission-request-card");
     expect(app.shows("Edit files")).toBe(true);
-    // The card ends the transcript (view.tsx `renderLiveAuxiliaryNode`), above the composer, not in its column.
+    // The card ends the transcript (`renderLiveAuxiliaryNode`), above the composer, not in its column.
     expect(app.count("id:agent-stream-pending-requests >> id:permission-request-card")).toBe(1);
     expect(app.count("id:session-composer >> id:permission-request-card")).toBe(0);
     const card = app.layout("id:permission-request-card")!;
@@ -398,7 +398,7 @@ describe("session.test", () => {
     await app.press("text:Copy folder path");
     await app.waitUntil(() => (app.clipboard() ?? "").startsWith("/"));
     await app.waitFor("text:Copied path");
-    // workspace-header-menu.tsx useVcsInfo: the folder's current branch (the fixture repository's `main`).
+    // useVcsInfo: the folder's current branch (the fixture repository's `main`).
     await app.press("id:workspace-header-menu-trigger");
     await app.waitFor("id:workspace-header-copy-branch-name");
     await app.press("text:Copy branch name");

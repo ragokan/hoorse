@@ -1,4 +1,4 @@
-// Settings › Saved hosts (screens/settings/device-hosts-page.tsx DeviceHostsSection) and one host's page
+// Settings › Saved hosts (DeviceHostsSection) and one host's page
 // on this device (DeviceHostPage: addresses, appearance, "On the host", Danger zone), over core's
 // HostRegistry: names, colors and badges are kept on this device by the registry (`renameHost`,
 // `setHostColor`, `setHostBadgeDisplay`), and any host can be removed (`removeHost`, the local one too).
@@ -43,7 +43,6 @@ export function formatHostRowAddress(host: HostStore): string {
   return viaBackup ? `${address} · via backup` : address;
 }
 
-/** host-connection-error.tsx `passwordAddress`: where to re-add the host (the primary's host:port, the local socket's address). */
 /** The primary route as Settings names it (formatRouteAddress), or the saved address before one is found. */
 function primaryAddress(host: HostStore): string {
   if (host.entry().kind === "local") return hostAddress(host.entry().url);
@@ -56,7 +55,7 @@ export function hostPasswordAddress(host: HostStore): string {
   return routesOf(host)[0]?.endpoint ?? hostAddress(host.entry().url);
 }
 
-/** settings-info-tip.tsx: a 14 pt muted info glyph opening a tooltip. */
+/** A 14 pt muted info glyph opening a tooltip. */
 export function SettingsInfoTip(props: { title: string; info: string; testID?: string }) {
   const open = signal(false);
   return (
@@ -169,7 +168,7 @@ export function DeviceHostsSection(props: { onSelectHost: (id: string) => void; 
 
 // ---- one host --------------------------------------------------------------------------------
 
-// The host's status and the daemon (host-page.tsx HostSettingsPage, merged here from Overview): the identity
+// The host's status and the daemon (merged here from Overview): the identity
 // badges, the OpenCode service and a restart. Shown on the host's page beside this device's settings.
 const STATUS_VARIANT: Record<ReturnType<typeof hostConnectionStatus>, StatusBadgeVariant> = {
   online: "success",
@@ -256,7 +255,7 @@ function RestartDaemonCard(props: { host: HostStore }) {
 
 
 /**
- * host-connection-error.tsx: the connection's error (getHostConnectionAlert: the last error while the
+ * The connection's error (getHostConnectionAlert: the last error while the
  * status is "error") and, after an auth failure, how to give the password again.
  */
 function HostConnectionError(props: { host: HostStore }) {
@@ -284,7 +283,7 @@ const BADGE_LABELS = HOST_BADGE_DISPLAY_LABELS;
 /** A host colour as the shared swatch's colour: "none" is the empty Default disc. */
 const swatchColor = (color: HostColor) => (color === "none" ? null : color);
 
-/** hosts/host-badge.tsx: the name (`sm` book, its tight line) or a 12 pt server glyph, in the host's color. */
+/** The name (`sm` book, its tight line) or a 12 pt server glyph, in the host's color. */
 export function HostBadge(props: { hostId: string; label: string; color: HostColor; showLabel: boolean }) {
   const colorClass = () => (props.color === "none" ? "text-foreground-muted" : `text-identity-fg-${props.color}`);
   return (

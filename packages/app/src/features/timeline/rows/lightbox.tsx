@@ -11,7 +11,7 @@ import { Lightbox, type LightboxSource, toast } from "../../../ui";
 import type { LightboxImage, LightboxState } from "../view-state";
 
 /**
- * tool-image-gallery.tsx `imageFileName`: the image's name (`tool-image-<n>` without one), its extension the one
+ * `imageFileName`: the image's name (`tool-image-<n>` without one), its extension the one
  * its type says (`.jpg` stands for `image/jpeg`).
  */
 export function imageFileName(image: LightboxImage, index: number): string {

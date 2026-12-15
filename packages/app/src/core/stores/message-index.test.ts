@@ -1,7 +1,6 @@
 // A page too large for the tunnel even at one message: the page reader halves the session's budget,
-// then reads the message from `sessions.message_index` (opencode/message-pages.ts, message-content.ts),
-// and the stream shows a placeholder's notice where an oversized message was
-// (agent-stream/history-placeholders.ts).
+// then reads the message from `sessions.message_index`,
+// and the stream shows a placeholder's notice where an oversized message was.
 import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
 import { fixtureIds, fixtureTransport } from "../fixtures";

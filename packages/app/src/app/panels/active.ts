@@ -79,7 +79,7 @@ export function sidePanelColumnVisible(): boolean {
 }
 
 /**
- * The side panel shows as a bottom sheet now (side-panel/sheet.tsx): up where there is no room for the
+ * The side panel shows as a bottom sheet: up where there is no room for the
  * column (every phone, iPad Split View, a narrow Mac window), not suppressed. Its own `sheetOpen`, not
  * the column's `open`; focus mode hides the column, not the sheet (isSidePanelShowing).
  */
@@ -90,9 +90,8 @@ export function sidePanelSheetVisible(): boolean {
 }
 
 /**
- * The workspace screen's side panel effects (screens/workspace/workspace-screen.tsx WorkspaceChatColumn),
- * installed once by the window's content:
- * - side-panel/handoff.ts useSheetColumnHandoff: crossing into the column width with the sheet up shows
+ * The workspace screen's side panel effects, installed once by the window's content:
+ * - useSheetColumnHandoff: crossing into the column width with the sheet up shows
  *   the column instead; crossing back shows the sheet again, but only for a column that came from a
  *   sheet (one the user opened stays hidden when the window narrows).
  * - useRouteFocusChanges: a route that stops showing puts its folder's sheet down.

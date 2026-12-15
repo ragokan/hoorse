@@ -1,5 +1,4 @@
-// Settings › Notifications (desktop/components/desktop-notifications-section.tsx + desktop-permission-row.tsx):
-// the notification permission, "Play sound", and a test notification.
+// Settings › Notifications: the notification permission, "Play sound", and a test notification.
 import { signal, View } from "nsh";
 import { Alert, Button, Icon, SettingsCard, SettingsRow, SettingsSection, Switch, UiText } from "../../ui";
 import { loadNotificationSettings, notificationsApi, notificationSound, setNotificationSound } from "./notifications";
@@ -11,7 +10,7 @@ export interface PermissionStatus {
 
 type TestState = { status: "idle" } | { status: "sending" } | { status: "success" } | { status: "error"; message: string };
 
-/** NSH's permission as the source's status (granted, or unavailable with why). */
+/** NSH's permission as a permission status (granted, or unavailable with why). */
 export async function readNotificationPermission(): Promise<PermissionStatus> {
   try {
     let permission = await notificationsApi().permission();

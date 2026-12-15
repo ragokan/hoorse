@@ -1,8 +1,7 @@
-// The host calls the Add project flow uses (components/add-project-flow.tsx `directoryQuery`), over core's
-// HostStore (`recommendedProjectPaths`, `suggestDirectories`, `openProject`, `createProjectDirectory`). Whether a
-// read can go to the host now is core's `hostReadState` (runtime/host-reads.ts `useHostReadState`): while
-// reconnecting (`connecting`) directory searches wait and run once the host is `online`; `offline` / `error` shows
-// "Host is not connected" without failing the search.
+// The host calls the Add project flow uses (`directoryQuery`), over core's HostStore (`recommendedProjectPaths`,
+// `suggestDirectories`, `openProject`, `createProjectDirectory`). Whether a read can go to the host now is core's
+// `hostReadState`: while reconnecting (`connecting`) directory searches wait and run once the host is `online`;
+// `offline` / `error` shows "Host is not connected" without failing the search.
 import { resource, signal } from "nsh";
 import type { Core, HostStore } from "../../core";
 

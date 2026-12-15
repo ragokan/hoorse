@@ -15,24 +15,24 @@ import { Easing, type Motion, type MotionSpec } from "nsh";
 export type PopupAnimation = "menu" | "fade" | "none";
 
 export const MOTION = {
-  /** Running status ring: one turn in `indicatorSteps(900)` (27) steps, on the shared clock (status-ring/geometry.ts). */
+  /** Running status ring: one turn in `indicatorSteps(900)` (27) steps, on the shared clock. */
   statusRingPeriod: 900,
-  /** Synced loader: one cycle of 6 held steps, on the shared clock (synced-loader/state.ts). */
+  /** Synced loader: one cycle of 6 held steps, on the shared clock. */
   syncedLoaderPeriod: 950,
   syncedLoaderSteps: 6,
   /** RN-web ActivityIndicator: one turn, linear (`LoadingSpinner`). */
   spinnerPeriod: 750,
-  /** Menu popup: opacity 0 → 1 and scale 0.97 → 1, linear; close reverses (menu-overlay.tsx). */
+  /** Menu popup: opacity 0 → 1 and scale 0.97 → 1, linear; close reverses. */
   menuOpen: 150,
   menuOpenScale: 0.97,
-  /** Submenu: opens after hovering this long, closes after this grace (menu-surface.tsx). */
+  /** Submenu: opens after hovering this long, closes after this grace. */
   submenuOpenDelay: 90,
   submenuCloseGrace: 260,
   /** Tooltip fade in/out (tooltip.tsx `FadeIn.duration(80)`). */
   tooltipFade: 80,
-  /** Hover card: close grace (hover-card.tsx). */
+  /** Hover card: close grace. */
   hoverCardCloseGrace: 100,
-  /** Hover card fade in/out (hover-card.tsx `FadeIn.duration(80)`, `FadeOut.duration(80)`). */
+  /** Hover card fade in/out (`FadeIn.duration(80)`, `FadeOut.duration(80)`). */
   hoverCardFade: 80,
   /** Command Center: opacity 0 → 1 with `EASE_OUT_CUBIC`. */
   commandCenterOpen: 250,
@@ -79,7 +79,7 @@ export const EASING = {
   easeOutCubic: "cubic-bezier(0.215, 0.61, 0.355, 1)",
 } as const;
 
-/** `max(1, min(2.3, 1.25 + chars × 0.008 − (chars ≤ 12 ? 0.25 : 0)))` s: the tool-call shimmer (message.tsx). */
+/** `max(1, min(2.3, 1.25 + chars × 0.008 − (chars ≤ 12 ? 0.25 : 0)))` s: the tool-call shimmer duration. */
 export function shimmerDurationMs(chars: number): number {
   const seconds = Math.max(1, Math.min(2.3, 1.25 + chars * 0.008 - (chars <= 12 ? 0.25 : 0)));
   return Math.round(seconds * 1000);
@@ -95,10 +95,10 @@ export function shimmerTrack(label: { x: number; width: number }, secondary: { x
   return { from: label.x - band, length: end - label.x + band, band };
 }
 
-/** indicator-motion/steps.ts `INDICATOR_STEP_MS`: every stepped indicator holds each position a thirtieth of a second. */
+/** Every stepped indicator holds each position a thirtieth of a second. */
 export const INDICATOR_STEP_MS = 1000 / 30;
 
-/** The whole number of indicator steps closest to `periodMs`, never fewer than one (`getIndicatorSteps`). */
+/** The whole number of indicator steps closest to `periodMs`, never fewer than one. */
 export function indicatorSteps(periodMs: number): number {
   return Math.max(1, Math.round(periodMs / INDICATOR_STEP_MS));
 }
@@ -106,7 +106,7 @@ export function indicatorSteps(periodMs: number): number {
 /**
  * Where a looping indicator of `steps` positions per `periodMs` is on the clock every indicator shares
  * (`Date.now()` from the epoch: indicator-motion's `phase: "shared"`): the step it shows, and how long
- * until the next one (at least 1 ms; synced-loader/state.ts `getSyncedLoaderStepRemainingMs`).
+ * until the next one (at least 1 ms).
  */
 export function indicatorPhase(nowMs: number, periodMs: number, steps: number): { step: number; remainingMs: number } {
   const elapsed = nowMs % periodMs;

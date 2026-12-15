@@ -61,7 +61,7 @@ import f_xml from "../../../assets/icons/files/xml.svg";
 import f_yaml from "../../../assets/icons/files/yaml.svg";
 import f_zig from "../../../assets/icons/files/zig.svg";
 
-/** material-icon-theme icons, toned to chroma 0.65 (file-icon-svg.ts). */
+/** material-icon-theme icons, toned to chroma 0.65. */
 export const FILE_ICON_ASSETS: Record<string, ImageAsset> = {
   "bun": f_bun,
   "nodejs": f_nodejs,

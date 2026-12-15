@@ -1,7 +1,7 @@
 // The Add project flow's data rules: which methods a host offers, how a typed query searches the
 // host's folders, how project paths and the daemon's matches merge into the picker's rows, and how
-// a new directory is named. Add project has no Clone. The page stack (add-project-flow/model.ts) is UI
-// state and stays with the feature.
+// a new directory is named. Add project has no Clone. The page stack is UI state and stays with
+// the feature.
 import { scorePathMatch } from "@hoorse/protocol/search/text-match";
 
 /** Add project's methods. There is no Clone. */
@@ -96,7 +96,7 @@ export function isAbsoluteFolder(folder: string) {
 }
 
 /**
- * How a typed query searches the host (new-session/folders.ts): an absolute path searches its
+ * How a typed query searches the host: an absolute path searches its
  * parent folder for the last segment, and `resolve` turns the daemon's relative matches back into
  * absolute paths; anything else searches the home folder by name.
  */

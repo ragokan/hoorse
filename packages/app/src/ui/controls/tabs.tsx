@@ -16,7 +16,7 @@ export interface TabItem {
   /** A 6 pt success dot on the glyph (`unread`, not shown on the active tab; `<testID>-unread`). */
   unread?: boolean;
   /**
-   * The glyph's activity mark (workspace-tab-presentation.tsx `statusBucket` through `PanelTabIcon`'s `StatusIcon`):
+   * The glyph's activity mark (`statusBucket` through `PanelTabIcon`'s `StatusIcon`):
    * the running ring, a dot (failed, usage limited, attention) or the needs-input alert at its bottom-right corner,
    * knocked out of the tab's surface (`surface2` active, else `surface-sidebar`); `<testID>-icon-mark`.
    */
@@ -49,7 +49,7 @@ export interface TabsProps {
 }
 
 /**
- * The side panel's tab row (side-panel/tab-row.tsx): a horizontal strip, gap 4, padding-left 8; tabs 28
+ * The side panel's tab row: a horizontal strip, gap 4, padding-left 8; tabs 28
  * tall, max width 220, padding-x 8, radius 6, gap 4; the active tab `surface2` with a `foreground` label,
  * others `foreground-muted`; a 20 pt trailing slot for close (radius 2, on hover, with 4 pt of hit slop; always
  * shown on iOS, Android and in the compact layout); tooltips after 400 ms.

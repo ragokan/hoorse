@@ -1,12 +1,12 @@
 // What a session or folder screen shows while its host cannot be reached, with Retry and Manage host.
-// The session screen's `SessionUnavailable` (panels/agent-panel.tsx) shows it for an offline or failed
-// host; the folder screen's route gate for its "unreachable" state.
+// The session screen's `SessionUnavailable` shows it for an offline or failed host; the folder screen's
+// route gate shows it for its "unreachable" state.
 import { View, type JSX } from "nsh";
 import { Button, Spinner, TooltipContent, UiText } from "../../ui";
 import { shellHosts, type HostConnectionState, type HostConnectionStatus } from "../hosts";
 import { navigate } from "../navigation/router";
 
-/** utils/daemons.ts formatConnectionStatus. */
+/** Formats a host connection status as a display label. */
 export function formatConnectionStatus(status: HostConnectionStatus): string {
   switch (status) {
     case "online":
@@ -42,7 +42,7 @@ export function hostLabel(hostId: string): string {
   return shellHosts().hostLabel?.(hostId) ?? hostId;
 }
 
-/** Whether the screen should show `WorkspaceUnreachable` (agent-panel.tsx): offline, or failed. */
+/** Whether the screen should show `WorkspaceUnreachable`: offline, or failed. */
 export function hostUnreachable(hostId: string): boolean {
   const status = hostConnection(hostId)?.status;
   return status === "offline" || status === "error";

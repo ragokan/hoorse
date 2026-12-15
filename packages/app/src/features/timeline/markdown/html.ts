@@ -13,7 +13,7 @@ export interface MarkdownClipboardContent {
   html: string;
 }
 
-// rich-clipboard.ts: scripts and data documents lose their target. Folder file links and inline images keep theirs.
+// Scripts and data documents lose their target. Folder file links and inline images keep theirs.
 const BLOCKED_SCHEME = /^(?:javascript|vbscript|file|data):/i;
 const ALLOWED_TARGET = /^(?:file:\/\/|data:image\/(?:gif|png|jpeg|webp);)/i;
 
@@ -285,7 +285,7 @@ export async function writeClipboardContent(content: MarkdownClipboardContent): 
     const result = await Clipboard.write({ text: content.plainText, html: content.html });
     if (result !== "failed") return;
   } catch {
-    // Fall through to the plain-text path, as the source does when a rich write is refused.
+    // Fall through to the plain-text path when a rich write is refused.
   }
   const result = await Clipboard.writeText(content.plainText);
   if (result === "failed") throw new Error("The clipboard refused the text.");

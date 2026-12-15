@@ -22,7 +22,7 @@ export class RewindIncompleteError extends Error {
   }
 }
 
-/** The command center's confirmation for "Rewind latest turn" (rewind-registration.tsx). */
+/** The command center's confirmation for "Rewind latest turn". */
 export function rewindConfirmation(files: boolean) {
   return {
     title: files ? "Rewind latest turn and files?" : "Rewind latest turn?",

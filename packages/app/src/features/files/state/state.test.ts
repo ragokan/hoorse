@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files (app-features-a): each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/state/state.test.ts
 import { expect, test, describe } from "nsh/test";
 import type { HostStore } from "../../../core";

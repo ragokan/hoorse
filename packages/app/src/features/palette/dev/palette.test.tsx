@@ -129,7 +129,7 @@ test("a query ranks matches first and Enter runs the top one (History)", async (
   app.dispose();
 });
 
-test("archive does not find History: the Command Center's History action keeps 0.9.0's keywords", async () => {
+test("archive does not find History: the Command Center's History action keeps its earlier keywords", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
@@ -301,12 +301,12 @@ test("Mark All as Read clears Ready to review", async () => {
   app.dispose();
 });
 
-test("the panel keeps the source's desktop geometry: 640 × 560, 48 pt from the top, centered", async () => {
+test("the panel keeps its desktop geometry: 640 × 560, 48 pt from the top, centered", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await openPalette(app);
   await app.waitFor("id:command-center-panel");
-  // command-center.tsx styles.panel (width 640, height 560, maxWidth 92 %, maxHeight 80 %) under the overlay's
+  // The panel styles are width 640, height 560, maxWidth 92 %, maxHeight 80 % under the overlay's
   // paddingTop spacing[12]; 80 % of 800 is 640, so the height stays 560.
   const panel = app.layout("id:command-center-panel");
   expect(Math.round(panel?.width ?? 0)).toBe(640);

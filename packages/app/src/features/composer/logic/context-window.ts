@@ -22,7 +22,7 @@ export function lastAssistantWithUsage(messages: readonly MessageInfo[], boundar
 
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
-/** Matches the 2.2.5 TUI util/session.ts; reasoning contributes to its context total. */
+/** Matches the 2.2.5 TUI context total; reasoning contributes to it. */
 function contextTotal(tokens: TokenUsage) {
   return count(tokens.input) + count(tokens.output) + count(tokens.reasoning) + count(tokens.cache?.read) + count(tokens.cache?.write);
 }

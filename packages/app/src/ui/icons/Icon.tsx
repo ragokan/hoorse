@@ -4,7 +4,7 @@ import { FILLED_VARIANTS, ICON_ASSETS, type IconName, type IconStrokeWidth, STRO
 
 export { CUSTOM_ICON_NAMES, FILLED_VARIANTS, type IconName, type IconStrokeWidth, LUCIDE_ICON_NAMES } from "./registry";
 
-/** Glyph sizes (`ICON_SIZE` in styles/theme.ts, pointer values). */
+/** Glyph sizes in pointer values. */
 export const ICON_SIZE = { xs: 12, sm: 14, md: 16, lg: 20 } as const;
 export type IconSizeName = keyof typeof ICON_SIZE;
 
@@ -17,7 +17,7 @@ export interface IconProps {
   /** The color while the nearest `group` ancestor is hovered (`group-hover:`), e.g. `foreground` for muted toolbar glyphs. */
   hoverColor?: ColorToken;
   /**
-   * A color from data, drawn in place of `color`: an Agent's own (model-picker-panes.tsx `AgentIcon` draws its star in
+   * A color from data, drawn in place of `color`: an Agent's own (e.g. an agent icon draws its star in
    * `agent.color`). A CSS color string (`#4f8cff`, `rgb(…)`, a named color); empty or unset leaves `color`, and so
    * does a value NSH can't read (it logs it). Never a literal in code: the app's own colors are tokens (`color`).
    */

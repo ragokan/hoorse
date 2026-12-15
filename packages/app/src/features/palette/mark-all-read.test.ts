@@ -1,4 +1,4 @@
-// Mark All's discovery paging (mark-all-read.ts): follow cursor.next even after a short page,
+// Mark All's discovery paging: follow cursor.next even after a short page,
 // but stop on an empty page or a repeated cursor, deduped by id.
 //   nsh test src/features/palette/mark-all-read.test.ts
 import { expect, test } from "nsh/test";

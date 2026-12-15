@@ -78,7 +78,7 @@ export function projectOptions<T extends Pick<Project, "id" | "canonical" | "nam
 // ---- Project colour ------------------------------------------------------------------------
 
 /**
- * OpenCode's own project avatar colours (`AVATAR_COLOR_KEYS` in OpenCode's app context/layout.tsx: pink, mint,
+ * OpenCode's own project avatar colours (`AVATAR_COLOR_KEYS` in OpenCode's app: pink, mint,
  * orange, purple, cyan, lime) that the host palette does not already name. Hoorse stores host palette names in
  * `project.icon.color`; OpenCode's server keeps the value as an opaque string (`Project.Icon.color`), and its own
  * UI falls back to its neutral avatar for a name it does not know, leaving a coloured project alone.

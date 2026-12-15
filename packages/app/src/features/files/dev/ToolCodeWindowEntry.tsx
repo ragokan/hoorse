@@ -1,8 +1,7 @@
-// Throwaway dev entry for the past-cap mount ceiling (file-views.editor.test.tsx): two toggles
+// Throwaway dev entry for the past-cap mount ceiling: two toggles
 // mounting, one at a time, a 2,000-row read at offset 1 and a 2,000-row write (both past the
 // cap), so each one's mount items can be
 // measured as the delta its toggle adds.
-//   nsh test src/features/files/dev/file-views.editor.test.tsx
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

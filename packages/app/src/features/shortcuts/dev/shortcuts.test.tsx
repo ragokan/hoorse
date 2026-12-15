@@ -46,7 +46,7 @@ test("Escape and the close button close it; Shift+/ types into the focused searc
   await app.waitUntil(() => !app.shows("id:keyboard-shortcuts-dialog-content"));
   await app.keyboard.press("shift+/");
   await app.waitFor("id:keyboard-shortcuts-dialog-content");
-  // The search takes the focus on open (autoFocus, as the source), so "?" is typed, not a toggle.
+  // The search takes the focus on open (autoFocus), so "?" is typed, not a toggle.
   await app.keyboard.press("shift+/");
   await app.waitUntil(() => app.value("id:keyboard-shortcuts-search") === "?");
   expect(app.shows("id:keyboard-shortcuts-dialog-content")).toBe(true);
@@ -101,7 +101,7 @@ test("on Settings, Escape closes the dialog first (the overlay owns it) and Sett
   app.dispose();
 });
 
-test("the header search row keeps the source's sheet geometry (adaptive-modal-sheet.tsx searchRow)", async () => {
+test("the header search row keeps the sheet geometry", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHelp(app);
   // The search row and the content share the sheet's horizontal padding (spacing[6]); in the row the field

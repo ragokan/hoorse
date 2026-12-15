@@ -38,7 +38,7 @@ export class ProjectClearError extends Error {
   }
 }
 
-/** A failure under one form field (project-edit-sheet.tsx ProjectEditStepError). */
+/** A failure under one form field. */
 export class ProjectEditStepError extends Error {
   constructor(
     readonly scope: "name" | "icon",
@@ -74,7 +74,7 @@ function projectAtFolder(projects: readonly CatalogProject[], directory: string)
   return projects.find((project) => project.id !== "global" && project.canonical === directory);
 }
 
-/** Writes and verification need the admitted list, without a native fallback (read.ts). */
+/** Writes and verification need the admitted list, without a native fallback. */
 export async function readProjectMutationCatalog(api: OpenCodeApi) {
   const rows = (await pluginRpc<Project[]>(api, "projects.list", null)).map((row) => ({
     ...row,

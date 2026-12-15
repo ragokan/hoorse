@@ -1,5 +1,5 @@
-// Settings › Host › Devices (devices/devices-page.tsx) over core's `host.devices`, and its row copy
-// (model/connected-clients.ts): the clients connected to the host now, live, and what each may do. This device first, then the others, with CLI and MCP clients
+// Settings › Host › Devices over core's `host.devices`, and its row copy (model/connected-clients.ts): the clients
+// connected to the host now, live, and what each may do. This device first, then the others, with CLI and MCP clients
 // folded into one row; a row opens to its permissions, device, connection and when it connected. An offline
 // host or a connection without daemon.read says why instead.
 import { cleanup, effect, signal, View, type JSX } from "nsh";

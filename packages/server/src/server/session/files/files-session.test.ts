@@ -440,7 +440,7 @@ describe("FilesSession", () => {
     ]);
   });
 
-  // A native read would start an OpenCode Location at ~ or /, where 0.8.16 apps inspect outside links.
+  // A native read would start an OpenCode Location at ~ or /, where earlier apps inspect outside links.
   test("refuses to list the home folder or the disk root without asking OpenCode", async () => {
     const listFolder = async () => {
       throw new Error("OpenCode was asked");

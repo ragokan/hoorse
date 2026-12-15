@@ -1,5 +1,5 @@
 // What the settings and hosts screens show about a Core host: its name, connection status, address and
-// daemon version (the source's HostProfile + host runtime snapshot, read from core's HostStore).
+// daemon version (the host profile and host runtime snapshot, read from core's HostStore).
 import type { ConnectionStatus, Core, HostStore } from "../../core";
 
 export { hostAddress } from "../../core";
@@ -7,13 +7,13 @@ import { appVersion } from "../../app";
 
 export type HostConnectionStatus = "online" | "connecting" | "offline" | "error";
 
-/** core's link status as the source's host runtime status (`idle` reads as offline). */
+/** core's link status as the host runtime status (`idle` reads as offline). */
 export function hostConnectionStatus(status: ConnectionStatus): HostConnectionStatus {
   if (status === "online" || status === "connecting" || status === "error") return status;
   return "offline";
 }
 
-/** utils/daemons.ts formatConnectionStatus. */
+/** Formats a host connection status as a display label. */
 export function formatConnectionStatus(status: HostConnectionStatus): string {
   switch (status) {
     case "online":
@@ -62,7 +62,7 @@ export function setClientVersionForCompare(version: string | null | undefined): 
   clientOverride = version === undefined ? undefined : normalizeVersion(version);
 }
 /**
- * The version hosts are compared with (host-version.ts resolveClientVersion): this app's own (nsh.json, the
+ * The version hosts are compared with: this app's own (nsh.json, the
  * daemon's release line), without a leading `v`.
  */
 export function compareClientVersion(): string | null {
@@ -81,7 +81,7 @@ export interface HostVersionStatus {
   isMismatch: boolean;
 }
 
-/** host-version.ts useHostVersionStatus: what Saved hosts and About say about one host's version, so the two agree. */
+/** What Saved hosts and About say about one host's version, so the two agree. */
 export function hostVersionStatus(host: HostStore, client: string | null = compareClientVersion()): HostVersionStatus {
   const status = hostConnectionStatus(host.link.status());
   const needsPassword = passwordRequired(host);

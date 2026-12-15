@@ -8,7 +8,7 @@ import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { escapeExplorerPath } from "./logic/paths";
 import { loadExplorerPrefs, requestReveal } from "./state/explorer";
 
-/** The file tab's label: the path's last segment (workspace-tab-presentation.tsx ResourcePresentation). */
+/** The file tab's label: the path's last segment. */
 export function fileTabTitle(path: string): string {
   return showHiddenCharacters(path.split("/").filter(Boolean).pop() ?? path);
 }
@@ -38,7 +38,7 @@ export function registerFilesFeature(): () => void {
     resourceKey: (target) => target.path,
     render: (props) => <FilePane scope={props.scope} target={props.target} active={props.active} />,
   });
-  // files.reveal (file-explorer/reveal-request.ts revealInFiles): the tree consumes the request once the
+  // files.reveal (revealInFiles): the tree consumes the request once the
   // Files tab shows; the shell's revealInFilesTab opens the tab and the column.
   const offReveal = revealInFilesCommand.handle(({ scope, path, expand }) => {
     requestReveal(scope, path === "" ? "." : path, expand);

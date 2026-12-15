@@ -1,5 +1,5 @@
 // Core keeps its own answer for every host row (`HostStore.isLocal()`, hosts/discovery.ts
-// `localDaemonServerId`: the same lock, read in the home the controller resolved); this is the source's
+// `localDaemonServerId`: the same lock, read in the home the controller resolved); this is the
 // hook for the Mac app's Settings, from what main reports.
 import type { Core } from "../../../core";
 import { localDaemonAvailable } from "./local-daemon-native";

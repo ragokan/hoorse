@@ -1,4 +1,3 @@
-// composer/input/toolbar-rails.ts and components/ui/control-geometry.ts.
 import {
   controlSizing,
   TOOLBAR_CONTROL_GAPS,

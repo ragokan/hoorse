@@ -1,4 +1,4 @@
-// The client-activity tracker (hooks/client-activity-tracker.ts): what one host's heartbeat
+// The client-activity tracker: what one host's heartbeat
 // reports (focused session, app visibility, last activity, the completion-notifications flag)
 // and when it sends (a focus or visibility change at once, otherwise on the client's 15-second
 // heartbeat tick, throttled after real user activity). The daemon's push routing reads it

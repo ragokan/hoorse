@@ -84,7 +84,7 @@ const FINDERS = [
   ["skill", findActiveSkillMention],
 ] as const;
 
-/** What the caret is typing: an @file, the message's leading /command or a $skill (use-completions.ts activeTrigger). */
+/** What the caret is typing: an @file, the message's leading /command or a $skill. */
 export function activeTrigger(text: string, caret: number | null): ActiveTrigger | null {
   if (caret === null) return null;
   for (const [kind, find] of FINDERS) {
@@ -129,7 +129,7 @@ export function resolveAutocompleteLoadingText(mode: CompletionKind | null): str
   return mode === "file" ? "Searching folder..." : "Loading commands...";
 }
 
-/** The detail line's text (autocomplete.tsx removeBoltGlyphs). */
+/** The detail line's text with bolt glyphs removed. */
 export function removeBoltGlyphs(value?: string): string | undefined {
   if (!value) return value;
   const cleaned = value.replace(/\u26A1|\uFE0F/gu, "").trim();

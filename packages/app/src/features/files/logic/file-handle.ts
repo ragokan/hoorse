@@ -87,7 +87,7 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Decodes UTF-8 without a byte order mark (utils/decode-utf8.ts). */
+/** Decodes UTF-8 without a byte order mark. */
 function decodeUtf8(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }

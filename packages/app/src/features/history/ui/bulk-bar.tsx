@@ -19,11 +19,11 @@ export function HistoryBulkBar(props: {
   bulk: HistoryBulk;
   /**
    * Called as an action starts, before its buttons give way to the progress and a confirmation opens:
-   * History takes the focus they held (sessions-screen.tsx: "Hand it to the list first").
+   * History takes the focus they held and hands it to the list first.
    */
   onKeepFocus?: (controls?: readonly FocusRegion[]) => void;
 }) {
-  // The bar's buttons as keep controls (list-focus.web.ts): starting an action hands the focus
+  // The bar's buttons as keep controls: starting an action hands the focus
   // to the list only while one of them holds it; search reached meanwhile keeps it.
   const bulkControls = createFocusRegion();
   const start = (action: "unarchive" | "delete") => {

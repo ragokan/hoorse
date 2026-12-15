@@ -1,4 +1,4 @@
-// Test entry for timeline.live-turn.test.tsx: the app over the fixture host, the idle fixture chat grown to eight
+// Test entry: the app over the fixture host, the idle fixture chat grown to eight
 // finished turns, and a turn the test streams into word by word (`host.on`). `reads` stores how often the app
 // read the chat's prompt index (`test:prompt-reads`).
 import { host, mount, Storage } from "nsh";

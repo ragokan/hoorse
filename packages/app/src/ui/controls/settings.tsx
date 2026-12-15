@@ -5,7 +5,7 @@ import { Menu, MenuItem } from "./menu";
 import { cx } from "./shared";
 import { Switch } from "./toggles";
 
-/** A settings section (settings-section.tsx): margin-bottom 24, its header (`SectionHeader`), then the content in a gap of 12. */
+/** A settings section: margin-bottom 24, its header (`SectionHeader`), then the content in a gap of 12. */
 export function SettingsSection(props: {
   title: string;
   /** Beside the title (an info tip). */
@@ -25,7 +25,7 @@ export function SettingsSection(props: {
   );
 }
 
-/** The section label (the Ink look, SPEC H2 `t3`): the `section` role (semibold, wide tracking) at the 0.9.0 `sm` step, uppercase in `foreground-muted` (lifted to AA 4.5:1 on surface2 in every theme), 6 pt in and 8 pt above the content. */
+/** The section label (the Ink look, SPEC H2 `t3`): the `section` role (semibold, wide tracking) at the `sm` step, uppercase in `foreground-muted` (lifted to AA 4.5:1 on surface2 in every theme), 6 pt in and 8 pt above the content. */
 export function SectionHeader(props: { title: string; info?: JSX.Element; trailing?: JSX.Element; class?: string }) {
   return (
     <View class={cx("mb-2 ml-1.5 flex-row items-center justify-between gap-2", props.class)}>

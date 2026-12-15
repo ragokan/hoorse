@@ -1,7 +1,7 @@
 // What Enter, Mod+Enter, Alt+Enter, a press and a long press on Send do, and how a submitted or queued draft empties the input.
 import type { ComposerFile } from "./files";
 
-/** What a submit hands the owner (composer/types.ts MessagePayload). */
+/** What a submit hands the owner. */
 export interface MessagePayload {
   text: string;
   attachments: readonly ComposerFile[];
@@ -77,7 +77,7 @@ export function shouldSteerNextQueued(input: {
   return shortcut && available && !input.text.trim() && input.canSteerNextQueued;
 }
 
-// ---- input.tsx helpers ----
+// ---- composer input helpers ----
 
 export type PrimaryActionKind = "send" | "active" | "none";
 

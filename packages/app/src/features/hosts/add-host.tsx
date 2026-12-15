@@ -19,7 +19,7 @@ import {
 } from "./probe";
 
 // iOS draws a Done bar over a number pad that has a return key type. The iPad's number keyboard has its own return
-// key, and the bar takes room the landscape dialog needs above the keyboard (add-host-modal.tsx PORT_RETURN_KEY_TYPE).
+// key, and the bar takes room the landscape dialog needs above the keyboard.
 const PORT_RETURN_KEY_TYPE = platform.os === "ios" && platform.idiom === "pad" ? undefined : "done";
 
 type Stage = "closed" | "direct";
@@ -60,7 +60,7 @@ function FieldLabel(props: { children: string }) {
   );
 }
 
-/** add-host-modal.tsx AddHostModalContent: one form per open. */
+/** One form per open. */
 function DirectConnectionForm(props: { core: Core | null }) {
   const saving = signal(false);
   const touched = signal<Partial<Record<DirectConnectionField, boolean>>>({});

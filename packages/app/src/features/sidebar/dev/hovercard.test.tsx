@@ -80,7 +80,7 @@ test("the card closes once the pointer leaves the row", async () => {
   app.dispose();
 });
 
-test("moving onto another row replaces its card at once: one card at a time (hover-card.tsx openCardCloseByLayer)", async () => {
+test("moving onto another row replaces its card at once: one card at a time (openCardCloseByLayer)", async () => {
   // A manual clock: the first card's 100 ms close grace and 80 ms fade run only as the test moves time, so a
   // card left beside the new one is seen (the system clock's steps wait them out).
   const app = await open(ENTRY, { ...WINDOW, clock: {} });
@@ -154,7 +154,7 @@ test("Escape closes the card, and it stays while the pointer is on it", async ()
   app.dispose();
 });
 
-test("the compact layout has no card (workspace-hover-card.tsx returns the row); wide again, it does", async () => {
+test("the compact layout has no card (the row is returned directly); wide again, it does", async () => {
   const app = await open(ENTRY, { ...WINDOW, width: 560 });
   // A compact cold launch into the composer opens the drawer.
   await app.waitFor("id:launch-cover", { state: "gone" });

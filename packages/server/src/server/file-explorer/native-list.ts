@@ -53,7 +53,7 @@ export function nativeFolderList(
 }
 
 /**
- * The tree's listing of one directory, in the shape 0.8.16 apps still parse. OpenCode lists names
+ * The tree's listing of one directory, in the shape older apps still parse. OpenCode lists names
  * and kinds only, so `size` and `modifiedAt` are always empty; the tree sorts by name.
  */
 export async function listFolderDirectory(
@@ -63,7 +63,7 @@ export async function listFolderDirectory(
 ): Promise<FileExplorerDirectory> {
   const directory = expandUserPath(root);
   // A native read starts an OpenCode Location in its folder, with its watcher and MCP servers.
-  // 0.8.16 apps list the home folder or the disk root to inspect a link outside the folder.
+  // Earlier apps list the home folder or the disk root to inspect a link outside the folder.
   if (directory === path.resolve(homedir()) || path.dirname(directory) === directory)
     throw new Error(OUTSIDE_FOLDER_MESSAGE);
   // "./~" names a child called "~"; the policy resolves the path inside the folder either way.

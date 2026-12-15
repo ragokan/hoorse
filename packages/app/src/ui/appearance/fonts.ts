@@ -19,9 +19,9 @@ export const DEFAULT_FONT_STACKS = {
     ui: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
     mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
-  /** font-stacks.ios.ts: the iPad and iPhone (San Francisco and SF Mono, at their regular weight). */
+  /** The iPad and iPhone (San Francisco and SF Mono, at their regular weight). */
   ios: { ui: "system-ui", mono: "ui-monospace" },
-  /** font-stacks.ts: Android (`normal` is React Native's name for the system face, Roboto). */
+  /** Android (`normal` is React Native's name for the system face, Roboto). */
   android: { ui: "normal", mono: "monospace" },
 } as const;
 

@@ -98,7 +98,7 @@ export interface RevealInFilesRequest {
 }
 
 /**
- * \`files.reveal\` (file-explorer/reveal-request.ts revealInFiles). The files feature implements it:
+ * \`files.reveal\`. The files feature implements it:
  * \`revealInFilesCommand.handle(({ scope, path, expand }) => revealInFiles(scope, path, expand))\`,
  * recording the request its tree consumes once the Files tab shows (listing and expanding the
  * ancestors, selecting and scrolling to the entry). The shell opens the Files tab.
@@ -123,7 +123,7 @@ export function revealInFilesTab(scope: SidePanelScope, path: string, options: {
 
 export const ADD_TO_CHAT_COMMAND = "composer.add-file";
 
-/** Which part of the file goes to the chat (attachments/types.ts FolderFileSelection). */
+/** Which part of the file goes to the chat. */
 export type ChatFileSelection = { kind: "whole_file" } | { kind: "line_range"; startLine: number; endLine: number };
 
 /** The payload of \`composer.add-file\`: the \`folder_file\` attachment and where it goes. */
@@ -138,7 +138,7 @@ export interface AddToChatRequest {
 }
 
 /**
- * \`composer.add-file\` (session/screen.tsx onAddToChat → attachments.folderDrop). The composer
+ * \`composer.add-file\`. The composer
  * feature implements it: it adds \`{ kind: "folder_file", path, selection }\` to \`session\`'s draft,
  * whether or not that composer is mounted, and focuses its input when it is.
  */
@@ -182,8 +182,8 @@ export function addFileToChat(
     path: relative,
     selection: options.selection ?? { kind: "whole_file" },
   });
-  // Show the chat that took the file (use-add-file-to-chat.ts): the sheet goes down and the
-  // chat takes the focus (one update). A column stays up: only the sheet covers the chat.
+  // Show the chat that took the file: the sheet goes down and the chat takes the focus
+  // (one update). A column stays up: only the sheet covers the chat.
   if (added) hideSidePanel(scope, "sheet");
   return added;
 }

@@ -1,8 +1,7 @@
-// Prose link recognition for replies (components/markdown/source.ts linkMetadata's `text` pattern):
-// bare URLs the engine does not autolink (single-label or bracketed hosts), plain-text file paths and
-// file names, `ses_` session mentions naming known sessions, and hinted `$skill` mentions. NSH's
-// TextView autolinks ordinary https:// and www. literals itself; this pattern, applied to the parsed
-// document's text (file-links.ts linkInlineCode), covers what it leaves. Ported patterns keep the
+// Prose link recognition for replies: bare URLs the engine does not autolink (single-label or bracketed hosts),
+// plain-text file paths and file names, `ses_` session mentions naming known sessions, and hinted `$skill`
+// mentions. NSH's TextView autolinks ordinary https:// and www. literals itself; this pattern, applied to the
+// parsed document's text (file-links.ts linkInlineCode), covers what it leaves. Ported patterns keep the
 // syntax JavaScript, ICU and java.util.regex share (lookbehinds are single characters).
 import { ASSISTANT_FILE_EXTENSIONS } from "./file-links";
 
@@ -81,7 +80,7 @@ const BARE_URL = String.raw`https?://(?:${URL_CHARACTER}|${URL_GROUP})*(?:[^\s<>
 /** The text recognition for prose paths and extended bare URLs (source.ts FILE_PATTERN). */
 export const PROSE_FILE_PATTERN = createFilePattern(PROSE_PATH);
 
-/** session-mentions.ts: complete generated IDs, not path components, handles, prefixes or fragments. */
+/** Matches complete generated IDs, not path components, handles, prefixes or fragments. */
 export function sessionMentionPattern(ids: ReadonlySet<string>): string | null {
   const known = [...ids].filter((id) => /^ses_[A-Za-z0-9]{26}$/.test(id));
   return known.length

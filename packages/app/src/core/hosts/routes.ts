@@ -1,13 +1,11 @@
-// Backup addresses per saved host (0.8.17, Settings → Saved hosts → host → Addresses): the source's
-// address model (packages/app/src/types/host-connection.ts, runtime/host-routes.ts,
-// runtime/backup-routes.ts, runtime/route-faults.ts) over core's HostEntry, whose `url` stays the
-// primary's dial URL. A host's routes are its primary, then its backups; every connect starts the
-// primary at once and each backup a moment later, and the first route that opens carries the
-// session. A backup is end-to-end encrypted to the daemon key a trusted session pinned, or an
-// address on the tailnet or this device.
+// Backup addresses per saved host (Settings → Saved hosts → host → Addresses): an address model
+// over core's HostEntry, whose `url` stays the primary's dial URL. A host's routes are its primary,
+// then its backups; every connect starts the primary at once and each backup a moment later, and
+// the first route that opens carries the session. A backup is end-to-end encrypted to the daemon
+// key a trusted session pinned, or an address on the tailnet or this device.
 //
-// Core saves TCP routes only: the source's `directSocket` route is the desktop app's local socket,
-// and core reaches the local daemon through discovery instead.
+// Core saves TCP routes only: a `directSocket` route is the desktop app's local socket, and core
+// reaches the local daemon through discovery instead.
 import {
   createEncryptedTransportFactory,
   decodeDaemonPublicKey,
@@ -33,7 +31,7 @@ import {
 
 export { E2EE_HANDSHAKE_FAILED, E2EE_RECORD_REJECTED, E2EE_WS_PATH };
 
-/** host-connection.ts `DirectTcpHostConnection`: one TCP address of a host. */
+/** One TCP address of a host. */
 export interface DirectTcpRoute {
   /** `direct:<endpoint>`, or `e2ee:<endpoint>` for an encrypted route. */
   id: string;
@@ -48,7 +46,7 @@ export interface DirectTcpRoute {
   e2eePublicKey?: string;
 }
 
-/** The source's `HostConnection`, cut to what core saves. */
+/** A host connection route, cut to what core saves. */
 export type HostRoute = DirectTcpRoute;
 
 /** A host's routes in dial order: the primary, then its backups. */
@@ -57,7 +55,7 @@ export type HostRoutes = [HostRoute, ...DirectTcpRoute[]];
 /** Private request headers by route id, such as a Cloudflare Access service token. */
 export type RouteHeaders = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
-/** The part of a saved host the route model reads and writes (host-connection.ts `HostProfile`). */
+/** The part of a saved host the route model reads and writes. */
 export interface RoutedHost {
   routes: HostRoutes;
   routeHeaders?: RouteHeaders;
@@ -461,7 +459,7 @@ export function withEntryRoutes<T extends EntryRoutes>(entry: T, host: RoutedHos
 }
 
 // ---------------------------------------------------------------------------------------------
-// Dialing (runtime/host-routes.ts).
+// Dialing.
 
 /**
  * The opaque id a client knows a route by. Route evidence carries it, so it names the route's
@@ -610,7 +608,7 @@ function planRoute(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Typed backup addresses (runtime/backup-routes.ts).
+// Typed backup addresses.
 
 /** A backup address that can't be saved, with the reason to show beside the form. */
 export class BackupRouteError extends Error {
@@ -699,7 +697,7 @@ export function backupTokenIssue(input: string): string | null {
 export const ACCESS_CLIENT_ID_HEADER = "CF-Access-Client-Id";
 export const ACCESS_CLIENT_SECRET_HEADER = "CF-Access-Client-Secret";
 
-/** host-runtime.ts `backupRouteFor`: the encrypted route a typed address pins, with its headers. */
+/** `backupRouteFor`: the encrypted route a typed address pins, with its headers. */
 export function backupRouteFor(
   host: RoutedHost,
   address: string,
@@ -738,7 +736,7 @@ export function describeBackupRouteFailure(error: unknown): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Key faults (runtime/route-faults.ts).
+// Key faults.
 
 /**
  * What Settings shows on a route whose pinned key is in doubt, by route id.

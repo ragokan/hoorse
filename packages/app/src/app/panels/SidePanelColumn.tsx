@@ -1,4 +1,4 @@
-// The side panel column: side-panel/column.tsx's frame (`surface-sidebar`; its `border` left edge is the gap
+// The side panel column: its frame (`surface-sidebar`; its `border` left edge is the gap
 // the shell's resize handle takes before the column, layout/Shell.tsx HANDLE_POINT),
 // its 36 pt tab rail with a bottom divider, and the active tab's body from the tab-kind registry.
 import { computed, effect, signal, Text, untracked, View } from "nsh";
@@ -32,7 +32,7 @@ export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | nu
 }
 
 /**
- * The default tab row (side-panel/tab-row.tsx through the ui `Tabs`): Files, then the closable tabs
+ * The default tab row (through the ui `Tabs`): Files, then the closable tabs
  * in the order they opened. A feature replaces it by registering on `SidePanelTabRowSlot` (unread
  * dots, context menus, the "+" menu).
  */
@@ -87,7 +87,7 @@ function RetainedTabBody(props: { scope: SidePanelScope; tabId: string; coversCh
         setState: (next) => setSidePanelTabState(scope, tabId, next),
       });
     });
-  // The body is the panel's focus area (FocusArea in side-panel/panel.tsx); the tab rail is not.
+  // The body is the panel's focus area; the tab rail is not.
   // A retained tab that is not showing hides with display:none (the text-file preview/source
   // toggle's pattern), keeping its scroll and drafts mounted.
   return (
@@ -106,7 +106,7 @@ function RetainedTabBody(props: { scope: SidePanelScope; tabId: string; coversCh
 }
 
 /**
- * The panel's tab bodies (side-panel/panel.tsx SidePanelBody): the active tab and the most
+ * The panel's tab bodies: the active tab and the most
  * recent tabs before it stay mounted (hidden), up to three open tabs (retention.ts visitPanelTab; a close frees its
  * place, an evicted tab mounts again only when visited), in stable tab order. A body mounts again only when its scope, tab or kind changes: `sidePanel(scope)`
  * is a new record on every write (a tab's state, a width, a retarget), so each body is keyed by a
@@ -167,7 +167,7 @@ function kindToken(kind: object): number {
 
 export function SidePanelColumn() {
   followSidePanelColumn();
-  // side-panel/column.tsx `useLatchedBoolean(open)`: a folder's column that was never shown mounts no
+  // A folder's column that was never shown mounts no
   // tab (a closed panel reads nothing from the daemon); once shown, collapsing it hides it without
   // unmounting, so a file keeps its scroll position.
   const shownScopes = signal<ReadonlySet<string>>(new Set());

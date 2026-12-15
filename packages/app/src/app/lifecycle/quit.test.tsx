@@ -1,6 +1,6 @@
-// Headless tests of the quit lifecycle (quit.ts) over testing/quit-app.tsx: the three cases of the old
-// quit-lifecycle.test.ts that the inlined lifecycle keeps, on NSH's quit request. A cleanup that never settles
-// (the deadline), a cleanup that throws (the failed stop) and a repeated request while the cleanups run.
+// Headless tests of the quit lifecycle (quit.ts) over testing/quit-app.tsx: the three cases the inlined lifecycle
+// keeps, on NSH's quit request. A cleanup that never settles (the deadline), a cleanup that throws (the failed stop)
+// and a repeated request while the cleanups run.
 //   nsh test src/app/lifecycle/quit.test.tsx
 import { expect, open, test } from "nsh/test";
 

@@ -4,7 +4,7 @@ import { inlineImageByteLength, MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/prot
 import type { OpenCodeApi } from "./api";
 import { isTooLargeError } from "./model/fork";
 
-/** The source for a stored original (attachment-lightbox.tsx `ImageLightboxSource` without pending). */
+/** The source for a stored original (an image lightbox source without the pending state). */
 export type StoredOriginal = { type: "uri"; uri: string } | { type: "too-large" } | { type: "failed" };
 
 /** Reads a `media:<hash>` original as a data URI of `mime`; never throws. */

@@ -1,4 +1,4 @@
-// The daemon-outdated callout's host resolution (daemon-outdated-callout-source.tsx): the last
+// The daemon-outdated callout's host resolution: the last
 // session's host, else this Mac's daemon, else the first (local first) — one host, never all.
 //   nsh test -j 1 src/features/sidebar/daemon-outdated-callout-source.test.ts
 import { expect, test } from "nsh/test";

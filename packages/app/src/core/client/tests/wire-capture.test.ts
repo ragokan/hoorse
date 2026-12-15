@@ -716,7 +716,7 @@ test("rpc_error kinds: a refused Azure read and an unknown_schema machine snapsh
   expect(refused.error.userMessage).toBe("Azure proxy unavailable");
   expect(refused.error.requestId).toBe(requestIdOf(refused.frame));
 
-  // An older daemon answers an unknown request type with unknown_schema; since 0.8.20 the
+  // An older daemon answers an unknown request type with unknown_schema; the
   // client throws it (no "upgrade" reply), so consumers take the read-failure path.
   const refusedSnapshot = await rpcError(
     harness,

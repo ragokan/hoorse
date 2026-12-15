@@ -57,7 +57,7 @@ function HostFilterDemo() {
 }
 
 /**
- * The re-target round's shared pieces: a form in a dialog (form-sheet.tsx: the failure, then Cancel and the
+ * The re-target round's shared pieces: a form in a dialog (the failure, then Cancel and the
  * submit sharing the width; nothing closes it while pending) and the anchorless picker (the host chooser).
  */
 function FormAndChooserDemo() {

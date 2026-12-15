@@ -1,6 +1,5 @@
-// The source combobox's option logic (components/ui/combobox-options.ts, combobox-keyboard.ts and
-// combobox.tsx `resolveInitialActiveIndex`): ranking by the shared text match, the highlighted row's
-// arrow-key walk (wrapping), and where the highlight starts.
+// Option logic for the combobox: ranking by the shared text match, the highlighted row's arrow-key walk
+// (wrapping), and where the highlight starts.
 import { rankByMatchScore, scoreTextFields, type MatchScore } from "@hoorse/protocol/search/text-match";
 
 export interface ComboboxMatchable {

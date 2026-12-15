@@ -11,13 +11,13 @@ import { buildRewindContributions } from "./logic/feature-contributions";
 
 /**
  * The message the rows target now (`LatestTurnActions` `targetIn`), or undefined while the session can't
- * rewind. Reactive.
- *
- * `enableLatestRewind` is `canOfferLatestRewind(framed, sync !== null, staged)`: a desktop session screen is
- * always framed, and the timeline's sync state (timeline/sync-status.tsx) is only set while the host is
- * disconnected, its snapshot isn't ready or the history isn't read, which the handler and `targetIn`'s
- * checks below rule out already.
- */
+  * rewind. Reactive.
+  *
+  * `enableLatestRewind` is `canOfferLatestRewind(framed, sync !== null, staged)`: a desktop session screen is
+  * always framed, and the timeline's sync state is only set while the host is
+  * disconnected, its snapshot isn't ready or the history isn't read, which the handler and `targetIn`'s
+  * checks below rule out already.
+  */
 export function rewindTarget(core: Core, context: CommandContext): string | undefined {
   const current = route();
   const sessionID = context.sessionID;
@@ -51,10 +51,10 @@ export function rewindContributions(core: Core, context: CommandContext): Comman
 
 /**
  * The rows' `run`: the target must still be the latest turn, the user confirms, and it is checked again
- * before the rewind (the confirmation can outlast a new turn).
- */
+  * before the rewind (the confirmation can outlast a new turn).
+  */
 async function runRewind(core: Core, hostId: string, sessionID: string, messageID: string, files: boolean): Promise<void> {
-  // The source's `live` ref: the session's stream is still mounted (here: still the route's, still open).
+  // The `live` check: the session's stream is still mounted (here: still the route's, still open).
   const live = () => {
     const context = commandContext(core);
     return context.serverId === hostId && context.sessionID === sessionID;

@@ -1,7 +1,6 @@
-// Bottom sheets: the port of components/ui/isolated-bottom-sheet-modal/** (IsolatedBottomSheetModal over
-// @gorhom/bottom-sheet's BottomSheetModal, useIsolatedBottomSheetVisibility, SheetVisibleFrame, the Back and
-// Escape handling), with the compact sheet's look from
-// components/adaptive-modal-sheet.tsx (`SheetBackground`, `SheetHandle`, the 0.52 backdrop). Built on
+// Bottom sheets: the isolated bottom sheet modal (IsolatedBottomSheetModal, useIsolatedBottomSheetVisibility,
+// SheetVisibleFrame, the Back and Escape handling), with the compact sheet's look (`SheetBackground`,
+// `SheetHandle`, the 0.52 backdrop). Built on
 // `nsh/base`'s Sheet, which brings the slide, the backdrop's fade, detents, the drag down to close, the
 // keyboard lift, Escape and Android Back natively.
 import { computed, context, effect, Keyboard, keyboardFrame, PanResponder, type JSX, type PanResponderInstance, safeArea, Scroll, signal, untracked, View, windowSize } from "nsh";
@@ -13,7 +12,7 @@ import { cx } from "../controls/shared";
 /** A gorhom snap point: a share of the window's height (`"65%"`) or a height in points. */
 export type SnapPoint = `${number}%` | number;
 
-/** The one height a sheet takes when it shows a whole pane (adaptive-modal-sheet.tsx `FULL_SHEET_SNAP_POINTS`). */
+/** The one height a sheet takes when it shows a whole pane. */
 export const FULL_SHEET_SNAP_POINTS: SnapPoint[] = ["92%"];
 /** `AdaptiveModalSheet`'s default snap points. */
 export const DEFAULT_SHEET_SNAP_POINTS: SnapPoint[] = ["65%", "90%"];
@@ -65,8 +64,8 @@ export interface BottomSheetProps {
   /** A drag down past the lowest snap point closes it (`enablePanDownToClose`, default true). */
   closeOnSwipe?: boolean;
   /**
-   * A drag on the content pans the sheet (default true). False (the source's
-   * `enableContentPanningGesture={false}`: the side-panel sheet, the native dialog, a full-page
+   * A drag on the content pans the sheet (default true). False
+   * (`enableContentPanningGesture={false}`: the side-panel sheet, the native dialog, a full-page
    * menu): only the grabber — and the header, which stays outside the claim — pans it, so a
    * downward drag on the body no longer moves or closes it. The claim is a pan responder on the
    * content wrapper: it holds wherever responders arbitrate (headless, the web, the desktop);
@@ -74,9 +73,9 @@ export interface BottomSheetProps {
    */
   contentPan?: boolean;
   /**
-   * The sheet's header row, above the claimed content: a drag on it still pans the sheet
-   * (the source's `SheetDragArea`), while the body below it does not. With snap points it sits
-   * in the visible frame above the body; content-sized, above the claimed content.
+   * The sheet's header row, above the claimed content: a drag on it still pans the sheet,
+   * while the body below it does not. With snap points it sits in the visible frame above
+   * the body; content-sized, above the claimed content.
    */
   header?: JSX.Element;
   /**
@@ -287,7 +286,7 @@ function SheetVisibleFrame(props: {
 }
 
 /**
- * A sheet's scroller (`BottomSheetScrollView` in the source): no indicator, taps reach the content's controls
+ * A sheet's scroller: no indicator, taps reach the content's controls
  * while the keyboard is up (`keyboardShouldPersistTaps="handled"`), the safe area's bottom inset (plus
  * `extraBottom`) under the content, a drag at its top handing over to the sheet (NSH does it natively on iOS).
  * `fill`: it takes the frame's height (a snap-point sheet); otherwise it shrinks to its content (a

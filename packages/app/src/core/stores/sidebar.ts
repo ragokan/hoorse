@@ -94,7 +94,7 @@ export interface SidebarProject {
   nodes: SessionNode[];
 }
 
-/** Status grouping's first group (status-groups.ts `SidebarStatusGroupKey`): the host's pinned chats, each with its own status badge. */
+/** Status grouping's first group (`SidebarStatusGroupKey`): the host's pinned chats, each with its own status badge. */
 export type SidebarStatusGroupKey = StatusBucket | "pinned";
 
 export interface SidebarStatusGroup {
@@ -111,7 +111,7 @@ export interface PinnedSplit {
 }
 
 /**
- * Hoists pinned chats above the rest, whatever their status or grouping (sidebar/pins.ts `splitPinned`).
+ * Hoists pinned chats above the rest, whatever their status or grouping.
  * `pinnedAt` is the host's (`HostStore.sessionPinnedAt`); an archived session is never pinned, so a pin
  * the daemon has not cleared yet cannot keep an archived row in the list.
  */
@@ -153,7 +153,7 @@ export function buildSidebarProjects(
 ) {
   if (folders) {
     // Rows wait for their folder's identity, then rows of confirmed-missing folders go away
-    // unless they still need attention (sidebar-model.tsx).
+    // unless they still need attention.
     if (folders.pending.size) nodes = resolvedFolderNodes(nodes, folders.pending);
     if ([...folders.identities.values()].includes(null))
       nodes = filterMissingFolderNodes(nodes, folders.identities, folders.needsAttention);
@@ -250,7 +250,7 @@ export function rollupBuckets(
 }
 
 /**
- * Every host's row badge (hosts/use-host-badges.ts): from each host's appearance on this device
+ * Every host's row badge: from each host's appearance on this device
  * and whether it is this machine's daemon (the local entry, or a host whose serverId is the local
  * daemon's). Hosts without a badge are absent. `enabled` is the caller's own "off".
  */
@@ -291,9 +291,9 @@ export function canMarkNodeDone(hosts: readonly HostStore[], node: SessionNode):
 
 /**
  * The sidebar's folder identities: each (host, folder) of the tree resolved by its host, rows held
- * while unresolved, and the attention rule for rows in missing folders (sidebar-model.tsx
- * `useMissingFolderAttention`). `memory` keeps each such row's last answer across reconnects
- * (a row must not come back only because its status reads Unknown); pass the same map each time.
+ * while unresolved, and the attention rule for rows in missing folders. `memory` keeps each such
+ * row's last answer across reconnects (a row must not come back only because its status reads
+ * Unknown); pass the same map each time.
  */
 export function buildSidebarFolders(
   hosts: readonly HostStore[],
@@ -345,8 +345,8 @@ export function buildSidebarFolders(
 
 /**
  * Status groups ("status" mode): rows grouped by rolled-up bucket, most recent activity first. Pinned rows
- * keep their own status badge, so they form one "Pinned" group above the status groups
- * (use-sidebar-group-previews.ts); it is absent while there are none.
+ * keep their own status badge, so they form one "Pinned" group above the status groups; it is absent while
+ * there are none.
  */
 export function buildStatusGroups(
   roots: readonly SessionNode[],
@@ -382,8 +382,8 @@ export interface SidebarModel {
   /** The same projects, sorted; `nodes` are sidebar rows (root sessions, no children, pinned chats left out). */
   projects: Accessor<SidebarProject[]>;
   /**
-   * The hosts' pinned chats, the newest pin first, listed above every status group
-   * (sidebar-model.tsx `pinned`). Empty where no host keeps pins or none are set.
+   * The hosts' pinned chats, the newest pin first, listed above every status group.
+   * Empty where no host keeps pins or none are set.
    */
   pinned: Accessor<SessionNode[]>;
   canMovePin(node: SessionNode, direction: "above" | "below"): boolean;
@@ -444,7 +444,7 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
   );
   const projects = computed(() => built().projects);
   // The same array while it names the same rows, so a catalog change rebuilds neither the pinned group nor
-  // the list's lines (sidebar-model.tsx `sameElements(pinnedRows, nextPinned)`).
+  // the list's lines.
   const pinned = computed(() => built().pinned, { equals: sameElements });
   // The neighbouring row may belong to another daemon. Normally only the selected pin
   // needs a new time, halfway between its new neighbours. If two times tie or round
@@ -478,7 +478,7 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     }
   }
 
-  // Pinned rows keep their own status badge, so they are bucketed with the rest (sidebar-model.tsx).
+  // Pinned rows keep their own status badge, so they are bucketed with the rest.
   const rows = computed(() => [...pinned(), ...projects().flatMap((project) => project.nodes)]);
   const buckets = computed(() => bucketLookup(rollupBuckets(core.hosts(), rows())));
   const bucket = (node: SessionNode): StatusBucket => buckets()(node);
@@ -499,8 +499,8 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     },
     statusGroups,
     bucket,
-    // The app's row: `subtreeStatus ? statusIconModel(subtreeStatus) : ownModel`, and a row's
-    // subtree status always exists (sidebar-workspace-row.tsx).
+    // A row's model is `subtreeStatus ? statusIconModel(subtreeStatus) : ownModel`, and a row's
+    // subtree status always exists.
     model: (node) => statusIconModel(bucket(node)),
     rollup: (nodes) => mostUrgentSessionStatus(nodes.map(bucket)),
     quietness,

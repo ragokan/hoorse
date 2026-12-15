@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/logic/logic.test.ts
 import { describe, expect, test } from "nsh/test";
 import { codeFenceLanguage, fencedCode } from "./code-fence";

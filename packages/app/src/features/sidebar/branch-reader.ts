@@ -1,7 +1,7 @@
-// The sidebar's branch labels (hooks/history-session-metadata.ts historyBranchQuery): a folder's current branch,
+// The sidebar's branch labels: a folder's current branch,
 // read only for Git projects, kept fresh for five seconds, re-read when a row asks again after that or the folder
 // is invalidated (vcs.branch.updated / plugin.updated / worktree.updated / worktree.resolved, or a gap in the
-// event stream: data/push-router.ts). An answer without a branch may be the VCS plugin still activating: it is
+// event stream). An answer without a branch may be the VCS plugin still activating: it is
 // asked again one second later, when the row next reads it (an invalidation does that at once).
 import { signal, untracked } from "nsh";
 import { worktreeOwner } from "../../core";
@@ -34,8 +34,8 @@ export interface GitGateProject {
 }
 
 /**
- * Whether a session's folder is in a Git project (use-history-session-fields.ts `Boolean(project?.vcs)`, which finds
- * the project by the session's own project id): that project first (a session in a repo's subdirectory still
+ * Whether a session's folder is in a Git project (`Boolean(project?.vcs)`, where the project is found by the
+ * session's own project id): that project first (a session in a repo's subdirectory still
  * belongs to it), else the project whose folder is this one or whose worktree contains it.
  */
 export function isGitProject(projects: readonly GitGateProject[], directory: string, projectID: string | undefined): boolean {

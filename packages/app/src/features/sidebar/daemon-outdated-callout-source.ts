@@ -10,7 +10,7 @@ import type { Core, HostStore } from "../../core";
 import { orderHostsLocalFirst } from "../../ui";
 
 /**
- * The host the callout watches (types/host-connection.ts resolveActiveHostServerId): the last
+ * The host the callout watches: the last
  * session's host when it is still saved, else this Mac's daemon, else the first host with the
  * local one first (orderHostsLocalFirst). `selectedHostId` is the selection's Core host id.
  */
@@ -30,7 +30,7 @@ export function DaemonOutdatedCalloutSource(props: { core: Core }) {
     if (!host) return;
     const descriptor = host.daemonOutdated(MIN_DAEMON_VERSION);
     if (!descriptor) return;
-    // The effect's cleanup is the remover (the source's useEffect return): showing ends when the
+    // The effect's cleanup is the remover: showing ends when the
     // host, its label or its daemon version changes, or this unmounts. Dismissing records the
     // descriptor's key in the registry, so it stays dismissed until the version changes.
     return showSidebarCallout({ ...descriptor, native: true });

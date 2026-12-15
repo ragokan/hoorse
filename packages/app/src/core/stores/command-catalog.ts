@@ -4,7 +4,7 @@
 import { batch, signal, type Accessor } from "nsh";
 import type { OpenCodeApi } from "../api";
 
-/** data/freshness.ts `CATALOG_QUERIES["agent-commands"]`. MCP prompts are commands. */
+/** Events that refresh the `agent-commands` catalog. MCP prompts are commands. */
 export const COMMAND_CATALOG_EVENTS: ReadonlySet<string> = new Set([
   "command.updated",
   "skill.updated",

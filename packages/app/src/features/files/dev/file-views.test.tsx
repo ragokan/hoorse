@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged into one file: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/files/dev/file-views.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
 
@@ -286,7 +286,7 @@ describe("file-views.perf.test", () => {
   });
   // The desktop Source view reads a 20,000-line file in one Editor, with no pager: the whole file, far past the
   // 1,000-line and 64 KiB page bound, is one view. On phones the paged
-  // Markdown block stays (file-views.platform.test.tsx). The editors count is the metric: pages turned to
+  // Markdown block stays. The editors count is the metric: pages turned to
   // reach the file's end, plus the first view.
   test("a 20,000-line file reads in one Editor on desktop: no page controls, one view to its end", async () => {
     const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });

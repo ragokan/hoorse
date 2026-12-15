@@ -1,6 +1,6 @@
-// The shell's stand-in screens for routes no feature has registered yet, plus the startup splash
-// (screens/startup-splash-screen.tsx). Each keeps the real screen's frame (header row, surface)
-// so the layout around it is final; the body says which route it is.
+// The shell's stand-in screens for routes no feature has registered yet, plus the startup splash.
+// Each keeps the real screen's frame (header row, surface) so the layout around it is final; the
+// body says which route it is.
 import { Text, View } from "nsh";
 import { MenuHeader, PageLayout } from "../headers";
 import { setFallbackScreen, type ScreenProps } from "../navigation/screens";

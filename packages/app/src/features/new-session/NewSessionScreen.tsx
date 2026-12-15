@@ -124,8 +124,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
     },
     onPickerClose: () => { if (isDesktop) input?.focus(); },
   });
-  // The Command Center's Model/Thinking/Mode rows for the launcher, while focused and connected
-  // (NewAgentCommandCenterControls in the source).
+  // The Command Center's Model/Thinking/Mode rows for the launcher, while focused and connected.
   useAgentControlPalette({
     model: controls.model,
     serverId: hostId,
@@ -159,7 +158,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
         }
       }
       // A null location is the folder-missing answer: the folder is gone, so the form falls
-      // back instead of targeting it (useDropMissingFolder in the source).
+      // back instead of targeting it.
       return { target, error: null, missing: location === null };
     } catch (failure) {
       return { target, error: errorMessage(failure), missing: false };
@@ -226,7 +225,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
       form.setStatus("failed");
       form.setError(text);
       // The launcher may be gone by now (navigated away while Create was pending): its hidden
-      // error never surfaces, so report it as a toast (new-session/model.ts onBackgroundError).
+      // error never surfaces, so report it as a toast.
       if (!created && (!mounted || !pane.focused())) toast.error(text);
       throw error;
     }

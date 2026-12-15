@@ -1,7 +1,7 @@
-// Phone check on the Android emulator (scripts/device-test.sh android) for the b11 regression in
-// qa-b11/phone.md item 1: after leaving the fullscreen composer with the keyboard up and a docked
-// permission card ending the transcript, the card must stay fully above the composer lane (its
-// Deny/Accept actions visible and pressable), not sink behind the lane.
+// Phone check on the Android emulator (scripts/device-test.sh android) for a regression where, after
+// leaving the fullscreen composer with the keyboard up and a docked permission card ending the
+// transcript, the card must stay fully above the composer lane (its Deny/Accept actions visible and
+// pressable), not sink behind the lane.
 //   scripts/device-test.sh android src/features/session/dev/session.fullscreen-card.device.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";

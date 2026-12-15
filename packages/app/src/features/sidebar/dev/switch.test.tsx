@@ -1,7 +1,7 @@
-// Headless tests of a phone's chat switching ("instant switch"; sidebar/navigation.tsx `holdsDrawer`,
-// opencode/index.ts `pullRoots`, `holdRunning`, `lingerLeft`): a chat the phone has kept, or keeps live while it
-// runs, opens with its rows in the screen's first frame, under the drawer until it shows them; one it has to read
-// opens at once on "Loading conversation". SwitchApp.tsx reads take 400 ms, on a manual clock.
+// Headless tests of a phone's chat switching ("instant switch"; opencode/index.ts `pullRoots`, `holdRunning`,
+// `lingerLeft`): a chat the phone has kept, or keeps live while it runs, opens with its rows in the screen's first
+// frame, under the drawer until it shows them; one it has to read opens at once on "Loading conversation".
+// SwitchApp.tsx reads take 400 ms, on a manual clock.
 //   nsh test -j 1 src/features/sidebar/dev/switch.test.tsx
 // Real rendering, the swipe and the close's frames run on a phone (scripts/device-test.sh).
 import { type App, expect, open, test } from "nsh/test";

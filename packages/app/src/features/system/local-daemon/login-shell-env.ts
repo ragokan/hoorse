@@ -1,5 +1,4 @@
-// Shell environment resolution adapted from VS Code
-// https://github.com/microsoft/vscode/blob/main/src/vs/platform/shell/node/shellEnv.ts
+// Shell environment resolution adapted from VS Code.
 // Licensed under the MIT License.
 //
 // What differs, and why:
@@ -466,11 +465,9 @@ const consoleLogger: LoginShellEnvLogger = {
 
 /**
  * On macOS, an app launched from Finder or the Dock inherits a minimal environment. Spawn the
- * user's login shell and capture its full environment, so the CLI the app starts the daemon with
- * sees the same tools and variables (PATH, HOORSE_HOME) as a normal terminal session.
- *
- * Approach borrowed from VS Code (src/vs/platform/shell/node/shellEnv.ts).
- */
+  * user's login shell and capture its full environment, so the CLI the app starts the daemon with
+  * sees the same tools and variables (PATH, HOORSE_HOME) as a normal terminal session.
+  */
 export async function inheritLoginShellEnv(input: LoginShellEnvDependencies): Promise<void> {
   const deps: Deps = {
     env: input.env,
@@ -533,7 +530,7 @@ function shellRunOutcome(error: ReturnType<typeof execFileError>): ShellRunOutco
   return { kind: "spawn-failed", error };
 }
 
-/** The login shell through the nshm's `execFile` (`killSignal: "SIGKILL"`, as the source's). */
+/** The login shell through the nshm's `execFile` (`killSignal: "SIGKILL"`). */
 export function runShellWith(execFile: ExecFile): RunShell {
   return async (shell, args, options) => {
     const env: Record<string, string> = {};

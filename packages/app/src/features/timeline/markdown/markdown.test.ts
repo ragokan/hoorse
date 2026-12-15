@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown.test.ts
 import { expect, test, describe } from "nsh/test";
 import { parseMarkdownDocument } from "./markdown";
@@ -71,7 +71,7 @@ describe("command-links.test", () => {
     return { urls: linkUrls(result.document), result, mention };
   }
 
-  describe("$skill mentions (source.test.ts)", () => {
+  describe("$skill mentions", () => {
     const review = new Set(["review"]);
 
     test("links a known skill in prose at a word start and a whole inline code span, not other code", () => {
@@ -524,7 +524,7 @@ describe("hidden-code.test", () => {
 describe("html.test", () => {
   const html = (markdown: string) => createMarkdownClipboardContent(markdown).html;
 
-  describe("createMarkdownClipboardContent (the source's cases)", () => {
+  describe("createMarkdownClipboardContent", () => {
     const cases: [string, string, string][] = [
       ["a GFM table with alignment", "| a | b |\n| :- | -: |\n| 1 | 2 |", '<th align="left">a</th>'],
       ["strikethrough", "~~closed~~ and ~kept~", "<p><del>closed</del> and ~kept~</p>"],
@@ -596,7 +596,7 @@ describe("html.test", () => {
     ["<http://a_b.com/~x>", "<p><a href=\"http://a_b.com/~x\">http://a_b.com/~x</a></p>"],
   ];
 
-  test("writes what micromark writes for the source's options", () => {
+  test("writes what micromark writes for the configured options", () => {
     for (const [markdown, expected] of MICROMARK) expect([markdown, html(markdown)]).toEqual([markdown, `<meta charset="utf-8">${expected}`]);
   });
 });
@@ -741,7 +741,7 @@ describe("normalize-html.test", () => {
     });
   }
 
-  test("a tag named after an Object.prototype key goes as any other (the source writes the engine's text of Object)", () => {
+  test("a tag named after an Object.prototype key goes as any other (the engine's text of Object is written out)", () => {
     expect(normalizeMarkdownHtml("<constructor>x</constructor> <b>y</b>")).toBe("x **y**");
   });
 
@@ -831,7 +831,7 @@ describe("tilde.test", () => {
       ["~a ~~b~~ c~", "~~a ~~b~~ c~~"],
       // Whitespace-edged and punctuation-against-a-word tildes: MD4C may pair the first two, but TextView
       // will not strike a doubled pair whose opener is followed by whitespace or whose closer is preceded
-      // by it, so they stay as written (allowed differences in tilde-oracle.test.ts).
+      // by it, so they stay as written.
       ["a ~ b ~ c", "a ~ b ~ c"],
       ["~ a~", "~ a~"],
       ["~a ~", "~a ~"],
@@ -859,7 +859,7 @@ describe("tilde.test", () => {
       ["<http://x/~u~>", "<http://x/~u~>"],
       // Bare URLs stay whole although MD4C's permissive autolinks truncate a URL at its first tilde and
       // strike inside it (link "https://x.com/", struck "user"): TextView autolinks the whole URL either
-      // way, an existing difference (see tilde-oracle.test.ts).
+      // way, an existing difference.
       ["see https://x.com/~user~/ end", "see https://x.com/~user~/ end"],
       ["see https://x.com/~a~ and ~b~", "see https://x.com/~a~ and ~~b~~"],
       // Inline blocks pair separately: never across list items, a heading, table cells or a link boundary.

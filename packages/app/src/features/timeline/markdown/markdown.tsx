@@ -1,6 +1,5 @@
-// The timeline's Markdown: NSH's TextView styled as the source's `MarkdownRenderer` (renderer.tsx, styles.ts and
-// renderers.web.tsx: the web code block, quote and link), with the library's web defaults
-// (react-native-enriched-markdown/lib/module/web/styles.js) where styles.ts leaves a value to it.
+// The timeline's Markdown: NSH's TextView styled with a web code block, quote and link, using the library's web
+// defaults (react-native-enriched-markdown/lib/module/web/styles.js) where this file leaves a value to it.
 import { cleanup, computed, effect, type JSX, openUrl, platform, signal, Text, untracked, View } from "nsh";
 import {
   AlertDialog,
@@ -82,14 +81,14 @@ export interface MarkdownProps {
   onLinkPress?: (url: string) => void;
   /**
    * The folder a reply's file names resolve in (the session's: `AssistantFileLinkResolverProvider`'s `folderRoot`,
-   * which only replies get). Inline code naming one of its files (`google-services.json`, `src/a.ts:12`) is a link, as
+   * which only replies get). Inline code naming one of its files (`google-services.json`, `:12`) is a link, as
    * is inline code with an absolute path or a web address on every surface (source.ts `linkMetadata`).
    */
   folderRoot?: string;
   /** Find in chat's occurrence to highlight in this text (`occurrence` among the text's matches). */
   find?: { query: string; occurrence: number } | null;
   /**
-   * Draws each image in TextView's place, quotes and alerts included (renderer.tsx's image context, `useMarkdownSource`):
+   * Draws each image in TextView's place, quotes and alerts included (`useMarkdownSource`):
    * the caller loads it its own way, as a Files preview reads the document's relative images from the host, and
    * sizes it as `context.inline` says.
    */
@@ -105,11 +104,11 @@ export interface MarkdownProps {
 /** What a Markdown `renderImage` gets beside the image. */
 export interface MarkdownImageContext extends TextViewImageContext {
   /**
-   * In a line of text: styles.ts `inlineImage`, a square `lineHeight` on a side. Otherwise it stands alone (a paragraph
+   * In a line of text: `inlineImage`, a square `lineHeight` on a side. Otherwise it stands alone (a paragraph
    * or a table cell of images): `image`, as wide as the text, 320 tall, contained, radius 8.
    */
   inline: boolean;
-  /** The text's line height (round(size × 1.4), styles.ts `paragraph.lineHeight`). */
+  /** The text's line height (round(size × 1.4), `paragraph.lineHeight`). */
   lineHeight: number;
 }
 
@@ -188,14 +187,14 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
  * `round(size × 1.4)`), that draw the desktop's disc. Measured on a Retina Mac against Chromium's
  * `disc` (headless shell, `-webkit-font-smoothing: antialiased`): the size gives SF's `•` the disc's ink (about a third
  * of the text's size across, as Chromium snaps it to device pixels), and the line height puts its middle near the
- * disc's (CoreText sets a fixed line's baseline on whole points, so the middle moves a point per two points of line
- * height).
- *
- * Each line height is the glyph's ascent less its descent (SF: 0.756 of its size), rounded up. NSH 0.9.0's macOS text
- * draws a measured frame again when it can, which keeps any line, but the timeline's markers are laid out again in a
- * box as tall as their line. There CoreText keeps the line only when its whole-point baseline lands in the box, which
- * needs a line height of at least round(ascent) − round(descent) − 1: every pair here has 1 or 2 pt to spare. Shorter
- * line heights drew no bullet in the timeline at 11, 14, 15, 17, 18, 20 and 21 px (timeline.bullets.screens.test.tsx
+  * disc's (CoreText sets a fixed line's baseline on whole points, so the middle moves a point per two points of line
+  * height).
+  *
+  * Each line height is the glyph's ascent less its descent (SF: 0.756 of its size), rounded up. NSH's macOS text
+  * draws a measured frame again when it can, which keeps any line, but the timeline's markers are laid out again in a
+  * box as tall as their line. There CoreText keeps the line only when its whole-point baseline lands in the box, which
+  * needs a line height of at least round(ascent) − round(descent) − 1: every pair here has 1 or 2 pt to spare. Shorter
+  * line heights drew no bullet in the timeline at 11, 14, 15, 17, 18, 20 and 21 px (timeline.bullets.screens.test.tsx
  * checks every size on a real macOS window). Against Chromium the disc is within 0.4 pt of its middle at 15 and 16 px;
  * at some sizes it is up to a point smaller across.
  */const BULLET_GLYPH: Record<number, readonly [size: number, leading: number]> = {
@@ -330,7 +329,7 @@ interface LinkMenu {
 }
 
 /**
- * A quote. On the desktop it has a control that copies its body (quote-block.web.tsx); iOS and Android
+ * A quote. On the desktop it has a control that copies its body; iOS and Android
  * draw the library's native blockquote, which has none (`WEB_RENDERERS` is web-only).
  */
 function QuoteBlock(props: { node: TextViewCustomNode; document: DocumentProps }) {
@@ -407,7 +406,7 @@ let mountImageOccurrences = 0;
 /** All Markdown surfaces of the timeline share this engine and its source adaptation. */
 export function Markdown(props: MarkdownProps) {
   const env = useOptionalTimeline();
-  // A reply's own images (images.ts useMarkdownSource): folder images read from the host, remote ones
+  // A reply's own images (useMarkdownSource): folder images read from the host, remote ones
   // held until loaded. A caller's renderImage (the Files preview) draws and loads its own instead.
   const mountOccurrence = `markdown-images-${++mountImageOccurrences}`;
   const occurrenceKey = () => props.imageOccurrenceKey ?? mountOccurrence;
@@ -431,7 +430,7 @@ export function Markdown(props: MarkdownProps) {
   const options = () => ({ ...PARSE_OPTIONS, streaming: !!props.streaming });
   // The session's `/command` and `$skill` hints (agent-commands `useAgentCommandHints`), while its chat can write.
   const hints = () => env?.commandHints?.() ?? null;
-  // The host's sessions a `ses_` mention may name (session-links.ts): the ids this text mentions,
+  // The host's sessions a `ses_` mention may name: the ids this text mentions,
   // kept only when the host holds them.
   const isKnownSession = (id: string): boolean => {
     if (!env || id === env.timeline.sessionID) return false;
@@ -529,7 +528,7 @@ export function Markdown(props: MarkdownProps) {
   // A file link opens where the session's path links open (`onOpenFolderFile`), at its lines.
   const openTarget = (target: InlinePathTarget) =>
     env?.openFile?.(target.path, { lineStart: target.lineStart, lineEnd: target.lineEnd });
-  // use-file-link.ts `openAssistantFileLink`: a name the folder may hold is looked up there first (a suffix
+  // A name the folder may hold is looked up there first (a suffix
   // search for its first file); none, or a failed search, says so. `use` gets the file it found.
   const lookUp = (
     resolution: Extract<ReturnType<typeof classifyForResolution>, { kind: "needsLookup" }>,
@@ -556,9 +555,8 @@ export function Markdown(props: MarkdownProps) {
     );
   };
   /**
-   * Where a link goes, as a press and the link menu read it: a known session or a hinted command (renderer.tsx
-   * pressLink), else what the source's classifier places (`resolution`) for how the text wrote the link. Null for a
-   * blocked link and an anchor.
+   * Where a link goes, as a press and the link menu read it: a known session or a hinted command, else what the
+   * classifier places (`resolution`) for how the text wrote the link. Null for a blocked link and an anchor.
    */
   const routeOf = (url: string) => {
     const target = classifyLinkTarget(url);
@@ -566,10 +564,10 @@ export function Markdown(props: MarkdownProps) {
     // A code span the text links (`sourceType: "inline-code"`), unless the text links the same target itself.
     const found = linked();
     const inlineCode = !!found && found.urls.has(url) && !found.authored.has(url);
-    // renderer.tsx: a hinted `/command` or `$skill` goes into the composer, not to a file.
+    // A hinted `/command` or `$skill` goes into the composer, not to a file.
     const commandHints = hints();
     const sourceType: LinkSourceType = inlineCode ? "inline-code" : found?.mentions.has(url) && !found.authored.has(url) ? "text" : "markdown";
-    // A known session a prose or code mention names opens that session (renderer.tsx pressLink).
+    // A known session a prose or code mention names opens that session.
     const sessionID = url.replace(/^@session:/, "");
     if (
       sourceType !== "markdown" &&
@@ -601,11 +599,11 @@ export function Markdown(props: MarkdownProps) {
       else if (resolution.kind === "external") void openUrl(resolution.url);
       else if (resolution.kind === "file") openTarget(resolution.target);
       else if (resolution.kind === "needsLookup") lookUp(resolution, folder, openTarget);
-      // What the source's classifier doesn't place goes where it went before: a web page, or the path as written.
+      // What the classifier doesn't place goes where it went before: a web page, or the path as written.
       else if (target.kind === "web") void openUrl(target.url);
       else env?.openFile?.(target.path);
     };
-    // renderer.tsx: native asks before a web link whose label hides where it goes.
+    // Native asks before a web link whose label hides where it goes.
     if (isNative && !inlineCode && target.kind === "web" && shouldConfirmExternalLink(TextView.parse(source(), PARSE_OPTIONS), url)) {
       void AlertDialog.show({
         title: "Open external link?",

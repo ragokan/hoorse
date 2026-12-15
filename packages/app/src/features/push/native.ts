@@ -1,7 +1,7 @@
 // nsh-extra's `Push` on Android (ext/hoorse-push as its FCM provider): loaded with `import()`, which rejects
 // where nsh-extra is not linked. iOS links nsh-extra too, for the download service's `Share` (nsh.json
 // `"targets": ["android", "ios"]`), but only Android loads Push here, so iOS, the Mac, the web and headless runs
-// register nothing, as the source's index.ios.ts / index.web.ts.
+// register nothing.
 import { platform } from "nsh";
 import type { PushApi } from "./subscriptions";
 

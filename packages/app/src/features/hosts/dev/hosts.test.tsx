@@ -35,7 +35,7 @@ test("the host page's small action buttons stay 32 tall on the phone and take 6 
   app.dispose();
 });
 
-test("a host on another version than this app says so (host-version.ts: the app's version is the compared one)", async () => {
+test("a host on another version than this app says so (the app's version is the compared one)", async () => {
   const app = await open(ENTRY, at(HOSTS));
   await app.waitFor("id:settings-hosts-row-local");
   // The fixture daemon reports "fixture"; the app is nsh.json's release.
@@ -242,7 +242,7 @@ test("add host: a refused probe shows the failure copy and keeps the form", asyn
   await app.press("id:direct-host-submit");
   await app.waitFor("id:direct-host-failure");
   expect(app.texts()).toContain(
-    // The source names the connection URI here (add-host-modal.tsx), not the endpoint.
+    // The failure message names the connection URI here, not the endpoint.
     "We failed to connect to tcp://nowhere.local:3737.\nConnection refused. Is the server running at this address?\nDetails: connect ECONNREFUSED",
   );
   expect(app.value("id:direct-host-input")).toBe("nowhere.local");
@@ -296,7 +296,7 @@ test("add host: the advanced URI round-trips the form; a pasted host:port fills 
   app.dispose();
 });
 test("a host's page: without device encryption an encrypted address says so; an unencrypted one doesn't", async () => {
-  // The settings dev entry hands over no crypto module, as the web build has none (fe33e37 e2ee-unavailable.ts).
+  // The settings dev entry hands over no crypto module, as the web build has none.
   const saved = {
     remotes: [
       {
@@ -333,7 +333,7 @@ test("a host's page: Addresses lists its saved address; offline, Add backup addr
     storage: { "@hoorse:dev/settings-route": JSON.stringify(HOSTS), "@hoorse:dev/settings-core": "saved", "core.hosts.v1": JSON.stringify(saved) },
   });
   await app.waitFor("id:settings-hosts-row-address-devbox");
-  // host-connection.ts reads a loopback address as localhost (normalizeLoopbackToLocalhost).
+  // A loopback address is read as localhost (normalizeLoopbackToLocalhost).
   expect(app.accessibility("id:settings-hosts-row-address-devbox")?.name).toBe("localhost:7011");
   await app.press("id:settings-hosts-row-devbox");
   await app.waitFor("id:host-routes");

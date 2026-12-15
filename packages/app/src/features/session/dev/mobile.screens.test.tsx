@@ -1,7 +1,7 @@
 // Real mobile rendering of the session and its timeline (the script supplies the device's viewport): the iPad
 // simulator is wide (the stacked header, tool calls expand in place), the Android emulator compact (the floating
 // header, the tool call sheet, stacked card actions, the menu as a sheet), and code blocks in each theme's syntax
-// colours on the default theme and on Monokai Pro, a second palette (every theme is dark, as in the source). Saved to
+// colours on the default theme and on Monokai Pro, a second palette (every theme is dark). Saved to
 // artifacts/mobile/<platform>/.
 //   scripts/device-test.sh ios src/features/session/dev/mobile.screens.test.tsx
 //   scripts/device-test.sh android src/features/session/dev/mobile.screens.test.tsx

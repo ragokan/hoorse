@@ -75,7 +75,7 @@ test("phone: the compact header sits below the status bar, and the drawer opens 
   app.dispose();
 });
 
-test("phone: Android back on a session opens the drawer, not the session before it (use-workspace-back.ts)", async () => {
+test("phone: Android back on a session opens the drawer, not the session before it", async () => {
   const app = await launch(PHONE, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:placeholder-session");
   // A second session after the first: history holds both.
@@ -196,7 +196,7 @@ test("phone and a narrow Mac window: a toast shows 8 pt below the compact header
   }
 });
 
-test("a narrow Mac window: the compact header keeps the traffic lights' inset and drags the window (compact-header.tsx)", async () => {
+test("a narrow Mac window: the compact header keeps the traffic lights' inset and drags the window", async () => {
   const app = await launch({ platform: "macos", width: 500, height: 800 }, { [ROUTE_KEY]: SESSION_ROUTE });
   await app.waitFor("id:compact-header");
   // WindowChromeSafeArea "inline": the drawer leaves the top-left corner to the column, so 78 pt for the lights.

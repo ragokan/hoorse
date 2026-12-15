@@ -43,7 +43,7 @@ test("the bar floats 8 above the composer, the pills 29.4 tall on the Mac and 6 
   const fade = app.layout("id:composer-track-fade")!;
   expect(fade.y + fade.height).toBe(bar.y + bar.height);
   expect(Math.abs(fade.height - (bar.height + 24)) < 0.6).toBe(true);
-  // The Mac pill label is the sm step (13), one up from meta — the 0.9.0 size, kept when the pill grew.
+  // The Mac pill label is the sm step (13), one up from meta — an earlier size, kept when the pill grew.
   expect(app.spanStyle("text:2/3 tasks")?.fontSize).toBe(13);
   expect(mcp.x - (tasks.x + tasks.width)).toBe(6);
   expect(work.x - (mcp.x + mcp.width)).toBe(6);
@@ -131,7 +131,7 @@ test("subagents: segments, rows with facts, opening a child, archiving one", asy
 });
 
 test("subagents: a row's archive action is a toolbar button, its tooltip after 300 ms", async () => {
-  // subagents/track.tsx SubagentActionButton is a ToolbarButton (Tooltip delayDuration 300) around a glyph in a fixed
+  // SubagentActionButton is a ToolbarButton (Tooltip delayDuration 300) around a glyph in a fixed
   // foregroundMuted; headless reports no glyph tint, so a web screenshot checks that it doesn't brighten.
   const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { [ROUTE_KEY]: "session:ses_fx_parent" } });
   await app.waitFor("id:subagents-track-header");
@@ -279,7 +279,7 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   expect(app.accessibility("id:composer-diff-stat-pill")?.role).not.toBe("button");
   expect(find(app, "GET", "/api/vcs/diff")[0]?.query).toMatchObject({ mode: "branch", context: "0", untracked: "files" });
   // Idle, the pill looks at the working tree every two seconds through the status, not by
-  // downloading the branch's patches again (folder-diff-stat.test.tsx, 0.8.19).
+  // downloading the branch's patches again.
   const diffs = () => find(app, "GET", "/api/vcs/diff").length;
   const probes = () => find(app, "GET", "/api/vcs/status").length;
   const opened = diffs();
@@ -326,7 +326,7 @@ test("move to background uses the host action and the desktop shortcut", async (
 });
 
 test("diff stat shows in a folder that keeps changing while its first read is in flight", async () => {
-  // folder-diff-stat.ts reads the diff again on each status change; TanStack's invalidateQueries restarts a
+  // The diff is read again on each status change; TanStack's invalidateQueries restarts a
   // read in flight only once the query has data, so the first read always lands. Here the diff takes 400 ms
   // and the working tree changes every 150 ms: a pill that restarted its first read on each would never show.
   const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-diff": "busy" } });

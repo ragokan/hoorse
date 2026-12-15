@@ -21,7 +21,7 @@ export const TAIL_ENTRY_CHARS = 1024 * 1024;
 export const TAIL_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 /** A budget in characters, or the function that gives it while the backend can change (tail-storage.ts). */
 export type Budget = number | (() => number);
-/** The newest messages a page keeps (replica-cache.ts `CACHE_MESSAGES`). */
+/** The newest messages a page keeps. */
 export const CACHE_MESSAGES = 20;
 /**
  * A busy stream saves at most this often, and a crash loses at most this much, which the next open's
@@ -31,7 +31,7 @@ export const CACHE_SAVE_INTERVAL_MS = 10_000;
 /** A first change saves after this quiet, unless the interval since the last save is longer. */
 export const CACHE_SAVE_QUIET_MS = 250;
 
-/** A stored newest page of one chat (replica-cache.ts `CachedSession`). */
+/** A stored newest page of one chat. */
 export interface CachedSession {
   info: SessionInfo;
   messages: MessageInfo[];
@@ -40,7 +40,7 @@ export interface CachedSession {
 }
 
 /**
- * Whether a page ends at a finished reply (upstream-adapter.ts `isSettled`): no compaction running
+ * Whether a page ends at a finished reply: no compaction running
  * since the last turn end, and the newest reply completed or closed by a turn end.
  */
 export function isSettledPage(rows: readonly MessageInfo[]): boolean {
@@ -94,7 +94,7 @@ function cachedMessage(value: unknown): boolean {
   if (value.type === "assistant") return Array.isArray(value.content) && value.content.every((part) => object(part) && typeof part.type === "string");
   return ["idle", "agent-switched", "model-switched", "location-switched", "compaction", "shell"].includes(String(value.type));
 }
-/** A stored newest page of session `id` (replica-cache.ts `isCachedSession`). */
+/** A stored newest page of session `id`. */
 export function isCachedSession(value: unknown, id: string): value is CachedSession {
   return (
     object(value) &&

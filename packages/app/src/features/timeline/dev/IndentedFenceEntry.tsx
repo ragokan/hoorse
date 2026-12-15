@@ -1,7 +1,6 @@
 // Dev entry for timeline.indented-fence.test: fences indented under list items (a numbered item's 4-space
 // fence and a nested list's deeper fence), each with a 3,000-character line; the nested block also passes
 // the 2,000-line limit, so it must stay plain.
-//   nsh test src/features/timeline/dev/timeline.indented-fence.test.tsx
 import { mount, Scroll, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

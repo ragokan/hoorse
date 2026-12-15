@@ -4,9 +4,9 @@
 //   host's serverId is only a claim). It resolves symlinks and requires a regular file with no execute
 //   bits and an allow-listed text, code, config, document or media extension; anything else is
 //   refused with a pointer to Reveal in Finder.
-// - Reveal in Finder is gated to local hosts and does not recheck the daemon (as the source's
-//   Finder and editor targets).
-// Stricter than the source: NSH has no realpath and the app may only read the home folder, so the
+// - Reveal in Finder is gated to local hosts and does not recheck the daemon (as with the Finder and
+//   editor targets).
+// Stricter than a plain realpath check: NSH has no realpath and the app may only read the home folder, so the
 // path is resolved component by component with lstat and readlink inside the home folder; a file,
 // or a link to one, outside it is refused.
 import { lstat, readlink } from "fs/promises";
@@ -15,7 +15,7 @@ import { openPath as openNshPath } from "nsh/desktop";
 import { run } from "process";
 import { shellHosts } from "../hosts";
 
-/** Extensions Open in default app accepts (default-app.ts documentExtensions). */
+/** Extensions Open in default app accepts. */
 export const DEFAULT_APP_DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set([
   // Plain text, code and configuration. Omit file types with a stock launcher association.
   ".txt", ".text", ".md", ".markdown", ".rst", ".adoc", ".log", ".csv", ".tsv", ".json", ".jsonc", ".yaml",
@@ -200,7 +200,7 @@ export async function openPathInDefaultApp(file: HostFile): Promise<void> {
 
 /**
  * Reveal in Finder (shell.showItemInFolder, `open -R`): the file or folder selected in a Finder
- * window. Local hosts only (`other-host` otherwise); no daemon recheck, as in the source.
+ * window. Local hosts only (`other-host` otherwise); no daemon recheck.
  */
 export async function revealPathInFinder(file: HostFile): Promise<void> {
   if (!deps.isLocalHost(file.hostId)) throw new DesktopFileError(OTHER_HOST_MESSAGE, "other-host");

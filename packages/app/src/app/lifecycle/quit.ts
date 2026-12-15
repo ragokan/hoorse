@@ -14,7 +14,7 @@ import { Application, windows } from "nsh/desktop";
 import { desktopWindows } from "../window/windowless";
 
 /**
- * How long the cleanups may take before the app quits anyway (main.ts LOCAL_DAEMON_STOP_DEADLINE_MS):
+ * How long the cleanups may take before the app quits anyway:
  * above the CLI's own 15 s stop deadline plus its exit, so the CLI normally reports first.
  */
 export const QUIT_DEADLINE_MS = 22_000;
@@ -29,10 +29,10 @@ export type QuitParticipant = () => unknown;
 export interface QuitParticipantOptions {
   /**
    * Synchronous, asked as the quit arrives: whether this participant may have work to stop
-   * (main.ts `mayOwnLocalDaemon`). Default: always. When none does, the app quits at once.
+   * (`mayOwnLocalDaemon`). Default: always. When none does, the app quits at once.
    */
   holds?: () => boolean;
-  /** Closes the connections a stop would cut (main.ts `closeAllTransportSessions`), before any cleanup runs. */
+  /** Closes the connections a stop would cut (`closeAllTransportSessions`), before any cleanup runs. */
   closeTransports?: () => void;
 }
 

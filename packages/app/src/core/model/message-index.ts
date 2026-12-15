@@ -52,7 +52,7 @@ export function messagePlaceholder(entry: MessageIndexEntry): MessageInfo {
   };
 }
 
-/** History changed under a recovery read (recovery.ts). */
+/** History changed under a recovery read. */
 export class SnapshotChangedError extends Error {
   constructor(message: string) {
     super(message);
@@ -98,8 +98,8 @@ function unchanged(entry: MessageIndexEntry, result: MessageIndexOutput): boolea
 }
 
 /**
- * Strict base64, as message-content.ts reads it (`Buffer.from(…, "base64")`, then re-encoded to
- * compare): the bytes of a canonical encoding, or null. One native decode per chunk.
+ * Strict base64 (`Buffer.from(…, "base64")`, then re-encoded to compare): the bytes of a
+ * canonical encoding, or null. One native decode per chunk.
  */
 function decodeBase64(text: string): Uint8Array | null {
   const bytes = Buffer.from(text, "base64");

@@ -1,6 +1,5 @@
 /**
- * Pure state machine for the chat history's flick-to-dismiss gesture (the source's
- * agent-stream/scroll-keyboard-dismiss/model.ts).
+ * Pure state machine for the chat history's flick-to-dismiss gesture.
  *
  * Native keyboardDismissMode cannot express this interaction: "on-drag"
  * dismisses on the first pixel, and iOS "interactive" only follows a finger

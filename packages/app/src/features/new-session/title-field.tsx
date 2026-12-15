@@ -1,4 +1,4 @@
-// screens/new-workspace/title-field.tsx: badge wide, filled 44 pt title field on compact.
+// Badge wide, filled 44 pt title field on compact.
 import { View } from "nsh";
 import { isNative } from "../../app";
 import { BareInput, cx, editingTextEntry, lineHeight } from "../../ui";

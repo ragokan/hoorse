@@ -44,15 +44,13 @@ const operationErrors = {
  * Opens a session from the sidebar (openSidebarSession): leaves focus mode, warms the session on `host`
  * (warm.ts: its timeline opens, with the rows kept in memory already in it), shows it; an archived one opens
  * read-only (`?archived=1`, buildArchivedSessionRoute). On a phone the drawer stays until the chat shows its
- * rows, when it has them to show (sidebar/navigation.tsx `holdsDrawer`); the shell closes it otherwise.
+ * rows, when it has them to show (`holdsDrawer`); the shell closes it otherwise.
  *
- * The source waits up to `SEED_WAIT_MS` (50 ms) before it navigates, for kept rows its selection puts in the
- * replica a few microtasks later, which React's render of the navigation would otherwise come before. Here
- * rows kept in memory land in the timeline as it opens, in this turn, and one commit draws the screen with
+ * Rows kept in memory land in the timeline as it opens, in this turn, and one commit draws the screen with
  * them, so the switch navigates at once.
  */
 export function openSidebarSession(serverId: string, sessionID: string, archived = false, host?: HostStore): void {
-  // A switch is the user at work: the phone preload waits (sidebar/navigation.tsx openSidebarSession).
+  // A switch is the user at work: the phone preload waits.
   noteInteraction();
   setFocusMode(false);
   warmSession(host, sessionID);
@@ -68,9 +66,9 @@ export function openSidebarSession(serverId: string, sessionID: string, archived
 }
 
 /**
- * A phone's open drawer over a switch to a chat that shows rows at once (navigation.tsx `holdsDrawer`, the
- * store's `showsAtOnce`): open with rows, kept live, or settled with a page kept in memory or stored at its
- * catalog entry. A running chat no one holds, or one never kept, opens at once on "Loading conversation".
+ * A phone's open drawer over a switch to a chat that shows rows at once (the store's `showsAtOnce`): open with
+ * rows, kept live, or settled with a page kept in memory or stored at its catalog entry. A running chat no one
+ * holds, or one never kept, opens at once on "Loading conversation".
  */
 function holdsDrawer(host: HostStore | undefined, sessionID: string): boolean {
   return isNative && isCompact() && mobilePanel().target === "agent-list" && !!host?.showsAtOnce(sessionID);
@@ -190,9 +188,9 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
 export type SessionActions = ReturnType<typeof sessionActions>;
 
 /**
- * Archive (sidebar/archive.ts `archiveBranch`): inspect the tree (again with scope "local" when the host
- * offers local recovery), ask when work stops or subagents go with it, then archive what was confirmed, and
- * show the Archived toast with Undo (history/archive-undo.ts).
+ * Archive: inspect the tree (again with scope "local" when the host offers local recovery), ask when work
+ * stops or subagents go with it, then archive what was confirmed, and show the Archived toast with Undo
+ * (history/archive-undo.ts).
  */
 export async function archiveSession(state: SidebarState, node: SessionNode): Promise<void> {
   const host = state.host(node);
@@ -211,9 +209,8 @@ export function copySessionId(sessionID: string): void {
 }
 
 /**
- * Open in file manager (workspace/open-in-file-manager/menu-item.tsx, 0.8.18): the desktop's Finder target,
- * which reveals the folder (`open -R`). Offered only where `hasDesktopOpenBridge()` (the Mac app) and for the
- * local daemon's own paths.
+ * Open in file manager: the desktop's Finder target, which reveals the folder (`open -R`). Offered only where
+ * `hasDesktopOpenBridge()` (the Mac app) and for the local daemon's own paths.
  */
 function openInFileManager(path: string): void {
   const trimmed = path.trim();
@@ -255,7 +252,7 @@ function newSession(hostId: string, directory: string): void {
 }
 
 /**
- * The New session nav row (sidebar-nav-rows.tsx): the route's host, else the sidebar's host
+ * The New session nav row: the route's host, else the sidebar's host
  * (`useUsageHostSelection`: the one Usage shows, else the oldest, `hostsByAge`), in the route's folder (a
  * session's, a folder route's, or the New session form's); with no host, add one.
  */
@@ -292,9 +289,8 @@ export function openHosts(anchor?: ActionAnchor): void {
 }
 
 /**
- * Add project (left-sidebar.tsx `handleOpenProject`): the flow, then the chosen folder's route
- * (`buildHostFolderRoute`). The source's `showMobileAgent()` before it hides a phone's sidebar; this
- * sidebar has no compact presentation.
+ * Add project: the flow, then the chosen folder's route (`buildHostFolderRoute`). This
+ * sidebar has no compact presentation, so there is no phone sidebar to hide first.
  */
 export function addProject(): void {
   openAddProject({ onSelect: (hostId, directory) => navigate({ kind: "folder", hostId, folder: directory }) });
@@ -333,7 +329,7 @@ function selectedNode(state: SidebarState): SessionNode | null {
 /**
  * Registers what the sidebar does from the keyboard while it is mounted: Cmd+1…9 and Cmd+[ / ]
  * (SidebarSessionNavigation), New session, and Archive / Rename / Mark as done on the selected
- * session (session-done/commands.tsx, command-center/folder-contributions.ts). Returns the remover.
+ * session. Returns the remover.
  */
 export function registerSidebarActions(state: SidebarState): () => void {
   // One walk of the tree per selection or tree change, for the four `when`s below (each a walk of every row).
@@ -364,10 +360,10 @@ export function registerSidebarActions(state: SidebarState): () => void {
         return node !== null && !node.session.time.archived;
       },
       // Cmd+Shift+R and the palette's Rename open the rename sheet (docs/keyboard-shortcuts.md);
-      // only a sidebar row's own Rename edits in place (beginRename above).
+       // only a sidebar row's own Rename edits in place (beginRename above).
       run: forSelected((a) => a.beginRenameSheet()),
     },
-    // session/frame.tsx: the Pin shortcut toggles the selected chat on a host that supports pins.
+    // The Pin shortcut toggles the selected chat on a host that supports pins.
     {
       id: "session.pin",
       when: () => {

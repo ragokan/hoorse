@@ -4,7 +4,7 @@
 // `SessionTimeline.syncState(active)`.
 
 /**
- * Why a chat is synchronizing (opencode/store.ts `SyncCause`): it opened (`open`), the stream came
+ * Why a chat is synchronizing (`SyncCause`): it opened (`open`), the stream came
  * back after a lost connection (`reconnect`) or after a window returned (`resume`), or the host
  * repaired itself after an event or a failed read (`repair`).
  */
@@ -34,7 +34,7 @@ export interface TimelineSyncInput {
   verified: boolean;
 }
 
-/** The toast's words by state (sync-status.tsx `statesLabels`); `catching_up` reads "Updating messages". */
+/** The toast's words by state; `catching_up` reads "Updating messages". */
 export const TIMELINE_SYNC_LABELS: Record<"reconnecting" | "updating" | "loading", string> = {
   loading: "Loading conversation",
   reconnecting: "Reconnecting",

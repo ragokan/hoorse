@@ -225,7 +225,7 @@ test("a short window shows the nav as a strip of icon buttons", async () => {
   await app.waitFor("id:sidebar-nav-strip");
   expect(app.texts()).not.toContain("History");
   expect(app.accessibility("id:sidebar-history")?.label).toBe("History");
-  // The strip's 28 pt buttons sit edge to edge (sidebar-nav-rows.tsx styles.strip has no gap).
+  // The strip's 28 pt buttons sit edge to edge (the strip style has no gap).
   const first = app.layout("id:sidebar-new-agent");
   const second = app.layout("id:sidebar-search");
   const third = app.layout("id:sidebar-history");
@@ -280,7 +280,7 @@ test("footer buttons: Add project, Hosts and Settings", async () => {
   await app.waitFor("id:sidebar-footer");
   for (const id of ["sidebar-add-project", "sidebar-usage-icon", "sidebar-hosts-trigger", "sidebar-settings"])
     expect(app.shows(`id:${id}`)).toBe(true);
-  // Add project opens the flow; the chosen folder opens its route (left-sidebar.tsx onSelect).
+  // Add project opens the flow; the chosen folder opens its route.
   await app.press("id:sidebar-add-project");
   await app.waitFor("id:add-project-flow");
   await app.waitFor("id:add-project-flow-method-directory-search");
@@ -377,7 +377,7 @@ test("the New session row opens New session in the route's folder", async () => 
   app.dispose();
 });
 
-/** Device settings with Usage's saved host (`usage.serverId`, the source's usage preferences). */
+/** Device settings with Usage's saved host (`usage.serverId`, the usage preferences). */
 const usageHostStorage = (serverId: string) => ({
   "@hoorse:app/device-settings": JSON.stringify({ usage: { displayAs: "used", pins: null, serverId } }),
 });

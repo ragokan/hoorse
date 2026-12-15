@@ -1,4 +1,4 @@
-// The keyboard shortcuts dialog: "Shortcuts", a search row under the title (adaptive-modal-sheet.tsx
+// The keyboard shortcuts dialog: "Shortcuts", a search row under the title (the modal sheet's
 // `header.search`), then each section's rows in a bordered card.
 import { signal, View } from "nsh";
 import { Dialog, Kbd, SearchInput, UiText } from "../../../ui";
@@ -21,7 +21,7 @@ export function ShortcutHelpDialog() {
       title="Shortcuts"
       testID="keyboard-shortcuts-dialog"
       search={
-        // The field takes the focus on open (the source's autoFocus), so it takes Escape first.
+        // The field takes the focus on open (autoFocus), so it takes Escape first.
         <SearchInput
           variant="sheet"
           value={query()}

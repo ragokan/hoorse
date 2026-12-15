@@ -6,7 +6,7 @@ import { formatShortcut } from "../../ui";
 import { keystrokeChord } from "../palette/logic/shortcut-keys";
 
 /**
- * The source's help id (a catalog key, the row's testID) of each action Help lists, with the keys shown
+ * The help id (a catalog key, the row's testID) of each action Help lists, with the keys shown
  * instead of the binding's own (`defaultDisplayKeys`: the `Digit` wildcard, `Shift+?`). Titles, sections,
  * notes, keywords and the order come from `DEFAULT_ACTIONS`.
  */

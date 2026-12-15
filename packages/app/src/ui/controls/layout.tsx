@@ -3,14 +3,14 @@ import { cursorClass } from "./cursor";
 import { isNative } from "../../app/platform/form-factor";
 
 /**
- * The thin overlay scrollbar (overlay-scrollbar.tsx, web-scrollbar.ts): an 8 pt track, a 4 pt round thumb in
+ * The thin overlay scrollbar: an 8 pt track, a 4 pt round thumb in
  * `border-accent` (the mockup's `scrollbar-color`), `foreground-muted` while hovered or dragged, the open hand over it
- * and the closed one while it is dragged (overlay-scrollbar.tsx `cursor: isDragging ? "grabbing" : "grab"`).
+ * and the closed one while it is dragged (`cursor: isDragging ? "grabbing" : "grab"`).
  */
 const THUMB_CURSOR = `${cursorClass("grab")} ${cursorClass("grabbing").replace("cursor-", "active:cursor-")}`.trim();
 
 export const SCROLLBAR_THEME = {
-  /** Shown while the content overflows, as the source's overlay bar (`geometry.isVisible`). */
+  /** Shown while the content overflows (`geometry.isVisible`). */
   mode: "always" as const,
   vertical: {
     class: "absolute inset-y-0 right-0 w-2 items-center",
@@ -33,13 +33,13 @@ export const SCROLLBAR_THEME = {
 export const CHROMIUM_WHEEL_LINE = 40;
 export interface ScrollAreaProps {
   horizontal?: boolean;
-  /** `false` hides the bar (the source's `showsVerticalScrollIndicator={false}`: the sidebar list); default shown. */
+  /** `false` hides the bar (e.g. the sidebar list); default shown. */
   scrollbar?: boolean;
   class?: string;
   contentClass?: string;
   testID?: string;
   ref?: (node: ScrollRef) => void;
-  /** The reader starts dragging it (the source's `onScrollBeginDrag`). */
+  /** The reader starts dragging it. */
   onScrollDragStart?: () => void;
   children?: JSX.Element;
 }
@@ -55,7 +55,7 @@ export function ScrollArea(props: ScrollAreaProps) {
       contentClass={props.contentClass}
       testID={props.testID}
       onScrollDragStart={props.onScrollDragStart ? () => props.onScrollDragStart?.() : undefined}
-      // The overlay bar is the source's web build's; iOS and Android show the system's indicator.
+      // The overlay bar is the web build's; iOS and Android show the system's indicator.
       scrollbar={props.scrollbar === false ? false : isNative ? true : SCROLLBAR_THEME}
     >
       {props.children}

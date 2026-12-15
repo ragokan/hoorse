@@ -1,8 +1,7 @@
-// The text the Markdown engine reads: a reply's source adapted for TextView (its HTML as the source
-// turns it into Markdown, source.ts prepareMarkdownSource and html.ts normalizeMarkdownHtml, without
-// the HTML blocks MD4C drops and a single-tilde pair doubled (tilde.ts: NSH 0.9 strikes only ~~...~~,
-// MD4C also ~...~). Line breaks are left as written: TextView's preserveLineBreaks keeps them (MD4C's
-// hardSoftBreaks).
+// The text the Markdown engine reads: a reply's source adapted for TextView (its HTML turned into Markdown by
+// source.ts prepareMarkdownSource and html.ts normalizeMarkdownHtml, without the HTML blocks MD4C drops and
+// a single-tilde pair doubled (tilde.ts: NSH 0.9 strikes only ~~...~~, MD4C also ~...~). Line breaks are left
+// as written: TextView's preserveLineBreaks keeps them (MD4C's hardSoftBreaks).
 //
 // Memoised in a small cache keyed by the source text. The transcript's List recycles its cells:
 // scrolling away and back hands a cell a text it rendered before, and a one-entry memo misses on
@@ -33,8 +32,7 @@ let hits = 0;
 let misses = 0;
 
 function preprocess(text: string): string {
-  // Hidden characters in code are written out, as the source's revealedCodeEdits does, before the
-  // tilde doubling reads its scopes.
+  // Hidden characters in code are written out before the tilde doubling reads its scopes.
   return doubleSingleTildeStrikethrough(revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text))));
 }
 

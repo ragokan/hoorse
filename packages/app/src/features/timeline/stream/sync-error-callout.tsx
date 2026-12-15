@@ -1,11 +1,11 @@
-// TimelineSyncErrorCallout (panels/agent-panel.tsx), shown by the stream (opencode-session-stream.tsx) while the
-// session's older-page read has failed (`historyPagination(id).error`, Core's `SessionTimeline.olderError`).
+// TimelineSyncErrorCallout, shown by the stream while the session's older-page read has failed
+// (`historyPagination(id).error`, Core's `SessionTimeline.olderError`).
 import { View } from "nsh";
 import { Button, UiText } from "../../../ui";
 
 /**
- * "Couldn't refresh session history." with a Retry, under the stream in the content column (styles.ts
- * `timelineSyncCalloutRail`: full width, padding 16 at the sides and 8 above; the callout a centered row, gap 12,
+ * "Couldn't refresh session history." with a Retry, under the stream in the content column
+ * (full width, padding 16 at the sides and 8 above; the callout a centered row, gap 12,
  * `surface1`, a 1 px `statusDanger` border, radius 16, padding 16×8; the text `foregroundMuted` at base size).
  * Retry reads "Retrying…" and is disabled while an older page is read.
  */

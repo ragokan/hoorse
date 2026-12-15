@@ -88,8 +88,8 @@ test("a bullet draws Chromium's disc beside its item's first line", async () => 
 
 // The session timeline over the fixtures, at every text size the settings allow: a bullet draws beside the fixture's
 // "No new dependencies" item (a text run of its own). With BULLET_GLYPH's old line heights none drew there at 11, 14,
-// 15, 17, 18, 20 and 21 px on NSH 0.9.0, while this file's Markdown page still drew its 15 and 16 px ones: the
-// timeline's marker is laid out again in a box its line's height rather than drawn from the frame NSH measured, and
+// 15, 17, 18, 20 and 21 px on an earlier NSH version, while this file's Markdown page still drew its 15 and 16 px ones:
+// the timeline's marker is laid out again in a box its line's height rather than drawn from the frame NSH measured, and
 // CoreText finds no room in that box for a line whose baseline falls below it.
 const SETTINGS_KEY = "@hoorse:app-settings";
 const ITEM = "No new dependencies";

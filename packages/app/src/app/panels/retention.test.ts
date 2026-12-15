@@ -1,4 +1,4 @@
-// visitPanelTab (side-panel/retention.ts): the active tab heads the recent list, capped at
+// visitPanelTab: the active tab heads the recent list, capped at
 // three, so the panel keeps the last three tab bodies mounted. A close frees its place: the closed tab is forgotten,
 // and a tab that was dropped from the list is not brought back by it (it mounts again only when visited).
 //   nsh test src/app/panels/retention.test.ts

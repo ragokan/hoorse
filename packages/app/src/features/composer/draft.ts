@@ -63,7 +63,7 @@ interface Attempt {
   fileIDs: string[];
 }
 
-// ---- checkpoint (composer/draft/storage.ts) ----
+// ---- checkpoint ----
 
 const DRAFT_PERSIST_INTERVAL_MS = 200;
 export const DRAFT_STORAGE_PREFIX = "@hoorse:draft:";
@@ -326,7 +326,7 @@ function draftCheckpoint(key: string, options: { onPreview?: (id: string, url: s
   };
 }
 
-// ---- the draft (composer-model.ts openSessionComposer) ----
+// ---- the draft ----
 
 export type ComposerDraft = ReturnType<typeof openComposerDraft>;
 
@@ -501,7 +501,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
         if (prompt === next) prompt = mounted.at(-1) ?? refusingPrompt;
       };
     },
-    /** A new session's draft becomes the created session's (drafts.tsx useNewSessionDraft adopt). */
+    /** A new session's draft becomes the created session's. */
     moveTo(targetSessionID: string, draftKey: string) {
       sessionID = targetSessionID;
       if (currentAttempt) currentAttempt.input = { ...currentAttempt.input, sessionID };
@@ -616,7 +616,7 @@ export function openComposerDraft(options: { sessionID: string; draftKey?: strin
   };
 }
 
-// ---- one live draft per session (drafts.tsx) ----
+// ---- one live draft per session ----
 
 const drafts = new Map<string, ComposerDraft>();
 
@@ -648,7 +648,7 @@ export function draftForAttachment(hostId: string, sessionId: string): ComposerD
 
 const newSessionSourceID = (draftId = "") => `new-workspace:${draftId}`;
 
-/** The copied setup for a specific New session draft, as in client-slash-commands/index.ts. */
+/** The copied setup for a specific New session draft. */
 export interface NewDraftSetup {
   agent?: string;
   model?: ModelRef | null;

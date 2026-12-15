@@ -1,4 +1,4 @@
-// The download service (stores/download-store.ts over the session read): saving into a folder with a free
+// The download service (over the session read): saving into a folder with a free
 // name (the Mac's ~/Downloads), refusing a file past NSH's write limit or one that arrived short, and the
 // phone's write-then-share. The files go to a map: a headless run has no data folder, and its only other
 // write root is the real ~/Downloads.

@@ -140,7 +140,7 @@ export function createSidebarState(core: Core): SidebarState {
     };
   };
   // A pin is the user's own choice to keep this chat on top, so the pinned group folds none of its rows into "Show
-  // more"; the daemon bounds how many chats can be pinned (use-sidebar-group-previews.ts `pinnedPreview`, 45d49541c5).
+  // more"; the daemon bounds how many chats can be pinned.
   const pinnedPreview = (nodes: readonly SessionNode[]): SidebarGroupPreview => ({
     leadingNodes: [],
     visibleNodes: [...nodes],
@@ -168,7 +168,7 @@ export function createSidebarState(core: Core): SidebarState {
   const targets = computed(() => sidebarSessionTargets({ groups: groups() }));
   const entries = computed(() => buildSidebarEntries(groups()));
 
-  // Host badges (use-host-badges.ts, each host's appearance on this device): only while the Host row
+  // Host badges (each host's appearance on this device): only while the Host row
   // item is on and the rows span more than one host.
   const hostBadges = computed(() => {
     const projects = model.projects();
@@ -196,10 +196,10 @@ export function createSidebarState(core: Core): SidebarState {
     return map;
   });
 
-  // Branches (history-session-metadata.ts historyBranchQuery; branch-reader.ts): only for Git projects, kept five
+  // Branches (branch-reader.ts): only for Git projects, kept five
   // seconds, then a row asking again re-reads; an empty answer is asked again after a second (the plugin may
   // still be activating), and vcs.branch.updated / plugin.updated / worktree.updated / worktree.resolved / a
-  // gap in the event stream invalidate them and wake the rows at once (data/push-router.ts).
+  // gap in the event stream invalidate them and wake the rows at once.
   const branches = createBranchReader({
     read: (hostId, directory) => {
       const store = untracked(() => hostsById().get(hostId));
@@ -249,8 +249,8 @@ export function createSidebarState(core: Core): SidebarState {
   const rename = signal<RenameState | null>(null);
   const operations = signal<Readonly<Record<string, RowOperation>>>({});
 
-  // The Dock badge: sessions that want the user, settled per host (use-mac-dock-badge.ts): a parent's
-  // attention waits on its descendants there.
+  // The Dock badge: sessions that want the user, settled per host: a parent's
+  // attention waits on its descendants.
   let lastBadge: number | undefined = -1;
   effect(() => {
     const count = dockBadgeCount(core.hosts().flatMap((store) => store.settledActivities()));

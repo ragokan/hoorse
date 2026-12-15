@@ -3,7 +3,7 @@
 // destinations). The parsed TextView document is what renders, so counting and marking walk it in render order.
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 
-/** The query as the source matches it, or null for a blank query. */
+/** The query as matched in the timeline, or null for a blank query. */
 export function findPattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return null;

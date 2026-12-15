@@ -217,7 +217,7 @@ export const MOBILE_PANEL_PAN_ACTIVATION: Record<"open" | "close", PanActivation
   close: { direction: "left", activeOffsetX: 15, failOffsetY: 10 },
 };
 
-/** gestures.ts onEnd: past a third of the width, or flung faster than 500 pt/s, the drag leaves its origin. */
+/** On drag end: past a third of the width, or flung faster than 500 pt/s, the drag leaves its origin. */
 export function mobilePanelDragLeaves(input: {
   translationX: number;
   velocityX: number;
@@ -244,14 +244,14 @@ export function blockMobilePanelOpen(): () => void {
     openBlocks.set(untracked(openBlocks) - 1);
   };
 }
-// ── Horizontal scrollers (contexts/horizontal-scroll-context.tsx) ───────────────────────────────
+// ── Horizontal scrollers ────────────────────────────────────────────────────────────────────────
 
 const horizontalOffsets = signal<ReadonlyMap<string, number>>(new Map());
 
 /**
  * A horizontal scroller's offset (`registerScrollOffset`; diff-viewer.tsx reports it when a drag ends): while
- * any scroller is scrolled right past 1 pt, the drawer's open swipe fails, so the swipe back scrolls it
- * (gestures.ts `failWhileScrolled`). Report under an id of the scroller's own; unregister it when it goes.
+ * any scroller is scrolled right past 1 pt, the drawer's open swipe fails, so the swipe back scrolls it.
+ * Report under an id of the scroller's own; unregister it when it goes.
  */
 export function registerHorizontalScrollOffset(id: string, offset: number): void {
   const current = untracked(horizontalOffsets);

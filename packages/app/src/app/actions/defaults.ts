@@ -1,5 +1,5 @@
 // The default macOS shortcuts and the action
-// catalog every surface names an action from (actions/catalog.ts ACTIONS: titles, menu titles, pending
+// catalog every surface names an action from (titles, menu titles, pending
 // titles, icons, Help's sections, order and search words). Keystrokes are NSH keymap strings (`mod` =
 // Command); a space separates the strokes of a chord ("escape escape"). Relative navigation and the
 // composer's message-input payloads are split into one action id each so every row has its own title.
@@ -241,7 +241,7 @@ export const DEFAULT_ACTIONS: Readonly<Record<string, ActionDefaults>> = {
     condition: { focusScope: ["message-input", "editable", "other"] },
   },
 
-  // Navigation surfaces (navigation/surface-actions-host.tsx), unbound: buttons and the Command
+  // Navigation surfaces, unbound: buttons and the Command
   // Center run them. `hosts.open` is the sidebar's Hosts button (`openHosts(anchorRef)`): the hosts
   // feature registers it and shows the host picker at `context.anchor`, else as a sheet.
   "hosts.open": { title: "Hosts", keys: [] },

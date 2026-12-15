@@ -66,11 +66,11 @@ const SYNCED_LOADER_OPACITY_STATES = [
 ] as const;
 
 const LOADER_STEPS = MOTION.syncedLoaderSteps;
-/** Dot `dot`'s opacity at `step` (synced-loader/state.ts `getSyncedLoaderDotOpacity`). */
+/** Dot `dot`'s opacity at `step`. */
 const dotOpacity = (step: number, dot: number): number => SYNCED_LOADER_OPACITY_STATES[step % LOADER_STEPS]?.[dot] ?? 0;
 
 /**
- * One dot's blinking (synced-loader/index.web.tsx `BLINKING`): each of the six opacities held for its step,
+ * One dot's blinking: each of the six opacities held for its step,
  * jumping to the next (`step-end`), natively, on the clock every indicator shares: a frame when a step
  * turns over and nothing in between.
  */

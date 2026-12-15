@@ -257,11 +257,11 @@ export class SessionTimeline {
   private readonly causeSignal = signal<SyncCause>("open");
   /** The event stream dropped (a `disconnected` frame) and hasn't come back with a reset or resume. */
   private readonly streamDownSignal = signal(false);
-  /** Latched once the chat has shown its history (sync-status.tsx `useLatchedBoolean`). */
+  /** Latched once the chat has shown its history. */
   private readonly displayedSignal = signal(false);
   /**
    * A read the connection ended, and the cause to read again with: the host's return reads the chat
-   * again (read-source.ts `followConnection`). Null otherwise.
+   * again. Null otherwise.
    */
   private readAgain: SyncCause | null = null;
   private olderCursor: string | undefined;
@@ -296,14 +296,14 @@ export class SessionTimeline {
   private chatKey: { forkedAt: number | undefined; sideChatCreatedAt: number | undefined } | null = null;
   /** The last `withoutQueued` input and output (stream() runs often). */
   private visible: { messages: readonly MessageInfo[]; pending: readonly InboxItem[]; out: readonly MessageInfo[] } | null = null;
-  /** The history epoch: bumped when a message id leaves `messageIDs` (native-history.ts). */
+  /** The history epoch: bumped when a message id leaves `messageIDs`. */
   private readonly epochSignal = signal(0);
   private readonly messageIDsSignal = signal<readonly string[]>([]);
   private readonly inboxSignal = signal<readonly InboxItem[]>([]);
   private epochIDs: readonly string[] = [];
   private stops: (() => void)[] = [];
   private resyncTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The timed re-read after an OpenCode-unavailable failure (recovery.ts), doubling to 30 s. */
+  /** The timed re-read after an OpenCode-unavailable failure, doubling to 30 s. */
   private unavailableRetryTimer: ReturnType<typeof setTimeout> | undefined;
   private unavailableAttempts = 0;
   /** Commits seen minus commits whose re-read landing cleared the stage (a counter, so a superseded load cannot strand the stage: its successor captures the same unmet seq). */
@@ -512,11 +512,10 @@ export class SessionTimeline {
   }
 
   /**
-   * The composer's "Move to background" offer (tool-calls/background-command/model.ts
-   * `createBackgroundCommandSource`), tracked: the shells the running assistant message waits on,
-   * once the first has run for 3 seconds by the host's execution clock, or after at most 3 seconds
-   * here when the host's clock is ahead. Null otherwise. The app reads it only while the session
-   * runs and is writable; `host.moveToBackground` acts on it.
+   * The composer's "Move to background" offer, tracked: the shells the running assistant message
+   * waits on, once the first has run for 3 seconds by the host's execution clock, or after at most
+   * 3 seconds here when the host's clock is ahead. Null otherwise. The app reads it only while the
+   * session runs and is writable; `host.moveToBackground` acts on it.
    */
   readonly backgroundCommand: Accessor<BlockingCommand | null> = () => {
     const command = blockingCommand(this.messages());
@@ -557,7 +556,7 @@ export class SessionTimeline {
   readonly syncCause: Accessor<SyncCause> = () => this.causeSignal();
 
   /**
-   * The read's phase. A read the connection ended is no failure (read-source.ts `followConnection`):
+   * The read's phase. A read the connection ended is no failure (`followConnection`):
    * a first read stays "loading" and a later one keeps what the chat shows, until the host is back
    * and the chat is read again.
    */
@@ -566,10 +565,10 @@ export class SessionTimeline {
   /**
    * The host answered that this session does not exist. A load that fails as not found sets it,
    * including the re-read after the session's `session.deleted`; a load that succeeds clears it.
-   * `error()` still reads "This session no longer exists." then.
-   */
+    * `error()` still reads "This session no longer exists." then.
+    */
   readonly notFound: Accessor<boolean> = () => this.notFoundSignal();
-  /** A revert is staged and waits for a rewind (session/rewind.ts `useStagedRevert`). */
+  /** A revert is staged and waits for a rewind. */
   readonly stagedRevert: Accessor<boolean> = () => Boolean(this.info()?.revert);
 
   /** A committed revert whose re-read has not landed yet (the stage must not clear early). */
@@ -676,7 +675,7 @@ export class SessionTimeline {
     return forkBefore(this.messageIDs(), through, (id) => messages.find((message) => message.id === id)?.type);
   }
 
-  /** The message "Rewind latest turn" targets (command-center/rewind-registration.tsx), if any. */
+  /** The message "Rewind latest turn" targets, if any. */
   readonly latestRewindTarget: Accessor<string | undefined> = () => {
     const snapshot = this.stream();
     return latestRewindTarget(snapshot.items, snapshot.head);
@@ -850,9 +849,9 @@ export class SessionTimeline {
         this.readAgain = this.causeSignal();
         return;
       }
-      // A transient OpenCode-unavailable retries on its own (recovery.ts `recoverRead`): the
-      // host is named unavailable in the sidebar meanwhile, and the read runs again on a
-      // growing quiet delay until OpenCode answers — no click, navigation or reconnect needed.
+      // A transient OpenCode-unavailable retries on its own: the host is named unavailable
+      // in the sidebar meanwhile, and the read runs again on a growing quiet delay until
+      // OpenCode answers — no click, navigation or reconnect needed.
       if (isOpenCodeUnavailableOrStarting(error)) {
         batch(() => {
           this.errorSignal.set(errorMessage(error));
@@ -1080,7 +1079,7 @@ export class SessionTimeline {
     if (this.disposed) return;
     if (frame.type === "event") {
       this.apply(frame.event);
-      // The app re-reads a session on its `session.deleted` (session/reads.ts); a 404 is `notFound`.
+      // The app re-reads a session on its `session.deleted`; a 404 is `notFound`.
       if (frame.event.type === "session.deleted" && eventSessionID(frame.event) === this.sessionID) void this.load("repair");
     } else if (frame.type === "disconnected") {
       // The read after a lost stream takes its cause: a stream lost

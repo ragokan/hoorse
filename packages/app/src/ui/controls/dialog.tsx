@@ -32,25 +32,24 @@ export interface DialogProps {
   /** Icon actions before the close button. */
   actions?: JSX.Element;
   /**
-   * The title keeps its text's width and the actions shrink to what is left (adaptive-modal-sheet.tsx
-   * `actionsYieldToTitle`): a short title beside actions holding a label that can truncate (the Usage modal's host
-   * filter). Otherwise the title takes what the actions leave.
+   * The title keeps its text's width and the actions shrink to what is left: a short title beside actions holding a
+   * label that can truncate (the Usage modal's host filter). Otherwise the title takes what the actions leave.
    */
   actionsYieldToTitle?: boolean;
   /**
-   * The header's search row, under the title inside the bordered header (adaptive-modal-sheet.tsx
-   * `header.search`): pass `<SearchInput variant="sheet" … />` (16 pt muted glyph, gap 8, padding 0 24 12).
+   * The header's search row, under the title inside the bordered header: pass `<SearchInput variant="sheet" … />`
+   * (16 pt muted glyph, gap 8, padding 0 24 12).
    */
   search?: JSX.Element;
   /** The footer row (buttons), between a top border; `footerAlign` places them. */
   footer?: JSX.Element;
   /** The footer is rendered as given, without `DialogFooter`'s border and padding (a picker's own footer row). */
   footerFlush?: boolean;
-  /** `between` (default) or `end` in a row; `stack`: a column stretched across, 12 apart (form-sheet.tsx's footer). */
+  /** `between` (default) or `end` in a row; `stack`: a column stretched across, 12 apart. */
   footerAlign?: "between" | "end" | "stack";
   /** Card max width (default 520). */
   maxWidth?: number;
-  /** The card's fixed height (adaptive-modal-sheet.tsx `desktopHeight`), still at most 85 % of the window. */
+  /** The card's fixed height, still at most 85 % of the window. */
   height?: number;
   /**
    * The content scrolls in the card (default true). `false`: the children are laid out in a shrinking column and
@@ -79,7 +78,7 @@ export interface DialogProps {
 }
 
 /**
- * The app's modal (adaptive-modal-sheet.tsx `AdaptiveModalSheet`): the card below in a wide window, a bottom
+ * The app's modal: the card below in a wide window, a bottom
  * sheet in the compact layout (below 600 pt: phones, an iPad in a narrow split; never the Mac).
  */
 export function Dialog(props: DialogProps) {
@@ -91,7 +90,7 @@ export function Dialog(props: DialogProps) {
 }
 
 /**
- * The compact modal (adaptive-modal-sheet.tsx's `IsolatedBottomSheetModal` branch): a bottom sheet at
+ * The compact modal: a bottom sheet at
  * `snapPoints` (65 % and 90 % of the window) over the 0.52 black backdrop, gorhom's handle, `surface0` with 28 pt top
  * corners; the card's header, the content scrolling in what shows (padding 24, gap 16, no indicator, taps reach
  * its controls while the keyboard is up) and the footer at the bottom of what shows (`SheetVisibleFrame`).
@@ -150,14 +149,14 @@ function SheetDialog(p: { dialog: DialogProps }) {
 
 /**
  * The card's cap: 85 % of the window on the Mac; on an iPad 85 % of the window less the backdrop's 24 pt of room
- * above and below (adaptive-modal-sheet.tsx `nativeDialogCard`, `NATIVE_DIALOG_MAX_HEIGHT`).
+ * above and below.
  */
 function cardMaxHeight(): number | `${number}%` {
   return isNative ? Math.max(0, windowSize().height - 48) * 0.85 : "85%";
 }
 
 /**
- * The desktop modal (adaptive-modal-sheet.tsx): the app's 0.52 black backdrop with 24 pt of room, a
+ * The desktop modal: the app's 0.52 black backdrop with 24 pt of room, a
  * `surface1` card (radius 12, the cards' `border-accent` ring over the page, max width 520, max height 85 %), a header (padding
  * 24×16, title `base` medium, a 16 pt close button with 8 pt padding, radius 8), scrolling content (padding
  * 24, gap 16) and a footer (padding 24×12, a `border` hairline above, gap 8). The card eases in from 4 pt up over
@@ -317,7 +316,7 @@ export interface FormDialogProps extends Omit<DialogProps, "footer" | "footerAli
 }
 
 /**
- * A form in a `Dialog` (form-sheet.tsx `FormSheet`): it owns the footer, the last attempt's failure, then Cancel
+ * A form in a `Dialog`: it owns the footer, the last attempt's failure, then Cancel
  * (secondary) and the submit action (default or destructive) sharing the width, 12 apart. While `pending`, Escape,
  * the backdrop and Close leave it open.
  */
@@ -455,7 +454,7 @@ export function configureConfirmRoute(next: (() => string) | null): void {
 }
 
 /**
- * Asks the user to confirm (confirm-dialog-host.tsx): resolves `true` for the confirm button, `false` for
+ * Asks the user to confirm: resolves `true` for the confirm button, `false` for
  * cancel, Escape or the backdrop. Requests queue; the `ConfirmDialogHost` must be mounted.
  */
 export function confirmDialog(input: ConfirmDialogInput): Promise<boolean> {
@@ -463,7 +462,7 @@ export function confirmDialog(input: ConfirmDialogInput): Promise<boolean> {
 }
 
 /**
- * Answers "no" to every unanswered request whose page the user left (confirm-dialog-store.ts `setRoute`);
+ * Answers "no" to every unanswered request whose page the user left (`setRoute`);
  * the ConfirmDialogHost reports the route through it.
  */
 export function setConfirmDialogRoute(path: string): void {

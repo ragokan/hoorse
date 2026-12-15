@@ -23,7 +23,7 @@ const OPTIONS: ComboboxOption[] = Array.from({ length: 14 }, (_, i) => ({ value:
 
 
 const YIELD_HOSTS = [{ id: "studio", name: "The studio's build machine", link: { status: () => "online" as const } }];
-/** The touch DiscButton with send-contact.ts's hold: the caller keeps `held` from `onContact`, as the composer's Send. */
+/** The touch DiscButton with a hold: the caller keeps `held` from `onContact`, as the composer's Send does. */
 function TouchDiscDemo() {
   const held = signal(false);
   const disabled = signal(false);
@@ -185,7 +185,7 @@ export function MobilePage() {
         testID="m-yield"
         actions={
           <>
-            {/* usage/usage-modal.tsx: the host filter, its name bounded on compact. */}
+            {/* The host filter, its name bounded on compact. */}
             <HostFilter
               hosts={YIELD_HOSTS}
               label={(host) => host.name}

@@ -1,7 +1,6 @@
-// The Expo push token: what expo-notifications' getExpoPushTokenAsync POSTs on Android
-// (packages/expo-notifications/src/getExpoPushTokenAsync.ts): the FCM token as `deviceToken`, `type: "fcm"`,
-// the installation id as `deviceId` (lowercased), `development: false` (only iOS asks for the sandbox),
-// the app id and the EAS project. The daemon sends through Expo's push service to that token.
+// The Expo push token: what expo-notifications' getExpoPushTokenAsync POSTs on Android: the FCM token as
+// `deviceToken`, `type: "fcm"`, the installation id as `deviceId` (lowercased), `development: false` (only iOS asks
+// for the sandbox), the app id and the EAS project. The daemon sends through Expo's push service to that token.
 
 /** Hoorse's Expo project (expo-notifications' `getExpoPushTokenAsync({ projectId })`). */
 export const EXPO_PROJECT_ID = "1aa8dfc6-adf6-480f-8273-ab11563887b7";

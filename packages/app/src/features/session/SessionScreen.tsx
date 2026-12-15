@@ -1,8 +1,6 @@
 // The session screen: `SessionScreen` and the layout of `ConnectedSessionContent` (the stream with the pending
 // cards at its end, the notices and the question bar above the composer, the archived callout in the composer's
 // place), plus `SessionInitialState`, `SessionReadFeedback` and `sessionAllowsWrites`.
-// session/frame.tsx (the header model, the side panel scope) and navigation/use-archived-session-exit.ts
-// (History's read-only open, and leaving a session archived while it is on screen).
 import { cleanup, computed, effect, keymap, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import {
   appDataActive,
@@ -115,10 +113,10 @@ export interface SessionViewProps {
   /** History's read-only open of an archived session (`route.archived`). */
   archivedOpen?: boolean;
   /**
-   * A side chat or a session tab in the folder's side panel (session/screen.tsx `SideChatContent`): no header,
+   * A side chat or a session tab in the folder's side panel (`SideChatContent`): no header,
    * read while its tab shows (`active`), and none of the route's archive exit. With a parent it works in the
    * panel's folder; without one (`parentSessionId` null: a session of another folder) in its own
-   * (use-session-folder.ts: no inherited scope).
+   * (no inherited scope).
    */
   panel?: { scope: SidePanelScope; parentSessionId: string | null; active: () => boolean };
 }
@@ -215,8 +213,7 @@ export function SessionView(props: SessionViewProps) {
   const serviceAllowsWrites = () => settingsWritesAllowed(overview.opencode.state(), host.versionMismatch()).allowed;
   const writable = () => connected() && leaseState().phase === "active" && !!info() && !archived() && !notFound() && serviceAllowsWrites();
   let stream: AgentStreamController | undefined;
-  // "Jump to earlier prompt" (⌘⌥G) belongs to the session on screen while its pane has the folder's focus
-  // (the source's `prompt-jump:<id>` handler, enabled && isPaneFocused).
+  // "Jump to earlier prompt" (⌘⌥G) belongs to the session on screen while its pane has the folder's focus.
   const pane = usePaneFocus();
   cleanup(registerAction({ id: "session.prompt-jump", when: () => !!info() && pane.focused(), run: () => stream?.openPromptJump() }));
   // The same picker through Search (Cmd+K), the touch entry point (jump-picker.tsx): listed while
@@ -322,15 +319,15 @@ export function SessionView(props: SessionViewProps) {
     });
   });
 
-  // Hidden/nested sessions (navigation/hidden-session-opening.tsx): a route naming a session with a
+  // Hidden/nested sessions: a route naming a session with a
   // visible ancestor — a subagent behind its parent, a Side chat behind its owner — opens the ancestor
   // instead, with this session as a tab in the ancestor's side panel. Every arrival lands here (deep
-  // links, notification taps, the palette's pasted ID, the restored last route), as the source's route
-  // component decides it. The chain follows parentID only (sidebar/tree.ts places by parentID): a plain
+  // links, notification taps, the palette's pasted ID, the restored last route), and this route
+  // component decides it. The chain follows parentID only: a plain
   // fork's `fork.sessionID` is not ancestry, so "Fork to a new session" stays a main-column session; a
   // Side chat redirects only when its owner lists it. A session whose chain is not in the catalog yet
   // waits for it (the reads below track the catalog), showing a loading state meanwhile; an archived
-  // read-only open and a chain through an archived ancestor stay main-column sessions, as in the source.
+  // read-only open and a chain through an archived ancestor stay main-column sessions.
   const hiddenAncestor = computed((): string | null => {
     if (props.panel || props.archivedOpen) return null;
     const value = info();
@@ -373,7 +370,7 @@ export function SessionView(props: SessionViewProps) {
       navigate({ kind: "session", hostId: props.hostId, sessionId: ancestor }, { replace: true });
     });
   });
-  // The reply's rewind and fork (session/screen.tsx `revertUserMessage`, `forkAssistantTurn`): while the session
+  // The reply's rewind and fork (`revertUserMessage`, `forkAssistantTurn`): while the session
   // takes writes and its composer isn't sending; a rewind also waits for the turn to end (`canRewind`).
   const ref = { hostId: props.hostId, sessionId: props.sessionId };
   const pendingAction = () => sessionActionState(ref).pending;
@@ -424,7 +421,7 @@ export function SessionView(props: SessionViewProps) {
     rewind: offeredRewind,
     forkTurn: () => (actionsWritable() && forkMenuShown(pendingAction()) ? forkTurn : undefined),
     actionPending: () => pendingAction() !== null,
-    // The inline path opener (agent-stream/view.tsx `createInlinePathOpener`): a file opens in the folder's
+    // The inline path opener: a file opens in the folder's
     // side panel, a folder inside it is revealed in Files, one outside it opens the host's folder route.
     openFile: (path, lines) =>
       void openPathLink({ hostId: props.hostId, folder: scope()?.folder ?? null, sessionId: scope()?.sessionId ?? null, path, ...lines }),
@@ -472,9 +469,8 @@ export function SessionView(props: SessionViewProps) {
     ),
   };
 
-  // The managed Side chat stream footer (session/screen.tsx `renderFooter`, side-sessions/
-  // managed-actions.tsx): a panel session the owner lists as a Side chat ends its stream with
-  // the last completed turn's Copy / Send to main chat.
+  // The managed Side chat stream footer: a panel session the owner lists as a Side chat ends
+  // its stream with the last completed turn's Copy / Send to main chat.
   const managedFooter = props.panel?.parentSessionId
     ? {
         shown: () =>
@@ -495,8 +491,8 @@ export function SessionView(props: SessionViewProps) {
         ),
       }
     : undefined;
-  // opencode-session-stream.tsx `trackClearance`: while the composer's tracks bar shows over the transcript's
-  // bottom edge, the transcript keeps its tail and its Scroll to bottom clear of it.
+  // While the composer's tracks bar shows over the transcript's bottom edge, the transcript keeps its tail and its
+  // Scroll to bottom clear of it.
   const tracksVisible = signal(false);
   const tracksShown = () => tracksVisible() && !archived();
   const editorFullscreen = signal(false);
@@ -509,14 +505,14 @@ export function SessionView(props: SessionViewProps) {
   const emptyStartersShown = () =>
     writable() && !fullscreen() && starterDraft.hydrated() && starterDraft.text() === "" && starterDraft.files().length === 0;
   const dock = useComposerDock();
-  // The lane pads the dock's bottom on every platform (composer/dock/index.tsx `composer`: paddingBottom 16 on the
-  // web; index.native.tsx: the safe area, never less than 16), so the capacity leaves that room too.
+  // The lane pads the dock's bottom on every platform (paddingBottom 16 on the web; the safe area, never less
+  // than 16, on native), so the capacity leaves that room too.
   const inlineCapacity = () => {
     const capacity = dock.capacity();
     return capacity === undefined ? undefined : Math.max(0, capacity - dock.padding());
   };
   const inlineLaneHeight = signal(0);
-  // The file drop zone (the source's FileDropZone on the session screen): the composer registers
+  // The file drop zone on the session screen: the composer registers
   // its sink while mounted, so an archived (read-only) session has none and shows no overlay.
   const dropSink = signal<FileDropSink | null>(null);
   const draggingFiles = signal(false);
@@ -572,12 +568,11 @@ export function SessionView(props: SessionViewProps) {
   const screenSize = signal({ width: 0, height: 0 });
   effect(() => {
     const { width, height } = screenSize();
-    // A floating header lies over the composer's viewport, which keeps that room (dock/index.native.tsx
-    // `ComposerViewport`), fullscreen or not.
+    // A floating header lies over the composer's viewport, which keeps that room, fullscreen or not.
     const floats = !props.panel && compactHeaderFloats();
     dock.measure({ width, height: height - (floats ? 0 : headerHeight()) });
   });
-  // column.web.ts: while the chat outline rail shows, the composer's lane (its column, tracks bar and dock, or
+  // While the chat outline rail shows, the composer's lane (its column, tracks bar and dock, or
   // the archived callout) takes the chat column's gutters in place of its own 16 (CHAT_COLUMN_SIDE_PADDING).
   const railInsets = signal<{ left: number; right: number } | null>(null);
   const laneStyle = () => {
@@ -585,16 +580,16 @@ export function SessionView(props: SessionViewProps) {
     return insets ? { paddingLeft: insets.left - CHAT_COLUMN_SIDE_PADDING, paddingRight: insets.right - CHAT_COLUMN_SIDE_PADDING } : undefined;
   };
 
-  // A read the connection ended is no failure: it stays loading and reads again once the host is back
-  // (read-source.ts `followConnection`), so the card shows only what the host answered.
+  // A read the connection ended is no failure: it stays loading and reads again once the host is back,
+  // so the card shows only what the host answered.
   const readFailure = () => (info() && timeline.state() !== "loading" ? sessionReadFailureMessage(timeline.error(), timeline.notFound()) : null);
   const retry = () => void timeline.load();
   const firstRead = () => timeline.state() === "loading" && timeline.messages().length === 0;
-  // The chat's sync toast (sync-status.tsx `useSessionTimelineSyncState`) while it is on screen. The screen's
+  // The chat's sync toast while it is on screen. The screen's
   // own read of the session counts for archived: History's open of one the catalog doesn't list.
   const sync = computed(() => (archived() ? null : timeline.syncState(viewActive())));
   // A phone's drawer held over the switch (the sidebar's `holdMobileDrawerUntilShown`) starts closing in the
-  // commit that shows this chat's rows, or its page settled empty (chat-handoff/surface.tsx `reveal`, 0.8.19):
+  // commit that shows this chat's rows, or its page settled empty:
   // the close is a native animation, so it needs no later frame. Rows in memory show in the screen's first.
   const drawn = computed(() => timeline.messages().length > 0 || timeline.state() === "ready");
   effect(() => {

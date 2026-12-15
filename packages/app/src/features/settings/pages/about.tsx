@@ -1,4 +1,4 @@
-// Settings › About (screens/settings/about-page.tsx): this device's version, then each saved host's, so a
+// Settings › About: this device's version, then each saved host's, so a
 // mismatch shows in one place. Opening it asks asleep hosts again (retryOfflineHosts("hosts_view")).
 import { type JSX, untracked, View } from "nsh";
 import { appVersionText } from "../../../app";

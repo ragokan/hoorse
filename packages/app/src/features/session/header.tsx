@@ -19,7 +19,7 @@ import { HostBadge } from "../hosts";
 import { copyToClipboard } from "../timeline/markdown/copy";
 
 /**
- * `supportsStreamTopOverlay` (agent-stream/top-overlay.ts) in the compact layout: on iOS and Android the compact
+ * `supportsStreamTopOverlay` in the compact layout: on iOS and Android the compact
  * header floats over the chat behind a fade, and the transcript starts under it and scrolls beneath it.
  */
 export function compactHeaderFloats(): boolean {
@@ -76,10 +76,10 @@ export interface WorkspaceHeaderMenuProps {
 }
 
 /**
- * `useVcsInfo` (folders/use-vcs-info.ts): the folder's current branch from OpenCode's native `vcs.get`
+ * `useVcsInfo`: the folder's current branch from OpenCode's native `vcs.get`
  * (`host.git.info`), read while the host is connected; null until it answers, when it fails (`retry: false`) and
- * outside a repository. The session's menu also wants a git provider (workspace-header-menu.tsx
- * `WorkspaceHeaderMenu`); the folder screen's takes any current branch (workspace-screen.tsx). Reactive.
+ * outside a repository. The session's menu also wants a git provider; the folder screen's takes any current branch.
+ * Reactive.
  */
 function folderBranch(hostId: string, directory: Accessor<string | null | undefined>, gitOnly: boolean): Accessor<string | null> {
   const core = useCore();
@@ -362,7 +362,7 @@ export interface SessionHeaderProps {
   archiving?: () => boolean;
 }
 
-/** `WorkspaceHeader` over the session's header model (session/frame.tsx). */
+/** `WorkspaceHeader` over the session's header model. */
 export function SessionHeader(props: SessionHeaderProps) {
   const session = { hostId: props.hostId, sessionId: props.sessionId };
   return (

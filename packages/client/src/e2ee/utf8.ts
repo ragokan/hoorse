@@ -2,7 +2,7 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const CHUNK_BYTES = 0x8000;
 // Hermes has no native TextDecoder: the installed polyfill decodes in JavaScript and is about 20
-// times slower than the engine's string builtins (packages/app/src/utils/decode-utf8.native.ts).
+// times slower than the engine's string builtins.
 const hermes = typeof (globalThis as { HermesInternal?: unknown }).HermesInternal === "object";
 
 export function encodeUtf8(text: string): Uint8Array {

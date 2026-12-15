@@ -1,5 +1,5 @@
-// Closing a side panel tab the way a user does (its close button, ⌘W): side-panel/panel.tsx
-// closePanelTab. The tab's kind's `beforeClose` may keep it (a side chat archives first).
+// Closing a side panel tab the way a user does (its close button, ⌘W). The tab's kind's
+// `beforeClose` may keep it (a side chat archives first).
 // `closeSidePanelTabs` stays the unconditional removal (reconciles, purges).
 import { untracked } from "nsh";
 import { toast } from "../ui";

@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several former test files: each keeps its tests under its own describe.
 // Run: nsh test src/features/composer/dev/attachments-entry.test.tsx
 import { Storage } from "nsh";
 import { describe, expect, test } from "nsh/test";
@@ -27,7 +27,7 @@ describe("attachments.test", () => {
 
   const paste = (files: File[], uris: string[] = []) => ({ text: "", html: "", files, tooLarge: [], uris });
 
-  test("Paste image (composer/clipboard-image.ts): an empty clipboard is never read; an image becomes a selection", async () => {
+  test("Paste image: an empty clipboard is never read; an image becomes a selection", async () => {
     let reads = 0;
     const empty = { hasImage: async () => false, readImage: async () => { reads += 1; return null; } };
     expect(await readClipboardImage(empty)).toBe(null);

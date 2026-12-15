@@ -1,4 +1,4 @@
-// The Command Center's folder activity (command-center/folder-activity.ts) over a fixture host: settled
+// The Command Center's folder activity over a fixture host: settled
 // through the Core's rule (`HostStore.settledActivities`), so a session that owns a running job of any kind,
 // not only a background shell, still works and holds its folder's attention as running. And the palette
 // context's focused tab.

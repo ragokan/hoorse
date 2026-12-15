@@ -1,4 +1,4 @@
-// Delete counts come from a fresh host inspection (row-actions.tsx inspectNativeDelete), not
+// Delete counts come from a fresh host inspection (inspectNativeDelete), not
 // the local replica: an archived descendant the catalog/archive has not read still counts.
 //   nsh test src/features/history/logic/bulk-actions.test.ts
 import { expect, test } from "nsh/test";

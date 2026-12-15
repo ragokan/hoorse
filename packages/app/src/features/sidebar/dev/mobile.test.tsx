@@ -37,7 +37,7 @@ test("Android phone: the drawer's first row ends in the close button; a row pres
   const app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   expect(drawerOpen(app)).toBe(true);
-  // left-sidebar.tsx MobileSidebar: the round X at the end of the first nav row (New session), 44 pt.
+  // MobileSidebar: the round X at the end of the first nav row (New session), 44 pt.
   const close = app.layout("id:sidebar-close")!;
   const first = app.layout("id:sidebar-new-agent")!;
   expect(close.width).toBe(44);
@@ -53,7 +53,7 @@ test("Android phone: the drawer's first row ends in the close button; a row pres
   app.dispose();
 });
 
-test("Android phone: pressing the session already open closes the drawer too (navigation.tsx openSidebarSession)", async () => {
+test("Android phone: pressing the session already open closes the drawer too", async () => {
   const app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   await app.press(row("ses_fx_idle"));
@@ -66,9 +66,9 @@ test("Android phone: pressing the session already open closes the drawer too (na
   app.dispose();
 });
 
-// 0.8.19 (left-sidebar.tsx, use-sidebar-group-previews.ts): a drawer swiped open, or swiped closed, shows the
-// chats it shows at rest. The source drew an inactive drawer without its status groups and the live rows past a
-// group's preview; here the sidebar computes them whether the drawer is open or not.
+// A drawer swiped open, or swiped closed, shows the chats it shows at rest. An inactive drawer used to be drawn
+// without its status groups and the live rows past a group's preview; here the sidebar computes them whether the
+// drawer is open or not.
 test("Android phone: a swipe shows the drawer's chats as it opens, grouped by status", async () => {
   const app = await open(ENTRY, ANDROID);
   await openDrawer(app);
@@ -241,7 +241,7 @@ test("iPad (wide, touch): Rename from the row's menu opens the rename sheet too"
 test("Android phone: a cold start into the new-session composer opens the drawer once hosts are ready", async () => {
   const app = await open(ENTRY, ANDROID);
   await launched(app);
-  // startup-sidebar.ts revealColdSidebar: a compact cold launch with no launch target lands on
+  // revealColdSidebar: a compact cold launch with no launch target lands on
   // the composer with the session list open over it.
   await app.waitUntil(() => drawerOpen(app));
   await app.waitFor(row("ses_fx_idle"));

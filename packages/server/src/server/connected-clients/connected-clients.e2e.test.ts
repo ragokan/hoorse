@@ -191,7 +191,7 @@ describe("daemon.clients.subscribe", () => {
     });
 
     const initial = await subscribe(owner);
-    // 0.8.19 sent features.connectedClients here; the app now just subscribes.
+    // Older clients sent features.connectedClients here; the app now just subscribes.
     expect(owner.serverInfo()).not.toHaveProperty("features");
     expect(initial).toEqual([
       {

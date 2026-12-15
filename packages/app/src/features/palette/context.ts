@@ -2,7 +2,7 @@
 import type { Core } from "../../core";
 import { activeSidePanelScope, route, sidePanel, sidePanelFocus } from "../../app";
 
-/** The focused panel tab's kind, as the folder contributions read it (folder-registration.tsx). */
+/** The focused panel tab's kind, as the folder contributions read it. */
 export type FocusedTabKind = "file" | "session" | "side-chat" | "files" | null;
 
 export interface CommandContext {
@@ -10,11 +10,11 @@ export interface CommandContext {
   serverId: string;
   sessionID: string | null;
   directory: string | undefined;
-  /** The side panel's folder for the route (the source's folder identity). */
+  /** The side panel's folder for the route (the folder identity). */
   panelDirectory: string | undefined;
   /**
    * The panel tab the user is in (the panel has the focus), or the route session itself when the
-   * chat has it: folder-registration.tsx's active tab / focused session. Null when neither (a
+   * chat has it: the active tab / focused session. Null when neither (a
    * folder screen with the chat focused).
    */
   focusedTabKind: FocusedTabKind;
@@ -41,7 +41,7 @@ export function commandContext(core: Core): CommandContext {
   if (current.kind === "folder") directory = current.folder.startsWith("/") ? current.folder : "/";
   if (current.kind === "new") directory = undefined;
   const panelDirectory = activeSidePanelScope()?.folder ?? directory;
-  // folder-registration.tsx: the focused panel tab when the panel has the folder's focus;
+  // The focused panel tab when the panel has the folder's focus;
   // otherwise the route session stands in as the session tab.
   const panelScope = activeSidePanelScope();
   let focusedTabKind: FocusedTabKind = sessionID ? "session" : null;

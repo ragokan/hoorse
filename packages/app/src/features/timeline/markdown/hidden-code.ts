@@ -13,12 +13,12 @@ interface SourceEdit {
   text: string;
 }
 
-/** Enough of code.ts `mayHaveHiddenCode`: a code shape and a hidden character somewhere. */
+/** Enough to decide whether `mayHaveHiddenCode` applies: a code shape and a hidden character somewhere. */
 export function mayHaveHiddenCode(source: string): boolean {
   return /`|~~~| {4}|\t/.test(source) && hasHiddenCharacters(source);
 }
 
-/** The `[start, end)` source offsets of each code block and inline code span (code.ts `codeRanges`). */
+/** The `[start, end)` source offsets of each code block and inline code span. */
 export function markdownCodeRanges(source: string): [number, number][] {
   const ranges: [number, number][] = [];
   commonMark.parse(source).iterate({
@@ -47,15 +47,14 @@ function applyEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /**
- * The source with hidden characters in code written out (components/markdown/source.ts
- * `revealedCodeEdits`): what the reply shows. Prose is left as written, as the source leaves it.
+ * The source with hidden characters in code written out: what the reply shows. Prose is left as written.
  */
 export function revealHiddenCode(source: string): string {
   if (!mayHaveHiddenCode(source)) return source;
   return applyEdits(source, revealedCodeEdits(source));
 }
 
-/** Reveals one destination's hidden characters (code.ts `revealDestination`). */
+/** Reveals one destination's hidden characters. */
 function revealDestination(source: string, start: number, end: number, angle: boolean): SourceEdit[] {
   const raw = source.slice(start, end);
   if (showHiddenCharacters(raw) === raw) return [];
@@ -122,10 +121,10 @@ function linkLabel(source: string, node: SyntaxNodeRef): string | null {
 }
 
 /**
- * Reveal executable code and authored link destinations before Copy turn joins messages
- * (code.ts `revealMarkdownForCopy`): a destination hidden characters ride in is written out, an
+ * Reveal executable code and authored link destinations before Copy turn joins messages:
+ * a destination hidden characters ride in is written out, an
  * autolink becomes an explicit link showing its markers, and only destinations a link in the text
- * references are edited. Image destinations stay as written, as the source leaves them.
+ * references are edited. Image destinations stay as written.
  */
 export function revealMarkdownForCopy(source: string): string {
   const normalized = normalizeMarkdownHtml(source);

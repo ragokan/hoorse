@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/dev/timeline.entry-c.test.tsx
 import { describe, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";

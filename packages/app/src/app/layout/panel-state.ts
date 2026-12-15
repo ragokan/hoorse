@@ -1,6 +1,6 @@
-// The shell's persisted layout state: the desktop half of app/src/stores/panel-store
-// (agentListOpen, focusModeEnabled, sidebarWidth) and app/src/sidebar/layout.ts (when the sidebar
-// shows). Stored under STORAGE_KEYS.panelState.
+// The shell's persisted layout state: the desktop half of the panel store
+// (agentListOpen, focusModeEnabled, sidebarWidth) and the rule for when the sidebar
+// shows. Stored under STORAGE_KEYS.panelState.
 import { batch, signal, Storage } from "nsh";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -27,7 +27,7 @@ export interface PanelState {
 }
 
 /**
- * The earlier default widths, by the marker the load finds: 320 before 0.9.1 (no marker), 288 in 0.9.1's betas to b11
+ * The earlier default widths, by the marker the load finds: 320 in earlier builds (no marker), 288 in earlier betas
  * ("1"). Every save of the panel state stores the width, dragged or not, so a stored earlier default is that default
  * rather than a drag, and reads as `DEFAULT_SIDEBAR_WIDTH` once.
  */

@@ -8,7 +8,7 @@ import { platform } from "nsh";
 import { run } from "process";
 import type { HelloClientInfo } from "@hoorse/protocol/connected-clients";
 
-/** How this device names itself to a host in hello (runtime/platform-label-types.ts). */
+/** How this device names itself to a host in hello. */
 export interface PlatformLabel {
   deviceName: string | null;
   platform: string;
@@ -31,8 +31,8 @@ const ANDROID_RELEASES: Record<string, string> = {
 };
 
 /**
- * platform-label.web.ts `platformLabel` for NSH's desktop app, and platform-label.native.ts's on
- * iOS and Android. `deviceName` is the desktop's machine name (null on the phones).
+ * Platform label for NSH's desktop app (using the desktop's machine name) and for iOS and Android.
+ * `deviceName` is the desktop's machine name (null on the phones).
  */
 export function platformLabel(
   deviceName: string | null,

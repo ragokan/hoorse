@@ -1,6 +1,6 @@
 // The Find in chat widget (`ChatFind`: the widget at top 8 / right 12 over the chat, the status line and
 // the failure row with Retry) and the bar (`FindBar`: the 340-wide field with Previous / Next / Close, as
-// files' FindWidget; a compact window sizes the buttons and their row for touch). Native has no Find (find/index.tsx).
+// files' FindWidget; a compact window sizes the buttons and their row for touch). Native has no Find.
 import { View } from "nsh";
 import { isCompact } from "../../../app";
 import { Button } from "../../../ui/controls/button";
@@ -11,7 +11,7 @@ import type { IconName } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import { CHAT_FIND_FAILURE_TEXT, chatFindStatus, type ChatFindModel } from "./chat-find-model";
 
-/** `FIND_WIDGET_WIDTH` and the field's height (pane-find/index.tsx). */
+/** `FIND_WIDGET_WIDTH` and the field's height. */
 const FIND_WIDGET_WIDTH = 340;
 const FIND_FIELD_HEIGHT = 28;
 

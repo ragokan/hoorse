@@ -22,7 +22,7 @@ function beginsWord(text: string, at: number) {
   return at === 0 || BEFORE_MENTION.test(text[at - 1]!);
 }
 
-/** code.ts `codeRanges`: the `[start, end)` source offsets of each code block and inline code span. */
+/** The `[start, end)` source offsets of each code block and inline code span. */
 function markdownCodeRanges(text: string): [number, number][] {
   const ranges: [number, number][] = [];
   NO_INDENTED_CODE.parse(text).iterate({

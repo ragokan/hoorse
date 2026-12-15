@@ -1,7 +1,7 @@
 // The session's open permission requests and questions, 8 apart (`permissionsContainer`), permissions first. The session frame hands
-// them to the stream, which shows them at the transcript's end (agent-stream/view.tsx `renderLiveAuxiliaryNode`,
-// `AgentStreamView`'s `pendingRequests`), on every platform. Each card keeps its own buttons and reason. Each card's
-// draft slot (form-drafts.ts) is keyed by this host, so an answer in progress survives the chat screen unmounting.
+// them to the stream, which shows them at the transcript's end, on every platform. Each card keeps its own buttons and
+// reason. Each card's draft slot (form-drafts.ts) is keyed by this host, so an answer in progress survives the chat
+// screen unmounting.
 import { View } from "nsh";
 import type { HostStore, SessionTimeline } from "../../../core/index";
 import { Alert } from "../../../ui/controls/alert";
@@ -19,7 +19,7 @@ export interface PendingInputsProps {
   compact?: boolean;
 }
 
-/** Whether `PendingInputs` shows anything (the source's `renderSessionRequests` returning null when it doesn't). */
+/** Whether `PendingInputs` shows anything. */
 export function hasPendingInputs(props: PendingInputsProps): boolean {
   const globalForms = props.host.globalForms();
   return (

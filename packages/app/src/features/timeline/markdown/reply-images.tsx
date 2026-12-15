@@ -1,8 +1,8 @@
-// Images inside replies (components/markdown/images.ts useMarkdownSource): a file image is read from
+// Images inside replies: a file image is read from
 // the session's folder on the host, held pending while it loads and shown as its alt with
 // "(unavailable)" when it cannot; a remote http(s) image waits behind its "Image from <host> · Load"
 // placeholder (remote-images.ts) and is requested only when the reader loads it. A ready image opens
-// in the timeline lightbox (renderer.tsx onImagePress).
+// in the timeline lightbox.
 import { Clipboard, type JSX, Image, signal, untracked, View } from "nsh";
 import type { TextViewImage, TextViewImageContext } from "nsh/base";
 import { canDownloadFiles, downloadFile, isDesktop, MAX_DOWNLOAD_BYTES } from "../../../app";
@@ -214,7 +214,7 @@ export function createReplyImages(input: {
       if (known?.status === "ready" || known?.status === "unavailable") return known;
       if (!wanted().has(source)) return UNAVAILABLE;
       const host = input.host();
-      // Without a host no read can resolve a local file: unavailable (the source's hasFileRoute).
+      // Without a host no read can resolve a local file: unavailable.
       if (!host) return UNAVAILABLE;
       const key = cacheKey(host, source);
       const hit = key ? cachedReady(key) : undefined;
@@ -235,7 +235,7 @@ export function createReplyImages(input: {
   };
 }
 
-/** The image's box (styles.ts `image` alone, `inlineImage` in a line), as the Files preview draws it. */
+/** The image's box (full width block, or inline within a line), as the Files preview draws it. */
 function imageBox(context: { inline: boolean }) {
   return context.inline ? "" : "w-full h-80 rounded-lg";
 }
@@ -313,10 +313,9 @@ async function clipboardUrl(url: string): Promise<string> {
 }
 
 /**
- * The desktop right-click menu on an image (window-manager.ts `buildStandardContextMenuItems`:
- * Copy Image / Save Image As). Desktop only: on touch the source's native app has no image menu,
- * and a tap opens the lightbox instead. Save goes to Downloads for the bytes we already hold (data: and blob: URLs);
- * a remote URL never triggers another request for a file that could have changed.
+ * The desktop right-click menu on an image (Copy Image / Save Image As). Desktop only: on touch
+ * there is no image menu, and a tap opens the lightbox instead. Save goes to Downloads for the bytes we already hold
+ * (data: and blob: URLs); a remote URL never triggers another request for a file that could have changed.
  */
 export function ImageContextMenu(props: { url: string; children?: JSX.Element }) {
   if (!isDesktop) return props.children;
@@ -364,7 +363,7 @@ function UnavailableImage(props: { alt: string }) {
 /**
  * One image of a reply, drawn in TextView's place (Markdown's `renderImage`): a folder image from its
  * host read, a `data:`/`blob:` image as it is, a remote one behind its Load placeholder until the
- * reader loads it. A ready image not in a link opens in the lightbox, as the source's `onImagePress`.
+ * reader loads it. A ready image not in a link opens in the lightbox.
  */
 export function ReplyImage(props: {
   image: TextViewImage;

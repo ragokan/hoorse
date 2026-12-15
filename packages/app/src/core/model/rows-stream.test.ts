@@ -1,4 +1,4 @@
-// Differential fuzz of the incremental chat stream (rows.ts) against the b10 projector oracle
+// Differential fuzz of the incremental chat stream (rows.ts) against the projector oracle
 // (rows.oracle.fixture.ts): the same random message mutations must yield the same rows, items,
 // head, running flag and turn id.
 import { describe, expect, test } from "nsh/test";

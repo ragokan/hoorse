@@ -23,22 +23,22 @@ export type LadderStep = "2xs" | "xs" | "meta" | "sm" | "note" | "compact" | "lg
  * headers, usage; `note` the project line, chips, errors, notes (the phone's subtitles and chips); `compact` tool rows,
  * summaries, buttons, pickers (the phone's rows, 14); `base` (the setting) rows, titles, controls; `lg` the title and
  * nav on the phone, headings on the Mac; `xl` sheet titles. The phone's frame sizes its roles on their own (a meta
- * line 13 beside a chip 12.5, a tool row 14), so each input has an explicit table, not a ratio between them, and the
- * order of the steps is the Mac's: the phone's `sm` is above its `note`. A size setting scales its input's table from
- * the default (`scaleFontSize`). The Mac's table is drawn at its 15 default: the 14.5 table scaled by 15 / 14.5, with
- * `sm` and `note` held at 0.9.0's 13 (`font-floor.test.ts`: no role above 0.9.0).
- */
+  * line 13 beside a chip 12.5, a tool row 14), so each input has an explicit table, not a ratio between them, and the
+  * order of the steps is the Mac's: the phone's `sm` is above its `note`. A size setting scales its input's table from
+  * the default (`scaleFontSize`). The Mac's table is drawn at its 15 default: the 14.5 table scaled by 15 / 14.5, with
+  * `sm` and `note` held at 13 (`font-floor.test.ts`: no role above that floor).
+  */
 export const FONT_SIZE: Record<SizeInput, Record<LadderStep, number>> = {
   pointer: { "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, compact: 14.5, lg: 16.5, xl: 18.5, "2xl": 20.5, "3xl": 24, "4xl": 28 },
   touch: { "2xs": 12, xs: 12, meta: 12.5, sm: 13, note: 13, compact: 14, lg: 16, xl: 18, "2xl": 20, "3xl": 23, "4xl": 27 },
 };
 
-/** Markdown heading steps: they scale with the chat text (`contentSize`), a point under 0.9.0's content × 1.6 / 1.4 / 1.2 / 1.1. */
+/** Markdown heading steps: they scale with the chat text (`contentSize`), a point under content × 1.6 / 1.4 / 1.2 / 1.1. */
 export type HeadingStep = "h1" | "h2" | "h3" | "h4";
 export type FontSizeStep = "base" | "content" | "code" | HeadingStep | LadderStep;
 export type FontSizes = Record<FontSizeStep, number>;
 
-/** A heading's size, in whole points, from the chat text's size: 25 / 21 / 18 / 16 at the default 15.5 (the user, b12). */
+/** A heading's size, in whole points, from the chat text's size: 25 / 21 / 18 / 16 at the default 15.5. */
 export const HEADING_SCALE = { h1: 1.6, h2: 1.35, h3: 1.15, h4: 1.05 } as const satisfies Record<HeadingStep, number>;
 
 /**

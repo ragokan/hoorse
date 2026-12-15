@@ -1,7 +1,6 @@
-// Throwaway dev entry for measuring Markdown code blocks under `nsh test --trace`
-// (timeline.codeperf.test.tsx): thirty fenced blocks of forty lines, then a streaming
-// block that grows a few lines per press of its button.
-//   nsh test --trace src/features/timeline/dev/timeline.codeperf.test.tsx
+// Throwaway dev entry for measuring Markdown code blocks under `nsh test --trace`:
+// thirty fenced blocks of forty lines, then a streaming block that grows a few lines
+// per press of its button.
 import { mount, signal, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

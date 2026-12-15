@@ -80,7 +80,7 @@ export function tooltipKeys(actionId: string): string[] | undefined {
  * WorkspaceFocusModeBar: focus mode hides the workspace header, and this strip keeps the way out and
  * the window's drag area. 44 pt, `surface0`, a bottom border; the traffic lights' inset when it holds
  * the window's top-left corner (WindowChromeSafeArea "inline": the inset alone, no side padding).
- * The strip pads the native top inset itself, as the header it replaces does (focus-mode-bar.tsx):
+ * The strip pads the native top inset itself, as the header it replaces does:
  * on a tablet the status bar takes every touch above the inset.
  */
 function FocusModeBar() {
@@ -162,7 +162,7 @@ export function SidebarToggleButton(props: SidebarToggleButtonProps) {
 }
 
 /**
- * The compact layout's menu glyph (sidebar-menu-toggle.tsx MobileMenuIcon): three 1.5 pt lines, 14 pt
+ * The compact layout's menu glyph: three 1.5 pt lines, 14 pt
  * wide in a 14 × 10 box, the last 7 pt, rounded, `foreground-secondary` (the mockup's `.tbtn .i`).
  */
 function MobileMenuIcon() {
@@ -258,15 +258,15 @@ export interface CompactHeaderProps {
 }
 
 /**
- * The compact layout's header (compact-header.tsx): the navigation button and the screen's actions
+ * The compact layout's header: the navigation button and the screen's actions
  * in islands, the title left-aligned between them, no background of its own. On the phone the row sits right
  * under the safe area (the mockup's `.ph-hd` has no padding; a narrow Mac column adds 8 pt above it): a 52 pt row,
  * 12 pt sides plus the left and right insets (landscape phones). Its icon
  * buttons, the actions' included, take the `header-island` chrome (IconButtonChromeProvider): large
  * and round.
  *
- * On the Mac (a narrow window, or a column narrower than a phone beside the docked side panel:
- * adaptive-workspace-chrome.tsx) it sits in the window's title bar: `WindowChromeSafeArea placement="inline"`
+ * On the Mac (a narrow window, or a column narrower than a phone beside the docked side panel) it sits in the
+ * window's title bar: `WindowChromeSafeArea placement="inline"`
  * keeps the traffic lights' inset while it holds the top-left corner, `TitlebarDragRegion` drags the window,
  * and the menu island is `SidebarMenuToggle` (the hamburger on compact; on a wide window the spacer under the
  * window's own toggle, or nothing while the docked sidebar holds the corner). iOS and Android have no inset.
@@ -382,7 +382,7 @@ export function BackHeader(props: BackHeaderProps) {
       <ScreenHeader
         left={
           <>
-            {/* back-header.tsx backButton: padding 8, radius lg, no fill, the arrow at iconSize.lg. */}
+            {/* Back button: padding 8, radius lg, no fill, the arrow at iconSize.lg. */}
             <Button
               variant="bare"
               leftIcon="arrow-left"

@@ -1,4 +1,4 @@
-// Throwaway dev entry for the tool code box sizing (file-views.editor.test.tsx): read and write
+// Throwaway dev entry for the tool code box sizing: read and write
 // tool details at 300 rows (inside the 1,000-row cap, where the box grows with its text and the
 // details pane scrolls, as the TSX code did before the Editor) and at 1,200 rows (past the cap,
 // where the Editor shows a 400-row window and scrolls inside itself):
@@ -6,7 +6,6 @@
 //   - a read at offset 128, 1,200 lines: past the cap, no gutter carries the offset,
 //   - a read at offset 1, 1,200 lines: past the cap, no gutter (the window mounts too much with one),
 //   - a write, 1,200 lines: past the cap, no gutter (a write never had one).
-//   nsh test src/features/files/dev/file-views.editor.test.tsx
 import { mount, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

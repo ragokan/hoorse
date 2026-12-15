@@ -5,8 +5,8 @@ import { Button, Icon, MOTION, UiText, cx } from "../../../ui";
 // ---- skeleton --------------------------------------------------------------------------------
 
 /**
- * The bones' opacity: 0.4 → 0.8 → 0.4, `MOTION.skeletonPulseHalf` each way, as the source's loop of two
- * `Animated.timing`s (default easing, inOut(ease)) over `[0.4, 0.8]` (sidebar-agent-list-skeleton.tsx). One motion
+ * The bones' opacity: 0.4 → 0.8 → 0.4, `MOTION.skeletonPulseHalf` each way, as a loop of two
+ * `Animated.timing`s (default easing, inOut(ease)) over `[0.4, 0.8]`. One motion
  * drives every bone, so they share a clock. It ignores Reduce Motion, as the built-in pulse it replaces did (keyframe animations play as written).
  */
 function skeletonPulse(): AnimatedValue {
@@ -114,7 +114,7 @@ export interface CalloutAction {
 }
 
 /**
- * A card under the list (sidebar-callout.tsx): a host's problem, or a callout a feature showed through
+ * A card under the list: a host's problem, or a callout a feature showed through
  * the shell's registry. Title and X, muted lines, at most two actions.
  */
 export function SidebarCallout(props: {

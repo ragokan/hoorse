@@ -194,7 +194,7 @@ export function questionInput(forms: readonly FormInfo[] | undefined, delegated:
   return { human: (forms?.length ?? 0) - routed, waitingForParent: routed > 0 };
 }
 
-/** A failed session's pool usage limit (opencode/usage-limit.ts); `retryAt` when the pool said. */
+/** A failed session's pool usage limit; `retryAt` when the pool said. */
 export interface SessionUsageLimit {
   retryAt: number | null;
 }
@@ -289,7 +289,7 @@ export function withDescendants(catalog: readonly SessionInfo[], roots: readonly
   return members;
 }
 
-/** The dock badge's count (utils/desktop-badge-state.ts): settled activities that want the user, or undefined for none. */
+/** The dock badge's count: settled activities that want the user, or undefined for none. */
 export function dockBadgeCount(activities: readonly (ActivityState | null)[]): number | undefined {
   const count = activities.filter(
     (activity) => activity === "attention" || activity === "needs_input" || activity === "usage_limited" || activity === "failed",
@@ -320,7 +320,7 @@ export function sessionDoneStay(session: SessionInfo): number {
   return Math.max(session.time.created, session.time.busy ?? 0, session.time.idle ?? 0);
 }
 
-// ---- per-node buckets (sidebar/project-status.ts readOwnBuckets + rollup) ----
+// ---- per-node buckets (readOwnBuckets + rollup) ----
 
 export interface StatusSources {
   connected: boolean;

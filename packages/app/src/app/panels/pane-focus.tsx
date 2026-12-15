@@ -83,7 +83,7 @@ export interface PaneFocusAreaProps {
   /** Reactive. A retained hidden tab body hides with it (display: "none"). */
   style?: StyleProp<ViewStyle>;
   /**
-   * The area is the side panel's sheet content, which covers the chat (side-panel/panel.tsx `coversChat`): its
+   * The area is the side panel's sheet content, which covers the chat (`coversChat`): its
    * selected tab counts as the focused pane while the sheet is up, whichever pane last took the folder's focus
    * (nothing behind the sheet can be used), so the tab's keys (a Side chat's composer shortcuts) reach it.
    */
@@ -153,7 +153,7 @@ export function PaneFocusArea(props: PaneFocusAreaProps): JSX.Element {
 const keyboardInPanel = signal(false);
 
 /**
- * The column's hide and show handoff (side-panel/layout.tsx), which the shell's side panel column
+ * The column's hide and show handoff, which the shell's side panel column
  * calls:
  * - Whatever hides the column (a shortcut, its button, closing its tab, focus mode, a narrow window),
  *   the chat takes the folder's focus (open.ts hideSidePanel). A keyboard left inside the column

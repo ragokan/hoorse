@@ -55,7 +55,7 @@ export interface DesktopEditorRuntime {
   spawnDetached(input: { command: string; args: readonly string[] }): void | Promise<void>;
   /**
    * Runs a short command and resolves with its exit code, or `null` when it was still running after a
-   * bounded wait or a signal ended it. Rejects like `spawnDetached` (target.ts `runToExit`).
+   * bounded wait or a signal ended it. Rejects like `spawnDetached`.
    */
   runToExit(input: { command: string; args: readonly string[] }): Promise<number | null>;
   /** Shows a path in Finder (`open -R`). */
@@ -166,10 +166,10 @@ export function hasDesktopOpenBridge(): boolean {
   return runtime().available;
 }
 
-// ── launch-tool.ts ──────────────────────────────────────────────────────────────────────────────
+// ── launch-tool ─────────────────────────────────────────────────────────────────────────────────
 
 /**
- * LaunchServices' tool. The source runs `/usr/bin/open`; nsh.json's `process.execute` grants `open` by
+ * LaunchServices' tool. This runs `/usr/bin/open`; nsh.json's `process.execute` grants `open` by
  * name (Reveal in Finder runs it too), and /usr/bin is on every Mac app's PATH.
  */
 const OPEN_COMMAND = "open";
@@ -226,7 +226,7 @@ async function launchEditor(
   if (exitCode !== null && exitCode !== 0) throw new Error(input.notInstalled);
 }
 
-// ── targets/zed.ts ───────────────────────────────────────────────────────────
+// ── Zed ──────────────────────────────────────────────────────────────────────
 
 interface LaunchInput {
   workspacePath: string;

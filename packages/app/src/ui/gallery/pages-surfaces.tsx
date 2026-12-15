@@ -63,7 +63,7 @@ export function TabsPage() {
   );
 }
 
-/** The panel's session tabs (workspace-tab-presentation.tsx `statusBucket`): each mark, the active one on `surface2`. */
+/** The panel's session tabs: each status mark, the active one on `surface2`. */
 function StatusTabsDemo() {
   const selected = signal("st-running");
   const tabs: TabItem[] = [

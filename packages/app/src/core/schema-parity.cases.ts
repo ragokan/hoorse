@@ -1,5 +1,5 @@
-// Inputs and the outputs the Zod schemas gave for them, for the app's active validators
-// (schema-parity.test.ts runs them). Each case is [label, input, expected]; expected is the
+// Inputs and the outputs the Zod schemas gave for them, for the app's active validators.
+// Each case is [label, input, expected]; expected is the
 // `signature` of what parsing returned, or "reject". A signature names every own key in order, keeps
 // an own `undefined`, tells -0 and NaN apart and marks a class instance (a null-prototype object counts
 // as a plain one: only the validator's copy of a record had a prototype).

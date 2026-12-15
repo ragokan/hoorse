@@ -1,7 +1,6 @@
 // Throwaway dev entry for the timeline package: pages of the timeline's parts over the fixture Core
 // (core's fixtures with this package's media session and the ext fixtures: dev/fixture.ts).
 //   nsh build src/features/timeline/dev/Entry.tsx -o .nsh/timeline-out
-//   nsh test --target macos src/features/timeline/dev/timeline.screens.test.tsx
 import { cleanup, mount, signal, Storage, Text, untracked, View, type ViewRef } from "nsh";
 import { Scroll } from "nsh";
 import { Window } from "nsh/desktop";
@@ -177,7 +176,7 @@ function openedFile(path: string, lines?: { lineStart?: number; lineEnd?: number
   return `file:${path}${lines?.lineStart ? `:${lines.lineStart}` : ""}`;
 }
 
-/** A reply in a session of harbor-api, whose folder holds src/dispatch/backoff.ts: its inline code links files. */
+/** A reply in a session of harbor-api, whose folder holds a dispatch backoff file: its inline code links files. */
 function LinksPage() {
   const streamStep = signal(0);
   const streamSettled = signal(false);

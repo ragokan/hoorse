@@ -78,7 +78,7 @@ describe("composer actions", () => {
     await expect(host.setInboxDelivery(fixtureIds.working, queued.id, "queue")).rejects.toThrow("already delivered");
     const item = await host.sendPrompt(fixtureIds.working, { text: "and then tidy up", delivery: "queue" });
     await until(() => timeline.inbox().some((entry) => entry.id === item.id), "the new queued prompt");
-    // Queue first's replacements: resume and metadata go with the prompt (session/queue-first.ts).
+    // Queue first's replacements: resume and metadata go with the prompt.
     const replaced = await host.sendPrompt(fixtureIds.working, { text: "first", delivery: "queue", resume: false, metadata: { source: "queue-first" } });
     expect(fake.calls.findLast((call) => call.path.endsWith("/prompt"))?.body).toMatchObject({
       id: replaced.id,
@@ -234,7 +234,7 @@ describe("Add project", () => {
     const fake = fixtureTransport(core);
     const parent = `${FIXTURE_HOME}/code`;
     expect(await host.createProjectDirectory(parent, " fresh-app ")).toBe(`${parent}/fresh-app`);
-    // The daemon's createDirectory straight away, in the parent as typed (add-project-flow.tsx).
+    // The daemon's createDirectory straight away, in the parent as typed.
     expect(fake.directoryCreates).toEqual([{ cwd: parent, parentPath: ".", name: "fresh-app" }]);
     expect((await host.files.list(parent, ".")).entries.some((entry) => entry.name === "fresh-app")).toBe(true);
     await expect(host.createProjectDirectory(parent, "a/b")).rejects.toThrow("Enter a directory name");

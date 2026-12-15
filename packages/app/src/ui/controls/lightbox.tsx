@@ -84,8 +84,7 @@ function LightboxLayer(p: { lightbox: LightboxProps }) {
     const value = source();
     return value.type === "uri" ? value.uri : null;
   };
-  // The failure belongs to the image that failed: a new one starts without it from its first frame
-  // (attachment-lightbox.tsx `shownImage`).
+  // The failure belongs to the image that failed: a new one starts without it from its first frame.
   const shownImage = () => `${props.gallery?.index ?? ""}\u0000${sourceUri() ?? ""}`;
   const failedImage = signal<string | null>(null);
   const errored = () => failedImage() === shownImage();

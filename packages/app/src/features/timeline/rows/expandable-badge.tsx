@@ -119,7 +119,7 @@ function countsLabel(counts: EditLineCounts): string {
 }
 
 /**
- * The running shimmer (the source's web shimmer): a white copy of the labels shows through a band of
+ * The running shimmer: a white copy of the labels shows through a band of
  * gradient alpha that sweeps from before the label to the end of the secondary label. The sweep is
  * stepped on the shared indicator clock (a whole number of 1/30 s steps per pass, `getShimmerCycle`),
  * so it turns over with the status ring beside it. The band moves; its copy of the labels moves back

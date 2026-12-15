@@ -14,8 +14,8 @@ export interface MarkdownPreviewDocument {
 const FRONT_MATTER_PATTERN = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
 /**
- * Longer front matter stays in the document unparsed (the source's cap: YAML's duplicate-key check
- * grows with the square of the key count).
+ * Longer front matter stays in the document unparsed (YAML's duplicate-key check grows with the square of the key
+ * count).
  */
 export const MAX_FRONT_MATTER_LENGTH = 64 * 1024;
 

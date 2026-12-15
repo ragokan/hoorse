@@ -28,7 +28,7 @@ export interface ComboboxOption extends SelectOption {
   /** After the check (`trailingSlot`). */
   trailing?: JSX.Element;
   /**
-   * A button at the row's end, after the check (combobox.tsx `trailingAction`): the row keeps a 14 pt slot for it and
+   * A button at the row's end, after the check: the row keeps a 14 pt slot for it and
    * the action floats over it, 34 pt wide (14 + 8 + 12) and as tall as the row, beside the row's button rather than
    * in it, so pressing it never presses the row and hovering it leaves the row unhighlighted.
    */
@@ -48,10 +48,10 @@ export const COMBOBOX_SEARCH_ROW_CLASS = "flex-row items-center gap-2 border-b b
 export interface ComboboxPopoverProps {
   /**
    * What opens it, which it is placed against (a `DropdownTrigger`, a toolbar label, a badge). With `anchor` it is
-   * drawn as it is and opens nothing (optional). With neither, it is a dialog opened by `open`.
-   */
+    * drawn as it is and opens nothing (optional). With neither, it is a dialog opened by `open`.
+    */
   trigger?: JSX.Element;
-  /** The title of its dialog and of its compact sheet (combobox.tsx `title`; default "Select"). */
+  /** The title of its dialog and of its compact sheet (`title`; default "Select"). */
   title?: string;
   /** The dialog's width (the host chooser's 640; default the dialog's 520). */
   dialogWidth?: number;
@@ -139,7 +139,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
     ownOpen.set(next);
     props.onOpenChange?.(next);
   };
-  // combobox.tsx: a phone's keyboard would cover the sheet; a wide popup keeps focus in its search.
+  // A phone's keyboard would cover the sheet; a wide popup keeps focus in its search.
   dismissKeyboardOnOpen(open, isCompact);
   const motion = () => popupAnimationProps(props.animation ?? "none");
   const footer = computed(() => {
@@ -272,7 +272,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
   }
 }
 
-/** The compact picker sheet's snap points (combobox.tsx `SHEET_SNAP_POINTS`). */
+/** The compact picker sheet's snap points. */
 export const COMBOBOX_SHEET_SNAP_POINTS: SnapPoint[] = ["60%", "90%"];
 
 /** The popup's content, made on each opening: the query and the highlight start fresh. */

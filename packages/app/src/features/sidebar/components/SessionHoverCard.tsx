@@ -1,13 +1,12 @@
-// The session details card beside a hovered row (components/workspace-hover-card.tsx over
-// components/ui/hover-card.tsx): the title, the branch's diff totals, the host, the
+// The session details card beside a hovered row: the title, the branch's diff totals, the host, the
 // branch and the folder; the branch and the folder copy on press. It opens as the pointer comes
 // onto the row, stays while the pointer crosses onto it, closes 100 ms after it leaves both, and
-// stays closed while `disabled` (the row's menus are open, or it is being renamed). ui's HoverCard
-// fades it in and out over 80 ms (hover-card.tsx FadeIn/FadeOut). It is a card that does not watch presses
+// stays closed while `disabled` (the row's menus are open, or it is being renamed). The HoverCard
+// fades it in and out over 80 ms. It is a card that does not watch presses
 // (`watchesPresses={false}`): on a desktop window a right click outside an overlay that does only closes it, even on
 // the card's own row, so the row's menu took a second right click whenever the pointer had rested on the row.
-// There is no card in the compact layout (workspace-hover-card.tsx returns the row) nor on iOS and Android
-// (components/ui/hover-card.tsx: `if (!isWeb) return children`): NSH's HoverCard opens on a press of its
+// There is no card in the compact layout (the row is returned as is) nor on iOS and Android
+// (`if (!isWeb) return children`): NSH's HoverCard opens on a press of its
 // trigger on a touch screen, and that press is the row's (a tap on the title must open the session).
 import { Clipboard, signal, View, type JSX } from "nsh";
 import { isCompact, isNative } from "../../../app";
@@ -26,7 +25,7 @@ export function SessionHoverCard(props: { node: SessionNode; disabled: boolean; 
     () => sessionRowKey(props.node),
     () => open.set(false),
   );
-  // A right-side card sits flush with the row's top (anchor.ts: alignSides off); 260 pt wide.
+  // A right-side card sits flush with the row's top (alignSides off); 260 pt wide.
   return (
     <If when={!isNative && !isCompact()} else={props.trigger}>
     <HoverCard

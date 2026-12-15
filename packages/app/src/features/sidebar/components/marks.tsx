@@ -89,7 +89,7 @@ export function dotColor(bucket: StatusBucket) {
 
 /**
  * The host a row lives on: its name, or a 12 pt server glyph when icon-only, in the identity foreground tone
- * (`identityForeground` in 0.8's host-badge.tsx; Settings' preview and the header badge use it too). Yields width first.
+ * (`identityForeground`; Settings' preview and the header badge use it too). Yields width first.
  */
 export function HostBadge(props: { badge: HostBadgeModel }) {
   const color = () => (props.badge.color === "none" ? "foreground-muted" : (`identity-fg-${props.badge.color}` as const));

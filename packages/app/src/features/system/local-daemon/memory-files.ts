@@ -1,5 +1,5 @@
-// For the logic tests: the nshm's file calls (files.ts) over an in-memory folder tree, as the source's
-// tests use a temporary directory. A folder at a file's path (`blockWithFolder`) fails reads and writes
+// For the logic tests: the nshm's file calls (files.ts) over an in-memory folder tree, like tests that
+// use a temporary directory. A folder at a file's path (`blockWithFolder`) fails reads and writes
 // there the way the system does (EISDIR).
 import type { DaemonFiles } from "./files";
 

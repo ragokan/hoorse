@@ -13,7 +13,7 @@ export function sideChatUnread(host: HostStore, sessionID: string): boolean {
 
 /**
  * A session or Side chat tab's status (`sessionActivityState(info, status, permissions || question.human,
- * usageLimit, question.waitingForParent)`). The source's "done" draws no mark (StatusIcon): null here.
+ * usageLimit, question.waitingForParent)`). "Done" draws no mark (StatusIcon): null here.
  */
 export function sessionTabStatus(host: HostStore, sessionID: string): ActivityState | null {
   const question = questionInput(host.sessionForms(sessionID), host.questionAudience(sessionID));

@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/cards/form.test.ts
 import { describe, expect, test } from "nsh/test";
 import { createFormDrafts, type SavedFormDraft, type FormDraftSlot } from "./form-drafts";

@@ -1,8 +1,7 @@
-// Dev entry for the chat history's flick-to-dismiss gesture (timeline.keyboard-dismiss.test.tsx): the long timeline
+// Dev entry for the chat history's flick-to-dismiss gesture: the long timeline
 // fixture on a phone, with a software keyboard that is always up. A headless drag moves 10 points a frame (0.6
 // points/ms, under the 1.5 threshold), so the "flick" button runs the gesture's clock four times fast. Dismissals are
 // counted on screen.
-//   nsh test src/features/timeline/dev/timeline.keyboard-dismiss.test.tsx
 import { cleanup, mount, signal, Text, View } from "nsh";
 import { fixtureIds } from "../../../core/fixtures/index";
 import { AppearanceProvider } from "../../../ui/appearance";

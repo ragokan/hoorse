@@ -1,5 +1,5 @@
-// A removed host drops its question drafts (the source SessionDraftsProvider in session/drafts.tsx
-// clears a removed host's form drafts as its hosts list loses it). The registered service
+// A removed host drops its question drafts: the form drafts for a removed host are cleared as the hosts
+// list loses it. The registered service
 // (registerSessionFeature) watches the Core's hosts for the app's life and clears each departed
 // host's drafts; the store, the settle and the slots live in timeline/cards/form-drafts.ts.
 import { effect, type JSX } from "nsh";

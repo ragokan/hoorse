@@ -251,7 +251,7 @@ export function UserMessage(props: UserMessageProps) {
   const attachments = () => props.attachments ?? [];
   // Shown while hovered on a wide desktop window; always on compact and on iOS and Android, which have no hover.
   const trailingAlwaysShown = () => isNative || isCompact();
-  // Find in chat's current match, when it is in this message (chat-find ranges.web.ts paints it).
+  // Find in chat's current match, when it is in this message (chat-find paints it).
   const findMark = () => {
     const mark = env?.view.findMark();
     return mark && mark.itemId === props.itemId ? markPlainText(props.message, mark.query, mark.occurrence) : null;

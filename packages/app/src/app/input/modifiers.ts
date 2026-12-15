@@ -1,5 +1,5 @@
 // The modifier keys held, for UI that changes while one is down: the sidebar's row numbers while
-// Command is held (keyboard/use-shortcuts.ts beforeResolve/handleKeyUp, stores/keyboard-shortcuts-store.ts).
+// Command is held.
 //
 // NSH has no app-wide modifier state, so the shell gathers it from what the platform reports to the
 // main window's root view (`ModifierKeysTracker` props in root.tsx):

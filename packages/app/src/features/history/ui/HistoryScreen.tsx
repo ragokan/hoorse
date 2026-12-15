@@ -1,7 +1,7 @@
 // The History screen: the search field and
 // host filter, the filter menus, the summary, the selection bar and report, host errors, and the
 // list or its loading / empty state. Cmd+A selects everything the filters match and Escape clears the
-// selection, both while History owns the focus (list-focus.web.ts `watchHistoryFocus`): the focus is
+// selection, both while History owns the focus (`watchHistoryFocus`): the focus is
 // anywhere in the screen (a text field keeps its own Cmd+A), and a click on its empty space gives it back.
 import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import {
@@ -63,7 +63,7 @@ export function HistoryScreen() {
   const list = createFocusRegion();
   // A compact sidebar drawer covers History without taking its focus: its keys stand down meanwhile.
   const drawerCovers = () => isCompact() && mobilePanel().target === "agent-list";
-  // list-focus.web.ts `keep`: hand the focus to the list only when a pressed control holds it
+  // `keep`: hand the focus to the list only when a pressed control holds it
   // (a bulk button, a row's Delete, the error alert's Retry); focus moved to search meanwhile stays.
   // Called without controls (a row press, empty space), it focuses the list outright.
   // A row's Delete that has not reached its confirmation stops with the screen; the rows' open menu is this screen's.
@@ -99,7 +99,7 @@ export function HistoryScreen() {
       <MenuHeader title="History" titleTestID="page-title" />
       {/* A click on the screen's empty space (no control under it) gives History the focus. */}
       <View class="min-h-0 flex-1" focusable={false} onPress={() => keepListFocus()}>
-      {/* sessions-screen.tsx filterContainer / filterOptions: paddingHorizontal xs 12, md 24. */}
+      {/* Filter container horizontal padding: 12 at xs, 24 at md. */}
       <View class="flex-row items-center gap-2 px-3 md:px-6 pt-4">
         <SearchField
           value={searchInput()}
@@ -117,7 +117,7 @@ export function HistoryScreen() {
             onSelectHost={(id) => selectedHost.set(id)}
             testID="sessions-host-filter"
             triggerTestID="sessions-host-filter-trigger"
-            // The source's HostPicker retries offline hosts as it opens (retryOfflineHosts("hosts_view")).
+            // The host picker retries offline hosts as it opens (retryOfflineHosts("hosts_view")).
             retryOnOpen
           />
         </If>

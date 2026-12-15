@@ -1,5 +1,5 @@
-// A Markdown preview's relative images (components/markdown/images.ts, image-source.ts): which image sources
-// name a file, which the preview reads from the host and draws itself (Markdown's `renderImage`), and their type.
+// A Markdown preview's relative images: which image sources name a file, which the preview reads from the host and
+// draws itself (Markdown's `renderImage`), and their type.
 
 import { isAbsolutePath } from "./paths";
 

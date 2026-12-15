@@ -5,7 +5,7 @@ import type { AssistantTool, MessageInfo, SessionInfo } from "../types";
 import { preparePromptFile, type PreparedPromptFile } from "./prompt-files";
 import { recoverMessageContent, type ReadMessageIndex } from "./message-index";
 
-/** The fork menu's refusal when the reply is not in the loaded messages (fork-boundary.ts). */
+/** The fork menu's refusal when the reply is not in the loaded messages. */
 export const FORK_REPLY_UNAVAILABLE = "That reply is no longer available. Refresh the session before forking.";
 
 /**
@@ -139,7 +139,7 @@ function toolEntry(tool: AssistantTool, cwd: string, describe: TranscriptToolDes
   return `[${display.displayName}] ${summary}${error}`;
 }
 
-/** One message's transcript lines, in their native order (fork-transcript.ts `entriesForMessage`). */
+/** One message's transcript lines, in their native order. */
 export function transcriptEntries(message: MessageInfo, cwd: string, describe: TranscriptToolDescriber = plainTool): string[] {
   if (isMessagePlaceholder(message)) return ["[Message too large to include]"];
   if (message.type === "compaction") return ["[Compacted]"];
@@ -194,7 +194,7 @@ export interface ForkTranscriptInput {
 }
 
 /**
- * The transcript fork's text (fork-transcript.ts `buildForkTranscript`): the conversation through
+ * The transcript fork's text: the conversation through
  * `through`, newest kept first within 100,000 UTF-8 bytes, wrapped in `<chat-history-summary>`.
  * Reads native history independently of the visible window; never changes its paging state.
  */

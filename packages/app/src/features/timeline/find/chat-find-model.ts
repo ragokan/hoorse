@@ -50,7 +50,7 @@ export interface ChatFindOperations {
   clear(): void;
 }
 
-/** The widget's status line (index.web.tsx). */
+/** The widget's status line. */
 export function chatFindStatus(state: ChatFindSnapshot): string {
   if (state.phase === "searching") return "Searching…";
   if (state.phase === "loading") return "Loading…";

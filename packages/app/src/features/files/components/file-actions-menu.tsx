@@ -63,7 +63,7 @@ function makeAction(
   return { key, group, label, icon, onSelect, unavailableMessage };
 }
 
-/** The menu's actions in the source's order (FileActionMenuItems). */
+/** The menu's actions in display order. */
 export function fileActions(input: FileActionsInput): FileAction[] {
   const availableFile = input.fileKind === "file" && (input.fileExists ?? true);
   return [
@@ -144,8 +144,8 @@ export function folderFileActions(
 }
 
 /**
- * use-folder-file-actions.ts `onDownload` (use-file-download.ts): the file read from the host by its preview
- * read target and saved by the app's download service (~/Downloads on the Mac, the share sheet on phones).
+ * Downloads the file: it is read from the host by its preview read target and saved by the app's download
+ * service (~/Downloads on the Mac, the share sheet on phones).
  */
 export function fileDownloader(host: HostStore, path: string, root: string): (() => void) | undefined {
   const target = resolveFilePreviewReadTarget({ path, folderRoot: root });

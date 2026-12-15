@@ -27,7 +27,7 @@ export const TIMELINE_FIXTURE_IDS = {
 } as const;
 
 /**
- * `TIMELINE_FIXTURE_IDS.hintReply`'s reply (renderer.browser.test.tsx "inserts available commands and skills"): `review`
+ * `TIMELINE_FIXTURE_IDS.hintReply`'s reply: `review`
  * is a command and `frontend-design` a skill, each offered under its own sign only.
  */
 export const HINT_REPLY =
@@ -304,7 +304,7 @@ export const LONG_QUESTION = {
   ],
 } as const;
 
-/** The question card of the user's b11 weight feedback: two titled tabs, a long prompt, two options with descriptions. */
+/** The question card from the user's weight feedback: two titled tabs, a long prompt, two options with descriptions. */
 export const WEIGHT_CARD: FormInfo = {
   id: "frm_tl_weights",
   sessionID: fixtureIds.needsAnswer,
@@ -356,7 +356,7 @@ export interface TimelineFixtureOptions {
   longQuestion?: boolean;
   /** The question session asks that many yes/no questions ("Is step N done?"), as one form with a numbered chip each. */
   manyQuestions?: number;
-  /** The question session asks `WEIGHT_CARD`: two titled tabs, a long prompt, two options with descriptions (the user's b11 card). */
+  /** The question session asks `WEIGHT_CARD`: two titled tabs, a long prompt, two options with descriptions. */
   weightCard?: boolean;
   /**
    * A session asks a short question (`FakeTransport.askQuestion`, "Which option should I take?") `after` ms after the

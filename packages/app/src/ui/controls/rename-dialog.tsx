@@ -1,4 +1,4 @@
-// The app's rename form (components/rename-modal.tsx `AdaptiveRenameModal`): one field in a `FormDialog` (a sheet in
+// The app's rename form (`AdaptiveRenameModal`): one field in a `FormDialog` (a sheet in
 // the compact layout, the card elsewhere), Cancel / Rename, "Saving..." while it saves, the failure above the
 // actions. Sessions (the sidebar) and hosts rename through it.
 import { effect, signal, untracked } from "nsh";

@@ -34,7 +34,7 @@ function paintOver(surface: string, rgba: string): string {
     .join("")}`;
 }
 
-test("the six dark theme choices, in the source's order, with its labels", () => {
+test("the six dark theme choices, in their order, with their labels", () => {
   expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
     "dark",
     "monokaiPro",

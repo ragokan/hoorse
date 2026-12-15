@@ -1,6 +1,6 @@
-// The saved History filters read back: the expected values in "saved history filters" are what 0.8.17 read from the
-// same saved state. The Archive and Status filters are retired (0.9.1: History
-// lists only archived sessions, with no status), so a saved `archive` or `status` key is dropped like the retired `background` one.
+// The saved History filters read back: the expected values in "saved history filters" are what an earlier version read
+// from the same saved state. The Archive and Status filters are retired (History lists only archived sessions, with no
+// status), so a saved `archive` or `status` key is dropped like the retired `background` one.
 //   nsh test src/features/history/logic/filters.test.ts
 import { expect, test } from "nsh/test";
 import { DEFAULT_HISTORY_FILTERS, readSavedFilters } from "./filters";

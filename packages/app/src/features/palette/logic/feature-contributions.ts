@@ -23,14 +23,14 @@ export interface CommandCenterChoiceGroup {
   choices: readonly CommandCenterChoice[];
 }
 
-/** The source's three agent-control groups, in its ranks and copy. */
+/** The three agent-control groups, with their ranks and copy. */
 export const AGENT_CONTROL_GROUPS = {
   models: { id: "models", rank: 1, label: "Model", keywords: ["switch model change model set model select model"] },
   thinking: { id: "thinking", rank: 1.1, label: "Thinking", keywords: ["reasoning effort thinking think"] },
   modes: { id: "modes", rank: 1.2, label: "Mode", keywords: ["access permission approval mode"] },
 } as const;
 
-/** Model rows: `["OpenCode", model.name]` under "Model" (agent-control-contributions.ts). */
+/** Model rows: `["OpenCode", model.name]` under "Model". */
 export function modelChoicePath(name: string): readonly string[] {
   return ["OpenCode", name];
 }

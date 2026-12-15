@@ -25,7 +25,7 @@ test("phone: the short menu sheet's grabber is the 40 pt bar, centred, 5pt tall"
   const grabber = app.layout(GRABBER);
   expect(grabber).not.toBeNull();
   expect(app.accessibility(GRABBER)?.label).toBe("Bottom sheet handle");
-  // The sheet's handle bar (the 0.9.1 look): 5 pt tall, 40 pt wide, centred.
+  // The sheet's handle bar: 5 pt tall, 40 pt wide, centred.
   expect(Math.round(grabber!.height)).toBe(5);
   expect(Math.abs(grabber!.width - 40)).toBeLessThan(2);
   expect(Math.abs(grabber!.x + grabber!.width / 2 - 412 / 2)).toBeLessThan(2);

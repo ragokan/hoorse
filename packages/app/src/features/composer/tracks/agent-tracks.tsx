@@ -73,7 +73,7 @@ export function AgentTracks(props: {
   };
 
   // An archived parent is only in the archive list, which nothing reads on a cold child open:
-  // read it while this child shows, as the source observes archivedSessions (use-subagents.ts).
+  // read it while this child shows, by observing archivedSessions.
   // Gated on the catalog being ready and the host connected (no archive read in the cold-open
   // window), through ensureArchived's dedup and loading/error state.
   effect(() => {

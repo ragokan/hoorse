@@ -196,7 +196,7 @@ export function selectFolderFileBytes(bytes: Uint8Array, selection: FolderFileSe
   );
 }
 
-// attachments/file-types.ts: raster images by extension, anything else is generic bytes.
+// Raster images by extension, anything else is generic bytes.
 const RASTER_IMAGE_MIME_TYPE_BY_EXTENSION: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",

@@ -198,7 +198,7 @@ export interface NativeDeleteCounts {
 }
 
 /**
- * inspectNativeDelete (row-actions.tsx): walk native parentIDs on the owning host, not the
+ * inspectNativeDelete: walk native parentIDs on the owning host, not the
  * local replica — omit archive/search/location filters so archived descendants count — then
  * read session.active for the running count. Throws when the host cannot answer.
  */
@@ -447,8 +447,8 @@ async function refreshHosts(host: BulkHost, serverIds: ReadonlySet<string>) {
 }
 
 /**
- * The source's `store.refresh()`: `HostStore.sync` reads the catalog and, once something has read the
- * archive, the archive with it (the source's store follows a read archive), so a session archived since
+ * Refreshes the store: `HostStore.sync` reads the catalog and, once something has read the
+ * archive, the archive with it, so a session archived since
  * the last read moves from the catalog to the archive in one step and History keeps its row.
  */
 export function refreshStore(store: Pick<BulkStore, "sync">): Promise<void> {
@@ -474,7 +474,7 @@ export function bulkVerb(action: BulkAction): string {
   return verbs[action][1];
 }
 
-/** The single-row delete's confirmation (row-actions.tsx `deleteNativeSession`), from a fresh inspection. */
+/** The single-row delete's confirmation, from a fresh inspection. */
 export function singleDeleteConfirmation(node: SessionNode, counts: { descendants: number; running: number }): ConfirmDialogInput {
   const count = counts.descendants;
   const running = counts.running;

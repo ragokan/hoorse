@@ -182,7 +182,7 @@ test("Settings: Percentages shows what is left; Escape closes the surface", asyn
   expect(has(app, "id:usage-averages", "52% left")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:usage-options-surface"));
-  // The popover takes Escape alone, as the source's menu does; the next one closes the dialog.
+  // The popover takes Escape alone; the next one closes the dialog.
   await app.wait(300);
   expect(app.shows("id:usage-modal-body")).toBe(true);
   await app.keyboard.press("escape");
@@ -331,8 +331,7 @@ test("compact (Android phone & iPad Split View): 44 pt touch buttons, inline fre
     expect(app.layout("id:usage-claude-account-claude_a >> id:usage-claude-refresh")?.width).toBe(44);
     // Inline freshness shows on Claude cards on native/compact.
     expect(app.shows("id:usage-claude-account-claude_a >> id:usage-claude-freshness")).toBe(true);
-    // Settings opens as a content-sized sheet titled "Settings" (usage/options.tsx compactMode="sheet"), which
-    // Escape and Back close.
+    // Settings opens as a content-sized sheet titled "Settings" (compactMode="sheet"), which Escape and Back close.
     await app.press("id:usage-options-menu");
     await app.waitFor("id:usage-options-surface");
     await app.waitFor("id:usage-options-title");

@@ -1,8 +1,7 @@
-// The hosts surface (navigation/surface-actions-host.tsx `NavigationSurfaces`, components/hosts/host-picker.tsx):
-// the shell's `hosts.open`. From the sidebar's Hosts button (`ctx.anchor`) it is the host picker against the
-// button (`desktopPlacement="top-start"`, min width 240): each host, local first, with its status dot, the
-// connection it uses and a settings button, then Add host; a search row past 10 hosts. Choosing a host, or
-// its settings button, opens its host settings. Without an anchor (the Command Center) it is the "Hosts"
+// The hosts surface (`NavigationSurfaces`): the shell's `hosts.open`. From the sidebar's Hosts button (`ctx.anchor`) it is
+// the host picker against the button (`desktopPlacement="top-start"`, min width 240): each host, local first, with its
+// status dot, the connection it uses and a settings button, then Add host; a search row past 10 hosts. Choosing a host,
+// or its settings button, opens its host settings. Without an anchor (the Command Center) it is the "Hosts"
 // sheet: a row per host (dot, label, serverId) and Add host.
 import { signal, untracked, View } from "nsh";
 import { CoreContext, type ActiveConnection, type HostStore } from "../../core";
@@ -13,7 +12,7 @@ import { hostLabel, sortedHosts } from "./model";
 
 /** host-picker.tsx: the search row shows past this many hosts. */
 const SEARCHABLE_THRESHOLD = 10;
-/** host-picker-constants.ts `ADD_HOST_OPTION_ID`. */
+/** Option id for the "add host" entry. */
 export const ADD_HOST_OPTION = "__add_host__";
 interface HostsRequest {
   anchor: ActionAnchor | null;
@@ -97,7 +96,7 @@ export function addHostPickerOption(testID: string): ComboboxOption {
   return { value: ADD_HOST_OPTION, label: "Add host", leading: <Icon name="plus" size="sm" color="foreground-muted" />, testID };
 }
 
-/** The picker against the Hosts button, kept above it (the source's `desktopPlacement="top-start"`). */
+/** The picker against the Hosts button, kept above it (`desktopPlacement="top-start"`). */
 function AnchoredHostPicker(props: { anchor: ActionAnchor; hosts: readonly HostStore[] }) {
   // Untracked as a whole: `retry` writes the status it reads, which must not remake the picker.
   untracked(() => retryOfflineHosts(props.hosts));

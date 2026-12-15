@@ -5,7 +5,7 @@ import type { Submission } from "./draft";
 import type { QueueFirst } from "./queue-first";
 import { needsSkillCatalog, routeNativeSubmission } from "./logic/native-command";
 
-/** The message Queue first refuses a native command with (session/screen.tsx). */
+/** The message Queue first refuses a native command with. */
 export const QUEUE_FIRST_COMMAND_ERROR = "Queue first is unavailable for commands. Use Steer or Queue.";
 
 /** `admitFirst`: Queue first's admission (the prompt goes ahead of the queued ones; commands refuse). */
@@ -15,7 +15,7 @@ export async function submitRoutedPrompt(
   submission: Submission,
   options?: { signal: AbortSignal; admitFirst?: QueueFirst },
 ): Promise<unknown> {
-  // The skill catalog is read only for a message with a `$word` to check (session/screen.tsx nativeComposerCatalog).
+  // The skill catalog is read only for a message with a `$word` to check.
   const skills = needsSkillCatalog(submission.text) ? await host.listSkills(directory ?? "", options?.signal) : [];
   const route = routeNativeSubmission(submission.text, skills);
   const sessionID = submission.sessionID;

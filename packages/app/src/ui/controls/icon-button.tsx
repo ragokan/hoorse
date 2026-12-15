@@ -22,7 +22,7 @@ export type IconButtonSize = "large" | "small";
 const LARGE_RADIUS_CLASS = sizingClass("rounded", { touch: 12, pointer: 8 });
 
 /**
- * The chrome the icon buttons under it take (icon-button-chrome.ts `IconButtonChromeContext`): `header-island`
+ * The chrome the icon buttons under it take (`IconButtonChromeContext`): `header-island`
  * makes every one `large` and round, whatever it asks for, with a `foreground-secondary` glyph at rest (the compact
  * header's islands and the drawer's close: the mockup's phone `.tbtn`, t2).
  */
@@ -38,14 +38,14 @@ export function IconButtonChromeProvider(props: { value: IconButtonChrome; child
 /** Glyph size per frame (`iconButtonChromeGlyphSize`, pointer): large 16, small 14. */
 export const ICON_BUTTON_GLYPH_SIZE: Record<IconButtonSize, number> = { large: 16, small: 14 };
 
-/** Glyph sizes per frame in both sizings (icon-button-chrome.ts `GLYPH_SIZES`): touch-sized both are `TOUCH_ICON_SIZE.md`. */
+/** Glyph sizes per frame in both sizings: touch-sized both are `TOUCH_ICON_SIZE.md`. */
 export const ICON_BUTTON_GLYPH_SIZING: Record<IconButtonSize, SizingValue> = {
   large: { touch: TOUCH_ICON_SIZE.md, pointer: ICON_BUTTON_GLYPH_SIZE.large },
   small: { touch: TOUCH_ICON_SIZE.md, pointer: ICON_BUTTON_GLYPH_SIZE.small },
 };
 
 /**
- * The frame's side (icon-button-chrome.ts `resolveIconButtonFrame`): `large` by breakpoint (`bySizing`: 44 in the
+ * The frame's side: `large` by breakpoint (`bySizing`: 44 in the
  * compact layout and on touch devices, 28 on the Mac), `small` by the caller's `compact` and the device (44 on iOS
  * and Android, 20 on the Mac). Reactive.
  */
@@ -118,8 +118,8 @@ export interface IconButtonProps {
   tooltipSize?: "sm" | "base";
   /**
    * Open or closed, for a button that shows something (ARIA's `aria-expanded`: a panel toggle, a menu trigger); `null` /
-   * unset says nothing. With `hasPopup` it also styles as `active` while true (icon-button-chrome.ts's `open` state,
-   * which only a menu trigger gives); a panel toggle (the sidebar's, header-toggle-button.tsx) is only announced.
+   * unset says nothing. With `hasPopup` it also styles as `active` while true (the `open` state,
+   * which only a menu trigger gives); a panel toggle (the sidebar's) is only announced.
    */
   expanded?: boolean | null;
   /** Opens a popup the app shows itself (ARIA's `aria-haspopup`). */
@@ -139,7 +139,7 @@ export interface IconButtonProps {
 }
 
 /**
- * Icon-only header and toolbar control (icon-button-chrome.ts): a 28 or 20 pt frame (44 touch-sized), radius 8 for
+ * Icon-only header and toolbar control: a 28 or 20 pt frame (44 touch-sized), radius 8 for
  * `large` (12 touch-sized, the mockup's `.ibtn`) and 6 for `small`, the `interaction-highlight` fill (the surface's
  * next step) while hovered, pressed or active, the glyph `foreground` then, half opacity disabled, and the keyboard
  * ring (`accent-bright`) drawn inside the frame.

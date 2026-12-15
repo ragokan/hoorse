@@ -156,7 +156,7 @@ export function openQueueCleanup(host: HostStore, sessionID: string, storage: Qu
 
 export type QueueCleanupTask = ReturnType<typeof openQueueCleanup>;
 
-/** The journal as saved (queue-cleanup-hook.ts's zod schema): anything else throws. */
+/** The journal as saved (zod schema): anything else throws. */
 function parseJournal(raw: string): QueueCleanupJournal {
   const value = JSON.parse(raw) as Record<string, unknown> | null;
   const isText = (entry: unknown) => typeof entry === "string";

@@ -1,4 +1,4 @@
-// The side panel as a bottom sheet (side-panel/sheet.tsx SidePanelSheet): where the main column has
+// The side panel as a bottom sheet: where the main column has
 // no room for the chat beside the narrowest panel (`sidePanelPresentation() === "sheet"`). One
 // 92 % snap point, a drag down closes it, the 0.52 backdrop; inside, the active tab's header (its
 // icon, its label, a close X), the tab row with a bottom divider, then the tab's body.
@@ -11,7 +11,7 @@ import { TabBody, targetOf } from "./SidePanelColumn";
 import { hideSidePanel, sidePanel, type SidePanelScope } from "./side-panel-store";
 import { tabIcon, tabTitle } from "./tab-kinds";
 
-/** adaptive-modal-sheet.tsx SheetHeaderView: the leading icon, the title, the actions and the close X. */
+/** SheetHeaderView: the leading icon, the title, the actions and the close X. */
 function ActiveTabHeader(props: { scope: SidePanelScope; onClose: () => void }) {
   const target = () => targetOf(props.scope, sidePanel(props.scope).activeTabId);
   return (

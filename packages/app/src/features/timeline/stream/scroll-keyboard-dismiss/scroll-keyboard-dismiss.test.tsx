@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/stream/scroll-keyboard-dismiss/scroll-keyboard-dismiss.test.tsx
 import { describe, expect, test } from "nsh/test";
 import { beginDrag, IDLE_SCROLL_KEYBOARD_DISMISS_GESTURE, recordScroll, releaseDrag, type ScrollKeyboardDismissEvent, type ScrollKeyboardDismissGesture } from "./model";

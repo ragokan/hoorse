@@ -1,5 +1,5 @@
-// The type floor: at default settings, every visible role stays within 2 px of its 0.9.0 size (within
-// 1 px for reading text), never above 0.9.0, and never below 0.9.0's smallest text role (13) less 1.
+// The type floor: at default settings, every visible role stays within 2 px of its previous size (within
+// 1 px for reading text), never above that size, and never below the previous smallest text role (13) less 1.
 //   nsh test src/ui/appearance/font-floor.test.ts
 import { expect, test } from "nsh/test";
 import { textRole } from "../text";
@@ -10,7 +10,7 @@ type Input = "pointer" | "touch";
 type Sizes = ReturnType<typeof scaleFontSize>;
 interface Row {
   role: string;
-  /** The 0.9.0 size at defaults, by input. */
+  /** The earlier size at defaults, by input. */
   ref: Record<Input, number>;
   /** Reading text: chat body, names, titles, composer input/placeholder, menu and sheet rows. */
   reading?: boolean;
@@ -45,7 +45,7 @@ const ROWS: Row[] = [
   { role: "markdown h1", ref: { pointer: 26, touch: 26 }, reading: true, size: heading("h1") },
   { role: "markdown h2", ref: { pointer: 22, touch: 22 }, reading: true, size: heading("h2") },
   { role: "markdown h3", ref: { pointer: 19, touch: 19 }, reading: true, size: heading("h3") },
-  // h4 is held to 0.9.0 − 2, not − 1: the user asked for every reply heading 1 pt smaller (16 at the 15.5 default).
+  // h4 is held 2 pt below its earlier size, not 1: the user asked for every reply heading 1 pt smaller (16 at the 15.5 default).
   { role: "markdown h4", ref: { pointer: 18, touch: 18 }, size: heading("h4") },
   { role: "markdown h5 / h6", ref: { pointer: 16, touch: 16 }, reading: true, size: step("content") },
   { role: "inline / block code", ref: { pointer: 15, touch: 15 }, size: step("code") },

@@ -8,7 +8,7 @@ import { cleanup, createAnimatedValue, Easing, effect, Image, signal, untracked,
 import splashIcon from "../../../assets/images/splash-icon-3x.png";
 import { isAndroid, isNative } from "./form-factor";
 
-/** native-splash/index.ts CAP_MS: a screen that never lets go can't keep the launch up longer. */
+/** CAP_MS: a screen that never lets go can't keep the launch up longer. */
 export const LAUNCH_CAP_MS = 5_000;
 /** The fade out: iOS's splash fade (FADE_MS 150), Android's LaunchScreen exit (EXIT_MS 200). */
 export const LAUNCH_EXIT_MS = isAndroid ? 200 : 150;
@@ -23,7 +23,7 @@ export interface LaunchHoldPort {
 }
 
 /**
- * native-splash/internal/controller.ts: the launch ends once, after a frame passes with nothing
+ * The launch ends once, after a frame passes with nothing
  * holding it (a screen replacing a holding screen in the same commit takes over), or at the cap.
  */
 export function createLaunchHold(port: LaunchHoldPort, options: { capMs: number }) {

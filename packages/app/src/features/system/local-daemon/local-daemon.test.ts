@@ -2,8 +2,7 @@
 // Not covered: the two tests that run the real CLI and server source ("preserves configured service
 // mode … at desktop startup", "guards the real CLI stop against a …"): they spawn the CLI and server
 // packages with Bun, which an NSH test can't. The CLI's own guard lives in the CLI; the args the app
-// sends it are checked below and against the fake Mac (dev/local-daemon.test.tsx). The owner store's
-// test is owner-store.test.ts.
+// sends it are checked below and against the fake Mac (dev/local-daemon.test.tsx).
 //   nsh test -j 1 src/features/system/local-daemon/local-daemon.test.ts
 import { describe, expect, test } from "nsh/test";
 import type { DaemonLock } from "./daemon-lock";

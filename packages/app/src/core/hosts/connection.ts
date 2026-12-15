@@ -159,7 +159,7 @@ export class HostConnection implements HostLink {
   readonly activeRouteIndex: Accessor<number | null> = () => this.activeRouteIndexSignal();
   /**
    * What Settings shows on a route whose pinned key is in doubt, by route id ("primary",
-   * "backup-1", …; tracked; runtime/route-faults.ts). Cleared when the host's routes change.
+   * "backup-1", …; tracked). Cleared when the host's routes change.
    */
   readonly routeKeyFaults: Accessor<RouteKeyFaults> = () => this.routeFaultsSignal();
 
@@ -530,7 +530,7 @@ export class HostConnection implements HostLink {
         await this.replaceClient(entry, url, expected);
       } catch (error) {
         // A host with only encrypted addresses while this device's encryption is unavailable: the
-        // device's fault, which no retry clears, so it shows as the host's error (host-runtime.ts).
+        // device's fault, which no retry clears, so it shows as the host's error.
         if (error instanceof E2eeUnavailableError) {
           this.dropClient();
           this.closeConnectingWindow();
@@ -664,7 +664,7 @@ export class HostConnection implements HostLink {
     // The client goes straight from connected to connecting only to return to the primary route
     // (ROUTE_SWITCH): one hello on a socket that already opened. The host stays online through
     // it (no Connecting flicker, the active route stands); any failure arrives as an ordinary
-    // disconnect below (host-runtime.ts).
+    // disconnect below.
     if (fromStatus === "connected" && state.status === "connecting") {
       this.switchingRoute = true;
       return;
@@ -673,7 +673,7 @@ export class HostConnection implements HostLink {
     if (this.switchingRoute && state.status !== "connected") this.switchingRoute = false;
     // After a drop the client redials by itself as often as every 250 ms (daemon-client.ts
     // `nextReconnectDelay`). The host keeps reading Offline, or its error, through those dials and
-    // changes on their outcome (host-runtime.ts).
+    // changes on their outcome.
     if (isBackoffDial(state)) return;
     const routeIndex = state.status === "connected" ? this.routeIndexOf(client) : null;
     this.activeRouteIndexSignal.set(routeIndex);
@@ -770,7 +770,7 @@ export class HostConnection implements HostLink {
     for (const listener of [...this.listeners]) listener(status);
   }
 
-  /** The client's logger: route attempts feed the key faults Settings shows (host-client-logger.ts). */
+  /** The client's logger: route attempts feed the key faults Settings shows. */
   private readonly logger = {
     debug: (obj: object, msg?: string) => {
       if (msg === "DaemonClientAttempt" && obj && typeof obj === "object")

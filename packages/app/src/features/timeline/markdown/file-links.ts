@@ -321,7 +321,7 @@ function normalizePathForCompare(value: string): string {
   return /^[A-Za-z]:/.test(value) ? value.toLowerCase() : value;
 }
 
-// ---- recognition (components/markdown/source.ts) ----
+// ---- recognition ----
 
 /**
  * The code spans of a text that link (`collectInlineCodePaths`): candidates between consecutive backtick runs
@@ -419,14 +419,14 @@ export function createInlineCodeLinker() {
  * The document with every whole code span that links wrapped in a link to its own text, as the engine's
  * `recognizeTextLinks` does (links stay opaque). The link's code takes the link's color (InlineRenderers.js
  * `CodeRenderer`: `color: "inherit"` under a link). `urls` are those links' targets, `authored` the targets
- * of the document's own links. With a `textPattern` (prose-links.ts `proseTextPattern`: prose paths,
- * extended bare URLs, session and skill mentions), each match in the prose, outside code and links, is a
- * link to itself too (`linkMetadata`'s `text` recognition); `mentions` are their targets. A link whose
- * target resolves to a folder file carries that file's folder-relative path as its title (the source's
- * resolved-path tooltip, source.ts `folderHoverTitle`); `titles` holds paths an async folder lookup
- * resolved for names that needed looking up. `files` are the targets, of every kind of link, that name a file
- * or a name the folder may hold: what that classification found, kept for the link menu.
- */
+  * of the document's own links. With a `textPattern` (prose-links.ts `proseTextPattern`: prose paths,
+  * extended bare URLs, session and skill mentions), each match in the prose, outside code and links, is a
+  * link to itself too (`linkMetadata`'s `text` recognition); `mentions` are their targets. A link whose
+  * target resolves to a folder file carries that file's folder-relative path as its title (the resolved-path
+  * tooltip, source.ts `folderHoverTitle`); `titles` holds paths an async folder lookup
+  * resolved for names that needed looking up. `files` are the targets, of every kind of link, that name a file
+  * or a name the folder may hold: what that classification found, kept for the link menu.
+  */
 export function linkInlineCode(
   document: TextViewDocument,
   paths: ReadonlySet<string>,
@@ -453,7 +453,7 @@ export function linkInlineCode(
       : classifyForResolution({ href: url, text: url }, folderRoot);
     if (resolution.kind === "file" || resolution.kind === "needsLookup") metadata.files.add(url);
     if (resolution.kind === "file") return formatFileLinkTooltipPath(resolution.target, folderRoot);
-    // An external link's title is its address with hidden characters shown (renderers.web.tsx).
+    // An external link's title is its address with hidden characters shown.
     if (resolution.kind === "external") return showHiddenCharacters(url);
     return undefined;
   };
@@ -582,7 +582,7 @@ function linkMentions(
 }
 
 /**
- * The path a file link's tooltip shows (assistant-file-links/tooltip-path.ts): the target against the
+ * The path a file link's tooltip shows: the target against the
  * folder, with its lines. A folder root shows as ".".
  */
 export function formatFileLinkTooltipPath(target: InlinePathTarget, folderRoot: string | undefined): string {
@@ -597,7 +597,7 @@ export function formatFileLinkTooltipPath(target: InlinePathTarget, folderRoot: 
   return result;
 }
 
-// ---- resolution (resolver.ts) ----
+// ---- resolution ----
 
 export interface FileLinkSource {
   href: string;

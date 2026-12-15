@@ -1,8 +1,8 @@
 // Where the chat pages and replicas live (tail-store.ts, replica-store.ts):
 //
 // - every host with a data folder (the Mac, iOS and Android): one file per entry under the app's data
-//   directory (`fs/promises`), read only when its chat opens, with 16 MB per host. NSH 0.9.0
-//   grants native files on iOS and Android too (access.rs `native_files`), so phones keep their pages
+//   directory (`fs/promises`), read only when its chat opens, with 16 MB per host. NSH grants native
+//   files on iOS and Android too (access.rs `native_files`), so phones keep their pages
 //   off NSH Storage, which holds 5 MB for the whole app and shares it with settings, hosts and drafts;
 // - the web and headless runs, which have no data folder: NSH Storage with a phone's budget.
 //

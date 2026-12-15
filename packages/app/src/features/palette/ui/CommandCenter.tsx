@@ -1,7 +1,7 @@
 // The Command Center (desktop panel): a 640×560 panel 48 pt from the top over the app's 52 % black backdrop, fading in and out
-// with NSH's dialog fade (250 ms in). The list is NSH `Command` fed with the ported ranking (results.ts); its search field is
-// off and the palette's own header (scope chip, input, spinner), tabs and notices sit above it, as
-// in the source. The keys follow the source's overlay handler: Escape closes at once, Tab and
+// with NSH's dialog fade (250 ms in). The list is NSH `Command` fed with the ranking in results.ts; its search field is
+// off and the palette's own header (scope chip, input, spinner), tabs and notices sit above it.
+// The keys follow the overlay handler: Escape closes at once, Tab and
 // Shift+Tab cycle the tabs, Up / Down move the list's highlight and Return runs it, and Backspace on
 // an empty query leaves a tab for All.
 import { computed, effect, type Edges, keymap, signal, untracked, View } from "nsh";
@@ -59,7 +59,7 @@ import { ResultContent } from "./rows";
 
 /** The list's metrics: the compact layout's rows are taller (list-metrics.ts `compact`, spacing 3). */
 const metrics = () => (isCompact() ? COMMAND_CENTER_LIST_METRICS.compact : COMMAND_CENTER_LIST_METRICS.desktop);
-/** command-center.tsx COMMAND_CENTER_SNAP_POINTS: the compact native sheet rests at 60 % and 90 %. */
+/** COMMAND_CENTER_SNAP_POINTS: the compact native sheet rests at 60 % and 90 %. */
 const SHEET_SNAP_POINTS = ["60%", "90%"] as const;
 const ARCHIVE_SEARCH_GRACE_MS = 1000;
 
@@ -125,13 +125,12 @@ function hasSubtitleLine(result: CommandCenterResult): boolean {
 
 /**
  * The overlay: mount once (`registerOverlay`). It renders nothing while closed. The layer fades in and out
- * (NSH's dialog fade; dialog.web.tsx's RN Modal `animationType="fade"` fades in over 250 ms); its keys are the surface's (Escape closes).
+ * (NSH's dialog fade, 250 ms); its keys are the surface's (Escape closes).
  */
 export function CommandCenter() {
   const core = useCore();
   // On a compact layout (a phone, a narrow browser window) the Command Center is a bottom sheet: 60 % / 90 %, the
-  // 0.52 backdrop, a drag down closes it, its field keeps the keyboard. The source shows it on native phones only
-  // (`showBottomSheet = isCompact && isNative`); a wide window keeps the panel.
+  // 0.52 backdrop, a drag down closes it, its field keeps the keyboard. A wide window keeps the panel.
   const sheet = () => isCompact();
   return (
     <>
@@ -215,7 +214,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
   };
   const sessionIdMatches = () => sessionIdLookup()?.matches.length ?? 0;
 
-  // ── Archive demand (archive-demand.ts) ──
+  // ── Archive demand ──
   // A session reference is looked up by its ID, without reading every host's archive.
   const searching = () => Boolean(query().trim()) && parseSessionIdQuery(query()) === null;
   const workspaceTab = () => tab() === "all" || tab() === "workspaces";
@@ -303,7 +302,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
   );
   /**
    * A connected host's projects or control folder are still on their first read, so folders can arrive and
-   * lead the list (command-center.tsx `foldersLoading`: `projects.loading || controls.loading`).
+   * lead the list (true while either the projects or the control folder is still loading).
    */
   const foldersLoading = () => core.hosts().some((host) => host.foldersLoading());
   const builtInRowsLoading = () =>
@@ -517,7 +516,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
     </>
   );
   // The sheet's content fills what shows at its snap point (bottomSheetHeader has the panel header's padding). Its
-  // field acts as the source's BottomSheetTextInput: the BottomSheet stands on the keyboard at its largest snap point.
+  // field is a BottomSheetTextInput: the BottomSheet stands on the keyboard at its largest snap point.
   return (
     <If
       when={props.sheet}

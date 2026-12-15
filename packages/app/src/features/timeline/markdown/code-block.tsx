@@ -1,5 +1,5 @@
-// The port's block copy button (components/markdown/block-copy-button.tsx, for quotes), Find in chat's mark
-// style, and the readied-document helpers for TextView's native code-block frame (below).
+// The block copy button (for quotes), Find in chat's mark style, and the readied-document helpers for TextView's
+// native code-block frame (below).
 import { type TextLayoutLine, View, type ViewRef } from "nsh";
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 import { Icon, IconButton, iconButtonFrameSize, rowIconHitSlop, Spinner } from "../../../ui";
@@ -59,7 +59,7 @@ export function BlockCopyButton(props: BlockCopyButtonProps) {
   );
 }
 
-/** Find in chat's mark (`bg-status-warning text-surface0`, the source's `::highlight`). */
+/** Find in chat's mark (`bg-status-warning text-surface0`). */
 export const FIND_MARK_CLASS = "bg-status-warning text-surface0";
 
 /** A laid-out text holding Find's mark: what `revealTextRange` needs to place the match. */

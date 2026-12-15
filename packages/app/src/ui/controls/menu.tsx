@@ -31,7 +31,7 @@ export const MENU_STARTING_CLASS = "opacity-0 scale-[0.97]";
 
 /**
  * `popupClass` for the presentation that shows: the popup's surface, or the sheet's (a compact window, below 600 pt:
- * menu-surface.tsx's `MenuSheetSurface`), `SHEET_SURFACE_CLASS`: `surface0`, 28 pt top corners over the 0.52 black
+ * `MenuSheetSurface`), `SHEET_SURFACE_CLASS`: `surface0`, 28 pt top corners over the 0.52 black
  * backdrop, gorhom's handle above the items, as tall as its items up to 80 % of the window, the safe area's bottom
  * inset plus 4 under them. Reactive (the window's width).
  */
@@ -48,8 +48,9 @@ export function menuPopupStyle(popupStyle: StyleProp<ViewStyle>, compactMode: Me
 export const MENU_BACKDROP_CLASS = SHEET_BACKDROP_CLASS;
 
 /**
- * A row (menu-item.tsx `item`): min 28 (44 touch-sized: `MENU_ITEM_HEIGHT`, the label centred in it), gap 8, inset 4 from the surface, padding 8×4, 1 px transparent
- * border, radius 6; `surface2` hovered, pressed or highlighted (keys); half opacity disabled.
+ * A row: min 28 (44 touch-sized: `MENU_ITEM_HEIGHT`, the label centred in it), gap 8, inset 4 from the surface,
+ * padding 8×4, 1 px transparent border, radius 6; `surface2` hovered, pressed or highlighted (keys); half opacity
+ * disabled.
  */
 export const MENU_ITEM_CLASS =
   `group ${layoutClass("min-h", MENU_ITEM_HEIGHT)} flex-row items-center gap-2 mx-1` +
@@ -94,7 +95,7 @@ export interface MenuProps {
   /** The trigger's host view (`nsh/base` puts `testID` there, not on the popup). */
   testID?: string;
   /**
-   * The title of its sheet (a compact window, below 600 pt: menu-surface.tsx `sheetTitle`), above the
+   * The title of its sheet (a compact window, below 600 pt), above the
    * items, scrolling with them; the popup has none. Its row's test id is `<testID>-title`.
    */
   sheetTitle?: string;
@@ -107,10 +108,10 @@ export interface MenuProps {
 export function Menu(props: MenuProps) {
   const state = popupOpenState(() => props.open);
   // With closeOnPressOutside false NSH leaves a press outside to the app: it reports it to onCancel without closing,
-  // so the menu is controlled here and onCancel closes it (a secondary click on another menu still opens that one).
+   // so the menu is controlled here and onCancel closes it (a secondary click on another menu still opens that one).
   const controlledOpen = () => (props.open === undefined && props.closeOnPressOutside === false ? state.open() : props.open);
   const compactMode = () => props.compactMode ?? "popover";
-  // menu-context.ts: an opening menu takes the software keyboard down (no keyboard to dismiss on the desktops).
+  // An opening menu takes the software keyboard down (no keyboard to dismiss on the desktops).
   dismissKeyboardOnOpen(state.open, () => isNative);
   return (
     <BaseMenu
@@ -168,7 +169,7 @@ export interface ContextMenuProps {
   onOpenChange?: (open: boolean) => void;
   testID?: string;
   /**
-   * The title of its sheet (a compact window, below 600 pt: menu-surface.tsx `sheetTitle`), above the
+   * The title of its sheet (a compact window, below 600 pt), above the
    * items, scrolling with them; the popup has none. Its row's test id is `<testID>-title`.
    */
   sheetTitle?: string;
@@ -200,7 +201,7 @@ export function menuContent(
 }
 
 /**
- * The title row of a menu's sheet (menu-surface.tsx `MenuSheetHeader`): padding 12 sides, 4 above and 12 below,
+ * The title row of a menu's sheet (`MenuSheetHeader`): padding 12 sides, 4 above and 12 below,
  * the title `base` medium.
  */
 export function MenuSheetHeader(props: { title: string; testID?: string }) {
@@ -213,7 +214,7 @@ export function MenuSheetHeader(props: { title: string; testID?: string }) {
   );
 }
 
-/** A context menu (ui/context-menu.tsx) in the menu look. */
+/** A context menu in the menu look. */
 export function ContextMenu(props: ContextMenuProps) {
   // Radix shuts a trigger's tooltip on the pointer down that opens its context menu, and it stays shut while the menu
   // is open: a tooltip shown over the menu (a tab's, after 400 ms) would take the first Escape.
@@ -281,7 +282,7 @@ export interface MenuItemProps {
   onSelect?: () => void;
 }
 
-/** A menu row (menu-item.tsx): label `base` at its tight line height (18 at 14.5, 19 at 15), tones, check, leading / trailing slots. */
+/** A menu row: label `base` at its tight line height (18 at 14.5, 19 at 15), tones, check, leading / trailing slots. */
 export function MenuItem(props: MenuItemProps) {
   const color = (): ColorToken => (props.destructive ? "destructive-text" : "foreground");
   return (
@@ -353,7 +354,7 @@ export function MenuLabel(props: { label: string }) {
 export interface SubmenuProps {
   label: string;
   icon?: IconName;
-  /** The current value shown before the chevron, `base` muted (menu-sub.tsx `valueText`). */
+  /** The current value shown before the chevron, `base` muted (`valueText`). */
   value?: string;
   /** A 6 pt `accent` dot before the chevron (`indicator`). */
   indicator?: boolean;
@@ -362,7 +363,7 @@ export interface SubmenuProps {
   children?: JSX.Element;
 }
 
-/** A row that cascades a submenu (menu-sub.tsx): value text and indicator, a 16 pt muted chevron. */
+/** A row that cascades a submenu: value text and indicator, a 16 pt muted chevron. */
 export function Submenu(props: SubmenuProps) {
   return (
     <BaseSubmenu

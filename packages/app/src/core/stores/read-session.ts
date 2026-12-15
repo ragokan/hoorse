@@ -1,5 +1,4 @@
-// The open chat is acknowledged while it shows: annotations/read-session.ts
-// `startReadingSession`, which contexts/session-context.tsx starts for the routed session while the
+// The open chat is acknowledged while it shows: `startReadingSession` is started for the routed session while the
 // app is actively visible and its host connected (features/session's `OpenSessionRead`). A row's
 // Mark as read is `HostStore.markRead` (`acknowledgeSessionRead`).
 import { type Accessor, effect, signal, untracked } from "nsh";
@@ -64,7 +63,7 @@ async function readRoot(host: HostStore, sessionID: string, signal: AbortSignal)
   return session;
 }
 
-/** The read ended with its connection or was cancelled (opencode/requests.ts `isReadTeardown`). */
+/** The read ended with its connection or was cancelled. */
 function isReadTeardown(error: unknown): boolean {
   let cause = error;
   for (let depth = 0; depth < 8; depth++) {

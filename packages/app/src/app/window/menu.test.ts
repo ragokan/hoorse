@@ -1,5 +1,5 @@
 // The application menu template (src/app/window/menu.tsx): no File menu (one window), Window › Bring All to
-// Front after Minimize/Zoom (the default app's menu.ts order), enabled by the shell's bring-all action and
+// Front after Minimize/Zoom, enabled by the shell's bring-all action and
 // bringing a closed window back.
 // Zoom In/Out/Actual Size stay out: NSH has no content-zoom API to drive them (see README gaps).
 //   nsh test -j 1 src/app/window/menu.test.ts

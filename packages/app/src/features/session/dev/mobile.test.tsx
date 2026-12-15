@@ -174,7 +174,7 @@ for (const size of [ANDROID, IPAD_PORTRAIT, MAC]) {
     expect(app.count(`label:${native ? "Save image" : "Share image"}`)).toBe(0);
     await app.press(`label:${label}`);
     if (native) {
-      // tool-image-gallery.tsx saveOrShareImage: the original's bytes, under its name, then the share sheet.
+      // saveOrShareImage: the original's bytes, under its name, then the share sheet.
       await app.waitUntil(() => downloadsRecord(app).shared.length === 1);
       expect(downloadsRecord(app)).toEqual({
         written: [{ path: "/data/downloads/release.png", size: RELEASE_BYTES }],

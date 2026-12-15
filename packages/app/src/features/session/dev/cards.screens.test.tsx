@@ -1,6 +1,6 @@
 // Mac frames of the pending-input cards (15-question tabs, choices, shell approval) at 1280 on Monokai Pro:
 //   nsh test --target macos src/features/session/dev/cards.screens.test.tsx
-// Saved to artifacts/cards-b12/. Headless runs draw nothing: there it only walks the cards.
+// Saved to artifacts/cards/. Headless runs draw nothing: there it only walks the cards.
 import { type App, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 

@@ -57,7 +57,7 @@ export function MobilePanels(props: { children?: JSX.Element; drawer: () => JSX.
     const id = ++motion;
     noteMobilePanelMotion({ moving: true });
     const to = target === "agent-list" ? width() : 0;
-    // gestures.ts settles a release with the same timing as a command (withTiming, no velocity).
+    // A gesture release settles with the same timing as a command (withTiming, no velocity).
     void openX.timing(to, { duration: MOBILE_PANEL_ANIMATION_MS, easing: EASING }).then(() => {
       if (id === motion) noteMobilePanelMotion({ moving: false, restedAt: target });
     });
@@ -99,9 +99,9 @@ export function MobilePanels(props: { children?: JSX.Element; drawer: () => JSX.
 
   // Android back, newest listener first: the app root's catch-all, registered first, runs last (root.tsx). On a
   // compact phone the session list Back opened from a chat is the root of Back, and its press leaves the app
-  // (leaveApp, platform/leave-app.ts) as Default's back-handler.android.ts does. A list the user opened, or one still
+  // (leaveApp, platform/leave-app.ts). A list the user opened, or one still
   // moving, closes first. On a session Back opens the list, the root of Back in the compact layout; from 600 pt up
-  // the dock opens instead, leaving focus mode, unless it already shows (navigation/use-workspace-back.ts).
+  // the dock opens instead, leaving focus mode, unless it already shows.
   // Elsewhere Back goes back in the route history; at its root that returns false and the catch-all leaves the app.
   // `cleanup` drops the listener with this instance, so a remount does not leave a stale one behind.
   if (platform.os === "android") {

@@ -1,5 +1,4 @@
-// composer/dock/index.native.tsx and dock/internal/capacity.ts: the bottom placement
-// and the inline capacity are measured separately from the fullscreen editor.
+// The bottom placement and the inline capacity are measured separately from the fullscreen editor.
 import { computed, effect, signal, untracked, windowSize } from "nsh";
 import { contentKeyboardShift, HEADER_INNER_HEIGHT, isCompact, isNative, resolveKeyboardLift, safeInsets } from "../../../app";
 

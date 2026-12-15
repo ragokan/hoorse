@@ -31,7 +31,7 @@ export const WEB_STREAM_STRATEGY: StreamStrategy = {
     for (let index = startIndex; index >= 0 && index < items.length; index -= 1) {
       const currentItem = items[index];
       if (!currentItem || (laterItem && !continuesResponse(currentItem, laterItem))) break;
-      // Copy turn reveals hidden characters in code and link destinations (code.ts).
+      // Copy turn reveals hidden characters in code and link destinations.
       if (currentItem.kind === "assistant_message") messages.push(revealMarkdownForCopy(currentItem.text));
       laterItem = currentItem;
     }

@@ -43,13 +43,13 @@ export function ParentAgentPill(props: { host: HostStore; hostId: string; parent
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={() =>
-        // use-parent-agent.ts `open`: from a full-screen child the pill navigates to the parent;
+        // From a full-screen child the pill navigates to the parent;
         // from a panel session it opens the parent in the panel (or its route when it is the
         // route's own session, through openSessionInSidePanel).
         pane.pane === "panel"
           ? openSessionInSidePanel({ hostId: props.hostId, sessionId: props.parentId })
           : (() => {
-              // use-parent-agent.ts navigate branch: the parent's panel focus returns to chat and
+              // Navigate branch: the parent's panel focus returns to chat and
               // its sheet goes down first; an archived parent opens read-only (archived: true),
               // as every other open path does, not into the archive exit.
               const info = parent();

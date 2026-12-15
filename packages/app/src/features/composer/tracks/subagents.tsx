@@ -1,8 +1,8 @@
 // The subagents pill: the status segments, "Archive finished subagents" with its progress or retry count, a row per
 // child with its provider mark under the status overlay, the title base over the facts sm muted, the
 // archive action revealed on hover. The children are the direct children of the session in the tree, each with its status.
-// TODO: the source virtualizes more than 20 rows (track-list.tsx: a fixed-width panel without its
-// own scroll, a FlatList up to 400 tall, its keyboard); this panel scrolls them all (README).
+// TODO: virtualize more than 20 rows (a fixed-width panel without its own scroll, a FlatList up to 400 tall, its
+// keyboard); this panel scrolls them all (README).
 import { type JSX, View } from "nsh";
 import type { HostStore, SessionInfo, SessionNode } from "../../../core";
 import { projectSessionTree, sessionActivity } from "../../../core";
@@ -46,7 +46,7 @@ function childStatus(host: HostStore, session: SessionInfo, launched: boolean): 
   });
   if (bucket === "needs_input") return bucket;
   if (launched || sources.jobs) return "running";
-  // session-activity.ts: a failed outcome reads "failed" unconditionally; sessionActivity's
+  // A failed outcome reads "failed" unconditionally; sessionActivity's
   // unread gate (a nested child is never unread) would otherwise drop a plain failure to done.
   return bucket ?? (session.outcome === "failed" ? "failed" : "done");
 }
@@ -205,7 +205,7 @@ function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArch
             </If>
           </View>
           <View class="flex-row items-center gap-1" style={{ opacity: showAction(active()) ? 1 : 0, pointerEvents: showAction(active()) ? "auto" : "none" }}>
-            {/* subagents/track.tsx SubagentActionButton: a ToolbarButton (its frame takes the hover wash, its
+            {/* SubagentActionButton: a ToolbarButton (its frame takes the hover wash, its
                 tooltip waits 300 ms) around a glyph in a fixed foregroundMuted (mutedIconColorMapping): no brightening. */}
             <IconButton
               icon="archive"
@@ -239,7 +239,7 @@ function overlayDot(bucket: TrackBucket | null) {
   return null;
 }
 
-/** components/status-icon.tsx: the agent mark with the running ring, an 8 pt dot or the needs-input alert at its corner. */
+/** The agent mark with the running ring, an 8 pt dot or the needs-input alert at its corner. */
 function StatusIcon(props: { bucket: TrackBucket | null; backdrop: "surface1" | "surface2"; children: JSX.Element }) {
   return (
     <View class="relative shrink-0 items-center justify-center" style={{ width: 14, height: 14 }}>

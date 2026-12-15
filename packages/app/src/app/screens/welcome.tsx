@@ -63,7 +63,7 @@ export function WelcomeScreen() {
     </View>
   );
 }
-/** `v0.1.0` (utils/versions.ts formatVersionWithPrefix), `—` without a version. */
+/** `v0.1.0`, `—` without a version. */
 export function appVersionText(): string {
   const value = appInfo().version?.trim();
   if (!value) return "\u2014";

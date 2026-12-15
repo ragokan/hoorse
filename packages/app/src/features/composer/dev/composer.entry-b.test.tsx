@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged into one file: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/composer/dev/composer.entry-b.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
 import { callLog } from "./call-log";
@@ -67,7 +67,7 @@ describe("controls.test", () => {
     expect(app.texts()).not.toContain("Create Agent");
     await app.type("id:model-search-input", "reviewer");
     await app.waitFor("id:model-profile-row-reviewer");
-    // model-picker-panes.tsx AgentIcon: the star takes the Agent's color (Icon runtimeColor; tested in icon-tints.test.tsx).
+    // AgentIcon: the star takes the Agent's color (Icon runtimeColor; tested in icon-tints.test.tsx).
     expect(app.shows("id:model-profile-star-reviewer")).toBe(true);
     // The results keep their Agents heading; modes are not listed; a row sums up what the Agent runs (agentSummary).
     expect(app.texts()).toContain("Agents");
@@ -86,7 +86,7 @@ describe("controls.test", () => {
     await app.waitFor("id:model-row-anthropic-claude-opus-5-5");
     await app.press("id:model-row-anthropic-claude-opus-5-5");
     await app.waitFor("id:model-picker", { state: "gone" });
-    // Typing continues in the editor without any further press (focusInput in the source).
+    // Typing continues in the editor without any further press.
     await app.keyboard.press("x");
     await app.waitUntil(() => app.value("id:message-input") === "x");
     app.dispose();

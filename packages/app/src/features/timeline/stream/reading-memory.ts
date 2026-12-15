@@ -1,5 +1,5 @@
 // Where a reader stopped in a chat that is not pinned to the bottom, kept for the next time the
-// chat mounts (reading-position.ts): the message at the viewport's top. A position at the newest
+// chat mounts: the message at the viewport's top. A position at the newest
 // messages is forgotten, so a chat left at its end opens at its end. In memory only, for the app
 // session: switching chats and back is what it serves.
 const READING_POSITION_LIMIT = 256;

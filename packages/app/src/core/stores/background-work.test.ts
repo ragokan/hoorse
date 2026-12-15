@@ -100,7 +100,7 @@ describe("background jobs", () => {
   });
 
   test("a reconnect waits for the stream: a resume keeps the jobs without a read, a reset reads them", async () => {
-    // background-work/host.test.ts "lets a source waiting on the stream answer after reconnect".
+    // A source waiting on the stream answers after reconnect.
     const { core, host, fake } = await ready();
     const id = fixtureIds.idle;
     fake.addJob({ id: "job_r", kind: "shell", status: "running", sessionID: id, shellID: "shl_r", command: "sleep 10", time: { started: Date.now() } });
@@ -164,7 +164,7 @@ describe("background jobs", () => {
     expect(list.map((entry) => entry.id)).toEqual(["j2", "j3", "j4", "j5", "j6", "j7", "j8", "j9", "j10", "j11"]);
   });
 
-  test("applyJobUpdate: the same job with its keys in another order is no update (0.8.18 fast-deep-equal)", () => {
+  test("applyJobUpdate: the same job with its keys in another order is no update (fast-deep-equal)", () => {
     const running: readonly JobInfo[] = [{ id: "a", kind: "codemode", sessionID: "s", status: "running", time: { started: 5 } }];
     const reordered = { time: { started: 5 }, status: "running", sessionID: "s", kind: "codemode", id: "a" } as JobInfo;
     expect(applyJobUpdate(running, reordered)).toBe(running);
@@ -185,7 +185,7 @@ describe("background jobs", () => {
     core.dispose();
   });
 
-  test("a running command's output reads only what it printed since the last read (0.8.17)", async () => {
+  test("a running command's output reads only what it printed since the last read", async () => {
     const { core, host, fake } = await ready();
     const id = fixtureIds.idle;
     const shell = { status: "running" as const, command: "bun test", time: { started: 1 }, file: "/tmp/shl_live.log", output: "one\n" };

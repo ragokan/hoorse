@@ -1,4 +1,4 @@
-// The user's touches and scrolls (app runtime/interaction.ts): the phone preload (preload.ts) reads
+// The user's touches and scrolls: the phone preload (preload.ts) reads
 // nothing while they happen and stops a read in flight. The app shell reports them with
 // `noteInteraction()` from its root touch and scroll handlers.
 let last = -Infinity;

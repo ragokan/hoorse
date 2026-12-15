@@ -1,7 +1,6 @@
-// Dev entry for timeline.markdown-parsed-stream.test: ONE streaming reply with 24 code blocks (30 lines each)
+// Dev entry: ONE streaming reply with 24 code blocks (30 lines each)
 // plus a **bold `code`** line (the code-weight restyle), a quote and a bare URL, grown 40 characters per press
 // of its button from inside the last block. "Count parses" reports the JS TextView.parse calls so far.
-//   nsh test src/features/timeline/dev/timeline.markdown-parsed-stream.test.tsx
 import { mount, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { TextView } from "nsh/base";

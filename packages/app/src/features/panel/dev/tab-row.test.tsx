@@ -1,5 +1,5 @@
 // The side panel's tab row over the integrated app (dev/FixtureApp.tsx): a session tab's status mark on its
-// glyph (side-panel/tab-row.tsx through workspace-tab-presentation.tsx `PanelTabIcon`, components/status-icon.tsx).
+// glyph.
 //   nsh test src/features/panel/dev/tab-row.test.tsx
 import { expect, open, test } from "nsh/test";
 

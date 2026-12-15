@@ -161,7 +161,7 @@ export function createHistoryModel(input: { core: Core; hostId: () => string; se
     historyFolderOptions(candidates(), (id) => core.host(id)?.name() ?? id, scopeHosts().length > 1),
   );
   const loadingHosts = () => scopeHosts().filter(hostLoading).length;
-  // use-agent-history.ts: every host that is not ready, loading or connecting errors here —
+  // Every host that is not ready, loading or connecting errors here —
   // the shared availability wording where one exists (unavailable/version/refused), else
   // "Could not load history" — with Retry only where a retry helps (availabilityRetry).
   const errors = computed<HistoryHostError[]>(() => {

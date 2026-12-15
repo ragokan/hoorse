@@ -1,4 +1,4 @@
-// The archive questions (archive/question.ts): an idle agent archives without asking, but a
+// The archive questions: an idle agent archives without asking, but a
 // local-only archive (a folder that cannot be inspected) always asks its explicit warning.
 //   nsh test src/features/history/logic/archive-question.test.ts
 import { expect, test } from "nsh/test";

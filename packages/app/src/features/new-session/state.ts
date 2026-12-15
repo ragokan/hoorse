@@ -68,7 +68,7 @@ export function newSessionForm(host: () => HostStore | undefined, initialFolder?
 
 export type NewSessionForm = ReturnType<typeof newSessionForm>;
 
-/** destinationReason (new-workspace-screen.tsx). */
+/** Returns the reason the destination is unavailable, or undefined when a folder is chosen. */
 export function destinationReason(folder: string): string | undefined {
   return folder ? undefined : "Choose a project first";
 }

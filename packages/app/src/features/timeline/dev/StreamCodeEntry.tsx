@@ -1,6 +1,5 @@
 // Dev entry for timeline.markdown-stream.test: ONE streaming reply with 24 code blocks (30 lines each),
 // grown 40 characters per press of its button from inside the last block.
-//   nsh test src/features/timeline/dev/timeline.markdown-stream.test.tsx
 import { mount, signal, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";

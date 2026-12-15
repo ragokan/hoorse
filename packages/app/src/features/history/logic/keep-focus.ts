@@ -1,4 +1,4 @@
-// History's keep-focus rule (list-focus.web.ts `keep`). Pure: the screen passes its list region and the pressed
+// History's keep-focus rule. Pure: the screen passes its list region and the pressed
 // control regions (a bulk button, a row's Delete, the delete-error alert).
 
 /** What the rule reads of a focus region: whether the keyboard focus is inside it. */

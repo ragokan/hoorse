@@ -45,7 +45,7 @@ const STORED_SECRET = `s3-isolated-not-a-real-credential-${randomUUID()}`;
 // Each failed shared-bridge call's fault cause, by request ID, so `call` below reports its own
 // even while other calls run. With it goes the service's state, read when the call returns: CI keeps
 // nothing else, as the isolated root goes on stop. Only the bridge's unavailable faults carry a
-// cause; event stream (events.ts), delete guard (guard.ts), activation (activation.ts) and
+// cause; event stream (events.ts), delete guard, activation (activation.ts) and
 // not-configured endpoint faults report none.
 const faults = new Map<string, OpenCodeFault["cause"]>();
 beforeAll(async () => {
@@ -769,7 +769,7 @@ async function git(cwd: string, ...args: string[]) {
   if ((await child.exited) !== 0) throw new Error(await new Response(child.stderr).text());
 }
 
-// The app's folder identity is the native Location (app/src/folders/use-folder-identity.ts): it
+// The app's folder identity is the native Location: it
 // keeps the spelling it was given, and its project names the checkout's physical root, which the
 // control-folder filter compares with project paths. Native has no physical path of a subfolder.
 test("location.get keeps a symlinked folder's spelling and names its physical checkout root", async () => {
@@ -1010,7 +1010,7 @@ test("the daemon UI registry exactly matches the composed plugin UI methods", as
       "terminal.catalog.invalidate",
       "terminal.reconcile_archive",
       "terminal.shutdown",
-      // Codex methods of the pinned opencode-improved, which still composes them. The 0.9.0
+      // Codex methods of the pinned opencode-improved, which still composes them. The
       // daemon removed Codex and refuses them; they leave this set once the plugin's Codex
       // removal ships and the pin moves.
       "accounts.preferences.get",
@@ -1077,7 +1077,7 @@ test("the daemon UI registry exactly matches the composed plugin UI methods", as
       "terminal.shutdown",
       "accounts.sign_in.native_pending",
       "usage.sidebar.get",
-      // Removed in 0.8.12: delegation peers and worktree launch.
+      // Removed earlier: delegation peers and worktree launch.
       "hosts.list",
       "worktree.create",
       "test.rpc.methods",

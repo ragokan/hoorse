@@ -1,4 +1,4 @@
-// Merged in the 0.9.1 test shrink (app-features-a): each former file keeps its tests under its own describe.
+// Merged from several test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-c.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { fixtureIds, FOLDERS } from "../../../core/fixtures";
@@ -194,7 +194,7 @@ describe("session.notices.test", () => {
     await app.waitFor("text:OpenCode service: unavailable.");
   });
 
-  test("a stopped service keeps the session from changes (session/screen.tsx serviceAllowsWrites)", async () => {
+  test("a stopped service keeps the session from changes (serviceAllowsWrites)", async () => {
     const app = await session({ service: "stopped", poolResume: [MEDIA] });
     await app.waitFor("text:OpenCode service: unavailable.");
     await app.waitFor("id:cancel-pool-resume");
@@ -370,7 +370,7 @@ describe("session.turn-actions.test", () => {
     await openRewindMenu(app);
     await app.press("id:rewind-menu-conversation");
     // The session action's error shows by the composer (screen.tsx `resolveComposerSendError`), not as a toast;
-    // the stage stays, as in the source.
+    // the stage stays.
     await app.waitFor("text:Rewind didn't finish. Choose the message again to complete it.");
     expect(app.count("text:Rewinding failed: Rewind didn't finish. Choose the message again to complete it.")).toBe(0);
     await app.waitFor("text:This session has a staged revert. Rewind to a message to finish it.");
@@ -416,8 +416,8 @@ describe("session.turn-actions.test", () => {
     await app.press(last(app, "id:assistant-fork-menu-trigger"));
     await app.press("id:assistant-fork-menu-new-agent");
     await app.waitFor(`text:${title} (fork)`);
-    // A plain fork is not a hidden session: it stays the main column (no panel tab), as the
-    // source's parentID-only placement decides (hidden-session-opening.tsx).
+    // A plain fork is not a hidden session: it stays the main column (no panel tab), as
+    // its parentID-only placement decides.
     await app.waitFor("id:session-screen");
     expect(app.count("id:side-chat-session")).toBe(0);
   });

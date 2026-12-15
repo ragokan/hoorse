@@ -10,7 +10,7 @@ import type { OpenCodeEvent } from "./types";
 export type { ConnectedClient, FileVersion };
 
 /**
- * A host's connected clients (Settings → Host → Devices, 0.8.17): Loading until the first
+ * A host's connected clients (Settings → Host → Devices): Loading until the first
  * snapshot, then each list the daemon sends, or why it refused.
  */
 export type ConnectedClientsState =
@@ -174,8 +174,7 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   observeConnectedClients?(listener: (state: ConnectedClientsState) => void): () => void;
   /**
    * Makes the folder `name` in `parentPath` under `cwd` (`DaemonClient.createDirectory`; Add
-   * project's New directory, add-project-flow.tsx `createProjectDirectory`). `error` is the
-   * daemon's refusal.
+   * project's New directory). `error` is the daemon's refusal.
    */
   createDirectory(input: { cwd: string; parentPath: string; name: string }): Promise<FileEntryResponse>;
   getDirectorySuggestions(input: DirectorySuggestionsInput): Promise<DirectorySuggestions>;
@@ -219,7 +218,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
     uploadFile: async (input) => {
       const result = (await client.uploadFile(input)) as unknown as { file?: { path?: string } | null; path?: string; error?: string | null };
       const path = result.file?.path ?? result.path;
-      // prompt-file.ts: the daemon's refusal, else "Could not upload <name>.".
+      // The daemon's refusal, else "Could not upload <name>.".
       if (result.error || !path) throw new Error(result.error ?? `Could not upload ${input.fileName}.`);
       return { path };
     },

@@ -196,7 +196,7 @@ export function coreFromStores(input: {
 }
 
 /**
- * Every host store, oldest first (tracked; sidebar-host.tsx `useHostsByAge`). The sidebar surfaces
+ * Every host store, oldest first (tracked). The sidebar surfaces
  * (Usage, …) default to the first: the local host, which predates any saved one. `core.hosts()`
  * keeps its order (local first, then saved remotes).
  */

@@ -29,7 +29,7 @@ interface Scan {
   head?: { id: string; write: string | undefined };
   todos: TodoEntry[];
 }
-/** One session's scan memory (native-todos.ts `ScanSlot`). */
+/** One session's scan memory. */
 export interface TodoScanSlot {
   scan?: Scan;
   revision: number;
@@ -188,7 +188,7 @@ async function scanHistory(
 }
 
 /**
- * The session's current native task list (native-todos.ts `readSessionTodos`): the session is read
+ * The session's current native task list: the session is read
  * (`session.get`) for its update time and rewind, then the history is scanned. With `slot`, a
  * finished scan is kept and reused.
  */
@@ -243,7 +243,7 @@ function isTodoWrite({ type, data }: OpenCodeEvent) {
 }
 
 /**
- * A session's task list from its whole history (native-todos.ts `createSessionTodoSource`), as a
+ * A session's task list from its whole history (`createSessionTodoSource`), as a
  * read (`state()`, tracked). Retained, it reads on a connected host and again after a rewind
  * (`session.revert.*`), a stream reset or a todo write (`session.tool.success` carrying todos) whose list
  * doesn't parse; a write's own list replaces it without a read (`writtenTodos`); a resumed stream keeps it. The composer shows the stream's tasks until it is ready (the app's
@@ -339,7 +339,7 @@ export class SessionTodos implements Retainable {
   }
 }
 
-/** Per-host scan slots, most recently used last, at most 128 (native-todos.ts `scanSlot`). */
+/** Per-host scan slots, most recently used last, at most 128. */
 export function todoScanSlot(slots: Map<string, TodoScanSlot>, hostID: string, sessionID: string): TodoScanSlot {
   let slot = slots.get(sessionID);
   if (!slot) slot = { revision: 0, key: `${hostID}:${sessionID}` };

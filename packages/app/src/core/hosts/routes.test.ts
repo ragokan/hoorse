@@ -1,4 +1,4 @@
-// Backup addresses (0.8.17): the route model, dialing plan, typed addresses, key faults and core's
+// Backup addresses: the route model, dialing plan, typed addresses, key faults and core's
 // url-as-primary mapping. Covers which routes can be backups, changing routes, host routes and backup routes;
 // the directSocket cases have no counterpart in core.
 import { describe, expect, test } from "nsh/test";

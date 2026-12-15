@@ -89,9 +89,9 @@ test("the Subagents filter shows the archived subagent too", async () => {
   app.dispose();
 });
 
-// agent-list.tsx (desktop): the title cell takes what the fixed columns leave (project 132, branch 132,
+// Desktop agent list: the title cell takes what the fixed columns leave (project 132, branch 132,
 // time 72, gaps 12: 360 pt; with the host column 16 + 120 + 12 more, 508 pt) inside the row's 12 pt
-// padding. history/row-layout.ts drops the host
+// padding. The layout drops the host
 // column first: below 818 pt of main width the row is "wide" without it.
 const WIDE_COLUMNS = 132 + 12 + 132 + 12 + 72;
 const HOST_COLUMN = 12 + 16 + 120;
@@ -104,13 +104,13 @@ function rowGeometry(app: App) {
   return { row, project, branch };
 }
 
-test("rows keep the source's desktop geometry at 1200 and 1440 (title cell, columns)", async () => {
+test("rows keep their desktop geometry at 1200 and 1440 (title cell, columns)", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHistory(app);
   // The shell's 1200 window with the 304 pt sidebar ("wide": 752 pt of main width, no host column), then
   // 1440 (240 pt more: "wide with host", the host column back and the rest to the title cell). The row's
-  // delete and menu buttons sit 8 pt apart on a pointer, 4 pt more than the source's gap, so the title cell
-  // gives those 4 pt up.
+  // delete and menu buttons sit 8 pt apart on a pointer, so the title cell gives up 4 pt more than it
+  // would with a 4 pt gap.
   for (const [width, height, cell, host] of [[1200, 800, 388, false], [1440, 900, 480, true]] as const) {
     if (width !== 1200) {
       const before = app.layout(`id:session-${ROW}`)!.width;
@@ -249,7 +249,7 @@ test("checkboxes select archived rows, Shift extends a range, Select all reaches
   await app.press("id:history-select-all");
   await app.waitUntil(() => count(app) === `${TOP_LEVEL} selected`);
   // Escape is the list's (historyListOwnsFocus): the Select all button went with the last unselected row, so
-  // a row press puts the focus back in the list first, as the source's e2e clicks a row before Escape.
+  // a row press puts the focus back in the list first, before Escape.
   await app.press("id:history-checkbox-ses_fx_archived_failed");
   await app.waitUntil(() => count(app) === `${TOP_LEVEL - 1} selected`);
   await app.keyboard.press("escape");
@@ -274,7 +274,7 @@ test("a narrow row stacks its title and facts; the host column goes first (row-l
   app.dispose();
 });
 
-test("at phone width History insets 12, rows keep 4 pt under them, and the box shows only while selecting (agent-list.tsx, xs)", async () => {
+test("at phone width History insets 12, rows keep 4 pt under them, and the box shows only while selecting (xs)", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHistory(app);
   const first = "ses_fx_archived_failed";
@@ -293,7 +293,7 @@ test("at phone width History insets 12, rows keep 4 pt under them, and the box s
     return lower.y - upper.y - upper.height;
   };
   expect(gap()).toBe(4);
-  // The search row, the filters and the summary share the list's 24 / 12 pt inset (sessions-screen.tsx, summary.tsx).
+  // The search row, the filters and the summary share the list's 24 / 12 pt inset.
   const off = (id: string) => app.layout(`id:${id}`)!.x - app.layout("id:sessions-content")!.x;
   const search = off("sessions-search-input");
   const filter = off("sessions-age-filter-trigger");
@@ -423,7 +423,7 @@ test("the row menu copies the id and restores the session; it offers no archive,
   app.dispose();
 });
 
-test("the row's menu button is a toolbar button like the delete button: same frame, its own tooltip (row-actions.tsx)", async () => {
+test("the row's menu button is a toolbar button like the delete button: same frame, its own tooltip", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHistory(app);
   await app.hover("id:session-ses_fx_archived_failed");
@@ -456,8 +456,8 @@ test("Cmd+A in the search field selects its text, never the list (historyListOwn
 test("a disconnected host gets a Could not load history banner, with no Retry", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHistory(app);
-  // Build box is offline in this entry: History names it instead of silently omitting it
-  // (use-agent-history.ts), and offers no Retry where none helps (disconnected returns by itself).
+  // Build box is offline in this entry: History names it instead of silently omitting it,
+  // and offers no Retry where none helps (disconnected returns by itself).
   await app.waitFor("id:sessions-host-errors");
   await app.waitUntil(() => app.texts().some((text) => text.includes("Build box: Could not load history")));
   expect(app.shows("id:sessions-host-errors >> text:Retry")).toBe(false);
@@ -466,7 +466,7 @@ test("a disconnected host gets a Could not load history banner, with no Retry", 
 
 // The Tab order over the rows. NSH has no `tabIndex={-1}`, so a focus region's wrapper (the row's Delete, the bulk bar,
 // the error alert) must not be a Tab stop of its own: each row is exactly four stops (select, the row, Delete, its
-// menu), as the source's. The walk is observed through what Enter does on the stop the n-th Tab reaches.
+// menu). The walk is observed through what Enter does on the stop the n-th Tab reaches.
 async function enterAfterTabs(tabs: number) {
   const app = await open(ENTRY, WINDOW);
   try {
@@ -496,12 +496,12 @@ test("Tab walks the rows four stops at a time: select, the row, Delete, the menu
   expect((await enterAfterTabs(first + 3)).confirm).toBe(false);
 }, 120_000); // It opens the app anew for each Tab count: 29 s under the CI's utility priority, which is the runner's 30 s.
 
-// The conditional keep (list-focus.web.ts keep): starting a check hands the focus to the list
-// only while the pressed control holds it. The source's held-pointer-then-keyboard-move e2e
+// The conditional keep: starting a check hands the focus to the list
+// only while the pressed control holds it. A held-pointer-then-keyboard-move e2e
 // choreography cannot be expressed in this harness (a second touch cancels the press, a tap
 // focuses the button, and Shift+Tab does not traverse to search), so the conditional itself is
 // covered by the tracker wiring the list region already proves (Cmd+A above); the search-retained
-// direction is verified by inspection against list-focus.web.ts.
+// direction is verified by inspection.
 
 test("on a phone the History host filter rows are 44 pt tall", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {

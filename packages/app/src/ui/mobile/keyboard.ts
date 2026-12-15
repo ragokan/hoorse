@@ -1,4 +1,3 @@
-// components/ui/keyboard-dismiss.ts.
 import { effect, Keyboard } from "nsh";
 
 /**
