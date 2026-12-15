@@ -184,6 +184,7 @@ function themeTokenOf(context: Pick<Plugin.Context, "theme">): string {
     t.text.feedback.success.base,
     t.text.feedback.error.base,
     t.border.base,
+    t.background?.action?.primary?.$hovered ?? t.background?.raised?.base ?? t.text.muted,
   ]);
 }
 
@@ -206,7 +207,6 @@ export function createWorkSidebar(
   const navigate =
     options.navigate ??
     ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
-  const theme = workTheme(context);
   const [state, setState] = context.storage.memory("work-sidebar", {
     initial: { states: {} as Record<string, WorkStateResponse> },
   }) as [
@@ -221,6 +221,14 @@ export function createWorkSidebar(
   const mountedNeeds = new Map<string, Set<string>>();
   const lastPolled = new Map<string, WorkStateResponse | null>();
   let sawFirst = false;
+  const stopErrors = [
+    context.data.on("session.execution.failed", ({ data }) => {
+      errors[data.sessionID] = data.error.message || data.error.type;
+    }),
+    context.data.on("session.execution.started", ({ data }) => {
+      delete errors[data.sessionID];
+    }),
+  ];
 
   function recordOf(sessionID: string): WorkRecord | null {
     const session = context.data.session.get(sessionID);
@@ -302,7 +310,7 @@ export function createWorkSidebar(
     });
   }
 
-  function rowNode(row: Section["rows"][number]): object {
+  function rowNode(theme: WorkTheme, row: Section["rows"][number]): object {
     const box = dom.createElement("box");
     dom.setProp(box, "height", 1);
     dom.setProp(box, "flexDirection", "row");
@@ -316,7 +324,7 @@ export function createWorkSidebar(
     return box;
   }
 
-  function build(sections: readonly Section[]): object[] {
+  function build(theme: WorkTheme, sections: readonly Section[]): object[] {
     const nodes: object[] = [];
     sections.forEach((section, index) => {
       if (index > 0) {
@@ -326,7 +334,7 @@ export function createWorkSidebar(
       }
       const box = dom.createElement("box");
       dom.insertNode(box, titleText(dom, theme, section.title));
-      for (const row of section.rows) dom.insertNode(box, rowNode(row));
+      for (const row of section.rows) dom.insertNode(box, rowNode(theme, row));
       nodes.push(box);
     });
     return nodes;
@@ -382,7 +390,8 @@ export function createWorkSidebar(
         if (added && sawFirst) attention(id, true);
       }
       sawFirst = true;
-      nodes = build(sections);
+      const theme = workTheme(context);
+      nodes = build(theme, sections);
       const ghNote = live && live.gh !== "ok" ? GH_NOTE[live.gh] : undefined;
       if (ghNote) {
         const note = dom.createElement("text");
@@ -400,6 +409,7 @@ export function createWorkSidebar(
     stop() {
       stopped = true;
       stopPolling();
+      for (const stop of stopErrors) stop();
     },
   };
 }

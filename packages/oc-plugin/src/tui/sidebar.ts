@@ -13,7 +13,7 @@ import {
   type SidebarSource,
   type UsageRow,
 } from "./sidebar-figures";
-import { createWorkSidebar } from "./work";
+import { createWorkSidebar, type WorkSidebarOptions } from "./work";
 
 /** The universal renderer's node functions: OpenTUI's in the TUI, a plain tree in tests. */
 export interface Dom {
@@ -61,7 +61,7 @@ function isSource(value: unknown): value is UsageSource {
 export function registerUsageSidebar(
   context: Plugin.Context,
   dom: Dom,
-  options: { contextReplaced?: () => boolean; every?: Every; workEvery?: Every } = {},
+  options: { contextReplaced?: () => boolean; every?: Every; work?: WorkSidebarOptions } = {},
 ) {
   const contextReplaced =
     options.contextReplaced ??
@@ -195,7 +195,7 @@ export function registerUsageSidebar(
     };
   }
 
-  const work = createWorkSidebar(context, dom, { every: options.workEvery });
+  const work = createWorkSidebar(context, dom, options.work);
 
   /**
    * One prepend claim always draws the Work sections between Context (when the built-in is off)

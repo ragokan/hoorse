@@ -181,6 +181,7 @@ export function needDialogNode(
   };
   const box = dom.createElement("box");
   dom.setProp(box, "width", DIALOG_WIDTH);
+  dom.setProp(box, "alignSelf", "center");
   dom.setProp(box, "flexDirection", "column");
   dom.setProp(box, "border", true);
   dom.setProp(box, "borderStyle", "single");
@@ -277,6 +278,6 @@ export function openNeedDialog(input: OpenNeedDialogInput): () => void {
       }
     },
   );
-  context.ui.dialog.set({ size: "medium", centered: true });
+  context.ui.dialog.set({ size: "large", centered: true });
   return close;
 }
