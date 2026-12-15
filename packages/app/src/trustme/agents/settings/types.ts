@@ -28,6 +28,8 @@ export interface AgentSettings {
   google: AgentGoogle;
   /** Folders of the agents this one may message. */
   messageAgents: string[];
+  /** Only the owner edits; people it is shared with read. */
+  canEdit: boolean;
   canShare: boolean;
   canArchive: boolean;
 }
@@ -85,6 +87,7 @@ export function parseAgentSettings(value: unknown): AgentSettings | undefined {
       ...(typeof google.person === "string" ? { person: google.person } : {}),
     },
     messageAgents: strings(value.messageAgents),
+    canEdit: value.canEdit === true,
     canShare: value.canShare === true,
     canArchive: value.canArchive === true,
   };

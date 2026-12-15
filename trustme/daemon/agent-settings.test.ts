@@ -200,7 +200,7 @@ async function ownedBy(owner: string, sharedWith: string[] = []) {
   return { ...home, directory: agent.directory };
 }
 
-test("a person it isn't shared with cannot see, edit or archive it; a shared person can edit but not archive", async () => {
+test("a person it isn't shared with cannot see, edit or archive it; a shared person can read but not edit or archive", async () => {
   const { settings, who, directory } = await ownedBy("alex", ["sam"]);
   expect(settings.settings(who("alex"), { directory }).settings).toMatchObject({
     owner: "alex",
@@ -220,6 +220,10 @@ test("a person it isn't shared with cannot see, edit or archive it; a shared per
   expect(await refusal(() => settings.archive(who("robin"), { directory, archived: true }))).toBe(
     hidden,
   );
+  expect(await refusal(() => settings.update(who("sam"), { directory, name: "Mine now" }))).toBe(
+    "Only the owner can change this agent",
+  );
+  expect(settings.settings(who("alex"), { directory }).settings.name).toBe("Shared Fixture");
   expect(await refusal(() => settings.archive(who("sam"), { directory, archived: true }))).toBe(
     "Only the owner can archive this agent",
   );
@@ -244,13 +248,13 @@ test("an unshared agent disappears for the person it lost; sharing again brings 
   expect(settings.settings(who("sam"), { directory }).settings.name).toBe("Shared Fixture");
 });
 
-test("the owner and a shared person edit name, model, instructions and reach; the entry's rules follow", async () => {
+test("the owner edits name, model, instructions and reach; the entry's rules follow", async () => {
   const { settings, who, directory, root, projects, changes } = await ownedBy("alex", ["sam"]);
   const other = await settings.create(who("alex"), { name: "Other" });
   const shared = JSON.parse(await readFile(join(root, "daemon", "agents.json"), "utf8"));
   shared.agents[other.agent.directory].sharedWith = ["sam"];
   await writeFile(join(root, "daemon", "agents.json"), JSON.stringify(shared));
-  const { settings: after } = await settings.update(who("sam"), {
+  const { settings: after } = await settings.update(who("alex"), {
     directory,
     name: "Renamed",
     model: "google/gemini-4-neon",

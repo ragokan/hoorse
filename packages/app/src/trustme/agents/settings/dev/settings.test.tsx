@@ -73,19 +73,17 @@ test("the owner shares per person at once and archives after confirming", async 
   app.dispose();
 });
 
-test("a person it is shared with edits settings but reads who owns it and cannot share or archive", async () => {
+test("a person it is shared with reads the settings and who owns it; nothing to edit, share or archive", async () => {
   const app = await open(ENTRY, at("shared"));
   await app.waitFor("id:trustme-settings-dialog");
-  await app.press("id:trustme-settings-tab-sharing");
-  await app.waitFor("id:trustme-sharing-owned-by");
+  await app.waitFor("id:trustme-settings-readonly");
   expect(app.texts()).toContain("Owned by Alex");
-  expect(app.shows("id:trustme-share-switch-robin")).toBe(false);
-  expect(app.shows("id:trustme-settings-archive-button")).toBe(false);
-  await app.press("id:trustme-settings-tab-tools");
-  await app.press("id:trustme-settings-calendar-switch");
-  await app.press("id:trustme-settings-save");
+  expect(app.texts().some((text) => text.includes("Only its owner can change"))).toBe(true);
+  for (const id of ["trustme-settings-save", "trustme-settings-tabs", "trustme-share-switch-robin", "trustme-settings-archive-button", "trustme-settings-gmail-switch"])
+    expect(app.shows(`id:${id}`)).toBe(false);
+  expect(calls(app).filter(([method]) => method === "trustme.agent.update")).toEqual([]);
+  await app.press("id:trustme-settings-close");
   await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
-  expect(lastCall(app, "trustme.agent.update")).toEqual({ directory: FOLDERS.harbor, google: { calendar: true } });
   app.dispose();
 });
 

@@ -12,7 +12,7 @@ import { GeneralTab } from "./general";
 import { loadSettings } from "./load";
 import { archiveAgent, refreshAgents, writeAgentSettings } from "./rpc";
 import { SharingSection } from "./sharing";
-import { InstructionsTab, ToolsTab } from "./tabs";
+import { InstructionsTab, ReadOnlySettings, ToolsTab } from "./tabs";
 import type { AgentSettings } from "./types";
 
 type Tab = "general" | "instructions" | "tools" | "sharing";
@@ -82,8 +82,33 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         </FormDialog>
       }
     >
-      {(settings) => <SettingsForm host={props.host} directory={props.directory} settings={settings()} open={props.open} onClose={props.onClose} onDismiss={props.onDismiss} />}
+      {(settings) => (
+        <If
+          when={settings().canEdit}
+          else={<ReadOnlySheet host={props.host} settings={settings()} open={props.open} onClose={props.onClose} onDismiss={props.onDismiss} />}
+        >
+          <SettingsForm host={props.host} directory={props.directory} settings={settings()} open={props.open} onClose={props.onClose} onDismiss={props.onDismiss} />
+        </If>
+      )}
     </If>
+  );
+}
+
+function ReadOnlySheet(props: { host: HostStore; settings: AgentSettings; open: boolean; onClose: () => void; onDismiss: () => void }) {
+  return (
+    <FormDialog
+      open={props.open}
+      onClose={props.onClose}
+      onDismiss={props.onDismiss}
+      title={props.settings.name + " · Settings"}
+      maxWidth={560}
+      snapPoints={["90%"]}
+      cancel={false}
+      submit={{ label: "Close", onPress: props.onClose, testID: "trustme-settings-close" }}
+      testID="trustme-settings-dialog"
+    >
+      <ReadOnlySettings host={props.host} settings={props.settings} />
+    </FormDialog>
   );
 }
 

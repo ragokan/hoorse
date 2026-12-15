@@ -2,8 +2,9 @@
 // owner and a list of people the owner shared it with (daemon/agents.json); its model, instructions and tools live in
 // the instance's trustme-agents.json, which the Trustme OpenCode plugin re-reads on change. Everything is checked
 // here: the app only offers it.
-//   - the owner and the people it is shared with may read and edit its settings;
-//   - only the owner may archive or restore it; a person without access gets "No such agent" (never a hint it exists).
+//   - the owner and the people it is shared with may read its settings (the sheet is read only for the latter);
+//   - only the owner may edit settings, instructions, tools and sharing, or archive and restore it;
+//   - a person without access gets "No such agent" (never a hint it exists).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderLucideIconPng } from "../migrate/icons";
@@ -56,6 +57,8 @@ export interface AgentSettingsView {
   browser: boolean;
   google: { gmail: boolean; calendar: boolean; person?: string };
   messageAgents: string[];
+  /** Only the owner edits; people it is shared with read. */
+  canEdit: boolean;
   canShare: boolean;
   canArchive: boolean;
 }
@@ -223,6 +226,7 @@ export class AgentSettings {
       browser: entry.browser,
       google: entry.google,
       messageAgents: entry.messageAgents,
+      canEdit: row.owner === person.id,
       canShare: row.owner === person.id,
       canArchive: row.owner === person.id,
     };
@@ -349,10 +353,11 @@ export class AgentSettings {
 
   // ---- update ---------------------------------------------------------------------------------
 
-  /** `trustme.agent.update`: the owner and the people it is shared with edit its settings. */
+  /** `trustme.agent.update`: the owner edits the agent's settings; people it is shared with can only chat with it. */
   async update(person: Person, input: unknown): Promise<{ settings: AgentSettingsView }> {
     const value = record(input) ?? {};
     const { directory, row } = this.editable(person, value.directory);
+    if (row.owner !== person.id) throw new AgentError("Only the owner can change this agent");
     const entry = this.entryOf(directory);
     const name = value.name === undefined ? entry.name : parseName(value.name);
     const model = value.model === undefined ? entry.model : parseModel(value.model);

@@ -172,6 +172,7 @@ function start(scenario: string): void {
                 browser: false,
                 google: { gmail: false, calendar: false },
                 messageAgents: [],
+                canEdit: meId === "alex",
                 canShare: meId === "alex",
                 canArchive: meId === "alex",
               },

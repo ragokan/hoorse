@@ -8,6 +8,8 @@ import { startFakeModel } from "../../test-utils/opencode-model";
 import { watchTrustmeAgents } from "./src/agents/register";
 
 const plugin = pathToFileURL(import.meta.dir).href;
+// The reload line lives in the plugin's index.ts at integration; the test loads the same watcher beside the plugin.
+const reloader = pathToFileURL(join(import.meta.dir, "test-fixtures", "reload")).href;
 
 function entry(variant: string, instructions: string): Record<string, unknown> {
   return {
@@ -72,7 +74,7 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(
     join(configDir, "opencode.json"),
-    JSON.stringify({ ...config, update: "disable", plugins: [plugin] }),
+    JSON.stringify({ ...config, update: "disable", plugins: [plugin, reloader] }),
   );
   replaceEntries(entries, agentDir, entry("high", "Original fixture instructions."));
   writeFileSync(join(agentDir, "opencode.json"), JSON.stringify({ default_agent: "helper-alex" }));
@@ -80,7 +82,7 @@ test("a model, thinking-level and instructions change in trustme-agents.json rea
   try {
     service = await startOpenCode({
       config,
-      plugins: [plugin],
+      plugins: [plugin, reloader],
       plain: {
         env: {
           XDG_CONFIG_HOME: configRoot,

@@ -51,10 +51,9 @@ async function tour(platform: "macos" | "android") {
   await owner.waitFor("id:trustme-share-person-robin");
   await shot(owner, platform, "04-settings-sharing-owner");
   owner.dispose();
-  const shared = await start(platform, "shared", "trustme-settings-general");
+  const shared = await start(platform, "shared", "trustme-settings-dialog");
   if (!shared) return;
-  await shared.press("id:trustme-settings-tab-sharing");
-  await shared.waitFor("id:trustme-sharing-owned-by");
+  await shared.waitFor("id:trustme-settings-readonly");
   await shot(shared, platform, "05-settings-sharing-shared-person");
   shared.dispose();
   const creating = await start(platform, "new", "trustme-new-agent-dialog");

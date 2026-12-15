@@ -104,3 +104,42 @@ export function ToolsTab(props: { host: HostStore; settings: AgentSettings; draf
     </View>
   );
 }
+/** What a person it is shared with sees: the settings as text, nothing to change. */
+export function ReadOnlySettings(props: { host: HostStore; settings: AgentSettings }) {
+  const peopleStore = trustmePeople(props.host);
+  const person = (id: string | undefined) => people().find((candidate) => candidate.id === id)?.name;
+  const people = () => peopleStore.data()?.people ?? [];
+  const on = (value: boolean) => (value ? "On" : "Off");
+  const rows = () => [
+    ["Model", props.settings.model.replace("#", " · ")],
+    ["Gmail", on(props.settings.google.gmail)],
+    ["Calendar", on(props.settings.google.calendar)],
+    ["Browser", on(props.settings.browser)],
+    ...(props.settings.google.person ? [["Automations use the Google account of", person(props.settings.google.person) ?? "Someone"]] : []),
+  ];
+  return (
+    <View class="gap-4" testID="trustme-settings-readonly">
+      <UiText size="base" weight="medium" testID="trustme-settings-owned-by">
+        {"Owned by " + (person(props.settings.owner) ?? "someone else")}
+      </UiText>
+      <UiText size="sm" color="foreground-muted">
+        You can chat with this agent. Only its owner can change its settings, instructions, tools and sharing.
+      </UiText>
+      <Each of={rows()} key={(row) => row[0]!}>
+        {(row) => (
+          <View class="flex-row justify-between gap-3">
+            <UiText size="base" color="foreground-muted" class="min-w-0 shrink">
+              {row()[0]}
+            </UiText>
+            <UiText size="base" class="min-w-0 shrink" numberOfLines={1}>
+              {row()[1]}
+            </UiText>
+          </View>
+        )}
+      </Each>
+      <FormField label="Instructions">
+        <TextField multiline readonly testID="trustme-settings-instructions-text" accessibilityLabel="Instructions" defaultValue={props.settings.instructions} style={{ minHeight: 160 }} />
+      </FormField>
+    </View>
+  );
+}

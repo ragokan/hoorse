@@ -1,7 +1,7 @@
 // Dev entry for Trustme's agent settings sheet, new agent dialog and sharing (fixture Core, fixture daemon RPCs).
 // Storage "@hoorse:dev/trustme-settings-scenario":
 //   "owner"     Alex owns Harbor Assistant and shared it with Sam (settings sheet opens on it)
-//   "shared"    Sam, with Harbor Assistant shared by Alex: edits settings, reads "Owned by Alex"
+//   "shared"    Sam, with Harbor Assistant shared by Alex: a read-only sheet, "Owned by Alex"
 //   "new"       Alex; the new agent dialog opens
 //   "share"     Alex; the sharing dialog of Harbor Assistant opens
 //   "refuse"    Alex; the first update is refused by the daemon ("No such agent")
@@ -38,7 +38,7 @@ interface Row {
   name: string;
   owner: string;
   sharedWith: string[];
-  settings: Omit<AgentSettings, "directory" | "name" | "owner" | "sharedWith" | "canShare" | "canArchive">;
+  settings: Omit<AgentSettings, "directory" | "name" | "owner" | "sharedWith" | "canEdit" | "canShare" | "canArchive">;
   mainSessionId?: string;
 }
 
@@ -77,7 +77,7 @@ function start(scenario: string): void {
     if (!row || (row.owner !== meId && !row.sharedWith.includes(meId))) throw new FakeCallError(400, { message: "No such agent" });
     return row;
   };
-  const view = (row: Row): AgentSettings => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canShare: row.owner === meId, canArchive: row.owner === meId, ...row.settings });
+  const view = (row: Row): AgentSettings => ({ directory: row.directory, name: row.name, owner: row.owner, sharedWith: [...row.sharedWith], canEdit: row.owner === meId, canShare: row.owner === meId, canArchive: row.owner === meId, ...row.settings });
   const listed = () =>
     rows
       .filter((row) => !row.settings.archived && (row.owner === meId || row.sharedWith.includes(meId)))
@@ -96,6 +96,7 @@ function start(scenario: string): void {
           throw new FakeCallError(400, { message: "No such agent" });
         }
         const row = find(input?.directory);
+        if (row.owner !== meId) throw new FakeCallError(400, { message: "Only the owner can change this agent" });
         if (typeof input?.name === "string") row.name = input.name;
         if (typeof input?.model === "string") row.settings.model = input.model;
         if (typeof input?.instructions === "string") row.settings.instructions = input.instructions;
