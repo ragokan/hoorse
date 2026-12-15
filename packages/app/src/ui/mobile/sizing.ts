@@ -104,13 +104,19 @@ export function sizedValue(sizes: SizingValue): number {
 const TIGHT_CONTROL_HEIGHT = 28;
 
 /**
- * Square icon-only buttons. Touch-sized, every icon button is one touch
- * target; pointer-sized, header buttons are larger than toolbar buttons.
+ * Square icon-only buttons. Touch-sized, every icon button is one touch target; pointer-sized, `large` header
+ * buttons are larger than `small` toolbar buttons, and `overlay` controls over a full-window image (the lightbox
+ * and Files image preview toolbar) take the largest step.
  */
-export const ICON_BUTTON_SIZING: Record<"large" | "small", SizingValue> = {
+export const ICON_BUTTON_SIZING: Record<"large" | "small" | "overlay", SizingValue> = {
   large: { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT },
   small: { touch: TOUCH_TARGET, pointer: 20 },
+  overlay: { touch: TOUCH_TARGET, pointer: 40 },
 };
+
+/** The image viewer toolbar's spacing (ZoomableImage): the gap between its overlay controls, and its inset from the viewport edge. */
+export const OVERLAY_TOOLBAR_GAPS: SizingValue = { touch: 4, pointer: 12 };
+export const OVERLAY_TOOLBAR_INSET: SizingValue = { touch: 8, pointer: 16 };
 
 /** The height of a dense toolbar row, such as the composer's. Touch-sized it is one touch target. */
 export const TOOLBAR_CONTROL_SIZES: SizingValue = { touch: TOUCH_TARGET, pointer: TIGHT_CONTROL_HEIGHT };

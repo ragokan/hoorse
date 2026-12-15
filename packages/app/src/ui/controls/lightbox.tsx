@@ -49,13 +49,13 @@ export const LIGHTBOX_FIT = { padding: 16, maxWidth: 960, maxHeight: 640 };
 /** The box a gallery's notice or spinner page takes. */
 export const LIGHTBOX_NOTICE_SIZE: ViewportSize = { width: 320, height: 96 };
 
-/** The toolbar's buttons after the zoom ones (`lightboxActions`): previous, next, save, close. */
-export function lightboxActions(onClose: () => void, gallery: LightboxGallery | undefined, closeTestID: string): ZoomableImageAction[] {
+/** The toolbar's buttons after the zoom ones (`lightboxActions`): previous, next, save, close, with test ids under `id`. */
+export function lightboxActions(onClose: () => void, gallery: LightboxGallery | undefined, id: string): ZoomableImageAction[] {
   const actions: ZoomableImageAction[] = [];
-  if (gallery && gallery.index > 0) actions.push({ icon: "chevron-left", label: "Previous image", onPress: () => gallery.onNavigate(-1) });
-  if (gallery && gallery.index + 1 < gallery.count) actions.push({ icon: "chevron-right", label: "Next image", onPress: () => gallery.onNavigate(1) });
-  if (gallery?.onSave) actions.push({ icon: "download", label: isNative ? "Share image" : "Save image", onPress: gallery.onSave });
-  actions.push({ icon: "x", label: "Close image", onPress: onClose, testID: closeTestID });
+  if (gallery && gallery.index > 0) actions.push({ icon: "chevron-left", label: "Previous image", onPress: () => gallery.onNavigate(-1), testID: `${id}-previous` });
+  if (gallery && gallery.index + 1 < gallery.count) actions.push({ icon: "chevron-right", label: "Next image", onPress: () => gallery.onNavigate(1), testID: `${id}-next` });
+  if (gallery?.onSave) actions.push({ icon: "download", label: isNative ? "Share image" : "Save image", onPress: gallery.onSave, testID: `${id}-save` });
+  actions.push({ icon: "x", label: "Close image", onPress: onClose, testID: `${id}-close` });
   return actions;
 }
 
@@ -110,7 +110,7 @@ function LightboxLayer(p: { lightbox: LightboxProps }) {
   };
   const actions = () => {
     const gallery = props.gallery;
-    return lightboxActions(props.onClose, gallery && !uri() ? { ...gallery, onSave: undefined } : gallery, `${id()}-close`);
+    return lightboxActions(props.onClose, gallery && !uri() ? { ...gallery, onSave: undefined } : gallery, id());
   };
   const statusView = () => (
     <If when={notice()} else={<Spinner size="small" color="foreground-muted" />}>

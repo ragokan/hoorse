@@ -8,8 +8,8 @@ import { cleanup, computed, createAnimatedValue, Easing, effect, Image, type Ima
 import { isNative } from "../../app/platform/form-factor";
 import { safeInsets } from "../../app/platform/safe-area";
 import type { IconName } from "../icons/Icon";
-import { controlSizingForLayout, type ControlSizing, sizingClass } from "../mobile/sizing";
-import { IconButton, resolveIconButtonGapHitSlop } from "./icon-button";
+import { OVERLAY_TOOLBAR_GAPS, OVERLAY_TOOLBAR_INSET, sizingClass, sizedValue } from "../mobile/sizing";
+import { IconButton } from "./icon-button";
 import { cx } from "./shared";
 import { atFitZoom, atMaxZoom } from "./zoom-limits";
 
@@ -90,11 +90,6 @@ const DEFAULT_MAX_SCALE = 8;
 const NO_INTRINSIC_SIZE: ViewportSize = { width: 300, height: 150 };
 const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
-
-/** The toolbar actions sit 8 pt apart on a pointer (4 on touch): 4 pt a side on the Mac reaches 28, none on touch. */
-export function zoomToolbarHitSlop(sizing: ControlSizing) {
-  return resolveIconButtonGapHitSlop(8, sizing);
-}
 
 const SWIPE_START = 8;
 const SWIPE_DISTANCE = 0.25;
@@ -388,10 +383,11 @@ export function ZoomableImage(props: ZoomableImageProps) {
     return Math.max(0, view.width - fitted().width - centeredLeft());
   };
   const controlsVisible = () => isNative || hovered() || focusWithin();
-  // The toolbar sits 8 in from the top-right; the full-screen lightbox adds the status bar, cutout and side insets.
+  // The toolbar sits one overlay inset from the top-right; the full-screen lightbox adds the status bar, cutout and side insets.
   const toolbarStyle = (): ViewStyle => {
     const insets = props.safeAreaToolbar ? safeInsets() : undefined;
-    return { top: 8 + (insets?.top ?? 0), right: 8 + (insets?.right ?? 0), pointerEvents: "box-none" };
+    const inset = sizedValue(OVERLAY_TOOLBAR_INSET);
+    return { top: inset + (insets?.top ?? 0), right: inset + (insets?.right ?? 0), pointerEvents: "box-none" };
   };
   const toolbar = (): (ZoomableImageAction & { disabled: boolean })[] => {
     const scale = zoom();
@@ -519,15 +515,14 @@ export function ZoomableImage(props: ZoomableImageProps) {
           )}
         </View>
       </Scroll>
-      <View class={cx("absolute z-10 flex-row", sizingClass("gap", { touch: 4, pointer: 8 }))} style={toolbarStyle()} testID={`${id()}-toolbar`}>
+      <View class={cx("absolute z-10 flex-row", sizingClass("gap", OVERLAY_TOOLBAR_GAPS))} style={toolbarStyle()} testID={`${id()}-toolbar`}>
         <Each of={toolbar()} key={(action) => action.label}>
           {(action) => (
             <IconButton
               icon={action().icon}
               accessibilityLabel={action().label}
-              size="small"
+              size="overlay"
               disabled={action().disabled}
-              hitSlop={zoomToolbarHitSlop(controlSizingForLayout(false))}
               class="bg-surface2"
               style={controlsVisible() ? undefined : { opacity: 0, pointerEvents: "none" }}
               testID={action().testID}

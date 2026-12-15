@@ -2,7 +2,6 @@
 // passes before and after): Escape, the close button, a press on the image (it stays), a press beside it (it closes),
 // and the arrow keys and the toolbar's previous / next page the gallery.
 import { type App, expect, open, test } from "nsh/test";
-import { zoomToolbarHitSlop } from "../zoomable-image";
 
 const counter = (app: App) => app.texts().find((t) => / \/ 3$/.test(t)) ?? "";
 const overlay = "id:attachment-lightbox-overlay";
@@ -69,17 +68,30 @@ test("the arrow keys and the toolbar's previous / next page the gallery", async 
   app.dispose();
 });
 
-test("the Mac's 1280 lightbox toolbar actions stay 20 pt and reach 28 wide through their 8 pt gaps", async () => {
+test("the Mac's 1280 lightbox toolbar controls are 40 pt with 22 pt glyphs, 12 pt apart and 16 pt in from the top right", async () => {
   const app = await open("./LightboxEntry.tsx", { platform: "macos", width: 1280, height: 800 });
   await app.press("id:open-lightbox");
   await app.waitFor("id:attachment-lightbox-canvas");
   await app.hover("id:attachment-lightbox");
-  const slop = zoomToolbarHitSlop("pointer")!;
-  expect(slop).toEqual({ top: 4, bottom: 4, left: 4, right: 4 });
-  for (const selector of ["id:attachment-lightbox-zoom-in", "id:attachment-lightbox-reset", "label:Next image", "label:Close image"]) {
-    const button = app.layout(selector)!;
-    expect([button.width, button.height]).toEqual([20, 20]);
-    expect(button.width + (slop.left ?? 0) + (slop.right ?? 0)).toBeGreaterThanOrEqual(28);
+  const ids = ["zoom-in", "zoom-out", "reset", "next", "close"];
+  for (const id of ids) {
+    const button = app.layout(`id:attachment-lightbox-${id}`)!;
+    expect([button.width, button.height]).toEqual([40, 40]);
+    const icon = app.layout(`id:attachment-lightbox-${id}-icon`)!;
+    expect([icon.width, icon.height]).toEqual([22, 22]);
   }
+  const buttons = ids.map((id) => app.layout(`id:attachment-lightbox-${id}`)!);
+  for (let i = 1; i < buttons.length; i++) {
+    expect(buttons[i]!.x - (buttons[i - 1]!.x + buttons[i - 1]!.width)).toBe(12);
+  }
+  const toolbar = app.layout("id:attachment-lightbox-toolbar")!;
+  expect(toolbar.x + toolbar.width).toBe(1280 - 16);
+  expect(toolbar.y).toBe(16);
+  // Disabled states stay: zoom out and reset at the fit, and no previous control on the first image.
+  expect(app.accessibility("id:attachment-lightbox-zoom-in")?.disabled).toBe(false);
+  expect(app.accessibility("id:attachment-lightbox-zoom-out")?.disabled).toBe(true);
+  expect(app.accessibility("id:attachment-lightbox-reset")?.disabled).toBe(true);
+  expect(app.accessibility("id:attachment-lightbox-next")?.disabled).toBe(false);
+  expect(app.count("id:attachment-lightbox-previous")).toBe(0);
   app.dispose();
 });

@@ -266,9 +266,9 @@ describe("timeline.media.test", () => {
     await app.press("label:Open mobile.png");
     await app.waitUntil(() => textOf(app, "id:attachment-lightbox-page") === "2 / 4");
     await app.hover("id:attachment-lightbox");
-    // A lightbox action keeps its 20 pt visible frame; only its press area grows.
+    // A lightbox action takes the 40 pt overlay frame (22 pt glyph) on the pointer layout.
     const zoomIn = app.layout("id:attachment-lightbox-zoom-in")!;
-    expect([zoomIn.width, zoomIn.height]).toEqual([20, 20]);
+    expect([zoomIn.width, zoomIn.height]).toEqual([40, 40]);
     await app.press("label:Previous image");
     await app.waitUntil(() => textOf(app, "id:attachment-lightbox-page") === "1 / 4");
     expect(app.count("label:Previous image")).toBe(0);
