@@ -2,18 +2,28 @@
 // which message the reader is in. Kept pure so a scroll's worth of events can be replayed through them
 // and counted; the view applies what they decide.
 //
-// The reading row is the one at the viewport's top: a row partly scrolled off still counts (the
-// outline highlighted it when the top edge was measured with `measureScrollPosition`), and a top row
-// carrying no message reads back to the last row above it that does. `readingMessageIDFromViewable`
-// starts that same scan at the first viewable row instead (any visible pixel, `itemVisibleThreshold: 0`),
-// which the native list reports only when the visible rows change, not on every scroll frame.
+// The remembered reading row (where the chat reopens) is the one at the viewport's top: a row partly
+// scrolled off still counts, and a top row carrying no message reads back to the last row above it that
+// does. `readingMessageIDFromViewable` starts that same scan at the first viewable row instead (any
+// visible pixel, `itemVisibleThreshold: 0`), which the native list reports only when the visible rows
+// change, not on every scroll frame. The outline rail's current prompt uses `readingMessageIDAtLine`:
+// the last message whose top sits at or above a reading line a quarter down the viewport, walked over
+// measured row heights from the list's measured scroll position.
 
 /** Within this distance of the end the reader counts as at the bottom (`AUTO_SCROLL_BOTTOM_THRESHOLD_PX`). */
 export const NEAR_BOTTOM_THRESHOLD = 64;
 
+/** How far below the viewport's top the outline rail's reading line sits. */
+export const READING_LINE_FRACTION = 0.25;
+
 /** The least of a row the reading scan needs. */
 export interface ReadingRowLike {
   readonly item: { readonly messageId?: string };
+}
+
+/** A row the reading-line scan walks: it also needs the item's id to look up its measured height. */
+export interface ReadingLineRowLike extends ReadingRowLike {
+  readonly item: { readonly id?: string; readonly messageId?: string };
 }
 
 /** One viewable row as the scan needs it (`List`'s `ViewToken`). */
@@ -113,4 +123,33 @@ export interface LastRowLike {
 export function lastRowKey(rows: readonly LastRowLike[]): string {
   const last = rows.at(-1);
   return `${rows.length}:${last?.item.id ?? ""}`;
+}
+
+/**
+ * The last message-bearing row whose top sits at or above `lineY` (points below the viewport's
+ * top), walking down from `firstIndex`, whose top sits `offsetIntoFirst` points below the viewport's
+ * top (negative: it starts below the top, such as after a header or padding). `heightOf` returns
+ * the row's measured height, or undefined while it is unknown: the walk stops there rather than
+ * guess, keeping the last row it proved. When the line is above the first row (a header taller
+ * than the line), the last message at or before `firstIndex` stands in.
+ */
+export function readingMessageIDAtLine(
+  rows: readonly ReadingLineRowLike[],
+  heightOf: (row: ReadingLineRowLike) => number | undefined,
+  firstIndex: number,
+  offsetIntoFirst: number,
+  lineY: number,
+): string | null {
+  if (!rows.length) return null;
+  const first = Math.max(0, Math.min(firstIndex, rows.length - 1));
+  let top = -offsetIntoFirst;
+  let messageId: string | null = null;
+  for (let index = first; index < rows.length && top <= lineY; index++) {
+    const row = rows[index]!;
+    if (row.item.messageId) messageId = row.item.messageId;
+    const height = heightOf(row);
+    if (height === undefined || !(height > 0)) break;
+    top += height;
+  }
+  return messageId ?? readingMessageIDAtOrBefore(rows, first);
 }

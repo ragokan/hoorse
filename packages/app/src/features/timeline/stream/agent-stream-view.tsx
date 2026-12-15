@@ -58,8 +58,11 @@ import {
   lastRowKey,
   nearBottomWrite,
   NOT_FOLLOWING_SEND,
+  READING_LINE_FRACTION,
+  readingMessageIDAtLine,
   readingMessageIDAtOrBefore,
   readingMessageIDFromViewable,
+  type ReadingLineRowLike,
   sendFollowReachedEnd,
   sendScrollToEnd,
   type ViewableIndexLike,
@@ -119,6 +122,8 @@ interface StreamModel {
   env: TimelineEnvironment;
   presentation: () => StreamPresentation;
   stats: TurnStatsSource;
+  /** A row's measured height changed (the rail's reading line walks measured heights only). */
+  onRowLayout?: (id: string, height: number) => void;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -420,7 +425,13 @@ function StreamRow(props: { layout: () => StreamLayoutItem; model: StreamModel }
   const footer = () => props.layout().completedFooter;
   const footerFirst = () => props.layout().frameOrder === "footer-then-content";
   return (
-    <View testID="stream-row">
+    <View
+      testID="stream-row"
+      onLayout={(event) => {
+        const height = event.bounds.size.height;
+        if (height > 0) props.model.onRowLayout?.(props.layout().item.id, height);
+      }}
+    >
       <If when={footer() && footerFirst()}>
         <CompletedTurnFooterRow host={() => footer()!} model={props.model} />
       </If>
@@ -883,26 +894,67 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     return Math.max(clear, Math.min(overCentre ? centre + 1 : lift, inList));
   };
 
-  // The prompt the reader is in: the message at the viewport's top, read as the list scrolls.
+  // The remembered reading position: the message at the viewport's top, read as the list scrolls.
   const readingMessageID = signal<string | null>(null);
+  // The rail's current prompt: the last prompt whose top sits at or above a reading line a quarter
+  // down the viewport (`READING_LINE_FRACTION`). The List's measured scroll position says which row
+  // the viewport starts in and how far it cuts into it; the reading line then walks the measured
+  // heights rows report on layout. Estimated heights above the viewport are never summed. At the
+  // list's end the newest prompt is current.
+  const readingLineMessageID = signal<string | null>(null);
+  const rowHeights = new Map<string, number>();
+  let readingPosition: { index: number; offset: number } | null = null;
+  let readingViewportHeight = 0;
+  let readingTopRow: number | null = null;
   let measuring = false;
-  // The reading position when the rail appears: measured once at the viewport's top (the effect
-  // below). While scrolling, the list's viewability report drives it instead (scroll-reading.ts), so
-  // no measure is taken per scroll frame.
+  let measureAgain = false;
+  let readingDisposed = false;
+  cleanup(() => {
+    readingDisposed = true;
+    measureAgain = false;
+  });
+  const rowHeight = (row: ReadingLineRowLike) => (row.item.id ? rowHeights.get(row.item.id) : undefined);
+  const showReadingLine = (position: { index: number; offset: number }) => {
+    if (!railShown() || readingViewportHeight <= 0) return;
+    const messageId = readingMessageIDAtLine(
+      untracked(rows),
+      rowHeight,
+      position.index,
+      position.offset,
+      readingViewportHeight * READING_LINE_FRACTION,
+    );
+    if (messageId && messageId !== untracked(readingLineMessageID)) readingLineMessageID.set(messageId);
+  };
+  // Measured when the rail appears, when a new row becomes the topmost visible one, and as the list
+  // scrolls (one measurement in flight at a time: a scroll during a measurement asks for one more
+  // once it lands). The list reports viewability only when the visible range changes, and the
+  // reading line moves inside that range as the reader scrolls.
   const measureReading = () => {
-    if (measuring || !list) return;
+    if (!list) return;
+    if (measuring) {
+      measureAgain = true;
+      return;
+    }
     measuring = true;
     void list
       .measureScrollPosition()
       .then((position) => {
-        if (!position) return;
+        if (!position || readingDisposed) return;
+        readingPosition = position;
         const messageId = readingMessageIDAtOrBefore(untracked(rows), position.index);
         if (messageId) {
-          readingMessageID.set(messageId);
+          if (messageId !== untracked(readingMessageID)) readingMessageID.set(messageId);
           noteReading(messageId);
         }
+        showReadingLine(position);
       })
-      .finally(() => (measuring = false));
+      .finally(() => {
+        measuring = false;
+        if (measureAgain && !readingDisposed) {
+          measureAgain = false;
+          measureReading();
+        }
+      });
   };
   const updateReadingFromViewable = (viewableItems: readonly ViewableIndexLike[]) => {
     // No row on screen (a footer or pending cards taller than the viewport): the report names no
@@ -915,8 +967,30 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const messageId = readingMessageIDFromViewable(untracked(rows), viewableItems);
     if (messageId && messageId !== untracked(readingMessageID)) readingMessageID.set(messageId);
     noteReading(messageId);
+    let first: number | null = null;
+    for (const token of viewableItems) if (first === null || token.index < first) first = token.index;
+    if (first !== null && first !== readingTopRow) {
+      readingTopRow = first;
+      if (railShown()) measureReading();
+    }
   };
-  const activePromptID = computed(() => resolveActivePromptID(prompts(), readingMessageID()));
+  const onRowLayout = (id: string, height: number) => {
+    if (rowHeights.get(id) === height) return;
+    rowHeights.set(id, height);
+    if (readingPosition) showReadingLine(readingPosition);
+  };
+  const onReadingScroll = (viewportHeight: number) => {
+    readingViewportHeight = viewportHeight;
+    if (railShown()) measureReading();
+  };
+  model.onRowLayout = onRowLayout;
+  const activePromptID = computed(() => {
+    const allPrompts = prompts();
+    if (!allPrompts.length) return null;
+    return nearBottom()
+      ? allPrompts[allPrompts.length - 1]!.messageID
+      : resolveActivePromptID(allPrompts, readingLineMessageID());
+  });
   effect(() => {
     if (railShown()) untracked(measureReading);
   });
@@ -1111,6 +1185,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           if (height > 0 && height !== untracked(metrics).viewportHeight) {
             const hadHeight = untracked(metrics).viewportHeight > 0;
             metrics.set({ ...untracked(metrics), viewportHeight: height });
+            readingViewportHeight = height;
             if (hadHeight && untracked(nearBottom)) repinToTail();
           }
         }}
@@ -1178,6 +1253,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
               metrics.set({ offsetY, viewportHeight: event.size.height, endDistance });
             sendFollow = sendFollowReachedEnd(sendFollow, endDistance);
             if (resized && wasNearBottom) repinToTail();
+            onReadingScroll(event.size.height);
             keyboardDismiss?.onScroll(event);
           }}
           header={

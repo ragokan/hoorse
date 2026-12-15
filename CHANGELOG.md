@@ -28,7 +28,9 @@ phone, tablet and desktop. Your code stays on your machines.
   on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
   Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.
   Archive and Mark as done update the sidebar immediately from a session's menu while the host
-  request runs; a refusal restores the row and shows the existing error. Generated project icons
+  request runs; a refusal restores the row and shows the existing error. The messages rail marks the
+  prompt being read, at a reading line a quarter down the chat and the newest prompt at the bottom,
+  and no longer repeats prompts as new ones stream in. Generated project icons
   show a semibold initial sized from the tile (`round(size × 0.5 + 4)` pt, never under 12: 15 pt
   on the Mac sidebar, 17 pt on phones) on every surface.
 - **Background commands:** a shell that has blocked a turn for three seconds offers **Move to

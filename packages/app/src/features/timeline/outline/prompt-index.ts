@@ -74,6 +74,7 @@ export async function readPromptIndex(input: {
   const start = input.epoch();
   const kept = input.kept?.epoch === start ? input.kept : undefined;
   const prompts: ChatPrompt[] = kept ? [...kept.prompts] : [];
+  const known = new Set(prompts.map((prompt) => prompt.messageID));
   let continuation = kept?.continuation;
   let cursor = continuation;
   do {
@@ -83,7 +84,13 @@ export async function readPromptIndex(input: {
       input.signal,
     );
     input.signal?.throwIfAborted();
-    for (const message of page.data) if (message.type === "user") prompts.push(promptOf(message));
+    // A page without a next cursor leaves the last nonempty page's cursor in place, so a later
+    // read can see prompts that arrived after it. Skip the prompts already held there.
+    for (const message of page.data) {
+      if (message.type !== "user" || known.has(message.id)) continue;
+      known.add(message.id);
+      prompts.push(promptOf(message));
+    }
     // An empty page has no cursor: the last nonempty page's is where the next read resumes.
     if (page.data.length) continuation = page.cursor.next ?? continuation;
     cursor = page.cursor.next ?? undefined;

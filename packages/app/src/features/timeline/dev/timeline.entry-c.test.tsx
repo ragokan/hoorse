@@ -5,6 +5,7 @@ import { warmUp } from "../../../testing/warm-up";
 import { last, openTimeline, scrollUpTo, textOf, inView } from "./test-support";
 
 await warmUp("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+await warmUp("./MessagesRailEntry.tsx", { platform: "macos", width: 1100, height: 900 });
 
 describe("timeline.disclosure.test", () => {
   type App = Awaited<ReturnType<typeof open>>;
@@ -390,7 +391,7 @@ describe("timeline.outline.test", () => {
     const rest = [0, 1, 2].map((index) => app.layout(`id:chat-outline-pill >> nth=${index}`)!.width);
     expect(rest[1]).toBeGreaterThan(rest[2]!);
     // Nudge toward the newer messages until the prompt's row is half off the list's top edge:
-    // any pixel of it on screen is the reading row, as it was when the top edge was measured.
+    // its top is still above the rail's reading line, a quarter down the viewport, so its tick holds.
     const partlyOff = () => {
       const view = app.layout(inChat);
       const list = app.layout("id:agent-stream-list");
@@ -410,7 +411,7 @@ describe("timeline.outline.test", () => {
     expect(pill(1)).toBeGreaterThan(pill(2));
   });
 
-  test("the tick follows the row at the list's top edge, a nudge at a time", async () => {
+  test("the tick follows the prompt at the reading line, a nudge at a time", async () => {
     const app = await openTimeline("media", MEDIA_LAST_PROMPT);
     await app.waitFor("id:chat-outline-rail");
     const promptText = "text:/^Here is everything I found about the retry storm last night/";
@@ -429,23 +430,86 @@ describe("timeline.outline.test", () => {
       return null;
     };
     const seen = new Set<number>();
-    // Nudge toward older messages: the prompt's row leaves the list's top edge and the previous turn's last row
-    // comes under it. The tick is the prompt's while the prompt's row holds the top edge, the previous one's after.
+    // Nudge toward older messages until the prompt's row top crosses the rail's reading line, a quarter down the
+    // viewport: the tick is the prompt's while its top is at or above the line, the previous turn's after.
     for (let step = 0; step < 40; step++) {
       const row = promptRow();
       const list = app.layout("id:agent-stream-list")!;
       if (!row) break;
       const gap = row.y - list.y;
-      if (Math.abs(gap) >= 2) {
+      const line = list.height * 0.25;
+      if (Math.abs(gap - line) >= 2) {
         const index = active();
         seen.add(index);
-        // gap: how far below the list's top edge the prompt's row starts (<= 0: it holds the top edge).
-        expect({ step, gap, index }).toEqual({ step, gap, index: gap <= 0 ? 1 : 0 });
+        // gap: how far below the list's top edge the prompt's row starts (<= line: its top is at or above the line).
+        expect({ step, gap, index }).toEqual({ step, gap, index: gap <= line ? 1 : 0 });
       }
       await app.scroll("id:agent-stream-list", -8);
       await app.wait(90);
     }
     expect([...seen].sort()).toEqual([0, 1]);
+  }, 60_000);
+
+  const railActive = (app: Awaited<ReturnType<typeof open>>) => {
+    const ticks = app.count("id:chat-outline-pill");
+    const widths = Array.from({ length: ticks }, (_, index) => app.layout(`id:chat-outline-pill >> nth=${index}`)?.width ?? 0);
+    const widest = Math.max(...widths);
+    return { ticks, active: widths.map((width, index) => (width === widest ? index : -1)).filter((index) => index >= 0) };
+  };
+  const waitRailActive = (app: Awaited<ReturnType<typeof open>>, index: number, ticks?: number) =>
+    app.waitUntil(() => {
+      const state = railActive(app);
+      return state.active.length === 1 && state.active[0] === index && (ticks === undefined || state.ticks === ticks);
+    });
+  const withRailFixture = async (run: (app: Awaited<ReturnType<typeof open>>) => Promise<void>) => {
+    const app = await open("./MessagesRailEntry.tsx", { platform: "macos", width: 1100, height: 900 });
+    try {
+      await app.waitFor("id:chat-outline-rail");
+      await run(app);
+    } finally {
+      app.dispose();
+    }
+  };
+
+  test("the rail marks the newest prompt at the bottom, the first at the top, and the prompt scrolled to", async () => {
+    await withRailFixture(async (app) => {
+      expect(railActive(app).ticks).toBe(40);
+      // It opens at the bottom: the last prompt is current.
+      await waitRailActive(app, 39);
+      // Pressing the first tick jumps to the top: the first prompt is current.
+      await app.press("id:chat-outline-pill >> nth=0");
+      await waitRailActive(app, 0);
+      for (let step = 0; step < 5; step++) {
+        try {
+          await app.scroll("id:agent-stream-list", -2000);
+        } catch {
+          break;
+        }
+        await app.wait(80);
+      }
+      await waitRailActive(app, 0);
+      // The animated Scroll to bottom control reaches the end: the newest prompt is current there.
+      await app.press("id:scroll-to-bottom-button");
+      await app.wait(800);
+      await waitRailActive(app, 39);
+      // Jumping to a prompt inside the transcript marks its tick, over mixed row heights.
+      await app.press("id:chat-outline-pill >> nth=19");
+      await waitRailActive(app, 19);
+      await app.press("id:chat-outline-pill >> nth=24");
+      await waitRailActive(app, 24);
+    });
+  }, 60_000);
+
+  test("streaming prompts at the pinned end keeps the newest tick current and adds one tick each", async () => {
+    await withRailFixture(async (app) => {
+      await waitRailActive(app, 39, 40);
+      await app.host.send("stream-turn", "New prompt one: please add the missing test.");
+      await app.waitFor("text:New prompt one: please add the missing test.");
+      await waitRailActive(app, 40, 41);
+      await app.host.send("stream-turn", "New prompt two: rename the helper to fullJitter.");
+      await app.waitFor("text:New prompt two: rename the helper to fullJitter.");
+      await waitRailActive(app, 41, 42);
+    });
   }, 60_000);
 });
 
