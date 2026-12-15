@@ -30,6 +30,8 @@ test("the grid lists Needs you first, then Ready to review, In progress and Avai
 });
 
 test("the preview is the last message on one line", () => {
-  expect(previewText(agent("A", { lastMessage: { text: "Two\n  lines   here", time: 1, role: "assistant" } }))).toBe("Two lines here");
+  expect(previewText(agent("A", { lastMessage: { text: "Two\n  lines   here", time: 1, role: "assistant" } }))).toBe(
+    "Two lines here",
+  );
   expect(previewText(agent("B"))).toBeUndefined();
 });

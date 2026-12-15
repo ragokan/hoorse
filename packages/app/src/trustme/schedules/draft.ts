@@ -17,7 +17,10 @@ export interface ScheduleForm {
   unit: EveryUnit;
 }
 
-export type TriggerInput = { type: "cron"; cron: string } | { type: "every"; every: string } | { type: "at"; at: string };
+export type TriggerInput =
+  | { type: "cron"; cron: string }
+  | { type: "every"; every: string }
+  | { type: "at"; at: string };
 
 export type TriggerResult = { ok: true; trigger: TriggerInput } | { ok: false; error: string };
 
@@ -57,7 +60,8 @@ export function triggerFromForm(form: ScheduleForm, now: number): TriggerResult 
   const time = parseTime(form.time);
   if (!date || !time) return { ok: false, error: "Enter the date as YYYY-MM-DD and the time as HH:MM." };
   const at = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]), time.hour, time.minute);
-  if (Number.isNaN(at.getTime()) || at.getDate() !== Number(date[3])) return { ok: false, error: "That date does not exist." };
+  if (Number.isNaN(at.getTime()) || at.getDate() !== Number(date[3]))
+    return { ok: false, error: "That date does not exist." };
   if (at.getTime() <= now) return { ok: false, error: "Pick a time in the future." };
   return { ok: true, trigger: { type: "at", at: at.toISOString() } };
 }

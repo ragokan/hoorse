@@ -11,9 +11,7 @@ let pending: Promise<void> | null = null;
 function load(): void {
   if (loaded() || pending) return;
   pending = import("./screen")
-    .then((module) => {
-      loaded.set(module.DashboardScreen);
-    })
+    .then((module) => loaded.set(module.DashboardScreen))
     .catch((error) => {
       console.warn("Trustme's Dashboard could not load", error);
       failed.set(true);

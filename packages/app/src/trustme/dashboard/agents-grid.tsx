@@ -18,7 +18,10 @@ export function AgentGrid(props: { host: HostStore; store: DashboardAgents }) {
   };
   return (
     <If when={props.store.data() !== undefined} else={<AgentsWaiting host={props.host} store={props.store} />}>
-      <If when={(props.store.data() ?? []).length > 0} else={<Quiet testID="trustme-dashboard-agents-empty">No agents yet.</Quiet>}>
+      <If
+        when={(props.store.data() ?? []).length > 0}
+        else={<Quiet testID="trustme-dashboard-agents-empty">No agents yet.</Quiet>}
+      >
         <View class="flex-row flex-wrap gap-3" testID="trustme-dashboard-agent-grid">
           <Each of={sortAgents(props.store.data() ?? [])} key={(agent) => agent.directory}>
             {(agent) => <AgentCard agent={agent()} onOpen={open} />}
@@ -41,7 +44,10 @@ function AgentsWaiting(props: { host: HostStore; store: DashboardAgents }) {
     <If
       when={props.store.state().phase === "error"}
       else={
-        <If when={props.host.connected()} else={<Quiet testID="trustme-dashboard-offline">Your host is offline.</Quiet>}>
+        <If
+          when={props.host.connected()}
+          else={<Quiet testID="trustme-dashboard-offline">Your host is offline.</Quiet>}
+        >
           <View class="flex-row items-center gap-2 py-3">
             <Spinner size={18} />
             <Quiet>Loading agents…</Quiet>
@@ -51,7 +57,13 @@ function AgentsWaiting(props: { host: HostStore; store: DashboardAgents }) {
     >
       <View class="flex-row items-center gap-2">
         <Quiet>Could not load agents.</Quiet>
-        <Button size="sm" variant="ghost" hitSlop={touchFloorSlop(32)} testID="trustme-dashboard-agents-retry" onPress={() => void props.store.refresh()}>
+        <Button
+          size="sm"
+          variant="ghost"
+          hitSlop={touchFloorSlop(32)}
+          testID="trustme-dashboard-agents-retry"
+          onPress={() => void props.store.refresh()}
+        >
           Retry
         </Button>
       </View>
@@ -62,7 +74,8 @@ function AgentsWaiting(props: { host: HostStore; store: DashboardAgents }) {
 function AgentCard(props: { agent: DashboardAgent; onOpen: (agent: DashboardAgent) => void }) {
   const bucket = () => agentState(props.agent);
   const label = () => STATUS_PRESENTATION[bucket()].label;
-  const when = () => props.agent.activity.lastMessage && describeCompactTimeAgo(props.agent.activity.lastMessage.time).label;
+  const when = () =>
+    props.agent.activity.lastMessage && describeCompactTimeAgo(props.agent.activity.lastMessage.time).label;
   return (
     <Pressable
       role="button"
@@ -79,14 +92,23 @@ function AgentCard(props: { agent: DashboardAgent; onOpen: (agent: DashboardAgen
           <UiText size="base" weight="medium" numberOfLines={1}>
             {props.agent.name}
           </UiText>
-          <View class="flex-row items-center gap-1.5" testID={"trustme-dashboard-agent-status-" + agentKey(props.agent)}>
+          <View
+            class="flex-row items-center gap-1.5"
+            testID={"trustme-dashboard-agent-status-" + agentKey(props.agent)}
+          >
             <StatusIndicator bucket={bucket()} backdrop="surface1" />
             <UiText size="sm" color="foreground-muted" numberOfLines={1}>
               {label()}
             </UiText>
           </View>
         </View>
-        <If when={when()}>{(text) => <UiText size="xs" color="foreground-muted">{text()}</UiText>}</If>
+        <If when={when()}>
+          {(text) => (
+            <UiText size="xs" color="foreground-muted">
+              {text()}
+            </UiText>
+          )}
+        </If>
       </View>
       <UiText size="sm" color="foreground-muted" numberOfLines={2}>
         {previewText(props.agent) ?? "No messages yet."}

@@ -21,11 +21,19 @@ const svgUri = (width: number, height: number, body: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`)}`;
 
 function avatar(fill: string, letter: string): string {
-  return svgUri(64, 64, `<rect width="64" height="64" rx="32" fill="${fill}"/><text x="32" y="42" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#ffffff">${letter}</text>`);
+  return svgUri(
+    64,
+    64,
+    `<rect width="64" height="64" rx="32" fill="${fill}"/><text x="32" y="42" text-anchor="middle" font-family="sans-serif" font-size="28" font-weight="700" fill="#ffffff">${letter}</text>`,
+  );
 }
 
 function signalIcon(): string {
-  return svgUri(64, 64, '<rect width="64" height="64" rx="16" fill="#4c1d95"/><path d="M10 32h10l6-16 10 32 8-22 6 10h14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>');
+  return svgUri(
+    64,
+    64,
+    '<rect width="64" height="64" rx="16" fill="#4c1d95"/><path d="M10 32h10l6-16 10 32 8-22 6 10h14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  );
 }
 
 function RouteRecorder() {
@@ -47,7 +55,12 @@ function fixtureAgents(): DashboardAgent[] {
       owner: "alex",
       sharedWith: [],
       mainSessionId: fixtureIds.idle,
-      activity: { running: false, needsYou: 0, unread: 1, lastMessage: { text: "Standup notes are ready for review.", time: minutesAgo(12), role: "assistant" } },
+      activity: {
+        running: false,
+        needsYou: 0,
+        unread: 1,
+        lastMessage: { text: "Standup notes are ready for review.", time: minutesAgo(12), role: "assistant" },
+      },
     },
     {
       directory: FOLDERS.harbor,
@@ -56,7 +69,12 @@ function fixtureAgents(): DashboardAgent[] {
       owner: "alex",
       sharedWith: ["sam"],
       mainSessionId: fixtureIds.needsPermission,
-      activity: { running: true, needsYou: 1, unread: 0, lastMessage: { text: "Run the billing migration?", time: minutesAgo(4), role: "user", author: "sam" } },
+      activity: {
+        running: true,
+        needsYou: 1,
+        unread: 0,
+        lastMessage: { text: "Run the billing migration?", time: minutesAgo(4), role: "user", author: "sam" },
+      },
     },
     {
       directory: FOLDERS.lab,
@@ -65,7 +83,12 @@ function fixtureAgents(): DashboardAgent[] {
       owner: "alex",
       sharedWith: [],
       mainSessionId: fixtureIds.working,
-      activity: { running: false, needsYou: 0, unread: 2, lastMessage: { text: "Cleared the noisy alerts; two left to tune.", time: minutesAgo(95), role: "assistant" } },
+      activity: {
+        running: false,
+        needsYou: 0,
+        unread: 2,
+        lastMessage: { text: "Cleared the noisy alerts; two left to tune.", time: minutesAgo(95), role: "assistant" },
+      },
     },
     {
       directory: FOLDERS.notes,
@@ -73,7 +96,12 @@ function fixtureAgents(): DashboardAgent[] {
       icon: { color: "rose" },
       owner: "alex",
       sharedWith: ["sam"],
-      activity: { running: false, needsYou: 1, unread: 1, lastMessage: { text: "Saved the trip checklist.", time: minutesAgo(60 * 26), role: "assistant" } },
+      activity: {
+        running: false,
+        needsYou: 1,
+        unread: 1,
+        lastMessage: { text: "Saved the trip checklist.", time: minutesAgo(60 * 26), role: "assistant" },
+      },
     },
   ];
 }
@@ -115,9 +143,9 @@ function start(scenario: string): void {
   transport.addRpcHandler(async (method, input) => {
     switch (method) {
       case "trustme.people.list":
-        return { output: { payload: { me: "alex", people: people.map((person) => ({ ...person })) } } };
+        return { output: { payload: { me: "alex", people } } };
       case "trustme.agents.list":
-        return { output: { payload: { agents: agents.map((agent) => ({ ...agent })) } } };
+        return { output: { payload: { agents } } };
       case "trustme.agent.read": {
         const target = agents.find((agent) => agent.directory === input?.directory);
         if (target) target.activity = { ...target.activity, unread: 0 };
@@ -147,6 +175,6 @@ function start(scenario: string): void {
   ));
 }
 
-void Promise.all([Storage.getItem(SCENARIO_KEY)])
-  .catch(() => [null] as const)
-  .then(([scenario]) => start(scenario ?? "default"));
+void Storage.getItem(SCENARIO_KEY)
+  .catch(() => null)
+  .then((scenario) => start(scenario ?? "default"));

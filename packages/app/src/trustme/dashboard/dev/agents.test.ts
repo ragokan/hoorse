@@ -8,7 +8,12 @@ const row = (extra: Record<string, unknown> = {}) => ({
   owner: "alex",
   sharedWith: ["sam", ""],
   mainSessionId: "ses_harbor",
-  activity: { running: false, needsYou: 2, unread: 1, lastMessage: { text: "Done with the list.", time: 1000, role: "assistant" } },
+  activity: {
+    running: false,
+    needsYou: 2,
+    unread: 1,
+    lastMessage: { text: "Done with the list.", time: 1000, role: "assistant" },
+  },
   ...extra,
 });
 
@@ -28,7 +33,11 @@ test("a daemon row parses into the dashboard agent: owner, sharing and activity"
 test("a row without activity reads as quiet, and a malformed last message is dropped", () => {
   const quiet = parseDashboardAgent(row({ activity: undefined }));
   expect(quiet?.activity).toEqual({ running: false, needsYou: 0, unread: 0 });
-  const odd = parseDashboardAgent(row({ activity: { needsYou: -3, unread: 1.5, running: "yes", lastMessage: { text: "x", time: 1, role: "system" } } }));
+  const odd = parseDashboardAgent(
+    row({
+      activity: { needsYou: -3, unread: 1.5, running: "yes", lastMessage: { text: "x", time: 1, role: "system" } },
+    }),
+  );
   expect(odd?.activity).toEqual({ running: false, needsYou: 0, unread: 1 });
 });
 

@@ -9,7 +9,9 @@ export class DashboardAgents {
   private readonly binding: HostResources;
 
   constructor(readonly host: HostStore) {
-    this.resource = new ExtResource<DashboardAgent[]>("trustme-dashboard-agents", (signal) => readDashboardAgents(host.api, signal));
+    this.resource = new ExtResource<DashboardAgent[]>("trustme-dashboard-agents", (signal) =>
+      readDashboardAgents(host.api, signal),
+    );
     this.binding = new HostResources(host, [this.resource], { events: new Set([AGENTS_CHANGED_EVENT]) });
   }
 
@@ -28,7 +30,9 @@ export class DashboardAgents {
   async markRead(directory: string): Promise<void> {
     await markAgentRead(this.host.api, directory);
     this.resource.patch((agents) =>
-      agents.map((agent) => (agent.directory === directory ? { ...agent, activity: { ...agent.activity, unread: 0 } } : agent)),
+      agents.map((agent) =>
+        agent.directory === directory ? { ...agent, activity: { ...agent.activity, unread: 0 } } : agent,
+      ),
     );
   }
 }

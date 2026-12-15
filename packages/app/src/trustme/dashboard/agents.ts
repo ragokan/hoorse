@@ -45,7 +45,8 @@ function parseLastMessage(value: unknown): AgentActivity["lastMessage"] | undefi
   if (!value || typeof value !== "object") return undefined;
   const row = value as Record<string, unknown>;
   const body = text(row.text);
-  if (body === undefined || typeof row.time !== "number" || (row.role !== "user" && row.role !== "assistant")) return undefined;
+  if (body === undefined || typeof row.time !== "number" || (row.role !== "user" && row.role !== "assistant"))
+    return undefined;
   const author = text(row.author);
   return { text: body, time: row.time, role: row.role, ...(author ? { author } : {}) };
 }
@@ -74,7 +75,9 @@ export function parseDashboardAgent(value: unknown): DashboardAgent | undefined 
     name,
     ...(icon ? { icon } : {}),
     owner: text(row.owner) ?? "",
-    sharedWith: Array.isArray(row.sharedWith) ? row.sharedWith.filter((id): id is string => typeof id === "string" && id.length > 0) : [],
+    sharedWith: Array.isArray(row.sharedWith)
+      ? row.sharedWith.filter((id): id is string => typeof id === "string" && id.length > 0)
+      : [],
     ...(mainSessionId ? { mainSessionId } : {}),
     activity: {
       ...(lastMessage ? { lastMessage } : {}),
@@ -86,12 +89,15 @@ export function parseDashboardAgent(value: unknown): DashboardAgent | undefined 
 }
 
 function unwrap(value: unknown): unknown {
-  return value && typeof value === "object" && !Array.isArray(value) && "payload" in value ? (value as { payload: unknown }).payload : value;
+  return value && typeof value === "object" && !Array.isArray(value) && "payload" in value
+    ? (value as { payload: unknown }).payload
+    : value;
 }
 
 export async function readDashboardAgents(api: OpenCodeApi, signal?: AbortSignal): Promise<DashboardAgent[]> {
   const reply = unwrap(await api.rpc<unknown>("trustme.agents.list", {}, undefined, signal));
-  const rows = reply && typeof reply === "object" && !Array.isArray(reply) ? (reply as { agents?: unknown }).agents : undefined;
+  const rows =
+    reply && typeof reply === "object" && !Array.isArray(reply) ? (reply as { agents?: unknown }).agents : undefined;
   if (!Array.isArray(rows)) throw new Error("The Trustme daemon returned an unexpected agent list.");
   const agents: DashboardAgent[] = [];
   for (const row of rows) {

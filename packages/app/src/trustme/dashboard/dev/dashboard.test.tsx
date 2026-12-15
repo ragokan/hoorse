@@ -11,11 +11,15 @@ const ROUTE_NOW_KEY = "@hoorse:dev/trustme-route-now";
 const SCENARIO_KEY = "@hoorse:dev/trustme-dashboard-scenario";
 const READS_KEY = "@hoorse:dev/trustme-dashboard-reads";
 
-const at = (scenario = "default", window: { platform: "macos" | "android"; width: number; height: number } = WINDOW) => ({
+const at = (
+  scenario = "default",
+  window: { platform: "macos" | "android"; width: number; height: number } = WINDOW,
+) => ({
   ...window,
   storage: { [ROUTE_KEY]: JSON.stringify({ kind: "dashboard" }), [SCENARIO_KEY]: scenario },
 });
-const routeNow = (app: Awaited<ReturnType<typeof open>>) => JSON.parse(app.storage()[ROUTE_NOW_KEY] ?? "null") as Record<string, unknown> | null;
+const routeNow = (app: Awaited<ReturnType<typeof open>>) =>
+  JSON.parse(app.storage()[ROUTE_NOW_KEY] ?? "null") as Record<string, unknown> | null;
 
 await warmUp(ENTRY, at());
 
@@ -25,7 +29,13 @@ test("the home page: the Inbox card, Schedules, Today and the agents grid", asyn
   expect(app.texts()).toContain("Hello, Alex");
   // Inbox: one approval, one question, and a notice for each finished turn nobody has read.
   expect(app.texts()).toContain("Inbox (5)");
-  for (const id of ["approval-per_fx_migration", "question-frm_fx_cache", "notice-aurora", "notice-signal-lab", "notice-notes"]) {
+  for (const id of [
+    "approval-per_fx_migration",
+    "question-frm_fx_cache",
+    "notice-aurora",
+    "notice-signal-lab",
+    "notice-notes",
+  ]) {
     await app.waitFor("id:trustme-inbox-" + id);
   }
   // Harbor's approval is its own; the fixture's edit in a folder no agent owns stays out.

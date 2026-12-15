@@ -5,7 +5,11 @@ import type { FormInfo, PermissionRequest } from "../../../core";
 import type { DashboardAgent } from "../../dashboard/agents";
 import { inboxCount, inboxItems, type InboxSource } from "../model";
 
-const agent = (name: string, extra: Partial<DashboardAgent> = {}, activity: Partial<DashboardAgent["activity"]> = {}): DashboardAgent => ({
+const agent = (
+  name: string,
+  extra: Partial<DashboardAgent> = {},
+  activity: Partial<DashboardAgent["activity"]> = {},
+): DashboardAgent => ({
   directory: "/agents/" + name.toLowerCase(),
   name,
   owner: "alex",
@@ -14,7 +18,12 @@ const agent = (name: string, extra: Partial<DashboardAgent> = {}, activity: Part
   ...extra,
 });
 
-const request = (id: string, sessionID: string): PermissionRequest => ({ id, sessionID, action: "shell", resources: ["ls"] });
+const request = (id: string, sessionID: string): PermissionRequest => ({
+  id,
+  sessionID,
+  action: "shell",
+  resources: ["ls"],
+});
 const question = (id: string, sessionID: string): FormInfo => ({ id, sessionID, title: "Pick one", fields: [] });
 
 function source(extra: Partial<InboxSource> & { folders?: Record<string, string> } = {}): InboxSource {
@@ -76,7 +85,9 @@ test("read state: a read agent has no notice, and only an assistant reply is one
 
 test("a folder's questions and approvals name their agent", () => {
   const harbor = agent("Harbor");
-  const [item] = inboxItems(source({ agents: [harbor], forms: [question("frm_1", "ses_h")], folders: { ses_h: harbor.directory } }));
+  const [item] = inboxItems(
+    source({ agents: [harbor], forms: [question("frm_1", "ses_h")], folders: { ses_h: harbor.directory } }),
+  );
   expect(item?.kind).toBe("question");
   expect(item?.agent.name).toBe("Harbor");
 });

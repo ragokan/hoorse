@@ -45,7 +45,11 @@ export async function runSchedule(host: HostStore, automationID: string): Promis
 }
 
 /** Saves an edited schedule: the new one is created first, then the old one is removed. */
-export async function replaceSchedule(host: HostStore, old: AutomationInfo, input: ScheduleInput): Promise<AutomationInfo> {
+export async function replaceSchedule(
+  host: HostStore,
+  old: AutomationInfo,
+  input: ScheduleInput,
+): Promise<AutomationInfo> {
   const created = await createSchedule(host, input);
   if (old.status === "paused") await hostAutomations(host).pause(created.id);
   await hostAutomations(host).remove(old.id);
