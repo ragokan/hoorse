@@ -3,7 +3,8 @@
 // count, then the popover open), the side panel open on the Work tab, the popover at 940 x 640, and
 // the phone's three screens at 390 x 844 (header with the toggle count, Agent actions with Work, and
 // the side panel sheet on the Work tab). Saved to artifacts/work-card/h4/.
-//   nsh test --target web src/features/session/dev/work-shell.screens.test.tsx
+//   nsh test --target macos src/features/session/dev/work-shell.screens.test.tsx   (the Mac frames)
+//   nsh test --target web --browser <chrome-headless-shell> src/features/session/dev/work-shell.screens.test.tsx   (all frames, phones included)
 import { type App, expect, open, test } from "nsh/test";
 import { WORK_IDS } from "../../../core/fixtures";
 import { createShot } from "../../../testing/screenshot";
@@ -18,6 +19,13 @@ const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen:
 const CARD = { [WORK_ROUTE_KEY]: WORK_IDS.card };
 const shot = createShot(500, (name: string) => `artifacts/work-card/h4/${name}.png`);
 
+/** The Mac window's saved placement, so the real AppKit window opens at the frame's size (ignored in the browser). */
+const windowAt = (width: number, height: number) => ({
+  "nsh.window:main": JSON.stringify({ mode: "normal", bounds: { origin: { x: 0, y: 0 }, size: { width, height } } }),
+});
+/** The platform the entry runs on ("macos" for the AppKit window, "web" for headless Chrome). */
+const platformOf = (app: App) => app.storage()["harness.platform"] ?? "headless";
+
 async function openWork(options: Parameters<typeof open>[1]): Promise<App> {
   const app = await open(ENTRY, { colorScheme: "dark", ...options });
   await app.waitFor("id:session-header", { timeout: 20_000 });
@@ -26,27 +34,31 @@ async function openWork(options: Parameters<typeof open>[1]): Promise<App> {
 }
 
 test("Mac column: 1280 x 720 with the sidebar open, Work button pressed and no count", async () => {
-  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220 } });
+  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } });
   await app.waitFor("id:work-column >> id:work-card");
   await app.waitFor("id:work-card >> text:Repositories");
   expect(app.shows("id:header-work-button")).toBe(true);
   expect(app.shows("id:header-work-badge")).toBe(false);
+  expect(app.layout("id:session-screen")?.width).toBe(1060);
   await shot(app, "01-mac-column-1280x720");
 }, 120_000);
 
 test("1200 pt default: the Work button with its count, then the popover open", async () => {
-  using app = await openWork({ ...MAC_1200, storage: CARD });
+  using app = await openWork({ ...MAC_1200, storage: { ...CARD, ...windowAt(1200, 800) } });
   await app.waitFor("id:header-work-button");
   await app.waitFor("id:header-work-badge >> text:2");
+  expect(app.layout("id:session-screen")?.width).toBe(896);
   await shot(app, "02-work-button-count-1200x800");
   await app.press("id:header-work-button");
   await app.waitFor("id:work-popover >> id:work-card");
   await app.waitFor("id:work-popover >> text:Repositories");
+  // Move the pointer off the button and the card so the frame is at rest (no tooltip, no hovered row).
+  await app.hover("id:workspace-header-title");
   await shot(app, "03-popover-open-1200x800");
 }, 120_000);
 
 test("side panel open on the Work tab: Files, Work 2, then the card sections", async () => {
-  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220 } });
+  using app = await openWork({ ...MAC_1280, storage: { ...CARD, ...SIDEBAR_220, ...windowAt(1280, 720) } });
   await app.waitFor("id:work-column");
   await app.press("id:side-panel-toggle");
   await app.waitFor("id:side-panel-tab-work");
@@ -54,20 +66,24 @@ test("side panel open on the Work tab: Files, Work 2, then the card sections", a
   await app.waitFor("id:side-panel-body >> id:work-card");
   await app.waitFor("id:side-panel-body >> text:Repositories");
   expect(app.shows("id:side-panel-tab-work >> id:side-panel-work-count >> text:2")).toBe(true);
+  await app.hover("id:workspace-header-title");
   await shot(app, "04-side-panel-work-tab-1280x720");
 }, 120_000);
 
 test("popover at 940 x 640", async () => {
-  using app = await openWork({ ...MAC_940, storage: CARD });
+  using app = await openWork({ ...MAC_940, storage: { ...CARD, ...windowAt(940, 640) } });
   await app.waitFor("id:header-work-button");
   await app.press("id:header-work-button");
   await app.waitFor("id:work-popover >> id:work-card");
   await app.waitFor("id:work-popover >> text:Repositories");
+  await app.hover("id:workspace-header-title");
   await shot(app, "05-popover-940x640");
 }, 120_000);
 
 test("phone 390 x 844: header toggle count, Agent actions Work item, side panel sheet on the Work tab", async () => {
   using app = await openWork({ ...PHONE, storage: CARD });
+  // A Mac window is never 390 pt wide (its minimum is 600): the phone frames are drawn in headless Chrome.
+  if (platformOf(app) === "macos") return;
   await app.waitFor("id:session-header >> id:compact-header");
   await app.waitFor("id:side-panel-toggle-badge >> text:2");
   await shot(app, "06-phone-header-390x844");

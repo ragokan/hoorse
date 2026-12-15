@@ -2,7 +2,7 @@
 // session's pending permission dropped so the sample shows two needs like the mockups), every
 // feature registered, opened on the session named by storage "@hoorse:dev/work-route"
 // (default: WORK_IDS.card; fixtureIds.idle is the no-content case).
-import { mount, Storage } from "nsh";
+import { mount, platform, Storage } from "nsh";
 import { HoorseApp, navigate, type Route } from "../../../app";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";
 import { until } from "../../../core/fixtures/test-helpers";
@@ -10,6 +10,9 @@ import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../..";
 
 export const WORK_ROUTE_KEY = "@hoorse:dev/work-route";
+
+// The platform it runs on, for work-shell.screens.test.tsx (a test cannot read it).
+void Storage.setItem("harness.platform", platform.os);
 
 void (async () => {
   const core = createFixtureCore({ offlineHost: false });
