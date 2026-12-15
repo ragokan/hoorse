@@ -9,7 +9,7 @@ import * as fs from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { PLUGIN, ensureTools, jobEnv, pluginEnv } from "./ci-local";
-import { admitAdvisory } from "./heavy-slots";
+import { admitAdvisory, readText } from "./heavy-slots";
 import { junitPasses } from "./test-reports";
 
 const log = (line: string) => console.error(line);
@@ -177,7 +177,7 @@ async function runFiles(
       join(root, t.cwd),
       t.cwd === PLUGIN ? pluginEnv(tmp, argv[0]) : {},
     );
-    if (!ok || !junitPasses(readText(junit)).includes(target)) failed.add(t.file);
+    if (!ok || !junitPasses(readText(junit) ?? "").includes(target)) failed.add(t.file);
   }
   return failed;
 }
@@ -205,14 +205,6 @@ async function test(root: string, inputs: readonly string[], args: readonly stri
     cleanup();
   }
 }
-
-const readText = (path: string) => {
-  try {
-    return fs.readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-};
 
 /** `test`'s files and the runner's arguments, after a second `--`. */
 export function parseArgs(argv: readonly string[]) {
