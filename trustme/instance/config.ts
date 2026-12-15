@@ -4,9 +4,11 @@
 // pool as a remote client.
 //
 //   bun trustme/instance/config.ts --root <dir> --checkout <Trustme's Hoorse checkout> [--oc-plugin <dir>] [--opencode <binary>]
+//     [--browser-person <person id>] [--ardia-binary <path>] [--ardia-home <dir>]
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
-// launchd agent. It starts and stops nothing.
+// launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects the image
+// model: { "azure-image": { "baseURL": "...", "apiKey": "...", "model": "gpt-image-2.5-sunburst" } }.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -18,6 +20,28 @@ export const TRUSTME_OPENCODE_LABEL = "com.ragokan.trustme-opencode";
 export const HOST_POOL_URL = "http://127.0.0.1:7476";
 /** The host's live opencode-improved, under the login home: the plugin of the checkout its coding OpenCode loads. */
 export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
+
+/** The image model image generation uses (AGENTS-MIGRATION.md: azure-image, gpt-image-2.5-sunburst). */
+export const IMAGE_PROVIDER_ID = "azure-image";
+export const IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
+export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
+/** OpenCode's Azure OpenAI provider package (api-key auth, images API). */
+export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure";
+/** Google tools that act through OpenCode's permission prompt (ask, never silently allowed by the instance). */
+export const CONFIRM_TOOL_ACTIONS = [
+  "gmail_send_draft",
+  "gmail_send_message",
+  "calendar_create_event",
+] as const;
+
+export interface ImageProviderOptions {
+  baseURL: string;
+  apiKey: string;
+  /** Deployment/model name; defaults to gpt-image-2.5-sunburst. */
+  model?: string;
+  package?: string;
+  name?: string;
+}
 
 export interface InstanceOptions {
   /** The instance's root, e.g. ~/.trustme. */
@@ -38,6 +62,16 @@ export interface InstanceOptions {
   poolUrl?: string;
   ccProxyPath?: string;
   claudePath?: string;
+  /** Person id of the browser's owner; Ardia tools run only in turns by this person. */
+  browserPerson?: string;
+  /** The ardia command; the CLI defaults it to <login home>/.local/bin/ardia. */
+  ardiaBinary?: string;
+  /** The login home Ardia children use as HOME; the CLI defaults it to the login home. */
+  ardiaHome?: string;
+  /** Default model for OpenCode's generate_image tool (default azure-image/gpt-image-2.5-sunburst). */
+  imageModel?: string;
+  /** The Azure image provider settings from host config; absent leaves image generation unwired. */
+  imageProvider?: ImageProviderOptions;
 }
 
 /** Where everything of an instance at `root` lives. */
@@ -85,12 +119,21 @@ export function instanceEnvironment(options: InstanceOptions): Record<string, st
   };
 }
 
-/** The instance's opencode.json: opencode-improved with its own cc-proxy root, and Trustme's plugin. */
+/** The instance's opencode.json: opencode-improved with its own cc-proxy root, Trustme's plugin with its options, and image generation. */
 export function openCodeConfig(options: InstanceOptions) {
   const paths = instancePaths(options.root);
+  const provider = options.imageProvider;
+  const imageModelId = provider?.model ?? IMAGE_MODEL_ID;
+  const pluginOptions: Record<string, unknown> = { root: options.root };
+  if (options.browserPerson) pluginOptions.browserPerson = options.browserPerson;
+  if (options.ardiaBinary) pluginOptions.ardiaBinary = options.ardiaBinary;
+  if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
   return {
     websearch: { provider: "exa" },
-    permissions: [{ action: "websearch", resource: "*", effect: "allow" }],
+    permissions: [
+      { action: "websearch", resource: "*", effect: "allow" },
+      ...CONFIRM_TOOL_ACTIONS.map((action) => ({ action, resource: "*", effect: "ask" })),
+    ],
     plugins: [
       {
         package: options.ocPlugin,
@@ -99,9 +142,31 @@ export function openCodeConfig(options: InstanceOptions) {
           ...(options.ccProxyPath ? { ccProxyPath: options.ccProxyPath } : {}),
         },
       },
-      { package: join(options.checkout, "trustme", "opencode-plugin") },
+      {
+        package: join(options.checkout, "trustme", "opencode-plugin"),
+        options: pluginOptions,
+      },
     ],
-    experimental: { todo: true },
+    experimental: {
+      todo: true,
+      image_generate: {
+        model: options.imageModel ?? IMAGE_PROVIDER_ID + "/" + imageModelId,
+      },
+    },
+    ...(provider
+      ? {
+          providers: {
+            [IMAGE_PROVIDER_ID]: {
+              package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
+              name: provider.name ?? "Azure image",
+              settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
+              models: {
+                [imageModelId]: { type: "image", name: "GPT Image 2.5 Sunburst" },
+              },
+            },
+          },
+        }
+      : {}),
   };
 }
 
@@ -186,6 +251,32 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
   return files;
 }
 
+/** Host config <root>/providers.json's azure-image entry, when present. */
+export function readImageProvider(root: string): ImageProviderOptions | undefined {
+  const path = join(root, "providers.json");
+  if (!existsSync(path)) return undefined;
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as { "azure-image"?: unknown };
+  const entry = parsed["azure-image"];
+  if (!entry || typeof entry !== "object") return undefined;
+  const value = entry as Record<string, unknown>;
+  if (
+    typeof value.baseURL !== "string" ||
+    !value.baseURL ||
+    typeof value.apiKey !== "string" ||
+    !value.apiKey
+  )
+    throw new Error("trustme instance: providers.json azure-image needs baseURL and apiKey");
+  const optional = (key: string) =>
+    typeof value[key] === "string" && value[key] ? (value[key] as string) : undefined;
+  return {
+    baseURL: value.baseURL,
+    apiKey: value.apiKey,
+    ...(optional("model") ? { model: optional("model") } : {}),
+    ...(optional("package") ? { package: optional("package") } : {}),
+    ...(optional("name") ? { name: optional("name") } : {}),
+  };
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
@@ -202,6 +293,10 @@ if (import.meta.main) {
     process.exit(2);
   }
   const ocPlugin = flag("oc-plugin");
+  const browserPerson = flag("browser-person");
+  const ardiaHome = resolve(flag("ardia-home") ?? home);
+  const ardiaBinary = resolve(flag("ardia-binary") ?? join(ardiaHome, ".local", "bin", "ardia"));
+  const imageProvider = readImageProvider(resolve(root)) ?? undefined;
   const files = writeInstance({
     root: resolve(root),
     checkout: resolve(checkout),
@@ -211,6 +306,10 @@ if (import.meta.main) {
       .map((dir) => join(home, dir))
       .concat(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
       .join(":"),
+    ...(browserPerson ? { browserPerson } : {}),
+    ardiaBinary,
+    ardiaHome,
+    ...(imageProvider ? { imageProvider } : {}),
   });
   for (const path of Object.keys(files)) console.log(`wrote ${path}`);
   const plist = instancePaths(resolve(root)).plist;
