@@ -105,9 +105,9 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
     const { sessionID, ops, expectedRev } = parseApply(input);
     const workOps = ops.filter(isWorkOp);
     const annotationOps = ops.filter(isAnnotationOp);
-    if (annotationOps.length === 0) {
+    if (workOps.length > 0 && annotationOps.length === 0) {
       // A work-only batch never creates or bumps the annotation and ignores expectedRev. The work
-      // writer takes the shared annotations lock itself.
+      // writer takes the shared annotations lock itself. An empty batch stays on the annotation path.
       const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(
         mapMissingSession,
       );

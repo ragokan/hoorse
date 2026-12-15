@@ -218,9 +218,10 @@ export async function resolveRef(
       "graphql",
       "-f",
       `query=${REF_QUERY}`,
-      "-F",
+      // Raw strings for owner and name: a repository named like a number must not be coerced.
+      "-f",
       `owner=${owner}`,
-      "-F",
+      "-f",
       `name=${name}`,
       "-F",
       `number=${ref.number}`,

@@ -159,6 +159,42 @@ test("resolveRef maps an issue and a pull request with the canonical name", asyn
   });
 });
 
+test("resolveRef passes owner and name as raw strings and only number coerced", async () => {
+  const fake = useFake({
+    "api graphql": {
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            nameWithOwner: "12345/67890",
+            issueOrPullRequest: {
+              __typename: "Issue",
+              title: "Numeric repo",
+              url: "https://github.com/12345/67890/issues/7",
+              state: "OPEN",
+            },
+          },
+        },
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "12345/67890", number: 7 })).toMatchObject({
+    ok: true,
+    value: { ref: "12345/67890#7", kind: "issue", title: "Numeric repo" },
+  });
+  const call = fake.calls().find((entry) => entry[0] === "api" && entry[1] === "graphql");
+  expect(call).toBeDefined();
+  expect(call!.slice(2, 4)).toEqual(["-f", expect.stringContaining("query=")]);
+  expect(call).toContain("owner=12345");
+  expect(call).toContain("name=67890");
+  expect(call).toContain("number=7");
+  const owners = call!.flatMap((arg, index) => (arg === "owner=12345" ? [call![index - 1]] : []));
+  const names = call!.flatMap((arg, index) => (arg === "name=67890" ? [call![index - 1]] : []));
+  const numbers = call!.flatMap((arg, index) => (arg === "number=7" ? [call![index - 1]] : []));
+  expect(owners).toEqual(["-f"]);
+  expect(names).toEqual(["-f"]);
+  expect(numbers).toEqual(["-F"]);
+});
+
 test("resolveRef maps GraphQL not-found errors and unreadable output", async () => {
   useFake({
     "api graphql": {

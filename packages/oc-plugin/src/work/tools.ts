@@ -65,6 +65,18 @@ async function workWrite<T>(
   return run(written);
 }
 
+/** GitHub allows longer titles than a link stores; keep it within the limit, marked with an ellipsis. */
+function linkTitle(title: string): string {
+  const trimmed = title.trim();
+  const points = Array.from(trimmed);
+  if (points.length <= WORK_LIMITS.title) return trimmed;
+  const head = points
+    .slice(0, WORK_LIMITS.title - 1)
+    .join("")
+    .trimEnd();
+  return `${head}…`;
+}
+
 function shortRepo(input: string): boolean {
   return /^#[1-9][0-9]*$/.test(input.trim());
 }
@@ -214,7 +226,7 @@ export function createWorkTools(ctx: Context): Info[] {
           link: {
             ref: canonical,
             kind: resolved.value.kind,
-            title: resolved.value.title,
+            title: linkTitle(resolved.value.title),
             ...(parentRef ? { parent: parentRef } : {}),
             messageID: context.messageID,
             callID: context.id,

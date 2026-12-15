@@ -115,16 +115,53 @@ test("a work-only batch never creates the annotation key", async () => {
     sessionID: session.id,
     ops: [{ op: "needs.resolve", id: "need_missing" }],
   });
+  // An unknown id is a no-op: no record is created and the reply reports the unchanged state.
   expect(reply).toEqual({
     annotation: { v: 1, sessionID: session.id, rev: 0 },
-    work: { v: 1, sessionID: session.id, rev: 1, links: [], needs: [] },
+    work: { v: 1, sessionID: session.id, rev: 0, links: [], needs: [] },
   });
+  const saved = await service.client.session.get({ sessionID: session.id });
+  expect(saved.metadata).toEqual({ other: "keep" });
+  expect(Object.hasOwn(saved.metadata ?? {}, WORK_KEY)).toBe(false);
+  expect(Object.hasOwn(saved.metadata ?? {}, "opencode-improved")).toBe(false);
+}, 30_000);
+
+test("a no-op work-only write leaves existing metadata byte-identical and keeps rev", async () => {
+  const session = await create({ other: "keep" });
+  const work = workRecord(session.id, 2, true);
+  const seeded = meta({ other: "keep", [WORK_KEY]: work });
+  await service.client.session.update({ sessionID: session.id, metadata: seeded });
+  const before = JSON.stringify(
+    (await service.client.session.get({ sessionID: session.id })).metadata,
+  );
+  const reply = await rpc("annotations.apply", {
+    sessionID: session.id,
+    ops: [{ op: "needs.resolve", id: "need_missing" }],
+  });
+  expect(reply).toEqual({
+    annotation: { v: 1, sessionID: session.id, rev: 0 },
+    work,
+  });
+  const saved = await service.client.session.get({ sessionID: session.id });
+  expect(JSON.stringify(saved.metadata)).toBe(before);
+  expect(readWork(saved)).toEqual(work);
+}, 30_000);
+
+test("an empty ops batch keeps the annotation path: it bumps the annotation and creates no work", async () => {
+  const session = await create({ other: "keep" });
+  const reply = await rpc("annotations.apply", { sessionID: session.id, ops: [] });
+  expect(reply).toEqual({ annotation: { v: 1, sessionID: session.id, rev: 1 } });
+  expect(reply).not.toHaveProperty("work");
   const saved = await service.client.session.get({ sessionID: session.id });
   expect(saved.metadata).toEqual({
     other: "keep",
-    [WORK_KEY]: { v: 1, sessionID: session.id, rev: 1, links: [], needs: [] },
+    "opencode-improved": { v: 1, sessionID: session.id, rev: 1 },
   });
-  expect(Object.hasOwn(saved.metadata ?? {}, "opencode-improved")).toBe(false);
+  expect(Object.hasOwn(saved.metadata ?? {}, WORK_KEY)).toBe(false);
+  // expectedRev still applies on the annotation path.
+  await expect(
+    rpc("annotations.apply", { sessionID: session.id, expectedRev: 0, ops: [] }),
+  ).rejects.toMatchObject({ type: "annotations.policy", data: { code: "stale_rev" } });
 }, 30_000);
 
 test("a side-chat.open write leaves the work key intact and returns no work", async () => {
@@ -241,18 +278,15 @@ test("a subagent child and a fork read as empty and start their own record", asy
       sessionID: copy.id,
       ops: [{ op: "needs.resolve", id: "need_a" }],
     });
+    // A copied record names the parent, so the copy's own record is empty and the unknown id is a
+    // no-op: the copy gets no record until its first real write.
     expect(reply).toEqual({
       annotation: { v: 1, sessionID: copy.id, rev: 0 },
-      work: { v: 1, sessionID: copy.id, rev: 1, links: [], needs: [] },
+      work: { v: 1, sessionID: copy.id, rev: 0, links: [], needs: [] },
     });
     const stored = await service.client.session.get({ sessionID: copy.id });
-    expect(readWork(stored)).toEqual({
-      v: 1,
-      sessionID: copy.id,
-      rev: 1,
-      links: [],
-      needs: [],
-    });
+    expect(readWork(stored)).toBeNull();
+    expect(stored.metadata?.[WORK_KEY]).toEqual(copy.metadata?.[WORK_KEY]);
     if (copy.metadata?.other !== undefined) expect(stored.metadata?.other).toBe("keep");
   }
   expect((await service.client.session.get({ sessionID: parent.id })).metadata).toEqual(

@@ -214,10 +214,17 @@ test("work_link resolves kind and title through gh, records provenance, and nest
   });
   expect(record?.links[0]?.added).toBeGreaterThan(0);
 
-  // Relinking the same ref is idempotent (still one link).
+  // Relinking the same ref is idempotent: one link, same provenance, and no write or rev bump.
+  const snapshot = JSON.stringify((await service.client.session.get({ sessionID })).metadata);
   const again = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#12" }));
   expect(again).toMatchObject({ ref: "Acme/Widget#12", kind: "pr", title: "Add the card" });
   expect((await stored(service.client, sessionID))?.links).toHaveLength(1);
+  expect((await stored(service.client, sessionID))?.rev).toBe(1);
+  expect(JSON.stringify((await service.client.session.get({ sessionID })).metadata)).toBe(snapshot);
+  expect((await stored(service.client, sessionID))?.links[0]).toMatchObject({
+    messageID: message!.id,
+    callID: entry!.id,
+  });
 
   // An unknown parent is refused before any write.
   refusal(
@@ -422,4 +429,108 @@ test("the tools do not hang or throw when gh and git are absent", async () => {
     removed: [],
   });
   expect(Date.now() - started).toBeLessThan(15_000);
+}, 60_000);
+
+test("a long GitHub title is truncated to 120 code points with a trailing ellipsis", async () => {
+  const long = "A".repeat(200);
+  const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: long }) });
+  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
+  const result = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#12" }));
+  const title = Array.from(String(result.title));
+  expect(title).toHaveLength(120);
+  expect(title.at(-1)).toBe("…");
+  expect(String(result.title)).toBe("A".repeat(119) + "…");
+  const record = await stored(service.client, sessionID);
+  expect(record?.links[0]?.title).toBe("A".repeat(119) + "…");
+}, 60_000);
+
+test("a nested link through the tool stores its parent and unlinking the parent removes it", async () => {
+  const fake = await fakeGh({
+    ...LOGGED_IN,
+    "api graphql": {
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            nameWithOwner: "Acme/Widget",
+            issueOrPullRequest: {
+              __typename: "PullRequest",
+              title: "Child item",
+              url: "https://github.com/Acme/Widget/pull/2",
+              state: "OPEN",
+              isDraft: false,
+              merged: false,
+            },
+          },
+        },
+      }),
+    },
+  });
+  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
+  const parent = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#1" }));
+  expect(parent).toMatchObject({ ref: "Acme/Widget#1" });
+  const child = output(
+    await invoke(service, sessionID, "work_link", {
+      ref: "Acme/Widget#2",
+      parent: "Acme/Widget#1",
+    }),
+  );
+  expect(child).toMatchObject({ ref: "Acme/Widget#2", parent: "Acme/Widget#1" });
+  const record = await stored(service.client, sessionID);
+  expect(record?.links.map((link) => ({ ref: link.ref, parent: link.parent }))).toEqual([
+    { ref: "Acme/Widget#1", parent: undefined },
+    { ref: "Acme/Widget#2", parent: "Acme/Widget#1" },
+  ]);
+  const removed = output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#1" }));
+  expect(new Set(removed.removed as string[])).toEqual(new Set(["Acme/Widget#1", "Acme/Widget#2"]));
+  expect((await stored(service.client, sessionID))?.links).toEqual([]);
+}, 60_000);
+
+test("no-op tool writes leave metadata and rev untouched and never create a record", async () => {
+  const fake = await fakeGh({ ...LOGGED_IN });
+  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
+  const empty = await service.client.session.get({ sessionID });
+  // Unlinking an unlinked ref on a session with no record: no record is created.
+  expect(
+    output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#99" })),
+  ).toEqual({
+    removed: [],
+  });
+  expect(await stored(service.client, sessionID)).toBeNull();
+  expect(JSON.stringify((await service.client.session.get({ sessionID })).metadata)).toBe(
+    JSON.stringify(empty.metadata),
+  );
+  // Resolving an unknown need likewise.
+  expect(output(await invoke(service, sessionID, "needs_user_done", { id: "need_nope" }))).toEqual({
+    resolved: false,
+  });
+  expect(await stored(service.client, sessionID)).toBeNull();
+
+  const work = seedRecord(
+    sessionID,
+    [
+      { ref: "Acme/Widget#1", kind: "issue", title: "Parent", added: 1 },
+      { ref: "Acme/Widget#2", kind: "pr", title: "Child", added: 2, parent: "Acme/Widget#1" },
+    ],
+    [
+      {
+        id: "need_a",
+        title: "Need",
+        messageID: "msg_1",
+        callID: "call_1",
+        created: 3,
+      },
+    ],
+  );
+  await service.client.session.update({ sessionID, metadata: metadata(work) });
+  const before = JSON.stringify((await service.client.session.get({ sessionID })).metadata);
+  expect(output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Other#7" }))).toEqual({
+    removed: [],
+  });
+  expect(
+    output(await invoke(service, sessionID, "needs_user_done", { id: "need_missing" })),
+  ).toEqual({
+    resolved: false,
+  });
+  expect(JSON.stringify((await service.client.session.get({ sessionID })).metadata)).toBe(before);
+  expect((await stored(service.client, sessionID))?.rev).toBe(1);
 }, 60_000);

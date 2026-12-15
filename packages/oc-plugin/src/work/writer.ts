@@ -1,4 +1,5 @@
 import type { SessionInfo } from "@opencode/client";
+import { isDeepStrictEqual } from "node:util";
 import { locked } from "../runtime/locks.js";
 import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
 import { applyOps, WorkError } from "./ops.js";
@@ -47,6 +48,9 @@ async function writeSessionWork(
 ): Promise<WorkWrite> {
   const before = currentWork(session);
   const after = applyOps(before, ops);
+  // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
+  if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
+    return { before, after: before, session };
   await client.session.update(
     { sessionID: session.id, metadata: workMetadata(session, after) },
     { signal },
