@@ -1,5 +1,6 @@
 // The Work card feature's entry points. The shell (H4) imports only from here.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
+import { effect } from "nsh";
 import { useCore } from "../../core";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
@@ -37,5 +38,7 @@ export function useWorkSummary(
     const host = core.host(hostId);
     return host ? workModel(host, sessionId) : emptyWorkModel();
   };
+  // Observing reads work.state once, so a session that only has a repository learns it has content.
+  effect(() => model().observe());
   return { count: () => model().count(), hasContent: () => model().hasContent(), model };
 }
