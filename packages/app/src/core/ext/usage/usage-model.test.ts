@@ -132,8 +132,8 @@ describe("usage format", () => {
       formatTimeOfDay(at);
       formatDateTime(at, true);
       formatDateTime(at);
-      shortWeekday(at);
-      shortMonthDay(at);
+      formatResetAt(at);
+      formatResetAt(at, at.getTime() - 3 * 86400_000);
       formatNumber(1234.5678, 4);
     };
     render();
