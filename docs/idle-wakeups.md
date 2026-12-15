@@ -154,7 +154,7 @@ What pausing the heartbeat would change:
   also what detects an overdue heartbeat after a wake through `reconnectIfSuspended`, though
   suspend detection is disabled while hidden.
 
-No heartbeat change is made here; the decision is left to the lead and user.
+**Decision (2026-12-15): the heartbeat is not paused while hidden.** The 15 s presence heartbeats also renew the lease, so pausing the 10 s ping alone saves almost nothing, and pausing every frame lets the lease lapse and costs focused-session push suppression, desktop completion notifications and a backgrounded desktop's suppression of phone push. The proof the user asked for (presence and push routing unchanged) cannot be given for a pause that saves anything.
 
 ## Android emulator
 
@@ -187,8 +187,7 @@ fix; both runs are the no-host launch idle path, not History with a host's sessi
 
 ## Checks and limits
 
-Run in the `instant-idle` worktree on `ragair` / `ragdevbox` through `rb.sh` with
-`RB_NSH=nightly-ec27ee3`:
+Run through the build runner (`rb.sh`) with `RB_NSH=nightly-ec27ee3`:
 
 - `nsh test src/app/idle-wakeups.test.tsx`: base `b555fd4` 2 passed, 2 failed (hidden timer
   fired 1 instead of 0; History age-clock test failed the same assertion); fixed 4 passed.
