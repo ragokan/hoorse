@@ -54,6 +54,11 @@ test("a gesture that moves a view and moves it back is anchor-bounced", () => {
   expect(kinds(findFlickers(frames([{ y: 10 }, { y: 14 }, { y: 14 }, { y: 10 }]), probe, gesture))).toEqual([[3, "anchor-bounced"]]);
 });
 
+test("a view that moves one way and then back the other way within two frames overshoots", () => {
+  expect(kinds(findFlickers(frames([{ y: 100 }, { y: 200 }, { y: 150 }]), probe, gesture))).toEqual([[2, "anchor-overshot"]]);
+  expect(findFlickers(frames([{ y: 100 }, { y: 150 }, { y: 200 }]), probe, gesture)).toEqual([]);
+});
+
 test("a move under half a point is not reported", () => {
   expect(findFlickers(frames([{ y: 10 }, { y: 10.4 }]), probe, steady)).toEqual([]);
 });
