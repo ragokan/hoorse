@@ -40,8 +40,8 @@ test("a generated project icon takes the colour its project name alone derives",
   app.dispose();
 });
 
-test("a generated initial scales from its badge: 15 pt on the 22 pt pointer badge, 17 on the 26 pt touch one, semibold", async () => {
-  for (const [platform, width, tile, font] of [["macos", 1200, 22, 15], ["android", 384, 26, 17]] as const) {
+test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer badge, 15.5 on the 26 pt touch one, semibold", async () => {
+  for (const [platform, width, tile, font] of [["macos", 1200, 22, 13.5], ["android", 384, 26, 15.5]] as const) {
     const app = await open(ENTRY, { platform, width, height: 850 });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const selector = "id:sidebar-row-project-icon-ses_fx_idle >> id:project-icon-fallback";

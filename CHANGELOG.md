@@ -42,8 +42,8 @@ phone, tablet and desktop. Your code stays on your machines.
   request runs; a refusal restores the row and shows the existing error. The messages rail marks the
   prompt being read, at a reading line a quarter down the chat and the newest prompt at the bottom,
   and no longer repeats prompts as new ones stream in. Generated project icons
-  show a semibold initial sized from the tile (`round(size × 0.5 + 4)` pt, never under 12: 15 pt
-  on the Mac sidebar, 17 pt on phones) on every surface.
+  show a semibold initial sized from the tile (`size × 0.5 + 2.5` pt, never under 12: 13.5 pt
+  on the Mac sidebar, 15.5 pt on phones) on every surface.
 - **Background commands:** a shell that has blocked a turn for three seconds offers **Move to
   background** at the right of the composer's pill row, or with Cmd+B on the Mac. The command
   keeps running as a background job and the turn continues.

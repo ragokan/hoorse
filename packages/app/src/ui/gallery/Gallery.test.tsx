@@ -304,20 +304,20 @@ test("inline rename: typing in another input commits on blur", async () => {
   expect(app.shows("id:rename-field")).toBe(false);
 });
 
-test("ProjectIcon sizes the initial from its tile: round(size × 0.5 + 4) pt, at least 12 pt, semibold", async () => {
-  // The 12 pt floor lifts the 14 pt tile; 16 pt tiles sit at the floor, the sidebar badges at 15 and 17.
-  expect(projectIconTextSize(22)).toBe(15);
-  expect(projectIconTextSize(26)).toBe(17);
+test("ProjectIcon sizes the initial from its tile: size × 0.5 + 2.5 pt, at least 12 pt, semibold", async () => {
+  // The 12 pt floor lifts the 14 pt tile; 16 pt tiles sit at the floor, the sidebar badges at 13.5 and 15.5.
+  expect(projectIconTextSize(22)).toBe(13.5);
+  expect(projectIconTextSize(26)).toBe(15.5);
   expect(projectIconTextSize(16)).toBe(12);
   expect(projectIconTextSize(14)).toBe(12);
-  expect(projectIconTextSize(40)).toBe(24);
+  expect(projectIconTextSize(40)).toBe(22.5);
   expect(projectIconTextSize(10)).toBe(12);
   const app = await openGallery("sidebar-kit");
   const cases = [
     { text: "P", tile: 16, font: 12 },
     { text: "P", tile: 14, font: 12 },
-    { text: "N", tile: 24, font: 16 },
-    { text: "N", tile: 32, font: 20 },
+    { text: "N", tile: 24, font: 14.5 },
+    { text: "N", tile: 32, font: 18.5 },
   ];
   for (const [index, row] of cases.entries()) {
     const fallback = `id:project-icon-fallback >> nth=${index}`;
