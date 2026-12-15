@@ -3,7 +3,7 @@ import { testDirectory } from "./helpers/cleanup.ts";
 import { assertSafeDaemonPort, getAvailablePort } from "../../../test-utils/ports";
 import { runHoorseCli, startTestDaemon, testDaemonEnv } from "./helpers/test-daemon.ts";
 
-const PROTECTED_PORTS = [6767, 6768, 6868, 6869, 3737, 49374];
+const PROTECTED_PORTS = [6767, 6768, 6868, 6869, 3737, 3738, 49374];
 
 test("44-test-daemon-port-guard", async () => {
   // Test daemons must never bind the production or dev daemon ports.
