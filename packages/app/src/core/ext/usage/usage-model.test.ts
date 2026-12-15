@@ -155,10 +155,13 @@ describe("usage format", () => {
 
 describe("usage averages", () => {
   each([
-    [69, "default"],
-    [70, "warning"],
-    [90, "warning"],
-    [91, "danger"],
+    [0, "default"],
+    [59, "default"],
+    [60, "warning"],
+    [85, "warning"],
+    [86, "strong"],
+    [99, "strong"],
+    [100, "danger"],
   ])("keeps the tone at %s percent used", (percent, tone) => {
     expect(usageTone(Number(percent))).toBe(tone);
   });

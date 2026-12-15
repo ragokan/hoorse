@@ -152,6 +152,16 @@ export function buildInkColors(ink: InkPalette) {
   // The fills (destructive, statusDanger), the dots and the syntax red stay the palette's own.
   const destructiveText = opaqueStep(surface3, ink.destructive, foreground, 4.5);
   const dangerText = opaqueStep(surface2, ink.red, foreground, 4.5);
+  // The bolder orange for usage over 85% (and under danger): the palette orange deepened and saturated
+  // toward a strong orange, #ff6600; as text it is lifted toward amber, #ffb800, just enough to keep at
+  // least the warning's contrast on surface2 (the lightest surface usage figures sit on).
+  const statusWarningStrong = mixColor(ink.orange, "#ff6600", 0.65);
+  const statusWarningStrongText = opaqueStep(
+    surface2,
+    statusWarningStrong,
+    "#ffb800",
+    contrastRatio(surface2, ink.orange),
+  );
   const border = alpha(ink.text, 0.075);
   const borderAccent = alpha(ink.text, 0.13);
   const foregroundMuted = opaqueStep(surface2, ink.dimmed, ink.text, 4.5);
@@ -221,6 +231,8 @@ export function buildInkColors(ink: InkPalette) {
     statusDanger: ink.red,
     statusDangerText: dangerText,
     statusWarning: ink.orange,
+    statusWarningStrong,
+    statusWarningStrongText,
     statusMerged: ink.purple,
     statusIdle: ink.yellow,
     statusRunning: ink.cyan,

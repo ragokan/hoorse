@@ -1,8 +1,8 @@
 // The sidebar's Usage pin, a pressable line on the sidebar with a hairline ring (no fill at rest), one line at a constant 32 pt
 // on every platform (44 pt press area on touch through 6 pt vertical slop) whatever the sources: with one source, its 12 pt mark, the pinned window's name ("Weekly"), a thin
 // bar resting on the line's bottom and the figure; with two or more, the pre-Ink line --- each source's mark and figure side by side,
-// 12 pt apart, no window names or bars, truncating instead of wrapping (`xs`, tabular, `status-warning` /
-// `status-danger` when high), for the sidebar host. Only sources the host has show: the cc-proxy Claude pool once read, the OpenCode Go
+// 12 pt apart, no window names or bars, truncating instead of wrapping (`xs`, tabular, coloured by the
+// same usage tone as the modal), for the sidebar host. Only sources the host has show: the cc-proxy Claude pool once read, the OpenCode Go
 // usage while the host has a workspace with Go, the OpenDesign quota while the host has an account, and
 // the Azure costs while the host's daemon answers them; a host with none shows nothing. The owner's
 // strip runs Claude, OpenCode, OpenDesign, Azure in that order — each figure is its
@@ -29,7 +29,7 @@ import {
 import { sidebarUsageAverages } from "../../core/stores/usage";
 import { Progress } from "nsh/base";
 import { cx, layoutClass, Pressable, sizingClass, UiText, USAGE_PIN, verticalHitSlop } from "../../ui";
-import { UsageSourceIcon, useMinuteClock, type UsageSourceId } from "./parts";
+import { TONE_TEXT, UsageSourceIcon, useMinuteClock, type UsageSourceId } from "./parts";
 import { openUsageModal, usageHostSelection, usagePreferences } from "./state";
 import { windowLabel, windowPercent } from "./opendesign";
 import { useAzureCostsWindow } from "./use-azure-costs";
@@ -78,8 +78,13 @@ const PIN_CLASS = cx(
   pinSize("rounded", USAGE_PIN.radius),
 );
 
-/** The bar's fill by tone, as the figure's colour: high usage warns. */
-const FILL: Record<UsageTone, string> = { default: "bg-foreground-secondary", warning: "bg-status-warning", danger: "bg-status-danger" };
+/** The bar's fill by tone, as the figure's colour: high usage warns, over 85% more strongly, at 100% danger. */
+const FILL: Record<UsageTone, string> = {
+  default: "bg-foreground-secondary",
+  warning: "bg-status-warning",
+  strong: "bg-status-warning-strong",
+  danger: "bg-status-danger",
+};
 
 /**
  * Retains one Azure window for the strip (`azureCostWindow(preferences)`).
@@ -148,7 +153,7 @@ function HostUsageItem(props: { host: HostStore }) {
           window: null,
           percent: null,
           text: "\u2013%",
-          tone: usageTone(percent),
+          tone: usageTone(null),
           label: "OpenDesign: no usage reading",
         });
       } else if (pinned && percent !== null) {
@@ -226,7 +231,7 @@ function HostUsageItem(props: { host: HostStore }) {
                 <UiText
                   size="xs"
                   weight="semibold"
-                  color={entry().tone === "danger" ? "status-danger-text" : entry().tone === "warning" ? "status-warning" : "foreground"}
+                  color={TONE_TEXT[entry().tone]}
                   numberOfLines={1}
                   leading="xs"
                   class={entries().length === 1 ? "shrink-0" : "min-w-0 shrink"}

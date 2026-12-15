@@ -34,12 +34,25 @@ describe("OpenCode usage", () => {
       expect(openCodeShownPercent(meter(23), "remaining")).toBe(77);
       expect(openCodeShownPercent(meter(23), "used")).toBe(23);
     });
-    test("tones: warning from 70, danger above 90", () => {
-      expect(usageTone(69)).toBe("default");
-      expect(usageTone(70)).toBe("warning");
-      expect(usageTone(90)).toBe("warning");
-      expect(usageTone(91)).toBe("danger");
+    test("tones: warning from 60 through 85, strong over 85 and under 100, danger at 100 or limited", () => {
+      for (const [used, tone] of [
+        [0, "default"],
+        [59, "default"],
+        [60, "warning"],
+        [85, "warning"],
+        [86, "strong"],
+        [99, "strong"],
+        [100, "danger"],
+      ] as const) {
+        expect(usageTone(used)).toBe(tone);
+      }
+      expect(usageTone(null)).toBe("default");
       expect(usageTone(openCodeMeterUsed(meter(12, true)))).toBe("danger");
+      // The tone follows the rounded percentage the figure shows: 85.4 shows 85% (warning), 85.5 shows 86% (strong).
+      expect(usageTone(85.4)).toBe("warning");
+      expect(usageTone(85.5)).toBe("strong");
+      expect(usageTone(59.5)).toBe("warning");
+      expect(usageTone(99.5)).toBe("danger");
     });
     test("pin 7d shows weekly, no pin shows weekly, a stored 5h pin shows rolling", () => {
       const g = goData().go;

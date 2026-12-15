@@ -22,6 +22,59 @@ function figures(app: App, expected: readonly string[]): boolean {
   return xs.every((x, index) => index === 0 || x > xs[index - 1]!);
 }
 
+// Monokai Pro Darker (the default theme): the usage tone colours, as the modal rows, averages card and strip draw them.
+const TONE_COLOURS = {
+  low: "#eae4f2ff", // foreground
+  warning: "#fd9353ff", // status-warning
+  strong: "#fe9510ff", // status-warning-strong-text
+  danger: "#fc618dff", // status-danger-text
+} as const;
+
+test("usage tone follows used percent: gray under 60, warning 60-85, strong 86-99, danger 100/limited", async () => {
+  // [preset, percent used, tone] over the fixture pool: both accounts at that used percent on both windows.
+  for (const [preset, phrase, tone] of [
+    ["low", "40% used", "low"],
+    ["warn", "70% used", "warning"],
+    ["high", "92% used", "strong"],
+    ["full", "100% used", "danger"],
+    ["edge85", "85% used", "warning"],
+    ["edge86", "86% used", "strong"],
+  ] as const) {
+    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    await app.waitFor("id:usage-claude-account-claude_a");
+    await app.waitFor("id:sidebar-usage");
+    // The window row's figure, the averages card's figure and the strip's figure share the tone.
+    expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
+    expect(app.spanStyle(`id:usage-averages >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
+    expect(app.spanStyle(`id:sidebar-usage >> text:${phrase.split(" ")[0]}`).color).toBe(TONE_COLOURS[tone]);
+    app.dispose();
+  }
+});
+
+test("usage tone keeps its threshold behind the figure's rounding, and follows used percent when showing remaining", async () => {
+  for (const [preset, percent, tone] of [
+    ["edge59", "59% used", "low"],
+    ["edge60", "60% used", "warning"],
+    ["edge99", "99% used", "strong"],
+  ] as const) {
+    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    await app.waitFor("id:usage-claude-account-claude_a");
+    expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${percent}`).color).toBe(TONE_COLOURS[tone]);
+    app.dispose();
+  }
+  // 70% used shown as 30% left is still the warning tone (tone follows the used amount, not the shown figure).
+  const remaining = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": "warn" }));
+  await remaining.waitFor("id:usage-claude-account-claude_a");
+  await remaining.press("id:usage-options-menu");
+  await remaining.waitFor("id:usage-options-surface");
+  await remaining.press("id:usage-display-remaining");
+  await remaining.waitUntil(() => has(remaining, "id:usage-claude-account-claude_a", "30% left"));
+  expect(remaining.spanStyle("id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:30% left").color).toBe(TONE_COLOURS.warning);
+  expect(remaining.spanStyle("id:usage-averages >> text:30% left").color).toBe(TONE_COLOURS.warning);
+  expect(remaining.spanStyle("id:sidebar-usage >> text:30%").color).toBe(TONE_COLOURS.warning);
+  remaining.dispose();
+});
+
 test("the sidebar line shows the Claude pool figure; pressing it opens Usage", async () => {
   const app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage");

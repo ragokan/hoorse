@@ -41,6 +41,8 @@
       "status-danger": "#f89c92",
       "status-danger-text": "#f89c92",
       "status-warning": "#f2a65a",
+      "status-warning-strong": "#fa7c20",
+      "status-warning-strong-text": "#fda30b",
       "status-merged": "#bdaef6",
       "status-idle": "#f2cd5c",
       "status-running": "#7cc8e0",
