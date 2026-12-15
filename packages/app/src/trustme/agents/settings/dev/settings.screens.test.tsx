@@ -11,13 +11,19 @@ const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
 const SCENARIO_KEY = "@hoorse:dev/trustme-settings-scenario";
 
-async function start(platform: "macos" | "android", scenario: string, dialog: string): Promise<App | null> {
+type Size = { width: number; height: number; dir: string };
+const DESKTOP: Size = { width: 1200, height: 800, dir: "web" };
+// The phone's width in the web target: the compact layout and the bottom sheet, with pointer sizing (the emulator frames
+// need scripts/device-test.sh; a stand-in while that build fails).
+const PHONE_WIDTH: Size = { width: 412, height: 915, dir: "web-phone" };
+
+async function start(platform: "macos" | "android", scenario: string, dialog: string, size = DESKTOP): Promise<App | null> {
   let app: App;
   const storage = { [ROUTE_KEY]: JSON.stringify({ kind: "dashboard" }), [SCENARIO_KEY]: scenario };
   try {
     app =
       platform === "macos"
-        ? await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage, colorScheme: "dark" })
+        ? await open(ENTRY, { platform: "macos", width: size.width, height: size.height, storage, colorScheme: "dark" })
         : await open(ENTRY, { platform: "android", storage, colorScheme: "dark" });
   } catch {
     return null;
@@ -32,42 +38,42 @@ async function start(platform: "macos" | "android", scenario: string, dialog: st
   return app;
 }
 
-async function shot(app: App, platform: "macos" | "android", name: string) {
+async function shot(app: App, platform: "macos" | "android", name: string, size = DESKTOP) {
   await app.wait(450);
-  await app.screenshot(platform === "android" ? `artifacts/mobile/android/trustme-b-${name}.png` : `artifacts/trustme-b/web/${name}.png`);
+  await app.screenshot(platform === "android" ? `artifacts/mobile/android/trustme-b-${name}.png` : `artifacts/trustme-b/${size.dir}/${name}.png`);
 }
 
-async function tour(platform: "macos" | "android") {
-  const owner = await start(platform, "owner", "trustme-settings-general");
+async function tour(platform: "macos" | "android", size = DESKTOP) {
+  const owner = await start(platform, "owner", "trustme-settings-general", size);
   if (!owner) return;
-  await shot(owner, platform, "01-settings-general");
+  await shot(owner, platform, "01-settings-general", size);
   await owner.press("id:trustme-settings-tab-instructions");
   await owner.waitFor("id:trustme-settings-instructions-text");
-  await shot(owner, platform, "02-settings-instructions");
+  await shot(owner, platform, "02-settings-instructions", size);
   await owner.press("id:trustme-settings-tab-tools");
   await owner.waitFor("id:trustme-settings-gmail");
-  await shot(owner, platform, "03-settings-tools");
+  await shot(owner, platform, "03-settings-tools", size);
   await owner.press("id:trustme-settings-tab-sharing");
   await owner.waitFor("id:trustme-share-person-robin");
-  await shot(owner, platform, "04-settings-sharing-owner");
+  await shot(owner, platform, "04-settings-sharing-owner", size);
   owner.dispose();
-  const shared = await start(platform, "shared", "trustme-settings-dialog");
+  const shared = await start(platform, "shared", "trustme-settings-dialog", size);
   if (!shared) return;
   await shared.waitFor("id:trustme-settings-readonly");
-  await shot(shared, platform, "05-settings-sharing-shared-person");
+  await shot(shared, platform, "05-settings-sharing-shared-person", size);
   shared.dispose();
-  const creating = await start(platform, "new", "trustme-new-agent-dialog");
+  const creating = await start(platform, "new", "trustme-new-agent-dialog", size);
   if (!creating) return;
   await creating.type("id:trustme-new-agent-name", "Garden Helper");
   await creating.press("id:trustme-new-agent-picture-glyph-heart-pulse");
-  await shot(creating, platform, "06-new-agent");
+  await shot(creating, platform, "06-new-agent", size);
   creating.dispose();
-  const sharing = await start(platform, "share", "trustme-share-dialog");
+  const sharing = await start(platform, "share", "trustme-share-dialog", size);
   if (!sharing) return;
   await sharing.waitFor("id:trustme-share-person-robin");
-  await shot(sharing, platform, "07-share-dialog");
+  await shot(sharing, platform, "07-share-dialog", size);
   sharing.dispose();
 }
 
 test("web: agent settings, sharing (owner and shared person), new agent and the share dialog", () => tour("macos"), 300_000);
-test("android: agent settings, sharing (owner and shared person), new agent and the share dialog", () => tour("android"), 300_000);
+test("android: agent settings, sharing (owner and shared person), new agent and the share dialog", () => tour("android"), 300_000);test("web at phone width: the same sheets in the compact layout", () => tour("macos", PHONE_WIDTH), 300_000);
