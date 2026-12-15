@@ -101,8 +101,11 @@ function ToolButton(props: { label: string; icon: IconName; disabled?: boolean; 
 /** The pill's numbers explained: uncommitted changes and commits ahead of the base, each labelled
  * with its own files / commits and line counts (the two parts the composer pill adds up). */
 function SummaryLine(props: { totals: () => RepoBranchTotals }) {
+  // Hidden when there are no commits ahead: a zero row says nothing, and the pill still equals the
+  // sum of the parts shown. A computed boolean, not a numeric `<If when>`.
+  const hasAhead = computed(() => props.totals().ahead.commits > 0);
   return (
-    <View class="shrink-0 gap-0.5 border-b border-border bg-surface0 px-3 py-2" testID="git-summary">
+    <View class="shrink-0 gap-0.5 border-b border-border bg-surface0 px-2 py-2" testID="git-summary">
       <View class="flex-row items-center gap-2">
         <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink">Uncommitted changes</UiText>
         <UiText mono size="xs" color="diff-addition" testID="git-summary-uncommitted-additions">{`+${props.totals().uncommitted.additions}`}</UiText>
@@ -111,7 +114,8 @@ function SummaryLine(props: { totals: () => RepoBranchTotals }) {
           {`${props.totals().uncommitted.files} ${props.totals().uncommitted.files === 1 ? "file" : "files"}`}
         </UiText>
       </View>
-      <View class="flex-row items-center gap-2">
+      <If when={hasAhead()}>
+      <View class="flex-row items-center gap-2" testID="git-summary-ahead-row">
         <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink">
           {props.totals().ahead.baseRef ? `Commits ahead of ${props.totals().ahead.baseRef}` : "Commits ahead"}
         </UiText>
@@ -121,6 +125,7 @@ function SummaryLine(props: { totals: () => RepoBranchTotals }) {
           {`${props.totals().ahead.commits} ${props.totals().ahead.commits === 1 ? "commit" : "commits"}`}
         </UiText>
       </View>
+      </If>
     </View>
   );
 }
@@ -284,21 +289,6 @@ export function ChangesBody(props: ChangesBodyProps) {
 
   const listPane = () => (
     <View class={cx("min-h-0", wide() ? "w-[260px] shrink-0 border-r border-border" : "flex-1")} testID="git-list-pane">
-      <View class="shrink-0 flex-row items-center gap-1 px-2 py-1">
-        <UiText size="xs" weight="semibold" color="foreground-muted" tracking="wide" class="min-w-0 flex-1" testID="git-list-title">
-          {props.currentRepo()?.name ?? "Changes"}
-        </UiText>
-        <If when={wide()}>
-          <ToolButton
-            label={props.tree() ? "Show flat list" : "Show file tree"}
-            icon="list-tree"
-            active={props.tree()}
-            testID="git-list-tree-toggle"
-            onPress={props.onToggleTree}
-          />
-        </If>
-        <ToolButton label="Refresh" icon="rotate-cw" testID="git-refresh" onPress={props.onRefreshRepos} />
-      </View>
       <View class="min-h-0 flex-1">
         <If when={statusState() === "error"}>
           <EmptyState
@@ -397,6 +387,7 @@ export function ChangesBody(props: ChangesBodyProps) {
           staged={props.selectedSection() === "staged"}
           revision={props.revision}
           wide={wide}
+          showPath={wide}
         />
       </If>
       <If when={wide()}>
@@ -441,6 +432,16 @@ export function ChangesBody(props: ChangesBodyProps) {
           </If>
         </If>
         <If when={hasRepos()}>
+          <If when={wide()}>
+            <ToolButton
+              label={props.tree() ? "Show flat list" : "Show file tree"}
+              icon="list-tree"
+              active={props.tree()}
+              testID="git-list-tree-toggle"
+              onPress={props.onToggleTree}
+            />
+          </If>
+          <ToolButton label="Refresh" icon="rotate-cw" testID="git-refresh" onPress={props.onRefreshRepos} />
           <View class="min-w-0 flex-1" />
           <If when={props.branchButton()}>
             <BranchButtonSlot.Outlet {...props.ctx()} />
@@ -463,7 +464,7 @@ export function ChangesBody(props: ChangesBodyProps) {
         }
       >
         <If when={props.truncated()}>
-          <View class="shrink-0 bg-surface1 px-3 py-1" testID="git-repos-truncated">
+          <View class="shrink-0 bg-surface1 px-2 py-1" testID="git-repos-truncated">
             <UiText size="xs" color="foreground-muted">Showing the first repositories found; this folder has more.</UiText>
           </View>
         </If>

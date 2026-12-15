@@ -1,9 +1,6 @@
-// Real-platform screenshots of the Changes tab: the wide column (list + split diff, tree, nested
-// repositories and the switcher) and the phone sheet (list, then the drill-in with its Back button).
-// Screenshots go to artifacts/mobile/<platform>/changes-*.png on devices, artifacts/git-changes/ on web.
-//   scripts/device-test.sh android src/features/git/dev/changes.screens.test.tsx
-//   nsh test --target web src/features/git/dev/changes.screens.test.tsx
-// Headless runs draw nothing: there the tests only walk the screens.
+// Mac frames of the Changes tab at 1440 pt with the side panel open: the file list with the split diff, unified, the tree, and a folder of nested repositories with its switcher.
+//   nsh test --target macos src/features/git/dev/changes.screens.test.tsx   (frames in artifacts/git-changes/)
+// Headless runs draw nothing: there the test only walks the screens.
 import { type App, expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
 
@@ -13,49 +10,45 @@ const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", session
 const PANEL_KEY = "@hoorse:app/side-panel";
 const CLOSED_PANEL = JSON.stringify({ version: 1, width: 780, panels: { [`local\u0000${FOLDERS.aurora}\u0000ses_fx_idle`]: { tabs: [], activeTabId: "files", previewTabId: null, open: false } } });
 
-async function platformOf(app: App): Promise<string> {
-  try {
-    await app.waitUntil(() => Boolean(app.storage()["harness.platform"]), { timeout: 5_000 });
-  } catch {
-    // web and headless may not expose the storage marker: the platform is in the bundle's device size.
-  }
-  return app.storage()["harness.platform"] ?? "headless";
-}
-
 async function shot(app: App, name: string): Promise<void> {
-  await app.wait(400);
-  const platform = app.storage()["harness.platform"] ?? "headless";
-  const directory = platform === "web" ? "artifacts/git-changes" : `artifacts/mobile/${platform}`;
+  await app.wait(500);
   try {
-    await app.screenshot(`${directory}/${name}.png`);
+    await app.screenshot(`artifacts/git-changes/${name}.png`);
   } catch (error) {
-    // A headless run draws nothing: there it only walks the screens.
-    if (!/real platform|draws nothing|headless/i.test(String(error))) throw error;
+    if (!/real platform/.test(String(error))) throw error;
   }
 }
 
-test("the Changes tab, wide: file list, split diff, tree and nested repositories", async () => {
-  // The web target supplies the viewport; a device has the device's own (the iPad is wide).
-  const env = process.env.NSH_TEST_TARGET === "web" ? { platform: "web" as const, width: 1440, height: 900 } : {};
-  using app = await open(ENTRY, {
-    ...env,
-    colorScheme: "dark",
-    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
-  });
+const MAC = { platform: "macos" as const, width: 1440, height: 900, colorScheme: "dark" as const };
+
+test("the usual Mac layout, sidebar open: the Changes tab in the side panel shows a diff", async () => {
+  using app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });
   await app.waitFor("id:session-composer", { timeout: 20_000 });
   await app.waitFor("id:composer-diff-stat-pill");
-  await shot(app, "changes-wide-pill");
+  await shot(app, "changes-pill");
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
   await app.waitFor("id:git-file-list");
-  // Narrow devices present the sheet: the wide frames are only for a wide column.
-  if (!app.shows("id:git-wide-layout")) {
-    await shot(app, "changes-compact");
-    return;
-  }
+  // The chat keeps 400 pt beside the panel: on a window the display caps, the panel is narrower than
+  // two panes and the tab drills into a file's diff (a display of 1440 pt and up shows two panes).
+  if (!app.shows("id:git-wide-layout")) await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
   await app.waitFor("id:git-diff-list");
+  await shot(app, "changes-sidebar-open");
+});
+
+test("the Changes tab with the sidebar hidden: file list, split diff, unified, tree, nested repositories", async () => {
+  using app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });
+  await app.waitFor("id:session-composer", { timeout: 20_000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  // A Mac window caps at the display: hide the sidebar first so the panel opens at the 720 pt a
+  // two-pane Changes tab needs.
+  await app.press("id:menu-button");
+  await app.wait(400);
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-wide-layout");
   await app.waitFor("id:git-diff-split-row");
-  await shot(app, "changes-wide");
+  await shot(app, "changes-wide-split");
   await app.press("id:git-diff-unified");
   await app.waitFor("id:git-diff-line");
   await shot(app, "changes-wide-unified");
@@ -67,6 +60,7 @@ test("the Changes tab, wide: file list, split diff, tree and nested repositories
   // Nested repositories: the switcher and the summed pill (alpha + beta uncommitted, alpha's commit ahead).
   await app.host.send("git.nested");
   await app.waitFor("id:git-repo-switcher");
+  await app.waitFor("id:git-summary-ahead-row");
   await shot(app, "changes-wide-nested");
   await app.press("id:git-repo-switcher");
   await app.waitFor("id:git-repo-option-beta");
@@ -74,26 +68,5 @@ test("the Changes tab, wide: file list, split diff, tree and nested repositories
   await app.press("id:git-repo-option-beta");
   await app.waitFor("id:git-file-unstaged-b.txt");
   await shot(app, "changes-wide-beta");
-});
-
-test("the Changes tab, phone: the sheet list and the drill-in diff", async () => {
-  using app = await open(ENTRY, {
-    colorScheme: "dark",
-    storage: { [ROUTE_KEY]: SESSION_ROUTE },
-  });
-  await app.waitFor("id:session-composer", { timeout: 20_000 });
-  await app.waitFor("id:composer-diff-stat-pill");
-  await app.press("id:composer-diff-stat-pill");
-  await app.waitFor("id:changes-tab");
-  await app.waitFor("id:git-file-list");
-  await shot(app, "changes-phone-list");
-  await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
-  await app.waitFor("id:git-diff-list");
-  await app.waitFor("id:git-drill-back");
-  await shot(app, "changes-phone-diff");
-  const back = app.layout("id:git-drill-back")!;
-  expect(back.width).toBeGreaterThanOrEqual(43);
-  expect(back.height).toBeGreaterThanOrEqual(43);
-  await app.press("id:git-drill-back");
-  await app.waitFor("id:git-file-list");
+  expect(app.shows("id:git-diff-list")).toBe(true);
 });

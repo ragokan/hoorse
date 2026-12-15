@@ -34,7 +34,7 @@ export function RepoSwitcher(props: RepoSwitcherProps) {
       };
     });
   return (
-    <View class="min-w-0 flex-1">
+    <View class="min-w-0 shrink">
       <Select
         options={options()}
         value={selected()?.root ?? null}

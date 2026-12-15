@@ -47,8 +47,10 @@ export interface DiffViewProps {
   staged: boolean;
   /** Reactive behavior flag: refetch and relayout when it changes. */
   revision: () => number;
-  /** Wide layout: split view available. */
+  /** Wide layout: split view available. Compact: unified only, wrapped, one line-number column. */
   wide: () => boolean;
+  /** Show the file path in the toolbar (off where a back row already names it). */
+  showPath?: () => boolean;
   testID?: string;
 }
 
@@ -56,7 +58,7 @@ const CENTER = "flex-1 items-center justify-center gap-2 p-4";
 const DIFF_ROW_KEY = (row: DiffDisplayRow) => row.key;
 
 /** One side of a split row: its line number and text (a missing side is a blank cell). */
-function SplitCell(props: { row: DiffRow | null; side: "old" | "new" }) {
+function SplitCell(props: { row: DiffRow | null; side: "old" | "new"; wrap: boolean }) {
   const bg = () => {
     const current = props.row;
     if (!current) return "";
@@ -79,7 +81,7 @@ function SplitCell(props: { row: DiffRow | null; side: "old" | "new" }) {
         </UiText>
       </View>
       <View class="min-w-0 flex-1 pr-2">
-        <UiText mono size="code" color={fg()} numberOfLines={1} ellipsizeMode="clip" selectable>
+        <UiText mono size="code" color={fg()} numberOfLines={props.wrap ? undefined : 1} ellipsizeMode="clip" selectable>
           {props.row?.text ?? ""}
         </UiText>
       </View>
@@ -87,8 +89,9 @@ function SplitCell(props: { row: DiffRow | null; side: "old" | "new" }) {
   );
 }
 
-/** A unified diff line: old/new line numbers, marker and text. */
-function UnifiedRow(props: { row: DiffRow; wrap: boolean }) {
+/** A unified diff line: line numbers, marker and text. Compact widths have one number column
+ * (the new side's number; the old side's for a deletion) so the code keeps the width. */
+function UnifiedRow(props: { row: DiffRow; wrap: boolean; compact: boolean }) {
   const marker = () => (props.row.kind === "add" ? "+" : props.row.kind === "del" ? "−" : props.row.kind === "context" ? " " : "");
   const fg = (): ColorToken => {
     if (props.row.kind === "add") return "diff-addition";
@@ -97,19 +100,27 @@ function UnifiedRow(props: { row: DiffRow; wrap: boolean }) {
     return "foreground";
   };
   const bg = () => (props.row.kind === "add" ? "bg-diff-add-line" : props.row.kind === "del" ? "bg-diff-remove-line" : "");
+  const single = () => (props.row.kind === "note" ? "" : String((props.row.kind === "del" ? props.row.oldLine : props.row.newLine) ?? ""));
   return (
     <View class={cx("flex-row", bg())} testID="git-diff-line">
-      <View class="w-10 shrink-0 items-end pr-2">
-        <UiText mono size="code" color="foreground-muted" testID="diff-old-line">
-          {props.row.kind === "note" ? "" : String(props.row.oldLine ?? "")}
-        </UiText>
-      </View>
-      <View class="w-10 shrink-0 items-end pr-2">
-        <UiText mono size="code" color="foreground-muted" testID="diff-new-line">
-          {props.row.kind === "note" ? "" : String(props.row.newLine ?? "")}
-        </UiText>
-      </View>
-      <View class="w-6 shrink-0 items-center">
+      <If when={props.compact}>
+        <View class="w-9 shrink-0 items-end pr-1.5">
+          <UiText mono size="code" color="foreground-muted" testID="diff-line-number">{single()}</UiText>
+        </View>
+      </If>
+      <If when={!props.compact}>
+        <View class="w-10 shrink-0 items-end pr-2">
+          <UiText mono size="code" color="foreground-muted" testID="diff-old-line">
+            {props.row.kind === "note" ? "" : String(props.row.oldLine ?? "")}
+          </UiText>
+        </View>
+        <View class="w-10 shrink-0 items-end pr-2">
+          <UiText mono size="code" color="foreground-muted" testID="diff-new-line">
+            {props.row.kind === "note" ? "" : String(props.row.newLine ?? "")}
+          </UiText>
+        </View>
+      </If>
+      <View class={props.compact ? "w-4 shrink-0 items-center" : "w-6 shrink-0 items-center"}>
         <UiText mono size="code" color={fg()}>{marker()}</UiText>
       </View>
       <View class="min-w-0 flex-1 pr-2">
@@ -161,15 +172,15 @@ function DiffRowView(props: { row: DiffDisplayRow; wrap: boolean; wide: boolean 
       <If when={kind() === "split"}>
         <View class="flex-row" testID="git-diff-split-row">
           <View class="min-w-0 flex-1 flex-row">
-            <SplitCell row={splitOld()} side="old" />
+            <SplitCell row={splitOld()} side="old" wrap={props.wrap} />
           </View>
           <View class="w-px bg-border" />
           <View class="min-w-0 flex-1 flex-row">
-            <SplitCell row={splitNew()} side="new" />
+            <SplitCell row={splitNew()} side="new" wrap={props.wrap} />
           </View>
         </View>
       </If>
-      <If when={line()}>{(row) => <UnifiedRow row={row()} wrap={props.wrap} />}</If>
+      <If when={line()}>{(row) => <UnifiedRow row={row()} wrap={props.wrap} compact={!props.wide} />}</If>
     </View>
   );
 }
@@ -191,11 +202,12 @@ function DiffState(props: { title: string; detail?: string; testID?: string; onR
 }
 
 export function DiffView(props: DiffViewProps) {
-  const wrap = signal(false);
+  const wrap = signal(true);
   const hideWs = signal(false);
   const split = signal(false);
   const collapsed = signal(false);
   const revision = signal(0);
+  const showPath = () => props.showPath?.() ?? true;
   const root = () => props.repoRoot();
   const filePath = () => props.path();
   const online = computed(() => hostReadState(props.host()) === "online");
@@ -219,8 +231,10 @@ export function DiffView(props: DiffViewProps) {
     lastHideWs = next;
     if (!untracked(load.loading)) untracked(() => load.refetch());
   });
-  // Wide layouts start split; compact stays unified. The choice is the user's from then on (a
-  // mode change — a column widening past 720 or narrowing — resets it to that layout's default).
+  // Wide layouts start split; compact stays unified. Lines wrap in both: a clipped line cannot be
+  // scrolled sideways, so wrapping is the default and the toggle turns it off. The choices are the
+  // user's from then on (a mode change — a column widening past 720 or narrowing — resets the split
+  // choice to that layout's default).
   let lastWide: boolean | undefined;
   effect(() => {
     const value = props.wide();
@@ -265,8 +279,11 @@ export function DiffView(props: DiffViewProps) {
     <View class="min-h-0 flex-1 bg-surface-well" testID={props.testID ?? "git-diff"}>
       <View class="shrink-0 flex-row items-center gap-1 border-b border-border px-2 py-1">
         <View class="min-w-0 flex-1">
-          <UiText size="sm" color="foreground" numberOfLines={1} testID="git-diff-path">{filePath()}</UiText>
+          <If when={showPath()}>
+            <UiText size="sm" color="foreground" numberOfLines={1} testID="git-diff-path">{filePath()}</UiText>
+          </If>
         </View>
+        <If when={props.wide()}>
         <SegmentedControl
           size={controlSizing() === "touch" ? "md" : "xs"}
           options={[
@@ -277,6 +294,7 @@ export function DiffView(props: DiffViewProps) {
           onChange={(value) => split.set(value === "split")}
           testID="git-diff-mode"
         />
+        </If>
         <DiffIconButton label={wrap() ? "Unwrap lines" : "Wrap lines"} icon="list-tree" active={wrap()} testID="git-diff-wrap" onPress={() => wrap.set(!wrap())} />
         <DiffIconButton label={hideWs() ? "Show whitespace" : "Hide whitespace"} icon="eye-off" active={hideWs()} testID="git-diff-hide-whitespace" onPress={() => hideWs.set(!hideWs())} />
         <DiffIconButton label={collapsed() ? "Expand diff" : "Collapse diff"} icon={collapsed() ? "chevron-down" : "chevron-up"} testID="git-diff-collapse" onPress={() => collapsed.set(!collapsed())} />

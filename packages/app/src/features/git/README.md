@@ -44,7 +44,7 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
   `openChangesTab`, `openRepository`, `GitChangesContext`, the five component slots and
   `gitDialogs()` (`confirmDiscard` falls back to the UI confirm dialog; a discard never runs
   without an explicit confirmation).
-- `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), `changes.screens.test.tsx` (device and web screenshots) and
+- `dev/` — the fixture entry and tests: `changes.test.tsx` (headless app tests), the two `*.screens.test.tsx` frame tests and
   `logic.test.ts` (pure helpers).
 
 ## Composer pill
@@ -71,6 +71,8 @@ Run from `packages/app` with `nsh test`:
   presentation, binary / too-large / empty / error diff states, repository and status errors with
   Retry, truncated discovery, hide-whitespace refetch, the pill landing on the one changed repo and
   Track C's history opening a commit diff.
-- `src/features/git/dev/changes.screens.test.tsx` — screenshots: `scripts/device-test.sh android …`
-  (frames in `artifacts/mobile/android/changes-*.png`) or `nsh test --target web …`.
+- `src/features/git/dev/changes.screens.test.tsx` — Mac frames (`nsh test --target macos`, sidebar open
+  and hidden; frames in `artifacts/git-changes/`).
+- `src/features/git/dev/changes-phone.screens.test.tsx` — phone frames (`scripts/device-test.sh android …`;
+  frames in `artifacts/mobile/android/changes-phone-*.png`).
 - `src/features/composer/dev/tracks.test.tsx` — the pill's geometry and that it is a button.

@@ -47,9 +47,12 @@ test("the composer diff pill is a button that opens the Changes tab with the fil
   // The summary explains both parts of the pill: uncommitted changes and commits ahead of the base.
   await app.waitFor("id:git-summary");
   expect(has(app, "id:git-summary-uncommitted")).toBe(true);
-  expect(has(app, "id:git-summary-ahead")).toBe(true);
   expect(has(app, "id:git-summary >> text:Uncommitted changes")).toBe(true);
-  expect(has(app, "id:git-summary >> text:Commits ahead of main")).toBe(true);
+  // No commits ahead: that row is hidden (a zero row says nothing); the name shows once.
+  expect(has(app, "id:git-summary-ahead-row")).toBe(false);
+  expect(has(app, "id:git-summary >> text:Commits ahead of main")).toBe(false);
+  expect(has(app, "id:git-repo-single")).toBe(true);
+  expect(has(app, "id:git-list-title")).toBe(false);
   // A wide column shows the list and the first file's diff side by side (split available).
   expect(has(app, "id:git-wide-layout")).toBe(true);
   await app.waitFor("id:git-diff-list");
@@ -135,7 +138,7 @@ test("a folder of nested repositories: the pill sums them, the switcher lists th
   await app.waitFor("id:git-repo-option-beta");
   await app.press("id:git-repo-option-beta");
   await app.waitFor("id:git-file-unstaged-b.txt");
-  await app.waitUntil(() => app.texts().includes("0 commits"));
+  await app.waitUntil(() => !has(app, "id:git-summary-ahead-row"));
   // The gamma submodule is listed in the switcher too.
   await app.press("id:git-repo-switcher");
   await app.waitFor("id:git-repo-option-gamma");
@@ -207,6 +210,13 @@ test("phone: the sheet lists the files, a tap drills into the diff with a Back b
   expect(has(app, "id:git-drill-back")).toBe(false);
   await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
   await app.waitFor("id:git-diff-list");
+  // Compact diff: unified only (no Split), one line-number column, the path only in the back row.
+  expect(has(app, "id:git-diff-mode")).toBe(false);
+  expect(has(app, "id:git-diff-split")).toBe(false);
+  expect(has(app, "id:diff-line-number")).toBe(true);
+  expect(has(app, "id:diff-old-line")).toBe(false);
+  expect(has(app, "id:diff-new-line")).toBe(false);
+  expect(has(app, "id:git-diff-path")).toBe(false);
   await app.waitFor("id:git-drill-back");
   expect(has(app, "id:git-drill-header")).toBe(true);
   expect(has(app, "id:git-file-list")).toBe(false);
