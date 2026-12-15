@@ -48,11 +48,17 @@ test("the remembered session archived: the selection moves to its live parent", 
   await app.waitUntil(
     () => app.storage()[SELECTION_KEY] === JSON.stringify({ serverId: "remote", sessionID: REMOTE_B }),
   );
+  // The parent is the remembered chat now: Done stays collapsed, and its row is the one kept in view.
+  await app.waitFor(`id:sidebar-session-row-${REMOTE_B}`);
+  expect(app.accessibility("id:sidebar-status-group-done")).toMatchObject({ expanded: false });
   app.dispose();
 });
 
 test("the remembered session archived with no parent: the selection clears and the callout leaves", async () => {
   const app = await open(ENTRY, cold("outdated-remote-archived", selection(REMOTE_A)));
+  // Done starts collapsed and the selection clears (no parent), so open Done to list the chat left.
+  await app.waitFor("id:sidebar-status-group-done");
+  await app.press("id:sidebar-status-group-done");
   await app.waitFor("id:sidebar-session-row-ses_fx_remote_b");
   await app.waitUntil(() => app.storage()[SELECTION_KEY] === undefined);
   expect(app.shows("id:daemon-outdated-callout")).toBe(false);

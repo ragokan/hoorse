@@ -43,7 +43,8 @@ rows mount the usage feature's `UsageSidebarItem`, one per visible footer item.
 `SessionList` is one NSH `List` over the display index (`buildSidebarEntries`): each group's
 header, its previewed rows (top-level sessions only) and "Show more" / "Show less"; a header's own 12 pt top
 (14 on touch) is the break between groups, as in the mockup. Collapsed groups show only their header (no rows,
-no "Show more"): a header holds its label and, at its right end, the group's row count (`meta`, muted, tabular,
+no "Show more"), except Done, which keeps the selected session's row in view under its header (the route's session,
+else the remembered one; `collapsedGroupPreview`), so the user sees where they are. A header holds its label and, at its right end, the group's row count (`meta`, muted, tabular,
 never under 12 pt); `StatusGroupHeader`'s accessibility label is `<label> group` when open and
 `<label> group, N session(s)` when collapsed. Done (`status:done`) starts collapsed on every launch,
 platform and host; every other group (Pinned, Unknown included) starts open. A header tap toggles the group for
@@ -83,8 +84,8 @@ ignores one it reads before that).
   - `dev/list.test.tsx` (16): sessions under the nav rows and header, press → route and
     selected state, top-level only (no disclosure chip or subagent rows; the parent
     row reads "Waiting" while its subagent works), row hover (kebab), Done collapsed at
-    start with its count and one tap opening / closing it while other groups stay open, a collapsed
-    group's count position, style and 12 pt floor.
+    start with its count, the selected chat's row kept under it, and one tap opening / closing it while other
+    groups stay open; a collapsed group's count position, style and 12 pt floor.
   - `dev/menus.test.tsx` (10): the kebab menu (Copy session ID), the context menu (Mark as read clears
     Ready to review), Mark as done, Mark as unread (before Mark as done; the row turns Ready to review and the
     menu offers Mark as read), Rename in ui's `InlineTextField` (Enter saves, Escape cancels), Archive without a

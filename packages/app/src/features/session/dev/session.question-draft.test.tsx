@@ -66,12 +66,23 @@ async function scrollRowIntoView(app: App, id: string) {
   }
 }
 
+/**
+ * Done starts collapsed, and a detour may go to one of its chats (the fixture's done chat): open the group. Only a
+ * collapsed group is tapped, since a second tap would close it again.
+ */
+async function openDone(app: App) {
+  const done = "id:sidebar-status-group-done";
+  await app.waitFor(done, { timeout: 10_000 });
+  if (app.accessibility(done)?.expanded === false) await app.press(done);
+}
+
 /** Leaves for another chat through the sidebar (the phone's drawer first). */
 async function openChat(app: App, id: string, compact: boolean) {
   if (compact) {
     await app.press("id:header-menu-button");
     await app.wait(400);
   }
+  await openDone(app);
   await scrollRowIntoView(app, id);
   await app.waitFor(row(id), { timeout: 10_000 });
   await app.press(row(id));

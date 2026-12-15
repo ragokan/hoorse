@@ -14,12 +14,13 @@ import {
   type SidebarProject,
   type SidebarStatusGroup,
 } from "../../core";
-import { route } from "../../app";
+import { lastSessionSelection, route } from "../../app";
 import { sessionNotificationsBadgeOwner } from "../system/notifications";
 import { branchReaderFor } from "./branch-reader";
 import {
   SIDEBAR_GROUP_LIMIT,
   buildSidebarEntries,
+  collapsedGroupPreview,
   isActiveRoot,
   representedHostCount,
   selectSidebarGroupVisibility,
@@ -109,6 +110,16 @@ export function createSidebarState(core: Core): SidebarState {
     const s = selection();
     return !!s && s.serverId === node.serverId && s.sessionID === node.session.id;
   };
+  // The session a collapsed Done group keeps in view: the route's, else the remembered one (History, Settings and a
+  // cold launch on them show no session of their own).
+  const keptSelection = computed<SessionSelection | null>(() => {
+    const current = selection();
+    if (current) return current;
+    const remembered = lastSessionSelection();
+    return remembered && "sessionID" in remembered
+      ? { serverId: remembered.serverId, sessionID: remembered.sessionID }
+      : null;
+  });
 
   const hostsById = computed(() => new Map(core.hosts().map((host) => [host.id, host])));
   const host = (node: SessionNode) => hostsById().get(node.serverId);
@@ -159,11 +170,14 @@ export function createSidebarState(core: Core): SidebarState {
     statusPreviews().get(group.key) ?? (group.key === "pinned" ? pinnedPreview(group.nodes) : preview(`status:${group.key}`, group.nodes));
 
   const groups = computed<SidebarEntryGroup[]>(() =>
-    model.statusGroups().map((group) => ({
-      group,
-      collapsed: prefs.collapsed(`status:${group.key}`),
-      preview: statusPreview(group),
-    })),
+    model.statusGroups().map((group) => {
+      const collapsed = prefs.collapsed(`status:${group.key}`);
+      return {
+        group,
+        collapsed,
+        preview: collapsed ? collapsedGroupPreview({ group, selection: keptSelection() }) : statusPreview(group),
+      };
+    }),
   );
   const targets = computed(() => sidebarSessionTargets({ groups: groups() }));
   const entries = computed(() => buildSidebarEntries(groups()));

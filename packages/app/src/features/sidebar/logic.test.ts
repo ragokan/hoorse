@@ -5,12 +5,14 @@ import { expect, test } from "nsh/test";
 import type { SessionNode, SidebarStatusGroup } from "../../core";
 import {
   buildSidebarEntries,
+  collapsedGroupPreview,
   getSidebarRowBackdrop,
   sessionRowKey,
   isActiveRoot,
   projectInitial,
   resolveSessionTarget,
   resolveSidebarNavLayout,
+  type SessionSelection,
   selectMetaRowItems,
   selectSidebarGroupVisibility,
   sidebarSessionTargets,
@@ -119,6 +121,27 @@ const preview = (visibleNodes: SessionNode[], canToggle = false, expanded = fals
   visibleNodes,
   canToggle,
   expanded,
+});
+
+test("a collapsed Done group keeps only the row holding the selection in view; no other group keeps one", () => {
+  const rows = [node("d1"), node("d2"), node("d3")];
+  const done: SidebarStatusGroup = { key: "done", label: "Done", nodes: rows };
+  const idle: SidebarStatusGroup = { key: "idle", label: "Idle", nodes: rows };
+  const lines = (group: SidebarStatusGroup, selection: SessionSelection | null) =>
+    buildSidebarEntries([{ group, collapsed: true, preview: collapsedGroupPreview({ group, selection }) }]).map(
+      (entry) => entry.key,
+    );
+  // The selected row, and only it, under the header (the count is the header's, not the rows').
+  expect(lines(done, { serverId: "local", sessionID: "d2" })).toEqual(["status:done", sessionRowKey(rows[1]!)]);
+  // Another chat, the same chat on another host, or no selection: the header alone.
+  expect(lines(done, { serverId: "local", sessionID: "d9" })).toEqual(["status:done"]);
+  expect(lines(done, { serverId: "remote", sessionID: "d2" })).toEqual(["status:done"]);
+  expect(lines(done, null)).toEqual(["status:done"]);
+  // Only Done keeps a row: another collapsed group shows its header alone.
+  expect(lines(idle, { serverId: "local", sessionID: "d2" })).toEqual(["status:idle"]);
+  // Open, the group lists its own preview, every row.
+  const open = buildSidebarEntries([{ group: done, collapsed: false, preview: preview(rows) }]);
+  expect(open.map((entry) => entry.key)).toEqual(["status:done", ...rows.map((row) => sessionRowKey(row))]);
 });
 
 test("status lines: header keyed by bucket, the previewed rows, Show more; collapsed is a header", () => {

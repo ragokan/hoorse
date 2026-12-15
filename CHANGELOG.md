@@ -34,7 +34,8 @@ phone, tablet and desktop. Your code stays on your machines.
   diff text meet AA contrast. Settings → Appearance → Sidebar hides any nav item, and so does a nav
   row's menu.
 - **Sidebar and chat:** a 304-point sidebar with roomier rows, and drawer rows whose title gets the
-  whole first line. Tool rows read like group summaries. A composer starts two lines tall, under a
+  whole first line. The Done group starts collapsed, with its count at the right, and keeps the selected
+  chat's row under it. Tool rows read like group summaries. A composer starts two lines tall, under a
   fading pill rail. Question tabs wrap on wide layouts, and permission cards show their saved scope
   on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
   Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.

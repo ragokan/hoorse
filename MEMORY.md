@@ -406,6 +406,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   drags through 0.73.7 can put a click-group ID in the `CGEvent` timestamp
   ([trycua/cua#7292](https://github.com/trycua/cua/issues/7292)).
 
+- `nsh test --target web` takes only desktop platforms, so a phone-width frame is `platform: "macos"` at
+  390 pt: the compact layout follows the width. A build host may have no Chrome; pass `--browser` a Playwright
+  `chrome-headless-shell`.
+
 ## Where else to look
 
 Keep reports and evidence outside checkouts ([AGENTS.md](CLAUDE.md) says where) and copy evidence

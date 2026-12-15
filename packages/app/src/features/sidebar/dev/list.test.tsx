@@ -285,6 +285,51 @@ test("Done starts collapsed with its row count; one tap opens it, a second close
   app.dispose();
 });
 
+test("a collapsed Done group keeps the selected chat's row in view: selecting another chat drops it, and a tap lists every row", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const done = "id:sidebar-status-group-done";
+  const count = "id:sidebar-status-group-count-done";
+  const doneRow = "id:sidebar-session-row-ses_fx_done";
+  const agedRow = "id:sidebar-session-row-ses_fx_aged";
+  // Open Done, select one of its chats, then collapse the group again.
+  await app.press(done);
+  await app.waitFor(doneRow);
+  await app.press(doneRow);
+  await app.waitUntil(() => app.accessibility(doneRow)?.selected === true);
+  await app.press(done);
+  await app.waitUntil(() => app.count(agedRow) === 0);
+  // Collapsed: the selected chat is the group's one row, the other done chat is not, and the count still counts both.
+  expect(app.shows(doneRow)).toBe(true);
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  // Selecting another chat drops the Done row; the group stays collapsed.
+  await app.press("id:sidebar-session-row-ses_fx_idle");
+  await app.waitUntil(() => app.count(doneRow) === 0);
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  // A tap opens the group: both chats are listed and the count goes away.
+  await app.press(done);
+  await app.waitFor(agedRow);
+  expect(app.shows(doneRow)).toBe(true);
+  expect(app.count(count)).toBe(0);
+  app.dispose();
+});
+
+test("History with a Done chat remembered: the collapsed Done group keeps that chat's row", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      "@hoorse:app/last-route": JSON.stringify({ kind: "history" }),
+      "hoorse:last-session-selection": JSON.stringify({ serverId: "local", sessionID: "ses_fx_done" }),
+    },
+  });
+  await app.waitFor("id:sidebar-status-group-done");
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
+  expect(app.accessibility("id:sidebar-status-group-done")).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  app.dispose();
+});
+
 test("a collapsed status group shows its row count at the right end of the header, muted, tabular, same size as the label and never under 12 pt", async () => {
   // At the default UI size the label is sm (13 on both inputs); the count's meta step is 13 on a pointer and 12.5 on touch.
   for (const [platform, width, height, countSize] of [["macos", 1200, 800, 13], ["android", 412, 915, 12.5]] as const) {

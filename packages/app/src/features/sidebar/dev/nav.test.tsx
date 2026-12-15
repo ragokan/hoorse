@@ -331,11 +331,14 @@ test("Cmd+Shift+D marks the selected session done; Cmd+Shift+A archives it", asy
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
-  // Done starts collapsed: the marked row leaves Idle for the collapsed Done group, whose count grows by one.
+  // Done starts collapsed: the marked row leaves Idle for the collapsed Done group, whose count grows by one. It is
+  // the selected chat, so it stays listed there as the group's one row; the other done chats stay out.
   await app.keyboard.press("mod+shift+d");
   const done = "id:sidebar-status-group-done";
   await app.waitUntil(() => app.accessibility(done)?.label === "Done group, 3 sessions");
-  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(false);
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(true);
+  expect(app.count("id:sidebar-session-row-ses_fx_done")).toBe(0);
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
   // Opened, the row is listed under Done with its new status; archiving removes it again.
   await app.press(done);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");

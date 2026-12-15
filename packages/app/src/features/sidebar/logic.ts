@@ -81,6 +81,20 @@ export function isActiveRoot(bucket: StatusBucket, doneSupported: boolean): bool
   return true;
 }
 
+/**
+ * A collapsed group's preview. Only the Done group keeps a row in view: the root row holding the selection, so the
+ * user sees where they are; the header's count still counts the whole group. Other collapsed groups show no row.
+ */
+export function collapsedGroupPreview(input: {
+  group: SidebarStatusGroup;
+  selection: SessionSelection | null;
+}): SidebarGroupPreview {
+  const { group, selection } = input;
+  const holder =
+    group.key === "done" && selection ? group.nodes.find((node) => containsSelection(node, selection)) : undefined;
+  return { leadingNodes: holder ? [holder] : [], visibleNodes: [], canToggle: false, expanded: false };
+}
+
 // ---- Workspace meta row items --
 
 export type MetaRowItem = { kind: "host" } | { kind: "project" | "branch"; name: string };
@@ -206,7 +220,8 @@ export function vcsCurrentBranch(answer: unknown): string {
 /**
  * One line of the virtualized session list. The web row window indexes the same lines
  * (`displayIndex`): a status group's header, its previewed rows and "Show more" / "Show less" (no gap line: the
- * next header's own 12 pt top is the mockup's break). `block` names the group a line belongs to (`status:<bucket>`).
+ * next header's own 12 pt top is the mockup's break). A collapsed group has its header and only the row it keeps in
+ * view (`collapsedGroupPreview`). `block` names the group a line belongs to (`status:<bucket>`).
  */
 export type SidebarEntry =
   | { kind: "status"; key: string; block: string; group: SidebarStatusGroup; collapsed: boolean }
@@ -226,10 +241,10 @@ export function buildSidebarEntries(groups: readonly SidebarEntryGroup[]): Sideb
   for (const { group, collapsed, preview } of groups) {
     const block = `status:${group.key}`;
     entries.push({ kind: "status", key: block, block, group, collapsed });
-    if (collapsed) continue;
-    for (const node of [...preview.leadingNodes, ...preview.visibleNodes])
-      entries.push({ kind: "session", key: sessionRowKey(node), block, node });
-    if (preview.canToggle)
+    // A collapsed group lists only the row it keeps in view (its preview's leading row), and no "Show more".
+    const rows = collapsed ? preview.leadingNodes : [...preview.leadingNodes, ...preview.visibleNodes];
+    for (const node of rows) entries.push({ kind: "session", key: sessionRowKey(node), block, node });
+    if (!collapsed && preview.canToggle)
       entries.push({ kind: "more", key: `more:${block}`, block, expanded: preview.expanded, testID: `sidebar-status-more-${group.key}` });
   }
   return entries;
