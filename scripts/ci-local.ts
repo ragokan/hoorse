@@ -260,7 +260,7 @@ const SERVER_UNITS = [
   "bun run test:unit --only-failures --parallel=3",
   ...Object.keys(SERVER_UNRUN).map((file) => `--path-ignore-patterns=${file}`),
 ].join(" ");
-const HARNESS = `${UNIT} --parallel=3 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts`;
+const HARNESS = `${UNIT} --parallel=3 ./test-utils/opencode-binary.test.ts ./test-utils/opencode-isolation.test.ts ./test-utils/opencode.test.ts ./test-utils/opencode-websearch.test.ts ./trustme`;
 // The daemon files mostly wait on real services (0.8 cores at three at a time), so eight at a time.
 const DAEMON_E2E = `${UNIT} --parallel=8 ${DAEMON_E2E_FILES.join(" ")}`;
 export const JOBS: Job[] = [
@@ -284,7 +284,7 @@ export const JOBS: Job[] = [
   },
   {
     name: "harness",
-    inputs: [...SERVER, "test-utils/"],
+    inputs: [...SERVER, "test-utils/", "trustme/"],
     steps: [
       ["harness types", "", 0, "bun check -p tsconfig.harness.json"],
       ["OpenCode harness", "", 1, HARNESS],

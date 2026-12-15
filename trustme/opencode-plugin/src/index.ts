@@ -1,0 +1,24 @@
+// Trustme's OpenCode plugin (docs/trustme.md). Only the Trustme OpenCode instance loads it (trustme/instance/config.ts
+// writes its config); a coding OpenCode never does. It imports nothing at run time, so OpenCode loads it straight from
+// the Hoorse checkout with no install of its own.
+import type { Plugin } from "@opencode/plugin";
+import { TRUSTME_AGENT } from "./agents";
+
+const plugin: Plugin.Plugin = {
+  id: "trustme",
+  async setup(ctx) {
+    // OpenCode disposes the registration when it unloads the plugin.
+    await ctx.agent.transform((editor) => {
+      editor.update(TRUSTME_AGENT.id, (agent) => {
+        // A branded string; its constructor is a run-time import of @opencode/plugin, which this file avoids.
+        agent.name = TRUSTME_AGENT.name as typeof agent.name;
+        agent.description = TRUSTME_AGENT.description;
+        agent.mode = TRUSTME_AGENT.mode;
+        agent.instructions = TRUSTME_AGENT.instructions;
+      });
+      editor.default(TRUSTME_AGENT.id);
+    });
+  },
+};
+
+export default plugin;
