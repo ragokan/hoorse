@@ -41,7 +41,7 @@ component body is `createSidebarModel`.
 | `core.ts` | `createCore(options)`, `coreFromStores()`, `Core`, `CoreContext`, `useCore()` |
 | `types.ts` | V2 wire types: `SessionInfo`, `SessionStatus`, `MessageInfo` (union), `AssistantContent`, `ToolState`, `InboxItem`, `PromptFile`, `PermissionRequest`, `FormInfo`/`FormField`/`FormAnswer`, `Project`, `CatalogProject`, `Agent`, `CatalogModel`, `Provider`, `ModelRef`, `ServerInfo`, `OpenCodeEvent`, `CommandInfo`, `SkillInfo`, `FsEntry`, `WorktreeDirectory`, `InboxDelivery`, `SessionUpdate` |
 | `ids.ts` | `createMessageID(now?)` (`msg_` + 12 hex + 14 base62, OpenCode `Identifier.ascending`), `createClientId()` (`cid_<uuid>`) |
-| `time.ts` | `describeTimeAgo`, `describeCompactTimeAgo`, `formatMessageTimestamp`, `formatTimeOfDay`, `formatDuration`, `nowMinute()` (tracked clock, ticks once a minute) |
+| `time.ts` | `describeTimeAgo`, `describeCompactTimeAgo`, `formatMessageTimestamp`, `formatResetAt`, `formatTimeOfDay`, `formatDuration`, `nowMinute()` (tracked clock, ticks once a minute) |
 | `intl.ts` | `installIntlFallbacks()` (runs on import), `FallbackSegmenter`: the `Intl.Segmenter` NSH lacks (see Notes) |
 | `notifications.ts` | The guarded `protocol/session-notification.ts`: `readSessionAttention`, `buildSessionNotification`, `buildSessionPushNotification`, `sessionAssistantPreview`, `SessionSettlement`, `SessionAttention` |
 | `collate.ts` | `compareText(a, b, { numeric?, sensitivity? })`: ICU-like ordering (see Notes) |

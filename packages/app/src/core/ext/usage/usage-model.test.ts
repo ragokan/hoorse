@@ -3,7 +3,8 @@ import { extReady, until, each } from "../test-support";
 import { claudePoolAccounts, claudePoolProblem, resolveClaudePoolAverage } from "./claude-pool";
 import { claudePool } from "./store";
 import { formatAmount, formatResetLabel, formatResetTime, formatAgo } from "./format";
-import { formatDateTime, formatNumber, formatTimeOfDay, shortMonthDay, shortWeekday } from "../format";
+import { formatResetAt } from "../../time";
+import { formatDateTime, formatNumber, formatTimeOfDay } from "../format";
 import { usageTone } from "./averages";
 import { DEFAULT_USAGE_PREFERENCES, pinUsageWindow, parseUsagePreferences } from "./preferences";
 import { CcProxyAccountSchema, type CcProxyAccount, type CcProxyQuota } from "@hoorse/protocol/cc-proxy";
@@ -92,7 +93,9 @@ describe("usage format", () => {
     const at = new Date(2026, 11, 7, 15, 0, 5);
     expect(formatDateTime(at, true)).toBe("Dec 7, 2026, 3:00:05 PM");
     expect(formatDateTime(at)).toBe("Dec 7, 2026, 3:00 PM");
-    expect([shortWeekday(at), shortMonthDay(at)]).toEqual(["Mon", "Dec 7"]);
+    expect(formatResetAt(at)).toBe("Dec 7, 3:00 PM");
+    expect(formatResetAt(at, at.getTime() - 3 * 86400_000)).toBe("Mon 3:00 PM");
+    expect(formatResetAt(at, at.getTime())).toBeNull();
     expect(formatNumber(1234.5678)).toBe("1,234.568");
   });
   it("rounds a credit amount by its decimal value", () => {

@@ -23,6 +23,7 @@ type Age =
   | { kind: "date"; value: string; resolution: "static" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function describeAge(date: Date, now: Date): Age {
   const elapsedMs = now.getTime() - date.getTime();
@@ -81,6 +82,23 @@ export function formatTimeOfDay(date: Date | number): string {
   } catch {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
+}
+
+/**
+ * When a reset happens on the clock, relative to `baseline`: the time within a day, the short
+ * weekday within a week, then "Dec 7, 3:00 PM". With no baseline the full date always prints.
+ * Null when `baseline` is given and the reset is not in the future.
+ */
+export function formatResetAt(at: number | string | Date, baseline?: number): string | null {
+  const date = new Date(at);
+  const time = formatTimeOfDay(date);
+  const dateText = `${MONTHS[date.getMonth()]} ${date.getDate()}, ${time}`;
+  if (baseline === undefined) return dateText;
+  const diffMs = date.getTime() - baseline;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
+  if (diffMs < DAY_MS) return time;
+  if (diffMs < 7 * DAY_MS) return `${SHORT_WEEKDAYS[date.getDay()]} ${time}`;
+  return dateText;
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

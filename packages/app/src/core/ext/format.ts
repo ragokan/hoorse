@@ -30,16 +30,6 @@ export function formatUsd(amount: number): string {
   return "$" + (amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2));
 }
 
-/** "Mon". */
-export function shortWeekday(date: Date): string {
-  return formatDate(date, { weekday: "short" });
-}
-
-/** "Dec 7". */
-export function shortMonthDay(date: Date): string {
-  return formatDate(date, { month: "short", day: "numeric" });
-}
-
 /** "Dec 7, 2026, 3:00:05 PM" in local time (the medium date-time without a time zone). */
 export function formatDateTime(date: Date, seconds = false): string {
   return formatDate(date, {
