@@ -24,6 +24,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { acquireManifestLock } from "./manifest-lock.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../..");
@@ -150,6 +151,8 @@ export async function buildTrustmeWeb(options = {}) {
   const original = readFileSync(manifestPath);
   const swap = options.manifest !== "ready";
   const stage = mkdtempSync(join(tmpdir(), "trustme-web-"));
+  // The release-bundle check swaps the same folder's manifest for its own Trustme build in the gate.
+  const lock = swap ? await acquireManifestLock(appDir) : null;
   let restore = null;
   try {
     if (swap) {
@@ -171,6 +174,7 @@ export async function buildTrustmeWeb(options = {}) {
     return { out, manifest, files: readdirSync(out).sort() };
   } finally {
     restore?.();
+    lock?.release();
     rmSync(stage, { recursive: true, force: true });
   }
 }

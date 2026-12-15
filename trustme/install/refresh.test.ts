@@ -87,9 +87,9 @@ function fixture(): Fixture {
   const web = join(root, "web-build");
   mkdirSync(web, { recursive: true });
   writeFileSync(join(web, "index.html"), "<html><body>trustme</body></html>\n");
-  // The CI Bun is resolved under HOME (~/.cache/hoorse/tools); an inherited HOARSE_CACHE_DIR (CI jobEnv)
+  // The CI Bun is resolved under HOME (~/.cache/hoorse/tools); an inherited HOORSE_CACHE_DIR (CI jobEnv)
   // would point at the real cache instead of the fixture's fake Bun.
-  const { HOARSE_CACHE_DIR: _cacheDir, ...inherited } = process.env;
+  const { HOORSE_CACHE_DIR: _cacheDir, ...inherited } = process.env;
   const env = {
     ...inherited,
     HOME: home,

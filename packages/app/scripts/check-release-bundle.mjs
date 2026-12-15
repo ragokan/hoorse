@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkBundles } from "../../../scripts/check-arktype-bundle.ts";
+import { acquireManifestLock } from "../../../trustme/web/manifest-lock.mjs";
 
 // Trustme (scripts/channel.mjs trustme) is this app built with the `hoorse-trustme` resolve condition: its code is in
 // src/trustme/ behind the `#trustme` import (package.json "imports"), and every other build bundles only off.ts. A
@@ -71,24 +72,33 @@ if (path) {
   await check(path, { trustme: args.includes("--trustme") });
 } else {
   const app = join(import.meta.dirname, "..");
-  await buildAndCheck(app);
-  // Trustme's build: the manifest scripts/channel.mjs makes, in place of nsh.json for the build and put back on every way
-  // out, as package-macos.sh --beta does (NSH reads the manifest of the app's real folder, so a folder of links won't do).
-  const manifest = join(app, "nsh.json");
-  const original = readFileSync(manifest);
-  const restore = () => writeFileSync(manifest, original);
-  const onSignal = (signal) => {
-    restore();
-    process.exit(signal === "SIGINT" ? 130 : 143);
-  };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+  // The gate runs this check beside the harness job, whose Trustme web test builds a web shell from the
+  // same app folder and swaps nsh.json to the Trustme manifest too. Hold the folder's manifest lock for
+  // both builds, so neither build reads the other's manifest; the Trustme build swaps the manifest and
+  // puts the original back before the lock is released.
+  const lock = await acquireManifestLock(app);
   try {
-    await $`node ${join(app, "scripts", "channel.mjs")} trustme ${manifest} ${manifest}`.quiet();
-    await buildAndCheck(app, { trustme: true });
+    await buildAndCheck(app);
+    // Trustme's build: the manifest scripts/channel.mjs makes, in place of nsh.json for the build and put back on every way
+    // out, as package-macos.sh --beta does (NSH reads the manifest of the app's real folder, so a folder of links won't do).
+    const manifest = join(app, "nsh.json");
+    const original = readFileSync(manifest);
+    const restore = () => writeFileSync(manifest, original);
+    const onSignal = (signal) => {
+      restore();
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    };
+    process.once("SIGINT", onSignal);
+    process.once("SIGTERM", onSignal);
+    try {
+      await $`node ${join(app, "scripts", "channel.mjs")} trustme ${manifest} ${manifest}`.quiet();
+      await buildAndCheck(app, { trustme: true });
+    } finally {
+      restore();
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+    }
   } finally {
-    restore();
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+    lock.release();
   }
 }
