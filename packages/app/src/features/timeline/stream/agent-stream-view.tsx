@@ -333,6 +333,7 @@ function StreamRowContent(props: { layout: () => StreamLayoutItem; model: Stream
                   automationLabel={user().automationLabel}
                   images={user().images}
                   attachments={user().attachments}
+                  metadata={user().metadata}
                   timestamp={user().timestamp.getTime()}
                 />
               )
