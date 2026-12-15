@@ -45,3 +45,5 @@ phone, tablet and desktop. Your code stays on your machines.
   A running tool group does about half the work per call. Streaming code blocks wrap
   as settled ones do, so a reply no longer jumps when it ends. Switching sessions on a phone runs
   less script.
+- **Subagents:** each row names the provider with the model (`architect/deepseek-v4.1-flash-1214-cheapest`)
+  and shows that provider's mark. On a narrow row only the model ID truncates; the provider prefix stays.

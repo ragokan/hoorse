@@ -20,10 +20,12 @@
 // codeLines?, outputLines?, outputTotal? }) runs a Code Mode script in that session: the execute call that started it, `after`
 // replies after it, its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
 // the notice ends as OpenCode's does when it cuts a long output: the line that names the file the whole output went to).
-import { cleanup, effect, mount, signal, Storage, Text, View } from "nsh";
+// Storage "@hoorse:dev/composer-subagent-models" (JSON [{ title?, agent?, model: { providerID, id, variant? } }])
+// replaces the parent session's fixture subagents with those rows (each a real fixture child on that model).
+import { cleanup, effect, host, mount, signal, Storage, Text, View } from "nsh";
 import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAction, shellHosts, type ScreenProps } from "../../../app";
 import { Button } from "../../../ui";
-import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult } from "../../../core";
+import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult, SessionInfo } from "../../../core";
 import { useCore } from "../../../core";
 import { createFixtureCore, FakeCallError, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
@@ -44,6 +46,9 @@ const DIFF_KEY = "@hoorse:dev/composer-diff";
 const SUBAGENT_JOB_KEY = "@hoorse:dev/composer-subagent-job";
 // = a session id: that session has a running subagent job (not a background task; tracks.test.tsx).
 const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
+// = JSON [{ title?, agent?, model: { providerID, id, variant? } }]: replaces the parent's fixture subagents
+// with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
+const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
@@ -431,6 +436,13 @@ const core = createFixtureCore();
 registerNewSessionFeature(core);
 withExtFixtures(core);
 recordCalls(core);
+// A test moves a subagent's actual model as OpenCode's provider fallback does (`session.model.selected`):
+// `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
+host.on("dev.composer-subagent-model", (payload) => {
+  const { sessionID, model } = (payload ?? {}) as { sessionID?: string; model?: { providerID: string; id: string; variant?: string } };
+  if (!sessionID || !model) return;
+  fixtureTransport(core).emit("session.model.selected", { sessionID, model });
+});
 // The dev switches are read before the first screen opens.
 const flags = Promise.all([
   Storage.getItem(FAIL_CANCELS_KEY)
@@ -471,6 +483,39 @@ const flags = Promise.all([
       id: "job_fx_subagent", kind: "subagent", status: "running", sessionID, title: "Audit the retry path",
       childSessionID: "ses_fx_child_running", agent: "general", description: "Audit the retry path", time: { started: Date.now() },
     });
+  }),
+  Storage.getItem(SUBAGENT_MODELS_KEY).then(async (value) => {
+    if (!value) return;
+    const rows = JSON.parse(value) as { title?: string; agent?: string; model: { providerID: string; id: string; variant?: string } }[];
+    const fake = fixtureTransport(core);
+    const parent = fake.sessions.get(fixtureIds.parent);
+    if (!parent) return;
+    for (const id of [fixtureIds.childRunning, fixtureIds.childDone]) {
+      fake.sessions.delete(id);
+      fake.timelines.delete(id);
+      fake.active.delete(id);
+    }
+    fake.data.edges = fake.data.edges.filter((edge) => edge.parentSessionID !== fixtureIds.parent);
+    rows.forEach((row, index) => {
+      const id = `ses_fx_subagent_${index + 1}`;
+      const info: SessionInfo = {
+        id,
+        parentID: parent.id,
+        projectID: parent.projectID,
+        agent: row.agent ?? "general",
+        model: row.model,
+        cost: 0,
+        tokens: {},
+        outcome: "succeeded",
+        time: { created: parent.time.created + index + 1, updated: parent.time.updated, idle: parent.time.updated },
+        title: row.title ?? `Subagent ${index + 1}`,
+        location: parent.location,
+      };
+      fake.sessions.set(id, info);
+      fake.timelines.set(id, { messages: [], pending: [], info });
+      fake.data.edges.push({ parentSessionID: parent.id, sessionID: id, operationID: `op_fx_subagent_${index + 1}`, permanent: false });
+    });
+    await core.host("local")?.sync();
   }),
   Storage.getItem(SCRIPT_JOB_KEY).then((value) => {
     if (!value) return;

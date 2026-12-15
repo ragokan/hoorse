@@ -5,17 +5,46 @@
 // keyboard); this panel scrolls them all (README).
 import { type JSX, View } from "nsh";
 import type { HostStore, SessionInfo, SessionNode } from "../../../core";
-import { projectSessionTree, sessionActivity } from "../../../core";
+import { modelKey, projectSessionTree, sessionActivity } from "../../../core";
 import { Icon, IconButton, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
 import { isCompact, touchPrimaryPointer } from "../../../app";
 import { modelProviderBrand } from "../logic/agent-controls";
 import type { ArchiveFinishedStatus } from "../archive";
 import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow, type ComposerTrackPillSegment, type TrackBucket } from "./bar";
 
+/** The facts under a subagent's title, split so only the model ID truncates (`agent · providerID/` stays whole). */
+export interface SubagentFacts {
+  /** "agent · providerID/modelID · variant". */
+  text: string;
+  /** "agent · providerID/" (or the whole text when there is no model ID): the part the row never truncates. */
+  prefix: string;
+  /** The model ID: the only part the row truncates, at its end. */
+  modelID: string;
+  /** " · variant". */
+  suffix: string;
+}
+
+/** A subagent's facts line with its model qualified by the actual provider ID (providerID/modelID). */
+export function subagentFacts(
+  agent: string | undefined,
+  model: { providerID?: string; id?: string; variant?: string } | undefined,
+): SubagentFacts | null {
+  const modelLabel = model?.id ? (model.providerID ? modelKey({ providerID: model.providerID, id: model.id }) : model.id) : undefined;
+  const text = [agent, modelLabel, model?.variant].filter(Boolean).join(" · ");
+  if (!text) return null;
+  if (!model?.id) return { text, prefix: text, modelID: "", suffix: "" };
+  // NBSP at the piece boundaries so a flex row keeps the separator's spaces (as the usage reset line does).
+  const gap = "\u00a0·\u00a0";
+  const prefix = model.providerID ? `${agent ? `${agent} · ` : ""}${model.providerID}/` : agent ? `${agent}${gap}` : "";
+  const suffix = [model.variant].filter(Boolean).map((part) => `${gap}${part}`).join("");
+  return { text, prefix, modelID: model.id, suffix };
+}
+
 export interface SubagentRow {
   id: string;
   title: string;
   facts: string | null;
+  factsParts: SubagentFacts | null;
   providerID?: string;
   status: TrackBucket;
   unavailable?: boolean;
@@ -60,12 +89,14 @@ export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] 
   const launched = host.launchedSubagents(sessionId);
   return directChildren(tree, sessionId).map((node) => {
     const model = node.session.model as { id?: string; providerID?: string; variant?: string } | undefined;
+    const facts = subagentFacts(node.session.agent, model);
     return {
       id: node.session.id,
       title: node.session.title ?? "",
       status: childStatus(host, node.session, launched.has(node.session.id)),
       unavailable,
-      facts: [node.session.agent, model?.id, model?.variant].filter(Boolean).join(" · ") || null,
+      facts: facts?.text ?? null,
+      factsParts: facts,
       providerID: model?.providerID,
     };
   });
@@ -187,17 +218,36 @@ function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArch
       {(active) => (
         <>
           <StatusIcon bucket={rowBucket(props.row)} backdrop={active() ? "surface2" : "surface1"}>
-            <Icon name={modelProviderBrand(props.row.providerID)} size={14} color="foreground-muted" />
+            <Icon
+              name={modelProviderBrand(props.row.providerID)}
+              size={14}
+              color="foreground-muted"
+              testID={`subagents-track-row-icon-${modelProviderBrand(props.row.providerID)}`}
+            />
           </StatusIcon>
           <View class="min-w-0 shrink grow basis-auto">
             <UiText size="base" numberOfLines={1}>
               {label()}
             </UiText>
-            <If when={props.row.facts}>
-              {(facts) => (
-                <UiText size="sm" color="foreground-muted" numberOfLines={1} testID={`subagents-track-row-facts-${props.row.id}`}>
-                  {facts()}
-                </UiText>
+            <If when={props.row.factsParts}>
+              {(parts) => (
+                <View class="min-w-0 flex-row items-center" testID={`subagents-track-row-facts-${props.row.id}`}>
+                  <If when={parts().prefix}>
+                    <UiText size="sm" color="foreground-muted" numberOfLines={1} class="shrink-0" testID={`subagents-track-row-facts-${props.row.id}-prefix`}>
+                      {parts().prefix}
+                    </UiText>
+                  </If>
+                  <If when={parts().modelID}>
+                    <UiText size="sm" color="foreground-muted" numberOfLines={1} class="min-w-0 shrink" testID={`subagents-track-row-facts-${props.row.id}-model`}>
+                      {parts().modelID}
+                    </UiText>
+                  </If>
+                  <If when={parts().suffix}>
+                    <UiText size="sm" color="foreground-muted" numberOfLines={1} class="shrink-0" testID={`subagents-track-row-facts-${props.row.id}-suffix`}>
+                      {parts().suffix}
+                    </UiText>
+                  </If>
+                </View>
               )}
             </If>
           </View>

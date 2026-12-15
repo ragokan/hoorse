@@ -240,9 +240,11 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["anthropic", "claude"],
   ["openai", "openai"],
   ["google", "gemini"],
-  // OpenCode's two Azure providers (the models.dev IDs): Azure's "A".
+  // OpenCode's free and Go providers share OpenCode's mark.
+  ["opencode", "opencode"],
+  ["opencode-go", "opencode"],
+  // Azure (the models.dev ID) and its deployment providers (azure-image, azure-mai, azure-westus3, azure-cognitive-services): Azure's "A".
   ["azure", "azure"],
-  ["azure-cognitive-services", "azure"],
   // OpenDesign (open-design.ai), as in `opendesign/glm-5.4`.
   ["opendesign", "opendesign"],
   // Architect Inference (inference.ai.exchange), as in `architect/deepseek-v4.1-flash-1214`.
@@ -251,5 +253,6 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
 
 /** The mark a provider's models show (an `Icon` name). */
 export function modelProviderBrand(providerID: string | undefined): ModelProviderBrand {
+  if (providerID?.startsWith("azure-")) return "azure";
   return (providerID && BRAND_BY_PROVIDER.get(providerID)) || "opencode";
 }

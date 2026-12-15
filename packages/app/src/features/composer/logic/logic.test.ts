@@ -50,8 +50,14 @@ describe("model-provider-brand.test", () => {
       ["anthropic", "claude"],
       ["openai", "openai"],
       ["google", "gemini"],
+      ["opencode", "opencode"],
+      ["opencode-go", "opencode"],
       ["azure", "azure"],
       ["azure-cognitive-services", "azure"],
+      ["azure-image", "azure"],
+      ["azure-mai", "azure"],
+      ["azure-westus3", "azure"],
+      ["azure-openai", "azure"],
       ["opendesign", "opendesign"],
       ["architect", "architect"],
     ] as const) {
@@ -60,7 +66,7 @@ describe("model-provider-brand.test", () => {
   });
 
   test("keeps the OpenCode mark for every other provider, matching the provider ID, not the model or a lookalike", () => {
-    for (const providerID of ["opencode", "openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "azure-openai", "Azure", "OpenDesign", "open-design", "Architect", "architect-inference", "Architect Inference", "inference.ai.exchange"]) {
+    for (const providerID of ["openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "Azure", "azure_openai", "OpenDesign", "open-design", "Architect", "architect-inference", "Architect Inference", "inference.ai.exchange"]) {
       expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: opencode`);
     }
   });
