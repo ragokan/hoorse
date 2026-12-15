@@ -209,15 +209,22 @@ export function registerUsageSidebar(
     const usageView = contextOff ? view(() => input.sessionID, { usage: true }) : null;
     // Each part returns the same node array while its own text holds; the merged list is new only
     // then, so Solid keeps the existing children when nothing drawn changed.
-    let last: { context: object[]; work: object[]; usage: object[]; merged: object[] } | undefined;
+    let last:
+      | { contextNodes: object[]; workNodes: object[]; usageNodes: object[]; merged: object[] }
+      | undefined;
     return () => {
-      const context = contextView ? contextView() : [];
+      const contextNodes = contextView ? contextView() : [];
       const workNodes = workView();
-      const usage = usageView ? usageView() : [];
-      if (last && last.context === context && last.work === workNodes && last.usage === usage)
+      const usageNodes = usageView ? usageView() : [];
+      if (
+        last &&
+        last.contextNodes === contextNodes &&
+        last.workNodes === workNodes &&
+        last.usageNodes === usageNodes
+      )
         return last.merged;
-      const merged = [...context, ...workNodes, ...usage];
-      last = { context, work: workNodes, usage, merged };
+      const merged = [...contextNodes, ...workNodes, ...usageNodes];
+      last = { contextNodes, workNodes, usageNodes, merged };
       return merged;
     };
   }

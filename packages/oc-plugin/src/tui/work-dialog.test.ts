@@ -58,7 +58,7 @@ test("the dialog shows header, title, wrapped detail, source line and footer", (
     "Pick the admin route slug",
     ...wrapped,
     "From Build · 12 minutes ago · Better Auth reads (#675)",
-    "dismiss  d  close  esc",
+    "dismiss d  close esc",
   ]);
   const noAgent = needDialogLines({ need: { ...need, agent: undefined }, now: NOW });
   expect(noAgent.at(-2)!.spans[0]!.text).toBe("From 12 minutes ago");
@@ -83,5 +83,5 @@ test("the node is a bordered 64-column dialog with the title, source and footer"
   const drawn = textLines(box);
   expect(drawn[0]).toBe("Needs you" + " ".repeat(64 - 8 - 9 - 3) + "esc");
   expect(drawn[1]).toBe("Pick the admin route slug");
-  expect(drawn.at(-1)).toBe("dismiss  d  close  esc");
+  expect(drawn.at(-1)).toBe("dismiss d  close esc");
 });

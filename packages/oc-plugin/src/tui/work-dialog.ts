@@ -22,25 +22,35 @@ export function relativeAge(created: number, now: number): string {
   return `${months} month${months === 1 ? "" : "s"} ago`;
 }
 
+/** Cuts a word wider than `width` into pieces ending in "…", keeping the remainder last. */
+function cutWord(word: string, width: number): string[] {
+  const pieces: string[] = [];
+  let rest = word;
+  while (displayWidth(rest) > width) {
+    let cut = "";
+    let used = 0;
+    for (const char of rest) {
+      const w = displayWidth(char);
+      if (used + w > width - 1) break;
+      cut += char;
+      used += w;
+    }
+    if (!cut) break;
+    pieces.push(cut + "…");
+    rest = rest.slice(cut.length);
+  }
+  return [...pieces, rest];
+}
+
 /** Wraps text at `width` columns on whitespace; a word wider than the width is cut with "…". */
 export function wrapText(text: string, width: number): string[] {
   const out: string[] = [];
   for (const paragraph of text.split(/\r?\n/)) {
     const words: string[] = [];
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
-      while (displayWidth(word) > width) {
-        let cut = "";
-        let used = 0;
-        for (const char of word) {
-          const w = displayWidth(char);
-          if (used + w > width - 1) break;
-          cut += char;
-          used += w;
-        }
-        if (!cut) break;
-        words.push(cut + "…");
-        word = word.slice(cut.length);
-      }
+      const parts = cutWord(word, width);
+      word = parts.at(-1) ?? "";
+      words.push(...parts.slice(0, -1));
       if (word) words.push(word);
     }
     let line = "";
@@ -96,10 +106,10 @@ export function needDialogLines(input: NeedDialogInput): DialogLine[] {
       kind: "footer",
       spans: [
         { text: "dismiss", tone: "warning" },
-        { text: "  d", tone: "muted" },
+        { text: " d", tone: "muted" },
         { text: "  ", tone: "base" },
         { text: "close", tone: "primary" },
-        { text: "  esc", tone: "muted" },
+        { text: " esc", tone: "muted" },
       ],
     },
   );
@@ -155,8 +165,9 @@ export function needDialogNode(
   ) => {
     const parts: object[] = [];
     for (const s of spans) {
-      const color =
-        s.tone === "muted" ? colors.muted : s.tone === "warning" ? colors.warning : colors.base;
+      let color = colors.base;
+      if (s.tone === "muted") color = colors.muted;
+      else if (s.tone === "warning") color = colors.warning;
       const node = dom.createElement("text");
       dom.setProp(node, "fg", color);
       if (s.tone === "bold") {
@@ -250,8 +261,10 @@ export function openNeedDialog(input: OpenNeedDialogInput): () => void {
   const close = () => {
     if (closed) return;
     closed = true;
-    context.renderer.keyInput?.off?.("keypress", onKey) ??
-      context.renderer.keyInput?.removeListener?.("keypress", onKey);
+    const keys = context.renderer.keyInput as unknown as {
+      off?: (event: string, handler: typeof onKey) => void;
+    };
+    keys?.off?.("keypress", onKey);
     context.ui.dialog.clear();
   };
   let keyInput:

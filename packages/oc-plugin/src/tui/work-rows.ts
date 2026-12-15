@@ -92,6 +92,12 @@ function justified(left: Segment[], right: Segment[], width = ROW_WIDTH): Segmen
   return [...left, { text: " ".repeat(gap), tone: "muted" }, ...right];
 }
 
+function checkTone(state: "pass" | "fail" | "pending", stale: boolean): Tone {
+  if (stale) return "dim";
+  if (state === "pass") return "success";
+  if (state === "fail") return "danger";
+  return "muted";
+}
 function linkStateOf(state: WorkStateResponse | null, ref: string): LinkState | undefined {
   return state?.links[ref];
 }
@@ -111,14 +117,8 @@ function linkStatus(
   if (state.state === "closed") return word("Closed");
   const label = checksLabel(state.checks);
   if (label && state.checks) {
-    const tone: Tone = state.stale
-      ? "dim"
-      : state.checks.state === "pass"
-        ? "success"
-        : state.checks.state === "fail"
-          ? "danger"
-          : "muted";
-    const glyph = state.checks.state === "pass" ? "●" : state.checks.state === "fail" ? "●" : "◌";
+    const tone = checkTone(state.checks.state, state.stale);
+    const glyph = state.checks.state === "pending" ? "◌" : "●";
     return [
       { text: `${glyph} `, tone },
       { text: label, tone: state.stale ? "dim" : "muted" },
@@ -177,31 +177,34 @@ function linksSection(record: WorkRecord | null, state: WorkStateResponse | null
       { text: shownTitle, tone: "primary" },
     ];
     const right = linkStatus(link, live, children, state);
-    const segments = right.length ? justified(left, right) : left;
-    if (!fits(segments)) {
-      // Truncate the title so the prefix and status keep their columns.
-      const fixed = left.slice(0, -1);
-      const before = fixed.reduce((sum, segment) => sum + displayWidth(segment.text), 0);
-      const rightWidth = right.reduce((sum, segment) => sum + displayWidth(segment.text), 0);
-      const room = Math.max(1, ROW_WIDTH - before - (right.length ? rightWidth + 1 : 0));
-      const shortened: Segment[] = [
-        ...fixed,
-        { text: truncate(shownTitle, room), tone: "primary" },
-      ];
-      rows.push({
-        key: `link:${link.ref}`,
-        segments: right.length ? justified(shortened, right) : shortened,
-        ...(live?.url ? { action: { kind: "url", url: live.url } as RowAction } : {}),
-      });
-      continue;
-    }
-    rows.push({
-      key: `link:${link.ref}`,
-      segments,
-      ...(live?.url ? { action: { kind: "url", url: live.url } as RowAction } : {}),
-    });
+    rows.push(linkRow(link.ref, left, right, live?.url));
   }
   return { id: "links", title: "Links", rows };
+}
+
+function linkRow(ref: string, left: Segment[], right: Segment[], url: string | undefined): Row {
+  let segments = right.length ? justified(left, right) : left;
+  if (!fits(segments)) {
+    // Truncate the title so the prefix and status keep their columns.
+    const fixed = left.slice(0, -1);
+    const before = fixed.reduce((sum, segment) => sum + displayWidth(segment.text), 0);
+    const rightWidth = right.reduce((sum, segment) => sum + displayWidth(segment.text), 0);
+    const room = Math.max(1, ROW_WIDTH - before - (right.length ? rightWidth + 1 : 0));
+    const shortened: Segment[] = [
+      ...fixed,
+      { text: truncate(shownTitleOf(left), room), tone: "primary" },
+    ];
+    segments = right.length ? justified(shortened, right) : shortened;
+  }
+  return {
+    key: `link:${ref}`,
+    segments,
+    ...(url ? { action: { kind: "url", url } as RowAction } : {}),
+  };
+}
+
+function shownTitleOf(left: readonly Segment[]): string {
+  return left.at(-1)?.text ?? "";
 }
 
 /** Needs you rows: the session's `needs_user` items and native pending items, oldest first. */
@@ -267,11 +270,11 @@ function aheadBehind(checkout: Pick<CheckoutState, "ahead" | "behind">): string 
 function checkoutRow(checkout: CheckoutState, key: string): Row {
   // "name ↑2" left, "+18 −6" right; the arrow count only when there is one.
   const ups = aheadBehind(checkout);
-  const left: Segment[] = [
-    { text: truncate(checkout.name, ROW_WIDTH - (ups ? ups.length + 1 : 0)), tone: "primary" },
-  ];
-  if (ups) left.push({ text: ` ${ups}`, tone: "muted" });
   const counts = checkCounts(checkout);
+  const countWidth = counts.reduce((n, s) => n + displayWidth(s.text), 0) + (counts.length ? 1 : 0);
+  const nameRoom = Math.max(1, ROW_WIDTH - (ups ? ups.length + 1 : 0) - countWidth);
+  const left: Segment[] = [{ text: truncate(checkout.name, nameRoom), tone: "primary" }];
+  if (ups) left.push({ text: ` ${ups}`, tone: "muted" });
   const url = checkout.pr?.url;
   return {
     key,
@@ -280,13 +283,12 @@ function checkoutRow(checkout: CheckoutState, key: string): Row {
   };
 }
 
-function prRow(pr: BranchPr, key: string): Row {
+function prRow(pr: BranchPr, key: string, title: string | undefined): Row {
   // "#681 title ● 9/9": the number and title muted, the checks glyph coloured, the count muted.
   const label = checksLabel(pr.checks);
   const right: Segment[] = [];
   if (label && pr.checks) {
-    const tone: Tone =
-      pr.checks.state === "pass" ? "success" : pr.checks.state === "fail" ? "danger" : "muted";
+    const tone: Tone = checkTone(pr.checks.state, false);
     right.push({ text: pr.checks.state === "pending" ? "◌ " : "● ", tone });
     right.push({ text: label, tone: "muted" });
   } else if (pr.state !== "open" && pr.state !== "draft") {
@@ -299,7 +301,7 @@ function prRow(pr: BranchPr, key: string): Row {
     (right.length ? 1 + right.reduce((n, s) => n + displayWidth(s.text), 0) : 0);
   const left: Segment[] = [
     { text: head, tone: "muted" },
-    { text: truncate((pr as { title?: string }).title ?? "", Math.max(1, room)), tone: "muted" },
+    { text: truncate(title ?? "", Math.max(1, room)), tone: "muted" },
   ];
   return {
     key,
@@ -344,7 +346,8 @@ function repoSection(state: WorkStateResponse | null): Section | null {
     if (checkout.pr === null) {
       rows.push({ key: "repo:pr", segments: [{ text: "No pull request yet", tone: "muted" }] });
     } else if (checkout.pr) {
-      rows.push(prRow(checkout.pr, "repo:pr"));
+      // BranchPr carries no title; the linked ref's live title fills it when the PR is also linked.
+      rows.push(prRow(checkout.pr, "repo:pr", state?.links[checkout.pr.ref]?.title));
     }
     if (checkout.last) {
       rows.push({

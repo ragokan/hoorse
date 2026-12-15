@@ -123,8 +123,6 @@ function fakeContext(
     const entryRef = entry;
     return [entryRef.value, (mutate: (draft: object) => void) => mutate(entryRef.value)];
   };
-  let tick: (() => Promise<void>) | undefined;
-  let workInterval: number | undefined;
   const claims: { placement: string; render: (input: { sessionID: string }) => unknown }[] = [];
   const context = {
     location: { directory: "/work" },
@@ -156,8 +154,8 @@ function fakeContext(
       experimental: { usage: { limits: async () => ({ data: null }) } },
     },
     attention: {
-      notify: async (options: unknown) => {
-        notifications.push(options);
+      notify: async (notification: unknown) => {
+        notifications.push(notification);
         return { ok: true, notification: false, sound: true };
       },
     },
@@ -213,8 +211,6 @@ function mount(claim: { render: (input: { sessionID: string }) => unknown }, ses
   return contents === null ? null : (contents as () => Node[]);
 }
 
-const workTick = (fake: ReturnType<typeof fakeContext>) => fake;
-
 let every: { run: () => Promise<void>; ms: number } | undefined;
 function register(fake: ReturnType<typeof fakeContext>, contextReplaced = true) {
   return registerUsageSidebar(fake.context, dom, {
@@ -242,7 +238,6 @@ test("the prepend draws Needs you and Links, then the live work.state adds the c
     "Needs you",
     "● Pick the admin route slug            12m",
     "● Permission · Review PR 2 of 3         2m",
-    "",
     "Links",
     "#675 Better Auth reads                 0/1",
     "  #677 Reads: The shared checks",
@@ -254,7 +249,6 @@ test("the prepend draws Needs you and Links, then the live work.state adds the c
     "Needs you",
     "● Pick the admin route slug            12m",
     "● Permission · Review PR 2 of 3         2m",
-    "",
     "Links",
     "#675 Better Auth reads                 0/1",
     "  #677 The shared checks             ● 9/9",
@@ -275,9 +269,9 @@ test("with the built-in Context off, Context comes first, then Work, then Usage"
       model: { providerID: "p", id: "m" },
     },
   ];
-  const orig = fake.context.client.rpc;
+  const orig = fake.context.client.rpc as unknown as (def: unknown) => Record<string, unknown>;
   (fake.context.client as { rpc: (def: unknown) => unknown }).rpc = (def: unknown) => {
-    const rpc = orig(def) as Record<string, unknown>;
+    const rpc = orig(def);
     if ("usage.sidebar.get" in rpc)
       return {
         ...rpc,

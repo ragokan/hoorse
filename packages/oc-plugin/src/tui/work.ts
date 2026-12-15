@@ -253,11 +253,11 @@ export function createWorkSidebar(
     }
   }
 
-  /** Work.state polls only while the shown session has links or a repository to draw. */
+  /** After the first read, work.state polls only while the shown session has links or a repository. */
   function shouldPoll(sessionID: string): boolean {
     const record = recordOf(sessionID);
-    if (record?.links.length) return true;
-    return state.states[sessionID]?.repo != null;
+    if (record?.links.length || state.states[sessionID]?.repo != null) return true;
+    return lastPolled.get(sessionID) === null && !state.states[sessionID];
   }
 
   async function pollShown() {
@@ -325,19 +325,68 @@ export function createWorkSidebar(
   }
 
   function build(theme: WorkTheme, sections: readonly Section[]): object[] {
-    const nodes: object[] = [];
-    sections.forEach((section, index) => {
-      if (index > 0) {
-        const blank = dom.createElement("text");
-        dom.insertNode(blank, dom.createTextNode(""));
-        nodes.push(blank);
-      }
+    // The slot's box has gap 1, so sibling section boxes already have a blank line between them.
+    return sections.map((section) => {
       const box = dom.createElement("box");
       dom.insertNode(box, titleText(dom, theme, section.title));
       for (const row of section.rows) dom.insertNode(box, rowNode(theme, row));
-      nodes.push(box);
+      return box;
     });
-    return nodes;
+  }
+
+  /** Starts the first work.state read or keeps polling while the shown session needs it. */
+  function watch(current: string, record: WorkRecord | null, live: WorkStateResponse | null) {
+    if (inFlight.has(current)) return;
+    const first = !lastPolled.has(current);
+    const wanted = (record?.links.length ?? 0) > 0 || live?.repo != null;
+    if (!first && !wanted) return;
+    if (first) lastPolled.set(current, live);
+    void poll(current);
+  }
+
+  /** needs_user items of the shown session's native descendants: clicking one opens that session. */
+  function descendantNeeds(sessionID: string): NeedEntry[] {
+    const family = context.data.session.family?.(sessionID) ?? [];
+    const out: NeedEntry[] = [];
+    for (const id of family) {
+      if (id === sessionID) continue;
+      const record = recordOf(id);
+      if (!record) continue;
+      const source = context.data.session.get(id)?.title;
+      for (const need of record.needs)
+        out.push({
+          key: `need:${id}:${need.id}`,
+          title: source ? `${need.title} · ${source}` : need.title,
+          created: need.created,
+          action: { kind: "need", sessionID: id, needID: need.id, own: false },
+        });
+    }
+    return out;
+  }
+
+  /** Returns true when a need appeared after this session's first drawn state. */
+  function watchNeeds(
+    current: string,
+    record: WorkRecord | null,
+    native: readonly NeedEntry[],
+  ): boolean {
+    const ids = new Set<string>([
+      ...(record?.needs ?? []).map((need) => need.id),
+      ...native.map((entry) => entry.key),
+    ]);
+    const before = mountedNeeds.get(current);
+    if (!before) {
+      mountedNeeds.set(current, ids);
+      return false;
+    }
+    let added = false;
+    for (const needID of ids)
+      if (!before.has(needID)) {
+        before.add(needID);
+        added = true;
+      }
+    for (const needID of before) if (!ids.has(needID)) before.delete(needID);
+    return added;
   }
 
   function view(sessionID: () => string) {
@@ -345,24 +394,25 @@ export function createWorkSidebar(
     let shownTheme: string | undefined;
     let nodes: object[] = [];
     return () => {
-      const id = sessionID();
-      if (id !== shownSession) {
-        shownSession = id;
+      const current = sessionID();
+      if (current !== shownSession) {
+        shownSession = current;
         sawFirst = false;
       }
-      const record = recordOf(id);
-      const live = state.states[id] ?? null;
-      // work.state is read once for the session shown while it has links or a repository, then on
-      // the 30 s timer; a later link added by the agent turns polling on at the next tick.
-      if (!inFlight.has(id) && (record?.links.length || live?.repo != null)) {
-        const answer = lastPolled.get(id);
-        if (answer === undefined) {
-          lastPolled.set(id, live);
-          void poll(id);
-        }
-      }
-      const native = nativeNeeds(context, id, errors, seen, now());
-      const sections = workSections({ sessionID: id, record, state: live, native, now: now() });
+      const record = recordOf(current);
+      const live = state.states[current] ?? null;
+      watch(current, record, live);
+      const native = [
+        ...nativeNeeds(context, current, errors, seen, now()),
+        ...descendantNeeds(current),
+      ];
+      const sections = workSections({
+        sessionID: current,
+        record,
+        state: live,
+        native,
+        now: now(),
+      });
       const themeKey = themeTokenOf(context);
       const keyNow = JSON.stringify([
         sections.map(sectionText),
@@ -371,24 +421,7 @@ export function createWorkSidebar(
       if (keyNow === shownKey && shownTheme === themeKey) return nodes;
       shownKey = keyNow;
       shownTheme = themeKey;
-      // Sound only for needs that appear after the sidebar showed this session's first state.
-      const needs = record?.needs ?? [];
-      const ids = new Set<string>([
-        ...needs.map((need) => need.id),
-        ...native.map((entry) => entry.key),
-      ]);
-      const before = mountedNeeds.get(id);
-      if (!before) mountedNeeds.set(id, ids);
-      else {
-        let added = false;
-        for (const id of ids)
-          if (!before.has(id)) {
-            before.add(id);
-            added = true;
-          }
-        for (const id of [...before]) if (!ids.has(id)) before.delete(id);
-        if (added && sawFirst) attention(id, true);
-      }
+      if (watchNeeds(current, record, native) && sawFirst) attention(current, true);
       sawFirst = true;
       const theme = workTheme(context);
       nodes = build(theme, sections);
