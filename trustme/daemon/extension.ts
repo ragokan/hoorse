@@ -144,6 +144,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     };
     return {
       hiddenFolders: () => agents!.hiddenFor(person()),
+      // A member's connection reaches their agents' folders and nothing else on the host.
+      visibleFolders: () => agents!.visibleFor(person()),
       async answer(call) {
         if (call.method !== "POST" || !call.path.startsWith(RPC_PREFIX)) return undefined;
         const who = person();

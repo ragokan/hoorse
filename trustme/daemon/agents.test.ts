@@ -10,7 +10,7 @@ import { People } from "./people";
 async function household() {
   const root = await mkdtemp(join(tmpdir(), "trustme-agents-"));
   const agent = (slug: string) => join(root, "agents", slug);
-  for (const slug of ["health-sam", "notes", "jobs-alex"])
+  for (const slug of ["health-sam", "notes", "jobs-alex", "garden"])
     await mkdir(agent(slug), { recursive: true });
   await mkdir(join(root, "daemon"), { recursive: true });
   await writeFile(
@@ -19,6 +19,7 @@ async function household() {
       access: { team: "household.cloudflareaccess.com", aud: ["aud"] },
       local: "alex",
       people: [
+        // A field from before owners: nothing reads it now.
         { id: "alex", name: "Alex", seesAll: true },
         { id: "sam", name: "Sam" },
         { id: "robin", name: "Robin" },
@@ -29,8 +30,10 @@ async function household() {
     join(root, "daemon", "agents.json"),
     JSON.stringify({
       agents: {
-        [agent("health-sam")]: { private: true, sharedWith: ["sam"] },
-        [agent("jobs-alex")]: { private: true, sharedWith: [] },
+        [agent("health-sam")]: { owner: "sam", sharedWith: ["alex", "sam"] },
+        [agent("jobs-alex")]: { owner: "alex", sharedWith: [] },
+        // A row from before owners is the local person's, shared as it lists.
+        [agent("garden")]: { private: false, sharedWith: ["robin"] },
       },
     }),
   );
@@ -74,17 +77,17 @@ async function household() {
   };
 }
 
-test("visibility: shared agents for everyone, a private one for its list and whoever sees everything", async () => {
+test("visibility: an agent is its owner's and the people it is shared with; nobody sees them all", async () => {
   const h = await household();
   try {
     const [alex, sam, robin] = ["alex", "sam", "robin"].map((id) => h.people.byId(id)!);
-    expect(canSee(robin!, { private: false, sharedWith: [] })).toBe(true);
-    expect((await h.agents.list(sam!)).map((agent) => agent.name)).toEqual([
-      "Health - Sam",
-      "notes",
-    ]);
-    expect((await h.agents.list(robin!)).map((agent) => agent.name)).toEqual(["notes"]);
+    expect(canSee(robin!, { owner: "sam", sharedWith: [] })).toBe(false);
+    expect(canSee(robin!, { owner: "sam", sharedWith: ["robin"] })).toBe(true);
+    expect((await h.agents.list(sam!)).map((agent) => agent.name)).toEqual(["Health - Sam"]);
+    expect((await h.agents.list(robin!)).map((agent) => agent.name)).toEqual(["garden"]);
+    // The local person owns the folders agents.json doesn't place, and sees what is shared with them; no more.
     expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+      "garden",
       "Health - Sam",
       "jobs-alex",
       "notes",
@@ -92,46 +95,74 @@ test("visibility: shared agents for everyone, a private one for its list and who
     expect([...h.agents.hiddenFor(robin)].sort()).toEqual([
       h.agent("health-sam"),
       h.agent("jobs-alex"),
+      h.agent("notes"),
     ]);
+    expect([...h.agents.visibleFor(robin)]).toEqual([h.agent("garden")]);
+    expect([...h.agents.visibleFor(sam)]).toEqual([h.agent("health-sam")]);
     expect(h.agents.hiddenFor(alex).size).toBe(0);
     // Someone the household no longer lists sees no agent at all.
-    expect(h.agents.hiddenFor(undefined).size).toBe(3);
+    expect(h.agents.hiddenFor(undefined).size).toBe(4);
+    expect(h.agents.visibleFor(undefined).size).toBe(0);
     const [health] = await h.agents.list(sam!);
     expect(health).toEqual({
       directory: h.agent("health-sam"),
       name: "Health - Sam",
       icon: { override: "data:image/png;base64,AA", color: "#9575db" },
+      owner: "sam",
+      sharedWith: ["alex"],
       private: true,
-      sharedWith: ["sam"],
     });
+    expect(h.agents.personView(alex!)).toEqual({ id: "alex", name: "Alex", seesAll: false });
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
 });
 
-test("sharing is checked, saved privately and announced; only those who see an agent change it", async () => {
+test("only the owner shares an agent; the list is checked, saved privately and announced", async () => {
   const h = await household();
   try {
+    const alex = h.people.byId("alex")!;
     const sam = h.people.byId("sam")!;
     const robin = h.people.byId("robin")!;
     const directory = h.agent("health-sam");
-    await expect(
-      h.agents.share(robin, { directory, private: false, sharedWith: [] }),
-    ).rejects.toThrow(AgentError);
-    await expect(
-      h.agents.share(sam, { directory, private: true, sharedWith: ["nobody"] }),
-    ).rejects.toThrow(/household/);
+    await expect(h.agents.share(robin, { directory, sharedWith: ["robin"] })).rejects.toThrow(
+      /No such agent/,
+    );
+    // Alex sees Sam's agent, but it is Sam's to share.
+    await expect(h.agents.share(alex, { directory, sharedWith: ["robin"] })).rejects.toThrow(
+      /Only the owner/,
+    );
+    await expect(h.agents.share(sam, { directory, sharedWith: ["nobody"] })).rejects.toThrow(
+      /household/,
+    );
+    await expect(h.agents.share(sam, { directory, sharedWith: "robin" })).rejects.toThrow(
+      AgentError,
+    );
     const view = await h.agents.share(sam, {
       directory,
-      private: true,
-      sharedWith: ["sam", "robin", "robin"],
+      // An app from before owners still sends this; it changes nothing.
+      private: false,
+      sharedWith: ["sam", "robin", "robin", "alex"],
     });
-    expect(view.sharedWith).toEqual(["sam", "robin"]);
+    expect(view.sharedWith).toEqual(["robin", "alex"]);
     expect(h.changes()).toBe(1);
     expect((await h.agents.list(robin)).map((agent) => agent.name)).toContain("Health - Sam");
-    const saved = JSON.parse(await readFile(join(h.root, "daemon", "agents.json"), "utf8"));
-    expect(saved.agents[directory]).toEqual({ private: true, sharedWith: ["sam", "robin"] });
-    expect((await stat(join(h.root, "daemon", "agents.json"))).mode & 0o777).toBe(0o600);
+    const file = join(h.root, "daemon", "agents.json");
+    expect(JSON.parse(await readFile(file, "utf8")).agents[directory]).toEqual({
+      owner: "sam",
+      sharedWith: ["robin", "alex"],
+    });
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    // Unsharing hides the agent again; its folder and sessions stay as they are.
+    await h.agents.share(sam, { directory, sharedWith: [] });
+    expect((await h.agents.list(robin)).map((agent) => agent.name)).toEqual(["garden"]);
+    expect((await h.agents.list(alex)).map((agent) => agent.name)).not.toContain("Health - Sam");
+    // Saving a row from before owners writes its owner and drops the old flag.
+    await h.agents.share(alex, { directory: h.agent("garden"), sharedWith: ["robin", "sam"] });
+    expect(JSON.parse(await readFile(file, "utf8")).agents[h.agent("garden")]).toEqual({
+      owner: "alex",
+      sharedWith: ["robin", "sam"],
+    });
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
@@ -225,15 +256,26 @@ test("the extension answers the agents RPCs as the connection's person and stamp
       status: 200,
       body: {
         output: {
-          agents: [{ directory: h.agent("notes"), name: "notes", private: false, sharedWith: [] }],
+          agents: [
+            {
+              directory: h.agent("garden"),
+              name: "garden",
+              owner: "alex",
+              sharedWith: ["robin"],
+              private: true,
+            },
+          ],
         },
       },
     });
     expect(
+      await rpc(robin, "trustme.agent.share", { directory: h.agent("garden"), sharedWith: [] }),
+    ).toEqual({ status: 400, body: { error: "Only the owner can share this agent" } });
+    expect(
       ((await rpc(owner, "trustme.people.list")) as { body: { output: { me: string } } }).body
         .output.me,
     ).toBe("alex");
-    expect(await rpc(robin, "trustme.agent.main", { directory: h.agent("notes") })).toEqual({
+    expect(await rpc(robin, "trustme.agent.main", { directory: h.agent("garden") })).toEqual({
       status: 200,
       body: { output: { sessionId: "ses_main1" } },
     });
@@ -255,41 +297,51 @@ test("the extension answers the agents RPCs as the connection's person and stamp
     expect([...robin.hiddenFolders()].sort()).toEqual([
       h.agent("health-sam"),
       h.agent("jobs-alex"),
+      h.agent("notes"),
     ]);
+    expect([...robin.visibleFolders!()]).toEqual([h.agent("garden")]);
     expect(owner.hiddenFolders().size).toBe(0);
+    expect(owner.visibleFolders!().size).toBe(4);
     expect(
       robin.prompt!({ id: "m", metadata: { trustme: { author: "alex" }, other: 1 } }, "ses_1"),
     ).toEqual({
       id: "m",
       metadata: { trustme: { author: "robin" }, other: 1 },
     });
-    // Robin's turn in notes notifies Robin's devices only; "owner" (the password) is Alex.
-    folders.set("ses_1", h.agent("notes"));
+    // Robin's turn in the garden notifies Robin's devices only; "owner" (the password) is Alex.
+    folders.set("ses_1", h.agent("garden"));
     const hears = await extension.pushAudience!("ses_1");
     expect(["robin", "sam", "owner"].map(hears)).toEqual([true, false, false]);
     folders.set("ses_2", h.agent("jobs-alex"));
     expect(["robin", "owner"].map(await extension.pushAudience!("ses_2"))).toEqual([false, true]);
+    // A session in no agent's folder notifies nobody.
+    folders.set("ses_3", join(h.root, "home"));
+    expect(["robin", "sam", "owner"].map(await extension.pushAudience!("ses_3"))).toEqual([
+      false,
+      false,
+      false,
+    ]);
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
 });
 
-test("a session's notifications go to its author, else the agent's list, else everyone who sees it", async () => {
+test("a session's notifications go to its author, else everyone who sees the agent; no agent's folder, nobody", async () => {
   const h = await household();
   try {
     const health = h.agent("health-sam");
     expect([...h.agents.audience(health, "sam")]).toEqual(["sam"]);
-    // An author who can no longer see the agent hears nothing; its list does.
-    expect([...h.agents.audience(health, "robin")]).toEqual(["sam"]);
-    expect([...h.agents.audience(health, undefined)]).toEqual(["sam"]);
-    expect([...h.agents.audience(h.agent("notes"), undefined)].sort()).toEqual([
+    expect([...h.agents.audience(health, "alex")]).toEqual(["alex"]);
+    // An author who can't see the agent hears nothing; its owner and the people it is shared with do.
+    expect([...h.agents.audience(health, "robin")].sort()).toEqual(["alex", "sam"]);
+    expect([...h.agents.audience(health, undefined)].sort()).toEqual(["alex", "sam"]);
+    expect([...h.agents.audience(h.agent("jobs-alex"), undefined)]).toEqual(["alex"]);
+    expect([...h.agents.audience(join(health, "worktree"), undefined)].sort()).toEqual([
       "alex",
-      "robin",
       "sam",
     ]);
-    expect([...h.agents.audience(h.agent("jobs-alex"), undefined)]).toEqual(["alex"]);
-    expect([...h.agents.audience(join(health, "worktree"), undefined)]).toEqual(["sam"]);
-    expect([...h.agents.audience(null, undefined)].sort()).toEqual(["alex", "robin", "sam"]);
+    expect([...h.agents.audience(join(h.root, "home"), undefined)]).toEqual([]);
+    expect([...h.agents.audience(null, undefined)]).toEqual([]);
   } finally {
     await rm(h.root, { recursive: true, force: true });
   }
