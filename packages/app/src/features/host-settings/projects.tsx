@@ -58,7 +58,6 @@ function initialOf(name: string): string {
 function ProjectIconView(props: {
   project: CatalogProject;
   size: number;
-  textSize: "sm" | "base";
   dataUri?: string | null;
   presentations: Accessor<ReadonlyMap<string, ProjectPresentation>>;
 }) {
@@ -70,7 +69,6 @@ function ProjectIconView(props: {
       color={presentation()?.color}
       size={props.size}
       iconDataUri={props.dataUri === undefined ? projectIconDataUriFor(props.project, presentation()) : props.dataUri}
-      textSize={props.textSize}
     />
   );
 }
@@ -199,7 +197,7 @@ function ProjectRowContent(props: {
     <View class={cx("flex-row items-center justify-between gap-3 p-4", !props.first && "border-t border-border")} testID={`project-row-${props.host.id}:${props.project.id}`}>
       <View class="min-h-10 min-w-0 flex-1 flex-row items-center gap-3">
         <View class="size-4 items-center justify-center" testID={`project-icon-${props.host.id}:${props.project.id}`}>
-          <ProjectIconView project={props.project} size={16} textSize="sm" presentations={props.presentations} />
+          <ProjectIconView project={props.project} size={16} presentations={props.presentations} />
         </View>
         <View class="min-w-0 flex-1 gap-1">
           <UiText size="base" numberOfLines={1}>
@@ -363,7 +361,6 @@ function ProjectEditSheet(props: {
             <ProjectIconView
               project={props.project}
               size={40}
-              textSize="base"
               presentations={props.presentations}
               dataUri={imageCleared() ? null : (imagePreview() ?? state().previewDataUri)}
             />

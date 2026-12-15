@@ -247,7 +247,6 @@ function FolderContent(props: { core: Core; result: CommandCenterFolderResult; q
                 color={projectColorName(project().iconColor)}
                 iconDataUri={project().iconDataUri}
                 size={16}
-                textSize={10}
               />
             </View>
           </StatusIcon>

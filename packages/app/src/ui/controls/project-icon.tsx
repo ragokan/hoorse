@@ -1,7 +1,7 @@
 import { colorScheme, computed, effect, Image, View } from "nsh";
 import { svgDataUriForScheme } from "../svg-color-scheme";
 import { DEFAULT_IDENTITY_COLOR_NAMES, type IdentityColorName } from "../tokens";
-import { type TextWeight, UiText } from "../text";
+import { UiText } from "../text";
 
 function hashIdentityKey(key: string): number {
   let hash = 0;
@@ -17,6 +17,15 @@ export function deriveIdentityColorName(key: string): IdentityColorName {
 /** Corner radius of a generated icon: a quarter of its box, rounded (`projectIconRadius`). */
 export function projectIconRadius(size: number): number {
   return Math.round(size * 0.25);
+}
+
+/**
+ * The generated initial's point size for an icon of `size` points: 80 % of the tile, so an uppercase cap height
+ * fills about 56 % of the square (the cap height is ~0.7 em), rounded to the nearest half point and never under
+ * 12 (the type floor). Every surface sizes its initial from the tile alone.
+ */
+export function projectIconTextSize(size: number): number {
+  return Math.max(12, Math.round(size * 0.8 * 2) / 2);
 }
 
 /**
@@ -64,18 +73,12 @@ export interface ProjectIconProps {
    * (NSH's SVG renderer skips `@media`).
    */
   iconDataUri?: string | null;
-  /**
-   * The initial's size: a ramp step (default `sm`) or points, for sizes below the ramp: 10 at least (the user: an
-   * icon's letter never under 10), as on the Command Center's 16 pt icon.
-   */
-  textSize?: "sm" | "base" | "lg" | "xl" | number;
-  textWeight?: TextWeight;
 }
 
 /**
  * A project's icon: its picked or detected image filling a rounded square, or a solid square
- * in its identity color's light tone (`identity-fg-*`) with radius `round(size × 0.25)` and a bold initial in the
- * side surface's color.
+ * in its identity color's light tone (`identity-fg-*`) with radius `round(size × 0.25)` and a semibold initial in
+ * the side surface's color, at `projectIconTextSize(size)`.
  */
 export function ProjectIcon(props: ProjectIconProps) {
   const color = () => props.color ?? deriveIdentityColorName(props.identityKey);
@@ -97,12 +100,7 @@ export function ProjectIcon(props: ProjectIconProps) {
           class={`items-center justify-center bg-identity-fg-${color()}`}
           style={{ width: props.size, height: props.size, borderRadius: projectIconRadius(props.size) }}
         >
-          <UiText
-            size={typeof props.textSize === "number" ? undefined : (props.textSize ?? "sm")}
-            color="surface-sidebar"
-            weight={props.textWeight ?? "bold"}
-            style={typeof props.textSize === "number" ? { fontSize: props.textSize } : undefined}
-          >
+          <UiText color="surface-sidebar" weight="semibold" style={{ fontSize: projectIconTextSize(props.size) }}>
             {props.initial}
           </UiText>
         </View>

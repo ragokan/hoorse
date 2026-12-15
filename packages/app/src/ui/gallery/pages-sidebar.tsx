@@ -77,12 +77,12 @@ export function SidebarKitPage() {
           <Caption testID="bare-value">{`value: ${bare()}`}</Caption>
         </Row>
       </Section>
-      <Section title="ProjectIcon textSize in points (9 on 16, 8 on 14) and steps">
+      <Section title="ProjectIcon: the initial scales from its tile (13 on 16, 12 on 14, 19 on 24, 25.5 on 32)">
         <Row>
-          <ProjectIcon initial="P" identityKey="local:hoorse" size={16} textSize={10} />
-          <ProjectIcon initial="P" identityKey="local:hoorse" size={14} textSize={10} />
+          <ProjectIcon initial="P" identityKey="local:hoorse" size={16} />
+          <ProjectIcon initial="P" identityKey="local:hoorse" size={14} />
           <ProjectIcon initial="N" identityKey="local:nsh" size={24} />
-          <ProjectIcon initial="N" identityKey="local:nsh" size={32} textSize="base" />
+          <ProjectIcon initial="N" identityKey="local:nsh" size={32} />
         </Row>
       </Section>
       <Section title="ProjectIcon: an SVG favicon's prefers-color-scheme rules follow the app (white mark in dark)">

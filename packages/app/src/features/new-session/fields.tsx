@@ -65,8 +65,6 @@ function SmallProjectIcon(props: { project: { canonical: string; name?: string; 
       identityKey={projectIdentityKey(name())}
       color={props.presentation?.color}
       size={16}
-      textSize={10}
-      textWeight="semibold"
       iconDataUri={projectIconDataUriFor(props.project, props.presentation)}
     />
   );

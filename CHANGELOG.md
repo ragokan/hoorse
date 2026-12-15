@@ -28,7 +28,9 @@ phone, tablet and desktop. Your code stays on your machines.
   on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
   Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.
   Archive and Mark as done update the sidebar immediately from a session's menu while the host
-  request runs; a refusal restores the row and shows the existing error.
+  request runs; a refusal restores the row and shows the existing error. Generated project icons
+  show a larger semibold initial (80 % of the tile, so its cap height fills about 56 % of the square,
+  never under 12 pt) on every surface.
 - **Background commands:** a shell that has blocked a turn for three seconds offers **Move to
   background** at the right of the composer's pill row, or with Cmd+B on the Mac. The command
   keeps running as a background job and the turn continues.

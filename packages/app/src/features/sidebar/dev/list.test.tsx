@@ -40,6 +40,21 @@ test("a generated project icon takes the colour its project name alone derives",
   app.dispose();
 });
 
+test("a generated initial scales from its badge: 17.5 pt on the 22 pt pointer badge, 21 on the 26 pt touch one, semibold", async () => {
+  for (const [platform, width, tile, font] of [["macos", 1200, 22, 17.5], ["android", 384, 26, 21]] as const) {
+    const app = await open(ENTRY, { platform, width, height: 850 });
+    await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+    const selector = "id:sidebar-row-project-icon-ses_fx_idle >> id:project-icon-fallback";
+    expect(app.layout(selector)?.width).toBe(tile);
+    const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
+    expect(letter.fontSize).toBe(font);
+    expect(letter.fontSize / tile).toBeGreaterThanOrEqual(0.79);
+    expect(letter.fontSize / tile).toBeLessThanOrEqual(0.81);
+    expect(letter.fontWeight).toBe(600);
+    app.dispose();
+  }
+});
+
 test("a row is 10 + two lines of the base step's line height + 10: 62 at the 15 default, 60 at 14.5, 70 at 18", async () => {
   // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for ~10 % more room between sessions, so 10: the lines follow
   // the Interface size, and rows sit edge to edge.

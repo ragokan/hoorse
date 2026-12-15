@@ -1,6 +1,7 @@
 // Headless interaction tests of the UI gallery (desktop platform: menus cascade, right clicks exist).
 //   nsh test src/ui/gallery/Gallery.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { projectIconTextSize } from "../controls/project-icon";
 import { GALLERY_SECTIONS } from "./Gallery";
 
 async function openGallery(page?: string): Promise<App> {
@@ -303,11 +304,32 @@ test("inline rename: typing in another input commits on blur", async () => {
   expect(app.shows("id:rename-field")).toBe(false);
 });
 
-test("ProjectIcon takes the initial's size in points", async () => {
+test("ProjectIcon sizes the initial from its tile: 80 % of the tile, at least 12 pt, semibold", async () => {
+  // The cap height is ~0.7 em, so 80 % of the tile is a cap that fills about 56 % of the square; the 12 pt
+  // floor only lifts the 14 pt tile (to 60 %).
+  expect(projectIconTextSize(22)).toBe(17.5);
+  expect(projectIconTextSize(26)).toBe(21);
+  expect(projectIconTextSize(16)).toBe(13);
+  expect(projectIconTextSize(14)).toBe(12);
+  expect(projectIconTextSize(40)).toBe(32);
+  expect(projectIconTextSize(10)).toBe(12);
   const app = await openGallery("sidebar-kit");
-  // Never under 10 (the user), on the 16 and the 14 pt icon alike.
-  expect(app.spanStyle("id:project-icon-fallback >> nth=0 >> text:P").fontSize).toBe(10);
-  expect(app.spanStyle("id:project-icon-fallback >> nth=1 >> text:P").fontSize).toBe(10);
+  const cases = [
+    { text: "P", tile: 16, font: 13 },
+    { text: "P", tile: 14, font: 12 },
+    { text: "N", tile: 24, font: 19 },
+    { text: "N", tile: 32, font: 25.5 },
+  ];
+  for (const [index, row] of cases.entries()) {
+    const fallback = `id:project-icon-fallback >> nth=${index}`;
+    expect(app.layout(fallback)?.width).toBe(row.tile);
+    const span = app.spanStyle(`${fallback} >> text:${row.text}`);
+    expect(span.fontSize).toBe(row.font);
+    expect(span.fontWeight).toBe(600);
+    expect(span.fontSize / row.tile).toBeGreaterThanOrEqual(0.79);
+    expect(span.fontSize / row.tile).toBeLessThanOrEqual(0.86);
+    expect(span.fontSize).toBeGreaterThanOrEqual(12);
+  }
   expect(app.layout("id:scroll-no-bar")?.height).toBeGreaterThan(0);
 });
 
