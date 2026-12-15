@@ -637,7 +637,11 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
 - **Kept pages** (`cache/tail-store.ts`): each opened chat's newest page
   (`CACHE_MESSAGES`, 20 messages, its inbox and `hasOlder`) is its own entry, up to 20 per host
   (`TAIL_ENTRIES`, least recently used first, the preload's before any of an opened chat), none older than 14 days (`TAIL_AGE_MS`), 16 MB of
-  characters per host (`TAIL_CHARS`) and 1 MB per page. An unchanged page isn't written again.
+  characters per host (`TAIL_CHARS`) and 2 MB per page (`TAIL_ENTRY_CHARS`, the largest size whose
+  parse, validation and projection stays under 16 ms median on the fixture runner: 4 ms at 1 MB,
+  10 ms at 2 MB, 22 ms at 4 MB, 32 ms at 8 MB). Pages are never trimmed. An unchanged page isn't
+  written again. A corrupt, truncated or mismatched page is removed from the index and storage and
+  the chat reads fresh.
 - **Shown only while unchanged** (`SessionTimeline.seedKept`): an opened chat that is still on its
   first read, with no messages, shows its kept page when the host's catalog has the chat at the
   `time.updated` it was kept with. `state()` stays "loading" until the host's page lands and replaces
@@ -659,18 +663,20 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
   entry under `${dataDir}/opencode-tails` wherever the device has a data folder (the Mac, iPad and
   phones; NSH grants native files on iOS and Android), read only when its chat opens. NSH Storage
   holds 5 MB per app in memory, shared with settings, hosts and drafts, so it is the fallback only: the
-  web and phones without a data folder use it with `PHONE_TAIL_CHARS` (1 MB) per host, and the files
-  fall back to it with that budget when a file call is refused. Pages Storage kept move to the files on
-  first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
+  web and phones without a data folder use it with `PHONE_TAIL_CHARS` (1 MB) per host and per page,
+  and the files fall back to it with that budget when a file call is refused. Pages Storage kept move
+  to the files on first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
   takes another store (`memoryTailStorage()` in tests); null, or `persist: false`, keeps none.
-- **Phone preload** (`cache/preload.ts`; `HostStore.startPreload`, started by
-  `createCore` on iOS and Android, `preload` option): while the app is idle, the newest page of each
-  of the host's 20 newest main chats (`PRELOAD_ROOTS`; never subagents, `parentID`, or Side chats), one read at a
-  time, newest first. A chat that changed is read 2 s after its latest change, a running chat after
-  its run ends. Nothing is read until touches and the host's own reads have been quiet for 1.5 s,
-  while an open chat loads (`SessionTimeline.reading()`), or under Low Data Mode or Data Saver
-  (`reducedData()`, NSH's `network().constrained`, reactive: the reads wake when it changes). A touch or a read for the
-  screen (`HostStore.noteScreenRead`) stops the read in flight.
+- **Idle preload** (`cache/preload.ts`; `HostStore.startPreload`, started by `createCore` on iOS
+  and Android for every host, and on macOS, Windows and Linux for remote hosts only: `preloadsHost`
+  skips the local daemon, which opens in about 10 ms; never on the web, and the `preload` option
+  overrides): while the app is idle, the newest page of each of the host's 20 newest main chats
+  (`PRELOAD_ROOTS`; never subagents, `parentID`, or Side chats), one read at a time, newest first.
+  A chat that changed is read 2 s after its latest change, a running chat after its run ends. Nothing
+  is read until touches and the host's own reads have been quiet for 1.5 s, while an open chat loads
+  (`SessionTimeline.reading()`), or under Low Data Mode or Data Saver (`reducedData(true)`, NSH's
+  `network().constrained`, reactive: the reads wake when it changes; desktops read it too). A touch
+  or a read for the screen (`HostStore.noteScreenRead`) stops the read in flight.
 - **Touches** (`cache/interaction.ts`): the app shell reports touches and scrolls with
   `noteInteraction()`. Until it does, the preload only waits
   for the host's own reads.
@@ -684,6 +690,9 @@ Gaps:
   a fresh answer replaces its seed once, without an empty state in between. It does not persist a
   resume cursor or folder forms; a cold start re-reads them from the host.
 - Phones keep 1 MB of chat pages and up to 256 Ki characters of replica per host in NSH Storage. The caps leave room for settings and drafts.
+- The in-memory warm set (`HostStore.warmStored`, `WARM_ROOTS` chats) has no character bound yet: it
+  lives in the host store, not in `cache/preload.ts`. With the 2 MB page cap it can hold more than the
+  8 MiB budget.
 - The file storage isn't run by `nsh test` (no `${dataDir}` there); the unit tests use the memory
   store. The web keeps 1 MB per host in Storage, where OPFS files could keep more, because NSH gives
   the web no `${dataDir}` root.

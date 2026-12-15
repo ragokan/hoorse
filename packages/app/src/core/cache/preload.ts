@@ -1,11 +1,14 @@
-// Keeps the newest page of every main chat on a host while a phone is idle, so any of them opens
+// Keeps the newest page of every main chat on a host while the app is idle, so any of them opens
 // with its messages on screen (`SessionTimeline.seedKept`), including
 // chats not opened since the app started. The pages go to the host's tail store (tail-store.ts).
 // Never subagents; not while the user touches or scrolls, not while an open chat loads, and not under
 // Low Data Mode or Data Saver (`reducedData`, NSH's `network().constrained`). Opening a phone's
 // sidebar reads the newest root chats that changed at once (`pull`).
+// `createCore` starts it on phones for every host and on desktops for remote hosts only: a local
+// daemon opens in about 10 ms, so preloading its chats would only copy them.
+import { effect } from "nsh";
 import { isConnectionEnded, isNotFound, type Page } from "../api";
-import { onReducedDataChange, reducedData } from "../hosts/reduced-data";
+import { reducedData } from "../hosts/reduced-data";
 import type { MessageInfo, SessionInfo } from "../types";
 import { CACHE_MESSAGES } from "./tail-store";
 import { lastInteraction, onInteraction } from "./interaction";
@@ -24,6 +27,18 @@ export const PULL_ROOTS = 6;
 export const PULL_MS = 5_000;
 /** The same open reads the stored pages of about a phone sidebar's screenful into memory (`HostStore.pullRoots`). */
 export const WARM_ROOTS = 12;
+const DESKTOP_OS: ReadonlySet<string> = new Set(["macos", "windows", "linux"]);
+
+/**
+ * Whether `createCore` starts the idle preload for a host of `kind` on `os`: phones preload every
+ * host, desktops preload remote hosts only (the local daemon opens in about 10 ms), the web
+ * preloads none. `enabled` (the `preload` option) overrides the platform default.
+ */
+export function preloadsHost(os: string, kind: "local" | "remote", enabled?: boolean): boolean {
+  if (enabled !== undefined) return enabled;
+  if (os === "ios" || os === "android") return true;
+  return kind === "remote" && DESKTOP_OS.has(os);
+}
 // While pulling, a read waits only this long after the host's own reads, not for the touches.
 const PULL_QUIET_MS = 250;
 // A read that failed waits this long, doubling, and a chat is given up after three failures until
@@ -71,12 +86,33 @@ export interface PreloadEnvironment {
   lastInteraction(): number;
   /** Calls the listener on each of the user's touches. */
   onInteraction(listener: () => void): () => void;
-  /** iOS Low Data Mode or Android Data Saver. */
+  /** Low Data Mode (iOS, macOS) or Android Data Saver, from NSH's network().constrained. */
   reducedData(): boolean;
   /** Calls the listener when `reducedData` may have changed (NSH's `network()` is reactive). */
   onReducedDataChange(listener: () => void): () => void;
   /** Runs `run` once nothing else is queued; returns its cancel. */
   whenIdle(run: () => void): () => void;
+}
+
+// Low Data Mode is a macOS setting too, and desktop preloads are background reads like a phone's:
+// reducedData(true) reads NSH's network().constrained on every platform.
+const reducedListeners = new Set<() => void>();
+let watchingReduced = false;
+function onReducedDataChange(listener: () => void): () => void {
+  reducedListeners.add(listener);
+  if (!watchingReduced) {
+    watchingReduced = true;
+    let first = true;
+    effect(() => {
+      reducedData(true); // Tracked: the effect runs again when network() changes.
+      if (first) {
+        first = false;
+        return;
+      }
+      for (const each of [...reducedListeners]) each();
+    });
+  }
+  return () => void reducedListeners.delete(listener);
 }
 
 export const preloadEnvironment: PreloadEnvironment = {
@@ -85,8 +121,8 @@ export const preloadEnvironment: PreloadEnvironment = {
   clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
   lastInteraction,
   onInteraction,
-  reducedData: () => reducedData(),
-  onReducedDataChange: (listener) => onReducedDataChange(listener),
+  reducedData: () => reducedData(true),
+  onReducedDataChange,
   // NSH has no requestIdleCallback: the next turn of the event loop stands in for the idle frame.
   whenIdle(run) {
     const timer = setTimeout(run, 0);

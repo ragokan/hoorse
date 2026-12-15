@@ -11,6 +11,7 @@ import { SidebarPrefs } from "./stores/sidebar";
 import { createTailStore, sweepTails, type Budget, type TailStorage } from "./cache/tail-store";
 import { createReplicaStore, sweepReplicas } from "./cache/replica-store";
 import { deviceTailStorage } from "./cache/tail-storage";
+import { preloadsHost } from "./cache/preload";
 
 export interface Core {
   registry: HostRegistry;
@@ -55,8 +56,9 @@ export interface CreateCoreOptions {
    */
   tails?: { storage: TailStorage; chars?: Budget; replicaChars?: Budget } | null;
   /**
-   * Keep the newest page of each host's 20 newest main chats while the app is idle (cache/preload.ts;
-   * default on iOS and Android only). Needs `tails`.
+   * Keep the newest page of each host's 20 newest main chats while the app is idle (cache/preload.ts).
+   * Default on iOS and Android for every host, on macOS, Windows and Linux for remote hosts only
+   * (`preloadsHost`; the local daemon opens in about 10 ms), never on the web. Needs `tails`.
    */
   preload?: boolean;
 }
@@ -89,7 +91,6 @@ export function createCore(options: CreateCoreOptions = {}): Core {
   const hostsSignal = signal<HostStore[]>([]);
   const appState = appStateTracker();
   const tails = options.tails !== undefined ? options.tails : options.persist === false ? null : deviceTailStorage();
-  const preload = !!tails && (options.preload ?? (platform.os === "ios" || platform.os === "android"));
   let disposed = false;
 
   function reconcile() {
@@ -115,7 +116,7 @@ export function createCore(options: CreateCoreOptions = {}): Core {
         replica: tails && createReplicaStore(tails.storage, entry.id, tails.replicaChars),
       });
       stores.set(entry.id, { store, link });
-      if (preload) store.startPreload();
+      if (tails && preloadsHost(platform.os, entry.kind, options.preload)) store.startPreload();
       appState.adopt(link);
       appState.adopt(store);
       if (options.autoConnect ?? true) void link.connect().catch(() => {});
