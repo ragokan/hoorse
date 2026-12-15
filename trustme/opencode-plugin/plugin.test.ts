@@ -10,10 +10,12 @@ const plugin = pathToFileURL(import.meta.dir).href;
 
 test("the plugin imports only types at run time, so OpenCode loads it with no install of its own", async () => {
   const dir = join(import.meta.dir, "src");
-  for (const file of await readdir(dir)) {
-    const source = await readFile(join(dir, file), "utf8");
+  // Only the entry's own files; the tool modules under src/<area>/ use Node built-ins and relative imports.
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
+    const source = await readFile(join(dir, entry.name), "utf8");
     for (const [line] of source.matchAll(/^import .*$/gm))
-      expect([file, /^import type |from "\.\//.test(line)]).toEqual([file, true]);
+      expect([entry.name, /^import type |from "\.\//.test(line)]).toEqual([entry.name, true]);
   }
 });
 

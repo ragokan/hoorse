@@ -3,6 +3,7 @@
 // the Hoorse checkout with no install of its own.
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
+import { register } from "./settings/index";
 
 const plugin: Plugin.Plugin = {
   id: "trustme",
@@ -18,6 +19,7 @@ const plugin: Plugin.Plugin = {
       });
       editor.default(TRUSTME_AGENT.id);
     });
+    return await register(ctx);
   },
 };
 
