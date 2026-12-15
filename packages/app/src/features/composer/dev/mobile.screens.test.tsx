@@ -42,7 +42,15 @@ test("native New session: placeholder, fields, draft and model picker", async ()
   await app.waitFor("id:new-workspace-project-picker-add-project", { state: "gone" });
 
   const draft = "First line\nSecond line\nThird line in a draft";
-  await app.type(INPUT, draft);
+  // A typed newline is Return, which sends on the Mac: there Shift+Return breaks the line.
+  if (app.storage()["harness.platform"] === "macos") {
+    const lines = draft.split("\n");
+    for (const [index, line] of lines.entries()) {
+      if (index > 0) await app.keyboard.press("shift+enter");
+      await app.type(INPUT, line);
+    }
+  } else await app.type(INPUT, draft);
+  expect(app.value(INPUT)).toBe(draft);
   await shot(app, "03-draft");
   if (compact) {
     await app.press("id:composer-fullscreen-enter");
