@@ -487,7 +487,9 @@ test("an authorless turn uses the agent's designated Google person", async () =>
   try {
     await writeFile(
       settingsFile,
-      JSON.stringify({ agents: { [agentDir]: { google: { gmail: true, calendar: true, person: "alex" } } } }),
+      JSON.stringify({
+        agents: { [agentDir]: { google: { gmail: true, calendar: true, person: "alex" } } },
+      }),
       { mode: 0o600 },
     );
     const authorless = createGoogleTools(fakeContext(undefined).ctx, options);

@@ -136,10 +136,11 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
         ],
       },
       { text: "All four tools answered." },
-      { text: "Message received." },
       { toolCalls: [{ name: "browser_act", args: { command: "read" } }] },
       { text: "The browser was refused." },
     ],
+    // The target agent answers on its own model, so its turn never takes one of the sender's.
+    scripts: { target: [{ text: "Message received." }] },
   });
   const service = await startOpenCode({
     config: {
@@ -165,6 +166,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     const targetDir = await realpath(target);
     const targetSession = await service.client.session.create({
       location: { directory: targetDir },
+      model: { providerID: "hoorse-test", id: "target" },
     });
     await mkdir(join(root, "daemon"), { recursive: true });
     await writeFile(
@@ -213,8 +215,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     expect(targetContext).toContain("Hello from research");
     expect(targetContext).not.toContain('"trustme":{"author"');
 
-    // The target's turn runs on the same fake model: wait for its reply so the next scripted
-    // turn belongs to the second session below.
+    // The target's turn runs on its own script: wait for its reply before the second session below.
     let targetText = "";
     for (let attempt = 0; attempt < 200 && !targetText.includes("Message received."); attempt++) {
       await Bun.sleep(25);

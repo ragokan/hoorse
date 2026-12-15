@@ -1,7 +1,17 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { buildPlan, createScheduleAutomation, mapModel, parseAppearance } from "./plan";
@@ -19,8 +29,24 @@ const FIXTURE_SLUGS = [
 ] as const;
 
 const TOOLS = {
-  none: JSON.stringify({ bash: false, browser: { enabled: false }, web: true, google: { gmail: false, calendar: false }, codeMode: false, imageGeneration: false, agents: [] }),
-  all: JSON.stringify({ bash: true, browser: { enabled: true }, web: true, google: { gmail: true, calendar: true }, codeMode: true, imageGeneration: true, agents: [] }),
+  none: JSON.stringify({
+    bash: false,
+    browser: { enabled: false },
+    web: true,
+    google: { gmail: false, calendar: false },
+    codeMode: false,
+    imageGeneration: false,
+    agents: [],
+  }),
+  all: JSON.stringify({
+    bash: true,
+    browser: { enabled: true },
+    web: true,
+    google: { gmail: true, calendar: true },
+    codeMode: true,
+    imageGeneration: true,
+    agents: [],
+  }),
 };
 
 function write(path: string, content: string | Buffer): void {
@@ -63,7 +89,9 @@ function createFixtureDb(fixture: FixtureOptions): string {
     create table user_instructions (user_id text not null, revision integer not null, body text not null, updated_by_name text not null,
       updated_at integer not null, primary key (user_id, revision));
   `);
-  const insertUser = db.prepare("insert into users (id, email, common_name, name, role, avatar) values (?, ?, ?, ?, ?, ?)");
+  const insertUser = db.prepare(
+    "insert into users (id, email, common_name, name, role, avatar) values (?, ?, ?, ?, ?, ?)",
+  );
   insertUser.run("u-alex", "alex@example.test", null, "Alex", "admin", "avatars/alex.jpg");
   insertUser.run("u-sam", "sam@example.test", null, "Sam", "member", "avatars/sam.png");
   insertUser.run("u-robin", "robin@example.test", null, "Robin", "member", null);
@@ -72,38 +100,231 @@ function createFixtureDb(fixture: FixtureOptions): string {
     "insert into agents (id, slug, name, avatar, owner_ids, model, engine, tools_json, permission_mode, compact_window, max_subagents, created_at, appearance_json, effort, google_confirms_by, archived_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const agents = [
-    ["a1", "health-alex", "Health - Alex", ["u-alex"], "claude-opus-5-5", "claude", "high", 300000, 4, { color: "#38bdf8", icon: { kind: "lucide", name: "heart-pulse" } }, null, TOOLS.all.replace('"agents":[]', '"agents":[]')],
-    ["a2", "health-sam", "Health - Sam", ["u-sam", "u-alex"], "google:gemini-4-neon", "aisdk", "high", 300000, 4, { color: "#9575db", icon: { kind: "lucide", name: "heart-pulse" } }, null, JSON.stringify({ bash: false, browser: { enabled: false }, web: true, google: { gmail: false, calendar: false }, imageGeneration: true, agents: [] })],
-    ["a3", "jobs-alex", "Job Research", ["u-alex"], "claude-opus-5-5", "claude", "xhigh", 650000, 4, { color: "#57a65f", icon: { kind: "lucide", name: "briefcase" } }, "u-alex", JSON.stringify({ bash: true, browser: { enabled: true }, web: true, google: { gmail: true, calendar: false }, codeMode: true, imageGeneration: false, agents: ["a4"] })],
-    ["a4", "mail-sam", "Mail Agent", ["u-alex"], "claude-opus-5-5", "claude", "high", 300000, 4, { color: "#e36d55", icon: { kind: "lucide", name: "mail" } }, "u-alex", JSON.stringify({ bash: false, browser: { enabled: true }, web: true, google: { gmail: true, calendar: true }, codeMode: true, imageGeneration: false, agents: ["a3"] })],
-    ["a5", "test-bot", "Test – Bot", ["u-service"], "azure:gpt-6.2-sol", "aisdk", "high", 300000, 1, { color: "#e85c7e", icon: { kind: "lucide", name: "bot" } }, null, JSON.stringify({ bash: false, browser: { enabled: false }, web: true, google: { gmail: false, calendar: false }, codeMode: false, imageGeneration: false, agents: [] })],
-    ["a6", "study-robin", "Study – Robin", ["u-robin"], "opus", "claude", "high", 300000, 1, { color: "#dd9a38", icon: { kind: "lucide", name: "graduation-cap" } }, null, TOOLS.none],
-    ["a7", "image-robin", "Image Gen", ["u-alex", "u-sam"], "claude-sonnet-5-5", "claude", "high", 300000, 4, { color: "#3ba88a", icon: { kind: "lucide", name: "bot" } }, null, TOOLS.all.replace('"agents":[]', '"agents":[]')],
+    [
+      "a1",
+      "health-alex",
+      "Health - Alex",
+      ["u-alex"],
+      "claude-opus-5-5",
+      "claude",
+      "high",
+      300000,
+      4,
+      { color: "#38bdf8", icon: { kind: "lucide", name: "heart-pulse" } },
+      null,
+      TOOLS.all.replace('"agents":[]', '"agents":[]'),
+    ],
+    [
+      "a2",
+      "health-sam",
+      "Health - Sam",
+      ["u-sam", "u-alex"],
+      "google:gemini-4-neon",
+      "aisdk",
+      "high",
+      300000,
+      4,
+      { color: "#9575db", icon: { kind: "lucide", name: "heart-pulse" } },
+      null,
+      JSON.stringify({
+        bash: false,
+        browser: { enabled: false },
+        web: true,
+        google: { gmail: false, calendar: false },
+        imageGeneration: true,
+        agents: [],
+      }),
+    ],
+    [
+      "a3",
+      "jobs-alex",
+      "Job Research",
+      ["u-alex"],
+      "claude-opus-5-5",
+      "claude",
+      "xhigh",
+      650000,
+      4,
+      { color: "#57a65f", icon: { kind: "lucide", name: "briefcase" } },
+      "u-alex",
+      JSON.stringify({
+        bash: true,
+        browser: { enabled: true },
+        web: true,
+        google: { gmail: true, calendar: false },
+        codeMode: true,
+        imageGeneration: false,
+        agents: ["a4"],
+      }),
+    ],
+    [
+      "a4",
+      "mail-sam",
+      "Mail Agent",
+      ["u-alex"],
+      "claude-opus-5-5",
+      "claude",
+      "high",
+      300000,
+      4,
+      { color: "#e36d55", icon: { kind: "lucide", name: "mail" } },
+      "u-alex",
+      JSON.stringify({
+        bash: false,
+        browser: { enabled: true },
+        web: true,
+        google: { gmail: true, calendar: true },
+        codeMode: true,
+        imageGeneration: false,
+        agents: ["a3"],
+      }),
+    ],
+    [
+      "a5",
+      "test-bot",
+      "Test – Bot",
+      ["u-service"],
+      "azure:gpt-6.2-sol",
+      "aisdk",
+      "high",
+      300000,
+      1,
+      { color: "#e85c7e", icon: { kind: "lucide", name: "bot" } },
+      null,
+      JSON.stringify({
+        bash: false,
+        browser: { enabled: false },
+        web: true,
+        google: { gmail: false, calendar: false },
+        codeMode: false,
+        imageGeneration: false,
+        agents: [],
+      }),
+    ],
+    [
+      "a6",
+      "study-robin",
+      "Study – Robin",
+      ["u-robin"],
+      "opus",
+      "claude",
+      "high",
+      300000,
+      1,
+      { color: "#dd9a38", icon: { kind: "lucide", name: "graduation-cap" } },
+      null,
+      TOOLS.none,
+    ],
+    [
+      "a7",
+      "image-robin",
+      "Image Gen",
+      ["u-alex", "u-sam"],
+      "claude-sonnet-5-5",
+      "claude",
+      "high",
+      300000,
+      4,
+      { color: "#3ba88a", icon: { kind: "lucide", name: "bot" } },
+      null,
+      TOOLS.all.replace('"agents":[]', '"agents":[]'),
+    ],
   ] as const;
   let createdAt = 1;
-  for (const [id, slug, name, owners, model, engine, effort, compact, maxSub, appearance, confirmsBy, tools] of agents) {
-    insertAgent.run(id, slug, name, null, JSON.stringify(owners), model, engine, tools, "default", compact, maxSub, createdAt++, JSON.stringify(appearance), effort, confirmsBy, null);
+  for (const [
+    id,
+    slug,
+    name,
+    owners,
+    model,
+    engine,
+    effort,
+    compact,
+    maxSub,
+    appearance,
+    confirmsBy,
+    tools,
+  ] of agents) {
+    insertAgent.run(
+      id,
+      slug,
+      name,
+      null,
+      JSON.stringify(owners),
+      model,
+      engine,
+      tools,
+      "default",
+      compact,
+      maxSub,
+      createdAt++,
+      JSON.stringify(appearance),
+      effort,
+      confirmsBy,
+      null,
+    );
     const instructions = `# ${name} – instructions\n\nBe helpful to the household.\n`;
     createAgentFolder(fixture, slug, instructions);
   }
   // image-robin gets the full tool set to exercise every allow rule.
   db.prepare("update agents set tools_json = ? where slug = 'image-robin'").run(TOOLS.all);
-  db.prepare("update agents set tools_json = ? where slug = 'health-alex'").run(JSON.stringify({ bash: true, browser: { enabled: true }, web: true, google: { gmail: false, calendar: false }, codeMode: true, imageGeneration: false, agents: [] }));
+  db.prepare("update agents set tools_json = ? where slug = 'health-alex'").run(
+    JSON.stringify({
+      bash: true,
+      browser: { enabled: true },
+      web: true,
+      google: { gmail: false, calendar: false },
+      codeMode: true,
+      imageGeneration: false,
+      agents: [],
+    }),
+  );
   db.prepare(
     "insert into schedules (id, agent_id, name, prompt, spec_json, timezone, active, missed_policy, limit_policy, run_in, created_by, temporary, revision, agent_constrained, interval_anchor_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run("sched-1", "a4", "Mail pass daily at 09:00", "Do the daily mail pass.", JSON.stringify({ type: "cron", cron: "0 9 * * *" }), "Europe/Istanbul", 0, "run-once", "wait", "main", "agent", 0, 1, 1, 0);
-  db.prepare("insert into user_instructions (user_id, revision, body, updated_by_name, updated_at) values (?, ?, ?, ?, ?)").run("u-robin", 1, "Old instruction.", "Alex", 1);
-  db.prepare("insert into user_instructions (user_id, revision, body, updated_by_name, updated_at) values (?, ?, ?, ?, ?)").run("u-robin", 2, "Latest instruction for Robin.", "Alex", 2);
+  ).run(
+    "sched-1",
+    "a4",
+    "Mail pass daily at 09:00",
+    "Do the daily mail pass.",
+    JSON.stringify({ type: "cron", cron: "0 9 * * *" }),
+    "Europe/Istanbul",
+    0,
+    "run-once",
+    "wait",
+    "main",
+    "agent",
+    0,
+    1,
+    1,
+    0,
+  );
+  db.prepare(
+    "insert into user_instructions (user_id, revision, body, updated_by_name, updated_at) values (?, ?, ?, ?, ?)",
+  ).run("u-robin", 1, "Old instruction.", "Alex", 1);
+  db.prepare(
+    "insert into user_instructions (user_id, revision, body, updated_by_name, updated_at) values (?, ?, ?, ?, ?)",
+  ).run("u-robin", 2, "Latest instruction for Robin.", "Alex", 2);
   db.close();
-  write(join(fixture.root, "source", "config", "config.json"), JSON.stringify({ accessTeam: "fixture", accessAud: "aud-fixture" }));
-  write(join(fixture.root, "source", "avatars", "alex.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
-  write(join(fixture.root, "source", "avatars", "sam.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 4, 5, 6]));
+  write(
+    join(fixture.root, "source", "config", "config.json"),
+    JSON.stringify({ accessTeam: "fixture", accessAud: "aud-fixture" }),
+  );
+  write(
+    join(fixture.root, "source", "avatars", "alex.jpg"),
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]),
+  );
+  write(
+    join(fixture.root, "source", "avatars", "sam.png"),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 4, 5, 6]),
+  );
   const configFile = join(fixture.root, "host-config.json");
   write(configFile, JSON.stringify({ private: fixture.privateMap }));
   return snapshot;
 }
 
-function makeFixture(privateMap: Record<string, boolean>): FixtureOptions & { snapshot: string; configFile: string; targetRoot: string } {
+function makeFixture(
+  privateMap: Record<string, boolean>,
+): FixtureOptions & { snapshot: string; configFile: string; targetRoot: string } {
   const root = mkdtempSync(join(tmpdir(), "trustme-migrate-fixture-"));
   const fixture = { root, privateMap } as FixtureOptions;
   const snapshot = createFixtureDb(fixture);
@@ -143,20 +364,32 @@ function snapshotTree(root: string): Record<string, FileState> {
   return out;
 }
 
-function rule(permissions: Array<{ action: string; resource: string; effect: string }>, action: string, resource = "*") {
-  return permissions.toReversed().find((item) => item.action === action && item.resource === resource)?.effect;
+function rule(
+  permissions: Array<{ action: string; resource: string; effect: string }>,
+  action: string,
+  resource = "*",
+) {
+  return permissions
+    .toReversed()
+    .find((item) => item.action === action && item.resource === resource)?.effect;
 }
 
 test("model, person and permission mappings follow the migration contract", () => {
   expect(mapModel("claude", "claude-opus-5-5", "high")).toBe("claude-agent/claude-opus-5-5#high");
   expect(mapModel("claude", "claude-opus-5-5", "xhigh")).toBe("claude-agent/claude-opus-5-5#xhigh");
   expect(mapModel("claude", "opus", "high")).toBe("claude-agent/claude-opus-5-5#high");
-  expect(mapModel("claude", "claude-sonnet-5-5", "high")).toBe("claude-agent/claude-sonnet-5-5#high");
+  expect(mapModel("claude", "claude-sonnet-5-5", "high")).toBe(
+    "claude-agent/claude-sonnet-5-5#high",
+  );
   expect(mapModel("aisdk", "google:gemini-4-neon", "high")).toBe("google/gemini-4-neon");
   expect(mapModel("aisdk", "azure:gpt-6.2-sol", "high")).toBe("azure/gpt-6.2-sol#high");
   expect(() => mapModel("aisdk", "no-colon", "high")).toThrow();
   expect(() => mapModel("unknown", "x", "high")).toThrow();
-  expect(parseAppearance(JSON.stringify({ color: "#38bdf8", icon: { kind: "lucide", name: "heart-pulse" } }))).toEqual({
+  expect(
+    parseAppearance(
+      JSON.stringify({ color: "#38bdf8", icon: { kind: "lucide", name: "heart-pulse" } }),
+    ),
+  ).toEqual({
     color: "#38bdf8",
     icon: { kind: "lucide", name: "heart-pulse" },
   });
@@ -170,10 +403,22 @@ test("model, person and permission mappings follow the migration contract", () =
 });
 
 test("dry-run builds the complete plan, writes nothing, and reports counts and unmapped fields", () => {
-  const fixture = makeFixture({ "health-alex": true, "health-sam": true, "jobs-alex": true, "study-robin": true, "mail-sam": false });
+  const fixture = makeFixture({
+    "health-alex": true,
+    "health-sam": true,
+    "jobs-alex": true,
+    "study-robin": true,
+    "mail-sam": false,
+  });
   try {
     const config = readHostConfig(fixture.configFile);
-    const outcome = runMigration({ snapshot: fixture.snapshot, source: join(fixture.root, "source"), root: fixture.targetRoot, config, dryRun: true });
+    const outcome = runMigration({
+      snapshot: fixture.snapshot,
+      source: join(fixture.root, "source"),
+      root: fixture.targetRoot,
+      config,
+      dryRun: true,
+    });
     expect(outcome.dryRun).toBe(true);
     expect(outcome.changed).toEqual([]);
     expect(existsSync(fixture.targetRoot)).toBe(false);
@@ -196,19 +441,35 @@ test("dry-run builds the complete plan, writes nothing, and reports counts and u
     expect(text).not.toContain("google_confirms_by");
     expect(text).toContain("missed_policy=run-once");
     expect(text).not.toContain("alex@example.test");
-    expect(outcome.plan.people.data.people.map((person) => person.id)).toEqual(["alex", "sam", "robin", "e2e"]);
+    expect(outcome.plan.people.data.people.map((person) => person.id)).toEqual([
+      "alex",
+      "sam",
+      "robin",
+      "e2e",
+    ]);
   } finally {
     pruneFixture(fixture.root);
   }
 });
 
 test("a real run writes agents, entries, sharing, people, icons and automations, then a rerun changes nothing", () => {
-  const fixture = makeFixture({ "health-alex": true, "health-sam": true, "jobs-alex": true, "study-robin": true, "mail-sam": false });
+  const fixture = makeFixture({
+    "health-alex": true,
+    "health-sam": true,
+    "jobs-alex": true,
+    "study-robin": true,
+    "mail-sam": false,
+  });
   try {
     const sourceRoot = join(fixture.root, "source");
     const sourceBefore = snapshotTree(sourceRoot);
     const config = readHostConfig(fixture.configFile);
-    const first = runMigration({ snapshot: fixture.snapshot, source: sourceRoot, root: fixture.targetRoot, config });
+    const first = runMigration({
+      snapshot: fixture.snapshot,
+      source: sourceRoot,
+      root: fixture.targetRoot,
+      config,
+    });
     expect(first.dryRun).toBe(false);
     expect(snapshotTree(sourceRoot)).toEqual(sourceBefore);
 
@@ -224,7 +485,9 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
       google: { gmail: boolean; calendar: boolean; person?: string };
       messageAgents: string[];
     }
-    const entries = JSON.parse(readFileSync(join(root, "opencode", "config", "opencode", "trustme-agents.json"), "utf8")) as { agents: Record<string, FixtureEntry> };
+    const entries = JSON.parse(
+      readFileSync(join(root, "opencode", "config", "opencode", "trustme-agents.json"), "utf8"),
+    ) as { agents: Record<string, FixtureEntry> };
     expect(Object.keys(entries.agents)).toHaveLength(7);
     const dirOf = (slug: string) => join(root, "agents", slug);
     for (const slug of FIXTURE_SLUGS) {
@@ -235,9 +498,12 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
       expect(entry.instructions).toBe(readFileSync(join(oldDir, "AGENTS.md"), "utf8"));
       const targetFiles = snapshotTree(dirOf(slug));
       const sourceFiles = snapshotTree(oldDir);
-      for (const [rel, state] of Object.entries(sourceFiles)) expect(targetFiles[rel]?.hash, `${slug}/${rel}`).toBe(state.hash);
+      for (const [rel, state] of Object.entries(sourceFiles))
+        expect(targetFiles[rel]?.hash, `${slug}/${rel}`).toBe(state.hash);
       expect(Object.keys(targetFiles).length).toBe(Object.keys(sourceFiles).length + 1);
-      expect(JSON.parse(readFileSync(join(dirOf(slug), "opencode.json"), "utf8"))).toEqual({ default_agent: slug });
+      expect(JSON.parse(readFileSync(join(dirOf(slug), "opencode.json"), "utf8"))).toEqual({
+        default_agent: slug,
+      });
     }
     const healthAlex = entries.agents[dirOf("health-alex")];
     expect(healthAlex.model).toBe("claude-agent/claude-opus-5-5#high");
@@ -247,7 +513,8 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(healthAlex.permissions, "*")).toBe("allow");
     expect(rule(healthAlex.permissions, "shell")).toBe("allow");
     expect(rule(healthAlex.permissions, "external_directory")).toBe("ask");
-    for (const action of ["edit", "write"]) expect(rule(healthAlex.permissions, action, "AGENTS.md")).toBe("deny");
+    for (const action of ["edit", "write"])
+      expect(rule(healthAlex.permissions, action, "AGENTS.md")).toBe("deny");
     expect(rule(healthAlex.permissions, "browser_act")).toBe("allow");
     expect(rule(healthAlex.permissions, "webfetch")).toBe("allow");
     expect(rule(healthAlex.permissions, "websearch")).toBe("allow");
@@ -255,8 +522,9 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(healthAlex.permissions, "generate_image")).toBe("deny");
     expect(rule(healthAlex.permissions, "message_agent")).toBe("deny");
     expect(rule(healthAlex.permissions, "external_directory")).toBe("ask");
-    for (const action of ["read", "edit", "list", "glob", "grep"]) expect(rule(healthAlex.permissions, action)).toBe("allow");
-    for (const resource of ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"]) expect(rule(healthAlex.permissions, "edit", resource)).toBe("deny");
+    for (const resource of ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"])
+      for (const action of ["edit", "write"])
+        expect(rule(healthAlex.permissions, action, resource)).toBe("deny");
     const healthSam = entries.agents[dirOf("health-sam")];
     expect(healthSam.model).toBe("google/gemini-4-neon");
     expect(rule(healthSam.permissions, "shell")).toBe("deny");
@@ -271,7 +539,7 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(jobs.permissions, "gmail_send_message")).toBe("ask");
     expect(rule(jobs.permissions, "gmail_send_draft")).toBe("ask");
     expect(rule(jobs.permissions, "calendar_list_events")).toBe("deny");
-    expect(jobs.google).toEqual({ gmail: true, calendar: false });
+    expect(jobs.google).toEqual({ gmail: true, calendar: false, person: "alex" });
     const mail = entries.agents[dirOf("mail-sam")];
     expect(mail.messageAgents).toEqual([dirOf("jobs-alex")]);
     expect(mail.google).toEqual({ gmail: true, calendar: true, person: "alex" });
@@ -288,31 +556,58 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(rule(image.permissions, "generate_image")).toBe("allow");
     expect(rule(image.permissions, "gmail_send_message")).toBe("ask");
 
-    const agentsJson = JSON.parse(readFileSync(join(root, "daemon", "agents.json"), "utf8")) as { agents: Record<string, { private: boolean; sharedWith: string[] }> };
-    expect(agentsJson.agents[dirOf("health-alex")]).toEqual({ private: true, sharedWith: ["alex"] });
-    expect(agentsJson.agents[dirOf("health-sam")]).toEqual({ private: true, sharedWith: ["sam", "alex"] });
+    const agentsJson = JSON.parse(readFileSync(join(root, "daemon", "agents.json"), "utf8")) as {
+      agents: Record<string, { private: boolean; sharedWith: string[] }>;
+    };
+    expect(agentsJson.agents[dirOf("health-alex")]).toEqual({
+      private: true,
+      sharedWith: ["alex"],
+    });
+    expect(agentsJson.agents[dirOf("health-sam")]).toEqual({
+      private: true,
+      sharedWith: ["sam", "alex"],
+    });
     expect(agentsJson.agents[dirOf("jobs-alex")]).toEqual({ private: true, sharedWith: ["alex"] });
     expect(agentsJson.agents[dirOf("mail-sam")]).toEqual({ private: false, sharedWith: ["alex"] });
     expect(agentsJson.agents[dirOf("test-bot")]).toEqual({ private: false, sharedWith: ["e2e"] });
-    expect(agentsJson.agents[dirOf("study-robin")]).toEqual({ private: true, sharedWith: ["robin"] });
-    expect(agentsJson.agents[dirOf("image-robin")]).toEqual({ private: false, sharedWith: ["alex", "sam"] });
-    for (const entry of Object.values(agentsJson.agents)) expect("mainSessionId" in entry).toBe(false);
+    expect(agentsJson.agents[dirOf("study-robin")]).toEqual({
+      private: true,
+      sharedWith: ["robin"],
+    });
+    expect(agentsJson.agents[dirOf("image-robin")]).toEqual({
+      private: false,
+      sharedWith: ["alex", "sam"],
+    });
+    for (const entry of Object.values(agentsJson.agents))
+      expect("mainSessionId" in entry).toBe(false);
 
     const people = JSON.parse(readFileSync(join(root, "daemon", "people.json"), "utf8"));
     expect(people).toEqual({
       access: { team: "fixture.cloudflareaccess.com", aud: ["aud-fixture"] },
       local: "alex",
       people: [
-        { id: "alex", name: "Alex", email: "alex@example.test", avatar: "avatars/alex.jpg", seesAll: true },
+        {
+          id: "alex",
+          name: "Alex",
+          email: "alex@example.test",
+          avatar: "avatars/alex.jpg",
+          seesAll: true,
+        },
         { id: "sam", name: "Sam", email: "sam@example.test", avatar: "avatars/sam.png" },
         { id: "robin", name: "Robin", email: "robin@example.test" },
         { id: "e2e", name: "Test (fixture)", serviceTokens: ["svc-fixture.access"] },
       ],
     });
-    expect(readFileSync(join(root, "daemon", "avatars", "alex.jpg"))).toEqual(readFileSync(join(sourceRoot, "avatars", "alex.jpg")));
-    expect(readFileSync(join(root, "daemon", "avatars", "sam.png"))).toEqual(readFileSync(join(sourceRoot, "avatars", "sam.png")));
+    expect(readFileSync(join(root, "daemon", "avatars", "alex.jpg"))).toEqual(
+      readFileSync(join(sourceRoot, "avatars", "alex.jpg")),
+    );
+    expect(readFileSync(join(root, "daemon", "avatars", "sam.png"))).toEqual(
+      readFileSync(join(sourceRoot, "avatars", "sam.png")),
+    );
     expect(existsSync(join(root, "daemon", "avatars", "robin.jpg"))).toBe(false);
-    expect(JSON.parse(readFileSync(join(root, "daemon", "people-instructions.json"), "utf8"))).toEqual({
+    expect(
+      JSON.parse(readFileSync(join(root, "daemon", "people-instructions.json"), "utf8")),
+    ).toEqual({
       instructions: { robin: { revision: 2, body: "Latest instruction for Robin." } },
     });
 
@@ -321,7 +616,9 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(manifest.agents).toHaveLength(7);
     for (const agent of manifest.agents) {
       const png = readFileSync(join(root, "migrate", agent.png));
-      expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      expect(png.subarray(0, 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      );
       expect(png.readUInt32BE(16)).toBe(256);
       expect(png.readUInt32BE(20)).toBe(256);
       expect(agent.directory).toBe(dirOf(agent.slug));
@@ -337,10 +634,19 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
         prompt: "Do the daily mail pass.",
         trigger: { type: "cron", cron: "0 9 * * *", tz: "Europe/Istanbul" },
         paused: true,
-        unmapped: ["missed_policy=run-once", "limit_policy=wait", "run_in=main", "created_by=agent"],
+        unmapped: [
+          "missed_policy=run-once",
+          "limit_policy=wait",
+          "run_in=main",
+          "created_by=agent",
+        ],
       },
     ]);
-    for (const file of ["daemon/agents.json", "daemon/people.json", "opencode/config/opencode/trustme-agents.json"]) {
+    for (const file of [
+      "daemon/agents.json",
+      "daemon/people.json",
+      "opencode/config/opencode/trustme-agents.json",
+    ]) {
       expect(statSync(join(root, file)).mode & 0o777).toBe(0o600);
     }
 
@@ -351,7 +657,13 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
     expect(second.kept).toEqual([]);
     expect(snapshotTree(root)).toEqual(afterFirst);
 
-    const dryAfter = runMigration({ snapshot: fixture.snapshot, source: sourceRoot, root, config, dryRun: true });
+    const dryAfter = runMigration({
+      snapshot: fixture.snapshot,
+      source: sourceRoot,
+      root,
+      config,
+      dryRun: true,
+    });
     expect(dryAfter.changed).toEqual([]);
     expect(snapshotTree(root)).toEqual(afterFirst);
   } finally {
@@ -360,17 +672,58 @@ test("a real run writes agents, entries, sharing, people, icons and automations,
 });
 
 test("privacy is one config line: toggling mail-sam changes only its private flag", () => {
-  const fixture = makeFixture({ "health-alex": true, "health-sam": true, "jobs-alex": true, "study-robin": true, "mail-sam": false });
+  const fixture = makeFixture({
+    "health-alex": true,
+    "health-sam": true,
+    "jobs-alex": true,
+    "study-robin": true,
+    "mail-sam": false,
+  });
   try {
     const source = join(fixture.root, "source");
-    const base = buildPlan({ snapshot: fixture.snapshot, source, root: fixture.targetRoot, config: readHostConfig(fixture.configFile) });
+    const base = buildPlan({
+      snapshot: fixture.snapshot,
+      source,
+      root: fixture.targetRoot,
+      config: readHostConfig(fixture.configFile),
+    });
     expect(base.agents.find((agent) => agent.slug === "mail-sam")!.private).toBe(false);
     const toggledFile = join(fixture.root, "toggled.json");
-    write(toggledFile, JSON.stringify({ private: { "health-alex": true, "health-sam": true, "jobs-alex": true, "study-robin": true, "mail-sam": true } }));
-    const toggled = buildPlan({ snapshot: fixture.snapshot, source, root: fixture.targetRoot, config: readHostConfig(toggledFile) });
-    const before = base.agents.map(({ slug, private: isPrivate, sharedWith }) => ({ slug, private: isPrivate, sharedWith }));
-    const after = toggled.agents.map(({ slug, private: isPrivate, sharedWith }) => ({ slug, private: isPrivate, sharedWith }));
-    expect(after).toEqual(before.map((item) => item.slug === "mail-sam" ? { slug: item.slug, private: true, sharedWith: item.sharedWith } : item));
+    write(
+      toggledFile,
+      JSON.stringify({
+        private: {
+          "health-alex": true,
+          "health-sam": true,
+          "jobs-alex": true,
+          "study-robin": true,
+          "mail-sam": true,
+        },
+      }),
+    );
+    const toggled = buildPlan({
+      snapshot: fixture.snapshot,
+      source,
+      root: fixture.targetRoot,
+      config: readHostConfig(toggledFile),
+    });
+    const before = base.agents.map(({ slug, private: isPrivate, sharedWith }) => ({
+      slug,
+      private: isPrivate,
+      sharedWith,
+    }));
+    const after = toggled.agents.map(({ slug, private: isPrivate, sharedWith }) => ({
+      slug,
+      private: isPrivate,
+      sharedWith,
+    }));
+    expect(after).toEqual(
+      before.map((item) =>
+        item.slug === "mail-sam"
+          ? { slug: item.slug, private: true, sharedWith: item.sharedWith }
+          : item,
+      ),
+    );
     expect(() => readHostConfig(join(fixture.root, "missing.json"))).toThrow(/not found/);
   } finally {
     pruneFixture(fixture.root);
@@ -382,7 +735,12 @@ test("existing modified target files are kept untouched on rerun, and unsupporte
   try {
     const source = join(fixture.root, "source");
     const config = readHostConfig(fixture.configFile);
-    const first = runMigration({ snapshot: fixture.snapshot, source, root: fixture.targetRoot, config });
+    const first = runMigration({
+      snapshot: fixture.snapshot,
+      source,
+      root: fixture.targetRoot,
+      config,
+    });
     const root = first.plan.root;
     const targetNote = join(root, "agents", "health-alex", "files", "uploads", "note.txt");
     writeFileSync(targetNote, "agent edited this\n");
@@ -393,14 +751,33 @@ test("existing modified target files are kept untouched on rerun, and unsupporte
     expect(second.copied).toEqual([]);
     expect(second.kept).toContain("agents/health-alex/files/uploads/note.txt");
     const after = snapshotTree(root);
-    expect(after["agents/health-alex/files/uploads/note.txt"]).toEqual(before["agents/health-alex/files/uploads/note.txt"]);
+    expect(after["agents/health-alex/files/uploads/note.txt"]).toEqual(
+      before["agents/health-alex/files/uploads/note.txt"],
+    );
     expect(readFileSync(targetNote, "utf8")).toBe("agent edited this\n");
     const schedule = {
-      id: "s2", agent_id: "a1", name: "Every hour", prompt: "p", spec_json: JSON.stringify({ type: "every", everyMs: 3600000 }),
-      timezone: "UTC", active: 1, missed_policy: "skip", limit_policy: "skip", run_in: "main", created_by: "user", temporary: 0,
-      expires_at: null, acting_user_id: null, source_thread_id: null, revision: 1, agent_constrained: 0, interval_anchor_at: 0,
+      id: "s2",
+      agent_id: "a1",
+      name: "Every hour",
+      prompt: "p",
+      spec_json: JSON.stringify({ type: "every", everyMs: 3600000 }),
+      timezone: "UTC",
+      active: 1,
+      missed_policy: "skip",
+      limit_policy: "skip",
+      run_in: "main",
+      created_by: "user",
+      temporary: 0,
+      expires_at: null,
+      acting_user_id: null,
+      source_thread_id: null,
+      revision: 1,
+      agent_constrained: 0,
+      interval_anchor_at: 0,
     };
-    expect(createScheduleAutomation(schedule, "health-alex", root)).toEqual({ skipped: "schedule s2 trigger type \"every\" not mapped" });
+    expect(createScheduleAutomation(schedule, "health-alex", root)).toEqual({
+      skipped: 'schedule s2 trigger type "every" not mapped',
+    });
   } finally {
     pruneFixture(fixture.root);
   }

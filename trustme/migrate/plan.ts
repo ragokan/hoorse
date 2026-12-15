@@ -230,7 +230,11 @@ export const CALENDAR_TOOLS = [
 ] as const;
 
 /** Google tools that act for the person: always asked (the instance config asks for the same three). */
-const GOOGLE_ACTING_TOOLS = new Set<string>(["gmail_send_draft", "gmail_send_message", "calendar_create_event"]);
+const GOOGLE_ACTING_TOOLS = new Set<string>([
+  "gmail_send_draft",
+  "gmail_send_message",
+  "calendar_create_event",
+]);
 /** Files an agent may not change (PLAN §2 rule 1), refused for both of OpenCode's file-writing actions. */
 const PROTECTED_FILES = ["AGENTS.md", "CLAUDE.md", ".claude/**", "opencode.json*"];
 
@@ -290,7 +294,11 @@ export function buildPermissions(input: {
     if (google.calendar) effect = GOOGLE_ACTING_TOOLS.has(tool) ? "ask" : "allow";
     rules.push({ action: tool, resource: "*", effect });
   }
-  rules.push({ action: "execute", resource: "*", effect: tools.codeMode === true ? "allow" : "deny" });
+  rules.push({
+    action: "execute",
+    resource: "*",
+    effect: tools.codeMode === true ? "allow" : "deny",
+  });
   rules.push({
     action: "generate_image",
     resource: "*",
@@ -351,7 +359,9 @@ export function derivePersonIds(users: UserRow[]): Map<string, string> {
   const ids = new Map<string, string>();
   for (const user of users) {
     const id =
-      user.common_name !== null ? uniqueId("e2e", used) : uniqueId(personIdFromName(user.name), used);
+      user.common_name !== null
+        ? uniqueId("e2e", used)
+        : uniqueId(personIdFromName(user.name), used);
     ids.set(user.id, id);
   }
   return ids;
@@ -372,8 +382,7 @@ export function readOldConfig(sourceRoot: string): {
   const accessAud = raw.accessAud;
   if (typeof accessTeam !== "string" || !accessTeam)
     throw new Error("old config has no accessTeam");
-  if (typeof accessAud !== "string" || !accessAud)
-    throw new Error("old config has no accessAud");
+  if (typeof accessAud !== "string" || !accessAud) throw new Error("old config has no accessAud");
   return { accessTeam, accessAud, raw };
 }
 
@@ -462,7 +471,9 @@ export function createScheduleAutomation(
     return { skipped: `schedule ${schedule.id} has no trigger object` };
   const record = spec as { type?: unknown; cron?: unknown };
   if (record.type !== "cron" || typeof record.cron !== "string")
-    return { skipped: `schedule ${schedule.id} trigger type ${JSON.stringify(record.type)} not mapped` };
+    return {
+      skipped: `schedule ${schedule.id} trigger type ${JSON.stringify(record.type)} not mapped`,
+    };
   const unmapped: string[] = [];
   for (const field of [
     "missed_policy",
@@ -504,8 +515,7 @@ export function folderStats(dir: string): FolderStats {
       if (rel.startsWith("memory/")) {
         stats.memoryFiles++;
         const text = readFileSync(path, "utf8");
-        for (const line of text.split(/\r?\n/))
-          if (/^\s*-\s/.test(line)) stats.memoryEntries++;
+        for (const line of text.split(/\r?\n/)) if (/^\s*-\s/.test(line)) stats.memoryEntries++;
       }
     }
   };
@@ -550,7 +560,10 @@ function unmappedAgentFields(row: AgentRow, tools: AgentTools, unmapped: string[
   for (const key of Object.keys(tools)) if (!known.has(key)) unmapped.push(`tools.${key}`);
 }
 
-export function readSnapshot(snapshotPath: string, sourceRoot: string): {
+export function readSnapshot(
+  snapshotPath: string,
+  sourceRoot: string,
+): {
   agents: AgentRow[];
   users: UserRow[];
   schedules: ScheduleRow[];
@@ -558,7 +571,8 @@ export function readSnapshot(snapshotPath: string, sourceRoot: string): {
 } {
   const snapshot = canonicalPath(snapshotPath);
   const live = canonicalPath(join(sourceRoot, "state.sqlite"));
-  if (snapshot === live) throw new Error("refusing to read the live trustme database; pass a snapshot copy");
+  if (snapshot === live)
+    throw new Error("refusing to read the live trustme database; pass a snapshot copy");
   if (!existsSync(snapshot)) throw new Error(`snapshot not found: ${snapshot}`);
   const db = new Database(snapshot, { readonly: true });
   try {
@@ -607,8 +621,11 @@ function planAgent(row: AgentRow, context: AgentPlanContext): AgentPlan {
   const browser = tools.browser?.enabled === true;
   const agentUnmapped: string[] = [];
   // The old "Google confirms by" person becomes the agent's Google person: whose account its automations use.
-  const googlePerson = row.google_confirms_by ? context.personIdByUser.get(row.google_confirms_by) : undefined;
-  if (row.google_confirms_by && !googlePerson) agentUnmapped.push(`google_confirms_by ${row.google_confirms_by} not found`);
+  const googlePerson = row.google_confirms_by
+    ? context.personIdByUser.get(row.google_confirms_by)
+    : undefined;
+  if (row.google_confirms_by && !googlePerson)
+    agentUnmapped.push(`google_confirms_by ${row.google_confirms_by} not found`);
   const google = {
     gmail: tools.google?.gmail === true,
     calendar: tools.google?.calendar === true,
@@ -748,7 +765,9 @@ export function peopleDocument(plan: MigrationPlan): string {
 export function peopleInstructionsDocument(plan: MigrationPlan): string | null {
   if (plan.people.instructions.length === 0) return null;
   const instructions: Record<string, { revision: number; body: string }> = {};
-  for (const item of [...plan.people.instructions].sort((a, b) => a.personId.localeCompare(b.personId)))
+  for (const item of [...plan.people.instructions].sort((a, b) =>
+    a.personId.localeCompare(b.personId),
+  ))
     instructions[item.personId] = { revision: item.revision, body: item.body };
   return `${JSON.stringify({ instructions }, null, 2)}\n`;
 }

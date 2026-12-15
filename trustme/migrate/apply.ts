@@ -118,7 +118,8 @@ class InstanceClient {
     } catch {
       json = undefined;
     }
-    if (!response.ok) throw new Error(`${method} ${path} failed (${response.status}): ${text.slice(0, 400)}`);
+    if (!response.ok)
+      throw new Error(`${method} ${path} failed (${response.status}): ${text.slice(0, 400)}`);
     return { status: response.status, json, text };
   }
   async pluginReady(directory: string, timeoutMs: number): Promise<void> {
@@ -134,7 +135,9 @@ class InstanceClient {
         await response.text();
       }
       if (Date.now() >= deadline)
-        throw new Error(`opencode-improved did not activate for ${directory} within ${timeoutMs} ms`);
+        throw new Error(
+          `opencode-improved did not activate for ${directory} within ${timeoutMs} ms`,
+        );
       await sleep(250);
     }
   }
@@ -300,9 +303,10 @@ async function applyAutomation(
 export async function applyInstance(options: ApplyOptions): Promise<ApplyOutcome> {
   const root = options.root;
   const manifest = readManifest(root);
-  const service = options.baseUrl && options.password
-    ? { baseUrl: options.baseUrl, password: options.password }
-    : readService(root);
+  const service =
+    options.baseUrl && options.password
+      ? { baseUrl: options.baseUrl, password: options.password }
+      : readService(root);
   const client = new InstanceClient(
     options.baseUrl ?? service.baseUrl,
     options.password ?? service.password,
@@ -351,12 +355,15 @@ function parseArgs(argv: string[]): CliArgs {
     else if (arg === "--automations-only") args.icons = false;
     else if (arg === "--timeout") args.timeoutMs = Number(argv[++index] ?? "0");
     else if (arg === "--help" || arg === "-h") {
-      console.log("usage: bun trustme/migrate/apply.ts --root <instance root> [--icons-only|--automations-only] [--timeout <ms>]");
+      console.log(
+        "usage: bun trustme/migrate/apply.ts --root <instance root> [--icons-only|--automations-only] [--timeout <ms>]",
+      );
       process.exit(0);
     } else throw new Error(`unknown argument ${arg}`);
   }
   if (!args.root) throw new Error("--root needs a path");
-  if (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0) throw new Error("--timeout needs a positive ms value");
+  if (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)
+    throw new Error("--timeout needs a positive ms value");
   return args;
 }
 

@@ -34,8 +34,15 @@ function entry(overrides: Record<string, unknown> = {}): Record<string, unknown>
 }
 
 test("model refs split provider/model#variant and reject malformed refs", () => {
-  expect(parseModelRef("claude-agent/claude-opus-5-5#high")).toEqual({ providerID: "claude-agent", id: "claude-opus-5-5", variant: "high" });
-  expect(parseModelRef("google/gemini-4-neon")).toEqual({ providerID: "google", id: "gemini-4-neon" });
+  expect(parseModelRef("claude-agent/claude-opus-5-5#high")).toEqual({
+    providerID: "claude-agent",
+    id: "claude-opus-5-5",
+    variant: "high",
+  });
+  expect(parseModelRef("google/gemini-4-neon")).toEqual({
+    providerID: "google",
+    id: "gemini-4-neon",
+  });
   expect(typeof parseModelRef("")).toBe("string");
   expect(typeof parseModelRef("missing-slash")).toBe("string");
   expect(typeof parseModelRef("provider/model#")).toBe("string");
@@ -53,7 +60,10 @@ test("trustme-agents.json parser accepts the contract shape and skips invalid en
       "/srv/fixture/agents/wrong-name": entry({ id: "other-id" }),
       "/srv/fixture/agents/bad-id": entry({ id: "Bad_ID" }),
       "/srv/fixture/agents/bad-model": entry({ id: "bad-model", model: "nope" }),
-      "/srv/fixture/agents/bad-permissions": entry({ id: "bad-permissions", permissions: [{ action: "bash", resource: "*", effect: "maybe" }] }),
+      "/srv/fixture/agents/bad-permissions": entry({
+        id: "bad-permissions",
+        permissions: [{ action: "bash", resource: "*", effect: "maybe" }],
+      }),
       "/srv/fixture/agents/bad-browser": entry({ id: "bad-browser", browser: "yes" }),
       "/srv/fixture/agents/helper-alex-2": entry({ id: "helper-alex" }),
       "relative/path": entry({ id: "relative-path" }),
@@ -87,7 +97,9 @@ test("trustme-agents.json parser accepts the contract shape and skips invalid en
   expect(parseTrustmeAgents("{not json", (line) => malformedLogs.push(line))).toEqual([]);
   expect(malformedLogs[0]).toContain("not valid JSON");
   const wrongShapeLogs: string[] = [];
-  expect(parseTrustmeAgents(JSON.stringify({ nope: [] }), (line) => wrongShapeLogs.push(line))).toEqual([]);
+  expect(
+    parseTrustmeAgents(JSON.stringify({ nope: [] }), (line) => wrongShapeLogs.push(line)),
+  ).toEqual([]);
   expect(wrongShapeLogs[0]).toContain("agents object");
 
   const duplicateLogs: string[] = [];
@@ -100,8 +112,12 @@ test("trustme-agents.json parser accepts the contract shape and skips invalid en
 });
 
 test("the reader finds trustme-agents.json in OPENCODE_CONFIG_DIR or XDG_CONFIG_HOME/opencode", () => {
-  expect(trustmeAgentsPath({ OPENCODE_CONFIG_DIR: "/srv/instance/config/opencode" })).toBe("/srv/instance/config/opencode/trustme-agents.json");
-  expect(trustmeAgentsPath({ XDG_CONFIG_HOME: "/srv/xdg" })).toBe("/srv/xdg/opencode/trustme-agents.json");
+  expect(trustmeAgentsPath({ OPENCODE_CONFIG_DIR: "/srv/instance/config/opencode" })).toBe(
+    "/srv/instance/config/opencode/trustme-agents.json",
+  );
+  expect(trustmeAgentsPath({ XDG_CONFIG_HOME: "/srv/xdg" })).toBe(
+    "/srv/xdg/opencode/trustme-agents.json",
+  );
   expect(trustmeAgentsPath({})).toBeUndefined();
 });
 
@@ -142,7 +158,13 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
     expect(logs[0]).toContain("invalid");
     const missingDrafts = new Map<string, TrustmeAgentDraft>();
     registerTrustmeAgents(
-      { update: (id, update) => { const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] }; update(draft); missingDrafts.set(id, draft); } },
+      {
+        update: (id, update) => {
+          const draft: TrustmeAgentDraft = { name: "", mode: "all", permissions: [] };
+          update(draft);
+          missingDrafts.set(id, draft);
+        },
+      },
       { file: join(root, "missing.json"), log: () => undefined },
     );
     expect(missingDrafts.size).toBe(0);
@@ -199,7 +221,10 @@ test("the isolated OpenCode honours a folder's opencode.json default_agent and t
     });
     const location = { directory: agentDir };
     const session = await service.client.session.create({ location });
-    await awaitLocationActivation({ client: service.client, directory: agentDir }, { pluginID: "trustme" });
+    await awaitLocationActivation(
+      { client: service.client, directory: agentDir },
+      { pluginID: "trustme" },
+    );
     const agents = await service.client.agent.list({ location });
     const helper = agents.data.find((agent) => agent.id === "helper-alex");
     expect(helper).toBeDefined();
@@ -210,13 +235,21 @@ test("the isolated OpenCode honours a folder's opencode.json default_agent and t
       model: { providerID: "hoorse-test", id: "scripted", variant: "high" },
       instructions: `${TRUSTME_AGENT.instructions}\n\nFixture entry instructions reach the model.`,
     });
-    expect(helper!.permissions).toContainEqual({ action: "edit", resource: "AGENTS.md", effect: "deny" });
-    expect(agents.data).toContainEqual(expect.objectContaining({ id: TRUSTME_AGENT.id, mode: "primary" }));
+    expect(helper!.permissions).toContainEqual({
+      action: "edit",
+      resource: "AGENTS.md",
+      effect: "deny",
+    });
+    expect(agents.data).toContainEqual(
+      expect.objectContaining({ id: TRUSTME_AGENT.id, mode: "primary" }),
+    );
 
     await service.client.session.prompt({ sessionID: session.id, text: "Say hello." });
     await service.client.experimental.session.wait({ sessionID: session.id });
     const context = await service.client.session.context({ sessionID: session.id });
-    expect(JSON.stringify(context.find((message) => message.type === "assistant"))).toContain("Entry answer.");
+    expect(JSON.stringify(context.find((message) => message.type === "assistant"))).toContain(
+      "Entry answer.",
+    );
     const primary = model.requests.find((request) => request.kind === "primary");
     expect(primary).toBeDefined();
     expect(JSON.stringify(primary!.body)).toContain(TRUSTME_AGENT.instructions);

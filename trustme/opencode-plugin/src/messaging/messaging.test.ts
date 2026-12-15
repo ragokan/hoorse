@@ -75,7 +75,7 @@ beforeAll(async () => {
   await writeFile(
     settingsFile,
     JSON.stringify({
-      [senderDir]: { messageAgents: [targetDir, otherDir, selfDir] },
+      agents: { [senderDir]: { messageAgents: [targetDir, otherDir, selfDir] } },
     }),
     { mode: 0o600 },
   );
@@ -139,9 +139,13 @@ test("message_agent accepts the target's full folder path too, and refuses a mis
 test("message_agent refuses agents outside messageAgents, itself, and missing settings", async () => {
   prompts.length = 0;
   const limited = join(root, "limited.json");
-  await writeFile(limited, JSON.stringify({ agents: { [senderDir]: { messageAgents: [targetDir] } } }), {
-    mode: 0o600,
-  });
+  await writeFile(
+    limited,
+    JSON.stringify({ agents: { [senderDir]: { messageAgents: [targetDir] } } }),
+    {
+      mode: 0o600,
+    },
+  );
   const plugins = createMessagingTools(fakeContext(), { ...options(), settingsFile: limited });
   await expect(
     toolFor(plugins).execute({ to: "ekonomi", text: "hello" }, toolContext()),

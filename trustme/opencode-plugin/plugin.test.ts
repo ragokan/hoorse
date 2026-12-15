@@ -13,7 +13,8 @@ async function sourceFiles(dir: string): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...(await sourceFiles(path)));
-    else if (entry.isFile() && path.endsWith(".ts")) files.push(path);
+    // Tests run under bun test, never in OpenCode.
+    else if (entry.isFile() && path.endsWith(".ts") && !path.endsWith(".test.ts")) files.push(path);
   }
   return files;
 }
@@ -24,10 +25,10 @@ test("the plugin imports only types, relative files and node builtins at run tim
   for (const path of await sourceFiles(dir)) {
     // scanImports leaves out type-only imports, which vanish at run time.
     for (const { path: imported } of transpiler.scanImports(await readFile(path, "utf8")))
-      expect([relative(dir, path), imported.startsWith("./") || imported.startsWith("../") || imported.startsWith("node:")]).toEqual([
+      expect([
         relative(dir, path),
-        true,
-      ]);
+        imported.startsWith("./") || imported.startsWith("../") || imported.startsWith("node:"),
+      ]).toEqual([relative(dir, path), true]);
   }
 });
 

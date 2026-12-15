@@ -83,7 +83,8 @@ function parsePermissions(value: unknown): TrustmePermission[] | string {
   for (const [index, item] of value.entries()) {
     if (!isRecord(item)) return `permissions[${index}] must be an object`;
     const { action, resource, effect } = item;
-    if (typeof action !== "string" || !action) return `permissions[${index}].action must be a string`;
+    if (typeof action !== "string" || !action)
+      return `permissions[${index}].action must be a string`;
     if (typeof resource !== "string" || !resource)
       return `permissions[${index}].resource must be a string`;
     if (effect !== "allow" && effect !== "deny" && effect !== "ask")
@@ -93,7 +94,9 @@ function parsePermissions(value: unknown): TrustmePermission[] | string {
   return rules;
 }
 
-function parseGoogle(value: unknown): { gmail: boolean; calendar: boolean; person?: string } | string {
+function parseGoogle(
+  value: unknown,
+): { gmail: boolean; calendar: boolean; person?: string } | string {
   if (value === undefined) return { gmail: false, calendar: false };
   if (!isRecord(value)) return "google must be an object";
   const gmail = value.gmail ?? false;
@@ -120,7 +123,8 @@ function parseEntry(directory: string, value: unknown): TrustmeAgentEntry | stri
   if (typeof id !== "string" || !/^[a-z0-9-]{1,48}$/.test(id))
     return "id must match [a-z0-9-]{1,48}";
   const folder = basename(directory.replace(/\/+$/, ""));
-  if (folder !== id) return `id ${JSON.stringify(id)} does not match folder name ${JSON.stringify(folder)}`;
+  if (folder !== id)
+    return `id ${JSON.stringify(id)} does not match folder name ${JSON.stringify(folder)}`;
   if (typeof name !== "string" || !name.trim()) return "name must be a non-empty string";
   const modelRef = parseModelRef(model);
   if (typeof modelRef === "string") return modelRef;
@@ -155,7 +159,9 @@ export function parseTrustmeAgents(
   try {
     root = JSON.parse(text);
   } catch (error) {
-    log(`trustme plugin: trustme-agents.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    log(
+      `trustme plugin: trustme-agents.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return [];
   }
   if (!isRecord(root) || !isRecord(root.agents)) {
@@ -189,14 +195,19 @@ export function readTrustmeAgents(
   try {
     text = readFileSync(file, "utf8");
   } catch (error) {
-    log(`trustme plugin: could not read ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    log(
+      `trustme plugin: could not read ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return [];
   }
   return parseTrustmeAgents(text, log);
 }
 
 /** Register every valid entry in trustme-agents.json into the OpenCode Agent editor. */
-export function registerTrustmeAgents(editor: TrustmeAgentEditor, options: ReaderOptions = {}): void {
+export function registerTrustmeAgents(
+  editor: TrustmeAgentEditor,
+  options: ReaderOptions = {},
+): void {
   const log = options.log ?? ((message: string) => console.warn(message));
   const file = options.file ?? trustmeAgentsPath(options.env);
   if (!file) return;
@@ -206,7 +217,11 @@ export function registerTrustmeAgents(editor: TrustmeAgentEditor, options: Reade
       agent.mode = "primary";
       agent.model = entry.model;
       agent.instructions = `${TRUSTME_AGENT.instructions}\n\n${entry.instructions}`;
-      agent.permissions = entry.permissions.map((rule) => ({ action: rule.action, resource: rule.resource, effect: rule.effect }));
+      agent.permissions = entry.permissions.map((rule) => ({
+        action: rule.action,
+        resource: rule.resource,
+        effect: rule.effect,
+      }));
     });
   }
 }

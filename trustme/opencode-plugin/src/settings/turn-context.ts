@@ -23,14 +23,21 @@ const field = (value: unknown, key: string): unknown =>
 /** The system text for a turn by `author`. */
 export async function turnContextText(root: string, author: string): Promise<string> {
   const people = field(await readJson(join(root, "daemon", "people.json")), "people");
-  const person = Array.isArray(people) ? people.find((entry) => field(entry, "id") === author) : undefined;
+  const person = Array.isArray(people)
+    ? people.find((entry) => field(entry, "id") === author)
+    : undefined;
   const name = field(person, "name");
   const shown = typeof name === "string" && name.trim() ? name.trim() : author;
-  const instructions = field(await readJson(join(root, "daemon", "people-instructions.json")), "instructions");
+  const instructions = field(
+    await readJson(join(root, "daemon", "people-instructions.json")),
+    "instructions",
+  );
   const body = field(field(instructions, author), "body");
   const parts = [`The latest message was sent by ${shown}.`];
   if (typeof body === "string" && body.trim())
-    parts.push(`${shown}'s personal instructions, for the messages ${shown} sends:\n${body.trim()}`);
+    parts.push(
+      `${shown}'s personal instructions, for the messages ${shown} sends:\n${body.trim()}`,
+    );
   return parts.join("\n\n");
 }
 

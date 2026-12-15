@@ -56,10 +56,15 @@ export function readHostConfig(file: string): HostConfig {
     throw new Error("host config is not an object");
   const config = parsed as HostConfig;
   if (config.private !== undefined) {
-    if (typeof config.private !== "object" || config.private === null || Array.isArray(config.private))
+    if (
+      typeof config.private !== "object" ||
+      config.private === null ||
+      Array.isArray(config.private)
+    )
       throw new Error("host config private must be an object of slug -> boolean");
     for (const [slug, value] of Object.entries(config.private))
-      if (typeof value !== "boolean") throw new Error(`host config private.${slug} must be boolean`);
+      if (typeof value !== "boolean")
+        throw new Error(`host config private.${slug} must be boolean`);
   }
   return config;
 }
@@ -132,7 +137,14 @@ export function applyPlan(plan: MigrationPlan): MigrationOutcome {
   ensureDir(join(root, "opencode", "config", "opencode"));
   ensureDir(join(root, "migrate", "icons"));
   for (const agent of plan.agents) {
-    copyAgentFolder(root, agent.sourceDir, agent.dir, `agents/${agent.slug}`, outcome.copied, outcome.kept);
+    copyAgentFolder(
+      root,
+      agent.sourceDir,
+      agent.dir,
+      `agents/${agent.slug}`,
+      outcome.copied,
+      outcome.kept,
+    );
     writeIfChanged(
       root,
       `agents/${agent.slug}/opencode.json`,
@@ -183,14 +195,18 @@ function planLine(agent: MigrationPlan["agents"][number]): string {
 
 export function formatPlan(plan: MigrationPlan, outcome?: MigrationOutcome): string {
   const lines: string[] = [];
-  lines.push(`Trustme migration ${outcome?.dryRun === false ? "apply" : "dry run"} ${outcome?.dryRun === false ? "(files written below)" : "(no files written)"}`);
+  lines.push(
+    `Trustme migration ${outcome?.dryRun === false ? "apply" : "dry run"} ${outcome?.dryRun === false ? "(files written below)" : "(no files written)"}`,
+  );
   lines.push(`snapshot: ${plan.snapshot}`);
   lines.push(`source:   ${plan.source}`);
   lines.push(`root:     ${plan.root}`);
   lines.push(`agents (${plan.agents.length}):`);
   for (const agent of [...plan.agents].sort((a, b) => a.slug.localeCompare(b.slug)))
     lines.push(`  ${planLine(agent)}`);
-  lines.push(`people (${plan.people.data.people.length}): ${plan.people.data.people.map((p) => p.id).join(", ")}  local=${plan.people.data.local}  avatars=${plan.people.avatars.length}  instructions=${plan.people.instructions.length}`);
+  lines.push(
+    `people (${plan.people.data.people.length}): ${plan.people.data.people.map((p) => p.id).join(", ")}  local=${plan.people.data.local}  avatars=${plan.people.avatars.length}  instructions=${plan.people.instructions.length}`,
+  );
   lines.push(`automations (${plan.automations.length}):`);
   for (const automation of plan.automations)
     lines.push(

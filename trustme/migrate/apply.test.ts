@@ -32,23 +32,67 @@ function makeRoot(): { root: string; manifest: MigrationManifest; png: Buffer } 
   const manifest: MigrationManifest = {
     version: 1,
     agents: [
-      { slug: "health-alex", id: "health-alex", name: "Health - Alex", directory: join(root, "agents", "health-alex"), icon: "heart-pulse", color: "#38bdf8", png: "icons/health-alex.png" },
-      { slug: "image-sam", id: "image-sam", name: "Image – Sam", directory: join(root, "agents", "image-sam"), icon: "bot", color: "#3ba88a", png: "icons/image-sam.png" },
+      {
+        slug: "health-alex",
+        id: "health-alex",
+        name: "Health - Alex",
+        directory: join(root, "agents", "health-alex"),
+        icon: "heart-pulse",
+        color: "#38bdf8",
+        png: "icons/health-alex.png",
+      },
+      {
+        slug: "image-sam",
+        id: "image-sam",
+        name: "Image – Sam",
+        directory: join(root, "agents", "image-sam"),
+        icon: "bot",
+        color: "#3ba88a",
+        png: "icons/image-sam.png",
+      },
     ],
     automations: [
-      { agent: "mail-sam", directory: join(root, "agents", "mail-sam"), name: "Mail pass daily at 09:00", prompt: "Do the daily mail pass.", trigger: { type: "cron", cron: "0 9 * * *", tz: "Europe/Istanbul" }, paused: true },
-      { agent: "study-robin", directory: join(root, "agents", "study-robin"), name: "Study later", prompt: "Study.", trigger: { type: "cron", cron: "0 9 * * *", tz: "UTC" }, paused: true },
+      {
+        agent: "mail-sam",
+        directory: join(root, "agents", "mail-sam"),
+        name: "Mail pass daily at 09:00",
+        prompt: "Do the daily mail pass.",
+        trigger: { type: "cron", cron: "0 9 * * *", tz: "Europe/Istanbul" },
+        paused: true,
+      },
+      {
+        agent: "study-robin",
+        directory: join(root, "agents", "study-robin"),
+        name: "Study later",
+        prompt: "Study.",
+        trigger: { type: "cron", cron: "0 9 * * *", tz: "UTC" },
+        paused: true,
+      },
     ],
   };
   write(join(root, "migrate", "manifest.json"), JSON.stringify(manifest));
-  write(join(root, "daemon", "agents.json"), JSON.stringify({ agents: { [join(root, "agents", "mail-sam")]: { private: true, sharedWith: ["alex"], mainSessionId: "ses_main_mail" } } }));
+  write(
+    join(root, "daemon", "agents.json"),
+    JSON.stringify({
+      agents: {
+        [join(root, "agents", "mail-sam")]: {
+          private: true,
+          sharedWith: ["alex"],
+          mainSessionId: "ses_main_mail",
+        },
+      },
+    }),
+  );
   return { root, manifest, png };
 }
 
 test("apply updates project names and icons via projects.update and creates paused automations idempotently", async () => {
   const { root, png } = makeRoot();
   const requests: RecordedRequest[] = [];
-  const projects = new Map<string, { id: string; name: string; icon: { override: string; color: string } }>();
+  const projects = new Map<
+    string,
+    { id: string; name: string; icon: { override: string; color: string } }
+  >();
   const automationsByDir = new Map<string, Array<Record<string, unknown>>>();
   let updateCalls = 0;
   let createCalls = 0;
@@ -60,11 +104,16 @@ test("apply updates project names and icons via projects.update and creates paus
       const directory = decodeURIComponent(request.headers.get("x-opencode-directory") ?? "");
       return Response.json({ directory, project: { id: `prj_${basename(directory)}` } });
     },
-    plugin: () => Response.json({ data: [{ id: "opencode-improved", state: { status: "active" } }] }),
+    plugin: () =>
+      Response.json({ data: [{ id: "opencode-improved", state: { status: "active" } }] }),
     list: () => Response.json({ output: [...projects.values()] }),
     update: (_url: URL, body: Record<string, unknown> | undefined) => {
       updateCalls++;
-      const input = body!.input as { projectID: string; name: string; icon: { override: string; color: string } };
+      const input = body!.input as {
+        projectID: string;
+        name: string;
+        icon: { override: string; color: string };
+      };
       projects.set(input.projectID, { id: input.projectID, name: input.name, icon: input.icon });
       return Response.json({ output: { id: input.projectID, name: input.name, icon: input.icon } });
     },
@@ -72,7 +121,14 @@ test("apply updates project names and icons via projects.update and creates paus
       Response.json({ data: automationsByDir.get(url.searchParams.get("directory") ?? "") ?? [] }),
     automationCreate: (_url: URL, body: Record<string, unknown> | undefined) => {
       createCalls++;
-      const row = { id: `aut_${nextAutomation++}`, name: body!.name, directory: body!.directory, trigger: body!.trigger, action: body!.action, status: "active" };
+      const row = {
+        id: `aut_${nextAutomation++}`,
+        name: body!.name,
+        directory: body!.directory,
+        trigger: body!.trigger,
+        action: body!.action,
+        status: "active",
+      };
       const directory = String(body!.directory);
       automationsByDir.set(directory, [...(automationsByDir.get(directory) ?? []), row]);
       return Response.json({ data: row });
@@ -90,7 +146,8 @@ test("apply updates project names and icons via projects.update and creates paus
     if (path === "/api/rpc/opencode-improved/projects.list") return handlers.list;
     if (path === "/api/rpc/opencode-improved/projects.update") return handlers.update;
     if (path === "/api/experimental/automation" && method === "GET") return handlers.automationGet;
-    if (path === "/api/experimental/automation" && method === "POST") return handlers.automationCreate;
+    if (path === "/api/experimental/automation" && method === "POST")
+      return handlers.automationCreate;
     const pause = /^\/api\/experimental\/automation\/([^/]+)\/pause$/.exec(path);
     if (pause && method === "POST") return () => handlers.automationPause(pause[1]!);
     return undefined;
@@ -100,11 +157,21 @@ test("apply updates project names and icons via projects.update and creates paus
     port: 0,
     async fetch(request) {
       const url = new URL(request.url);
-      const body = request.method === "GET" || request.method === "HEAD" ? undefined : ((await request.json().catch(() => undefined)) as Record<string, unknown> | undefined);
-      requests.push({ method: request.method, path: url.pathname, search: url.searchParams, headers: request.headers });
-      if (request.headers.get("authorization") !== expectedAuth) return new Response("unauthorized", { status: 401 });
+      const body =
+        request.method === "GET" || request.method === "HEAD"
+          ? undefined
+          : ((await request.json().catch(() => undefined)) as Record<string, unknown> | undefined);
+      requests.push({
+        method: request.method,
+        path: url.pathname,
+        search: url.searchParams,
+        headers: request.headers,
+      });
+      if (request.headers.get("authorization") !== expectedAuth)
+        return new Response("unauthorized", { status: 401 });
       const handler = route(request.method, url.pathname);
-      if (!handler) return new Response(`unexpected ${request.method} ${url.pathname}`, { status: 404 });
+      if (!handler)
+        return new Response(`unexpected ${request.method} ${url.pathname}`, { status: 404 });
       return handler(url, body, request);
     },
   });
@@ -120,19 +187,31 @@ test("apply updates project names and icons via projects.update and creates paus
     expect(pauseCalls).toBe(1);
     expect(first.automations).toEqual([
       { agent: "mail-sam", name: "Mail pass daily at 09:00", status: "paused", id: "aut_1" },
-      { agent: "study-robin", name: "Study later", status: "skipped: main session not created yet" },
+      {
+        agent: "study-robin",
+        name: "Study later",
+        status: "skipped: main session not created yet",
+      },
     ]);
     const health = projects.get("prj_health-alex")!;
     expect(health.name).toBe("Health - Alex");
     expect(health.icon.color).toBe("#38bdf8");
     expect(health.icon.override).toBe(`data:image/png;base64,${png.toString("base64")}`);
     expect(projects.get("prj_image-sam")!.name).toBe("Image – Sam");
-    const createBody = requests.find((item) => item.method === "POST" && item.path === "/api/experimental/automation")!;
+    const createBody = requests.find(
+      (item) => item.method === "POST" && item.path === "/api/experimental/automation",
+    )!;
     const created = JSON.parse(JSON.stringify([...automationsByDir.values()][0]![0]!));
-    expect(created.action).toEqual({ type: "prompt", prompt: "Do the daily mail pass.", to: { session: "ses_main_mail" } });
+    expect(created.action).toEqual({
+      type: "prompt",
+      prompt: "Do the daily mail pass.",
+      to: { session: "ses_main_mail" },
+    });
     expect(created.trigger).toEqual({ type: "cron", cron: "0 9 * * *", tz: "Europe/Istanbul" });
     const controlDir = join(root, "opencode", "data", "opencode-improved", "control");
-    const update = requests.find((item) => item.path === "/api/rpc/opencode-improved/projects.update")!;
+    const update = requests.find(
+      (item) => item.path === "/api/rpc/opencode-improved/projects.update",
+    )!;
     expect(decodeURIComponent(update.headers.get("x-opencode-directory") ?? "")).toBe(controlDir);
     expect(createBody.search.size).toBe(0);
     const authSeen = requests.every((item) => item.headers.get("authorization") === expectedAuth);
@@ -143,7 +222,12 @@ test("apply updates project names and icons via projects.update and creates paus
     expect(updateCalls).toBe(2);
     expect(createCalls).toBe(1);
     expect(pauseCalls).toBe(1);
-    expect(second.automations[0]).toEqual({ agent: "mail-sam", name: "Mail pass daily at 09:00", status: "paused", id: "aut_1" });
+    expect(second.automations[0]).toEqual({
+      agent: "mail-sam",
+      name: "Mail pass daily at 09:00",
+      status: "paused",
+      id: "aut_1",
+    });
   } finally {
     await server.stop(true);
     rmSync(root, { recursive: true, force: true });
@@ -186,7 +270,8 @@ test("an existing active automation is paused, and a non-paused one is left acti
     port: 0,
     async fetch(request) {
       const url = new URL(request.url);
-      if (request.headers.get("authorization") !== expectedAuth) return new Response("unauthorized", { status: 401 });
+      if (request.headers.get("authorization") !== expectedAuth)
+        return new Response("unauthorized", { status: 401 });
       if (url.pathname === "/api/experimental/automation" && request.method === "GET")
         return Response.json(existing);
       if (url.pathname === "/api/experimental/automation" && request.method === "POST") {
@@ -212,7 +297,12 @@ test("an existing active automation is paused, and a non-paused one is left acti
     expect(creates).toBe(0);
     expect(paused).toEqual(["aut_existing_pause"]);
     expect(outcome.automations).toEqual([
-      { agent: "mail-sam", name: "Mail pass daily at 09:00", status: "paused", id: "aut_existing_pause" },
+      {
+        agent: "mail-sam",
+        name: "Mail pass daily at 09:00",
+        status: "paused",
+        id: "aut_existing_pause",
+      },
       { agent: "mail-sam", name: "Keep running", status: "active", id: "aut_existing_keep" },
       {
         agent: "mail-sam",

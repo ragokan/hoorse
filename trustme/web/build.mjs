@@ -47,6 +47,8 @@ function runNshPackage(appDir, out, env) {
     env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    // A first build on a host can print a lot (component downloads, type-check warnings); the default 1 MiB overflows.
+    maxBuffer: 256 * 1024 * 1024,
   });
   if (result.error) fail(`could not run nsh: ${result.error.message}`);
   if (result.status !== 0) {

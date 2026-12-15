@@ -12,7 +12,12 @@ beforeAll(async () => {
   await mkdir(join(root, "daemon"));
   await writeFile(
     join(root, "daemon", "people.json"),
-    JSON.stringify({ people: [{ id: "alex", name: "Alex" }, { id: "sam", name: "Sam" }] }),
+    JSON.stringify({
+      people: [
+        { id: "alex", name: "Alex" },
+        { id: "sam", name: "Sam" },
+      ],
+    }),
   );
   await writeFile(
     join(root, "daemon", "people-instructions.json"),
@@ -22,7 +27,10 @@ beforeAll(async () => {
 
 afterAll(() => rm(root, { recursive: true, force: true }));
 
-type Hook = (input: { system: { type: "text"; text: string }[]; messages: unknown[] }) => Promise<void>;
+type Hook = (input: {
+  system: { type: "text"; text: string }[];
+  messages: unknown[];
+}) => Promise<void>;
 
 function fakeContext() {
   const hooks: Hook[] = [];
@@ -61,8 +69,14 @@ test("the hook adds one system part for the latest user message's author, and no
     ],
   };
   await hook(authored);
-  expect(authored.system.map((part) => part.text)).toEqual(["base", await turnContextText(root, "sam")]);
-  const automation = { system: [{ type: "text" as const, text: "base" }], messages: [{ role: "user", content: [] }] };
+  expect(authored.system.map((part) => part.text)).toEqual([
+    "base",
+    await turnContextText(root, "sam"),
+  ]);
+  const automation = {
+    system: [{ type: "text" as const, text: "base" }],
+    messages: [{ role: "user", content: [] }],
+  };
   await hook(automation);
   expect(automation.system).toHaveLength(1);
 });
