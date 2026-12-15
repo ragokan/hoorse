@@ -287,9 +287,10 @@ existing process coordinators and durable receipts.
 
 ## Background commands
 
-The composer rail offers **Move to background** after OpenCode's three-second hint delay,
-next to Background work. Keep it outside timeline rows so collapsed tool-call groups and
-native detail sheets cannot hide the action. Several running shells label it **Move all to background**.
+The composer rail offers **Move to background** at the right end of its pill row, after
+OpenCode's three-second hint delay. Keep it outside timeline rows so collapsed tool-call groups
+and native detail sheets cannot hide the action; on compact layouts the chips scroll beside
+it while it stays pinned at the right. Several running shells label it **Move all to background**.
 The button and [keyboard shortcut](keyboard-shortcuts.md) call native `session.background`
 through the existing session-write route. OpenCode moves all backgroundable work blocking that
 session, not only the row's shell. Permission approval must finish before the action appears.

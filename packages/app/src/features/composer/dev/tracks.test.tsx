@@ -12,6 +12,8 @@ const ENTRY = "./Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 const ROUTE_KEY = "@hoorse:dev/composer-route";
 const SHELLS_KEY = "@hoorse:dev/composer-shells";
+const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
+const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
 
 const { find } = callLog();
 const has = (app: App, selector: string) => app.count(selector) > 0;
@@ -313,10 +315,119 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   app.dispose();
 });
 
+test("move to background: the pill waits for OpenCode's 3 s threshold on a controlled clock and sits at the right of the row", async () => {
+  const START = 1_800_000_000_000;
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: { time: START },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+      [BLOCKING_SHELL_KEY]: JSON.stringify({ sessionID: "ses_fx_timeline", startedAt: START }),
+    },
+  });
+  app.clock!.pause();
+  await app.waitUntil(() => app.texts().some((text) => text.includes("Finish the loop conversion")));
+  await app.waitUntil(() => has(app, "id:background-work-pill"));
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.fastForward(2_500);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.fastForward(600);
+  await app.waitUntil(() => has(app, "id:move-to-background"));
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  // The chips stay on the left; the offer is pinned to the content column's right edge.
+  const pill = app.layout("id:move-to-background")!;
+  const work = app.layout("id:background-work-pill")!;
+  const dock = app.layout("id:dev-dock")!;
+  expect(pill.x).toBeGreaterThan(work.x + work.width);
+  expect(Math.abs(pill.x + pill.width - (dock.x + dock.width))).toBeLessThan(1.5);
+  expect(Math.abs(pill.height - 29.4) < 0.6).toBe(true);
+  app.dispose();
+});
+
+test("move to background: on a phone the offer sits at the right, outside the scrolling chip row", async () => {
+  const app = await open(ENTRY, {
+    platform: "android",
+    width: 411,
+    height: 915,
+    safeArea: { top: 24, bottom: 24 },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+      [BLOCKING_SHELL_KEY]: JSON.stringify({ sessionID: "ses_fx_timeline", ageMs: 4_000 }),
+    },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.waitFor("id:composer-track-scroll");
+  const pill = app.layout("id:move-to-background")!;
+  const scroll = app.layout("id:composer-track-scroll")!;
+  const bar = app.layout("id:composer-track-bar")!;
+  // Right-aligned in the row's content (the bar's px-4), outside the scrolling chips and 6 from them.
+  expect(pill.x).toBeGreaterThanOrEqual(scroll.x + scroll.width - 1);
+  expect(Math.abs(pill.x - (scroll.x + scroll.width) - 6)).toBeLessThan(1.5);
+  expect(Math.abs(pill.x + pill.width - (bar.x + bar.width - 16))).toBeLessThan(1.5);
+  expect(has(app, "text:⌘B")).toBe(false);
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  app.dispose();
+});
+
+test("move to background: a non-shell tool and a shell awaiting permission never offer it", async () => {
+  for (const config of [{ name: "edit", shellID: null, ageMs: 0 }, { name: "shell", shellID: null, ageMs: 0 }]) {
+    const app = await open(ENTRY, {
+      ...WINDOW,
+      clock: {},
+      storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify(config) },
+    });
+    await app.waitUntil(() => app.texts().some((text) => text.includes("Add jittered retries")));
+    await app.clock!.runFor(3_500);
+    expect(has(app, "id:move-to-background")).toBe(false);
+    app.dispose();
+  }
+});
+
+test("move to background: a command that finishes before 3 s never offers it", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: {},
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify({ ageMs: 0, completeAfterMs: 2_000 }) },
+  });
+  await app.waitUntil(() => app.texts().some((text) => text.includes("Add jittered retries")));
+  await app.clock!.runFor(2_000);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.runFor(1_500);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  app.dispose();
+});
+
+test("move to background: the pill calls session.background and clears once OpenCode settles the shell", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true" },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.press("id:move-to-background");
+  await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_working/background").length === 1);
+  await app.waitFor("id:move-to-background", { state: "gone" });
+  app.dispose();
+});
+
+test("move to background: a refusal keeps the offer and shows the composer's error", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true", [FAIL_BACKGROUND_KEY]: "true" },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.press("id:move-to-background");
+  await app.waitFor("id:composer-send-error");
+  expect(has(app, "text:Backgrounding was refused.")).toBe(true);
+  expect(has(app, "id:move-to-background")).toBe(true);
+  app.dispose();
+});
+
 test("move to background uses the host action and the desktop shortcut", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
-    storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-blocking-shell": "true" },
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true" },
   });
   await app.waitFor("id:move-to-background");
   expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");

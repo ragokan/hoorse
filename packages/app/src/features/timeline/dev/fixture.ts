@@ -456,6 +456,8 @@ export function createTimelineFixture(options: TimelineFixtureOptions = {}): Tim
   };
   fake.sessions.set(liveShell.id, liveShell);
   fake.timelines.set(liveShell.id, { messages: liveShellMessages(now), pending: [], info: liveShell });
+  // Its shell call is still running, so the session is active (the composer's background offer needs it).
+  fake.active.add(liveShell.id);
   fake.shells.set(LIVE_SHELL.id, {
     status: "running",
     command: LIVE_SHELL.command,

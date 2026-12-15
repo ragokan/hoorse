@@ -1,9 +1,9 @@
-// The pill row over the transcript's bottom edge: the pills in order — background command, parent, tasks, subagents,
-// MCP, background work, diff stat — and hasVisibleAgentTracks, the condition the stream's bottom
-// clearance shares.
+// The pill row over the transcript's bottom edge: the pills in order — parent, tasks, subagents, MCP,
+// background work, diff stat — with the background-command offer pinned to the right, and
+// hasVisibleAgentTracks, the condition the stream's bottom clearance shares.
 // A subagent never has a sidebar row, so it opens in the side panel (`openSessionInSidePanel`);
 // the shell opens its route until the session feature registers the "session" tab kind.
-import { computed, effect, signal, untracked } from "nsh";
+import { computed, effect, signal, untracked, View } from "nsh";
 import { actionErrorMessage, appDataActive, openSessionInSidePanel } from "../../../app";
 import { composerTracks, type HostStore, type SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
@@ -116,15 +116,20 @@ export function AgentTracks(props: {
 
   return (
     <If when={visible()}>
-      <ComposerTrackBar>
-        <If when={props.backgroundCommandCount > 0}>
-          <BackgroundCommandPill
-            count={props.backgroundCommandCount}
-            pending={props.backgroundMovePending}
-            disabled={props.backgroundMoveDisabled}
-            onPress={props.onMoveToBackground}
-          />
-        </If>
+      <ComposerTrackBar
+        trailing={
+          <If when={props.backgroundCommandCount > 0}>
+            <View class="ml-auto shrink-0 flex-row items-center" style={{ pointerEvents: "box-none" }}>
+              <BackgroundCommandPill
+                count={props.backgroundCommandCount}
+                pending={props.backgroundMovePending}
+                disabled={props.backgroundMoveDisabled}
+                onPress={props.onMoveToBackground}
+              />
+            </View>
+          </If>
+        }
+      >
         <If when={parentId()}>
           {(parent) => (
             <If when={props.host()}>{(host) => <ParentAgentPill host={host()} hostId={props.hostId} parentId={parent()} />}</If>

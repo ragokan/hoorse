@@ -64,8 +64,9 @@ const PANEL_MAX_WIDTH = 620;
 const PANEL_MAX_HEIGHT = 440;
 const PANEL_OFFSET = 12;
 
-/** The pill rail: absolutely over the transcript's bottom edge, passing presses through around the pills. */
-export function ComposerTrackBar(props: { children: JSX.Element }) {
+/** The pill rail: absolutely over the transcript's bottom edge, passing presses through around the pills.
+ * `trailing` is pinned at the right end of the row, outside the compact scroll. */
+export function ComposerTrackBar(props: { children: JSX.Element; trailing?: JSX.Element }) {
   return (
     <View
       class="absolute bottom-full left-0 right-0 z-10 items-center px-4"
@@ -84,9 +85,15 @@ export function ComposerTrackBar(props: { children: JSX.Element }) {
       <If when={isCompact()} else={
         <View class="w-full max-w-(--dock-max-width) flex-row items-center gap-1.5" style={{ pointerEvents: "box-none" }}>
           {props.children}
+          {props.trailing}
         </View>
       }>
-        <CompactTrackScroll>{props.children}</CompactTrackScroll>
+        <View class="w-full flex-row items-center gap-1.5" style={{ pointerEvents: "box-none" }}>
+          <View class="min-w-0 flex-1">
+            <CompactTrackScroll>{props.children}</CompactTrackScroll>
+          </View>
+          {props.trailing}
+        </View>
       </If>
     </View>
   );

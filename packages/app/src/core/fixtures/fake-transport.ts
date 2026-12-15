@@ -1380,9 +1380,25 @@ export class FakeTransport implements HostTransport {
       return json({ data: true });
     }
     if ((match = /^\/api\/session\/([^/]+)\/background$/.exec(path)) && method === "POST") {
-      this.session(match[1]!);
-      this.backgrounded.push(match[1]!);
-      return json({ data: true });
+      const sessionID = decodeURIComponent(match[1]!);
+      this.session(sessionID);
+      this.backgrounded.push(sessionID);
+      // OpenCode settles each running foreground shell as completed with status "running" and
+      // its shell ID, so the row reads "Shell · Backgrounded" while the job keeps going.
+      const current = this.timelines.get(sessionID)?.messages.findLast((message) => message.type === "assistant" && !message.time.completed);
+      if (current?.type === "assistant") {
+        for (const part of current.content) {
+          if (part.type !== "tool" || part.name !== "shell" || part.state.status !== "running" || typeof part.state.metadata?.shellID !== "string") continue;
+          const shellID = part.state.metadata.shellID;
+          this.emit("session.tool.success", {
+            sessionID, assistantMessageID: current.id, id: part.id,
+            content: [{ type: "text", text: `Command moved to the background (shell ID: ${shellID}).` }],
+            metadata: { ...part.state.metadata, status: "running", shellID },
+            executed: true,
+          });
+        }
+      }
+      return empty();
     }
     if ((match = /^\/api\/shell\/([^/]+)(\/output)?$/.exec(path)) && method === "GET") {
       const id = decodeURIComponent(match[1]!);

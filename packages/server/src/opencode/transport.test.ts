@@ -1279,6 +1279,31 @@ test("a path only the route table used to refuse gets the generic refusal, even 
   });
 });
 
+test("session.background requires session.write and forwards the native POST", async () => {
+  await withBridge(
+    async ({ native, bridge }) => {
+      const background = call({ method: "POST", path: "/api/session/ses_1/background" });
+      const viewer = await bridge.call(VIEWER, background);
+      expect(viewer.payload.error?.code).toBe("permission_denied");
+      expect(native.seen).toEqual([]);
+      const writer = await bridge.call(["session.write"], background);
+      expect(writer.payload.error).toBeNull();
+      expect(writer.payload.status).toBe(204);
+      expect(writer.payload.body).toEqual({ encoding: "empty" });
+      expect(native.seen).toHaveLength(1);
+      expect(native.seen[0]).toMatchObject({
+        method: "POST",
+        path: "/api/session/ses_1/background",
+        body: "",
+      });
+    },
+    {
+      script: (path) =>
+        path === "/api/session/ses_1/background" ? new Response(null, { status: 204 }) : undefined,
+    },
+  );
+});
+
 test("a read-only principal reads but cannot mutate, and OpenCode is never asked", async () => {
   await withBridge(async ({ native, bridge, folder }) => {
     const read = await bridge.call(VIEWER, call({ method: "GET", path: "/api/session" }));
@@ -1295,6 +1320,7 @@ test("a read-only principal reads but cannot mutate, and OpenCode is never asked
       call({ method: "POST", path: "/api/experimental/automation/aut_1/resume", body: {} }),
       call({ method: "DELETE", path: "/api/experimental/automation/aut_1" }),
       call({ method: "POST", path: "/api/session/ses_1/fork", body: {} }),
+      call({ method: "POST", path: "/api/session/ses_1/background" }),
       call({ method: "POST", path: "/api/session/ses_1/generate", body: {} }),
       call({ method: "POST", path: "/api/session/ses_1/prompt", body: { text: "hi" } }),
       call({ method: "PATCH", path: "/api/session/ses_1", body: { title: "x" } }),

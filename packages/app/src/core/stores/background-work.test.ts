@@ -4,6 +4,7 @@ import { describe, expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
 import { LIVE_SHELL_OUTPUT_WINDOW, applyJobUpdate, type JobInfo } from "./background-jobs";
+import { backgroundCommandWait, blockingCommand } from "../model/background-command";
 import { TODO_SCANS_KEY, todoScanWrites } from "./session-todos";
 import type { AssistantMessage, MessageInfo } from "../types";
 
@@ -233,6 +234,30 @@ describe("background jobs", () => {
     expect(timeline.backgroundCommand()).toBe(offer);
     timeline.release();
     core.dispose();
+  });
+
+  test("the background offer's wait is the 3000 ms left since the shell ran, using OpenCode's clock", () => {
+    const command = { itemId: "msg:tool:prt", started: 10_000, count: 1 };
+    expect(backgroundCommandWait(command, 9_000)).toBe(3_000);
+    expect(backgroundCommandWait(command, 12_999)).toBe(1);
+    expect(backgroundCommandWait(command, 13_000)).toBe(0);
+    expect(backgroundCommandWait(command, 20_000)).toBe(0);
+  });
+
+  test("blockingCommand only accepts a running shell with its shell ID in the latest incomplete assistant message", () => {
+    const shell = (name: string, shellID: string | undefined, status: "running" | "completed" = "running") =>
+      ({
+        type: "tool", id: `prt_${name}_${shellID ?? "none"}`, name,
+        state: { status, input: {}, metadata: shellID ? { shellID } : {} },
+        time: { created: 100, ran: 200, ...(status === "completed" ? { completed: 300 } : {}) },
+      }) as AssistantMessage["content"][number];
+    const message = (content: AssistantMessage["content"]) => assistant(content, false);
+    expect(blockingCommand([])).toBeNull();
+    expect(blockingCommand([message([{ ...shell("shell", "shl_1"), name: "edit" } as AssistantMessage["content"][number]])])).toBeNull();
+    expect(blockingCommand([message([shell("shell", undefined)])])).toBeNull();
+    expect(blockingCommand([message([shell("shell", "shl_1", "completed")])])).toBeNull();
+    const running = message([shell("edit", "shl_edit"), shell("shell", "shl_1"), shell("shell", "shl_2")]);
+    expect(blockingCommand([running])).toMatchObject({ itemId: `${running.id}:tool:prt_shell_shl_1`, started: 200, count: 2 });
   });
 });
 

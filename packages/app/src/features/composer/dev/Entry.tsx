@@ -25,7 +25,7 @@ import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAc
 import { Button } from "../../../ui";
 import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult } from "../../../core";
 import { useCore } from "../../../core";
-import { createFixtureCore, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, FakeCallError, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerAddProjectFeature } from "../../add-project";
@@ -48,6 +48,7 @@ const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
+const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
 const SCRIPT_JOB_KEY = "@hoorse:dev/composer-script-job";
 const SCRIPT_JOB_ID = "cm_fx_script";
 /** A line of the script: the tests look for these. */
@@ -513,15 +514,38 @@ const flags = Promise.all([
     fake.addJob({ id: SCRIPT_JOB_ID, kind: "codemode", status: "running", sessionID, title: "Code Mode script", time: { started } });
   }),
   Storage.getItem(BLOCKING_SHELL_KEY).then((value) => {
-    if (value !== "true") return;
-    const messages = fixtureTransport(core).timelines.get(fixtureIds.working)?.messages;
+    if (!value) return;
+    // "true" is the original fixture (a shell that started 4 s ago); JSON sets the session,
+    // clock age, tool name, permission state and a delayed completion for the offer tests.
+    const config: { sessionID?: string; ageMs?: number; startedAt?: number; name?: string; shellID?: string | null; completeAfterMs?: number } =
+      value === "true" ? {} : JSON.parse(value);
+    const sessionID = config.sessionID ?? fixtureIds.working;
+    const fake = fixtureTransport(core);
+    const messages = fake.timelines.get(sessionID)?.messages;
     const reply = messages?.findLast((message): message is AssistantMessage => message.type === "assistant" && !message.time.completed);
     if (!reply) return;
-    const started = Date.now() - 4_000;
+    const started = config.startedAt ?? Date.now() - (config.ageMs ?? 4_000);
+    const shellID = config.shellID === undefined ? "shl_fx_blocking" : config.shellID;
     reply.content.push({
-      type: "tool", id: "prt_fx_blocking", name: "shell",
-      state: { status: "running", input: { command: "sleep 10" }, metadata: { shellID: "shl_fx_blocking" } },
+      type: "tool", id: "prt_fx_blocking", name: config.name ?? "shell",
+      state: { status: "running", input: { command: "sleep 10" }, metadata: shellID === null ? {} : { shellID } },
       time: { created: started, ran: started },
+    });
+    if (config.completeAfterMs !== undefined) {
+      setTimeout(() => {
+        fake.emit("session.tool.success", {
+          sessionID, assistantMessageID: reply.id, id: "prt_fx_blocking",
+          content: [{ type: "text", text: "Command finished." }], metadata: { exit: 0 }, executed: true,
+        });
+      }, config.completeAfterMs);
+    }
+  }),
+  Storage.getItem(FAIL_BACKGROUND_KEY).then((value) => {
+    if (value !== "true") return;
+    fixtureTransport(core).addRoute((call) => {
+      if (call.method === "POST" && /^\/api\/session\/[^/]+\/background$/.test(call.path))
+        throw new FakeCallError(409, { error: { code: "busy", message: "Backgrounding was refused." } });
+      return undefined;
     });
   }),
   Storage.getItem(SHELLS_KEY).then((value) => {

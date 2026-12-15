@@ -29,6 +29,9 @@ phone, tablet and desktop. Your code stays on your machines.
   Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.
   Archive and Mark as done update the sidebar immediately from a session's menu while the host
   request runs; a refusal restores the row and shows the existing error.
+- **Background commands:** a shell that has blocked a turn for three seconds offers **Move to
+  background** at the right of the composer's pill row, or with Cmd+B on the Mac. The command
+  keeps running as a background job and the turn continues.
 - **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
   buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
   above its chip. Architect Inference shows its own mark beside Claude Agent, OpenAI and OpenDesign.

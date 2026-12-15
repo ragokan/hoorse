@@ -475,6 +475,16 @@ describe("session.test", () => {
     const app = await openRoute("nowhere/ses_x");
     await app.waitFor("text:Cannot open this session because nowhere is not configured on this device.");
   });
+
+  test("Move to background settles the running shell row as Backgrounded", async () => {
+    const app = await session("ses_tl_live_shell");
+    await app.waitFor("text:bun test --watch");
+    await app.waitFor("id:move-to-background");
+    await app.press("id:move-to-background");
+    await app.waitFor("id:move-to-background", { state: "gone" });
+    await app.waitFor("text:Shell · Backgrounded", { timeout: 10_000 });
+    app.dispose();
+  });
   test("the session and folder headers carry the shell's Open in Zed button, which opens the folder (FolderEditorButtons)", async () => {
     const RECORD = "@hoorse:dev/session-editors-record";
     const launches = (app: Awaited<ReturnType<typeof open>>) => JSON.parse(app.storage()[RECORD] ?? "[]") as string[];
