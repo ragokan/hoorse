@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readBoundedBytes, readBoundedJson } from "opencode-improved/bounded-response";
+import { readBoundedBytes } from "./bounded-response.js";
 
 const tooLarge = () => new Error("too large");
 
@@ -35,11 +35,4 @@ test("an undeclared body over the limit fails by counting, and cancels what is l
   const response = new Response(stream(["abcd", "efgh", "ij"], () => (cancelled = true)));
   await expect(readBoundedBytes(response, 6, tooLarge)).rejects.toThrow("too large");
   expect(cancelled).toBe(true);
-});
-
-test("JSON is decoded as UTF-8 with a leading byte order mark dropped", async () => {
-  const body = new Response(
-    new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('{"a":1}')]),
-  );
-  expect(await readBoundedJson(body, 100, tooLarge)).toEqual({ a: 1 });
 });

@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "arktype": "3.0.5",
-    "opencode-improved": "git+https://ragokan@github.com/ragokan/opencode-improved.git#7f3530d15564b7526269d224e03709e834e9970a"
+    "opencode-improved": "git+https://ragokan@github.com/ragokan/opencode-improved.git#c0818acb692a658c94524ff0a156b1cb2fafa6dd"
   },
   "devDependencies": {
     "@types/node": "^22.20.7"
