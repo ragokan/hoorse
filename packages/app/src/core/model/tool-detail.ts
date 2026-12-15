@@ -223,7 +223,12 @@ function readContent(output: string | undefined, offset: unknown) {
   const content =
     match[1] === "directory"
       ? lines
-      : lines.map((line, index) => line.replace(new RegExp(`^${startLine + index}: ?`), ""));
+      : lines.map((line, index) => {
+          const prefix = `${startLine + index}:`;
+          if (!line.startsWith(prefix)) return line;
+          const rest = line.slice(prefix.length);
+          return rest.startsWith(" ") ? rest.slice(1) : rest;
+        });
   return { content: content.join("\n"), offset: startLine };
 }
 
