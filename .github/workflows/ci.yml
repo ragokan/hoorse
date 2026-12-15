@@ -128,7 +128,7 @@ jobs:
   plugin:
     name: oc-plugin checks and tests
     needs: deps-access
-    if: needs.deps-access.outputs.available == 'true'
+    if: needs.deps-access.outputs.available == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -289,6 +289,9 @@ jobs:
       - name: App build and release bundle check
         working-directory: packages/app
         run: bun scripts/check-release-bundle.mjs
+      - name: App script tests
+        working-directory: packages/app
+        run: sh scripts/test-scripts.sh
       - name: Warm the headless test runner
         working-directory: packages/app
         run: nsh test -j 1 src/app/actions/registry.test.tsx
@@ -309,6 +312,9 @@ jobs:
   app-sweep:
     name: App headless sweep (${{ matrix.shard }}/5)
     needs: app-checks
+    # Gate refs (wp/gate-<sha7>) use gate-sweep below: four shards started at once,
+    # alongside app-checks, to fill the five concurrent macOS runner slots.
+    if: ${{ !startsWith(github.ref, 'refs/heads/wp/gate-') }}
     strategy:
       fail-fast: false
       # Cap concurrent macOS runners. On run 49527504622 both macOS jobs
@@ -426,13 +432,116 @@ jobs:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
+  gate-sweep:
+    name: Gate headless sweep (${{ matrix.shard }}/4)
+    needs: deps-access
+    if: startsWith(github.ref, 'refs/heads/wp/gate-') && needs.deps-access.outputs.available == 'true'
+    strategy:
+      fail-fast: false
+      # Four shards fill macOS slots together with app-checks (five concurrent macOS jobs).
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.4"
+      - name: Cache bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
+      - name: Install NSH nightly ec27ee3
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
+            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+      - name: Install the cc-proxy deploy key (no-op without the secret)
+        env:
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+      - name: Headless sweep shard ${{ matrix.shard }}/4
+        working-directory: packages/app
+        env:
+          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/4
+          # Two files in flight on the 3-4 vCPU runner; SERIAL files stay one at a time.
+          HOORSE_SWEEP_JOBS: "2"
+          # The per-file result cache is local to each host; CI runners start with none.
+          HOORSE_SWEEP_NO_CACHE: "1"
+        run: sh scripts/test-headless.sh
+
   android-device:
     name: Android device tests (experimental)
     # Experimental until verified on GitHub-hosted runners: uses Android SDK platform
     # platforms;android-37.0, build-tools 37.0.0 and the android-37.0 emulator image.
     continue-on-error: true
     needs: deps-access
-    if: needs.deps-access.outputs.available == 'true'
+    if: needs.deps-access.outputs.available == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -615,7 +724,7 @@ jobs:
     # because device runs are their fidelity check, here and locally.
     continue-on-error: true
     needs: [deps-access, app-checks]
-    if: ${{ !cancelled() && needs.deps-access.outputs.available == 'true' && needs.app-checks.outputs.ios_sdk == 'true' }}
+    if: ${{ !cancelled() && needs.deps-access.outputs.available == 'true' && needs.app-checks.outputs.ios_sdk == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
