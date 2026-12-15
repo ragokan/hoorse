@@ -69,16 +69,33 @@ function localCalendarDaysBetween(earlier: Date, later: Date): number {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+const timeOfDayFormatters = new Map<string, Intl.DateTimeFormat>();
+let resolvedHourCycle: Intl.DateTimeFormatOptions["hourCycle"];
+let hourCycleResolved = false;
+
+function timeOfDayFormatter(): Intl.DateTimeFormat {
+  if (!hourCycleResolved) {
+    resolvedHourCycle = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).resolvedOptions().hourCycle;
+    hourCycleResolved = true;
+  }
+  const key = String(resolvedHourCycle);
+  let formatter = timeOfDayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: resolvedHourCycle,
+    });
+    timeOfDayFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** A clock time in the device's 12h/24h preference: "3:00 PM" or "15:00". */
 export function formatTimeOfDay(date: Date | number): string {
   const d = toDate(date);
   try {
-    const resolved = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).resolvedOptions();
-    return new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-      hourCycle: resolved.hourCycle,
-    }).format(d);
+    return timeOfDayFormatter().format(d);
   } catch {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }

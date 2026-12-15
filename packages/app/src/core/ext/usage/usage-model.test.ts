@@ -9,6 +9,34 @@ import { usageTone } from "./averages";
 import { DEFAULT_USAGE_PREFERENCES, pinUsageWindow, parseUsagePreferences } from "./preferences";
 import { CcProxyAccountSchema, type CcProxyAccount, type CcProxyQuota } from "@hoorse/protocol/cc-proxy";
 
+/** Counts Intl formatter constructions while `run` executes. */
+function countIntlFormatters(run: () => void): number {
+  const realIntl = globalThis.Intl;
+  let constructions = 0;
+  const counting = {
+    ...realIntl,
+    DateTimeFormat: new Proxy(realIntl.DateTimeFormat, {
+      construct(target, args) {
+        constructions++;
+        return Reflect.construct(target, args);
+      },
+    }),
+    NumberFormat: new Proxy(realIntl.NumberFormat, {
+      construct(target, args) {
+        constructions++;
+        return Reflect.construct(target, args);
+      },
+    }),
+  };
+  (globalThis as { Intl: typeof Intl }).Intl = counting as unknown as typeof Intl;
+  try {
+    run();
+  } finally {
+    (globalThis as { Intl: typeof Intl }).Intl = realIntl;
+  }
+  return constructions;
+}
+
 describe("usage store", () => {
   describe("Claude pool", () => {
     test("reads through the plugin, and re-reads on its cc-proxy events", async () => {
@@ -97,6 +125,27 @@ describe("usage format", () => {
     expect(formatResetAt(at, at.getTime() - 3 * 86400_000)).toBe("Mon 3:00 PM");
     expect(formatResetAt(at, at.getTime())).toBeNull();
     expect(formatNumber(1234.5678)).toBe("1,234.568");
+  });
+  it("reuses cached Intl formatters across repeated labels", () => {
+    const at = new Date(2026, 11, 7, 15, 0, 5);
+    const render = () => {
+      formatTimeOfDay(at);
+      formatDateTime(at, true);
+      formatDateTime(at);
+      shortWeekday(at);
+      shortMonthDay(at);
+      formatNumber(1234.5678, 4);
+    };
+    render();
+    const constructions = countIntlFormatters(() => {
+      for (let index = 0; index < 20; index++) render();
+    });
+    expect(constructions).toBe(0);
+    // A fresh fraction width builds its formatter once, then reuses it.
+    const fresh = countIntlFormatters(() => {
+      for (let index = 0; index < 20; index++) formatNumber(1234.5678, 5);
+    });
+    expect(fresh).toBe(1);
   });
   it("rounds a credit amount by its decimal value", () => {
     // 1.005 is stored a hair under itself: toFixed rounded that binary value down, Intl rounds the decimal.

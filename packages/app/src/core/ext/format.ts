@@ -4,13 +4,32 @@ import { formatTimeOfDay } from "../time";
 
 const LOCALE = "en-US";
 
-function formatDate(date: Date, options: Intl.DateTimeFormatOptions): string {
-  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(LOCALE, options).format(date) : String(date);
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = [options.weekday, options.month, options.day, options.year, options.hour, options.minute, options.second].join("|");
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(LOCALE, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
 }
+
+function formatDate(date: Date, options: Intl.DateTimeFormatOptions): string {
+  return Number.isFinite(date.getTime()) ? dateFormatter(options).format(date) : String(date);
+}
+
+const numberFormatters = new Map<number, Intl.NumberFormat>();
 
 /** `Intl.NumberFormat("en-US", { maximumFractionDigits })`: "1,234.5", "12". */
 export function formatNumber(value: number, maximumFractionDigits = 3): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits }).format(value);
+  let formatter = numberFormatters.get(maximumFractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits });
+    numberFormatters.set(maximumFractionDigits, formatter);
+  }
+  return formatter.format(value);
 }
 
 /** A whole percentage of a 0-100 value: "42%". */
