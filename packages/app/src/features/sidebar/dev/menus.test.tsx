@@ -142,7 +142,8 @@ test("archiving a session with subagents asks first; Cancel keeps it, Archive re
   await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");
   await app.press("role:button[Cancel]");
   await app.waitUntil(() => !app.texts().includes("Archive \"Audit dependencies for license issues\"?"));
-  expect(app.shows("id:sidebar-session-row-ses_fx_parent")).toBe(true);
+  // The optimistic archive hid the row at once; a declined confirmation restores it on the next render.
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_parent"));
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
   await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");

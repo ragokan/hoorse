@@ -233,6 +233,8 @@ export class HostStore {
   private readonly marksReady = signal(false);
   /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
   private readonly pendingDone = signal<ReadonlyMap<string, PendingDone>>(emptyMap());
+  /** Sessions hidden by an archive the host has not committed yet: the tree drops them, the screen stays live until the commit. */
+  private readonly optimisticArchives = signal<ReadonlySet<string>>(new Set());
   private marksRead: AbortController | null = null;
   private marksDuringRead: MarkVersion | null = null;
   private readonly phaseSignal = signal<HostPhase>("disconnected");
@@ -2668,16 +2670,33 @@ export class HostStore {
   private beginOptimisticArchive(sessionID: string): string | null {
     const info = this.session(sessionID);
     if (!info || info.time.archived !== undefined) return null;
-    this.patchSession(sessionID, (current) => ({ ...current, time: { ...current.time, archived: Date.now() } }));
+    batch(() => {
+      this.patchSession(sessionID, (current) => ({ ...current, time: { ...current.time, archived: Date.now() } }));
+      this.optimisticArchives.update((ids) => new Set(ids).add(sessionID));
+    });
     return sessionID;
+  }
+
+  /** True while the archive is only optimistic: the tree hides the session, but the host has not committed it yet. */
+  archivePending(sessionID: string): boolean {
+    return this.optimisticArchives().has(sessionID);
   }
 
   private rollbackOptimisticArchive(sessionID: string | null): void {
     if (sessionID === null) return;
-    this.patchSession(sessionID, (info) => {
-      if (info.time.archived === undefined) return info;
-      const { archived: _archived, ...time } = info.time;
-      return { ...info, time };
+    batch(() => {
+      this.patchSession(sessionID, (info) => {
+        if (info.time.archived === undefined) return info;
+        const { archived: _archived, ...time } = info.time;
+        return { ...info, time };
+      });
+      if (this.optimisticArchives().has(sessionID)) {
+        this.optimisticArchives.update((ids) => {
+          const next = new Set(ids);
+          next.delete(sessionID);
+          return next;
+        });
+      }
     });
   }
 
@@ -2686,7 +2705,16 @@ export class HostStore {
     const result = await this.api.archive(sessionID, check.expectedTreeRevision, check.inspection?.scope === "local" ? "local" : undefined);
     verify?.(result);
     const now = Date.now();
-    this.patchSession(sessionID, (info) => ({ ...info, time: { ...info.time, archived: info.time.archived ?? now } }));
+    batch(() => {
+      this.patchSession(sessionID, (info) => ({ ...info, time: { ...info.time, archived: info.time.archived ?? now } }));
+      if (this.optimisticArchives().has(sessionID)) {
+        this.optimisticArchives.update((ids) => {
+          const next = new Set(ids);
+          next.delete(sessionID);
+          return next;
+        });
+      }
+    });
     await this.reloadArchive();
   }
 

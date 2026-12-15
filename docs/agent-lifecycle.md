@@ -205,9 +205,10 @@ separate confirmation and retains every folder. Missing-folder pending-input rea
 tree inspection revision cannot confirm a recovery archive.
 
 The app hides a row from the active tree as soon as Archive is chosen and keeps it hidden while the
-inspection and commit run. A refusal or declined confirmation restores the session's previous
-archived state. If the host committed the archive but the reply failed, the restored row lasts until
-the next catalog read reflects the archive.
+inspection and commit run. An open session screen stays live until the host commits the archive, so
+a declined confirmation or refusal does not leave the chat. A refused or declined archive restores
+the session's previous archived state. If the host committed the archive but the reply failed, the
+restored row lasts until the next catalog read reflects the archive.
 
 Unarchive reopens the session in its existing folder. If that folder is gone, restore it manually
 before retrying. [History](history.md#selection) opens an archived session read-only, with the same

@@ -148,7 +148,9 @@ export function SessionView(props: SessionViewProps) {
     });
   });
   const info = computed(() => timeline.info() ?? record());
-  const archived = () => !!info()?.time.archived;
+  // An optimistic archive still asks or commits: the row leaves the sidebar at once, but this screen
+  // stays live and does not leave until the host commits the archive (or the rollback restores it).
+  const archived = () => !!info()?.time.archived && !host.archivePending(props.sessionId);
   const connected = () => host.connected();
   const notFound = () => (missing() && !info()) || (timeline.state() === "error" && timeline.notFound());
   const inherited = props.panel && props.panel.parentSessionId !== null ? props.panel.scope : null;
