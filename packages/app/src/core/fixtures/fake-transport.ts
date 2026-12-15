@@ -153,6 +153,8 @@ export class FakeTransport implements HostTransport {
   pins: NonNullable<FixtureSnapshot["pins"]>;
   marksSnapshotError: Error | null;
   marksSnapshotReads = 0;
+  /** `work.state` answers by session id (seeded by `seedWorkFixture`; a test may swap an entry). */
+  readonly workStates = new Map<string, import("@hoorse/protocol/work").WorkStateResponse>();
   private markRevision = 0;
   /** Every pin request the stores made, as `[sessionID, pinned]`. */
   readonly pinRequests: [string, boolean][] = [];
@@ -1617,16 +1619,20 @@ export class FakeTransport implements HostTransport {
         // A copied record (a fork's) belongs to another session: this one starts fresh.
         const own = current?.sessionID === session.id ? current : null;
         const rev = typeof own?.rev === "number" ? own.rev : 0;
-        if (input?.expectedRev !== undefined && input.expectedRev !== rev) throw new HttpError(409, "Annotation changed");
+        const ops = (input?.ops ?? []) as { op: string; unread?: boolean; sessionID?: string; id?: string }[];
+        // A work-only batch (needs.resolve) bumps the work record and ignores annotation revisions.
+        const hasWork = ops.some((op) => op.op === "needs.resolve");
+        const hasAnnotation = ops.some((op) => op.op !== "needs.resolve");
+        if (hasAnnotation && input?.expectedRev !== undefined && input.expectedRev !== rev) throw new HttpError(409, "Annotation changed");
         let unread = own?.unread;
         let sideChats = own?.sideChats ?? [];
-        for (const op of (input?.ops ?? []) as { op: string; unread?: boolean; sessionID?: string }[]) {
+        for (const op of ops) {
           if (op.op === "unread.set") unread = op.unread ? { at: Date.now() } : undefined;
           // Membership edits are idempotent.
           if (op.op === "side-chat.open" && op.sessionID && !sideChats.includes(op.sessionID)) sideChats = [...sideChats, op.sessionID];
           if (op.op === "side-chat.close") sideChats = sideChats.filter((id) => id !== op.sessionID);
         }
-        this.annotationCalls.push({ sessionID: session.id, ops: input?.ops ?? [] });
+        this.annotationCalls.push({ sessionID: session.id, ops });
         const annotation = {
           v: 1,
           sessionID: session.id,
@@ -1634,8 +1640,37 @@ export class FakeTransport implements HostTransport {
           ...(unread ? { unread } : {}),
           ...(sideChats.length ? { sideChats } : {}),
         };
-        this.sessions.set(session.id, { ...session, metadata: { ...session.metadata, "opencode-improved": annotation } });
-        return { annotation };
+        let metadata: Record<string, unknown> = { ...session.metadata };
+        const nextAnnotation = hasAnnotation ? annotation : current;
+        if (nextAnnotation) metadata["opencode-improved"] = nextAnnotation;
+        let work: unknown;
+        if (hasWork) {
+          const existing = (session.metadata?.["opencode-improved.work"] ?? null) as {
+            v?: number;
+            sessionID?: string;
+            rev?: number;
+            links?: unknown[];
+            needs?: { id: string }[];
+          } | null;
+          const owned = existing && existing.v === 1 && existing.sessionID === session.id ? existing : null;
+          const workRev = typeof owned?.rev === "number" ? owned.rev : 0;
+          let needs = Array.isArray(owned?.needs) ? [...owned!.needs] : [];
+          for (const op of ops) if (op.op === "needs.resolve" && op.id) needs = needs.filter((need) => need.id !== op.id);
+          work = { v: 1, sessionID: session.id, rev: workRev + 1, links: Array.isArray(owned?.links) ? owned!.links : [], needs };
+          metadata["opencode-improved.work"] = work;
+        }
+        const saved = { ...session, metadata };
+        this.sessions.set(session.id, saved);
+        const timeline = this.timelines.get(session.id);
+        if (timeline) this.timelines.set(session.id, { ...timeline, info: saved });
+        if (hasAnnotation) this.emit("session.metadata.updated", { sessionID: session.id, metadata });
+        else if (hasWork) this.emit("session.metadata.updated", { sessionID: session.id, metadata });
+        return hasWork ? { annotation: hasAnnotation ? annotation : undefined, work } : { annotation };
+      }
+      case "work.state": {
+        const id = String(input?.sessionID ?? "");
+        if (!this.sessions.has(id) && !this.archived.has(id)) throw new HttpError(404, "Session not found");
+        return this.workStates.get(id) ?? { links: {}, repo: null, gh: "ok" };
       }
       case "info.get":
         return { controlFolder: FIXTURE_CONTROL };
