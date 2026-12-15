@@ -677,8 +677,12 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
 
 Gaps:
 
-- The replica envelope keeps the catalog and pending cards (cache/replica-store.ts), seeded at
-  cold start. It does not persist a resume cursor or folder forms; a cold start re-reads them from the host.
+- The replica envelope (cache/replica-store.ts, v3 under a versioned `opencode-replica:<host>:v3:data`
+  key; v2 data is left untouched and ignored) keeps the catalog (up to 500 sessions), pending cards,
+  projects, hidden projects, the control folder and folder identities, seeded together at cold start
+  so the sidebar releases rows without waiting for `location.get`. Every connect revalidates them:
+  a fresh answer replaces its seed once, without an empty state in between. It does not persist a
+  resume cursor or folder forms; a cold start re-reads them from the host.
 - Phones keep 1 MB of chat pages and up to 256 Ki characters of replica per host in NSH Storage. The caps leave room for settings and drafts.
 - The file storage isn't run by `nsh test` (no `${dataDir}` there); the unit tests use the memory
   store. The web keeps 1 MB per host in Storage, where OPFS files could keep more, because NSH gives
@@ -1345,8 +1349,6 @@ costs about a second of runner build, so related cases live in one file:
   stale pid file is caught by the connect failing, not up front.
 - **Question audience reads are simpler.** One read per change of a session's parent-routable
   questions, with a 3 s timeout. There is no shared layer that refcounts observers and retries.
-- **Folder identities are not persisted.** They are re-resolved after a restart, so rows wait up to
-  5 s again.
 - **`downloadToken` and `createDirectory` are unverified live**, because the smoke test stays
   read-only. `list`, `read`, `find` and `watch` were checked live.
 - **Host callouts map from core's phases.** `syncing` reads `loading`, `disconnected` reads

@@ -1,11 +1,13 @@
-// The cold-start replica: one bounded value per host holding the last synced session catalog and the pending
-// permission/form cards, so a cold start (online or offline) shows the host's sessions and
-// waits-for-you cards from the previous run instead of empty states until the host answers.
+// The cold-start replica: one bounded value per host holding the last synced session catalog, the pending
+// permission/form cards, and the sidebar/folder reads (projects, hidden projects, control folder
+// and folder identities), so a cold start (online or offline) shows the host's sessions, groups
+// and waits-for-you cards from the previous run instead of empty states until the host answers.
 // The chat pages are the tail store's (cache/tail-store.ts): with the catalog seeded, a kept
 // page's `time.updated` confirms at once and the page shows. The first real sync replaces the
 // seed wholesale; changing the host's saved address, identity or password clears it (core.ts).
 import { isRecord } from "@hoorse/protocol/guards";
-import type { FormInfo, PermissionRequest, SessionInfo } from "../types";
+import type { CatalogProject, FormInfo, PermissionRequest, SessionInfo } from "../types";
+import type { SidebarFolderIdentity } from "../model/tree";
 import { sweepStorage, type Budget, type TailStorage } from "./tail-store";
 
 /** How much catalog a cold start keeps. */
@@ -13,12 +15,28 @@ export const REPLICA_CATALOG = 500;
 /** The stored value's size cap in characters (native): one value a cold start parses whole. */
 export const REPLICA_CHARS = 1536 * 1024;
 // Previous envelopes may contain permission metadata and form defaults; do not load them.
-const REPLICA_VERSION = 2;
+export const REPLICA_VERSION = 3;
 
-/** The catalog and pending cards of one host's last sync, as stored. */
+const REPLICA_PREFIX = "opencode-replica:";
+/**
+ * The v3 key keeps the version in the name: v2 data under `opencode-replica:<host>:data` is
+ * left untouched and ignored, and a downgraded app never reads v3.
+ */
+export function replicaDataKey(key: string): string {
+  return `${REPLICA_PREFIX}${key}:v${REPLICA_VERSION}:data`;
+}
+const legacyReplicaKey = (key: string) => `${REPLICA_PREFIX}${key}:data`;
+
+/** The catalog, pending cards and sidebar reads of one host's last sync, as stored. */
 export interface CachedReplica {
   catalog: readonly SessionInfo[];
   pending: Readonly<Record<string, { permissions: readonly PermissionRequest[]; forms: readonly FormInfo[] }>>;
+  /** Folded project catalog when saved by a host store. */
+  projects?: readonly CatalogProject[];
+  /** Folder identities by directory; null is a folder the host reported missing. */
+  folders?: Readonly<Record<string, SidebarFolderIdentity | null>>;
+  hiddenProjectIDs?: readonly string[];
+  controlFolder?: string | null;
 }
 
 /** One host's replica envelope over the tail storage (the tails' backend: files where the device has them, Storage otherwise). */
@@ -27,8 +45,6 @@ export interface ReplicaStore {
   save(replica: CachedReplica): Promise<void>;
   clear(): Promise<void>;
 }
-
-const REPLICA_PREFIX = "opencode-replica:";
 
 const text = (value: unknown): value is string => typeof value === "string";
 const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -53,6 +69,37 @@ function catalogEntry(value: unknown): value is SessionInfo {
     optional(value.permissions, (rules) => array(rules, (rule) =>
       isRecord(rule) && text(rule.action) && text(rule.resource) &&
       (rule.effect === "allow" || rule.effect === "deny" || rule.effect === "ask")))
+  );
+}
+
+function projectTime(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    number(value.created) && number(value.updated) && number(value.active) &&
+    optional(value.archived, number)
+  );
+}
+
+function projectEntry(value: unknown): value is CatalogProject {
+  return (
+    isRecord(value) &&
+    text(value.id) && text(value.canonical) && array(value.sandboxes, text) && projectTime(value.time) &&
+    optional(value.vcs, text) && optional(value.name, text) &&
+    optional(value.icon, isRecord) && optional(value.commands, isRecord) &&
+    optional(value.previousProjectIDs, (ids) => array(ids, text))
+  );
+}
+
+function folderIdentity(value: unknown): value is SidebarFolderIdentity {
+  return isRecord(value) && text(value.directory) && text(value.projectID);
+}
+
+function folders(value: unknown): value is Readonly<Record<string, SidebarFolderIdentity | null>> {
+  return (
+    isRecord(value) &&
+    Object.entries(value).every(([directory, entry]) =>
+      directory.length > 0 &&
+      (entry === null || (folderIdentity(entry) && entry.directory === directory)))
   );
 }
 
@@ -115,7 +162,24 @@ function parseReplica(raw: string, chars: number): CachedReplica | null {
         !Array.isArray(entry.forms) || !entry.forms.every((item) => form(item, sessionID))) return null;
     pending.set(sessionID, { permissions: entry.permissions, forms: entry.forms });
   }
-  return { catalog, pending: Object.fromEntries(pending) };
+  const extra: Pick<CachedReplica, "projects" | "folders" | "hiddenProjectIDs" | "controlFolder"> = {};
+  if ("projects" in parsed) {
+    if (!Array.isArray(parsed.projects) || !parsed.projects.every(projectEntry)) return null;
+    extra.projects = parsed.projects as CatalogProject[];
+  }
+  if ("folders" in parsed) {
+    if (!folders(parsed.folders)) return null;
+    extra.folders = parsed.folders as Readonly<Record<string, SidebarFolderIdentity | null>>;
+  }
+  if ("hiddenProjectIDs" in parsed) {
+    if (!array(parsed.hiddenProjectIDs, text)) return null;
+    extra.hiddenProjectIDs = parsed.hiddenProjectIDs as readonly string[];
+  }
+  if ("controlFolder" in parsed) {
+    if (parsed.controlFolder !== null && !text(parsed.controlFolder)) return null;
+    extra.controlFolder = parsed.controlFolder as string | null;
+  }
+  return { catalog, pending: Object.fromEntries(pending), ...extra };
 }
 
 function compactPending({ permissions, forms }: CachedReplica["pending"][string]): CachedReplica["pending"][string] {
@@ -137,21 +201,69 @@ function compactPending({ permissions, forms }: CachedReplica["pending"][string]
 /** Bounds a replica for storage, keeping only the pending card data needed on cold start. */
 export function boundReplica(replica: CachedReplica, chars = REPLICA_CHARS): string {
   let catalog = replica.catalog.slice(0, REPLICA_CATALOG);
+  let projects = replica.projects?.slice();
+  let folders = replica.folders ? { ...replica.folders } : undefined;
+  let hidden = replica.hiddenProjectIDs?.slice();
+  let controlFolder = replica.controlFolder;
   const capped = new Set(catalog.map((info) => info.id));
   const compact = Object.entries(replica.pending)
     .filter(([id]) => capped.has(id))
     .map(([id, entry]) => [id, compactPending(entry)] as const);
-  for (;;) {
+  const build = () => {
     const ids = new Set(catalog.map((info) => info.id));
     const pending = Object.fromEntries(compact.filter(([id]) => ids.has(id)));
-    const text = JSON.stringify({ v: REPLICA_VERSION, catalog, pending });
-    if (text.length <= chars || catalog.length === 0) return text;
+    const payload: Record<string, unknown> = { v: REPLICA_VERSION, catalog, pending };
+    if (projects !== undefined) payload.projects = projects;
+    if (folders !== undefined) payload.folders = folders;
+    if (hidden !== undefined) payload.hiddenProjectIDs = hidden;
+    if (controlFolder !== undefined) payload.controlFolder = controlFolder;
+    return JSON.stringify(payload);
+  };
+  let text = build();
+  // Shrink the catalog first (the existing bound), then the sidebar reads if they alone exceed the budget.
+  while (text.length > chars && catalog.length > 0) {
     catalog = catalog.slice(0, Math.max(0, catalog.length - Math.ceil(catalog.length / 4)));
+    text = build();
   }
+  while (text.length > chars && projects && projects.length > 0) {
+    projects = projects.slice(0, Math.floor(projects.length / 2));
+    text = build();
+  }
+  if (text.length > chars && projects !== undefined) {
+    projects = undefined;
+    text = build();
+  }
+  if (text.length > chars && folders !== undefined) {
+    const entries = Object.entries(folders);
+    let count = entries.length;
+    while (text.length > chars && count > 0) {
+      count = Math.floor(count / 2);
+      folders = Object.fromEntries(entries.slice(0, count));
+      text = build();
+    }
+    if (text.length > chars) {
+      folders = undefined;
+      text = build();
+    }
+  }
+  if (text.length > chars && hidden !== undefined) {
+    hidden = hidden.slice(0, Math.floor(hidden.length / 2));
+    text = build();
+    if (text.length > chars) {
+      hidden = undefined;
+      text = build();
+    }
+  }
+  if (text.length > chars && controlFolder !== undefined) {
+    controlFolder = undefined;
+    text = build();
+  }
+  return text;
 }
 
 export function createReplicaStore(storage: TailStorage, key: string, chars: Budget = REPLICA_CHARS): ReplicaStore {
-  const dataKey = `${REPLICA_PREFIX}${key}:data`;
+  const dataKey = replicaDataKey(key);
+  const legacyKey = legacyReplicaKey(key);
   const limit = typeof chars === "function" ? chars : () => chars;
   let tail: Promise<unknown> = Promise.resolve();
   const serialize = <Value>(run: () => Promise<Value>): Promise<Value> => {
@@ -173,7 +285,7 @@ export function createReplicaStore(storage: TailStorage, key: string, chars: Bud
       }),
     clear: () =>
       serialize(async () => {
-        await storage.removeMany([dataKey]);
+        await storage.removeMany([dataKey, legacyKey]);
       }),
   };
 }

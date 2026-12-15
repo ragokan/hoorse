@@ -229,6 +229,10 @@ export class HostStore {
     edges: [],
     currentOperationIDs: [],
   });
+  /** Holders of the demand-driven session edges read (`retainEdges`). */
+  private edgesHolds = 0;
+  /** Ignores an edge answer that was in flight when the last holder released. */
+  private edgesReadSeq = 0;
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
   /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
@@ -259,6 +263,8 @@ export class HostStore {
   private readonly folderStaged = new Map<string, FolderEntry>();
   private folderFlushQueued = false;
   private readonly folderRequestedAt = new Map<string, number>();
+  /** The sync sequence that last requested each folder, so refreshFolders skips a read already in flight. */
+  private readonly folderRequestedSeq = new Map<string, number>();
   private readonly folderHoldTick = signal(0);
   private folderHoldTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly tunnelSignal = signal<EventsTunnelState | null>(null);
@@ -797,6 +803,28 @@ export class HostStore {
         const sessions = new Map(this.sessionsSignal());
         for (const session of seed.catalog) if (sessions.get(session.id) === session) sessions.delete(session.id);
         this.sessionsSignal.set(sessions);
+        const answered = this.foldersAnsweredSignal();
+        const projectsSeeded = seed.projects !== undefined && this.projectsSignal() === seed.projects;
+        const controlSeeded = seed.controlFolder !== undefined && this.controlFolderSignal() === seed.controlFolder;
+        if (seed.projects !== undefined && projectsSeeded) this.projectsSignal.set([]);
+        if (seed.controlFolder !== undefined && controlSeeded) this.controlFolderSignal.set(null);
+        if (seed.hiddenProjectIDs !== undefined && this.hiddenSignal() === seed.hiddenProjectIDs) this.hiddenSignal.set([]);
+        if (seed.folders !== undefined) {
+          const next = new Map(this.foldersSignal());
+          let changed = false;
+          for (const [directory, identity] of Object.entries(seed.folders)) {
+            const entry = next.get(directory);
+            if (entry && sameIdentity(entry.identity, identity)) {
+              next.delete(directory);
+              changed = true;
+            }
+          }
+          if (changed) this.foldersSignal.set(next);
+        }
+        let nextAnswered = answered;
+        if (answered.projects && projectsSeeded) nextAnswered = { ...nextAnswered, projects: false };
+        if (answered.control && controlSeeded) nextAnswered = { ...nextAnswered, control: false };
+        if (nextAnswered !== answered) this.foldersAnsweredSignal.set(nextAnswered);
         this.clearSeededInputs();
       });
     }
@@ -805,11 +833,13 @@ export class HostStore {
     return Promise.all([this.tails.clear(), replicaCleared]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
   }
 
-  /** Seeds the catalog and pending cards from the stored replica, unless a real sync landed first. */
+  /** Seeds the catalog, pending cards and sidebar reads from the stored replica, unless a real sync landed first. */
   private async loadReplica(): Promise<void> {
     const replica = await this.replica?.load().catch(() => null);
     if (!replica || this.disposed || this.catalogSynced || this.replicaInvalidated) return;
     this.replicaSeed = replica;
+    const answers = { ...this.foldersAnsweredSignal() };
+    let answersChanged = false;
     batch(() => {
       if (this.sessionsSignal().size === 0 && replica.catalog.length)
         this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
@@ -821,6 +851,26 @@ export class HostStore {
       }
       if (permissions.size && this.permissionsSignal().size === 0) this.permissionsSignal.set(permissions);
       if (forms.size && this.formsSignal().size === 0) this.formsSignal.set(forms);
+      if (replica.projects !== undefined && this.projectsSignal().length === 0)
+        this.projectsSignal.set(replica.projects);
+      if (replica.controlFolder !== undefined && this.controlFolderSignal() === null)
+        this.controlFolderSignal.set(replica.controlFolder);
+      if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0)
+        this.hiddenSignal.set(replica.hiddenProjectIDs);
+      if (replica.projects !== undefined) {
+        answers.projects = true;
+        answersChanged = true;
+      }
+      if (replica.controlFolder !== undefined) {
+        answers.control = true;
+        answersChanged = true;
+      }
+      if (replica.folders !== undefined && this.foldersSignal().size === 0) {
+        const folders = new Map<string, FolderEntry>();
+        for (const [directory, identity] of Object.entries(replica.folders)) folders.set(directory, { identity });
+        if (folders.size) this.foldersSignal.set(folders);
+      }
+      if (answersChanged) this.foldersAnsweredSignal.set(answers);
     });
   }
 
@@ -857,7 +907,18 @@ export class HostStore {
         pending[sessionID] = { permissions, forms: pending[sessionID]?.forms ?? [] };
       for (const [sessionID, forms] of this.formsSignal())
         pending[sessionID] = { permissions: pending[sessionID]?.permissions ?? [], forms };
-      return { catalog: [...this.sessionsSignal().values()], pending };
+      const folders: Record<string, SidebarFolderIdentity | null> = {};
+      for (const [directory, entry] of this.foldersSignal()) {
+        if (entry.identity !== undefined) folders[directory] = entry.identity;
+      }
+      return {
+        catalog: [...this.sessionsSignal().values()],
+        pending,
+        projects: [...this.projectsSignal()],
+        folders,
+        hiddenProjectIDs: [...this.hiddenSignal()],
+        controlFolder: this.controlFolderSignal(),
+      };
     });
     await this.replica.save(replica).catch((failure: unknown) =>
       console.warn("OpenCode stored replica could not be written", failure),
@@ -1367,6 +1428,22 @@ export class HostStore {
   };
   readonly edges: Accessor<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }> = () =>
     this.edgesSignal();
+  /**
+   * Retains the host's session edges (delegation parents): nothing reads until the first hold,
+   * then once, and `edges.changed` re-reads only while a hold remains. Release on unmount.
+   */
+  retainEdges(): () => void {
+    if (this.disposed) return () => {};
+    this.edgesHolds++;
+    if (this.edgesHolds === 1) void this.refreshEdges();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.edgesHolds = Math.max(0, this.edgesHolds - 1);
+      if (this.edgesHolds === 0) this.edgesReadSeq++;
+    };
+  }
   readonly archivedSessions: Accessor<readonly SessionInfo[] | undefined> = () => this.archivedSignal();
 
   // ---- timelines and catalogs ----
@@ -1770,25 +1847,81 @@ export class HostStore {
 
   // ---- sync ----
 
-  /** Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, edges). */
+  /** Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, hidden, control folder). */
   async sync(): Promise<void> {
     const seq = ++this.syncSeq;
     if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
     this.touched = new Set();
     const api = this.api;
-    const side = Promise.allSettled([
-      this.readProjects(),
-      api.hiddenProjects(),
-      api.info(),
-      api.sessionEdges(),
-    ]);
+    const current = () => seq === this.syncSeq && !this.disposed;
+    // Each side read publishes as soon as it answers; none waits for another.
+    const projectsRead = this.readProjects().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.projectsSignal.set(value);
+          this.setProjectReadError("projects", null);
+          this.markFoldersAnswered("projects");
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        batch(() => {
+          this.setProjectReadError("projects", error ?? new Error("Couldn't read projects"));
+          this.markFoldersAnswered("projects");
+        });
+      },
+    );
+    const hiddenRead = api.hiddenProjects().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.hiddenSignal.set(value?.projectIDs ?? []);
+          this.setProjectReadError("hidden", null);
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
+      },
+    );
+    const infoRead = api.info().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.controlFolderSignal.set(value?.controlFolder ?? null);
+          this.setProjectReadError("control", null);
+          this.markFoldersAnswered("control");
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        batch(() => {
+          this.setProjectReadError("control", error ?? new Error("Couldn't read the control folder"));
+          this.markFoldersAnswered("control");
+        });
+      },
+    );
     // A loaded archive is read with the catalog (the app's store.refresh follows a read archive):
     // a session archived since the last read leaves the catalog and must appear in the archive.
     const archive =
       this.archivedSignal() === undefined ? null : api.listAllSessions({ archived: true }).then((list) => list, () => null);
+    const sessionsPromise = api.listAllSessions();
+    const activePromise = api.activeSessions();
+    activePromise.catch(() => {});
     try {
-      const [sessions, active] = await Promise.all([api.listAllSessions(), api.activeSessions()]);
-      if (seq !== this.syncSeq || this.disposed) return;
+      const sessions = await sessionsPromise;
+      if (!current()) return;
+      // The session list names every folder and session the next wave needs: start the folder
+      // identities and pending inputs now, before active, worktrees or the side reads answer.
+      this.prefetchFolders(sessions);
+      const activeIDs = activePromise.then((active) => Object.keys(active), () => []);
+      void this.discoverPendingInputs(seq, sessions, activeIDs);
+      const active = await activePromise;
+      if (!current()) return;
       // Publish the catalog without waiting on pending-input discovery or the ancillary reads.
       const touched = this.touched;
       this.touched = null;
@@ -1808,24 +1941,13 @@ export class HostStore {
         for (const id of touched) this.queueRefresh(id);
         void this.refreshActive();
       }
-      void this.discoverPendingInputs(seq, sessions, Object.keys(active));
 
-      const [projects, hidden, info, edges] = await side;
+      await Promise.allSettled([projectsRead, hiddenRead, infoRead]);
+      if (!current()) return;
       const archived = archive ? await archive : null;
-      if (seq !== this.syncSeq || this.disposed) return;
+      if (!current()) return;
       batch(() => {
         if (archived) this.archivedSignal.set(archived);
-        if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
-        this.markFoldersAnswered("projects", "control");
-        this.projectReadErrors.set({
-          projects: projects.status === "rejected" ? (projects.reason ?? new Error("Couldn't read projects")) : null,
-          control: info.status === "rejected" ? (info.reason ?? new Error("Couldn't read the control folder")) : null,
-          hidden: hidden.status === "rejected" ? (hidden.reason ?? new Error("Couldn't read hidden projects")) : null,
-        });
-        if (hidden.status === "fulfilled") this.hiddenSignal.set(hidden.value?.projectIDs ?? []);
-        if (info.status === "fulfilled") this.controlFolderSignal.set(info.value?.controlFolder ?? null);
-        if (edges.status === "fulfilled")
-          this.edgesSignal.set({ edges: edges.value?.edges ?? [], currentOperationIDs: edges.value?.currentOperationIDs ?? [] });
         // A reset re-reads what the connection may have missed (the app's followConnection).
         this.usageSignal.set(emptyMap());
       });
@@ -1839,23 +1961,24 @@ export class HostStore {
       this.scheduleRunningJobs();
       this.refreshFolders();
     } catch (error) {
-      if (seq !== this.syncSeq || this.disposed) return;
+      if (!current()) return;
       this.touched = null;
       batch(() => {
         this.errorSignal.set(errorMessage(error));
         this.syncErrorSignal.set(error);
         this.phaseSignal.set("error");
       });
-      // The projects and the control folder are queries of their own: they answer
-      // whatever the session list did.
-      void side.then(([projects, , info]) => {
-        if (seq !== this.syncSeq || this.disposed) return;
-        batch(() => {
-          if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
-          if (info.status === "fulfilled") this.controlFolderSignal.set(info.value?.controlFolder ?? null);
-          this.markFoldersAnswered("projects", "control");
-        });
-      });
+    }
+  }
+
+  /** Reads the folder identity of every distinct session directory as soon as the session list answers. */
+  private prefetchFolders(sessions: readonly SessionInfo[]) {
+    const seen = new Set<string>();
+    for (const session of sessions) {
+      const directory = session.location?.directory;
+      if (!directory || seen.has(directory)) continue;
+      seen.add(directory);
+      this.requestFolder(directory, this.foldersSignal().has(directory));
     }
   }
 
@@ -1914,6 +2037,7 @@ export class HostStore {
           this.projectsSignal.set(projects);
           this.markFoldersAnswered("projects");
           this.setProjectReadError("projects", null);
+          this.saveReplica();
         })
         .catch((error: unknown) => {
           this.markFoldersAnswered("projects");
@@ -1923,8 +2047,11 @@ export class HostStore {
   }
 
   private async refreshEdges() {
+    if (this.edgesHolds === 0) return;
+    const seq = ++this.edgesReadSeq;
     try {
       const edges = await this.api.sessionEdges();
+      if (seq !== this.edgesReadSeq || this.edgesHolds === 0 || this.disposed) return;
       this.edgesSignal.set({ edges: edges?.edges ?? [], currentOperationIDs: edges?.currentOperationIDs ?? [] });
     } catch {
       // Keep the last edges.
@@ -2022,7 +2149,7 @@ export class HostStore {
   }
 
   /** Discovers pending inputs independently of sync; never overwrite a newer event or read. */
-  private async discoverPendingInputs(seq: number, sessions: readonly SessionInfo[], active: readonly string[]) {
+  private async discoverPendingInputs(seq: number, sessions: readonly SessionInfo[], active: readonly string[] | Promise<readonly string[]>) {
     const guard = new Set<string>();
     this.pendingGuard = guard;
     const permissionsAtRead = this.permissionsSignal();
@@ -2046,9 +2173,11 @@ export class HostStore {
         return;
       }
       // Native per-session reads back up discovery for active sessions with no open timeline.
+      const activeIDs = await active;
+      if (!current()) return;
       const permissionsAtFallback = this.permissionsSignal();
       const formsAtFallback = this.formsSignal();
-      const unread = active.filter((id) => !this.timelines.has(id));
+      const unread = activeIDs.filter((id) => !this.timelines.has(id));
       const reads = await Promise.all(unread.map(async (id) => {
         const [permissions, forms] = await Promise.all([
           this.api.listPermissions(id).catch(() => null),
@@ -2367,7 +2496,7 @@ export class HostStore {
         this.applyMarkEvent(data as unknown as MarkEvent);
         return;
       case "rpc.opencode-improved.edges.changed":
-        void this.refreshEdges();
+        if (this.edgesHolds > 0) void this.refreshEdges();
         return;
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();
@@ -2379,6 +2508,7 @@ export class HostStore {
             if (this.disposed) return;
             this.controlFolderSignal.set(info?.controlFolder ?? null);
             this.markFoldersAnswered("control");
+            this.saveReplica();
           })
           .catch(() => {});
         return;
@@ -2487,6 +2617,7 @@ export class HostStore {
   private requestFolder(directory: string, refresh = false) {
     if (this.folderInflight.has(directory)) return;
     this.folderInflight.add(directory);
+    this.folderRequestedSeq.set(directory, this.syncSeq);
     if (!refresh && !this.folderRequestedAt.has(directory)) {
       this.folderRequestedAt.set(directory, Date.now());
       if (this.folderHoldTimer === undefined)
@@ -2533,11 +2664,15 @@ export class HostStore {
     for (const [directory, entry] of this.folderStaged) map.set(directory, entry);
     this.folderStaged.clear();
     this.foldersSignal.set(map);
+    this.saveReplica();
   }
 
   /** Re-resolves every known folder after a reset (answers stay until the new ones land). */
   private refreshFolders() {
-    for (const directory of this.foldersSignal().keys()) this.requestFolder(directory, true);
+    for (const directory of this.foldersSignal().keys()) {
+      if (this.folderRequestedSeq.get(directory) === this.syncSeq) continue;
+      this.requestFolder(directory, true);
+    }
   }
 
   // ---- actions ----
@@ -3211,6 +3346,7 @@ export class HostStore {
       if (!this.disposed) this.hiddenSignal.set([...new Set([...this.hiddenSignal(), projectID])]);
       hidden = await this.refreshHiddenProjects().catch(() => ({ projectIDs: [...this.hiddenSignal()], rev: 0 }));
     }
+    this.saveReplica();
     await this.refreshControlFolder().catch(() => {});
     return hidden;
   }
@@ -3242,6 +3378,7 @@ export class HostStore {
     if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
     this.markFoldersAnswered("projects");
     this.setProjectReadError("projects", projects.status === "rejected" ? (projects.reason ?? new Error("Couldn't read projects")) : null);
+    this.saveReplica();
   }
 
   private setProjectReadError(part: "projects" | "control" | "hidden", error: unknown) {
@@ -3263,6 +3400,7 @@ export class HostStore {
     this.setProjectReadError("hidden", null);
     const hidden = { projectIDs: Array.isArray(result?.projectIDs) ? result.projectIDs : [], rev: typeof result?.rev === "number" ? result.rev : 0 };
     if (!this.disposed) this.hiddenSignal.set(hidden.projectIDs);
+    this.saveReplica();
     return hidden;
   }
 
@@ -3282,6 +3420,7 @@ export class HostStore {
     const folder = info?.controlFolder ?? null;
     if (!this.disposed) this.controlFolderSignal.set(folder);
     this.markFoldersAnswered("control");
+    this.saveReplica();
     return folder;
   }
 
