@@ -125,14 +125,14 @@ test("Android phone: a group past its preview keeps its running row while the dr
   app.dispose();
 });
 
-test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the drawer's 62, the age ends the meta line", async () => {
+test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the drawer's 65, the age ends the meta line", async () => {
   const app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   const row = "id:sidebar-session-row-ses_fx_idle";
   const kebab = app.layout("id:sidebar-session-kebab-ses_fx_idle")!;
   expect([kebab.width, kebab.height]).toEqual([32, 32]);
-  // The mockup's `.drawer .srow`: 9 + two 22 pt lines + 9.
-  expect(app.layout(row)!.height).toBe(62);
+  // The drawer's `.srow`: 10.5 + two 22 pt lines + 10.5 (a 65 pitch on touch, like the pointer's).
+  expect(app.layout(row)!.height).toBe(65);
   expect(app.shows("id:sidebar-session-kebab-ses_fx_review")).toBe(true);
   // Under a status group the header and the dot say the state: no pill. The age (the Mac's compact stamp) ends the
   // meta line at the note size, so the title has its whole line but the kebab.
