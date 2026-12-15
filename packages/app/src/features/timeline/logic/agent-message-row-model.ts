@@ -1,3 +1,4 @@
+import { computed, type Accessor } from "nsh";
 import type { AgentMessage } from "./agent-message-contract";
 import { isRecord } from "@hoorse/protocol/guards";
 import type { AgentMessageEvent } from "./stream-types";
@@ -218,7 +219,10 @@ function badgeFor(event: AgentMessageEvent, question: boolean): AgentMessageBadg
   }
 }
 
+export const agentMessageRowModelWork = { builds: 0 };
+
 export function buildAgentMessageRowModel(message: AgentMessageParts): AgentMessageRowModel {
+  agentMessageRowModelWork.builds += 1;
   const { event } = message;
   if (event === "peer-message") {
     const preview = message.text.trim().split("\n", 1)[0] ?? "";
@@ -247,4 +251,9 @@ export function buildAgentMessageRowModel(message: AgentMessageParts): AgentMess
     lineCount: lines.length,
     collapsible: !short,
   };
+}
+
+/** A row's model, built once per change of the message parts it reads. */
+export function createAgentMessageRowModel(message: AgentMessageParts): Accessor<AgentMessageRowModel> {
+  return computed(() => buildAgentMessageRowModel(message));
 }

@@ -8,7 +8,7 @@ import { UiText } from "../../../ui/text";
 import { appearanceSettings, scaleFontSize } from "../../../ui/appearance";
 import { formatMessageTimestamp } from "../../../core/index";
 import type { AgentMessage } from "../logic/agent-message-contract";
-import { buildAgentMessageRowModel } from "../logic/agent-message-row-model";
+import { createAgentMessageRowModel } from "../logic/agent-message-row-model";
 import { overviewSummaryLabel } from "../logic/overview-label";
 import type { OverviewSummary, OverviewToolCallGroup } from "../logic/overview-model";
 import type { AgentMessageEvent } from "../logic/stream-types";
@@ -251,7 +251,7 @@ export interface AgentMessageRowProps {
  */
 export function AgentMessageRow(props: AgentMessageRowProps) {
   const env = useOptionalTimeline();
-  const model = () => buildAgentMessageRowModel({ event: props.event, sender: props.sender, text: props.text, group: props.group, note: props.note });
+  const model = createAgentMessageRowModel(props);
   const expanded = () => env?.view.isCallExpanded(props.id) ?? false;
   let toggleNode: ViewRef | undefined;
   const toggle = () => {
