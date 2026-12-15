@@ -18,9 +18,9 @@ import { actionHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
-/** The glyph of a link kind (the registry has no git-pull-request: a PR uses git-branch). */
+/** The glyph of a link kind: an issue's circle-dot, a pull request's git-pull-request. */
 function kindGlyph(kind: WorkLink["kind"]) {
-  return kind === "issue" ? "circle-dot" : "git-branch";
+  return kind === "issue" ? "circle-dot" : "git-pull-request";
 }
 
 /** The "#675" part of a canonical "owner/repo#675" ref. */

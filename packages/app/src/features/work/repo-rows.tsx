@@ -90,7 +90,7 @@ function MoreRow(props: { count: number; open: boolean; touch: boolean; onPress:
   );
 }
 
-function Glyph(props: { name: "git-branch" | "file-diff" | "scroll-text" }): JSX.Element {
+function Glyph(props: { name: "git-branch" | "git-pull-request" | "git-commit-horizontal" | "diff" }): JSX.Element {
   return (
     <View class="w-[14px] shrink-0 items-center justify-center">
       <Icon name={props.name} size={14} color="foreground-muted" />
@@ -111,7 +111,7 @@ function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | 
       testID="work-tree-pr"
       onPress={() => props.onPress()}
     >
-      <Glyph name="git-branch" />
+      <Glyph name="git-pull-request" />
       <If
         when={pr()}
         else={
@@ -157,7 +157,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
         </UiText>
       </View>
       <View class={row()} testID="work-tree-diff">
-        <Glyph name="file-diff" />
+        <Glyph name="diff" />
         <UiText size={touch() ? "base" : "sm"} color={checkout().files > 0 ? "foreground-unselected" : "foreground-muted"} numberOfLines={1} class="min-w-0 flex-1">
           {uncommittedLabel(checkout().files)}
         </UiText>
@@ -167,7 +167,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
       <If when={last()}>
         {(commit) => (
           <View class={row()} testID="work-tree-commit">
-            <Glyph name="scroll-text" />
+            <Glyph name="git-commit-horizontal" />
             <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
               {commit().subject}
             </UiText>

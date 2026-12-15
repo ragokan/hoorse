@@ -31,6 +31,7 @@ import i_clipboard_paste from "../../../assets/icons/lucide/clipboard-paste.svg"
 import i_copy from "../../../assets/icons/lucide/copy.svg";
 import i_corner_down_left from "../../../assets/icons/lucide/corner-down-left.svg";
 import i_cpu from "../../../assets/icons/lucide/cpu.svg";
+import i_diff from "../../../assets/icons/lucide/diff.svg";
 import i_download from "../../../assets/icons/lucide/download.svg";
 import i_external_link from "../../../assets/icons/lucide/external-link.svg";
 import i_eye from "../../../assets/icons/lucide/eye.svg";
@@ -48,6 +49,8 @@ import i_folder_minus from "../../../assets/icons/lucide/folder-minus.svg";
 import i_folder_open from "../../../assets/icons/lucide/folder-open.svg";
 import i_folder_plus from "../../../assets/icons/lucide/folder-plus.svg";
 import i_git_branch from "../../../assets/icons/lucide/git-branch.svg";
+import i_git_commit_horizontal from "../../../assets/icons/lucide/git-commit-horizontal.svg";
+import i_git_pull_request from "../../../assets/icons/lucide/git-pull-request.svg";
 import i_globe from "../../../assets/icons/lucide/globe.svg";
 import i_hash from "../../../assets/icons/lucide/hash.svg";
 import i_house from "../../../assets/icons/lucide/house.svg";
@@ -135,7 +138,7 @@ import i_panel from "../../../assets/icons/custom/panel.svg";
 import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
 
-/** The 103 Lucide icons the app uses, canonical names. */
+/** The 106 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
   "apple",
   "archive",
@@ -167,6 +170,7 @@ export const LUCIDE_ICON_NAMES = [
   "copy",
   "corner-down-left",
   "cpu",
+  "diff",
   "download",
   "external-link",
   "eye",
@@ -184,6 +188,8 @@ export const LUCIDE_ICON_NAMES = [
   "folder-open",
   "folder-plus",
   "git-branch",
+  "git-commit-horizontal",
+  "git-pull-request",
   "globe",
   "hash",
   "house",
@@ -283,6 +289,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "copy": i_copy,
   "corner-down-left": i_corner_down_left,
   "cpu": i_cpu,
+  "diff": i_diff,
   "download": i_download,
   "external-link": i_external_link,
   "eye": i_eye,
@@ -300,6 +307,8 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "folder-open": i_folder_open,
   "folder-plus": i_folder_plus,
   "git-branch": i_git_branch,
+  "git-commit-horizontal": i_git_commit_horizontal,
+  "git-pull-request": i_git_pull_request,
   "globe": i_globe,
   "hash": i_hash,
   "house": i_house,
