@@ -790,18 +790,22 @@ function liveHeadBoundary(
     while (end > 0 && turnOf[end - 1] !== currentTurn) end--;
     let start = end;
     while (start > 0 && turnOf[start - 1] === currentTurn) start--;
-    const lastRow = rows.at(-1)?.messageID;
-    const rendered = (id: string) => lastRow === id || rows.some((row) => row.messageID === id);
+    // One pass over the rendered rows: the same set answers every message's check in this turn.
+    const rendered = new Set<string>();
+    for (const row of rows) {
+      rendered.add(row.messageID);
+      liveHeadWork.rowReads += 1;
+    }
     for (let index = end - 1; index >= start; index--) {
       const message = messages[index]!;
-      if (message.type === "assistant" && turnOf[index] === currentTurn && rendered(message.id)) {
+      if (message.type === "assistant" && turnOf[index] === currentTurn && rendered.has(message.id)) {
         lastAssistant = message.id;
         break;
       }
     }
     for (let index = start; index < end; index++) {
       const message = messages[index]!;
-      if (message.type === "assistant" && message.time.completed === undefined && turnOf[index] === currentTurn && rendered(message.id)) {
+      if (message.type === "assistant" && message.time.completed === undefined && turnOf[index] === currentTurn && rendered.has(message.id)) {
         liveAssistant = message.id;
         break;
       }
@@ -851,6 +855,8 @@ export function executionTurns(messages: readonly MessageInfo[], forkedAt: numbe
  */
 /** Test hook: full chat-stream rebuilds (a changed start, not a streamed suffix). */
 export const chatStreamWork = { fullRebuilds: 0 };
+/** Test hook: rendered-row lookups performed while placing the live head boundary. */
+export const liveHeadWork = { rowReads: 0 };
 
 export function createChatStream(sessionID: string, forkedAt?: number) {
   let messages: readonly MessageInfo[] = [];
