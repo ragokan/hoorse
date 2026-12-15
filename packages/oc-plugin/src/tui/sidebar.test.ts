@@ -126,6 +126,7 @@ function fakeContext(
       },
     },
     data: {
+      on: () => () => {},
       location: {
         default: () => ({ directory: "/default" }),
         model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
@@ -136,6 +137,7 @@ function fakeContext(
         cost: () => session.cost,
         permission: { list: () => [] },
         form: { list: () => [] },
+        family: () => ["ses_1"],
       },
     },
     attention: { notify: async () => ({ ok: true, notification: false, sound: false }) },

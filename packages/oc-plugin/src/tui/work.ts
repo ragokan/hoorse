@@ -219,7 +219,7 @@ export function createWorkSidebar(
   const seen = new Map<string, number>();
   const errors: Record<string, string> = {};
   const mountedNeeds = new Map<string, Set<string>>();
-  const lastPolled = new Map<string, WorkStateResponse | null>();
+  const lastPolled = new Set<string>();
   let sawFirst = false;
   const stopErrors = [
     context.data.on("session.execution.failed", ({ data }) => {
@@ -256,8 +256,7 @@ export function createWorkSidebar(
   /** After the first read, work.state polls only while the shown session has links or a repository. */
   function shouldPoll(sessionID: string): boolean {
     const record = recordOf(sessionID);
-    if (record?.links.length || state.states[sessionID]?.repo != null) return true;
-    return lastPolled.get(sessionID) === null && !state.states[sessionID];
+    return Boolean(record?.links.length) || state.states[sessionID]?.repo != null;
   }
 
   async function pollShown() {
@@ -334,13 +333,10 @@ export function createWorkSidebar(
     });
   }
 
-  /** Starts the first work.state read or keeps polling while the shown session needs it. */
-  function watch(current: string, record: WorkRecord | null, live: WorkStateResponse | null) {
-    if (inFlight.has(current)) return;
-    const first = !lastPolled.has(current);
-    const wanted = (record?.links.length ?? 0) > 0 || live?.repo != null;
-    if (!first && !wanted) return;
-    if (first) lastPolled.set(current, live);
+  /** Reads work.state once when a session is first shown; the 30 s timer keeps it fresh after that. */
+  function watch(current: string) {
+    if (lastPolled.has(current)) return;
+    lastPolled.add(current);
     void poll(current);
   }
 
@@ -398,10 +394,10 @@ export function createWorkSidebar(
       if (current !== shownSession) {
         shownSession = current;
         sawFirst = false;
+        watch(current);
       }
       const record = recordOf(current);
       const live = state.states[current] ?? null;
-      watch(current, record, live);
       const native = [
         ...nativeNeeds(context, current, errors, seen, now()),
         ...descendantNeeds(current),
