@@ -1,0 +1,62 @@
+#!/usr/bin/env bun
+// Fake launchctl for trustme/install tests. State lives in FAKE_LAUNCHCTL_DIR:
+//   commands.log        every invocation, one line
+//   running/<label>     present while the job is loaded
+// A plist's label is read from its <key>Label</key><string>…</string>.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const dir = process.env.FAKE_LAUNCHCTL_DIR;
+if (!dir) {
+  console.error("fake launchctl: FAKE_LAUNCHCTL_DIR is not set");
+  process.exit(2);
+}
+const args = process.argv.slice(2);
+mkdirSync(join(dir, "running"), { recursive: true });
+writeFileSync(join(dir, "commands.log"), args.join(" ") + "\n", { flag: "a" });
+
+const running = new Set(
+  existsSync(join(dir, "running"))
+    ? (await Array.fromAsync(new Bun.Glob("*").scan(join(dir, "running")))).map((name) => name)
+    : [],
+);
+const labelOfPlist = (file) => {
+  const text = readFileSync(file, "utf8");
+  const match = /<key>Label<\/key>\s*<string>([^<]+)<\/string>/.exec(text);
+  if (!match) throw new Error("plist has no Label: " + file);
+  return match[1].trim();
+};
+const labelOfTarget = (target) => target.split("/").slice(2).join("/");
+
+const [command, ...rest] = args;
+if (command === "print") {
+  const label = labelOfTarget(rest[0] ?? "");
+  if (running.has(label)) {
+    console.log(`{ "state": "running", "pid": 4242 }`);
+    process.exit(0);
+  }
+  console.error("Could not find service \"" + label + "\" in domain for user gui");
+  process.exit(113);
+} else if (command === "bootstrap") {
+  const plist = rest[1];
+  if (!plist || !existsSync(plist)) {
+    console.error("fake launchctl: missing plist " + plist);
+    process.exit(5);
+  }
+  const label = labelOfPlist(plist);
+  if (running.has(label)) {
+    console.error("service already loaded: " + label);
+    process.exit(37);
+  }
+  writeFileSync(join(dir, "running", label), plist);
+} else if (command === "bootout") {
+  const label = labelOfTarget(rest[0] ?? "");
+  if (!running.has(label)) {
+    console.error("Could not find service " + label);
+    process.exit(113);
+  }
+  rmSync(join(dir, "running", label), { force: true });
+} else {
+  console.error("fake launchctl: unsupported command " + command);
+  process.exit(64);
+}

@@ -1,0 +1,239 @@
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseRefreshArgs, refresh, type RefreshOptions } from "./refresh";
+import { run } from "./lib";
+
+interface Fixture {
+  root: string;
+  home: string;
+  origin: string;
+  clone: string;
+  sha: string;
+  oldSha: string;
+  web: string;
+  fake: { dir: string; stateDir: string; running(label: string): boolean; commands(): string[] };
+  env: NodeJS.ProcessEnv;
+}
+
+const BASE_PATH = process.env.PATH ?? "";
+
+function writeFake(source: string, dest: string): void {
+  const text = readFileSync(source, "utf8").replace(/^#!.*/, `#!${process.execPath}`);
+  writeFileSync(dest, text);
+  chmodSync(dest, 0o755);
+}
+
+function git(args: string[], cwd: string): string {
+  const result = run(["git", "-C", cwd, ...args], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+  if (result.code !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function fixture(): Fixture {
+  const root = mkdtempSync(join(tmpdir(), "trustme-refresh-test-"));
+  const home = join(root, "home");
+  const origin = join(root, "origin.git");
+  const work = join(root, "work");
+  const clone = join(home, ".trustme/hoorse");
+  const fakeDir = join(root, "fake-bin");
+  const stateDir = join(root, "fake-launchctl-state");
+  const cache = join(home, ".cache/hoorse");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(fakeDir, { recursive: true });
+  mkdirSync(join(cache, "tools/bun-1.4.4"), { recursive: true });
+  mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+  mkdirSync(join(clone, ".."), { recursive: true });
+
+  // A local repo standing in for ragokan/hoorse: the remote URL check accepts any ragokan/hoorse path.
+  git(["init", "--bare", "-q", origin], root);
+  git(["clone", "-q", origin, work], root);
+  git(["checkout", "-q", "-b", "main"], work);
+  git(["config", "user.email", "test@example.test"], work);
+  git(["config", "user.name", "Test"], work);
+  mkdirSync(join(work, "scripts"), { recursive: true });
+  writeFileSync(join(work, "scripts/bun-version.txt"), "1.4.4\n");
+  git(["add", "."], work);
+  git(["commit", "-q", "-m", "one"], work);
+  const oldSha = git(["rev-parse", "HEAD"], work);
+  writeFileSync(join(work, "second.txt"), "two\n");
+  git(["add", "."], work);
+  git(["commit", "-q", "-m", "two"], work);
+  const sha = git(["rev-parse", "HEAD"], work);
+  git(["push", "-q", "origin", "main"], work);
+  // A clone pinned at the old commit; its origin looks like the public remote and is rewritten to the local bare repo.
+  run(["git", "clone", "-q", origin, clone]);
+  git(["checkout", "-q", oldSha], clone);
+  git(["remote", "set-url", "origin", "https://github.com/ragokan/hoorse.git"], clone);
+  git(["config", "url." + origin + ".insteadOf", "https://github.com/ragokan/hoorse.git"], clone);
+
+  // Fake CI Bun with the version the checkout pins; the shebang is this Bun so PATH order cannot
+  // make the fake call itself.
+  const fakeBun = join(cache, "tools/bun-1.4.4/bun");
+  writeFake(join(import.meta.dir, "test/fakes/fake-bun"), fakeBun);
+  writeFake(join(import.meta.dir, "test/fakes/launchctl"), join(fakeDir, "launchctl"));
+
+  const web = join(root, "web-build");
+  mkdirSync(web, { recursive: true });
+  writeFileSync(join(web, "index.html"), "<html><body>trustme</body></html>\n");
+  const env = {
+    ...process.env,
+    HOME: home,
+    PATH: `${fakeDir}:${BASE_PATH}`,
+    FAKE_LAUNCHCTL_DIR: stateDir,
+    FAKE_BUN_LOG: join(root, "bun.log"),
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  return {
+    root,
+    home,
+    origin,
+    clone,
+    sha,
+    oldSha,
+    web,
+    fake: {
+      dir: fakeDir,
+      stateDir,
+      running: (label) => existsSync(join(stateDir, "running", label)),
+      commands: () => {
+        const file = join(stateDir, "commands.log");
+        return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
+      },
+    },
+    env,
+  };
+}
+
+function optionsFor(f: Fixture, extra: Partial<RefreshOptions> = {}): RefreshOptions {
+  return {
+    checkout: f.clone,
+    sha: f.sha,
+    remote: "origin",
+    web: f.web,
+    webRoot: join(f.home, ".trustme/web"),
+    restart: false,
+    dryRun: false,
+    home: f.home,
+    env: f.env,
+    ...extra,
+  };
+}
+
+describe("trustme checkout refresh", () => {
+  test("--dry-run prints the plan and changes nothing", async () => {
+    const f = fixture();
+    try {
+      const result = await refresh(optionsFor(f, { dryRun: true }));
+      const text = result.lines.join("\n");
+      expect(result.code).toBe(0);
+      expect(text).toContain("checkout " + f.clone);
+      expect(text).toContain(f.sha);
+      expect(text).toContain("bun install --frozen-lockfile");
+      expect(text).toContain("would copy web shell");
+      expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.oldSha);
+      expect(existsSync(join(f.home, ".trustme/web"))).toBe(false);
+      expect(existsSync(join(f.root, "bun.log"))).toBe(false);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses while the daemon or instance is running unless --restart, and runs the CI Bun install", async () => {
+    const f = fixture();
+    try {
+      // Load the daemon job in the fake launchd.
+      mkdirSync(join(f.fake.stateDir, "running"), { recursive: true });
+      writeFileSync(join(f.fake.stateDir, "running", "com.ragokan.trustme-daemon"), "fake");
+      const refused = await refresh(optionsFor(f));
+      expect(refused.code).toBe(3);
+      expect(refused.lines.join("\n")).toContain("refused: com.ragokan.trustme-daemon running");
+      expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.oldSha);
+
+      // With --restart it stops the daemon, moves the checkout, installs and starts it again if its plist exists.
+      writeFileSync(join(f.fake.dir, "placeholder"), "");
+      const restarted = await refresh(optionsFor(f, { restart: true }));
+      expect(restarted.code).toBe(0);
+      expect(restarted.lines.join("\n")).toContain(
+        "installed dependencies at " + f.sha.slice(0, 9),
+      );
+      expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.sha);
+      const bunLog = readFileSync(join(f.root, "bun.log"), "utf8");
+      expect(bunLog).toContain("install --frozen-lockfile");
+      expect(readFileSync(join(f.home, ".trustme/web/index.html"), "utf8")).toContain("trustme");
+      expect(f.fake.running("com.ragokan.trustme-daemon")).toBe(false);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("is idempotent: a second run at the same commit reinstalls but reports already at the commit", async () => {
+    const f = fixture();
+    try {
+      expect((await refresh(optionsFor(f))).code).toBe(0);
+      const again = await refresh(optionsFor(f));
+      expect(again.code).toBe(0);
+      expect(again.lines.join("\n")).toContain("already at the requested commit");
+      expect(git(["rev-parse", "HEAD"], f.clone)).toBe(f.sha);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses a dirty checkout and a malformed SHA", async () => {
+    const f = fixture();
+    try {
+      writeFileSync(join(f.clone, "uncommitted.txt"), "x\n");
+      const dirty = await refresh(optionsFor(f));
+      expect(dirty.code).toBe(3);
+      expect(dirty.lines.join("\n")).toContain("uncommitted changes");
+      rmSync(join(f.clone, "uncommitted.txt"));
+      const bad = await refresh(optionsFor(f, { sha: "not-a-sha" }));
+      expect(bad.code).toBe(2);
+      expect(bad.lines.join("\n")).toContain("40-character hex");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses a checkout whose remote is not ragokan/hoorse and reports a missing CI Bun", async () => {
+    const f = fixture();
+    try {
+      git(["config", "--unset", "url." + f.origin + ".insteadOf"], f.clone);
+      git(["remote", "set-url", "origin", "https://example.test/other/repo.git"], f.clone);
+      const wrong = await refresh(optionsFor(f));
+      expect(wrong.code).toBe(1);
+      expect(wrong.lines.join("\n")).toContain("not ragokan/hoorse");
+      git(["remote", "set-url", "origin", "https://github.com/ragokan/hoorse.git"], f.clone);
+      git(
+        ["config", "url." + f.origin + ".insteadOf", "https://github.com/ragokan/hoorse.git"],
+        f.clone,
+      );
+      // Patch HOME so the CI cache under the real home is not consulted.
+      const missing = await refresh({ ...optionsFor(f), home: join(f.root, "empty-home") });
+      expect(missing.code).toBe(1);
+      expect(missing.lines.join("\n")).toContain("CI Bun 1.4.4 is not installed");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("parseRefreshArgs defaults to ~/.trustme", () => {
+    const options = parseRefreshArgs(["--sha", "a".repeat(40), "--dry-run"], "/Users/alex");
+    expect(options.checkout).toBe("/Users/alex/.trustme/hoorse");
+    expect(options.webRoot).toBe("/Users/alex/.trustme/web");
+    expect(options.remote).toBe("origin");
+    expect(options.dryRun).toBe(true);
+  });
+});

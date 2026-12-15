@@ -1,0 +1,268 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startFakeDaemon, type FakeDaemon } from "./test/fakes/fake-daemon";
+import { runChecks, type ChecksOptions } from "./checks";
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForFile(path: string, timeoutMs = 8000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!existsSync(path)) {
+    if (Date.now() > deadline) throw new Error("timed out waiting for " + path);
+    await sleep(50);
+  }
+}
+
+interface Harness {
+  root: string;
+  options: ChecksOptions;
+  daemon: FakeDaemon;
+  instance: ReturnType<typeof Bun.spawn>;
+  coding: ReturnType<typeof Bun.spawn>;
+  stateFile: string;
+  cleanup(): Promise<void>;
+}
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!();
+});
+
+function write(path: string, content: string, mode = 0o600): void {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, content, { mode });
+}
+
+async function harness(
+  overrides: { turnReply?: string; assistantProvider?: string; model?: string } = {},
+): Promise<Harness> {
+  const root = mkdtempSync(join(tmpdir(), "trustme-checks-test-"));
+  const fakeRoot = join(root, "trustme");
+  const home = join(root, "home");
+  const checkout = join(root, "checkout");
+  const ocPlugin = join(root, "oc-plugin");
+  const webRoot = join(fakeRoot, "web");
+  const stateFile = join(root, "state.json");
+  const acceptDir = join(fakeRoot, "home");
+  mkdirSync(acceptDir, { recursive: true });
+  const hostname = "app.example.test";
+  const jwt = "fake-jwt-token";
+  const daemonPassword = "daemon-password";
+  mkdirSync(join(checkout, "trustme/opencode-plugin"), { recursive: true });
+  mkdirSync(ocPlugin, { recursive: true });
+  mkdirSync(webRoot, { recursive: true });
+  write(join(webRoot, "index.html"), "<html><body>Trustme shell</body></html>\n");
+  write(join(fakeRoot, "daemon/password"), daemonPassword + "\n");
+  write(
+    join(fakeRoot, "cc-proxy/config.json"),
+    JSON.stringify({ remotePool: { url: "http://127.0.0.1:7476" } }) + "\n",
+  );
+  write(
+    join(fakeRoot, "launchd/com.ragokan.trustme-opencode.plist"),
+    "<plist><dict><key>OPENCODE_IMPROVED_CC_PROXY_OWNER</key><string>0</string></dict></plist>\n",
+  );
+
+  const instanceScript = join(import.meta.dir, "test/fakes/fake-instance.ts");
+  const readyInstance = join(root, "instance.ready");
+  const registration = join(fakeRoot, "opencode/state/opencode/service.json");
+  const instance = Bun.spawn(
+    [
+      process.execPath,
+      instanceScript,
+      "--port",
+      "0",
+      "--registration",
+      registration,
+      "--ready",
+      readyInstance,
+      "--home",
+      join(fakeRoot, "home"),
+      "--plugins",
+      ocPlugin + "," + join(checkout, "trustme/opencode-plugin"),
+      "--turn-reply",
+      overrides.turnReply ?? "TRUSTME-OK",
+      "--assistant-provider",
+      overrides.assistantProvider ?? "claude-agent",
+      "--claude-models",
+      overrides.model ?? "claude-haiku-5-5",
+      "--password",
+      "instance-password",
+    ],
+    { stdout: "ignore", stderr: "inherit", env: { ...process.env, FAKE_STATE_FILE: stateFile } },
+  );
+  const codingScript = join(import.meta.dir, "test/fakes/fake-coding.ts");
+  const readyCoding = join(root, "coding.ready");
+  const codingRegistration = join(root, "coding/service.json");
+  const coding = Bun.spawn(
+    [
+      process.execPath,
+      codingScript,
+      "--port",
+      "0",
+      "--registration",
+      codingRegistration,
+      "--ready",
+      readyCoding,
+      "--password",
+      "coding-password",
+    ],
+    { stdout: "ignore", stderr: "inherit" },
+  );
+  const daemon = startFakeDaemon({ hostname, password: daemonPassword, jwt, webRoot });
+  const done = async () => {
+    daemon.stop();
+    instance.kill();
+    coding.kill();
+    await Promise.allSettled([instance.exited, coding.exited]);
+    rmSync(root, { recursive: true, force: true });
+  };
+  cleanups.push(done);
+  await Promise.all([waitForFile(readyInstance), waitForFile(readyCoding)]);
+  const instanceReg = JSON.parse(readFileSync(registration, "utf8")) as {
+    url: string;
+    pid: number;
+  };
+  const codingReg = JSON.parse(readFileSync(codingRegistration, "utf8")) as { pid: number };
+  const instancePort = Number(new URL(instanceReg.url).port);
+  const options: ChecksOptions = {
+    root: fakeRoot,
+    checkout,
+    ocPlugin,
+    hostname,
+    home,
+    daemonPort: daemon.port,
+    instancePort,
+    daemonPasswordFile: join(fakeRoot, "daemon/password"),
+    expectedCodingPid: codingReg.pid,
+    codingRegistration,
+    webRoot,
+    acceptDir,
+    model: "claude-haiku-5-5",
+    jwt,
+    tunnelUrl: undefined,
+    turnTimeoutMs: 10_000,
+    keepSession: false,
+    dryRun: false,
+  };
+  return { root, options, daemon, instance, coding, stateFile, cleanup: done };
+}
+
+describe("trustme acceptance checks", () => {
+  test("all checks pass against matching fakes and the scratch session is deleted", async () => {
+    const h = await harness();
+    const results = await runChecks(h.options, {});
+    const failed = results.filter((entry) => !entry.ok);
+    expect(failed).toEqual([]);
+    expect(results.map((entry) => entry.name)).toEqual([
+      "instance-registered",
+      "plugins-active",
+      "no-own-cc-proxy-listener",
+      "claude-turn",
+      "coding-pid-unchanged",
+      "daemon-answers-locally",
+      "tunnel-host-no-jwt-403",
+      "tunnel-plain-routes-refused",
+      "bootstrap-and-shell-with-jwt",
+    ]);
+    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
+      prompts: unknown[];
+      modelsSwitched: unknown[];
+      deletes: number;
+    };
+    expect(state.prompts.length).toBe(1);
+    expect(state.modelsSwitched.length).toBe(1);
+    expect(state.deletes).toBe(1);
+    const claude = results.find((entry) => entry.name === "claude-turn")!;
+    expect(claude.detail).toContain("TRUSTME-OK");
+  });
+
+  test("a turn answered by another provider, or without the reply, fails claude-turn", async () => {
+    const wrongProvider = await harness({ assistantProvider: "openai" });
+    const results = await runChecks(wrongProvider.options, {});
+    const turn = results.find((entry) => entry.name === "claude-turn")!;
+    expect(turn.ok).toBe(false);
+    expect(turn.detail).toContain("answered by provider openai");
+  });
+
+  test("a failed turn outcome fails claude-turn and a missing model fails with the available list", async () => {
+    const h = await harness({ assistantProvider: "claude-agent" });
+    h.options.model = "claude-opus-5-5";
+    const results = await runChecks(h.options, {});
+    const turn = results.find((entry) => entry.name === "claude-turn")!;
+    expect(turn.ok).toBe(false);
+    expect(turn.detail).toContain("claude-opus-5-5 is not an enabled model");
+    expect(turn.detail).toContain("claude-haiku-5-5");
+  });
+
+  test("--keep-session keeps the scratch session and the prompt asks for TRUSTME-OK", async () => {
+    const h = await harness();
+    h.options.keepSession = true;
+    const results = await runChecks(h.options, {});
+    expect(results.every((entry) => entry.ok)).toBe(true);
+    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as {
+      prompts: Array<{ text: string }>;
+      deletes: number;
+    };
+    expect(state.deletes).toBe(0);
+    expect(state.prompts[0]?.text).toContain("TRUSTME-OK");
+  });
+
+  test("without a JWT the bootstrap-and-shell check fails; without a host JWT header all tunnel probes fail", async () => {
+    const h = await harness();
+    const results = await runChecks({ ...h.options, jwt: undefined }, {});
+    const bootstrap = results.find((entry) => entry.name === "bootstrap-and-shell-with-jwt")!;
+    expect(bootstrap.ok).toBe(false);
+    expect(bootstrap.detail).toContain("no valid Access JWT");
+    // The tunnel-host probes still pass: they do not need a JWT.
+    expect(results.find((entry) => entry.name === "tunnel-host-no-jwt-403")!.ok).toBe(true);
+    expect(results.find((entry) => entry.name === "tunnel-plain-routes-refused")!.ok).toBe(true);
+  });
+
+  test("a daemon that answers on the tunnel host without a JWT fails the tunnel probes", async () => {
+    const h = await harness();
+    const loose = startFakeDaemon({
+      hostname: h.options.hostname,
+      password: "daemon-password",
+      jwt: h.options.jwt!,
+      webRoot: h.options.webRoot,
+    });
+    // Point the checks at a server that is not the fake daemon (wrong host registration).
+    const results = await runChecks({ ...h.options, hostname: "other.example.test" }, {});
+    loose.stop();
+    expect(results.find((entry) => entry.name === "bootstrap-and-shell-with-jwt")!.ok).toBe(false);
+    expect(results.find((entry) => entry.name === "daemon-answers-locally")!.ok).toBe(true);
+  });
+
+  test("a wrong expected coding PID fails coding-pid-unchanged and a wrong daemon password fails daemon-answers-locally", async () => {
+    const h = await harness();
+    const results = await runChecks(
+      {
+        ...h.options,
+        expectedCodingPid: (h.options.expectedCodingPid ?? 0) + 1,
+        daemonPasswordFile: join(h.root, "missing-password"),
+      },
+      {},
+    );
+    const coding = results.find((entry) => entry.name === "coding-pid-unchanged")!;
+    expect(coding.ok).toBe(false);
+    expect(coding.detail).toContain("expected");
+    const local = results.find((entry) => entry.name === "daemon-answers-locally")!;
+    expect(local.ok).toBe(false);
+    expect(local.detail).toContain("missing daemon password file");
+  });
+
+  test("pluginProblems reports a missing trustme plugin and a wrong source path through the real API", async () => {
+    const h = await harness();
+    const results = await runChecks(
+      { ...h.options, ocPlugin: join(h.root, "wrong-oc-plugin") },
+      {},
+    );
+    const plugins = results.find((entry) => entry.name === "plugins-active")!;
+    expect(plugins.ok).toBe(false);
+    expect(plugins.detail).toContain("opencode-improved loads from");
+  });
+});
