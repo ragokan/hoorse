@@ -110,7 +110,7 @@ export function SignInScreen(props: SignInProps = {}) {
       <If
         when={server()}
         else={
-          <Alert variant="error" description="This copy of Trustme was built without its server. Install an update." testID="sign-in-no-server" />
+          <Alert variant="error" description="This copy of Trustme is incomplete. Install an update." testID="sign-in-no-server" />
         }
       >
         <View class="w-full gap-3">

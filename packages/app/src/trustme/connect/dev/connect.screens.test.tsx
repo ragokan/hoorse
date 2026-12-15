@@ -17,7 +17,8 @@ function options(target: Target, scenario: string, storage: Record<string, strin
     case "web":
       return { ...base, platform: "macos" as const, width: 1200, height: 800 };
     case "web-phone":
-      return { ...base, platform: "android" as const, width: 390, height: 844 };
+      // The phone layout is the compact one, under 600 pt (as the other Trustme frames do on the web).
+      return { ...base, platform: "macos" as const, width: 390, height: 844 };
     case "macos":
       return { ...base, platform: "macos" as const, width: 1200, height: 800 };
     default:
@@ -58,6 +59,7 @@ for (const target of ["web", "web-phone", "macos", "android"] as const) {
     await first.press("id:sign-in-submit");
     await first.waitFor("id:sign-in-error", { timeout: 15_000 });
     await shot(first, target, "02-wrong-code");
+    await first.clear("id:sign-in-code");
     await first.type("id:sign-in-code", "abcde-fghjk");
     await shot(first, target, "03-code-typed");
     await first.press("id:sign-in-submit");
