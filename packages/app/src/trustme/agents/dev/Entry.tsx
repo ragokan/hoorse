@@ -8,6 +8,7 @@
 //   "late"         the Trustme runtime registers 80 ms after mount (as index.ts's dynamic import does in a build)
 // Storage "@hoorse:dev/trustme-route-now": the current route as JSON.
 // Storage "@hoorse:dev/trustme-shares" / "-mains": the share inputs and opened directories (JSON).
+// Alex owns every agent here; trustme.agent.settings answers for the sharing dialog.
 import { effect, mount, platform, Storage } from "nsh";
 import { HoorseApp, route } from "../../../app";
 import { FOLDERS, FakeCallError, createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
@@ -124,7 +125,7 @@ function start(scenario: string): void {
     const person = people.find((entry) => entry.id === meId)!;
     return agents.filter((agent) => person.seesAll || !agent.private || agent.sharedWith.includes(person.id)).map(copyAgent);
   };
-  const shares: { directory: string; private: boolean; sharedWith: string[] }[] = [];
+  const shares: { directory: string; sharedWith: string[] }[] = [];
   const mains: string[] = [];
   let listReads = 0;
   let shareFailed = false;
@@ -144,14 +145,39 @@ function start(scenario: string): void {
         }
         const target = agents.find((agent) => agent.directory === input?.directory);
         if (!target) throw new FakeCallError(404, { message: "That agent is not on this host." });
-        target.private = input?.private === true;
         target.sharedWith = Array.isArray(input?.sharedWith)
           ? input.sharedWith.filter((id: unknown): id is string => typeof id === "string")
           : [];
-        shares.push({ directory: target.directory, private: target.private, sharedWith: [...target.sharedWith] });
+        shares.push({ directory: target.directory, sharedWith: [...target.sharedWith] });
         await Storage.setItem(SHARES_KEY, JSON.stringify(shares));
         transport.emit("trustme.agents.changed", {});
         return { output: { payload: { agent: copyAgent(target) } } };
+      }
+      case "trustme.agent.settings": {
+        const target = agents.find((agent) => agent.directory === input?.directory);
+        if (!target) throw new FakeCallError(400, { message: "No such agent" });
+        // Alex owns every fixture agent; the rest of its settings are the defaults.
+        return {
+          output: {
+            payload: {
+              settings: {
+                directory: target.directory,
+                name: target.name,
+                owner: "alex",
+                sharedWith: target.sharedWith.filter((id) => id !== "alex"),
+                archived: false,
+                model: "claude-agent/claude-sonnet-5-5#high",
+                instructions: "",
+                instructionsSource: "file",
+                browser: false,
+                google: { gmail: false, calendar: false },
+                messageAgents: [],
+                canShare: meId === "alex",
+                canArchive: meId === "alex",
+              },
+            },
+          },
+        };
       }
       case "trustme.agent.main": {
         const target = agents.find((agent) => agent.directory === input?.directory);

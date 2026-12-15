@@ -52,6 +52,10 @@ export function slugify(name: string): string {
   const slug = name
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
+    .replace(
+      /[ıİłŁøØđĐ]/g,
+      (letter) => ({ ı: "i", İ: "i", ł: "l", Ł: "l", ø: "o", Ø: "o", đ: "d", Đ: "d" })[letter]!,
+    )
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
