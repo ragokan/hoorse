@@ -36,6 +36,7 @@ export function SidebarFooter() {
         <View class="flex-1" />
         <FooterIconButton
           label="Settings"
+          align="end"
           icon="settings"
           keys={keysOf("settings.toggle")}
           testID="sidebar-settings"
@@ -57,6 +58,8 @@ function SidebarFooterRows() {
 
 function FooterIconButton(props: {
   label: string;
+  /** Where the tooltip lines up with the button (default center): the Settings gear at the sidebar's right edge ends at the button. */
+  align?: "start" | "center" | "end";
   icon: IconName;
   keys?: string[];
   testID: string;
@@ -76,7 +79,7 @@ function FooterIconButton(props: {
         sizingClass("rounded", { touch: 12, pointer: 8 }),
         PRESSABLE_FOCUS_RING.inside,
       )}
-      tooltip={<TooltipContent label={props.label} keys={props.keys} placement="top" offset={8} delay={300} />}
+      tooltip={<TooltipContent label={props.label} keys={props.keys} placement="top" align={props.align} offset={8} delay={300} />}
       onPress={() => props.onPress()}
     >
       <Icon name={props.icon} size={densityIconSize("md")} color="foreground-muted" hoverColor="foreground" />
