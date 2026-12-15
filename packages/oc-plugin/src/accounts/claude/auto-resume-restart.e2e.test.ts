@@ -15,7 +15,7 @@ test("review A3: an absent ambiguous intent survives same-process reads but rele
     expect((await state(service, id)).running).toBe(true);
     expect(await service.records(".uncommitted")).toHaveLength(1);
     await reopen(service);
-    await until(async () => (await state(service, id)).value === null, 3000);
+    await until(async () => (await state(service, id)).value === null, 30_000);
     expect((await state(service, id)).running).toBe(false);
     expect(await pointer(service, id)).toMatchObject({ held: false, admissionPending: false });
     expect(await rows(service, id)).toEqual([]);

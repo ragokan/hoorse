@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionInfo } from "@opencode/client";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { testEdge } from "./fixture-state";
 import type { Edge } from "./state";
+// Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
+await mkdir("/tmp/opencode", { recursive: true });
 
 // Keep native traversal, archive/admission locks, revision and commit real. Only
 // external boundaries are doubled; pending RPCs and every write are counted.

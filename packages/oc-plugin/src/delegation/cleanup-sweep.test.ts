@@ -4,7 +4,9 @@ import type { SessionInfo } from "@opencode/client";
 import type { Edge } from "./state";
 import { memoryStorage } from "./fixture-state";
 import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+// Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
+await mkdir("/tmp/opencode", { recursive: true });
 
 const scratch = await mkdtemp("/tmp/opencode/cleanup-sweep-fixture-");
 const now = 1_000_000;

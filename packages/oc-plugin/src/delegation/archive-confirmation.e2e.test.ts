@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
@@ -8,6 +8,8 @@ import { eventually, requests } from "../../test-utils/fixtures";
 // The gate delays the final real native list read, after the revision check.
 // Session execution, schedule admission, archive writes and revisions are not mocked.
 test("a real native schedule admitted during confirmation prevents automatic archive", async () => {
+  // Shared scratch root under /tmp (a GitHub runner does not pre-create it).
+  await mkdir("/tmp/opencode", { recursive: true });
   const root = await mkdtemp("/tmp/opencode/archive-confirmation-native-");
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

@@ -1,10 +1,12 @@
 import { afterAll, beforeEach, expect, mock, test } from "bun:test";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { AutomationInfo, SessionInfo } from "@opencode/client";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { testEdge } from "./fixture-state";
 import type { Edge } from "./state";
+// Shared scratch root under /tmp; mkdtemp does not create parents (GitHub runners lack it).
+await mkdir("/tmp/opencode", { recursive: true });
 
 // Only native/service side effects are doubled: traversal, locks, inspection revision,
 // confirmation and archive commit all run through the production implementation.
