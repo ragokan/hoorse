@@ -12,6 +12,8 @@ export const WORK_LIMITS = { links: 50, needs: 20, title: 120, detail: 1000 } as
 export const REPO_SCAN = {
   maxDepth: 2,
   maxRepos: 64,
+  /** Upper bound on the directories a scan reads, so a huge folder costs no more than this. */
+  maxVisited: 2000,
   /** Folders skipped by name; any name starting with "." is skipped too. */
   skip: ["node_modules"],
   discoveryCacheMs: 5 * 60_000,

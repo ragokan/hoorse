@@ -9,7 +9,8 @@ import {
   readRepoGit,
   workTreeRoot,
 } from "./repo-state";
-import { scanCheckouts } from "./repo-scan";
+import { discoverCheckouts, scanCheckouts } from "./repo-scan";
+import { REPO_SCAN } from "./shared";
 import {
   createCheckoutsFixture,
   createPlainFolder,
@@ -218,6 +219,88 @@ test("git absent: workTreeRoot reports gitMissing and repo state is null without
   }
 });
 
+test("the home directory, its ancestors and / are never scanned or reported as a repo", async () => {
+  const home = join(root, "home");
+  const parent = root;
+  const checkoutsHome = join(home, "repos");
+  await mkdir(checkoutsHome, { recursive: true });
+  await createWorkTreeFixture(checkoutsHome, "widget");
+  const savedHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    // $HOME itself is guarded even when it holds checkouts.
+    expect(await readRepoGit({ folder: home, linkedRepos: [] })).toEqual({ kind: "none" });
+    expect(await scanCheckouts(home)).toEqual([]);
+    // An ancestor of home is guarded too (the fixture root is the parent of $HOME here).
+    expect(await readRepoGit({ folder: parent, linkedRepos: [] })).toEqual({ kind: "none" });
+    // The filesystem root is guarded.
+    expect(await readRepoGit({ folder: "/", linkedRepos: [] })).toEqual({ kind: "none" });
+    expect(await scanCheckouts("/")).toEqual([]);
+  } finally {
+    process.env.HOME = savedHome;
+  }
+  // A folder that is not home and not its ancestor still answers normally under the same HOME.
+  process.env.HOME = home;
+  try {
+    const state = await readRepoGit({ folder: checkoutsHome, linkedRepos: [] });
+    // checkoutsHome holds a checkout named widget directly, so it is itself a work tree root only if
+    // it has a .git; it does not, so the scan finds widget.
+    expect(state.kind).toBe("checkouts");
+  } finally {
+    process.env.HOME = savedHome;
+  }
+}, 30_000);
+
+test("a dotfiles repository rooted at $HOME is ignored: a folder of checkouts under it still shows", async () => {
+  const home = join(root, "dotfiles-home");
+  await mkdir(home, { recursive: true });
+  await fixtureGit(home, "init", "-b", "main");
+  await fixtureGit(home, "config", "commit.gpgsign", "false");
+  await fixtureGit(home, "config", "user.name", "Fixture Author");
+  await fixtureGit(home, "config", "user.email", "author@example.invalid");
+  await writeFile(join(home, ".bashrc"), "export X=1\n");
+  await fixtureGit(home, "add", ".");
+  await fixtureGit(home, "commit", "-m", "dotfiles");
+  const folder = join(home, "repos");
+  await mkdir(folder, { recursive: true });
+  await createWorkTreeFixture(folder, "one");
+  const savedHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    // rev-parse inside $HOME reports $HOME itself (only because Git falls back to searching upward
+    // when no repository is present in the child... here the child has no repo).
+    const tree = await workTreeRoot(folder);
+    expect(tree.root).toBeNull();
+    const state = await readRepoGit({ folder, linkedRepos: [] });
+    expect(state.kind).toBe("checkouts");
+    if (state.kind !== "checkouts") return;
+    // The folder itself has no repository, so its child "one" is found by the scan.
+    expect(state.shown.map((c) => c.name)).toEqual(["one"]);
+    // The home folder itself is guarded: repo stays null even though git would report it.
+    expect(await readRepoGit({ folder: home, linkedRepos: [] })).toEqual({ kind: "none" });
+    expect(await workTreeRoot(home)).toEqual({ root: null, gitMissing: false });
+  } finally {
+    process.env.HOME = savedHome;
+  }
+}, 30_000);
+
+test("a scan stops after REPO_SCAN.maxVisited directories even with fewer than maxRepos checkouts", async () => {
+  expect(REPO_SCAN.maxVisited).toBe(2_000);
+  const folder = join(root, "many");
+  await mkdir(folder, { recursive: true });
+  // 2100 plain folders at depth 1: no checkouts, so the 64-checkout cap is never reached.
+  for (let index = 0; index < 2_100; index++)
+    await mkdir(join(folder, `d${String(index).padStart(4, "0")}`));
+  const found = await discoverCheckouts(folder);
+  expect(found).toEqual([]);
+  // Put a checkout after the bound in name order: it must not be reached.
+  await createWorkTreeFixture(join(folder, "zzz-last"), "late");
+  const after = await discoverCheckouts(folder);
+  expect(after).toEqual([]);
+  // A small folder still finds its checkout.
+  const small = await createCheckoutsFixture(root, "small");
+  expect((await discoverCheckouts(small.folder)).length).toBeGreaterThan(0);
+}, 60_000);
 test("the 15 s status cache serves a second read without running git again", async () => {
   const fixture = await createWorkTreeFixture(root, "cached");
   const first = await readRepoGit({ folder: fixture.dir, linkedRepos: [] });

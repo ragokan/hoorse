@@ -1,8 +1,10 @@
 // Discovery of the checkouts inside a folder that is not itself a work tree. Bounded by REPO_SCAN:
-// depth 2, 64 checkouts, hidden folders and node_modules skipped, discovered list cached 5 minutes.
+// depth 2, 64 checkouts, 2000 directories visited, hidden folders and node_modules skipped,
+// discovered list cached 5 minutes. The home directory, its ancestors and `/` are never scanned.
 import type { Dirent } from "node:fs";
-import { readdir } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { readdir, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { workCache } from "./cache";
 import { REPO_SCAN } from "./shared";
 
@@ -15,10 +17,19 @@ export interface ScannedCheckout {
   rel: string;
 }
 
+interface Bounds {
+  found: ScannedCheckout[];
+  visited: number;
+}
+
 function compareNames(a: Dirent, b: Dirent): number {
   if (a.name < b.name) return -1;
   if (a.name > b.name) return 1;
   return 0;
+}
+
+function reached(bounds: Bounds): boolean {
+  return bounds.found.length >= REPO_SCAN.maxRepos || bounds.visited >= REPO_SCAN.maxVisited;
 }
 
 /** Walk one folder to the depth REPO_SCAN allows. A checkout is a folder holding `.git`; below it we do not descend. */
@@ -26,11 +37,12 @@ async function walk(
   dir: string,
   rel: string,
   depth: number,
-  found: ScannedCheckout[],
+  bounds: Bounds,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (found.length >= REPO_SCAN.maxRepos) return;
+  if (reached(bounds)) return;
   signal?.throwIfAborted();
+  bounds.visited++;
   let entries: Dirent[];
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -39,7 +51,7 @@ async function walk(
     return;
   }
   if (depth > 0 && entries.some((entry) => entry.name === ".git")) {
-    found.push({ path: join(dir), name: basename(dir), rel });
+    bounds.found.push({ path: join(dir), name: basename(dir), rel });
     return;
   }
   if (depth >= REPO_SCAN.maxDepth) return;
@@ -52,19 +64,52 @@ async function walk(
     )
     .toSorted(compareNames);
   for (const child of children) {
-    if (found.length >= REPO_SCAN.maxRepos) return;
+    if (reached(bounds)) return;
     const childRel = rel === "" ? child.name : `${rel}/${child.name}`;
-    await walk(join(dir, child.name), childRel, depth + 1, found, signal);
+    await walk(join(dir, child.name), childRel, depth + 1, bounds, signal);
   }
+}
+
+/** Resolve symlinks when the path exists; otherwise the absolute lexical path. */
+export async function canonicalPath(path: string): Promise<string> {
+  const resolved = resolve(path);
+  try {
+    return await realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+/** The home directory to guard: `HOME` when set (tests point it at a temporary folder). */
+export function homeDirectory(): string {
+  return process.env.HOME || homedir();
+}
+
+function sameOrInside(parent: string, child: string): boolean {
+  if (parent === child) return true;
+  const rel = relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+/**
+ * True for a filesystem root, the home directory, or an ancestor of home. Such a folder is never
+ * scanned and never accepted as a work-tree root (a dotfiles repo at `$HOME`, say).
+ */
+export async function isGuardedFolder(folder: string): Promise<boolean> {
+  if (!folder) return true;
+  const real = await canonicalPath(folder);
+  if (real === parse(real).root) return true;
+  return sameOrInside(real, await canonicalPath(homeDirectory()));
 }
 
 export async function discoverCheckouts(
   folder: string,
   signal?: AbortSignal,
 ): Promise<ScannedCheckout[]> {
-  const found: ScannedCheckout[] = [];
-  await walk(resolve(folder), "", 0, found, signal);
-  return found;
+  if (!folder || (await isGuardedFolder(folder))) return [];
+  const bounds: Bounds = { found: [], visited: 0 };
+  await walk(resolve(folder), "", 0, bounds, signal);
+  return bounds.found;
 }
 
 /** The folder's checkouts, discovered once per process and cached. A failed scan keeps the previous list. */
@@ -72,6 +117,7 @@ export async function scanCheckouts(
   folder: string,
   opts: { signal?: AbortSignal } = {},
 ): Promise<ScannedCheckout[]> {
+  if (!folder || (await isGuardedFolder(folder))) return [];
   const root = resolve(folder);
   const key = `scan:${root}`;
   const read = await workCache().read<ScannedCheckout[]>(

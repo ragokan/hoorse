@@ -4,7 +4,7 @@ import { realpath } from "node:fs/promises";
 import { basename, relative, resolve, sep } from "node:path";
 import { workCache } from "./cache";
 import { githubRemote, runGit } from "./git";
-import { scanCheckouts } from "./repo-scan";
+import { isGuardedFolder, scanCheckouts } from "./repo-scan";
 import { REPO_SCAN, type CheckoutState } from "./shared";
 
 export interface ParsedStatus {
@@ -106,7 +106,11 @@ export async function workTreeRoot(folder: string, signal?: AbortSignal): Promis
   const result = await runGit(["rev-parse", "--show-toplevel"], { cwd: folder, signal });
   if (result.ok) {
     const root = result.stdout.trim();
-    return { root: root ? resolve(root) : null, gitMissing: false };
+    if (!root) return { root: null, gitMissing: false };
+    // A dotfiles repository rooted at the home directory (or at `/`) is not a checkout anyone wants
+    // reported: the folder counts as outside any work tree, so checkouts under it can still show.
+    if (await isGuardedFolder(root)) return { root: null, gitMissing: false };
+    return { root: resolve(root), gitMissing: false };
   }
   return { root: null, gitMissing: GIT_MISSING.test(result.message) };
 }
@@ -259,6 +263,8 @@ export interface RepoGitInput {
 export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
   const { folder, signal } = input;
   if (!folder) return { kind: "none" };
+  // The home directory, its ancestors and `/` are never reported or scanned.
+  if (await isGuardedFolder(folder)) return { kind: "none" };
   const tree = await workTreeRoot(folder, signal);
   if (tree.gitMissing) return { kind: "none" };
   if (tree.root) {
@@ -268,6 +274,8 @@ export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
     const checkout = checkoutFrom(snapshot, await relTo(folder, snapshot.path));
     return { kind: "tree", checkout, branch: snapshot.branch, remote: snapshot.remote };
   }
+  // The home directory, its ancestors and `/` are never scanned for checkouts.
+  if (await isGuardedFolder(folder)) return { kind: "none" };
   const scanned = await scanCheckouts(folder, { signal });
   if (scanned.length === 0) return { kind: "none" };
   const snapshots = await readSnapshots(
