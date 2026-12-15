@@ -100,6 +100,19 @@ function fakeContext(
   const workAnswers = options.answers ?? [async () => options.state ?? STATE];
   const workCalls: unknown[] = [];
   const opened: string[] = [];
+  const clock = { at: NOW };
+  const permissions: unknown[] = [];
+  const forms: unknown[] = [];
+  const family: string[] = [];
+  const others: Record<
+    string,
+    {
+      id: string;
+      location: { directory: string };
+      metadata: Record<string, unknown>;
+      title?: string;
+    }
+  > = {};
   const session: {
     id: string;
     location: { directory: string };
@@ -169,12 +182,16 @@ function fakeContext(
         get: (id: string) =>
           id === "ses_1"
             ? session
-            : { id: "ses_2", location: { directory: "/work" }, metadata: {} },
+            : (others[id] ??= { id, location: { directory: "/work" }, metadata: {} }),
+        family: () => family,
         message: { list: () => session.messages },
         cost: () => 0,
-        permission: { list: () => [] },
-        form: { list: () => [] },
+        permission: { list: () => permissions },
+        form: { list: () => forms },
       },
+    },
+    keymap: {
+      layer: () => {},
     },
     ui: {
       router: {
@@ -203,6 +220,11 @@ function fakeContext(
     opened,
     session,
     memory,
+    clock,
+    permissions,
+    forms,
+    family,
+    others,
   };
 }
 
@@ -223,6 +245,7 @@ function register(fake: ReturnType<typeof fakeContext>, contextReplaced = true) 
       },
       open: (url) => fake.opened.push(url),
       navigate: (sessionID) => fake.navigations.push(sessionID),
+      now: () => fake.clock.at,
     },
   });
 }
@@ -401,5 +424,131 @@ test("a new need appearing after mount plays attention.notify with the question 
     message: "Needs you",
     sound: { name: "question", when: "always" },
   });
+  stop();
+});
+
+test("ages refresh on the 30 s tick without polling when the session has no links or repo", async () => {
+  const record = structuredClone(RECORD);
+  record.links = [];
+  const fake = fakeContext({ record, state: { gh: "ok", links: {}, repo: null } });
+  const stop = register(fake);
+  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
+  const view = mount(prepend)!;
+  expect(lines(view())).toContain("● Pick the admin route slug      12m");
+  await Bun.sleep(0);
+  expect(fake.workCalls).toHaveLength(1);
+  const before = view();
+  // Three minutes later the timer bumps the clock: the age text changes and the nodes rebuild.
+  fake.clock.at = NOW + 3 * 60_000;
+  await every!.run();
+  expect(fake.workCalls).toHaveLength(1);
+  const after = view();
+  expect(lines(after)).toContain("● Pick the admin route slug      15m");
+  expect(lines(after)).toContain("● Permission · Review PR 2 of 3   5m");
+  expect(after).not.toBe(before);
+  // Nothing changed on a second tick at the same moment: the same nodes are kept.
+  await every!.run();
+  expect(view()).toBe(after);
+  stop();
+});
+
+test("native permissions and forms stay listed but do not play the question sound", async () => {
+  const record = structuredClone(RECORD);
+  record.needs = [];
+  const fake = fakeContext({ record, state: { gh: "ok", links: {}, repo: null } });
+  const stop = register(fake);
+  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
+  const view = mount(prepend)!;
+  view();
+  await Bun.sleep(0);
+  expect(fake.notifications).toEqual([]);
+  // A permission and a form arrive: they are drawn, and nothing sounds.
+  (fake.permissions as unknown[]).push({ id: "perm_1", action: "bash", resources: ["Shell"] });
+  (fake.forms as unknown[]).push({ id: "form_1", title: "Which branch?" });
+  const out = lines(view());
+  expect(out).toContain("● Permission · Shell             now");
+  expect(out).toContain("● Question · Which branch?       now");
+  expect(fake.notifications).toEqual([]);
+  // A real needs_user item does sound.
+  record.needs.push({
+    id: "need_3",
+    title: "A new need",
+    messageID: "m3",
+    callID: "c3",
+    created: NOW,
+  });
+  fake.session.metadata["opencode-improved.work"] = record;
+  view();
+  expect(fake.notifications).toHaveLength(1);
+  expect(fake.notifications[0]).toMatchObject({
+    message: "Needs you",
+    sound: { name: "question", when: "always" },
+  });
+  stop();
+});
+
+test("a descendant's new needs_user item is listed, notifies, and navigates on click", async () => {
+  const parent = structuredClone(RECORD);
+  parent.needs = [];
+  const childNeed = {
+    id: "need_child",
+    title: "Approve the script",
+    messageID: "m9",
+    callID: "c9",
+    created: NOW,
+  };
+  const child = {
+    v: 1,
+    sessionID: "ses_child",
+    rev: 1,
+    links: [],
+    needs: [childNeed],
+  };
+  const fake = fakeContext({ record: parent, state: { gh: "ok", links: {}, repo: null } });
+  fake.family.push("ses_1", "ses_child");
+  fake.others["ses_child"] = {
+    id: "ses_child",
+    location: { directory: "/work" },
+    metadata: { "opencode-improved.work": child },
+    title: "Child task",
+  };
+  const stop = register(fake);
+  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
+  const view = mount(prepend)!;
+  view();
+  expect(fake.notifications).toEqual([]);
+  const box = (view() as Node[]).find(
+    (node) => node.tag === "box" && flat(node.children[0]!) === "Needs you",
+  )!;
+  expect(lines([box])).toContain("● Approve the script · Child ta… now");
+  (box.children[1]!.props.onMouseUp as () => void)();
+  expect(fake.navigations).toEqual(["ses_child"]);
+  // The child's new need arrives: listed and notified.
+  child.needs.push({ ...childNeed, id: "need_child_2", title: "Second question" });
+  view();
+  expect(lines(view()).flat().join("\n")).toContain("Second question");
+  expect(fake.notifications).toHaveLength(1);
+  stop();
+});
+
+test("a policy error keeps the last work.state answer", async () => {
+  const fake = fakeContext({
+    record: RECORD,
+    answers: [
+      async () => STATE,
+      async () => {
+        throw Object.assign(new Error("work.policy"), { code: "service_unavailable" });
+      },
+    ],
+  });
+  const stop = register(fake);
+  const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
+  const view = mount(prepend)!;
+  view();
+  await Bun.sleep(0);
+  expect(lines(view()).join("\n")).toContain("● 9/9");
+  await every!.run();
+  expect(fake.workCalls).toHaveLength(2);
+  expect(lines(view()).join("\n")).toContain("● 9/9");
   stop();
 });
