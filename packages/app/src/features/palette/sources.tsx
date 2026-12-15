@@ -378,8 +378,8 @@ async function copy(value: string) {
 export function buildFolderContributions(core: Core, context: CommandContext): CommandCenterContribution[] {
   const host = core.host(context.serverId);
   const directory = context.directory;
-  const branch = directory ? branchReaderFor(core).branch(context.serverId, directory) : "";
   const session = context.focusedSessionID ? host?.session(context.focusedSessionID) : undefined;
+  const branch = directory ? branchReaderFor(core).branch(context.serverId, directory, session?.projectID) : "";
   const activeTabKind = context.focusedTabKind;
   const sideChatRegistered = Boolean(action("session.side-chat"));
   // The one first-response predicate (useSessionHasFirstResponse): an assistant text on the
