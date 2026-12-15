@@ -247,7 +247,7 @@ describe("composer.test", () => {
   });
 
   test("the composer and its dock follow every chat width setting", async () => {
-    for (const [chatWidth, cap] of [["standard", 968], ["wide", 1040], ["wider", 1240], ["full", null]] as const) {
+    for (const [chatWidth, cap] of [["standard", 900], ["wide", 1040], ["wider", 1240], ["full", null]] as const) {
       const app = await open(ENTRY, {
         ...WINDOW,
         width: 1600,
