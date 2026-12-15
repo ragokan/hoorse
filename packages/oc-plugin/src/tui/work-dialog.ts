@@ -1,6 +1,8 @@
 // The Needs you dialog for the TUI sidebar: a centred box showing one `needs_user` item, 64 columns
-// wide (1-column border + 3 columns padding each side leaves 56 of content). d dismisses
-// (needs.resolve through the plugin RPC) and closes; esc closes (the host's modal stack owns it).
+// wide (1-column border + 3 columns padding each side leaves 56 of content). d (a modal-mode keymap
+// layer created in the show render) and the clickable "dismiss" footer word send needs.resolve
+// through the plugin RPC and close; the clickable "close" word and esc (the host's modal stack)
+// close. None of this was verified in a live TUI.
 import type { Plugin } from "@opencode/plugin/tui";
 import type { WorkNeed } from "../work/shared";
 import { displayWidth } from "./work-rows";
@@ -146,11 +148,18 @@ export function dialogColors(context: Pick<Plugin.Context, "theme">): DialogColo
   };
 }
 
+/** What the dialog's footer does on a click. */
+export interface NeedDialogActions {
+  dismiss?: () => void;
+  close?: () => void;
+}
+
 /** Builds the dialog's box for `input`; the rendered text lives in text nodes under boxes. */
 export function needDialogNode(
   dom: DialogDom,
   colors: DialogColors,
   input: NeedDialogInput,
+  actions: NeedDialogActions = {},
 ): object {
   const row = (children: (object | string)[]) => {
     const node = dom.createElement("box");
@@ -175,6 +184,16 @@ export function needDialogNode(
         dom.insertNode(b, dom.createTextNode(s.text));
         dom.insertNode(node, b);
       } else dom.insertNode(node, dom.createTextNode(s.text));
+      // The footer's "dismiss" and "close" words are clickable links to the same actions as d and esc.
+      if (s.text === "dismiss" || s.text === "close") {
+        const run = s.text === "dismiss" ? actions.dismiss : actions.close;
+        if (run) {
+          const target = s.text === "dismiss" ? "dismiss" : "close";
+          dom.setProp(node, "onMouseUp", () =>
+            target === "dismiss" ? actions.dismiss?.() : actions.close?.(),
+          );
+        }
+      }
       parts.push(node);
     }
     if (right !== undefined) {
@@ -223,74 +242,66 @@ export interface OpenNeedDialogInput {
   sessionID: string;
   need: Pick<WorkNeed, "id" | "title" | "detail" | "agent" | "created">;
   sessionTitle?: string;
-  context: Pick<Plugin.Context, "ui" | "theme" | "renderer">;
+  context: DialogContext;
   dom: DialogDom;
   rpc: DismissClient;
   now?: () => number;
   onDismissed?: () => void;
 }
 
+/** The part of the TUI context the dialog needs. */
+export type DialogContext = Pick<Plugin.Context, "ui" | "theme" | "keymap">;
+
 /**
  * Shows the Needs you dialog for one item. d dismisses it through annotations.apply and closes
- * the dialog; esc and the backdrop are the host's (it closes the stack and calls our onClose,
- * which removes the key listener). Returns a function that closes the dialog early.
+ * the dialog, and the footer's "dismiss" and "close" words do the same and close on click. The
+ * key binding is a keymap layer created inside the dialog's show render, so it is removed when
+ * the host closes the dialog (esc, ctrl+c, backdrop or clear) and our onClose runs. Returns a
+ * function that closes the dialog early. None of this was verified in a live TUI.
  */
 export function openNeedDialog(input: OpenNeedDialogInput): () => void {
   const { context, need, sessionID } = input;
   let closed = false;
   let settling = false;
-  const onKey = (key: { name?: string; sequence?: string; ctrl?: boolean; meta?: boolean }) => {
-    if (closed || settling) return;
-    const name = key.name ?? key.sequence ?? "";
-    if (name === "d" && !key.ctrl && !key.meta) {
-      settling = true;
-      Promise.resolve()
-        .then(() =>
-          input.rpc["annotations.apply"]({
-            sessionID,
-            ops: [{ op: "needs.resolve", id: need.id }],
-          }),
-        )
-        .catch(() => {})
-        .finally(() => {
-          close();
-          input.onDismissed?.();
-        });
-    }
-  };
   const close = () => {
     if (closed) return;
     closed = true;
-    const keys = context.renderer.keyInput as unknown as {
-      off?: (event: string, handler: typeof onKey) => void;
-    };
-    keys?.off?.("keypress", onKey);
     context.ui.dialog.clear();
   };
-  let keyInput:
-    | {
-        on?: (event: string, handler: typeof onKey) => void;
-        off?: (event: string, handler: typeof onKey) => void;
-      }
-    | undefined;
-  try {
-    keyInput = (context.renderer as unknown as { keyInput?: typeof keyInput }).keyInput;
-    keyInput?.on?.("keypress", onKey);
-  } catch {}
-  const node = needDialogNode(input.dom, dialogColors(context), {
-    need,
-    sessionTitle: input.sessionTitle,
-    now: input.now?.() ?? Date.now(),
-  });
-  context.ui.dialog.show(
-    () => node as never,
-    () => {
-      if (!closed) {
-        closed = true;
-        keyInput?.off?.("keypress", onKey);
-      }
-    },
-  );
+  const dismiss = () => {
+    if (closed || settling) return;
+    settling = true;
+    Promise.resolve()
+      .then(() =>
+        input.rpc["annotations.apply"]({
+          sessionID,
+          ops: [{ op: "needs.resolve", id: need.id }],
+        }),
+      )
+      .catch(() => {})
+      .finally(() => {
+        close();
+        input.onDismissed?.();
+      });
+  };
+  const onClose = () => {
+    closed = true;
+  };
+  context.ui.dialog.show(() => {
+    // The dialog host pushes the "modal" input mode while a dialog is open, so the command is
+    // bound in that mode (a layer's default "base" mode is not active under a dialog).
+    context.keymap.layer(() => ({
+      mode: "modal",
+      commands: [{ bind: "d", run: dismiss }],
+    }));
+    const node = needDialogNode(
+      input.dom,
+      dialogColors(context),
+      { need, sessionTitle: input.sessionTitle, now: input.now?.() ?? Date.now() },
+      { dismiss, close },
+    );
+    return node as never;
+  }, onClose);
   context.ui.dialog.set({ size: "large", centered: true });
   return close;
 }
