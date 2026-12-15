@@ -7,7 +7,6 @@ import {
   type BranchPr,
   type CheckoutState,
   type LinkState,
-  type RepoState,
   type WorkLink,
   type WorkNeed,
   type WorkRecord,
@@ -300,7 +299,7 @@ function prRow(pr: BranchPr, key: string): Row {
     (right.length ? 1 + right.reduce((n, s) => n + displayWidth(s.text), 0) : 0);
   const left: Segment[] = [
     { text: head, tone: "muted" },
-    { text: truncate(pr.title ?? "", Math.max(1, room)), tone: "muted" },
+    { text: truncate((pr as { title?: string }).title ?? "", Math.max(1, room)), tone: "muted" },
   ];
   return {
     key,
