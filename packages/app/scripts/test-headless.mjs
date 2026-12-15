@@ -208,6 +208,12 @@ const SERIAL = new Set([
   "src/features/session/dev/session.drop.test.tsx",
   "src/features/palette/dev/integrated.test.tsx",
   "src/app/web.test.tsx",
+  // native/harness is its own NSH app (its own .nsh/rust workspace and describe lock): running
+  // its four files at once in the batch made three of them wait on the lock past the watchdog.
+  "native/harness/crypto.test.ts",
+  "native/harness/device.test.ts",
+  "native/harness/fake.test.ts",
+  "native/harness/secure-store.test.ts",
 ]);
 async function attempt(file, limitMs = timeoutMs) {
   let proc;
@@ -319,9 +325,17 @@ const parallel = indexed.filter(([, f]) => !SERIAL.has(f));
 const serial = indexed.filter(([, f]) => SERIAL.has(f));
 const warmup = parallel[0] ?? serial[0];
 if (warmup) await runFile(warmup[0], warmup[1], Math.max(timeoutMs, 30 * 60 * 1000));
+// native/harness is an NSH app of its own with its own workspace and runner: its first file pays
+// that build before its tests start, so it gets the same generous warm-up limit as the first file.
+const warmed = new Set(warmup ? [warmup] : []);
+const harnessWarmup = serial.find((entry) => !warmed.has(entry) && entry[1].startsWith("native/harness/"));
+if (harnessWarmup) {
+  await runFile(harnessWarmup[0], harnessWarmup[1], Math.max(timeoutMs, 30 * 60 * 1000));
+  warmed.add(harnessWarmup);
+}
 for (const [batch, count] of [
-  [parallel.filter((entry) => entry !== warmup), jobs],
-  [serial.filter((entry) => entry !== warmup), 1],
+  [parallel.filter((entry) => !warmed.has(entry)), jobs],
+  [serial.filter((entry) => !warmed.has(entry)), 1],
 ]) {
   let next = 0;
   await Promise.all(
