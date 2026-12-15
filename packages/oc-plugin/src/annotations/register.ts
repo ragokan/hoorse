@@ -8,6 +8,9 @@ import { reportProblem } from "../runtime/problems";
 import { AnnotationError, empty, policyErrors, revision, text } from "./policy";
 import { isRecord } from "../shared/record";
 import { annotationSchema, readAnnotation, type Annotation } from "./record";
+import { workRecordSchema } from "../work/record";
+import { applyWorkOps, applyWorkOpsTracked, WorkError } from "../work/writer";
+import type { WorkOp } from "../work/shared";
 import { createSideChats } from "./side-chats";
 import { registerSideChatContext } from "./side-chat-context";
 
@@ -24,6 +27,13 @@ const operation = {
       additionalProperties: false,
       required: ["op", "unread"],
       properties: { op: { const: "unread.set" }, unread: { type: "boolean" } },
+    },
+    {
+      // The one work op admitted over RPC: dismissing a needs_user item from an app or TUI.
+      type: "object",
+      additionalProperties: false,
+      required: ["op", "id"],
+      properties: { op: { const: "needs.resolve" }, id: text },
     },
   ],
 } as const;
@@ -56,6 +66,9 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
           message: "The annotation writer could not reach its own OpenCode service.",
         });
         return context.error("annotations.policy", error.code, { code: error.code });
+      }
+      if (error instanceof WorkError) {
+        return context.error("annotations.policy", error.message, { code: error.code });
       }
       throw error;
     }
@@ -90,11 +103,24 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
 
   async function apply(input: unknown, signal: AbortSignal) {
     const { sessionID, ops, expectedRev } = parseApply(input);
-    return locked(
+    const workOps = ops.filter(isWorkOp);
+    const annotationOps = ops.filter(isAnnotationOp);
+    if (annotationOps.length === 0) {
+      // A work-only batch never creates or bumps the annotation and ignores expectedRev. The work
+      // writer takes the shared annotations lock itself.
+      const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(
+        mapMissingSession,
+      );
+      return { annotation: unchangedAnnotation(written.session), work: written.after };
+    }
+    const result = await locked(
       `annotations:${sessionID}`,
-      () => applyToSession(sessionID, ops, expectedRev, signal),
+      () => applyToSession(sessionID, annotationOps, expectedRev, signal),
       signal,
     );
+    if (workOps.length === 0) return result;
+    const work = await applyWorkOps(sessionID, workOps, signal);
+    return { annotation: result.annotation, work };
   }
 
   async function applyToSession(
@@ -156,7 +182,7 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
         type: "object",
         additionalProperties: false,
         required: ["annotation"],
-        properties: { annotation: annotationSchema },
+        properties: { annotation: annotationSchema, work: workRecordSchema },
       },
       errors: policyErrors,
     },
@@ -172,16 +198,39 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
 type AnnotationOp =
   | { op: "side-chat.open" | "side-chat.close"; sessionID: string }
   | { op: "unread.set"; unread: boolean };
+type ResolveOp = Extract<WorkOp, { op: "needs.resolve" }>;
+type ApplyOp = AnnotationOp | ResolveOp;
+
+const isWorkOp = (op: ApplyOp): op is ResolveOp => op.op === "needs.resolve";
+const isAnnotationOp = (op: ApplyOp): op is AnnotationOp => op.op !== "needs.resolve";
 
 /** `annotations.apply` input; expectedRev is checked against the stored revision. */
 export function parseApply(input: unknown): {
   sessionID: string;
-  ops: AnnotationOp[];
+  ops: ApplyOp[];
   expectedRev: unknown;
 } {
   const request = ApplyRequest(input);
   if (request instanceof ArkErrors) throw new AnnotationError("bad_request");
   return request;
+}
+
+/** The session's stored annotation when it is readable, else the empty shape a missing one has. */
+function unchangedAnnotation(session: Parameters<typeof readAnnotation>[0]): Annotation {
+  try {
+    return readAnnotation(session) ?? { v: 1, sessionID: session.id, rev: 0 };
+  } catch (error) {
+    // A work-only batch never reads the annotation key; a malformed one stays untouched.
+    if (error instanceof AnnotationError && error.code === "invalid_annotation")
+      return { v: 1, sessionID: session.id, rev: 0 };
+    throw error;
+  }
+}
+
+function mapMissingSession(error: unknown): never {
+  if (isRecord(error) && error._tag === "SessionNotFoundError")
+    throw new AnnotationError("session_not_found");
+  throw error;
 }
 
 function applyOperation(annotation: Annotation, op: AnnotationOp) {
