@@ -16,20 +16,21 @@ const dom: Dom = {
   setProp: (node, name, value) => ((node as Node).props[name] = value),
 };
 /**
- * A section as lines of text; a figure in a color other than muted shows as `[color:text]`. OpenTUI
- * colors a span through `style.fg` and ignores a plain `fg` there.
+ * A section as lines of text; a figure in a color other than muted shows as `[color:text]`, and a bold
+ * one as `[color+bold:text]`. OpenTUI colors a span through `style.fg` and ignores a plain `fg` there.
  */
 function lines(section: Node): string[] {
-  const flat = (node: Node): string => {
+  const flat = (node: Node, bold = false): string => {
     if (node.text !== undefined) return node.text;
-    const inner = node.children.map(flat).join("");
+    if (node.tag === "b") return node.children.map((child) => flat(child, true)).join("");
+    const inner = node.children.map((child) => flat(child)).join("");
     if (node.tag !== "span") return inner;
     const style = node.props.style as { fg?: unknown } | undefined;
-    return style?.fg === undefined || style.fg === "muted"
-      ? inner
-      : `[${String(style.fg)}:${inner}]`;
+    const color = style?.fg === undefined || style.fg === "muted" ? undefined : String(style.fg);
+    const marks = [color, bold ? "bold" : undefined].filter(Boolean).join("+");
+    return marks ? `[${marks}:${inner}]` : inner;
   };
-  return section.children.map(flat);
+  return section.children.map((child) => flat(child));
 }
 
 const SOURCES: UsageSource[] = [
@@ -91,11 +92,23 @@ function fakeContext(
       text: {
         base: "base",
         muted: "muted",
-        feedback: { warning: { base: "warning" }, error: { base: "error" } },
+        feedback: {
+          warning: { base: "warning" },
+          error: { base: "error" },
+          success: { base: "success" },
+        },
       },
+      border: { base: "border" },
+      background: { raised: { base: "raised" } },
     },
     storage: {
-      memory: () => [store, (mutate: (draft: typeof store) => void) => mutate(store)],
+      memory: (name: string, options: { initial: object }) => {
+        if (name === "usage-sidebar")
+          return [store, (mutate: (draft: typeof store) => void) => mutate(store)];
+        const memory = { states: {} } as object;
+        Object.assign(memory, options.initial);
+        return [memory, (mutate: (draft: object) => void) => mutate(memory)];
+      },
     },
     client: {
       rpc: () => ({
@@ -114,6 +127,7 @@ function fakeContext(
       },
     },
     data: {
+      on: () => () => {},
       location: {
         default: () => ({ directory: "/default" }),
         model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
@@ -122,9 +136,15 @@ function fakeContext(
         get: () => ({ location: { directory: "/work" } }),
         message: { list: () => session.messages },
         cost: () => session.cost,
+        permission: { list: () => [] },
+        form: { list: () => [] },
+        family: () => ["ses_1"],
       },
     },
+    attention: { notify: async () => ({ ok: true, notification: false, sound: false }) },
     ui: {
+      router: { navigate: () => {} },
+      dialog: { show: () => {}, set: () => {}, clear: () => {} },
       slot(claim: Record<string, unknown>) {
         const placement = "prepend" in claim ? "prepend" : "append";
         claims.push({ placement, render: claim.render as (typeof claims)[number]["render"] });
@@ -162,6 +182,7 @@ test("with the built-in Context off, Context and then Usage come first in the si
     ["Context", "12,345 tokens", "6% used", "$1.50 spent"],
     ["Usage", "Claude 5h %29 / 7d [warning:%80]", "Azure  1d $10 / 7d $250"],
   ]);
+  // Nothing about the session's Work, so the always-on prepend is just the old two sections.
   stop();
 });
 
@@ -170,8 +191,49 @@ test("with the built-in Context on, Usage alone goes after the built-in sections
   const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => false });
   await Bun.sleep(0);
   const [prepend, append] = fake.claims;
-  expect(mount(prepend!)).toBeNull();
+  // The prepend always draws; with no Work for this session it is empty here.
+  expect(mount(prepend!)!().map(lines)).toEqual([]);
   expect(mount(append!)!().map(lines)).toEqual([["Usage", "Azure 1d $10 / 7d $250"]]);
+  stop();
+});
+
+test("a Usage figure takes its tone from the percent used: grey at 40, warning at 70, bold warning at 92, danger at 100", async () => {
+  const fake = fakeContext([
+    async () => ({
+      sources: [
+        {
+          id: "opendesign",
+          label: "OpenDesign",
+          unit: "percent",
+          windows: [
+            { label: "5h", value: 40 },
+            { label: "7d", value: 70 },
+          ],
+        },
+        {
+          id: "claude",
+          label: "Claude",
+          unit: "percent",
+          windows: [
+            { label: "5h", value: 92 },
+            { label: "7d", value: 100 },
+          ],
+        },
+      ],
+    }),
+  ]);
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => false });
+  await Bun.sleep(0);
+  const [prepend, append] = fake.claims;
+  // The prepend claim always draws the Work sections; a session with no work draws none of them.
+  expect(mount(prepend!)!()).toEqual([]);
+  expect(mount(append!)!().map(lines)).toEqual([
+    [
+      "Usage",
+      "Claude     5h [warning+bold:%92] / 7d [error:%100]",
+      "OpenDesign 5h %40 / 7d [warning:%70]",
+    ],
+  ]);
   stop();
 });
 

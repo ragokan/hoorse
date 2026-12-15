@@ -1,0 +1,60 @@
+import type { Plugin } from "@opencode/plugin";
+import { Effect } from "effect";
+import { diagnosticReason } from "../runtime/problems";
+
+/** The same bytes on every request: a constant, so the prompt cache keeps hitting. */
+export const WORK_GUIDANCE = `<work-card>
+The user tracks this session in a Work card: "Needs you" first, then the GitHub issues and pull requests the session works on. On a long session they read the card instead of scrolling back, so anything that needs them goes there.
+
+Call needs_user when the user has to decide or do something and you can keep working meanwhile:
+- a decision you shouldn't make for them, including one you are going ahead on with an assumption
+- a step only they can take: sign in, provide a secret or a file, approve a spend, a deploy or a deletion, act on their own machine
+- something you found that changes their plan: a wrong premise, a risk, a blocker ahead
+Title it as the request, readable without the transcript ("Choose the upload retry limit", not "Question"). Put the options, the context and what you assumed in detail. Flag each thing once; don't flag it again while it is open. If you can't continue without the answer, use the question tool instead.
+Don't call it for progress, a summary of finished work, an offer at the end of a reply ("Want me to…?"), or anything already waiting on the user as a question or a permission prompt.
+In a subagent, ask your parent with the question tool for decisions it can make; use needs_user only for what only the user can do.
+Call needs_user_done with its id once the user has answered or done it, or once it no longer applies.
+
+Call work_link when this session starts working on a GitHub issue or pull request: one the user names as the task, one you open, or the pull request for a branch you push. Pass parent when a pull request belongs to an issue you linked. Don't link items you only read for reference. Call work_unlink when the session stops working on one.
+</work-card>`;
+
+function failed(error: unknown) {
+  Effect.runSync(
+    Effect.logWarning({ code: "work.guidance_failed", reason: diagnosticReason(error) }),
+  );
+}
+
+/**
+ * Tells agents when to call the Work tools. Context hooks on purpose: compaction, generate and
+ * title requests must not carry it. The tool descriptions stay what each tool does; this says when.
+ */
+export async function registerWorkGuidance(ctx: Plugin.Context) {
+  const generic = await ctx.session.hook("context", (event) => {
+    try {
+      if (!event.tools.needs_user) return;
+      event.system.push({ type: "text", text: WORK_GUIDANCE });
+    } catch (error) {
+      failed(error);
+    }
+  });
+  // claude-agent sends `claudeCodeInstructions`, built from `system` before plugin hooks run, so
+  // `system` never reaches it. Prepend: the cc-proxy routing marker must stay last.
+  const claude = await ctx.session.hook(
+    "context",
+    (event) => {
+      try {
+        if (!event.tools.needs_user) return;
+        const instructions = event.options.claudeCodeInstructions;
+        event.options.claudeCodeInstructions =
+          WORK_GUIDANCE + "\n\n" + (typeof instructions === "string" ? instructions : "");
+      } catch (error) {
+        failed(error);
+      }
+    },
+    { providerID: "claude-agent" },
+  );
+  return () => {
+    generic.dispose();
+    claude.dispose();
+  };
+}

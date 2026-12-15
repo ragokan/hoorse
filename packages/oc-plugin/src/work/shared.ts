@@ -1,0 +1,287 @@
+// The Work card's shared shapes: the session record the plugin writes, `work.state`'s answer and the
+// strings every client draws. Pure and dependency-free so the plugin, its TUI part, Hoorse's protocol
+// package and the app all import one copy (`hoorse-oc-plugin/work`, re-exported as
+// `@hoorse/protocol/work`). Contract: ~/.local/state/hoorse/work-card/INTERFACES.md
+
+/** The session metadata key that holds the record. Separate from `opencode-improved` so an older plugin keeps it. */
+export const WORK_KEY = "opencode-improved.work";
+
+export const WORK_LIMITS = { links: 50, needs: 20, title: 120, detail: 1000 } as const;
+
+/** The nested-repository scan `work.state` and the daemon's `git.repos` both use. */
+export const REPO_SCAN = {
+  maxDepth: 2,
+  maxRepos: 64,
+  /** Upper bound on the directories a scan reads, so a huge folder costs no more than this. */
+  maxVisited: 2000,
+  /** Folders skipped by name; any name starting with "." is skipped too. */
+  skip: ["node_modules"],
+  discoveryCacheMs: 5 * 60_000,
+  statusCacheMs: 15_000,
+} as const;
+
+/** How long `work.state` serves a link or pull request from its cache. */
+export const LINK_CACHE_MS = 60_000;
+
+// ---- the record ----
+
+export type LinkKind = "issue" | "pr";
+
+export interface WorkLink {
+  /** Always fully qualified and canonical: `owner/repo#123`. */
+  ref: string;
+  kind: LinkKind;
+  /** The ref of the link this one nests under. */
+  parent?: string;
+  /** The title at link time; shown when live state is missing. */
+  title: string;
+  /** Epoch ms. */
+  added: number;
+  /** The `work_link` call that added it (Show in chat). */
+  messageID?: string;
+  callID?: string;
+  /** The agent that linked it (`Build`). */
+  agent?: string;
+}
+
+export interface WorkNeed {
+  /** `need_` + a random suffix. */
+  id: string;
+  title: string;
+  detail?: string;
+  /** The `needs_user` call: where Hoorse scrolls to. */
+  messageID: string;
+  callID: string;
+  /** Epoch ms. */
+  created: number;
+  /** The agent that raised it. */
+  agent?: string;
+}
+
+export interface WorkRecord {
+  v: 1;
+  sessionID: string;
+  rev: number;
+  links: WorkLink[];
+  needs: WorkNeed[];
+}
+
+/** The ops the plugin's writer applies. Only `needs.resolve` is admitted over `annotations.apply`. */
+export type WorkOp =
+  | { op: "work.link"; link: Omit<WorkLink, "added"> }
+  | { op: "work.unlink"; ref: string }
+  | { op: "needs.add"; need: Omit<WorkNeed, "created"> }
+  | { op: "needs.resolve"; id: string };
+
+export const EMPTY_WORK = Object.freeze({ links: [], needs: [] }) as {
+  readonly links: readonly WorkLink[];
+  readonly needs: readonly WorkNeed[];
+};
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+const str = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+
+function link(value: unknown): WorkLink | undefined {
+  if (!isObject(value) || !str(value.ref) || !str(value.title)) return undefined;
+  if (value.kind !== "issue" && value.kind !== "pr") return undefined;
+  if (typeof value.added !== "number") return undefined;
+  return {
+    ref: value.ref,
+    kind: value.kind,
+    title: value.title,
+    added: value.added,
+    ...(str(value.parent) ? { parent: value.parent } : {}),
+    ...(str(value.messageID) ? { messageID: value.messageID } : {}),
+    ...(str(value.callID) ? { callID: value.callID } : {}),
+    ...(str(value.agent) ? { agent: value.agent } : {}),
+  };
+}
+
+function need(value: unknown): WorkNeed | undefined {
+  if (!isObject(value) || !str(value.id) || !str(value.title)) return undefined;
+  if (!str(value.messageID) || !str(value.callID) || typeof value.created !== "number")
+    return undefined;
+  return {
+    id: value.id,
+    title: value.title,
+    messageID: value.messageID,
+    callID: value.callID,
+    created: value.created,
+    ...(str(value.detail) ? { detail: value.detail } : {}),
+    ...(str(value.agent) ? { agent: value.agent } : {}),
+  };
+}
+
+/**
+ * The session's own record, or null. A record copied from a parent or a fork names another owner
+ * and reads as none. Entries that don't parse are dropped one by one, so one bad entry hides only itself.
+ */
+export function readWork(session: {
+  id: string;
+  metadata?: Readonly<Record<string, unknown>> | null;
+}): WorkRecord | null {
+  const value = session.metadata?.[WORK_KEY];
+  if (!isObject(value) || value.v !== 1 || value.sessionID !== session.id) return null;
+  const rev = value.rev;
+  if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) return null;
+  const links = Array.isArray(value.links) ? value.links.flatMap((entry) => link(entry) ?? []) : [];
+  const needs = Array.isArray(value.needs) ? value.needs.flatMap((entry) => need(entry) ?? []) : [];
+  return { v: 1, sessionID: session.id, rev, links, needs };
+}
+
+// ---- live state (`work.state`) ----
+
+export type GhStatus = "ok" | "missing" | "signed-out";
+export type LinkStateName = "open" | "draft" | "merged" | "closed";
+export type ChecksState = "pass" | "fail" | "pending";
+export type ReviewState = "approved" | "changes" | "required" | "none";
+export type MergeState =
+  | "ready"
+  | "checks"
+  | "review"
+  | "conflicts"
+  | "behind"
+  | "draft"
+  | "unknown";
+
+export interface ChecksSummary {
+  passed: number;
+  total: number;
+  state: ChecksState;
+  /** Names of failed checks, at most 3. */
+  failed?: string[];
+}
+
+export interface LinkState {
+  title: string;
+  state: LinkStateName;
+  url: string;
+  checks?: ChecksSummary;
+  review?: ReviewState;
+  merge?: MergeState;
+  /** A pull request's base: the ref of another linked pull request when its branch is one, else the branch name. */
+  base?: string;
+  /** Epoch ms the value was read from GitHub. */
+  fetched: number;
+  /** The last read failed; the value is the previous one. */
+  stale: boolean;
+}
+
+export interface BranchPr {
+  ref: string;
+  number: number;
+  state: LinkStateName;
+  url: string;
+  /** The pull request's title, cut to WORK_LIMITS.title characters; absent when GitHub gave none. */
+  title?: string;
+  checks?: ChecksSummary;
+}
+
+export interface CheckoutState {
+  /** Absolute path. */
+  path: string;
+  /** The folder's name. */
+  name: string;
+  /** Path relative to the session's folder; "." for the folder itself. */
+  rel: string;
+  /** null while detached. */
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  /** Uncommitted files (tracked changes and untracked) and their line counts. */
+  files: number;
+  added: number;
+  removed: number;
+  last?: { sha: string; subject: string; at: number };
+  /** The branch's pull request; null when it has none, absent when unknown (no gh, no remote). */
+  pr?: BranchPr | null;
+  /** `owner/repo` of the origin remote when it is on GitHub. */
+  remote?: string;
+}
+
+export type RepoState =
+  | { kind: "tree"; checkout: CheckoutState }
+  | {
+      kind: "checkouts";
+      /** The session folder's name (the section's "in rendair"). */
+      root: string;
+      /** Checkouts that match a linked repository or have changes or unpushed commits, busiest first. */
+      shown: CheckoutState[];
+      /** The rest, drawn when "N more" unfolds. */
+      others: { path: string; name: string; rel: string; branch: string | null }[];
+    };
+
+export interface WorkStateRequest {
+  sessionID: string;
+}
+
+export interface WorkStateResponse {
+  /** By `WorkLink.ref`. A ref gh couldn't read is absent. */
+  links: Record<string, LinkState>;
+  repo: RepoState | null;
+  gh: GhStatus;
+}
+
+// ---- strings every client draws ----
+
+export const REVIEW_LABEL: Record<ReviewState, string> = {
+  approved: "Approved",
+  changes: "Changes requested",
+  required: "Review required",
+  none: "Not requested",
+};
+
+export const MERGE_LABEL: Record<MergeState, string> = {
+  ready: "Ready to merge",
+  checks: "Blocked by a check",
+  review: "Needs a review",
+  conflicts: "Has conflicts",
+  behind: "Behind the base",
+  draft: "Draft",
+  unknown: "Unknown",
+};
+
+export const GH_NOTE: Record<Exclude<GhStatus, "ok">, string> = {
+  missing: "gh isn't installed on this host",
+  "signed-out": "gh isn't signed in on this host",
+};
+
+/** `9/9`, or null while a link has no checks. */
+export function checksLabel(checks: ChecksSummary | undefined): string | null {
+  return checks && checks.total > 0 ? `${checks.passed}/${checks.total}` : null;
+}
+
+/** `#123` for a ref in the same repository as `relativeTo`, else `owner/repo#123`. */
+export function shortRef(ref: string, relativeTo?: string): string {
+  const at = ref.lastIndexOf("#");
+  if (at < 0) return ref;
+  const repo = ref.slice(0, at);
+  const other = relativeTo?.slice(0, Math.max(0, relativeTo.lastIndexOf("#")));
+  return other && repo.toLowerCase() === other.toLowerCase() ? ref.slice(at) : ref;
+}
+
+/**
+ * A nested link's title without the part it shares with its parent's: the parent's whole title (or
+ * its leading words, at least two) and the separator after it. The title itself when nothing is shared
+ * or nothing would be left.
+ */
+export function trimSharedPrefix(parentTitle: string, title: string): string {
+  const parent = parentTitle.trim().split(/\s+/);
+  const words = title.trim().split(/\s+/);
+  let shared = 0;
+  while (
+    shared < parent.length &&
+    shared < words.length &&
+    parent[shared]!.toLowerCase() === words[shared]!.toLowerCase()
+  )
+    shared++;
+  if (shared < Math.min(2, parent.length)) return title;
+  const rest = words
+    .slice(shared)
+    .join(" ")
+    .replace(/^[\s:\-–—·|/]+/, "");
+  return rest ? rest[0]!.toUpperCase() + rest.slice(1) : title;
+}

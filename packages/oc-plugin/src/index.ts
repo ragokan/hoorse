@@ -15,11 +15,14 @@ import { registerImageBudget } from "./media/register";
 import { registerModelFallback } from "./model-fallback/register";
 import { createProjectsRpc } from "./projects/register";
 import { createUsageSidebarRpc } from "./usage-sidebar/register";
+import { createWorkStateRpc } from "./work/register";
 import { createCatalogRpc } from "./catalog/register";
 import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
 import { createDelegation } from "./delegation/tools";
 import { createPeerTools } from "./peers/tools";
+import { registerWorkGuidance } from "./work/guidance";
+import { createWorkTools } from "./work/tools";
 import { startPeerCleanup } from "./peers/cleanup";
 import { createCleanup } from "./runtime/cleanup";
 import { fiberFailureProblems, setFiberFailureReporter } from "./runtime/fiber-failures";
@@ -50,7 +53,8 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     reportOwnServiceHealth(ctx);
     const delegation: DelegationCatalog = contributions.delegation ?? (await createDelegation(ctx));
     cleanup.add(() => delegation.close?.());
-    const tools = [...delegation.tools, ...createPeerTools(ctx)];
+    const tools = [...delegation.tools, ...createPeerTools(ctx), ...createWorkTools(ctx)];
+    cleanup.add(await registerWorkGuidance(ctx));
     const catalog = await registerDelegationCatalog(ctx, { ...delegation, tools });
     cleanup.add(() => catalog.close());
     // Like the catalog transform, unloading the plugin disposes this registration.
@@ -77,6 +81,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       ...(delegation.rpc === undefined ? [] : [delegation.rpc]),
       await createProjectsRpc(ctx),
       createUsageSidebarRpc(ctx),
+      createWorkStateRpc(ctx),
       ...(contributions.rpc ?? []),
     ];
     const definition: Rpc.PortableDefinition = {

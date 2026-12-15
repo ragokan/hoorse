@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ghStatus, resolveRef, runGh } from "./gh.js";
+import { installFakeGh } from "./fake-gh.js";
+
+const statusKey = Symbol.for("opencode-improved.work.gh-status.v1");
+const savedPath = process.env.PATH;
+let dir: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "work-gh-"));
+  delete (globalThis as Record<symbol, unknown>)[statusKey];
+});
+
+afterEach(async () => {
+  process.env.PATH = savedPath;
+  delete (globalThis as Record<symbol, unknown>)[statusKey];
+  await rm(dir, { recursive: true, force: true });
+});
+
+function useFake(script: Parameters<typeof installFakeGh>[1]) {
+  const fake = installFakeGh(dir, script);
+  process.env.PATH = fake.env.PATH;
+  return fake;
+}
+
+test("runGh returns stdout on success and records its arguments", async () => {
+  const fake = useFake({ "api repos/x/y": { stdout: '{"ok":true}\n' } });
+  expect(await runGh(["api", "repos/x/y"])).toEqual({ ok: true, value: '{"ok":true}\n' });
+  expect(fake.calls()).toEqual([["api", "repos/x/y"]]);
+});
+
+test("runGh maps a missing gh binary to missing", async () => {
+  process.env.PATH = join(dir, "empty");
+  const result = await runGh(["auth", "status"]);
+  expect(result).toMatchObject({ ok: false, reason: "missing" });
+  if (!result.ok) expect(result.message).toContain("isn't installed");
+});
+
+test("runGh maps signed-out and not-found stderr to plain reasons", async () => {
+  useFake({
+    "auth status": { stderr: "You are not logged in to github.com. Run gh auth login\n", code: 1 },
+  });
+  expect(await runGh(["auth", "status"])).toMatchObject({ ok: false, reason: "signed-out" });
+
+  useFake({
+    "api graphql": {
+      stderr: "GraphQL: Could not resolve to an issue or pull request with the number 9.\n",
+      code: 1,
+    },
+  });
+  expect(await runGh(["api", "graphql"])).toMatchObject({ ok: false, reason: "not-found" });
+
+  useFake({ "api graphql": { stderr: "HTTP 404: Not Found\n", code: 1 } });
+  expect(await runGh(["api", "graphql"])).toMatchObject({ ok: false, reason: "not-found" });
+
+  useFake({ "api graphql": { stderr: "HTTP 500: boom\n", code: 1 } });
+  expect(await runGh(["api", "graphql"])).toMatchObject({
+    ok: false,
+    reason: "failed",
+    message: "HTTP 500: boom",
+  });
+});
+
+test("runGh times out instead of hanging", async () => {
+  useFake({ "auth status": { stdout: "late", delayMs: 2_000 } });
+  const started = Date.now();
+  const result = await runGh(["auth", "status"], { timeoutMs: 80 });
+  expect(result).toMatchObject({ ok: false, reason: "failed" });
+  if (!result.ok) expect(result.message).toContain("timed out");
+  expect(Date.now() - started).toBeLessThan(1_500);
+});
+
+test("ghStatus reports ok, signed-out and missing and caches for 60 seconds", async () => {
+  useFake({ "auth status": { stdout: "Logged in to github.com\n" } });
+  expect(await ghStatus()).toBe("ok");
+
+  delete (globalThis as Record<symbol, unknown>)[statusKey];
+  useFake({
+    "auth status": { stderr: "You are not logged in to github.com. Run gh auth login\n", code: 1 },
+  });
+  expect(await ghStatus()).toBe("signed-out");
+
+  delete (globalThis as Record<symbol, unknown>)[statusKey];
+  process.env.PATH = join(dir, "empty");
+  expect(await ghStatus()).toBe("missing");
+
+  // Cached: a now-working gh is not consulted until the TTL expires.
+  const fake = useFake({ "auth status": { stdout: "Logged in\n" } });
+  expect(await ghStatus()).toBe("missing");
+  expect(fake.calls()).toEqual([]);
+});
+
+function graphqlResponse(node: unknown, nameWithOwner = "Owner/Repo") {
+  return JSON.stringify({
+    data: { repository: { nameWithOwner, issueOrPullRequest: node } },
+  });
+}
+
+test("resolveRef maps an issue and a pull request with the canonical name", async () => {
+  useFake({
+    "api graphql": {
+      stdout: graphqlResponse({
+        __typename: "PullRequest",
+        title: "Add the card",
+        url: "https://github.com/Owner/Repo/pull/12",
+        state: "OPEN",
+        isDraft: true,
+        merged: false,
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "owner/repo", number: 12 })).toEqual({
+    ok: true,
+    value: {
+      ref: "Owner/Repo#12",
+      kind: "pr",
+      title: "Add the card",
+      url: "https://github.com/Owner/Repo/pull/12",
+      state: "draft",
+    },
+  });
+
+  useFake({
+    "api graphql": {
+      stdout: graphqlResponse(
+        {
+          __typename: "Issue",
+          title: "A bug",
+          url: "https://github.com/Owner/Repo/issues/3",
+          state: "CLOSED",
+        },
+        "Owner/Repo",
+      ),
+    },
+  });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 3 })).toMatchObject({
+    ok: true,
+    value: { ref: "Owner/Repo#3", kind: "issue", state: "closed", title: "A bug" },
+  });
+
+  useFake({
+    "api graphql": {
+      stdout: graphqlResponse({
+        __typename: "PullRequest",
+        title: "Merged one",
+        url: "https://github.com/Owner/Repo/pull/4",
+        state: "MERGED",
+        isDraft: false,
+        merged: true,
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 4 })).toMatchObject({
+    ok: true,
+    value: { state: "merged", kind: "pr" },
+  });
+});
+
+test("resolveRef passes owner and name as raw strings and only number coerced", async () => {
+  const fake = useFake({
+    "api graphql": {
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            nameWithOwner: "12345/67890",
+            issueOrPullRequest: {
+              __typename: "Issue",
+              title: "Numeric repo",
+              url: "https://github.com/12345/67890/issues/7",
+              state: "OPEN",
+            },
+          },
+        },
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "12345/67890", number: 7 })).toMatchObject({
+    ok: true,
+    value: { ref: "12345/67890#7", kind: "issue", title: "Numeric repo" },
+  });
+  const call = fake.calls().find((entry) => entry[0] === "api" && entry[1] === "graphql");
+  expect(call).toBeDefined();
+  expect(call!.slice(2, 4)).toEqual(["-f", expect.stringContaining("query=")]);
+  expect(call).toContain("owner=12345");
+  expect(call).toContain("name=67890");
+  expect(call).toContain("number=7");
+  const owners = call!.flatMap((arg, index) => (arg === "owner=12345" ? [call![index - 1]] : []));
+  const names = call!.flatMap((arg, index) => (arg === "name=67890" ? [call![index - 1]] : []));
+  const numbers = call!.flatMap((arg, index) => (arg === "number=7" ? [call![index - 1]] : []));
+  expect(owners).toEqual(["-f"]);
+  expect(names).toEqual(["-f"]);
+  expect(numbers).toEqual(["-F"]);
+});
+
+test("resolveRef maps GraphQL not-found errors and unreadable output", async () => {
+  useFake({
+    "api graphql": {
+      stdout: JSON.stringify({
+        errors: [
+          { message: "Could not resolve to an Issue or PullRequest with the number of 99." },
+        ],
+      }),
+    },
+  });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 99 })).toMatchObject({
+    ok: false,
+    reason: "not-found",
+  });
+
+  useFake({ "api graphql": { stdout: JSON.stringify({ data: { repository: null } }) } });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 99 })).toMatchObject({
+    ok: false,
+    reason: "not-found",
+  });
+
+  useFake({ "api graphql": { stdout: "not json" } });
+  expect(await resolveRef({ repo: "Owner/Repo", number: 1 })).toMatchObject({
+    ok: false,
+    reason: "failed",
+  });
+});

@@ -27,6 +27,13 @@ const Operation = Entry.and({ op: "'side-chat.open' | 'side-chat.close'", sessio
       op: o.op,
       unread: o.unread,
     })),
+  )
+  .or(
+    // The one work op admitted over RPC: dismissing a needs_user item from the app or TUI.
+    Entry.and({ op: "'needs.resolve'", id: "string > 0" }).pipe((o) => ({
+      op: o.op,
+      id: o.id,
+    })),
   );
 
 /** `annotations.apply`; expectedRev is compared with the stored revision. */

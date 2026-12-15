@@ -11,8 +11,10 @@ import {
   type ContextMessage,
   type ContextModel,
   type SidebarSource,
+  type Tone,
   type UsageRow,
 } from "./sidebar-figures";
+import { createWorkSidebar, type WorkSidebarOptions } from "./work";
 
 /** The universal renderer's node functions: OpenTUI's in the TUI, a plain tree in tests. */
 export interface Dom {
@@ -60,7 +62,7 @@ function isSource(value: unknown): value is UsageSource {
 export function registerUsageSidebar(
   context: Plugin.Context,
   dom: Dom,
-  options: { contextReplaced?: () => boolean; every?: Every } = {},
+  options: { contextReplaced?: () => boolean; every?: Every; work?: WorkSidebarOptions } = {},
 ) {
   const contextReplaced =
     options.contextReplaced ??
@@ -105,9 +107,9 @@ export function registerUsageSidebar(
       dom.insertNode(node, typeof child === "string" ? dom.createTextNode(child) : child);
     return node;
   };
-  const bold = (value: string) => {
+  const bold = (child: object | string) => {
     const node = dom.createElement("b");
-    dom.insertNode(node, dom.createTextNode(value));
+    dom.insertNode(node, typeof child === "string" ? dom.createTextNode(child) : child);
     return node;
   };
   // A span takes its color in `style`; OpenTUI ignores a plain `fg` on one.
@@ -152,15 +154,22 @@ export function registerUsageSidebar(
   function usageSection(rows: readonly UsageRow[]) {
     if (!rows.length) return null;
     const { muted } = context.theme.text;
-    const tones = {
+    const warning = context.theme.text.feedback.warning.base;
+    // The theme has no stronger orange: the bolder tone (86 to 99%) is the warning colour, in bold.
+    const tones: Record<Tone, unknown> = {
       default: muted,
-      warning: context.theme.text.feedback.warning.base,
+      warning,
+      strong: warning,
       danger: context.theme.text.feedback.error.base,
     };
     const lines = rows.map((row) => {
       const parts: (object | string)[] = [row.label];
       row.windows.forEach((window, index) => {
-        parts.push(`${index ? " / " : ""}${window.lead}`, span(tones[window.tone], window.text));
+        const figure = span(tones[window.tone], window.text);
+        parts.push(
+          `${index ? " / " : ""}${window.lead}`,
+          window.tone === "strong" ? bold(figure) : figure,
+        );
         if (window.tail) parts.push(window.tail);
       });
       return text(muted, ...parts);
@@ -172,39 +181,77 @@ export function registerUsageSidebar(
    * One claim's contents. Solid re-runs the accessor when a figure it read changes; the nodes are
    * built again only when what they show changed, so a streaming reply costs no new nodes.
    */
-  function view(sessionID: () => string, withContext: boolean) {
+  function view(sessionID: () => string, parts: { context?: boolean; usage?: boolean }) {
     let shown: string | undefined;
     let theme: unknown;
     let nodes: object[] = [];
     return () => {
-      const drawn = withContext ? contextSection(sessionID()) : null;
-      const rows = usageRows(
-        orderSources(usage.opencode ? [...usage.sources, usage.opencode] : usage.sources),
-      );
+      const drawn = parts.context ? contextSection(sessionID()) : null;
+      const rows = parts.usage
+        ? usageRows(
+            orderSources(usage.opencode ? [...usage.sources, usage.opencode] : usage.sources),
+          )
+        : [];
       const key = JSON.stringify([drawn?.key ?? null, rows]);
       if (key === shown && theme === context.theme) return nodes;
       shown = key;
       theme = context.theme;
-      nodes = [drawn?.build(), usageSection(rows)].filter((node) => node != null);
+      nodes = [drawn?.build(), parts.usage ? usageSection(rows) : null].filter(
+        (node) => node != null,
+      );
       return nodes;
+    };
+  }
+
+  const work = createWorkSidebar(context, dom, options.work);
+
+  /**
+   * One prepend claim always draws the Work sections between Context (when the built-in is off)
+   * and Usage (when the built-in is off): Context, Needs you, Links, Repository, Usage. Each part
+   * is an accessor merged into one list so Solid tracks every figure, record and state it reads.
+   */
+  function topView(input: { sessionID: string }) {
+    const workView = work.view(() => input.sessionID);
+    const contextOff = contextReplaced();
+    const contextView = contextOff ? view(() => input.sessionID, { context: true }) : null;
+    const usageView = contextOff ? view(() => input.sessionID, { usage: true }) : null;
+    // Each part returns the same node array while its own text holds; the merged list is new only
+    // then, so Solid keeps the existing children when nothing drawn changed.
+    let last:
+      | { contextNodes: object[]; workNodes: object[]; usageNodes: object[]; merged: object[] }
+      | undefined;
+    return () => {
+      const contextNodes = contextView ? contextView() : [];
+      const workNodes = workView();
+      const usageNodes = usageView ? usageView() : [];
+      if (
+        last &&
+        last.contextNodes === contextNodes &&
+        last.workNodes === workNodes &&
+        last.usageNodes === usageNodes
+      )
+        return last.merged;
+      const merged = [...contextNodes, ...workNodes, ...usageNodes];
+      last = { contextNodes, workNodes, usageNodes, merged };
+      return merged;
     };
   }
 
   const claims = [
     context.ui.slot({
       prepend: "sidebar.content",
-      render: (input: { sessionID: string }) =>
-        contextReplaced() ? view(() => input.sessionID, true) : null,
+      render: (input: { sessionID: string }) => topView(input),
     }),
     context.ui.slot({
       append: "sidebar.content",
       render: (input: { sessionID: string }) =>
-        contextReplaced() ? null : view(() => input.sessionID, false),
+        contextReplaced() ? null : view(() => input.sessionID, { usage: true }),
     }),
   ];
   return () => {
     stopped = true;
     stopPolling();
+    work.stop();
     for (const remove of claims) remove();
   };
 }

@@ -32,12 +32,17 @@ export function createUsageSidebarRpc(
   async function claude(): Promise<UsageSource | null> {
     const pool = await resolvePool(ctx.options);
     const accounts = typeof pool === "string" ? undefined : (await pool.quota()).accounts;
-    if (!accounts?.some((account) => account.enabled)) return null;
+    const enabled = accounts?.filter((account) => account.enabled) ?? [];
+    if (!accounts || !enabled.length) return null;
     const now = Date.now();
     return {
       id: "claude",
       label: "Claude",
       unit: "percent",
+      pool: {
+        accounts: enabled.length,
+        eligible: enabled.filter((account) => account.eligible).length,
+      },
       windows: ["5h", "7d"].map((key) => ({
         label: key,
         value: poolUsed(accounts, key, now).used,

@@ -1,0 +1,80 @@
+// The Work card over the fixture host: it shows, a dismissal removes its row, a link unfolds, a work tree reads.
+//   nsh test src/features/work/dev/work-card.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+
+const KEY = "@hoorse:dev/work-card";
+
+async function start(session: string, variant: string, width = 1280, height = 720): Promise<App> {
+  const app = await open("./Entry.tsx", {
+    platform: "macos",
+    width,
+    height,
+    storage: { [KEY]: JSON.stringify({ session, variant }) },
+  });
+  await app.waitFor("id:work-card", { timeout: 20_000 });
+  return app;
+}
+
+test("the column card shows needs, links and repositories", async () => {
+  using app = await start("card", "column");
+  await app.waitFor("id:work-need-needs_user:ses_fx_work_card:need_fx_slug");
+  expect(app.shows("text:Needs you")).toBe(true);
+  expect(app.shows("text:Links")).toBe(true);
+  await app.waitFor("text:Repositories");
+  expect(app.shows("text:in rendair")).toBe(true);
+  expect(app.shows("text:rendair-next-v1")).toBe(true);
+  expect(app.shows("text:6 more checkouts")).toBe(true);
+  // The mockup's data: two needs, gh ok (no footer).
+  expect(app.shows("text:Run gh pr review 679")).toBe(true);
+  expect(app.shows("text:bun run test:e2e")).toBe(false);
+  expect(app.shows("text:gh isn't signed in on this host")).toBe(false);
+});
+
+test("a pending permission is a third need; a signed-out gh draws the footer once", async () => {
+  using three = await start("card-3", "column");
+  await three.waitFor("text:bun run test:e2e");
+  expect(three.shows("text:Permission")).toBe(true);
+  using footer = await start("gh-footer", "column");
+  await footer.waitFor("id:work-gh-note");
+  expect(footer.shows("text:gh isn't signed in on this host")).toBe(true);
+});
+
+test("a dismissal removes the row; a link unfolds on its own", async () => {
+  using app = await start("card", "column");
+  const need = "id:work-need-needs_user:ses_fx_work_card:need_fx_slug";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.press("id:work-need-dismiss-need_fx_slug");
+  await app.waitFor(need, { state: "gone" });
+  // The link unfolds: Failed, Review, Merge, Base, Linked and the actions.
+  expect(app.shows("id:work-link-details-rendair/rendair#680")).toBe(false);
+  await app.press("id:work-link-rendair/rendair#680");
+  await app.waitFor("id:work-link-details-rendair/rendair#680");
+  expect(app.shows("text:e2e (chromium)")).toBe(true);
+  expect(app.shows("text:Blocked by a check")).toBe(true);
+  expect(app.shows("text:Show in chat")).toBe(true);
+  await app.press("id:work-link-rendair/rendair#680");
+  await app.waitFor("id:work-link-details-rendair/rendair#680", { state: "gone" });
+});
+
+test("more checkouts unfold", async () => {
+  using app = await start("card", "column");
+  await app.press("id:work-more-checkouts");
+  await app.waitFor("id:work-checkout-other-docker");
+});
+
+test("a work tree shows its four rows", async () => {
+  using app = await start("tree", "column");
+  await app.waitFor("id:work-tree-branch");
+  expect(app.shows("text:Repository")).toBe(true);
+  expect(app.shows("text:3 uncommitted files")).toBe(true);
+  expect(app.shows("text:No pull request yet")).toBe(true);
+  expect(app.shows("text:8789c9c")).toBe(true);
+});
+
+test("the tab and sheet variants show the same sections", async () => {
+  using tab = await start("card", "tab");
+  expect(tab.shows("text:Needs you")).toBe(true);
+  using sheet = await start("card", "sheet", 390, 844);
+  await sheet.waitFor("id:work-link-rendair/rendair#680");
+});

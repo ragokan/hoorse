@@ -34,6 +34,13 @@ import type { OpenCodeBridge } from "../../opencode/index.js";
 import { bridgeClient } from "../../opencode/sdk-fetch.js";
 import type { PushPayload } from "./push-service.js";
 import { CompletionDelivery, completionEvent } from "@hoorse/protocol/completion-delivery";
+import {
+  buildNeedsPush,
+  workMetadataEvent,
+  workNeedIds,
+  workSessionEvent,
+  WorkNeeds,
+} from "./work-needs.js";
 
 const PRESENCE_MS = 3 * 60 * 1000;
 const RECENT_EVENTS_KEPT = 2_048;
@@ -103,6 +110,9 @@ export class OpenCodePush {
   private readonly questions = new WeakSet<SessionAttention>();
   private readonly proofs = new WeakMap<SessionAttention, boolean>();
   private readonly saved: PendingCompletions;
+  /** New needs_user items of each session, by need id; existing items at first sight never notify. */
+  private readonly workNeeds = new WorkNeeds();
+  private workNeedsWork: Promise<void> = Promise.resolve();
   private readonly initialized: Promise<void>;
   /** The saved state is loaded, so live events can be observed synchronously. */
   private restored = false;
@@ -185,6 +195,7 @@ export class OpenCodePush {
       this.catchUp(receivedAt);
       return;
     }
+    this.observeWorkNeeds(event);
     if (this.live) this.horizon = Math.max(this.horizon, receivedAt);
     if (!completionEvent(event.type)) return;
     if (typeof event.id === "string") {
@@ -211,6 +222,42 @@ export class OpenCodePush {
     } catch (err) {
       this.options.logger.error({ err }, "Failed to send OpenCode session push");
     }
+  }
+
+  /** Tracks a session introduction or a metadata update; each newly appearing need pushes once. */
+  private observeWorkNeeds(event: OpenCodeNativeEvent): void {
+    const intro = workSessionEvent(event);
+    if (intro) {
+      this.workNeeds.noteSession(intro.sessionID, intro.ids);
+      return;
+    }
+    const update = workMetadataEvent(event);
+    if (!update) return;
+    for (const _id of this.workNeeds.arrived(update.sessionID, update.ids))
+      this.scheduleNeedPush(update.sessionID);
+  }
+
+  private scheduleNeedPush(sessionID: string): void {
+    this.workNeedsWork = this.workNeedsWork
+      .then(() => this.pushNeed(sessionID))
+      .catch((err) => this.options.logger.error({ err, sessionID }, "Failed to send needs push"));
+  }
+
+  /** "Needs you" and the session's title only: nothing from the item's text leaves the host. */
+  private async pushNeed(sessionID: string): Promise<void> {
+    // A session whose chat is focused on a visible client already shows its need: no push.
+    if (this.closed || this.focused(sessionID) || !this.hasTokens()) return;
+    const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(5_000)]);
+    signal.throwIfAborted();
+    const session = await this.readSession(sessionID, signal);
+    signal.throwIfAborted();
+    if (!session || session.time?.archived || this.focused(sessionID)) return;
+    const payload = buildNeedsPush({
+      serverId: this.options.serverId,
+      sessionID,
+      session,
+    });
+    if (payload) await this.options.send(payload, signal);
   }
 
   /** Counted on arrival, before the event waits for restore, so a catch-up sees it at once. */
@@ -277,6 +324,12 @@ export class OpenCodePush {
       try {
         // Every unarchived session: a request on an idle session changes nothing on it.
         const sessions = await sessionInventory(this.opencode, signal);
+        if (signal.aborted || this.closed) return;
+        // First sight of each session: its open needs are the baseline, never notified. A known
+        // session's needs that appeared while the stream was down notify once here.
+        for (const session of sessions)
+          for (const _id of this.workNeeds.arrived(session.id, workNeedIds(session)))
+            this.scheduleNeedPush(session.id);
         const turns = await this.endedTurns(sessions, since, signal);
         if (signal.aborted || this.closed) return;
         for (const { sessionID, event } of turns)
@@ -460,6 +513,7 @@ export class OpenCodePush {
     try {
       await this.completions.close();
       await this.pending;
+      await this.workNeedsWork;
       await this.catchUpWork;
     } finally {
       this.completions.stop();

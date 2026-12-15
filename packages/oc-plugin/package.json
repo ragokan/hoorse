@@ -33,6 +33,7 @@
     "./registration-file": "./src/runtime/registration-file.ts",
     "./settlement-schema": "./aot/src/delegation/settlement.schema.js",
     "./sse": "./src/runtime/sse.ts",
+    "./work": "./src/work/shared.ts",
     "./src/*": "./src/*",
     "./test-utils/*": "./test-utils/*.ts"
   },

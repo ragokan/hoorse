@@ -57,7 +57,8 @@ export function contextFigures(
   return { tokens, percent: limit ? Math.round((tokens / limit) * 100) : undefined };
 }
 
-export type Tone = "default" | "warning" | "danger";
+/** A figure's tone: quiet, warning orange, the bolder orange, or danger red. */
+export type Tone = "default" | "warning" | "strong" | "danger";
 /**
  * A source's line: its name, then each window's label and figure. Every row's parts are padded so
  * the windows, and the `/` between them, fall in the same columns.
@@ -119,10 +120,31 @@ export function openCodeSource(limits: UsageLimits): SidebarSource | null {
   };
 }
 
-/** Hoorse's thresholds: from 70% used a window warns, and above 90% it is in danger. */
-export function usageTone(percent: number | null): Tone {
-  if (percent === null || percent < 70) return "default";
-  return percent > 90 ? "danger" : "warning";
+/**
+ * The tone of a usage percentage, as the app's `usageTone`
+ * (packages/app/src/core/ext/usage/averages.ts): the percent used, rounded to a whole number. Grey
+ * under 60, warning orange from 60 through 85, the bolder orange from 86 through 99, danger red at
+ * 100. A missing reading is grey. The plugin keeps its own copy because it cannot import the app;
+ * keep these thresholds in step with the app's.
+ */
+export function usageTone(used: number | null): Tone {
+  if (used === null || !Number.isFinite(used)) return "default";
+  const percent = Math.round(used);
+  if (percent >= 100) return "danger";
+  if (percent > 85) return "strong";
+  if (percent >= 60) return "warning";
+  return "default";
+}
+
+/**
+ * The Claude pool's tone, as the app's `poolTone`
+ * (packages/app/src/core/ext/usage/claude-pool.ts): no eligible account is danger, and with some
+ * ineligible accounts a window that would be grey reads warning.
+ */
+export function poolTone(used: number | null, pool: { accounts: number; eligible: number }): Tone {
+  if (pool.eligible === 0) return "danger";
+  const tone = usageTone(used);
+  return pool.eligible < pool.accounts && tone === "default" ? "warning" : tone;
 }
 
 /** Hoorse's strip figure: cents under ten dollars, whole dollars from ten, grouped from a thousand. */
@@ -131,10 +153,12 @@ export function formatUsd(value: number) {
   return dollars < 10 ? `$${value.toFixed(2)}` : `$${dollars.toLocaleString("en-US")}`;
 }
 
-function figure(unit: SidebarSource["unit"], value: number | null): { text: string; tone: Tone } {
-  if (unit === "usd") return { text: value === null ? "$–" : formatUsd(value), tone: "default" };
-  // The sign leads the figure: %17.
-  return { text: value === null ? "%–" : `%${Math.round(value)}`, tone: usageTone(value) };
+function figure(source: SidebarSource, value: number | null): { text: string; tone: Tone } {
+  if (source.unit === "usd")
+    return { text: value === null ? "$–" : formatUsd(value), tone: "default" };
+  // The sign leads the figure: %17. The figure shows the percent used, so the tone reads that too.
+  const tone = source.pool ? poolTone(value, source.pool) : usageTone(value);
+  return { text: value === null ? "%–" : `%${Math.round(value)}`, tone };
 }
 
 /**
@@ -147,7 +171,7 @@ export function usageRows(sources: readonly SidebarSource[]): UsageRow[] {
     label: source.label,
     windows: source.windows.map((window) => ({
       label: window.label,
-      ...figure(source.unit, window.value),
+      ...figure(source, window.value),
     })),
   }));
   const nameWidth = Math.max(0, ...rows.map((row) => row.label.length)) + 1;

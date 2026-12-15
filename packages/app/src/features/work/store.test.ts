@@ -1,0 +1,173 @@
+// The Work model over the fixture host: record, needs, links, work.state polling only while
+// shown (once on first show), keeping the last answer on failure, refetch after a link change,
+// optimistic needs.resolve with restore and toast on failure, and the call seam the rest of the
+// Work card relies on (work.state, annotations.apply needs.resolve).
+//   nsh test src/features/work/store.test.ts
+import { test } from "nsh/test";
+import { expect } from "nsh/test";
+import { effect, mount } from "nsh";
+import { createFixtureCore, fixtureIds, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../core/fixtures";
+import { until } from "../../core/ext/test-support";
+import { toast } from "../../ui";
+import { workModel } from "./store";
+
+async function ready() {
+  const core = createFixtureCore({ offlineHost: false });
+  const host = core.host("local")!;
+  await until(() => host.phase() === "ready", "the fixture host");
+  const fake = fixtureTransport(core);
+  seedWorkFixture(fake);
+  // Let the host's sync pick the seeded sessions up.
+  await host.sync();
+  await until(() => host.session(WORK_IDS.card) !== undefined, "the seeded card session");
+  return { core, host, fake };
+}
+
+const stateCalls = (fake: ReturnType<typeof fixtureTransport>, sessionID: string) =>
+  fake.calls.filter((call) => call.path.endsWith("/work.state") && (call.body as { input?: { sessionID?: string } })?.input?.sessionID === sessionID).length;
+
+test("record, links, needs, count and hasContent come from session metadata; links nest under their parent", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card);
+  expect(model.record()?.rev).toBe(3);
+  expect(model.links().map((link) => link.ref)).toEqual([
+    "rendair/rendair#675",
+    "rendair/rendair#677",
+    "rendair/rendair#679",
+    "rendair/rendair#680",
+  ]);
+  expect(model.links()[1]!.parent).toBe("rendair/rendair#675");
+  // Own needs_user, own permission, child's needs_user.
+  await until(() => model.needs().length >= 3, "the needs");
+  // Oldest first: the pending permission anchors on the session's busy time (older than both needs).
+  expect(model.needs().map((need) => [need.kind, need.title])).toEqual([
+    ["permission", "bun run test:e2e"],
+    ["needs_user", "Pick the admin route slug"],
+    ["needs_user", "Run gh pr review 679"],
+  ]);
+  // hasContent is true from the links before any state answer.
+  expect(model.hasContent()).toBe(true);
+  expect(stateCalls(fake, WORK_IDS.card)).toBe(0);
+  core.dispose();
+});
+
+test("work.state polls only while a placement shows the card: once on first show, then every 30 s", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card, { pollMs: 20 });
+  // Not shown: no poll. Observing reads once (so a repository-only session learns it has content).
+  const observed = mount(() => {
+    effect(() => model.observe());
+    return null;
+  });
+  await until(() => stateCalls(fake, WORK_IDS.card) >= 1, "the first state read");
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  // No placement shows it: the observed model does not poll past its single read.
+  expect(stateCalls(fake, WORK_IDS.card)).toBe(1);
+  expect(model.state()?.repo?.kind).toBe("checkouts");
+  expect(model.ghNote()).toBe("gh isn't signed in on this host");
+  // First show reads at once and starts polling.
+  const release = model.show();
+  await until(() => stateCalls(fake, WORK_IDS.card) >= 2, "the show read");
+  await until(() => stateCalls(fake, WORK_IDS.card) >= 4, "the 20 ms polls");
+  expect(model.visible()).toBe(true);
+  // Second placement showing does not cause a second poll loop; releasing both stops polling.
+  const release2 = model.show();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 55));
+  expect(model.visible()).toBe(true);
+  release2();
+  expect(model.visible()).toBe(false);
+  const after = stateCalls(fake, WORK_IDS.card);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(stateCalls(fake, WORK_IDS.card)).toBe(after);
+  observed();
+  core.dispose();
+});
+
+test("a failed work.state read keeps the last answer; a record link change refetches", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card, { pollMs: 100_000 });
+  const observed = mount(() => {
+    effect(() => model.observe());
+    return null;
+  });
+  await until(() => model.state() !== null, "the state answer");
+  const before = stateCalls(fake, WORK_IDS.card);
+  // Next read fails: the last answer stays.
+  fake.failures.set("POST /api/rpc/opencode-improved/work.state", new Error("offline"));
+  await model.refresh();
+  expect(model.state()?.repo?.kind).toBe("checkouts");
+  fake.failures.delete("POST /api/rpc/opencode-improved/work.state");
+  // A link added to the record (metadata updated): observe refetches work.state.
+  const session = host.session(WORK_IDS.card)!;
+  const work = session.metadata!["opencode-improved.work"] as { links: unknown[]; rev: number };
+  const next = { ...work, rev: work.rev + 1, links: [...work.links, { ref: "rendair/rendair#700", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads: cleanup", added: Date.now() }] };
+  fake.emit("session.metadata.updated", { sessionID: WORK_IDS.card, metadata: { ...session.metadata, "opencode-improved.work": next } });
+  await until(() => stateCalls(fake, WORK_IDS.card) > before, "the refetch on a link change");
+  expect(model.links().some((link) => link.ref === "rendair/rendair#700")).toBe(true);
+  observed();
+  core.dispose();
+});
+
+test("resolve removes a need at once, sends needs.resolve, and restores it with a toast on failure", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 3, "the needs");
+  const slug = model.needs().find((need) => need.needID === "need_fx_slug")!;
+  const resolving = model.resolve(slug);
+  // Optimistic: the row is gone before the call settles.
+  expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(false);
+  await resolving;
+  // The call went to annotations.apply as needs.resolve on the need's own session.
+  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_slug" }] });
+  // The metadata event/read confirms it: it stays gone after the optimistic set clears.
+  await until(() => (host.session(WORK_IDS.card)?.metadata?.["opencode-improved.work"] as { needs?: unknown[] } | undefined)?.needs?.length === 0, "the resolved record");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(false);
+  // The child's need still resolves through its own session.
+  const childNeed = model.needs().find((need) => need.needID === "need_fx_review")!;
+  await model.resolve(childNeed);
+  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.child, ops: [{ op: "needs.resolve", id: "need_fx_review" }] });
+  // A failing resolve restores the row and shows a toast.
+  const restored = await ready();
+  const failedModel = workModel(restored.host, WORK_IDS.card);
+  await until(() => failedModel.needs().length === 3, "the needs again");
+  restored.fake.addRpcHandler((method) => {
+    if (method === "annotations.apply") throw new Error("Session changed");
+    return undefined;
+  });
+  const need = failedModel.needs().find((candidate) => candidate.needID === "need_fx_slug")!;
+  await failedModel.resolve(need);
+  expect(failedModel.needs().some((candidate) => candidate.needID === "need_fx_slug")).toBe(true);
+  expect(toast.current()?.message).toBe("Session changed");
+  toast.dismiss();
+  restored.core.dispose();
+  core.dispose();
+});
+
+test("a failed run of the session shows an error need (one line) until the next prompt starts", async () => {
+  const { core, host, fake } = await ready();
+  const model = workModel(host, fixtureIds.failed);
+  const observed = mount(() => {
+    effect(() => model.observe());
+    return null;
+  });
+  await until(() => model.needs().some((need) => need.kind === "error"), "the error need");
+  const error = model.needs().find((need) => need.kind === "error")!;
+  expect(error.title).toBe("The model stopped unexpectedly.");
+  expect(error.sessionID).toBe(fixtureIds.failed);
+  // The next run starts: the error row goes.
+  fake.emit("session.execution.started", { sessionID: fixtureIds.failed });
+  await until(() => !model.needs().some((need) => need.kind === "error"), "the error to clear on a new run");
+  observed();
+  core.dispose();
+});
+
+test("a missing host has no content; work.state unknown session answers not found", async () => {
+  const { core, host, fake } = await ready();
+  const fakeModel = workModel(host, "ses_does_not_exist");
+  expect(fakeModel.hasContent()).toBe(false);
+  expect(fakeModel.count()).toBe(0);
+  await expect((host.api as { workState: (id: string) => Promise<unknown> }).workState("ses_does_not_exist")).rejects.toMatchObject({ status: 404 });
+  core.dispose();
+});
