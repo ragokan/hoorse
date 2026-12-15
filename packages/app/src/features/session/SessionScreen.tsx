@@ -69,6 +69,7 @@ import { composerSending, forkMenuShown, provideSessionRewind, sessionForkHandle
 import { MissingFolderNotice, PoolResumeNotice, SessionRevertNotice, SessionServiceNotice } from "./notices";
 import {
   cardHidden,
+  registerWorkStreamEnd,
   setCardHidden,
   useWorkSummary,
   workButtonAction,
@@ -536,9 +537,8 @@ export function SessionView(props: SessionViewProps) {
   // The Work shell: the session's summary drives the fixed Work tab's visibility, the header's
   // Work button and popover host, the phone toggle's count and the compact menu's Work item. Only
   // the main session route draws the column and popover (a panel session has its own Work tab).
-  effect(() => {
-    work.model().observe();
-  });
+  // A "dock" need jump scrolls this session's mounted stream to its end.
+  if (!props.panel) cleanup(registerWorkStreamEnd({ hostId: props.hostId, sessionId: props.sessionId }, () => stream?.scrollToEnd(true)));
   effect(() => {
     const current = scope();
     if (!current || current.sessionId !== props.sessionId) return;
