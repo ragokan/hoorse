@@ -1,0 +1,6 @@
+{
+  "name": "work-state-schema-probe",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts"
+}
