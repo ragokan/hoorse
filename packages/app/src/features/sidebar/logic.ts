@@ -175,6 +175,15 @@ export function sidebarShortcutNumber(targets: readonly SessionSelection[], serv
   return index >= 0 && index < 9 ? index + 1 : null;
 }
 
+/**
+ * A status group header's screen-reader label: a collapsed group also says how many sessions it holds
+ * (`Done group, 23 sessions`); an open one is just its name (`Done group`).
+ */
+export function statusGroupAccessibilityLabel(label: string, collapsed: boolean, count: number): string {
+  if (!collapsed) return `${label} group`;
+  return `${label} group, ${count} ${count === 1 ? "session" : "sessions"}`;
+}
+
 // ---- Sidebar row backdrop ----------------------------------------------------------------------
 
 export type SidebarSurfaceBackdrop = "surface-sidebar" | "surface-sidebar-hover" | "surface-sidebar-selected" | "surface2";

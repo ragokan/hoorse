@@ -15,6 +15,7 @@ import {
   selectSidebarGroupVisibility,
   sidebarSessionTargets,
   sidebarShortcutNumber,
+  statusGroupAccessibilityLabel,
   vcsCurrentBranch,
 } from "./logic";
 
@@ -95,6 +96,13 @@ test("session targets follow the display order of top-level rows and skip collap
   expect(resolveSessionTarget(targets, { delta: 1 }, { serverId: "local", sessionID: "b" })?.sessionID).toBe("a");
   expect(resolveSessionTarget(targets, { delta: -1 }, null)?.sessionID).toBe("b");
   expect(sidebarShortcutNumber(targets, "local", "b")).toBe(2);
+});
+
+test("a collapsed group's label says how many sessions it holds; an open one is its name alone", () => {
+  expect(statusGroupAccessibilityLabel("Done", true, 23)).toBe("Done group, 23 sessions");
+  expect(statusGroupAccessibilityLabel("Done", true, 1)).toBe("Done group, 1 session");
+  expect(statusGroupAccessibilityLabel("Done", false, 23)).toBe("Done group");
+  expect(statusGroupAccessibilityLabel("Pinned", true, 2)).toBe("Pinned group, 2 sessions");
 });
 
 test("branch answers", () => {
