@@ -813,10 +813,11 @@ host's own problems (`ext/logs`: `hostProblemGroup`, the host's problem groups).
 ## Sidebar
 
 ```ts
-class SidebarPrefs {                             // memory only: which status groups are collapsed
+class SidebarPrefs {                             // memory only: which status groups are collapsed; Done ("status:done") starts collapsed, every other key open
   ready(); loaded: Promise<void>;                // loading clears "core.sidebar.v1", which older versions saved the grouping, sort,
                                                  // filters and manual order under (the view is fixed now: Status grouping)
-  collapsed(key); toggleCollapsed(key);
+  collapsed(key); toggleCollapsed(key);          // collapsed(key) is the effective state (the DEFAULT_COLLAPSED map, Done true, else false);
+                                                 // toggleCollapsed flips that effective state, so it works on a group with a default
 }
 function createSidebarModel(core): SidebarModel;  // call in a component body (owns computeds)
 interface SidebarModel {

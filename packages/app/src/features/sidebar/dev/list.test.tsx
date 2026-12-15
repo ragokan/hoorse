@@ -150,10 +150,14 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
   expect(edge("ses_fx_idle")).toBe("#fce566ff");
+  // Done starts collapsed: open it so the row marked done stays listed.
+  await app.press("id:sidebar-status-group-done");
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
   // The status changes to done (Mark as done): the edge becomes the dim dot colour (foreground-muted).
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("text:Mark as done");
   await app.press("role:menuitem[Mark as done]");
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
   await app.waitUntil(() => edge("ses_fx_idle") === "#97949bff");
   app.dispose();
@@ -249,4 +253,68 @@ test("the resting kebab's scrim is opaque over the whole age slot: no digit ghos
   expect(stop).not.toBeNull();
   expect(Number(stop![1])).toBeLessThanOrEqual(25);
   app.dispose();
+});
+
+test("Done starts collapsed with its row count; one tap opens it, a second closes it, and only a collapsed group counts", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const done = "id:sidebar-status-group-done";
+  const count = "id:sidebar-status-group-count-done";
+  // The fixture has two done chats (ses_fx_done, ses_fx_aged); the header says so and its rows stay out of the list.
+  await app.waitFor(done);
+  expect(app.accessibility(done)).toMatchObject({ role: "button", label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  expect(app.count("id:sidebar-session-row-ses_fx_done")).toBe(0);
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
+  // Every other group starts open: a status group and the offline host's Unknown group both show their rows.
+  expect(app.accessibility("id:sidebar-status-group-idle")).toMatchObject({ label: "Idle group", expanded: true });
+  expect(app.accessibility("id:sidebar-status-group-unknown")).toMatchObject({ label: "Unknown group", expanded: true });
+  expect(app.count("id:sidebar-status-group-count-idle")).toBe(0);
+  expect(app.count("id:sidebar-status-group-count-unknown")).toBe(0);
+  // A tap opens Done: its rows appear, its count goes away and the spoken label drops the number.
+  await app.press(done);
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group", expanded: true });
+  expect(app.count(count)).toBe(0);
+  // A second tap closes it again: rows out, count and spoken label back.
+  await app.press(done);
+  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_done"));
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  expect(app.count(count)).toBe(1);
+  app.dispose();
+});
+
+test("a collapsed status group shows its row count at the right end of the header, muted, tabular, same size as the label and never under 12 pt", async () => {
+  // At the default UI size the label is sm (13 on both inputs); the count's meta step is 13 on a pointer and 12.5 on touch.
+  for (const [platform, width, height, countSize] of [["macos", 1200, 800, 13], ["android", 412, 915, 12.5]] as const) {
+    const app = await open(ENTRY, { platform, width, height, storage: { "@hoorse:dev/sidebar-scenario": "many" } });
+    await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+    const done = "id:sidebar-status-group-done";
+    const count = "id:sidebar-status-group-count-done";
+    await app.waitFor(done);
+    // "many": the fixture's two done chats plus ten added ones; all twelve are counted, not just the seven-row preview.
+    expect(app.accessibility(done)?.label).toBe("Done group, 12 sessions");
+    expect(app.accessibility(count)?.name).toBe("12");
+    const header = app.layout(done)!;
+    const label = app.layout(`${done} >> text:Done`)!;
+    const box = app.layout(count)!;
+    // The count sits at the header's right padding: the header's right edge less its px (10 pointer, 12 touch).
+    expect(Math.abs(box.x + box.width - (header.x + header.width - (platform === "android" ? 12 : 10)))).toBeLessThan(0.5);
+    expect(box.x).toBeGreaterThan(label.x + label.width);
+    // Muted, tabular body text, the same size as the label or one step smaller, and never under 12 pt.
+    const style = app.spanStyle(`${count} >> text:12`);
+    expect(style.color).toBe("#97949bff");
+    expect(style.fontSize).toBe(countSize);
+    expect(style.fontWeight).toBe(400);
+    const labelStyle = app.spanStyle(`${done} >> text:Done`);
+    expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
+    expect(style.fontSize).toBeGreaterThanOrEqual(12);
+    app.dispose();
+  }
+  // At a small Interface size the meta step shrinks below 12; the count stays at the 12 pt floor.
+  const small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }), "@hoorse:type-scale": "4" } });
+  await small.waitFor("id:sidebar-status-group-count-done");
+  expect(small.spanStyle("id:sidebar-status-group-count-done >> text:2").fontSize).toBe(12);
+  small.dispose();
 });
