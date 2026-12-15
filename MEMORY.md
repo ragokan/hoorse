@@ -121,6 +121,11 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
 
+- NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
+  when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
+  blocks. Lists use NSH's native `List` over plain arrays with stable keys; a custom
+  `ReadonlyListSource` brought back a scroll bug (`461a23a`).
+
 ## Working with agents
 
 - Start each implementer in its own worktree, from the base named in its brief, with explicit file

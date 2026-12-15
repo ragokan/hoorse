@@ -30,6 +30,10 @@ export interface FakeVcsFile {
   deletions: number;
   status: "added" | "deleted" | "modified";
   patch: string;
+  /** Binary files have no text diff (the pane shows the Binary file state). */
+  binary?: boolean;
+  /** Over the daemon's per-file diff cap (the pane shows the Diff too large state). */
+  tooLarge?: boolean;
 }
 
 export interface FakeCommit {
@@ -137,6 +141,7 @@ function statusOfFile(file: FakeVcsFile, staged: boolean, untracked: boolean): G
     deletions: untracked ? 0 : staged ? 0 : file.deletions,
     stagedAdditions: staged ? file.additions : 0,
     stagedDeletions: staged ? file.deletions : 0,
+    ...(file.binary ? { binary: true } : {}),
   };
 }
 
@@ -147,7 +152,8 @@ function diffOf(file: FakeVcsFile, staged: boolean): GitFileDiff {
     patch: file.patch,
     additions: file.additions,
     deletions: file.deletions,
-    tooLarge: false,
+    tooLarge: file.tooLarge === true,
+    ...(file.binary ? { binary: true } : {}),
   };
 }
 
@@ -155,6 +161,14 @@ export class FakeGit {
   private readonly repoMap = new Map<string, FakeRepo>();
   /** Nested repositories below a parent folder (the session folder is not itself a repository). */
   private readonly nestedRepos = new Map<string, { root: string; rel: string; submodule: boolean; repo: FakeRepo }[]>();
+  /** The next git.repos answer reports truncated (a cap was hit). */
+  reposTruncated = false;
+  /** Expected refusals for the app's tests: "repos" | "status" | "diff" -> error message (the daemon's error field). */
+  readonly failures = new Map<string, string>();
+  /** Every git.diff read (tests assert the hide-whitespace refetch). */
+  readonly diffCalls: { directory: string; path: string; staged: boolean; ignoreWhitespace: boolean }[] = [];
+  /** Every git.repos read, with its refresh flag (tests assert the Refresh button). */
+  readonly reposCalls: { directory: string; refresh: boolean }[] = [];
 
   constructor(
     private readonly emit: (type: string, directory: string) => void,
@@ -203,6 +217,8 @@ export class FakeGit {
   }
 
   private isUntracked(repo: FakeRepo, file: string): boolean {
+    // A staged file is tracked (its index entry exists), even when it was added since HEAD.
+    if (this.isStaged(repo, file)) return false;
     if (repo.untracked) return repo.untracked.includes(file);
     return repo.working.some((entry) => entry.file === file && entry.status === "added");
   }
@@ -214,7 +230,10 @@ export class FakeGit {
   // ---- daemon git RPCs (fixture) ----
 
   /** Repositories in or containing `directory`: the folder's own repo (if any) and its bounded nested repos. */
-  repos(directory: string, _options?: { refresh?: boolean }): GitReposPayload {
+  repos(directory: string, options?: { refresh?: boolean }): GitReposPayload {
+    this.reposCalls.push({ directory, refresh: options?.refresh === true });
+    const failure = this.failures.get("repos");
+    if (failure !== undefined) return { repos: [], truncated: false, error: failure };
     const base = directory.replace(/\/+$/, "");
     const repos: GitRepo[] = [];
     const own = this.repoMap.get(base);
@@ -243,10 +262,12 @@ export class FakeGit {
         ...(nested.submodule ? { submodule: true } : {}),
       });
     }
-    return { repos, truncated: false, error: null };
+    return { repos, truncated: this.reposTruncated, error: null };
   }
 
   status(directory: string): GitStatusPayload {
+    const failure = this.failures.get("status");
+    if (failure !== undefined) return { isRepo: true, error: failure };
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { isRepo: false, error: "Not a Git repository." };
     const files = repo.working.map((file) => statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file)));
@@ -264,7 +285,10 @@ export class FakeGit {
     };
   }
 
-  diff(input: { directory: string; path: string; staged: boolean }): GitDiffPayload {
+  diff(input: { directory: string; path: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
+    this.diffCalls.push({ directory: input.directory, path: input.path, staged: input.staged, ignoreWhitespace: input.ignoreWhitespace === true });
+    const failure = this.failures.get("diff");
+    if (failure !== undefined) return { file: null, error: failure };
     const repo = this.repo(input.directory);
     if (repo.provider !== "git") return { file: null, error: "Not a Git repository." };
     const file = repo.working.find((entry) => entry.file === input.path);

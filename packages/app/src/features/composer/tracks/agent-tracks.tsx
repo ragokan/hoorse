@@ -11,6 +11,7 @@ import { ensureArchived } from "../../history/archived";
 import { BackgroundWorkPill, createBackgroundWork } from "./background";
 import { BackgroundCommandPill } from "./background-command";
 import { ComposerTrackBar } from "./bar";
+import { openChangesTab } from "../../git/contracts";
 import { FolderDiffStatPill, useVisibleFolderDiffStat } from "./diff-stat";
 import { ComposerMcpControl, composerMcpFolder, mcpVisible, retainComposerMcp } from "./mcp";
 import { ParentAgentPill } from "./parent";
@@ -97,7 +98,8 @@ export function AgentTracks(props: {
 
   const work = createBackgroundWork(props.host, props.sessionId, !props.readOnly);
 
-  const diffStat = useVisibleFolderDiffStat({ host: props.host, directory });
+  const gitPill = useVisibleFolderDiffStat({ host: props.host, directory });
+  const diffStat = gitPill.stat;
 
   const visible = () =>
     props.backgroundCommandCount > 0 ||
@@ -157,7 +159,18 @@ export function AgentTracks(props: {
         />
         <If when={mcpFolder()}>{(folder) => <ComposerMcpControl hostId={props.hostId} folder={folder()} readOnly={props.readOnly} />}</If>
         <BackgroundWorkPill work={work} />
-        <FolderDiffStatPill stat={diffStat()} />
+        <FolderDiffStatPill
+          stat={diffStat()}
+          onPress={() => {
+            const folder = directory();
+            if (!folder) return;
+            const repoRoot = gitPill.pickRepoRoot();
+            openChangesTab({
+              scope: { hostId: props.hostId, folder, sessionId: props.sessionId },
+              ...(repoRoot ? { repoRoot } : {}),
+            });
+          }}
+        />
       </ComposerTrackBar>
     </If>
   );
