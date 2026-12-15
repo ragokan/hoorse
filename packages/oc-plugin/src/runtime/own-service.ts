@@ -68,6 +68,10 @@ export interface OwnServiceClient {
     >;
     session: Pick<OpenCodeClient["experimental"]["session"], "wait">;
   };
+  location: {
+    /** Resolves once the Location's plugin inventory lists this plugin (see activation.ts). */
+    ready(input: { directory: string; signal?: AbortSignal }): Promise<void>;
+  };
   rpc: {
     call(
       input: {
@@ -473,6 +477,10 @@ export function makeClient(info: {
             options,
           ),
       },
+    },
+    location: {
+      ready: ({ directory, signal }) =>
+        awaitLocationPlugins({ ...info.activation, base, headers, directory, signal }),
     },
     rpc: {
       async call({ rpcID, method, input, location, signal }, options) {

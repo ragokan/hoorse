@@ -312,9 +312,12 @@ not Hoorse's output polling or Stop action.
 ## Cold Location activation
 
 A Location activates its plugins on its first request and again after idle unload.
-`model.default` and the other native catalog reads can answer before activation. Use
-`GET /api/plugin` internally. Native catalog reads wait for the first local batch; RPCs wait for
-their own plugin's active or failed row, not the rest of the inventory. A failed row can leave
+`model.default` and the other native catalog reads can answer before activation: on 2.5.1 an
+empty list, then one without the config's providers (also right after a restart, when every
+Location is cold). Use `GET /api/plugin` internally. Native catalog reads wait for the first
+local batch; RPCs wait for their own plugin's active or failed row, not the rest of the
+inventory. opencode-improved's catalog RPCs can answer before their row appears, so they make
+that wait themselves, once per Location, through the plugin's own service. A failed row can leave
 an older revision running, so the RPC outcome stays authoritative. Package installs or config
 reloads can finish later. Refresh displayed catalogs on model/provider events rather than
 treating a warm inventory as a complete catalog. Never tunnel `/api/plugin` to app clients;
