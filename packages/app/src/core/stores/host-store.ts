@@ -3646,7 +3646,7 @@ export class HostStore {
     });
   }
 
-  /** "Mark as done" at the session's current execution boundary. */
+  /** "Mark as done" at the session's current execution boundary. A pinned chat is unpinned once the host accepts it; a Done mark that clears later does not re-pin it. */
   async markDone(sessionID: string): Promise<void> {
     const session = this.session(sessionID);
     if (!session) throw new ApiError("Unknown session.", 404);
@@ -3672,6 +3672,7 @@ export class HostStore {
         return next;
       });
     }
+    if (this.sessionPinnedAt(sessionID) !== null) await this.setPin(sessionID, false);
   }
 }
 

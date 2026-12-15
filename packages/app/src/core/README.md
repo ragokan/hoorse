@@ -500,6 +500,8 @@ class HostStore {
   **Waiting**. On a disconnected host, every session reads **Unknown**.
 - **Mark as done.** `HostStore.canMarkDone(id)` requires a supported, connected,
   idle, unarchived session with no activity, not done already. A row also needs a quiet subtree.
+  A pinned chat is unpinned once the host accepts the mark (`HostStore.markDone`, `setPin(id, false)`);
+  clearing the mark later does not re-pin it.
   `SidebarModel.canMarkDone(node)` checks that with the second rollup, quietness
   (`rollupBuckets(hosts, roots, "quietness")`). Quietness ignores the usage-limit warning and the
   nested failure mark, so shells or working children keep it from reading `idle`.

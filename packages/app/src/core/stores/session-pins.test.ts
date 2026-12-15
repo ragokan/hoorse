@@ -415,3 +415,61 @@ describe("optimistic Mark as done", () => {
     core.dispose();
   });
 });
+
+describe("Mark as done unpins a pinned chat", () => {
+  test("a pinned chat marked done is unpinned through the host, and leaves the Pinned group for Done", async () => {
+    const { core, host } = await pinned({ pins: [{ sessionID: fixtureIds.idle, pinnedAt: 5 }] });
+    const fake = fixtureTransport(core);
+    const sidebar = model(core);
+    await until(() => sidebar.pinned().length === 1, "the pinned chat in the sidebar");
+    await host.markDone(fixtureIds.idle);
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    // The host received the unpin after the Done mark was accepted, and the daemon's pins no longer list the chat.
+    expect(fake.pinRequests).toEqual([[fixtureIds.idle, false]]);
+    await until(() => host.sessionPinnedAt(fixtureIds.idle) === null, "the unpin to reach the host's marks");
+    expect(fake.pins).toEqual([]);
+    expect(sidebar.statusGroups().some((group) => group.key === "pinned")).toBe(false);
+    expect(sidebar.statusGroups().some((group) => group.key === "done" && group.nodes.some((entry) => entry.session.id === fixtureIds.idle))).toBe(true);
+    core.dispose();
+  });
+
+  test("undoing Done does not re-pin the chat", async () => {
+    const { core, host } = await pinned({ pins: [{ sessionID: fixtureIds.idle, pinnedAt: 5 }] });
+    const fake = fixtureTransport(core);
+    await host.markDone(fixtureIds.idle);
+    await until(() => host.sessionPinnedAt(fixtureIds.idle) === null, "the unpin");
+    // The daemon clears a Done mark when the chat gets activity again; the host re-reads its marks.
+    fake.done = fake.done.filter((entry) => entry.sessionID !== fixtureIds.idle);
+    const link = fixtureLink(core);
+    link.setStatus("offline");
+    link.setStatus("online");
+    await until(() => !host.sessionIsDone(fixtureIds.idle), "the cleared Done mark");
+    expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
+    expect(fake.pinRequests.filter(([, pinned]) => pinned)).toEqual([]);
+    core.dispose();
+  });
+
+  test("an unpinned chat marked done sends no pin request", async () => {
+    const { core, host } = await pinned();
+    const fake = fixtureTransport(core);
+    await host.markDone(fixtureIds.idle);
+    expect(host.sessionIsDone(fixtureIds.idle)).toBe(true);
+    expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
+    expect(fake.pinRequests).toEqual([]);
+    expect(fake.pins).toEqual([]);
+    core.dispose();
+  });
+
+  test("a refused Mark as done leaves the pin alone", async () => {
+    const { core, host } = await pinned({ pins: [{ sessionID: fixtureIds.idle, pinnedAt: 5 }] });
+    const fake = fixtureTransport(core);
+    fake.addRpcHandler((method) => {
+      if (method !== "marks.apply") return undefined;
+      throw new FakeCallError(400, { message: "The session changed; try again when it is Idle" });
+    });
+    await expect(host.markDone(fixtureIds.idle)).rejects.toThrow("The session changed");
+    expect(fake.pinRequests).toEqual([]);
+    expect(host.sessionPinnedAt(fixtureIds.idle)).toBe(5);
+    core.dispose();
+  });
+});
