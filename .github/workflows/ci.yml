@@ -178,7 +178,25 @@ jobs:
     if: needs.deps-access.outputs.available == 'true'
     runs-on: macos-15
     timeout-minutes: 40
+    outputs:
+      ios_sdk: ${{ steps.ios_sdk.outputs.available }}
     steps:
+      # The iOS job needs an iOS 27 SDK, which macos-15 images do not ship yet
+      # (SDK 18.5 on 2026-12-15). Check the SDK here, on a runner this job
+      # already needs, so the iOS job can skip without queueing for a macOS
+      # runner of its own (run 49537466112 waited 10m for a 6s skip).
+      - name: Check iOS simulator runtime
+        id: ios_sdk
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)
+          major=${sdk%%.*}
+          echo "iOS Simulator SDK: $sdk"
+          if [ "${major:-0}" -ge 27 ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::iOS simulator test skipped: nsh.json requires iOS 27.0, runner SDK is $sdk"
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
@@ -296,9 +314,10 @@ jobs:
       # Cap concurrent macOS runners. On run 49527504622 both macOS jobs
       # queued 15 minutes and were cancelled unacquired ("not acquired by
       # Runner of type hosted even after multiple attempts"; GitHub cited
-      # macOS arm64 capacity). Five shards landing at once, beside app-checks
-      # and the iOS job, is exactly the burst that loses that lottery.
-      max-parallel: 3
+      # macOS arm64 capacity). Three at once still lost the lottery on run
+      # 49537466112 (shard 2 was never acquired); two requests at a time leave
+      # headroom. Five shards in three waves stay well inside the 45m timeout.
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4, 5]
     runs-on: macos-15
@@ -595,8 +614,8 @@ jobs:
     # are the Mac/iPad layout screenshots; the headless sweep excludes them
     # because device runs are their fidelity check, here and locally.
     continue-on-error: true
-    needs: deps-access
-    if: needs.deps-access.outputs.available == 'true'
+    needs: [deps-access, app-checks]
+    if: ${{ !cancelled() && needs.deps-access.outputs.available == 'true' && needs.app-checks.outputs.ios_sdk == 'true' }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
