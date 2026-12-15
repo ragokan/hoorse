@@ -3,7 +3,7 @@
 // OpenCode loads it straight from the Hoorse checkout with no install of its own (plugin.test.ts).
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
-import { registerTrustmeAgents } from "./agents/register";
+import { registerTrustmeAgents, watchTrustmeAgents } from "./agents/register";
 import { registerGenui } from "./genui/tools";
 import { register } from "./settings/index";
 
@@ -23,7 +23,14 @@ const plugin: Plugin.Plugin = {
       editor.default(TRUSTME_AGENT.id);
     });
     await registerGenui(ctx);
-    return await register(ctx);
+    const cleanup = await register(ctx);
+    // An owner's edit rewrites trustme-agents.json (the daemon's trustme.agent.update): the agents are read again, so the
+    // next turn has the new model, thinking level and instructions without a restart.
+    const stopWatching = watchTrustmeAgents(() => ctx.agent.reload());
+    return async () => {
+      stopWatching();
+      await cleanup();
+    };
   },
 };
 
