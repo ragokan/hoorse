@@ -308,6 +308,25 @@ test("Architect Inference's rail entry and model row show its own mark", async (
   expect(app.shows("id:model-row-provider-icon-architect")).toBe(true);
 });
 
+test("two mounted pickers whose provider names differ keep their own rail and popover widths", async () => {
+  using app = await open("./ModelPickerPairEntry.tsx", WINDOW);
+  const picker = (id: string) => app.layout(`id:${id} >> id:model-picker`)!;
+  const rail = (id: string) => app.layout(`id:${id} >> id:model-picker-rail`)!;
+  const list = (id: string) => app.layout(`id:${id} >> id:model-picker-list`)!;
+  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-architect");
+  await app.wait(200);
+  const shortRail = rail("picker-short");
+  const wideRail = rail("picker-wide");
+  // Short names keep the rail's 192; the longest name widens the other one, under the 256 cap.
+  expect(shortRail.width).toBe(192);
+  expect(wideRail.width > 192 && wideRail.width < 256).toBe(true);
+  // Each popover is its own rail plus the list's 368, never its neighbor's measurement.
+  expect(picker("picker-short").width).toBe(shortRail.width + 368);
+  expect(list("picker-short").width).toBe(368);
+  expect(picker("picker-wide").width).toBe(wideRail.width + 368);
+  expect(list("picker-wide").width).toBe(368);
+});
+
 test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {
   // A macOS window keeps its own size whatever `open` asks (--target macos); setViewport resizes it in both forms.
   using app = await open(ENTRY, MANY_PROVIDERS(400));

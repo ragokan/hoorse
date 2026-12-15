@@ -16,7 +16,7 @@ import { baseModel, modelSpeeds, pickModelAtSpeed } from "../logic/model-speed";
 import { controlDensity, type ControlDensity, foldedControls } from "../logic/control-density";
 import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, touchComposerControls } from "../logic/geometry";
 import { rememberedModelSpeed, rememberModelSpeed } from "../speed-preferences";
-import { buildPickerInput, ModelPickerBody, modelPickerSize } from "./model-picker";
+import { buildPickerInput, MODEL_PICKER_RAIL_WIDTH, ModelPickerBody, modelPickerSize } from "./model-picker";
 import { CompactAgentSettings } from "./compact-agent-settings";
 import { toolbarLabelSize, ToolbarPill, ToolbarSelect } from "./toolbar";
 
@@ -292,7 +292,11 @@ function WideModelControl(props: {
     const rect = chipRect();
     return rect ? roomOnSide(rect, "top", PICKER_OFFSET, PICKER_MARGIN, windowSize(), insets()) : undefined;
   };
-  const size = () => modelPickerSize(props.input, room());
+  const rail = signal(MODEL_PICKER_RAIL_WIDTH);
+  const setRail = (width: number) => {
+    if (width !== untracked(rail)) rail.set(width);
+  };
+  const size = () => modelPickerSize(props.input, room(), rail());
   const searchActive = signal(false);
   let cancelSearch: (() => void) | undefined;
   useOverlayKeys(m.modelPickerOpen);
@@ -348,6 +352,7 @@ function WideModelControl(props: {
             m.refocusOnClose?.();
             m.selectAgent(id);
           }}
+          onRailWidth={setRail}
           onSearchActive={(active) => searchActive.set(active)}
           bindSearchCancel={(cancel) => {
             cancelSearch = cancel;
