@@ -23,7 +23,7 @@ export interface ChatTabsProps {
 export function ChatTabs(props: ChatTabsProps) {
   return (
     <View class="h-9 shrink-0 flex-row items-center gap-1 border-b border-border bg-surface0 px-3" testID="trustme-chat-tabs">
-      <ChatTab label="Chat" selected={props.mainSelected} onPress={props.onMain} testID="trustme-chat-tab-main" />
+      <ChatTab label="Chat" pinned selected={props.mainSelected} onPress={props.onMain} testID="trustme-chat-tab-main" />
       <Each of={props.chats()} key={(chat) => chat.id}>
         {(chat) => (
           <ChatTab
@@ -51,19 +51,22 @@ export function ChatTabs(props: ChatTabsProps) {
 
 function ChatTab(props: {
   label: string;
+  /** The main conversation's tab keeps its width when the row is full. */
+  pinned?: boolean;
   selected: () => boolean;
   bucket?: () => StatusBucket;
   onPress: () => void;
   onClose?: () => void;
   testID: string;
 }) {
+  const fit = props.pinned ? "shrink-0" : "min-w-0 shrink";
   return (
-    <View class={cx("h-7 min-w-0 shrink flex-row items-center rounded-md", props.selected() ? "bg-surface2" : "hover:bg-surface1")}>
+    <View class={cx("h-7 flex-row items-center rounded-md", fit, props.selected() ? "bg-surface2" : "hover:bg-surface1")}>
       <Pressable
         role="tab"
         accessibilityLabel={props.label}
         accessibilityState={{ selected: props.selected() }}
-        class="h-7 min-w-0 shrink flex-row items-center gap-2 pl-2.5 pr-1.5"
+        class={cx("h-7 flex-row items-center gap-2 pl-2.5 pr-1.5", fit)}
         onPress={props.onPress}
         testID={props.testID}
       >
