@@ -1023,3 +1023,32 @@ describe("standalone image parse reuse", () => {
     expect(markdownWork.parses).toBe(before + 1);
   });
 });
+
+describe("settled document reuse", () => {
+  test("a settled text parsed again reuses its document instead of parsing twice", () => {
+    const text = "Reused paragraph with `code` and a quote:\n\n> quoted line\n\n```ts\nconst x = 1;\n```\n";
+    const before = markdownWork.parses;
+    const first = parseSettledMarkdown(text);
+    expect(markdownWork.parses - before).toBe(1);
+    const again = parseSettledMarkdown(text);
+    expect(again).toBe(first);
+    expect(markdownWork.parses - before).toBe(1);
+  });
+
+  test("the settled document cache evicts past 64 entries and 512k characters", () => {
+    // 65 distinct texts: the first falls out of a 64-entry cache.
+    const first = "bounded entry 0";
+    parseSettledMarkdown(first);
+    for (let i = 1; i <= 64; i++) parseSettledMarkdown(`bounded entry ${i}`);
+    let before = markdownWork.parses;
+    parseSettledMarkdown(first);
+    expect(markdownWork.parses - before).toBe(1);
+    // Six 120k-character texts cannot all stay in 512k characters: the first is evicted.
+    const big = `big entry 0 ${"x".repeat(120_000)}`;
+    parseSettledMarkdown(big);
+    for (let i = 1; i <= 5; i++) parseSettledMarkdown(`big entry ${i} ${"y".repeat(120_000)}`);
+    before = markdownWork.parses;
+    parseSettledMarkdown(big);
+    expect(markdownWork.parses - before).toBe(1);
+  });
+});
