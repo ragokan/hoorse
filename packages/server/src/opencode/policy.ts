@@ -487,7 +487,7 @@ export async function withholdPrivatePatches(
   const roots = await privateRoots(policy);
   const real = await realpath(folder).catch(() => folder);
   const root = await worktreeRoot(real);
-  const bases = root === undefined ? [real] : [real, root];
+  const bases = root === undefined || root === real ? [real] : [real, root];
   for (const row of rows) {
     const file = field(row, "file");
     if (typeof file !== "string" || typeof field(row, "patch") !== "string")
