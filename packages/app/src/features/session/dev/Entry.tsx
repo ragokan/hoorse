@@ -432,7 +432,7 @@ function inflate(core: Core, count: number) {
   const fake = fixtureTransport(core);
   const timeline = fake.timelines.get(fixtureIds.longTimeline)!;
   const base = timeline.messages;
-  const older: typeof base = [];
+  const older: Array<(typeof base)[number]> = [];
   const need = Math.max(0, count - base.length);
   let round = 0;
   const firstAt = Date.now() - 400 * 60_000 - need * 20_000;
