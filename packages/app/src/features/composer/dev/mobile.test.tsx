@@ -162,6 +162,11 @@ test("Android 384 dp: the composer's touch controls keep 44 pt targets with the 
   expect([TOOLBAR_ATTACH_SIZES.touch, TOOLBAR_ATTACH_GLYPH_SIZES.touch]).toEqual([26, 12]);
   expect([touch.top, touch.horizontal, touch.bottom, touch.radius]).toEqual([10, 12, 4, 20]);
   expect([wideTouch.top, wideTouch.horizontal, wideTouch.bottom, wideTouch.radius]).toEqual([12, 15, 5, 24]);
+  // Touch pickers keep their glyphs (16 beside a label, 20 icon-only), caret 12 and 44 pt row, even when the
+  // New session screen asks for the content-size variant.
+  expect([touch.row, touch.glyph, touch.iconGlyph, touch.caret]).toEqual([44, 16, 20, 12]);
+  expect(composerToolbarGeometry(true, true, "content")).toEqual(touch);
+  expect(composerToolbarGeometry(true, false, "content")).toEqual(wideTouch);
   expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
   expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
   expect([pointer.top, pointer.horizontal, pointer.bottom, pointer.radius]).toEqual([11, 13, 7, 16]);

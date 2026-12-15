@@ -3,7 +3,7 @@
 import { type Accessor, cleanup, computed, effect, fontScale, safeAreaInsets, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
-import { appearanceSettings, DEFAULT_APPEARANCE_SETTINGS, Popover, roomOnSide, UiText } from "../../../ui";
+import { appearanceSettings, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
 import {
   agentModeIcon,
   effortOptions,
@@ -14,11 +14,11 @@ import {
 } from "../logic/agent-controls";
 import { baseModel, modelSpeeds, pickModelAtSpeed } from "../logic/model-speed";
 import { controlDensity, type ControlDensity, foldedControls } from "../logic/control-density";
-import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, touchComposerControls } from "../logic/geometry";
+import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { rememberedModelSpeed, rememberModelSpeed } from "../speed-preferences";
 import { buildPickerInput, MODEL_PICKER_RAIL_WIDTH, ModelPickerBody, modelPickerSize } from "./model-picker";
 import { CompactAgentSettings } from "./compact-agent-settings";
-import { toolbarLabelProps, ToolbarPill, ToolbarSelect } from "./toolbar";
+import { toolbarLabelProps, toolbarLabelSize, ToolbarPill, ToolbarSelect } from "./toolbar";
 
 export interface AgentControlsModel {
   agents: Accessor<readonly Agent[]>;
@@ -52,14 +52,19 @@ export interface AgentControlsModel {
   refocusOnClose?: () => void;
 }
 
-/** The controls row: a row, gap 4, clipped. */
-export function AgentControls(props: { model: AgentControlsModel }) {
+/**
+ * The controls row: a row, gap 4, clipped. `labelSize` picks the picker labels' step: the in-session `picker`
+ * (default, 14 pt pointer) or the New session screen's `content` (15.5 pt pointer, the composer input's size);
+ * touch layouts always keep the touch picker metrics.
+ */
+export function AgentControls(props: { model: AgentControlsModel; labelSize?: ToolbarLabelSize }) {
   const m = props.model;
   const availableWidth = signal(0);
   const density = signal<ControlDensity>(untracked(isCompact) ? "compact" : "full");
   const speed = computed(() => speedChoice(m));
   const compact = () => foldedControls(density());
   const full = () => density() === "full";
+  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize);
   effect(() => {
     const width = availableWidth();
     const compactLayout = isCompact();
@@ -70,6 +75,9 @@ export function AgentControls(props: { model: AgentControlsModel }) {
       mode: m.showMode(),
       speed: speed()?.label,
       fontScale: isNative ? fontScale() : appearanceSettings().uiBaseFontSize / DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize,
+      // The pointer floors scale with the picker label's actual text size against the 13 pt they were drawn for.
+      labelScale: Math.max(1, (isNative ? fontScale() : 1) * fontSizes()[toolbarLabelSize(props.labelSize)] / 13),
+      labelSize: props.labelSize ?? "picker",
       compact: compactLayout,
       touch: touchComposerControls(),
     });
@@ -79,11 +87,11 @@ export function AgentControls(props: { model: AgentControlsModel }) {
   return (
     <View
       class="min-w-0 grow shrink flex-row items-center overflow-hidden"
-      style={{ gap: composerToolbarGeometry(touchComposerControls(), isCompact()).gap }}
+      style={{ gap: geometry().gap }}
       onLayout={(event) => availableWidth.set(event.bounds.size.width)}
       testID="agent-controls"
     >
-      <ModelControl model={m} density={density()} availableWidth={availableWidth()} speed={speed()} />
+      <ModelControl model={m} density={density()} availableWidth={availableWidth()} speed={speed()} labelSize={props.labelSize} />
       <If when={!compact()}>
         <If when={m.thinking()}>
           {(thinking) => (
@@ -102,6 +110,7 @@ export function AgentControls(props: { model: AgentControlsModel }) {
                   value={thinking().label}
                   iconOnly={!full()}
                   showCaret={full()}
+                  labelSize={props.labelSize}
                   tooltip={getAgentControlHint("thinking")}
                   disabled={m.disabled()}
                 />
@@ -109,7 +118,7 @@ export function AgentControls(props: { model: AgentControlsModel }) {
             />
           )}
         </If>
-        <SpeedControl model={m} choice={speed()} labelled={full()} />
+        <SpeedControl model={m} choice={speed()} labelled={full()} labelSize={props.labelSize} />
         <If when={m.showMode()}>
           <ToolbarSelect
             options={permissionModes.map((mode) => ({ value: mode.id, label: mode.label, description: mode.description, descriptionBelow: true, icon: agentModeIcon(mode.id) }))}
@@ -126,6 +135,7 @@ export function AgentControls(props: { model: AgentControlsModel }) {
                 value={m.permission().label}
                 iconOnly={density() === "tight"}
                 showCaret={full()}
+                labelSize={props.labelSize}
                 tooltip={getAgentControlHint("mode")}
                 tooltipKeys={m.modeCycleKeys?.()}
                 disabled={m.disabled()}
@@ -158,7 +168,7 @@ function selectSpeed(m: AgentControlsModel, choice: SpeedChoice | null, id: stri
   if (choice.model.id !== id) m.selectModel(resolveModelChoice({ ...choice.model, id }, untracked(m.models)));
 }
 
-function SpeedControl(props: { model: AgentControlsModel; choice: SpeedChoice | null; labelled: boolean }) {
+function SpeedControl(props: { model: AgentControlsModel; choice: SpeedChoice | null; labelled: boolean; labelSize?: ToolbarLabelSize }) {
   const m = props.model;
   return (
     <If when={props.choice}>
@@ -172,14 +182,14 @@ function SpeedControl(props: { model: AgentControlsModel; choice: SpeedChoice | 
           disabled={m.disabled()}
           accessibilityLabel={`Select model speed (${choice().label})`}
           testID="agent-speed-selector"
-          trigger={<ToolbarPill icon="gauge" value={choice().label} iconOnly={!props.labelled} showCaret={props.labelled} disabled={m.disabled()} />}
+          trigger={<ToolbarPill icon="gauge" value={choice().label} iconOnly={!props.labelled} showCaret={props.labelled} labelSize={props.labelSize} disabled={m.disabled()} />}
         />
       )}
     </If>
   );
 }
 
-function ModelControl(props: { model: AgentControlsModel; density: ControlDensity; availableWidth: number; speed: SpeedChoice | null }) {
+function ModelControl(props: { model: AgentControlsModel; density: ControlDensity; availableWidth: number; speed: SpeedChoice | null; labelSize?: ToolbarLabelSize }) {
   const m = props.model;
   const brand = () => modelProviderBrand(m.selectedModel()?.providerID);
   const input = computed(() =>
@@ -200,9 +210,9 @@ function ModelControl(props: { model: AgentControlsModel; density: ControlDensit
   return (
     <If
       when={foldedControls(props.density)}
-      else={<WideModelControl model={m} label={label()} input={input()} onSelectModel={selectModel} showCaret={props.density === "full"} />}
+      else={<WideModelControl model={m} label={label()} input={input()} onSelectModel={selectModel} showCaret={props.density === "full"} labelSize={props.labelSize} />}
     >
-      <CompactModelTrigger model={m} label={label()} icon={brand()} iconOnly={props.density === "iconOnly"} availableWidth={props.availableWidth} />
+      <CompactModelTrigger model={m} label={label()} icon={brand()} iconOnly={props.density === "iconOnly"} availableWidth={props.availableWidth} labelSize={props.labelSize} />
       <CompactAgentSettings
         model={m}
         label={label()}
@@ -221,6 +231,7 @@ function CompactModelTrigger(props: {
   icon: ReturnType<typeof modelProviderBrand>;
   iconOnly: boolean;
   availableWidth: number;
+  labelSize?: ToolbarLabelSize;
 }) {
   const m = props.model;
   const width = signal(0);
@@ -232,6 +243,7 @@ function CompactModelTrigger(props: {
         value={props.label}
         thinking={!props.iconOnly && width() > 0 && width() < props.availableWidth ? thinking() : undefined}
         iconOnly={props.iconOnly}
+        labelSize={props.labelSize}
         open={m.modelPickerOpen()}
         disabled={m.disabled()}
         accessibilityLabel={`Select model (${props.label})`}
@@ -244,7 +256,7 @@ function CompactModelTrigger(props: {
             <View
               class="invisible absolute left-0 top-0 flex-row"
               style={{
-                paddingLeft: TOOLBAR_LABEL_PADDING + composerToolbarGeometry(touchComposerControls(), isCompact()).glyph + TOOLBAR_PILL_GAP,
+                paddingLeft: TOOLBAR_LABEL_PADDING + composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize).glyph + TOOLBAR_PILL_GAP,
                 paddingRight: TOOLBAR_LABEL_PADDING,
                 gap: TOOLBAR_PILL_GAP,
                 pointerEvents: "none",
@@ -252,8 +264,8 @@ function CompactModelTrigger(props: {
               accessibilityElementsHidden
               onLayout={(event) => width.set(event.bounds.size.width)}
             >
-              <UiText {...toolbarLabelProps()}>{props.label}</UiText>
-              <UiText {...toolbarLabelProps()}>{thinking()}</UiText>
+              <UiText {...toolbarLabelProps(props.labelSize)}>{props.label}</UiText>
+              <UiText {...toolbarLabelProps(props.labelSize)}>{thinking()}</UiText>
             </View>
           )}
         </Each>
@@ -272,6 +284,7 @@ function WideModelControl(props: {
   input: ReturnType<typeof buildPickerInput>;
   onSelectModel: (model: CatalogModel) => void;
   showCaret: boolean;
+  labelSize?: ToolbarLabelSize;
 }) {
   const m = props.model;
   // The room above the chip (the popover's side, its offset and margin), measured as it opens and as the window
@@ -322,6 +335,7 @@ function WideModelControl(props: {
           icon={modelProviderBrand(m.selectedModel()?.providerID)}
           value={props.label}
           showCaret={props.showCaret}
+          labelSize={props.labelSize}
           accessibilityLabel={`Select model (${props.label})`}
           tooltip={getAgentControlHint("model")}
           open={m.modelPickerOpen()}

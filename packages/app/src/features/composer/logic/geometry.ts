@@ -3,6 +3,8 @@ import {
   POINTER_TARGET,
   TOOLBAR_ATTACH_GLYPH_SIZES,
   TOOLBAR_ATTACH_SIZES,
+  TOOLBAR_CARET_SIZES,
+  TOOLBAR_CONTENT_ATTACH_SIZES,
   TOOLBAR_CONTROL_GAPS,
   TOOLBAR_CONTROL_SIZES,
   TOOLBAR_DISC_SIZES,
@@ -10,10 +12,11 @@ import {
   TOOLBAR_RINGS,
   TOUCH_TARGET,
   touchFloorSlop,
+  type ToolbarLabelSize,
   toolbarGlyphsFor,
 } from "../../../ui/mobile/sizing";
 
-export { TOOLBAR_LABEL_PADDING };
+export { TOOLBAR_LABEL_PADDING, type ToolbarLabelSize };
 
 /**
  * The composer's padding inside its 1 pt border: the mockup's `.box` (12 over the text, 14 at its side, 8 under the
@@ -40,8 +43,6 @@ export const DEFAULT_MAX_INPUT_HEIGHT = 160;
 export const MAX_INPUT_VIEWPORT_RATIO = 0.5;
 /** Between a picker's glyph, value and caret: the mockup's 6 (`.pk`). */
 export const TOOLBAR_PILL_GAP = 6;
-/** The caret after a picker's value: the mockup's 12 pt `.cv`, centred on the row. */
-export const TOOLBAR_CARET_SIZE = 12;
 
 /**
  * The composer's touch context ring: 12 pt at a 1.75 pt stroke inside its 32 pt frame; the pointer ring is 16 at 1.75.
@@ -59,13 +60,19 @@ const ATTACH_RING_OVERHANG = 4;
 /** The gap after Attach before the next control, touch-sized; the pointer sizing keeps the toolbar gap (4). */
 const ATTACH_TOUCH_GAP = 6;
 
-/** `compact`: the phone's compact layout; a wide touch screen (iPad, tablet) keeps the earlier touch padding/radius. */
-export function composerToolbarGeometry(touch: boolean, compact: boolean) {
+/**
+ * `compact`: the phone's compact layout; a wide touch screen (iPad, tablet) keeps the earlier touch padding/radius.
+ * `labelSize`: the picker labels' type step; touch layouts always keep the touch picker metrics, while the pointer
+ * `content` variant (New session) sizes its glyphs, caret and Attach disc with the composer input's content text.
+ */
+export function composerToolbarGeometry(touch: boolean, compact: boolean, labelSize: ToolbarLabelSize = "picker") {
   const sizing = touch ? "touch" : "pointer";
+  const contentLabels = !touch && labelSize === "content";
+  const glyphs = toolbarGlyphsFor(sizing, labelSize);
   const disc = TOOLBAR_DISC_SIZES[sizing];
   const gap = TOOLBAR_CONTROL_GAPS[sizing];
   const ring = COMPOSER_RINGS[sizing];
-  const attachDisc = TOOLBAR_ATTACH_SIZES[sizing];
+  const attachDisc = contentLabels ? TOOLBAR_CONTENT_ATTACH_SIZES.disc : TOOLBAR_ATTACH_SIZES[sizing];
   const attachSlop = Math.max(0, (touch ? TOUCH_TARGET : POINTER_TARGET) - attachDisc) / 2;
   const padding = touch ? (compact ? TOUCH_PADDING : WIDE_TOUCH_PADDING) : COMPOSER_PADDING;
   return {
@@ -73,15 +80,17 @@ export function composerToolbarGeometry(touch: boolean, compact: boolean) {
     disc,
     /** Attach's visible disc, its frame: smaller than the other discs, with hit slop to the full press target. */
     attachDisc,
-    attachGlyph: TOOLBAR_ATTACH_GLYPH_SIZES[sizing],
+    attachGlyph: contentLabels ? TOOLBAR_CONTENT_ATTACH_SIZES.glyph : TOOLBAR_ATTACH_GLYPH_SIZES[sizing],
     /** Hit slop on each side of Attach's frame that takes it to the full press target: 9 touch at 26, 2 pointer at 24. */
     attachSlop,
     /** The gap from Attach to the next control; never less than its slop, so the press areas stay clear. */
     attachGap: touch ? Math.max(ATTACH_TOUCH_GAP, attachSlop) : gap,
     /** A labelled picker's glyph. */
-    glyph: toolbarGlyphsFor(sizing).label.size,
+    glyph: glyphs.label.size,
     /** An icon-only control's glyph (a folded picker, Fullscreen). */
-    iconGlyph: toolbarGlyphsFor(sizing).icon.size,
+    iconGlyph: glyphs.icon.size,
+    /** The caret after a picker's value, centred on the row: 13 pointer picker, 14 pointer content, 12 touch. */
+    caret: TOOLBAR_CARET_SIZES[labelSize][sizing],
     gap,
     /** The gap between the editor's last line and the toolbar row: 8 pointer-sized; touch discs sit 6 into their
      * 44 pt row already, so none is added there. */

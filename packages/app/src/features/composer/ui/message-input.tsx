@@ -9,7 +9,7 @@ import { BareInput, cx, DiscButton, editingTextEntry, fontSizes, Icon, type Icon
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
 import { PROMPT_FILES_MAX_BYTES } from "../logic/files";
-import { composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls } from "../logic/geometry";
+import { composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitAccessibilityLabel } from "../logic/labels";
 import { ComposerRecall } from "../logic/recall";
 import {
@@ -65,6 +65,9 @@ export interface MessageInputProps {
   onPaste?: (event: PasteEvent, source: "native" | "desktop") => void;
   /** The toolbar's left content (the agent controls). */
   controls?: JSX.Element;
+  /** The toolbar's picker label step: the in-session picker (default) or the New session screen's content-size labels
+   * (which also scale the Attach disc on pointer layouts; touch keeps its picker metrics). */
+  labelSize?: ToolbarLabelSize;
   /** The toolbar's right content before Send / Stop (the context window meter's slot). */
   rightContent?: JSX.Element;
   /** The send / attachment error above the editor. */
@@ -116,7 +119,7 @@ export function MessageInput(props: MessageInputProps) {
     }
   };
   let inputRef: InputRef | undefined;
-  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact());
+  const geometry = () => composerToolbarGeometry(touchComposerControls(), isCompact(), props.labelSize);
 
   const text = () => draft.text();
   const sending = () => (props.isSubmitLoading ? props.isSubmitLoading() : draft.submission().kind === "sending");
@@ -507,7 +510,7 @@ export function MessageInput(props: MessageInputProps) {
         >
           <If when={!fullscreen()}>
             <View class="min-w-0 shrink grow flex-row items-center">
-              <AttachButton items={props.attachmentMenu} disabled={disabled() || sending()} />
+              <AttachButton items={props.attachmentMenu} disabled={disabled() || sending()} labelSize={props.labelSize} />
               {props.controls}
             </View>
           </If>

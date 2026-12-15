@@ -1,5 +1,5 @@
 // The toolbar floors are defined here.
-import { composerToolbarGeometry, TOOLBAR_CARET_SIZE, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP } from "./geometry";
+import { composerToolbarGeometry, TOOLBAR_LABEL_PADDING, TOOLBAR_PILL_GAP, type ToolbarLabelSize } from "./geometry";
 
 const DENSITIES = ["full", "condensed", "tight", "compact", "iconOnly"] as const;
 export type ControlDensity = typeof DENSITIES[number];
@@ -10,31 +10,46 @@ const MODEL_FAMILY_WIDTH = 56;
 export function controlDensity(
   width: number,
   current: ControlDensity,
-  controls: { thinking: boolean; mode: boolean; speed?: string; fontScale: number; touch: boolean; compact: boolean },
+  controls: {
+    thinking: boolean;
+    mode: boolean;
+    speed?: string;
+    fontScale: number;
+    /** The pointer label's width against the 13 pt the label widths below were drawn for (the picker's 14 pt, or the
+     * New session screen's 15.5 pt content label), already scaled by the UI size. Touch keeps `fontScale`. */
+    labelScale: number;
+    labelSize: ToolbarLabelSize;
+    touch: boolean;
+    compact: boolean;
+  },
 ): ControlDensity {
   const { thinking, mode, speed } = controls;
-  const { disc, gap, glyph } = composerToolbarGeometry(controls.touch, controls.compact);
-  const scale = Number.isFinite(controls.fontScale) ? Math.max(1, controls.fontScale) : 1;
+  const { disc, gap, glyph, caret: caretSize } = composerToolbarGeometry(controls.touch, controls.compact, controls.labelSize);
+  const fontScale = Number.isFinite(controls.fontScale) ? Math.max(1, controls.fontScale) : 1;
+  const labelScale = Number.isFinite(controls.labelScale) ? Math.max(1, controls.labelScale) : 1;
+  // Touch keeps its earlier floors; the pointer floors follow the actual picker label width (13 pt at the original
+  // calibration) and the chrome and caret follow the geometry's own glyph and caret sizes.
+  const label = controls.touch ? fontScale : labelScale;
   const total = (widths: number[]) => widths.reduce((sum, next) => sum + next, (widths.length - 1) * gap);
   const chrome = TOOLBAR_LABEL_PADDING * 2 + glyph + TOOLBAR_PILL_GAP;
-  const caret = TOOLBAR_PILL_GAP + TOOLBAR_CARET_SIZE;
-  const modelFamily = chrome + MODEL_FAMILY_WIDTH * scale;
-  const full = [chrome + TOOLBAR_CARET_SIZE + 70 * scale];
-  const condensed = [chrome + 60 * scale];
+  const caret = TOOLBAR_PILL_GAP + caretSize;
+  const modelFamily = chrome + MODEL_FAMILY_WIDTH * label;
+  const full = [chrome + caretSize + 70 * label];
+  const condensed = [chrome + 60 * label];
   const tight = [modelFamily];
   if (thinking) {
-    full.push(chrome + caret + 48 * scale);
+    full.push(chrome + caret + 48 * label);
     condensed.push(disc);
     tight.push(disc);
   }
   if (speed) {
-    full.push(chrome + caret + Array.from(speed).length * 7 * scale);
+    full.push(chrome + caret + Array.from(speed).length * 7 * label);
     condensed.push(disc);
     tight.push(disc);
   }
   if (mode) {
-    full.push(chrome + caret + 96 * scale);
-    condensed.push(chrome + 96 * scale);
+    full.push(chrome + caret + 96 * label);
+    condensed.push(chrome + 96 * label);
     tight.push(disc);
   }
   const floors = [total(full), total(condensed), total(tight), modelFamily, 0];

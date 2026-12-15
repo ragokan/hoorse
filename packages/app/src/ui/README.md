@@ -97,19 +97,23 @@ a role in `FONT_SIZE`, a table per input (`pointer`: the Mac; `touch`: the iPhon
 frame, the iPad too), scaled by the base's ratio to that input's default in half points. The phone's frame sizes its roles on its own
 (a meta line 13 beside a chip 12.5), so its table is explicit, not the Mac's scaled; its `sm` is above its `note`.
 
-| Step | Mac (14.5 / 15 / 13.5) | Phone (15 / 15.5 / 13) | Roles |
+| Step | Mac (15 / 15.5 / 15) | Phone (15 / 15.5 / 13) | Roles |
 |---|---|---|---|
-| `2xs` | 10.5 | 11 | keycaps |
-| `xs` | 11 | 11.5 | pills (the phone's 12), section labels, key hints, the usage pin |
-| `meta` | 11.5 | 11.5 | ages, footers, dividers, counts, chips (Mac) |
-| `sm` | 12 | 13 | meta lines, group headers |
-| `note` | 12.5 | 12.5 | header project, attachment names, notes, errors, the phone's subtitles and chips |
-| `compact` | 13 | 14 | tool rows, summaries, answered lines, buttons (Mac), the phone's rows and pickers |
-| `base` | 14.5 | 15 | nav rows, titles, controls, placeholder |
-| `lg` | 15.5 | 16 | headings, the phone's title and nav |
-| `xl` | 18 | 18 | sheet titles |
-| `content` | 15 | 15.5 | chat text, Markdown, the composer's text |
-| `code` | 13.5 | 13 | code blocks, diffs, tool output |
+| `2xs` | 12.5 | 12 | keycaps |
+| `xs` | 12.5 | 12 | pills (the phone's 12), section labels, key hints, the usage pin |
+| `meta` | 13 | 12.5 | ages, footers, dividers, counts, chips (Mac) |
+| `sm` | 13 | 13 | meta lines, group headers |
+| `note` | 13 | 13 | header project, attachment names, notes, errors, the phone's subtitles and chips |
+| `picker` | 14 | 14 | the composer's model, reasoning and access picker labels |
+| `compact` | 14.5 | 14 | tool rows, summaries, answered lines, buttons, the phone's rows |
+| `base` | 15 | 15 | nav rows, titles, controls, placeholder |
+| `lg` | 16.5 | 16 | headings, the phone's title and nav |
+| `xl` | 18.5 | 18 | sheet titles |
+| `2xl` | 20.5 | 20 | new session title |
+| `3xl` | 24 | 23 | machine page title |
+| `4xl` | 28 | 27 | settings page title |
+| `content` | 15.5 | 15.5 | chat text, Markdown, the composer's text |
+| `code` | 15 | 13 | code blocks, diffs, tool output |
 
 `scaleFontSize(ui, content, code, input)` is the pure ladder (theme.json, tests); `fontSizes()` (tracked) is this device's steps now, and
 `scaleFontSize` from `ui/appearance` is the same for this device's input. Read the steps there, not a ratio.
@@ -128,7 +132,7 @@ weight (the default stack is `SFMono-Regular`): a role asks for bold with `weigh
 −0.01em (titles, headings), `wide` 0.08em (uppercase section labels).
 
 **Roles** (`textRole(name)`, spread on a `UiText`; one table for both inputs): `meta` (`meta`), `title` (Mac `base` 650 snug; phone `lg` 650 tight),
-`question` (Mac `compact` 600; phone `lg` 600), `placeholder` (`base`, the input's size), `picker` (Mac `note`; phone `compact`), `verb` (`compact`
+`question` (Mac `compact` 600; phone `lg` 600), `placeholder` (`base`, the input's size), `picker` (`picker` 14 on both), `verb` (`compact`
 medium), `section` (`xs` 600 wide).
 
 **Stored sizes**: Settings saves all the size keys on any change, so a saved value equal to the defaults it was running with is a size nobody chose. The first
@@ -140,7 +144,7 @@ writes the marker; every other size stays, and a size chosen after the marker is
 
 | Export | What |
 |---|---|
-| `UiText` | `size?: TextSize` (`2xs xs meta sm note compact base lg xl 2xl 3xl 4xl content code`, default `base`), `color?: ColorToken` (default `foreground`; NSH's default is black, so always use `UiText` or set a color), `weight?: "normal"\|"medium"\|"semibold"\|"bold"`, `tracking?: "snug"\|"tight"\|"wide"` (em of the size), `mono?` (the code face, regular; `weight` asks for bold: `codeFontWeight`), `leading?: "sm"\|"base"\|"content"\|"bubble"\|"code"`, `numberOfLines?`, `ellipsizeMode?: "tail"\|"head"\|"middle"\|"clip"` (where `numberOfLines` cuts; `head` keeps a path's end, the project row's directory), `role?: AccessibilityRole` (`header`, `alert`, …), `selectable?`, `class?`, `style?`, `testID?` |
+| `UiText` | `size?: TextSize` (`2xs xs meta sm note picker compact base lg xl 2xl 3xl 4xl content code`, default `base`), `color?: ColorToken` (default `foreground`; NSH's default is black, so always use `UiText` or set a color), `weight?: "normal"\|"medium"\|"semibold"\|"bold"`, `tracking?: "snug"\|"tight"\|"wide"` (em of the size), `mono?` (the code face, regular; `weight` asks for bold: `codeFontWeight`), `leading?: "sm"\|"base"\|"content"\|"bubble"\|"code"`, `numberOfLines?`, `ellipsizeMode?: "tail"\|"head"\|"middle"\|"clip"` (where `numberOfLines` cuts; `head` keeps a path's end, the project row's directory), `role?: AccessibilityRole` (`header`, `alert`, …), `selectable?`, `class?`, `style?`, `testID?` |
 | `IDENTITY_FOREGROUND_DARK` | the identity colors' foregrounds on dark surfaces (hex, by name: the agent editor's color choices) |
 | `textRole(name)`, `MOCKUP_WEIGHT`, `TRACKING` | the named roles (props to spread on a `UiText`), the mockup-weight → token map, the tracking steps (see Type scale) |
 | `textSize`, `lineHeight` | class maps (`textSize.base` = `text-(length:--text-size-base)`) |

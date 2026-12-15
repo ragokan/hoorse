@@ -104,6 +104,8 @@ describe("composer.test", () => {
     const pointer = composerToolbarGeometry(false, false);
     expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
     expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
+    // Pointer picker glyphs 15, carets 13, row 28; the 14 pt picker label fits the row's vertical rhythm.
+    expect([pointer.row, pointer.glyph, pointer.iconGlyph, pointer.caret]).toEqual([28, 15, 15, 13]);
     expect(pointer.ring).toBeLessThan(pointer.disc);
     expect(pointer.attachDisc).toBeLessThan(pointer.disc);
     for (const [id, size] of [["message-input-attach-button", 24], ["context-window-meter", 28]] as const) {

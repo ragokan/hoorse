@@ -424,7 +424,8 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                   attachmentBusy={attachments.busy()}
                   pendingAttachments={attachments.pending()}
                   onPaste={attachments.paste}
-                  controls={<AgentControls model={controls.model} />}
+                  labelSize="content"
+                  controls={<AgentControls model={controls.model} labelSize="content" />}
                   error={() => {
                     const failure = draft.attachmentError();
                     return failure ? errorMessage(failure) : undefined;

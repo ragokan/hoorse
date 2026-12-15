@@ -2,7 +2,9 @@
 // entry (Storage "@hoorse:dev/composer-route" = "new"):
 //   nsh test src/features/new-session/new-session.test.tsx
 import { type App, expect, open, test } from "nsh/test";
-import { CONTENT_MAX_WIDTH } from "../../ui/appearance/settings";
+import { CONTENT_MAX_WIDTH, DEFAULT_APPEARANCE_SETTINGS } from "../../ui/appearance/settings";
+import { scaleFontSize } from "../../ui/appearance/theme";
+import { composerToolbarGeometry } from "../composer/logic/geometry";
 import { callLog } from "../composer/dev/call-log";
 
 const ENTRY = "../composer/dev/Entry.tsx";
@@ -38,6 +40,78 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   await app.waitFor("id:combined-model-selector");
   expect(app.enabled("id:workspace-create-submit")).toBe(true);
   expect(app.accessibility("id:workspace-create-submit")?.label).toBe("Create");
+  app.dispose();
+});
+
+test("on the Mac the launcher's picker labels take the composer input's content size (15.5 pt), with scaled glyphs, carets and Attach disc", async () => {
+  const app = await openNew();
+  await app.waitFor("id:agent-thinking-selector");
+  await app.waitFor("id:mode-control");
+  // The input and its placeholder use the content step (BareInput size="content"); the labels take the same token.
+  const content = scaleFontSize(DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.contentFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.codeFontSize, "pointer").content;
+  expect(content).toBe(15.5);
+  const expected = { color: "#b6b2bcff", fontSize: content, fontWeight: 500, letterSpacing: 0 };
+  const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
+  const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
+  const access = app.spanStyle("id:mode-control >> text:Full access");
+  expect(model).toMatchObject(expected);
+  expect(thinking).toEqual(model);
+  expect(access).toEqual(model);
+  // The pointer content geometry: 17 pt glyphs, 14 pt carets, the 27 / 13 Attach disc and glyph, row 28.
+  const contentGeometry = composerToolbarGeometry(false, false, "content");
+  expect([contentGeometry.row, contentGeometry.glyph, contentGeometry.iconGlyph, contentGeometry.caret]).toEqual([28, 17, 17, 14]);
+  expect([contentGeometry.attachDisc, contentGeometry.attachGlyph, contentGeometry.attachSlop, contentGeometry.attachGap]).toEqual([27, 13, 0.5, 4]);
+  // The in-session picker geometry keeps the +1 pt step: label 14 (the picker step), glyphs 15, caret 13, Attach 24 / 12.
+  const pickerGeometry = composerToolbarGeometry(false, false);
+  expect([pickerGeometry.row, pickerGeometry.glyph, pickerGeometry.iconGlyph, pickerGeometry.caret]).toEqual([28, 15, 15, 13]);
+  expect([pickerGeometry.attachDisc, pickerGeometry.attachGlyph, pickerGeometry.attachSlop, pickerGeometry.attachGap]).toEqual([24, 12, 2, 4]);
+  // Touch layouts ignore the content variant: phone and iPad keep the touch picker geometry.
+  const touchPicker = composerToolbarGeometry(true, true);
+  expect(composerToolbarGeometry(true, true, "content")).toEqual(touchPicker);
+  expect([touchPicker.row, touchPicker.glyph, touchPicker.iconGlyph, touchPicker.caret]).toEqual([44, 16, 20, 12]);
+  expect([touchPicker.attachDisc, touchPicker.attachGlyph]).toEqual([26, 12]);
+  // The row keeps its 28 pt rhythm and the Attach disc takes the larger 27 pt frame.
+  expect(app.layout("id:message-input-surface")!.height).toBe(106);
+  expect(app.layout("id:message-input-toolbar")!.height).toBe(28);
+  const attach = app.layout("id:message-input-attach-button")!;
+  expect([attach.width, attach.height]).toEqual([27, 27]);
+  for (const [selector, pillId] of [
+    ["id:combined-model-selector >> text:Claude Sonnet 5.5", "combined-model-selector"],
+    ["id:agent-thinking-selector >> text:High", "agent-thinking-selector"],
+    ["id:mode-control >> text:Full access", "mode-control"],
+  ] as const) {
+    const text = app.layout(selector)!;
+    const pill = app.layout("id:" + pillId)!;
+    expect(text.clipped).toBe(false);
+    expect(text.height).toBeLessThanOrEqual(22);
+    expect(text.x + text.width).toBeLessThanOrEqual(pill.x + pill.width);
+    expect(pill.height).toBe(28);
+  }
+  app.dispose();
+});
+
+test("at the narrowest desktop composer width (368 pt) the launcher's 15.5 pt labels stay on one line, unclipped, in the 28 pt row", async () => {
+  const app = await open(ENTRY, { ...WINDOW, width: 600, height: 800 });
+  await app.waitFor("id:workspace-create-submit");
+  await app.waitFor("id:combined-model-selector");
+  await app.waitFor("id:agent-thinking-selector");
+  await app.waitFor("id:mode-control");
+  const surface = app.layout("id:message-input-surface")!;
+  expect([surface.width, surface.height]).toEqual([368, 106]);
+  expect(surface.clipped).toBe(false);
+  const toolbar = app.layout("id:message-input-toolbar")!;
+  expect([toolbar.width, toolbar.height]).toEqual([348, 28]);
+  expect(toolbar.clipped).toBe(false);
+  expect(app.layout("id:message-input-attach-button")!.width).toBe(27);
+  const model = app.layout("id:combined-model-selector >> text:Claude Sonnet 5.5")!;
+  expect(model.clipped).toBe(false);
+  expect(model.height).toBeLessThanOrEqual(22);
+  const pill = app.layout("id:combined-model-selector")!;
+  expect(pill.clipped).toBe(false);
+  expect(pill.height).toBe(28);
+  expect(pill.x + pill.width).toBeLessThanOrEqual(toolbar.x + toolbar.width + 1);
+  expect(model.x + model.width).toBeLessThanOrEqual(pill.x + pill.width);
+  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontSize).toBe(15.5);
   app.dispose();
 });
 

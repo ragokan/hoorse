@@ -7,7 +7,7 @@ import { codeFontStyle, codeFontWeight, fontSizes } from "./appearance/store";
 import { UI_STEPS, type UiStep } from "./appearance/theme";
 
 /** The UI ramp steps plus `content` (chat text) and `code`. */
-export type TextSize = "2xs" | "xs" | "meta" | "sm" | "note" | "compact" | "base" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "content" | "code";
+export type TextSize = "2xs" | "xs" | "meta" | "sm" | "note" | "picker" | "compact" | "base" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "content" | "code";
 
 /** `text-(length:--text-size-<step>)`: a size class that follows the appearance settings. */
 export const textSize: Record<TextSize, string> = {
@@ -16,6 +16,7 @@ export const textSize: Record<TextSize, string> = {
   meta: "text-(length:--text-size-meta)",
   sm: "text-(length:--text-size-sm)",
   note: "text-(length:--text-size-note)",
+  picker: "text-(length:--text-size-picker)",
   compact: "text-(length:--text-size-compact)",
   base: "text-(length:--text-size-base)",
   lg: "text-(length:--text-size-lg)",
@@ -161,7 +162,7 @@ const TEXT_ROLES = {
     touch: { size: "base", weight: "book", leading: "base" },
   },
   placeholder: { pointer: { size: "base" }, touch: { size: "base" } },
-  picker: { pointer: { size: "note" }, touch: { size: "compact" } },
+  picker: { pointer: { size: "picker" }, touch: { size: "picker" } },
   verb: { pointer: { size: "compact", weight: "medium" }, touch: { size: "compact", weight: "medium" } },
   section: {
     pointer: { size: "xs", weight: "semibold", tracking: "wide" },

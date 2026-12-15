@@ -4,27 +4,31 @@
 import { type JSX, View, type ViewRef } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import { cx, Icon, type IconName, Select, TooltipContent, UiText, type UiTextProps } from "../../../ui";
-import { composerToolbarGeometry, TOOLBAR_CARET_SIZE, TOOLBAR_PILL_GAP, touchComposerControls } from "../logic/geometry";
+import { composerToolbarGeometry, TOOLBAR_PILL_GAP, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 
-/** A picker's value: 13 pt (`note`) on pointer layouts, 14.5 (`compact`) on touch. */
-export function toolbarLabelSize(): "note" | "compact" {
-  return touchComposerControls() ? "compact" : "note";
+/**
+ * A picker's value step: the `picker` step (14 pt) on pointer and touch layouts, or on the pointer New session
+ * screen the composer input's own `content` step (15.5 pt). Touch layouts always keep `picker`.
+ */
+export function toolbarLabelSize(labelSize: ToolbarLabelSize = "picker"): "picker" | "content" {
+  return touchComposerControls() ? "picker" : labelSize;
 }
 
 /**
- * The toolbar pickers' one shared label style (the reasoning picker's): picker size, book weight (500),
- * `foreground-secondary`, untracked. Model, reasoning and access values all take it, so none stands out or looks
- * heavier than another.
+ * The toolbar pickers' one shared label style (the reasoning picker's): the picker label step (`picker` 14 pt, or
+ * `content` 15.5 pt on the pointer New session screen), book weight (500), `foreground-secondary`, untracked.
+ * Model, reasoning and access values all take it, so none stands out or looks heavier than another.
  */
-export function toolbarLabelProps(): Pick<UiTextProps, "size" | "color" | "weight"> {
-  return { size: toolbarLabelSize(), color: "foreground-secondary", weight: "book" };
+export function toolbarLabelProps(labelSize: ToolbarLabelSize = "picker"): Pick<UiTextProps, "size" | "color" | "weight"> {
+  return { size: toolbarLabelSize(labelSize), color: "foreground-secondary", weight: "book" };
 }
 
 /**
  * The toolbar control (toolbarControl, the mockup's `.pk`): 28 tall pointer-sized, 32 touch-sized, 8 px label padding,
- * gap 6, radius 8, `surface2` while hovered, pressed or open; the glyph 14 `foreground-muted` (Claude's mark in the
- * orange), the value and its thinking suffix in `toolbarLabelProps()` (the shared picker style: `foreground-secondary`,
- * book (500), picker size), the caret 12 `foreground-muted`. It takes its press from the Select or
+ * gap 6, radius 8, `surface2` while hovered, pressed or open; the glyph 15 pointer picker / 17 pointer content / 16
+ * touch `foreground-muted` (Claude's mark in the orange), the value and its thinking suffix in `toolbarLabelProps()`
+ * (the shared picker style: `foreground-secondary`, book (500), the picker label step), the caret 13 pointer picker /
+ * 14 pointer content / 12 touch `foreground-muted`. It takes its press from the Select or
  * Popover unless it opens the compact dialog itself. Its touch press area is 44 pt tall (6 pt of slop above and below);
  * no side slop, so neighbouring pills' slops stay clear.
  */
@@ -39,13 +43,15 @@ export function ToolbarPill(props: {
   iconOnly?: boolean;
   showCaret?: boolean;
   thinking?: string;
+  /** The label step: the in-session picker sizes (default) or the New session screen's content-size labels. */
+  labelSize?: ToolbarLabelSize;
   onPress?: () => void;
   /** The pill's view (the model picker measures the room above it). */
   ref?: (node: ViewRef) => void;
   testID?: string;
 }) {
   const touch = touchComposerControls;
-  const geometry = () => composerToolbarGeometry(touch(), isCompact());
+  const geometry = () => composerToolbarGeometry(touch(), isCompact(), props.labelSize);
   const glyph = () => (props.iconOnly ? geometry().iconGlyph : geometry().glyph);
   const slop = () => geometry().slop;
   return (
@@ -78,17 +84,17 @@ export function ToolbarPill(props: {
         {(icon) => <Icon name={icon()} size={glyph()} color={icon() === "claude" ? "status-warning" : touch() && props.iconOnly ? "foreground" : "foreground-muted"} class="shrink-0" />}
       </If>
       <If when={!props.iconOnly}>
-        <UiText {...toolbarLabelProps()} numberOfLines={1} class="min-w-0 shrink">
+        <UiText {...toolbarLabelProps(props.labelSize)} numberOfLines={1} class="min-w-0 shrink">
           {props.value}
         </UiText>
         <If when={props.thinking}>
-          <UiText {...toolbarLabelProps()} numberOfLines={1} class="shrink-0" testID="combined-model-selector-thinking-label">
+          <UiText {...toolbarLabelProps(props.labelSize)} numberOfLines={1} class="shrink-0" testID="combined-model-selector-thinking-label">
             {props.thinking}
           </UiText>
         </If>
       </If>
       <If when={props.showCaret}>
-        <Icon name="chevron-down" size={TOOLBAR_CARET_SIZE} color="foreground-muted" class="shrink-0" />
+        <Icon name="chevron-down" size={geometry().caret} color="foreground-muted" class="shrink-0" />
       </If>
     </View>
   );

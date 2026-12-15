@@ -7,7 +7,7 @@ import { isCompact, isNative } from "../../../app";
 import { cx, Icon, Lightbox, Menu, MenuItem, TooltipContent, UiText } from "../../../ui";
 import type { ComposerFile } from "../logic/files";
 import { getFileTypeLabel } from "../logic/files";
-import { composerToolbarGeometry, touchComposerControls } from "../logic/geometry";
+import { composerToolbarGeometry, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { ComposerMenuSheet } from "./composer-sheet";
 
 export interface AttachmentMenuItem {
@@ -18,10 +18,10 @@ export interface AttachmentMenuItem {
   onSelect: () => void;
 }
 
-export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disabled: boolean }) {
+export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disabled: boolean; labelSize?: ToolbarLabelSize }) {
   const open = signal(false);
   const touch = touchComposerControls;
-  const geometry = () => composerToolbarGeometry(touch(), isCompact());
+  const geometry = () => composerToolbarGeometry(touch(), isCompact(), props.labelSize);
   const trigger = () => {
     // Attach's own slop: its smaller disc still reaches the 44 pt touch / 28 pt pointer floor.
     const slop = geometry().attachSlop;

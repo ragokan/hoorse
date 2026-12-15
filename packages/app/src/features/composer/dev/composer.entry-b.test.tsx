@@ -133,17 +133,65 @@ describe("controls.test", () => {
     app.dispose();
   });
 
-  test("the model, reasoning and access labels share the reasoning picker's text style", async () => {
+  test("the model, reasoning and access labels share the reasoning picker's text style, at the pointer picker step (14 pt)", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:agent-thinking-selector");
     await app.waitFor("id:mode-control");
     const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
     const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
     const access = app.spanStyle("id:mode-control >> text:Full access");
-    const expected = { color: "#b6b2bcff", fontSize: 13, fontWeight: 500, letterSpacing: 0 };
+    const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 500, letterSpacing: 0 };
     expect(model).toMatchObject(expected);
     expect(thinking).toEqual(model);
     expect(access).toEqual(model);
+    app.dispose();
+  });
+
+  test("at the narrowest desktop composer width (368 pt) the 14 pt labels stay on one line, unclipped, and the row keeps its 28 pt rhythm", async () => {
+    const wide = await open(ENTRY, WINDOW);
+    await wide.waitFor("id:combined-model-selector");
+    const naturalModel = wide.layout("id:combined-model-selector >> text:Claude Sonnet 5.5")!.width;
+    const naturalAccess = wide.layout("id:mode-control >> text:Full access")!.width;
+    expect(naturalModel).toBeGreaterThan(0);
+    expect(naturalAccess).toBeGreaterThan(0);
+    wide.dispose();
+
+    // The pane is the 400 pt minimum main column; its composer surface is 400 less the two 16 pt rails.
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-pane-width": "400" } });
+    await app.waitFor("id:combined-model-selector");
+    await app.waitFor("id:agent-thinking-selector");
+    await app.waitFor("id:mode-control");
+    const surface = app.layout("id:message-input-surface")!;
+    expect([surface.width, surface.height]).toEqual([368, 106]);
+    const toolbar = app.layout("id:message-input-toolbar")!;
+    expect([toolbar.width, toolbar.height]).toEqual([350, 28]);
+    expect(toolbar.clipped).toBe(false);
+    const agentControls = app.layout("id:agent-controls")!;
+    expect(agentControls.height).toBe(28);
+    // The reasoning picker folds to its disc so the model and access labels stay; every pill sits inside the row.
+    const modelPill = app.layout("id:combined-model-selector")!;
+    const accessPill = app.layout("id:mode-control")!;
+    for (const pill of [modelPill, accessPill]) {
+      expect(pill.height).toBe(28);
+      expect(pill.clipped).toBe(false);
+      expect(pill.x).toBeGreaterThanOrEqual(agentControls.x);
+      expect(pill.x + pill.width).toBeLessThanOrEqual(agentControls.x + agentControls.width + 1);
+    }
+    expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontSize).toBe(14);
+    expect(app.spanStyle("id:mode-control >> text:Full access").fontSize).toBe(14);
+    const model = app.layout("id:combined-model-selector >> text:Claude Sonnet 5.5")!;
+    const access = app.layout("id:mode-control >> text:Full access")!;
+    for (const text of [model, access]) {
+      expect(text.clipped).toBe(false);
+      expect(text.height).toBeLessThanOrEqual(20);
+    }
+    // The labels take the room left on one line: the model picker truncates rather than wrapping or overflowing,
+    // and its accessible name keeps the full model name.
+    expect(model.width).toBeLessThan(naturalModel);
+    expect(model.x + model.width).toBeLessThanOrEqual(modelPill.x + modelPill.width - 8 + 1);
+    expect(access.width).toBeLessThanOrEqual(naturalAccess + 1);
+    expect(access.x + access.width).toBeLessThanOrEqual(accessPill.x + accessPill.width - 8 + 1);
+    expect(app.accessibility("id:combined-model-selector")?.label).toBe("Select model (Claude Sonnet 5.5)");
     app.dispose();
   });
 

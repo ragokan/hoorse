@@ -144,6 +144,12 @@ export function iconSizeFor(size: IconSizeStep): SizingValue {
 /** The app's stroke, the mockup's 1.7 (`ICON_STROKE_WIDTH`). */
 const ICON_STROKE_WIDTH = 1.7;
 
+/**
+ * The composer toolbar's label size token: the in-session picker labels (`picker`, 14 pt) or the New session
+ * screen's picker labels at the composer input's `content` size (15.5 pt pointer). Touch always keeps `picker`.
+ */
+export type ToolbarLabelSize = "picker" | "content";
+
 /** `icon`: an icon-only control's glyph rests at `foreground`; `label`: a glyph beside a label rests muted. */
 export type ToolbarGlyphTone = "foreground" | "muted";
 
@@ -159,22 +165,34 @@ export interface ToolbarGlyphs {
   label: ToolbarGlyph;
 }
 
-/** Pointer-sized: the mockup's 14 pt picker glyphs (`.pk .i`). */
-const POINTER_TOOLBAR_GLYPH: ToolbarGlyph = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" };
+/** Pointer-sized: 15 pt toolbar glyphs beside the 14 pt in-session picker label. */
+const POINTER_TOOLBAR_GLYPH: ToolbarGlyph = { size: 15, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" };
+/** Pointer-sized on the New session screen: 17 pt glyphs beside the 15.5 pt content-size picker label. */
+const POINTER_CONTENT_TOOLBAR_GLYPH: ToolbarGlyph = { size: 17, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" };
 
-const TOOLBAR_GLYPHS: Record<ControlSizing, ToolbarGlyphs> = {
-  touch: {
-    icon: { size: TOUCH_ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "foreground" },
-    // The phone mockup's picker glyph (`.pbox .pk .i`), smaller than an icon-only control's.
-    label: { size: ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" },
-  },
-  pointer: { icon: POINTER_TOOLBAR_GLYPH, label: POINTER_TOOLBAR_GLYPH },
+const TOUCH_TOOLBAR_GLYPHS: ToolbarGlyphs = {
+  icon: { size: TOUCH_ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "foreground" },
+  // The phone mockup's picker glyph (`.pbox .pk .i`), smaller than an icon-only control's.
+  label: { size: ICON_SIZE.md, strokeWidth: ICON_STROKE_WIDTH, tone: "muted" },
+};
+const POINTER_TOOLBAR_GLYPHS: Record<ToolbarLabelSize, ToolbarGlyphs> = {
+  picker: { icon: POINTER_TOOLBAR_GLYPH, label: POINTER_TOOLBAR_GLYPH },
+  content: { icon: POINTER_CONTENT_TOOLBAR_GLYPH, label: POINTER_CONTENT_TOOLBAR_GLYPH },
 };
 
-/** The glyphs a toolbar control paints in a sizing. */
-export function toolbarGlyphsFor(sizing: ControlSizing): ToolbarGlyphs {
-  return TOOLBAR_GLYPHS[sizing];
+/** The glyphs a toolbar control paints in a sizing; touch always takes the touch table. */
+export function toolbarGlyphsFor(sizing: ControlSizing, labelSize: ToolbarLabelSize = "picker"): ToolbarGlyphs {
+  return sizing === "touch" ? TOUCH_TOOLBAR_GLYPHS : POINTER_TOOLBAR_GLYPHS[labelSize];
 }
+
+/**
+ * The dropdown caret after a picker's value: 13 pt pointer-sized beside the 14 pt picker label, 14 pt with the
+ * content-size New session label, 12 pt touch-sized.
+ */
+export const TOOLBAR_CARET_SIZES: Record<ToolbarLabelSize, SizingValue> = {
+  picker: { touch: 12, pointer: 13 },
+  content: { touch: 12, pointer: 14 },
+};
 
 /** The context ring in a toolbar row: 16 pt pointer-sized and 12 touch-sized at a 1.75 pt stroke, smaller than the
  * 28/32 pt discs it sits among; the press frame and its slop are unchanged. */
@@ -197,6 +215,11 @@ export const TOOLBAR_DISC_GLYPH_SIZES: SizingValue = { touch: 16, pointer: ICON_
  */
 export const TOOLBAR_ATTACH_SIZES: SizingValue = { touch: 26, pointer: 24 };
 export const TOOLBAR_ATTACH_GLYPH_SIZES: SizingValue = { touch: 12, pointer: 12 };
+/**
+ * Attach on the New session screen's content-size pointer toolbar: scaled with its 15.5 pt labels (27 / 13 from the
+ * 24 / 12 in-session picker toolbar); its hit slop keeps the 28 pt press target.
+ */
+export const TOOLBAR_CONTENT_ATTACH_SIZES = { disc: 27, glyph: 13 } as const;
 
 /**
  * Stop (Ink & Signal): a 30 pt rounded square pointer-sized and a 32 pt disc touch-sized, each inside the toolbar row (28 /
