@@ -37,6 +37,7 @@ import {
 } from "./connected-clients/index.js";
 import type { SessionLifecycleIntent } from "./session/server-control/server-control-session.js";
 import { createPushNotifications, type PushNotifications } from "./push/index.js";
+import type { PushAudience } from "./push/index.js";
 import { type DaemonAuth } from "./auth.js";
 import {
   type AdmissionFailure,
@@ -114,6 +115,8 @@ interface WebSocketServerConfig {
   sessionReconnectGraceMs?: number;
   /** A principal's view of the OpenCode tunnel when the daemon serves several people; undefined sees everything. */
   openCodeScope?: (principalId: string) => OpenCodeScope | undefined;
+  /** Who may hear about a session when the daemon serves several people; absent, every device does. */
+  pushAudience?: PushAudience;
 }
 
 function logRejectedHello(
@@ -356,6 +359,7 @@ export class HoorseWebSocketServer {
       filePath: join(hoorseHome, "push-tokens.json"),
       expo: { accessToken: wsConfig.expoPushAccessToken, baseUrl: wsConfig.expoPushBaseUrl },
       opencode: wsConfig.opencodeBridge ? { bridge: wsConfig.opencodeBridge, serverId } : undefined,
+      ...(wsConfig.pushAudience ? { audience: wsConfig.pushAudience } : {}),
     });
   }
   public readonly websocket: WebSocketHandler<PhysicalSocketData> = {
@@ -816,6 +820,7 @@ export class HoorseWebSocketServer {
         ? { opencodeScope: this.wsConfig.openCodeScope(options.principalId) }
         : {}),
       clientId: options.clientId,
+      principalId: options.principalId,
       permissions: options.permissions,
       onMessage: options.onMessage,
       onMessageToSource: options.onMessageToSource,

@@ -102,3 +102,31 @@ describe("PushTokenStore persistence", () => {
     expect(JSON.parse(persisted)).toEqual({ subscriptions: [] });
   });
 });
+
+describe("PushTokenStore owners", () => {
+  test("keeps each token's person across restarts and lists tokens by person", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-owners-"));
+    const tokenPath = path.join(home, "push-tokens.json");
+    try {
+      const store = new PushTokenStore(createLogger(), tokenPath, () => 1_000, 60_000);
+      store.renewToken("ExponentPushToken[sam]", "sam");
+      store.renewToken("ExponentPushToken[owner]");
+      // A token that changes hands takes its new person at once.
+      store.renewToken("ExponentPushToken[moved]", "alex");
+      store.renewToken("ExponentPushToken[moved]", "sam");
+      const reloaded = new PushTokenStore(createLogger(), tokenPath, () => 2_000, 60_000);
+      expect(reloaded.getActiveTokens().sort()).toEqual([
+        "ExponentPushToken[moved]",
+        "ExponentPushToken[owner]",
+        "ExponentPushToken[sam]",
+      ]);
+      expect(reloaded.getActiveTokens((principal) => principal === "sam").sort()).toEqual([
+        "ExponentPushToken[moved]",
+        "ExponentPushToken[sam]",
+      ]);
+      expect(reloaded.getActiveTokens((principal) => principal === "alex")).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

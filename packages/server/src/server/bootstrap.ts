@@ -131,7 +131,11 @@ function publicKeyOf(keyPair: E2eeKeyPair | null): string | null {
 
 function scopeOption(extension: DaemonExtension | undefined) {
   const scope = extension?.openCodeScope?.bind(extension);
-  return scope ? { openCodeScope: scope } : {};
+  const audience = extension?.pushAudience?.bind(extension);
+  return {
+    ...(scope ? { openCodeScope: scope } : {}),
+    ...(audience ? { pushAudience: audience } : {}),
+  };
 }
 
 function resolveReloadEnv(config: HoorseDaemonConfig): NodeJS.ProcessEnv {
