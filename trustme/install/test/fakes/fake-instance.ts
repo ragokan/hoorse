@@ -2,7 +2,9 @@
 // records prompts in FAKE_STATE_FILE, writes its registration file and a ready marker.
 //   bun fake-instance.ts --port N --registration FILE --ready FILE [--home DIR] [--version V]
 //        [--plugins ocPlugin,trustmePlugin] [--turn-reply TEXT] [--turn-outcome succeeded]
-//        [--assistant-provider claude-agent] [--claude-models claude-haiku-5-5]
+//        [--assistant-provider claude-agent] [--claude-models claude-haiku-5-5] [--cold-reads N]
+// --cold-reads N: the home folder is still loading for its first N plugin reads, which then list no plugins
+// while the model list is empty, as OpenCode answers before a folder's Location has loaded.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -24,6 +26,7 @@ const outcome = flag("turn-outcome", "succeeded");
 const provider = flag("assistant-provider", "claude-agent");
 const models = flag("claude-models", "claude-haiku-5-5").split(",");
 const password = flag("password", "instance-password");
+const coldReads = Number(flag("cold-reads", "0"));
 const stateFile = process.env.FAKE_STATE_FILE ?? "";
 const state = {
   prompts: [] as unknown[],
@@ -133,13 +136,17 @@ const server = Bun.serve({
       save();
       const location = url.searchParams.get("location[directory]");
       return json(
-        location === home
+        location === home && state.pluginQueries > coldReads
           ? pluginsReply(location)
           : { location: { directory: location }, data: [] },
       );
     }
-    if (url.pathname === "/api/model")
-      return json(modelsReply(url.searchParams.get("location[directory]")));
+    if (url.pathname === "/api/model") {
+      const location = url.searchParams.get("location[directory]");
+      if (state.pluginQueries <= coldReads)
+        return json({ location: { directory: location }, data: [] });
+      return json(modelsReply(location));
+    }
     if (url.pathname === "/api/session" && request.method === "POST")
       return json({ data: { id: "ses_fake_accept" } });
     if (

@@ -13,6 +13,10 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "nod
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { join, resolve } from "node:path";
+import {
+  LocationActivationTimeoutError,
+  awaitLocationPlugins,
+} from "../../packages/oc-plugin/src/runtime/activation";
 import { randomBytes } from "node:crypto";
 import {
   Args,
@@ -445,12 +449,38 @@ function pluginProblems(rows: PluginRow[], options: ChecksOptions): string[] {
   return problems;
 }
 
+/**
+ * OpenCode loads a folder lazily: until its Location has loaded (1–6 s after the instance starts), `/api/plugin`
+ * and `/api/model` answer 200 with partial rows. opencode-improved's row means it has. Returns the problem when
+ * it doesn't load in time.
+ */
+async function awaitFolder(
+  options: ChecksOptions,
+  headers: Record<string, string>,
+  directory: string,
+): Promise<string | undefined> {
+  try {
+    await awaitLocationPlugins({
+      base: new URL(`http://127.0.0.1:${options.instancePort}/`),
+      headers,
+      directory,
+    });
+    return undefined;
+  } catch (error) {
+    if (error instanceof LocationActivationTimeoutError)
+      return `opencode-improved did not load in ${directory} within 20 s`;
+    throw error;
+  }
+}
+
 async function checkPluginsActive(options: ChecksOptions): Promise<CheckResult> {
   const name = "plugins-active";
   const { headers } = instanceAuth(options);
   if (!headers) return { name, ok: false, detail: "instance registration has no password" };
   try {
     const home = join(options.root, "home");
+    const waiting = await awaitFolder(options, headers, home);
+    if (waiting) return { name, ok: false, detail: waiting };
     const query = new URLSearchParams({ "location[directory]": home }).toString();
     const reply = await request({
       port: options.instancePort,
@@ -641,29 +671,35 @@ interface TurnResult {
   detail: string;
 }
 
-async function runClaudeTurn(
+/** Why the turn's model can't run in `dir`, once the folder has loaded: until then `/api/model` lists only part. */
+async function modelProblem(
   options: ChecksOptions,
   headers: Record<string, string>,
-): Promise<TurnResult> {
-  // The instance only knows its models inside its own home: an unknown folder resolves to an empty
-  // model list (measured on the live instance 2026-12-15), so the turn uses <root>/home.
-  const dir = options.acceptDir;
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  dir: string,
+): Promise<string | undefined> {
+  const waiting = await awaitFolder(options, headers, dir);
+  if (waiting) return waiting;
   const query = new URLSearchParams({ "location[directory]": dir }).toString();
   const models = await request({
     port: options.instancePort,
     path: `/api/model?${query}`,
     headers,
   });
-  if (models.status !== 200)
-    return { ok: false, detail: `/api/model returned ${models.status}: ${excerpt(models.body)}` };
+  if (models.status !== 200) return `/api/model returned ${models.status}: ${excerpt(models.body)}`;
   const availability = modelAvailable(parseJson(models.body), options.model);
-  if (!availability.ok) {
-    return {
-      ok: false,
-      detail: `claude-agent/${options.model} is not an enabled model (available: ${availability.available.join(", ") || "none"})`,
-    };
-  }
+  if (availability.ok) return undefined;
+  return `claude-agent/${options.model} is not an enabled model (available: ${availability.available.join(", ") || "none"})`;
+}
+
+async function runClaudeTurn(
+  options: ChecksOptions,
+  headers: Record<string, string>,
+): Promise<TurnResult> {
+  // The scratch session lives in <root>/home, the instance's home.
+  const dir = options.acceptDir;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const problem = await modelProblem(options, headers, dir);
+  if (problem) return { ok: false, detail: problem };
   const created = await createTurnSession(options, headers, dir);
   if (!created.ok) return created;
   const sessionID = created.sessionID;

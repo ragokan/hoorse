@@ -38,7 +38,12 @@ function write(path: string, content: string, mode = 0o600): void {
 }
 
 async function harness(
-  overrides: { turnReply?: string; assistantProvider?: string; model?: string } = {},
+  overrides: {
+    turnReply?: string;
+    assistantProvider?: string;
+    model?: string;
+    coldReads?: number;
+  } = {},
 ): Promise<Harness> {
   const root = mkdtempSync(join(tmpdir(), "trustme-checks-test-"));
   const fakeRoot = join(root, "trustme");
@@ -91,6 +96,8 @@ async function harness(
       overrides.model ?? "claude-haiku-5-5",
       "--password",
       "instance-password",
+      "--cold-reads",
+      String(overrides.coldReads ?? 0),
     ],
     { stdout: "ignore", stderr: "inherit", env: { ...process.env, FAKE_STATE_FILE: stateFile } },
   );
@@ -220,6 +227,15 @@ describe("trustme acceptance checks", () => {
     // The tunnel-host probes still pass: they do not need a JWT.
     expect(results.find((entry) => entry.name === "tunnel-host-no-jwt-403")!.ok).toBe(true);
     expect(results.find((entry) => entry.name === "tunnel-plain-routes-refused")!.ok).toBe(true);
+  });
+
+  test("plugins-active and the turn wait while the instance is still loading the folder", async () => {
+    const h = await harness({ coldReads: 3 });
+    const results = await runChecks(h.options, {});
+    expect(results.find((entry) => entry.name === "plugins-active")!.ok).toBe(true);
+    expect(results.find((entry) => entry.name === "claude-turn")!.ok).toBe(true);
+    const state = JSON.parse(readFileSync(h.stateFile, "utf8")) as { pluginQueries: number };
+    expect(state.pluginQueries).toBeGreaterThan(3);
   });
 
   test("with a service token the bootstrap-and-shell check goes through Access", async () => {
