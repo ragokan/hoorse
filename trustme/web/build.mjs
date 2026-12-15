@@ -110,11 +110,11 @@ export function finishSite(siteDir) {
   }
   writeFileSync(indexPath, themed);
 
-  const appScripts = readdirSync(siteDir).filter((name) => /^app\.[0-9a-f]+\.js$/.test(name));
-  if (!appScripts.length) fail("the site has no app.<digest>.js bundle");
-  if (
-    !appScripts.some((name) => readFileSync(join(siteDir, name), "utf8").includes(TRUSTME_MARKER))
-  ) {
+  const scripts = readdirSync(siteDir).filter((name) => name.endsWith(".js"));
+  if (!scripts.some((name) => /^app\.[0-9a-f]+\.js$/.test(name)))
+    fail("the site has no app.<digest>.js bundle");
+  // NSH splits the web bundle into chunks; the marker is in whichever one holds src/trustme/index.ts.
+  if (!scripts.some((name) => readFileSync(join(siteDir, name), "utf8").includes(TRUSTME_MARKER))) {
     fail("the bundle lacks Trustme's marker: the hoorse-trustme condition did not apply");
   }
 
