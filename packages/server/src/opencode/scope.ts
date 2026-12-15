@@ -1,8 +1,9 @@
 // A connection's view of the OpenCode tunnel when a daemon serves several people (Trustme, docs/trustme.md). Hoorse's
 // own daemon passes no scope: its one owner sees everything and none of this runs.
 //
-// A scope hides whole folders. A call that names a hidden folder, a session in one or a project of one is refused;
-// lists that span folders lose their rows and keys for them; events from them don't reach the connection.
+// A scope hides whole folders: those it names hidden, and, when it names the folders it shows, every other one. A call
+// that names a hidden folder, a session in one or a project of one is refused; lists that span folders lose their rows
+// and keys for them; events from them don't reach the connection.
 import type { OpenCodeCallRequest, OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { isRecord } from "@hoorse/protocol/guards";
 
@@ -12,6 +13,13 @@ export interface OpenCodeScope {
    * event, so a sharing change applies at once.
    */
   hiddenFolders(): ReadonlySet<string>;
+  /**
+   * When present, the only folders this connection may see, with everything under them. A call's own folder, a session
+   * and a project outside them are refused, and lists and events lose them, as for hidden folders; a path merely written
+   * in a call (a prompt's text) is checked against the hidden folders only. The bridge's control folder, where host-wide
+   * plugin calls run, stays open to those calls and their events.
+   */
+  visibleFolders?(): ReadonlySet<string>;
   /** Answers a call the daemon serves itself (its extension's RPCs), or leaves it for OpenCode (undefined). */
   answer?(
     call: OpenCodeCallRequest,
@@ -33,17 +41,39 @@ export function underFolder(path: string, folders: ReadonlySet<string>): boolean
   return false;
 }
 
+/** A scope's folders as tests on a path; undefined when the scope hides nothing. */
+export interface ScopeFolders {
+  /** Under a folder the scope names hidden. */
+  hidden(path: string): boolean;
+  /** An absolute path under none of the folders the scope shows; never, when it names none. */
+  outside(path: string): boolean;
+}
+
+export function scopeFolders(scope: OpenCodeScope): ScopeFolders | undefined {
+  const hidden = scope.hiddenFolders();
+  const visible = scope.visibleFolders?.();
+  if (hidden.size === 0 && visible === undefined) return undefined;
+  return {
+    hidden: (path) => underFolder(path, hidden),
+    outside: (path) => visible !== undefined && path.startsWith("/") && !underFolder(path, visible),
+  };
+}
+
 function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** A row's own folder: OpenCode sessions carry `location.directory`, projects `worktree`. */
+/**
+ * A row's own folder: OpenCode sessions carry `location.directory`, projects `canonical` (OpenCode's own list) or
+ * `worktree` (opencode-improved's).
+ */
 function rowFolder(row: Record<string, unknown>): string | undefined {
   const location = row.location;
   return (
     (isRecord(location) ? text(location.directory) : undefined) ??
     text(row.directory) ??
-    text(row.worktree)
+    text(row.worktree) ??
+    text(row.canonical)
   );
 }
 
@@ -77,7 +107,8 @@ export class FolderIndex {
     const folder = rowFolder(value);
     if (id && folder) {
       if (SESSION_ID.test(id)) this.sessions.set(id, folder);
-      else if (typeof value.worktree === "string") this.projects.set(id, folder);
+      else if (typeof value.worktree === "string" || typeof value.canonical === "string")
+        this.projects.set(id, folder);
     }
     for (const nested of Object.values(value))
       if (typeof nested === "object" && nested !== null) this.learn(nested, depth + 1);

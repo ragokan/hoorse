@@ -36,7 +36,7 @@ import {
   FolderIndex,
   isSessionId,
   namedStrings,
-  underFolder,
+  scopeFolders,
   withoutHidden,
   type OpenCodeScope,
 } from "./scope.js";
@@ -541,9 +541,23 @@ export class OpenCodeBridge {
     return folder;
   }
 
+  /** The folder host-wide plugin calls run in: the scope's visible folders never close it to them. */
+  private controlPath(): string {
+    return this.options.controlFolder ?? defaultControlFolder();
+  }
+
+  private isControlCall(prepared: PreparedCall): boolean {
+    const { operation } = prepared.route;
+    return (
+      operation.startsWith("rpc.") &&
+      this.options.rpcMethods?.[operation.slice("rpc.".length)]?.folder === "control"
+    );
+  }
+
   /**
    * Refuses a call that names a folder the scope hides, a session in one or a project of one, wherever it names it
-   * (path, query or body), and stamps a prompt as the scope asks.
+   * (path, query or body), or whose own folder, session or project is outside the folders it shows; and stamps a
+   * prompt as the scope asks.
    */
   private async applyScope(
     scope: OpenCodeScope | undefined,
@@ -552,8 +566,17 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!scope) return;
-    const hidden = scope.hiddenFolders();
-    if (hidden.size > 0) {
+    const folders = scopeFolders(scope);
+    if (folders) {
+      const refuse = () => {
+        throw new OpenCodePolicyFault(
+          "permission_denied",
+          "hidden_folder",
+          "OpenCode operation is not authorized",
+        );
+      };
+      if (prepared.folder && !this.isControlCall(prepared) && folders.outside(prepared.folder))
+        refuse();
       const body: unknown = prepared.body === undefined ? null : JSON.parse(prepared.body);
       for (const value of namedStrings([
         prepared.folder ?? null,
@@ -561,15 +584,12 @@ export class OpenCodeBridge {
         query ?? null,
         body,
       ])) {
-        let folder: string | null | undefined = value;
+        // A session or project is checked against both lists; a written path only against the hidden folders.
+        let folder: string | null | undefined;
         if (isSessionId(value)) folder = await this.folderOfSession(value, signal);
         else if (!value.startsWith("/")) folder = this.folders.project(value);
-        if (folder && underFolder(folder, hidden))
-          throw new OpenCodePolicyFault(
-            "permission_denied",
-            "hidden_folder",
-            "OpenCode operation is not authorized",
-          );
+        else if (folders.hidden(value)) refuse();
+        if (folder && (folders.hidden(folder) || folders.outside(folder))) refuse();
       }
     }
     if (scope.prompt && prepared.route.operation === "session.prompt" && prepared.body) {
@@ -586,15 +606,12 @@ export class OpenCodeBridge {
     signal?: AbortSignal,
   ) {
     if (!scope || native?.body.encoding !== "json") return;
-    const { operation } = prepared.route;
-    const control =
-      operation.startsWith("rpc.") &&
-      this.options.rpcMethods?.[operation.slice("rpc.".length)]?.folder === "control";
-    if (prepared.route.scope !== "host" && !control) return;
+    if (prepared.route.scope !== "host" && !this.isControlCall(prepared)) return;
     const data = native.body.data;
     this.folders.learn(data);
-    const hidden = scope.hiddenFolders();
-    if (hidden.size === 0) return;
+    const folders = scopeFolders(scope);
+    if (!folders) return;
+    const out = (path: string) => folders.hidden(path) || folders.outside(path);
     const unknown = [...namedStrings(data)].filter(
       (value) =>
         isSessionId(value) &&
@@ -610,16 +627,16 @@ export class OpenCodeBridge {
       ),
     );
     const filtered = withoutHidden(data, {
-      folder: (path) => underFolder(path, hidden),
+      folder: out,
       // A session whose folder stays unknown is withheld.
       session: (sessionID) => {
         if (this.missingSessions.has(sessionID)) return false;
         const folder = this.folders.session(sessionID);
-        return folder === undefined || underFolder(folder, hidden);
+        return folder === undefined || out(folder);
       },
       project: (projectID) => {
         const folder = this.folders.project(projectID);
-        return folder !== undefined && underFolder(folder, hidden);
+        return folder !== undefined && out(folder);
       },
     });
     if (filtered === data) return;
@@ -630,14 +647,16 @@ export class OpenCodeBridge {
   }
 
   private eventVisible(scope: OpenCodeScope, event: OpenCodeNativeEvent): boolean {
-    const hidden = scope.hiddenFolders();
-    if (hidden.size === 0) return true;
+    const folders = scopeFolders(scope);
+    if (!folders) return true;
+    const out = (path: string) =>
+      folders.hidden(path) || (folders.outside(path) && path !== this.controlPath());
     const location = field(event.location, "directory");
-    if (typeof location === "string") return !underFolder(location, hidden);
+    if (typeof location === "string") return !out(location);
     const sessionID = field(event.data, "sessionID");
     if (typeof sessionID !== "string") return true;
     const folder = this.folders.session(sessionID);
-    return folder === undefined || !underFolder(folder, hidden);
+    return folder === undefined || !out(folder);
   }
 
   // Trusted daemon consumers (push, problem log) read the same upstream stream, unfiltered.
