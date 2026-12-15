@@ -59,3 +59,10 @@ phone, tablet and desktop. Your code stays on your machines.
   less script.
 - **Subagents:** each row names the provider with the model (`architect/deepseek-v4.1-flash-1214-cheapest`)
   and shows that provider's mark. On a narrow row only the model ID truncates; the provider prefix stays.
+- **Work card:** a session shows what needs you, the GitHub issues and pull requests it works on, and
+  its folder's repositories, in a column beside the chat, a popover from the header's Work button, a
+  Work tab in the side panel, or a phone sheet. Agents add to it with the new `needs_user`,
+  `needs_user_done`, `work_link` and `work_unlink` tools; a `needs_user` call shows as a Needs you
+  block in the chat, and tapping a need or link jumps to its row. A session with an open need shows
+  as needing input in the sidebar and sends one "Needs you" push. The OpenCode sidebar gains the same
+  sections. Links are read through `gh` and repositories through `git`, and both are optional.

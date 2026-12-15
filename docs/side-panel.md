@@ -47,7 +47,10 @@ mode. The sheet has its own memory-only open flag and does not change focus mode
 Folder panels host Files and file tabs. Session panels also host session and Side chat tabs
 with the normal conversation content.
 
-Files is the fixed tab. Targets select an existing resource when possible. A preview open replaces
+Files is the fixed tab. A session panel has a second fixed tab, Work, after Files and before the
+closable tabs, while its session has something to show; it carries the count of needs, and a Work tab
+that disappears while selected falls back to Files. Folder panels have none. Its content is the
+[Work card](work-card.md). Targets select an existing resource when possible. A preview open replaces
 the previous preview. The strip scrolls horizontally and keeps its scroll position when selection
 changes. A tab whose close control the strip's edge cuts does not offer it until the control is whole,
 because the visible sliver beside "+" would still take a tap.

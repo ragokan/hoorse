@@ -471,9 +471,46 @@ has no wake-only API or cancellation tombstone. The plugin checks again immediat
 the same-ID wake and skips it if the item is gone. A native cancel between that last check and
 the wake request can still be undone by same-ID admission.
 
-## Work tools
+## Work
 
-The guidance on when to call `needs_user` and `work_link` lives in the system prompt (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool description only when it already means to call the tool. Compaction, generate and title requests get none.
+The [Work card](../../docs/work-card.md) lists what a session needs from the user, the GitHub issues
+and pull requests it works on, and its folder's repositories. The plugin owns its data in
+`metadata["opencode-improved.work"]`, the agent tools that fill it, and `work.state`, which reads
+the live state.
+
+Four direct tools, not Code Mode ones, work without a terminal and refuse with a plain reason
+instead of throwing:
+
+| Tool              | Does                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `needs_user`      | Files something only the user can do or decide (`title`, optional `detail`); returns its id.    |
+| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                          |
+| `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`. |
+| `work_unlink`     | Removes a link and every link nested under it.                                                  |
+
+`work_link` resolves the ref through `gh` and says `gh` is missing or signed out when it is. A
+record holds 50 links and 20 open needs, a title is at most 120 characters and a detail 1,000.
+
+The record is owned like the annotations: it counts only when its `sessionID` is the session's own,
+so metadata that OpenCode copies into a child or a fork reads as empty. The tools write through one
+writer under the annotations lock, which keeps every other metadata key as it was. `annotations.apply`
+admits one work op over RPC, `needs.resolve`, so the app and the TUI can dismiss a need. The other
+ops are internal.
+
+`work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
+repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
+for every session of the process. A work tree reports its own checkout. A folder that holds
+checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders and `node_modules`
+skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A folder
+without `git`, or that is not a repository, has no repositories and is not an error.
+
+The guidance on when to call `needs_user` and `work_link` lives in the system prompt
+(`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
+description only when it already means to call the tool. Compaction, generate and title requests
+get none.
+
+The TUI part adds Needs you, Links and Repository sections to the session sidebar, polling
+`work.state` every 30 seconds while it shows a session with links or a repository.
 
 ## Delegation tools
 

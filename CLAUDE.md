@@ -64,6 +64,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [docs/qa.md](docs/qa.md)                                             | QA evidence bar for pull requests — platform matrix, version drift, performance, UI proof                     |
 | [docs/mobile-panels.md](docs/mobile-panels.md)                       | Compact sidebar gestures and Back ownership, revisions, native retained-panel constraints                     |
 | [docs/side-panel.md](docs/side-panel.md)                             | Scoped folder/session panels, typed slots, column/sheet presentation, edits and persistence                   |
+| [docs/work-card.md](docs/work-card.md)                               | The Work card: needs, links and repositories, its record and state, placements, jumps and push                |
 | [docs/ad-hoc-daemon-testing.md](docs/ad-hoc-daemon-testing.md)       | Kept-service fixtures, native runtime tests, timing and cleanup                                               |
 | [docs/android.md](docs/android.md)                                   | Packaging, hardware Back, permissions and worktree daemon routing                                             |
 | [packages/app/AGENTS.md](packages/app/AGENTS.md)                     | The NSH app: commands, hard rules, native modules and packaging                                               |
