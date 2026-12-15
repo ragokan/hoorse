@@ -1,7 +1,8 @@
-import { APP_CHANNEL, BETA_DAEMON_HOME_NAME } from "../../../core/native/app-channel";
+import { trustme } from "#trustme";
+import { APP_CHANNEL, BETA_DAEMON_HOME_NAME, type AppChannel } from "../../../core/native/app-channel";
 
 /** Which installation this build is. Production is `stable`. */
-export type DesktopChannel = "stable" | "beta";
+export type DesktopChannel = AppChannel;
 
 export interface DesktopProfile {
   channel: DesktopChannel;
@@ -57,4 +58,5 @@ export const BETA_PROFILE: DesktopProfile = {
   },
 };
 
-export const DESKTOP_PROFILE = APP_CHANNEL === "beta" ? BETA_PROFILE : STABLE_PROFILE;
+/** Trustme's profile is in src/trustme/ (its build only). */
+export const DESKTOP_PROFILE = trustme?.desktopProfile ?? (APP_CHANNEL === "beta" ? BETA_PROFILE : STABLE_PROFILE);

@@ -12,7 +12,7 @@
 # --beta: Hoorse Beta, a second app that runs beside Hoorse: bundle id com.ragokan.hoorse.beta, name and window title
 # "Hoorse Beta", URL scheme hoorse-beta, its own data folder (~/Library/Application Support/Hoorse Beta, hence its own settings,
 # window state and Keychain names), the same Developer ID and no notarization. Its nsh.json is made from this one by
-# scripts/beta-channel.mjs for the length of the build (the file is restored on exit; there is no second manifest to keep). N is the
+# scripts/channel.mjs for the length of the build (the file is restored on exit; there is no second manifest to keep). N is the
 # beta's number: version 0.1.0 beta 1 is build 101000001 (the default), 101000999 is the release's.
 #
 # A host with no Developer ID builds with --no-sign (an ad hoc signature) and the app is signed where the identity is:
@@ -111,7 +111,7 @@ fi
 bun run prepare:protocol
 mac_id=com.ragokan.hoorse
 if [ -n "$beta" ]; then
-  mac_id=$(node scripts/beta-channel.mjs --get macosId)
+  mac_id=$(node scripts/channel.mjs beta --get macosId)
   # The beta's manifest replaces nsh.json for this build only; it is put back on every way out.
   manifest_backup=$(mktemp)
   cp nsh.json "$manifest_backup"
@@ -122,7 +122,7 @@ if [ -n "$beta" ]; then
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  node scripts/beta-channel.mjs "$manifest_backup" nsh.json --beta-build "$beta_build"
+  node scripts/channel.mjs beta "$manifest_backup" nsh.json --beta-build "$beta_build"
 fi
 rm -rf "$out"
 if [ -n "$identity" ] && [ -z "$beta" ]; then
@@ -134,10 +134,10 @@ app=$(ls -d "$out"/*.app | head -1)
 node scripts/check-package-fakes.mjs "$app"
 if [ -n "$beta" ]; then
   # The azure tile is also an Icon Composer icon, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
-  node scripts/app-icon.mjs "$app" "$(node scripts/beta-channel.mjs --get iconFill)"
+  node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs beta --get iconFill)"
   bin_dir=$(cd "$app/Contents/MacOS" && pwd)
   target=darwin-$(node -p 'process.arch')
-  version=$(node scripts/beta-channel.mjs --get version)
+  version=$(node scripts/channel.mjs beta --get version)
   (cd ../.. && HOORSE_BETA_BINARY_VERSION="$version" HOORSE_BINARY_OUT_DIR="$bin_dir" \
     bun run build:binaries --ad-hoc "$target")
   mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"

@@ -1,6 +1,7 @@
 // A pasted session reference: a session ID, an `@session:` mention, an `opencode://session/<id>` link or a
 // Hoorse link names a session; the palette looks it up on each connected host it can be on and lists what
 // it finds, one row per host.
+import { trustme } from "#trustme";
 import type { SessionInfo } from "../../../core";
 
 /** A pasted session reference: the session, and the host when a Hoorse link names one. */
@@ -18,7 +19,7 @@ const MAX_SESSION_ID = 256;
 const SESSION_ID = new RegExp(`^ses_[0-9A-Za-z]{17,${MAX_SESSION_ID - "ses_".length}}$`);
 const MENTION = "@session:";
 // The desktop apps claim these schemes.
-const HOORSE_SCHEMES = new Set(["hoorse:", "hoorse-beta:"]);
+const HOORSE_SCHEMES = new Set(["hoorse:", "hoorse-beta:", ...(trustme ? [`${trustme.scheme}:`] : [])]);
 
 /** Where this app's own pages are served from: a scheme and an authority. */
 export interface AppAddress {

@@ -6,14 +6,15 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BETA, betaManifest } from "./beta-channel.mjs";
+import { CHANNELS, channelManifest } from "./channel.mjs";
 import { addIcon, addIosIcon, checkApp, compileIcon, compileIosCatalog, compileXcassets, iconManifest, inspectCar, srgb } from "./app-icon.mjs";
 
 const hasActool = process.platform === "darwin" && spawnSync("xcrun", ["--find", "actool"], { stdio: "ignore" }).status === 0;
 const needsXcode = hasActool ? false : "no Xcode actool on this host";
 const app = (path) => new URL(`../${path}`, import.meta.url).pathname;
 const base = JSON.parse(readFileSync(new URL("../nsh.json", import.meta.url), "utf8"));
-const beta = betaManifest(base, 1);
+const BETA = CHANNELS.beta;
+const beta = channelManifest(base, "beta", 1);
 
 const withDir = (run) => {
   const dir = mkdtempSync(join(tmpdir(), "app-icon-test-"));
@@ -80,7 +81,7 @@ test("the Mac manifest fills the default and the dark appearance alike, and has 
 
 test("the beta package scripts put the icon in before they sign, in the channel's colour", () => {
   const macos = readFileSync(new URL("./package-macos.sh", import.meta.url), "utf8");
-  const icon = macos.indexOf('node scripts/app-icon.mjs "$app" "$(node scripts/beta-channel.mjs --get iconFill)"');
+  const icon = macos.indexOf('node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs beta --get iconFill)"');
   const sign = macos.indexOf('sign_app "$app"');
   assert.ok(icon > 0, "package-macos.sh does not run app-icon.mjs for the beta");
   assert.ok(sign > icon, "the icon has to be in the bundle before it is signed");

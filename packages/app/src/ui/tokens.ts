@@ -7,6 +7,7 @@
 
 import { IDENTITY_COLOR_NAMES, type IdentityColorName } from "../core/model/identity-colors";
 import { contrastRatio, flattenColorOver, hexColorWithAlpha, opaqueStep, translucentStep } from "./color";
+import { trustme } from "#trustme";
 
 export const baseColors = {
   white: "#ffffff",
@@ -90,7 +91,7 @@ function mixColor(from: string, to: string, amount: number): string {
 }
 
 /** What a theme's colours are mixed from: its page, the darker side surface, its text tones and six signal colours. */
-interface InkPalette {
+export interface InkPalette {
   background: string;
   /** The sidebar, the phone drawer and the side panel, darker than the chat. */
   backgroundDark: string;
@@ -137,7 +138,7 @@ const TREE_GUIDE_CONTRAST = 1.35;
  * 94 % (`foreground`), 86 % (`foregroundUnselected`) and 70 % (`foregroundSecondary`), and every status and diff
  * colour one of the six signals.
  */
-function buildInkColors(ink: InkPalette) {
+export function buildInkColors(ink: InkPalette) {
   const tone = (amount: number) => mixColor(ink.background, ink.text, amount);
   const side = (amount: number) => mixColor(ink.backgroundDark, ink.text, amount);
   const alpha = hexColorWithAlpha;
@@ -319,6 +320,7 @@ const hoorseDarkInk: InkPalette = {
 };
 
 export type ThemePreference =
+  | "trustme"
   | "dark"
   | "monokaiPro"
   | "monokaiProDark"
@@ -336,6 +338,8 @@ export interface ThemeOption {
 
 /** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. */
 export const THEME_OPTIONS: readonly ThemeOption[] = [
+  // A Trustme build's own theme (src/trustme/): none in Hoorse's.
+  ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
   { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
   { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.proDark)) },
@@ -345,7 +349,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
 ];
 
 /** New installs and invalid saved choices. */
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = "monokaiDarker";
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = trustme ? "trustme" : "monokaiDarker";
 
 export function isThemePreference(value: unknown): value is ThemePreference {
   return typeof value === "string" && THEME_OPTIONS.some((option) => option.name === value);

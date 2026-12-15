@@ -25,7 +25,7 @@
 # release key (the signing step is the host's that holds it, as for Hoorse's APK). ios-device --beta is the iPad's: bundle id
 # com.ragokan.hoorse.beta (the team's wildcard profile covers it, so no App ID is registered), the beta's icon, its .app in
 # artifacts/mobile/package/ios-device-beta/. The manifest is made from nsh.json
-# by scripts/beta-channel.mjs inside the target's mirror, so nsh.json itself never changes. N is the beta's number: 0.1.0 beta 1 is
+# by scripts/channel.mjs inside the target's mirror, so nsh.json itself never changes. N is the beta's number: 0.1.0 beta 1 is
 # build 101000001 (the default). Push: google-services.json is read for the package's own client
 # (com.ragokan.hoorse.beta has its own Android client in the Firebase project). Its APK goes to artifacts/mobile/package/android-beta/.
 #
@@ -172,7 +172,7 @@ android() {
   mirror_package_begin android
   if [ -n "$beta" ]; then
     # The beta's manifest replaces the mirror's nsh.json (the next sync puts Hoorse's back).
-    node scripts/beta-channel.mjs nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
+    node scripts/channel.mjs beta nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
   fi
   if [ -f "$google_services_file" ]; then
     mkdir -p "$mirror/android/res/values"
@@ -371,7 +371,7 @@ ios_device() {
   mirror_package_begin ios-device
   if [ -n "$beta" ]; then
     # The beta's manifest replaces the mirror's nsh.json (the next sync puts Hoorse's back).
-    node scripts/beta-channel.mjs nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
+    node scripts/channel.mjs beta nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
   fi
   if [ -n "$no_sign" ]; then
     # shellcheck disable=SC2086
@@ -465,10 +465,10 @@ fi
 if [ -n "$beta" ]; then
   case "$cmd" in
     android)
-      app_id=$(node scripts/beta-channel.mjs --get androidId)
+      app_id=$(node scripts/channel.mjs beta --get androidId)
       apk_out=$out/android-beta ;;
     ios-device)
-      app_id=$(node scripts/beta-channel.mjs --get iosId)
+      app_id=$(node scripts/channel.mjs beta --get iosId)
       ios_out=$out/ios-device-beta ;;
     *) echo "--beta is for android and ios-device only (there is no iOS simulator beta)" >&2; exit 2 ;;
   esac

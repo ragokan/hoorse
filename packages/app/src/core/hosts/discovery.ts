@@ -6,6 +6,7 @@ import fs from "fs/promises";
 import os from "os";
 import process from "process";
 import { BETA_DAEMON_PORT } from "@hoorse/protocol/daemon-endpoints";
+import { trustme } from "#trustme";
 import { APP_CHANNEL, BETA_DAEMON_HOME_NAME, type AppChannel } from "../native/app-channel";
 
 export const DEFAULT_LISTEN = "127.0.0.1:3737";
@@ -37,6 +38,7 @@ export function setLocalDaemonHome(home: string | null): void {
 
 export function hoorseHome(channel: AppChannel = APP_CHANNEL): string {
   if (channel === "beta") return `${os.homedir()}/${BETA_DAEMON_HOME_NAME}`;
+  if (channel === "trustme" && trustme) return `${os.homedir()}/${trustme.desktopProfile.daemon.homeName}`;
   if (controllerHome) return controllerHome;
   let override: string | undefined;
   try {
@@ -84,7 +86,7 @@ export function parseListen(value: unknown): string | undefined {
 
 export async function discoverLocalDaemon(home?: string, channel: AppChannel = APP_CHANNEL): Promise<LocalEndpoint> {
   home ??= hoorseHome(channel);
-  const fallback = channel === "beta" ? BETA_LISTEN : DEFAULT_LISTEN;
+  const fallback = channel === "beta" ? BETA_LISTEN : channel === "trustme" && trustme ? trustme.daemonListen : DEFAULT_LISTEN;
   const pidText = await readText(`${home}/hoorse.pid`);
   if (pidText) {
     try {

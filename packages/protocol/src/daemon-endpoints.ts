@@ -1,6 +1,8 @@
 export const DEFAULT_DAEMON_PORT = 3737;
 /** Hoorse Beta's daemon port beside production's on one Mac (UPDATE.md "Beta on studio"). */
 export const BETA_DAEMON_PORT = 3738;
+/** The Trustme daemon's port on its host, beside Hoorse's and the beta's (UPDATE.md "Trustme"). */
+export const TRUSTME_DAEMON_PORT = 3739;
 
 export interface HostPortParts {
   host: string;

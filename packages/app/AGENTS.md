@@ -61,10 +61,11 @@ scripts/package-mobile.sh ios-simulator|android|all     # package, install and l
 #   (android|all first need GOOGLE_SERVICES_FILE or ~/.config/hoorse/secrets/google-services.json, or HOORSE_NSH_ALLOW_NO_PUSH=1)
 scripts/package-mobile.sh ios-device [--install]        # signed .ipa for a paired iPad (HOORSE_IPAD_UDID, HOORSE_APPLE_TEAM)
 scripts/package-macos.sh [OUT]                          # the Mac .app, signed with a Developer ID Application identity (HOORSE_MAC_SIGN_IDENTITY), not notarized
-scripts/package-macos.sh --beta [--no-sign]             # Hoorse Beta (own bundle id, data folder, Keychain names; scripts/beta-channel.mjs makes its manifest; UPDATE.md "Hoorse Beta")
+scripts/package-macos.sh --beta [--no-sign]             # Hoorse Beta (own bundle id, data folder, Keychain names; scripts/channel.mjs makes its manifest; UPDATE.md "Hoorse Beta")
 scripts/package-mobile.sh android --beta                # the Android beta (com.ragokan.hoorse.beta)
 scripts/package-mobile.sh ios-device --beta --no-sign   # the iPad beta's unsigned .app (same id); a host with the signing identity finishes it (UPDATE.md "Hoorse Beta")
-node --test scripts/beta-channel.test.mjs               # the beta manifest generator's checks
+node --test scripts/channel.test.mjs                    # the channel manifest generator's checks (Hoorse Beta, Trustme)
+node scripts/channel-icons.mjs trustme                  # Trustme's PNGs from its mark (macOS); node --test scripts/channel-icons.test.mjs checks them
 scripts/package-macos.sh [OUT] --local                  # opt-in fast local rebuild (no LTO, 16 codegen units); writes macos-local, never the installed/benchmarked build
 scripts/package-mobile.sh ios-simulator|ios-device --local   # opt-in fast local rebuild (no LTO, 16 codegen units); never for benchmarks or personal devices
 ```

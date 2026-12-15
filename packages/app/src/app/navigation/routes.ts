@@ -12,6 +12,7 @@
 //   /settings/hosts/[serverId]/projects → settings { page: "projects", hostId } (the Projects list; no page per project)
 //   /settings/hosts/[serverId]/mcp?directory= → settings { page: "mcp", hostId, directory }
 // Hosts are named by the Core's host id (`core.host(id)`), not the daemon's serverId.
+import { trustme } from "#trustme";
 
 /** The automations list's first filter (`?status=`): running and scheduled (`runnable`), or `ended`. */
 export type AutomationStatus = "runnable" | "ended";
@@ -266,8 +267,10 @@ export function parseRoute(value: unknown): Route | null {
 
 /**
  * A `hoorse://h/<serverId>/s/<sessionID>` link. Hoorse Beta
- * claims `hoorse-beta` instead of `hoorse`, so its links (and a pasted `hoorse://` one) open here too.
+ * claims `hoorse-beta` instead of `hoorse`, so its links (and a pasted `hoorse://` one) open here too; Trustme its own.
  */
+const SESSION_LINK_PROTOCOLS = new Set(["hoorse:", "hoorse-beta:", ...(trustme ? [`${trustme.scheme}:`] : [])]);
+
 export interface SessionDeepLinkTarget {
   serverId: string;
   sessionID: string;
@@ -281,7 +284,7 @@ export function parseSessionDeepLink(input: string): SessionDeepLinkTarget | nul
     return null;
   }
   if (
-    (url.protocol !== "hoorse:" && url.protocol !== "hoorse-beta:") ||
+    !SESSION_LINK_PROTOCOLS.has(url.protocol) ||
     url.hostname !== "h" ||
     url.username ||
     url.password ||

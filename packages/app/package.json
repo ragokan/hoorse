@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#trustme": {
+      "hoorse-trustme": "./src/trustme/index.ts",
+      "source": "./src/trustme/index.ts",
+      "default": "./src/trustme/off.ts"
+    }
+  },
   "dependencies": {
     "@lezer/common": "1.5.7",
     "@lezer/markdown": "1.8.2",

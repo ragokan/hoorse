@@ -5,7 +5,7 @@ import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
 import { flattenColorOver, oklabLightness } from "./color";
-import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS } from "./tokens";
+import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
 const byName = (name: string) => THEME_OPTIONS.find((option) => option.name === name)!.colors as unknown as Record<string, string>;
 
@@ -262,8 +262,10 @@ test("each theme's syntax group carries its palette's Monokai Pro code colours",
     attribute: { color: "#db932e", font_style: "italic" },
     type: { color: "#5caaf6" },
   };
-  const expected = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
+  // Hoorse's presets; a Trustme build's own (src/trustme/) is checked by src/trustme/theme.test.ts.
+  const expected: Record<Exclude<ThemePreference, "trustme">, typeof dark> = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
   for (const option of THEME_OPTIONS) {
+    if (option.name === "trustme") continue;
     const want = expected[option.name];
     expect(option.colors.syntax).toEqual(want);
     const tokens = buildThemeTokens({

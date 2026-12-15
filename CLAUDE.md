@@ -69,6 +69,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | [packages/app/AGENTS.md](packages/app/AGENTS.md)                     | The NSH app: commands, hard rules, native modules and packaging                                               |
 | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)           | Issues filed on NSH, their state and the workarounds Hoorse keeps until they land                             |
 | [docs/security.md](docs/security.md)                                 | Admission, route allowlist, private native files and tickets                                                  |
+| [docs/trustme.md](docs/trustme.md)                                   | Trustme, the household build: build-time removal from Hoorse, its OpenCode instance                           |
 
 ### Writing docs
 

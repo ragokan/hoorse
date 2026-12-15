@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // An icon of the app's own colour that macOS's and iOS's Dark icon style keep, for a packaged Hoorse Beta.
 //
-//   node scripts/app-icon.mjs <App.app> <#RRGGBB>          Mac: compile the Hoorse mark on that colour into App.app (Assets.car, CFBundleIconName)
+//   node scripts/app-icon.mjs <App.app> <#RRGGBB> [mark.svg]   Mac: compile the mark (default: Hoorse's) on that colour into App.app (Assets.car, CFBundleIconName)
 //   node scripts/app-icon.mjs --ios <App.app> <nsh.json>   iPad: put the manifest's icon.ios in App.app's Assets.car with a dark variant of its own
 //   node scripts/app-icon.mjs --check <App.app>            fail unless App.app has such an icon (a Mac or an iOS app)
 //   node --test scripts/app-icon.test.mjs                  the checks of this file
@@ -86,11 +86,11 @@ function actool(input, outDir, work, platformArgs) {
 }
 
 /** Compile `manifest` and the mark into `outDir` (Assets.car and AppIcon.icns), for a Mac app. */
-export function compileIcon(manifest, outDir) {
+export function compileIcon(manifest, outDir, mark = MARK) {
   withTmp("app-icon-", (work) => {
     const icon = join(work, `${ICON_NAME}.icon`);
     mkdirSync(join(icon, "Assets"), { recursive: true });
-    copyFileSync(MARK, join(icon, "Assets", "mark.svg"));
+    copyFileSync(mark, join(icon, "Assets", "mark.svg"));
     writeFileSync(join(icon, "icon.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     actool(icon, outDir, work, ["--include-all-app-icons", "--platform", "macosx", "--minimum-deployment-target", ACTOOL_MIN, "--target-device", "mac"]);
   });
@@ -128,10 +128,10 @@ export function checkApp(app) {
   if (systemDarkGradient) throw new Error(`${app}: the dark ${ICON_NAME} is on the system's dark gradient, not the icon's own fill`);
 }
 
-/** Put the Mac icon on `hex` into `app` (before it is signed) and check it. */
-export function addIcon(app, hex) {
+/** Put the Mac icon, `mark` on `hex`, into `app` (before it is signed) and check it. */
+export function addIcon(app, hex, mark = MARK) {
   withTmp("app-icon-out-", (work) => {
-    compileIcon(iconManifest(hex), work);
+    compileIcon(iconManifest(hex), work, mark);
     copyFileSync(join(work, "Assets.car"), join(app, "Contents", "Resources", "Assets.car"));
   });
   execFileSync("plutil", ["-replace", "CFBundleIconName", "-string", ICON_NAME, join(app, "Contents", "Info.plist")]);
@@ -220,10 +220,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       addIosIcon(second, third);
       console.log(`${second}: icon and launch screen from ${third} compiled into Assets.car, with a dark icon`);
     } else if (first && second && !first.startsWith("--")) {
-      addIcon(first, second);
-      console.log(`${first}: icon ${second} compiled into Assets.car`);
+      addIcon(first, second, third ? resolve(third) : undefined);
+      console.log(`${first}: icon ${third ?? "(Hoorse's mark)"} on ${second} compiled into Assets.car`);
     } else {
-      throw new Error("usage: app-icon.mjs <App.app> <#RRGGBB> | --ios <App.app> <nsh.json> | --check <App.app>");
+      throw new Error("usage: app-icon.mjs <App.app> <#RRGGBB> [mark.svg] | --ios <App.app> <nsh.json> | --check <App.app>");
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

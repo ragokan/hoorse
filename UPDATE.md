@@ -86,10 +86,10 @@ notification permission itself.
 Packaging, from `packages/app`: `scripts/package-macos.sh --beta [--beta-build N]`,
 `scripts/package-mobile.sh android --beta [--beta-build N]` and
 `scripts/package-mobile.sh ios-device --beta [--beta-build N] [--no-sign]`.
-`scripts/beta-channel.mjs` makes the beta's manifest from `nsh.json` at package time (the identity keys
+`scripts/channel.mjs beta` makes the beta's manifest from `nsh.json` at package time (the identity keys
 above; nothing else differs and no second manifest is kept). The beta's channel at run time is its
 data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. Bump
-`BETA.version` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
+`BETA_TRAIN_VERSION` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
 keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
 `assets/images/source/`. `package-macos.sh --beta` and `package-mobile.sh ios-device --beta` also give the beta's icon a dark variant of its
 own (`scripts/app-icon.mjs`; the Mac's is an Icon Composer icon compiled with Xcode's `actool`, so the packaging host
@@ -106,6 +106,25 @@ access group only, then `xcrun devicectl device install app` (the iPad must be u
 installs beside Hoorse and never replaces it). The Firebase config file holds an Android client for
 `com.ragokan.hoorse.beta` beside Hoorse's, and the beta's APK takes its own; a file without it fails the
 build. Beta push is unverified until tested on a device.
+
+## Trustme
+
+Trustme is the household's app: a third build of Hoorse's code, with its own identity, against its own daemon and
+OpenCode on one host ([Trustme](docs/trustme.md)). It is built from the same commit as Hoorse and the beta, with Hoorse's
+version and build, or the beta train's (`--beta-build N`) while the household runs it from the beta.
+
+|                            | Trustme                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| App ID (Mac, iOS, Android) | `com.ragokan.trustme.nsh`, the earlier Trustme app's: Android installs over it only when the signing certificate matches |
+| Name, window title, icon   | Trustme, the white looped "t" on blue `#1A73E8`                                                                          |
+| Mac data folder            | `~/Library/Application Support/Trustme`                                                                                  |
+| Keychain service           | `hoorse-trustme`                                                                                                         |
+| URL scheme                 | `trustme`                                                                                                                |
+| Daemon home and port       | `~/.trustme/daemon`, `3739`                                                                                              |
+
+`scripts/channel.mjs trustme` makes its manifest from `nsh.json`, including the `hoorse-trustme` resolve condition that
+puts `src/trustme/` in the bundle. `node scripts/channel-icons.mjs trustme` renders its PNGs into `assets/images/trustme/`
+from `assets/images/source/trustme-mark.svg` (macOS: it uses `sips`). The package scripts don't build Trustme yet.
 
 ## Deployment execution
 
