@@ -2477,6 +2477,15 @@ export class DaemonClient {
     );
   }
 
+  /** The repositories in or around one folder (the containing repository and nested repositories, bounded). */
+  async listGitRepos(directory: string, options: { refresh?: boolean } = {}) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.repos.request",
+      directory,
+      ...options,
+    });
+    return result;
+  }
   /** One folder's git state: branch, upstream, ahead/behind and per-file counts (no patches). */
   async getGitStatus(directory: string): Promise<Omit<GitStatusResponse["payload"], "requestId">> {
     const { requestId: _requestId, ...result } = await this.call({

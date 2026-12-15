@@ -34,6 +34,7 @@ const SESSION_OUTBOUND_TYPES = {
   "machine.remote.snapshot.response": true,
   "usage.opendesign.get.response": true,
   "azure.costs.get.response": true,
+  "git.repos.response": true,
   "git.status.response": true,
   "git.diff.response": true,
   "git.branches.response": true,

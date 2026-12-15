@@ -417,6 +417,7 @@ export class HostConnection implements HostLink {
     getDirectorySuggestions: (input) => this.forward((inner) => inner.getDirectorySuggestions(input)),
     requestDownloadToken: (cwd, path) => this.forward((inner) => inner.requestDownloadToken(cwd, path)),
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),
+    gitRepos: (directory, options) => this.forward((inner) => inner.gitRepos(directory, options)),
     gitStatus: (directory) => this.forward((inner) => inner.gitStatus(directory)),
     gitDiff: (input) => this.forward((inner) => inner.gitDiff(input)),
     gitBranches: (directory, options) => this.forward((inner) => inner.gitBranches(directory, options)),

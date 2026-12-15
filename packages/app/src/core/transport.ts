@@ -13,6 +13,7 @@ import type {
   GitCommitsPayload,
   GitDiffPayload,
   GitMutationPayload,
+  GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -193,6 +194,7 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
   /** Live versions of one file; `onUpdate` gets every later version (reconnects re-deliver). */
   subscribeFile(input: { cwd: string; path: string }, onUpdate: (version: FileVersion) => void): Promise<FileSubscription>;
   /** Daemon git RPCs (`git.*.request`): the live client's methods, or the in-memory fake. */
+  gitRepos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
   gitStatus(directory: string): Promise<GitStatusPayload>;
   gitDiff(input: {
     directory: string;
@@ -278,6 +280,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
       return { directories: payload.directories ?? [], entries: payload.entries ?? [], error: payload.error ?? null };
     },
     requestDownloadToken: async (cwd, path) => strip(await client.requestDownloadToken(cwd, path)) as DownloadTokenResponse,
+    gitRepos: (directory, options) => client.listGitRepos(directory, options),
     gitStatus: (directory) => client.getGitStatus(directory),
     gitDiff: (input) => client.getGitDiff(input),
     gitBranches: (directory, options) => client.listGitBranches(directory, options),

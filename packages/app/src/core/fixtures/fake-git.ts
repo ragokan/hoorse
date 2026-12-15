@@ -17,6 +17,8 @@ import type {
   GitFileDiff,
   GitFileStatus,
   GitMutationPayload,
+  GitRepo,
+  GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -150,7 +152,9 @@ function diffOf(file: FakeVcsFile, staged: boolean): GitFileDiff {
 }
 
 export class FakeGit {
-  private readonly repos = new Map<string, FakeRepo>();
+  private readonly repoMap = new Map<string, FakeRepo>();
+  /** Nested repositories below a parent folder (the session folder is not itself a repository). */
+  private readonly nestedRepos = new Map<string, { root: string; rel: string; submodule: boolean; repo: FakeRepo }[]>();
 
   constructor(
     private readonly emit: (type: string, directory: string) => void,
@@ -159,12 +163,37 @@ export class FakeGit {
 
   /** The folder's repository (made on first use); mutate it, then `update` to tell subscribers. */
   repo(directory: string): FakeRepo {
-    let repo = this.repos.get(directory);
+    let repo = this.repoMap.get(directory);
     if (!repo) {
       repo = this.excluded(directory) ? { branch: {}, working: [], committed: [] } : defaultFakeRepo();
-      this.repos.set(directory, repo);
+      this.repoMap.set(directory, repo);
     }
     return repo;
+  }
+
+  /**
+   * A nested repository under `parent` (the session folder is not a repository): the parent stops
+   * being a repo, and the nested root gets its own `FakeRepo`. Returns that repo so a test can
+   * mutate it. `submodule` marks it as a submodule of an enclosing repo for the UI's badge.
+   */
+  nestedRepo(parent: string, rel: string, options: { submodule?: boolean; repo?: Partial<FakeRepo> } = {}): FakeRepo {
+    const parentRepo = this.repo(parent);
+    parentRepo.provider = undefined;
+    const root = parent.replace(/\/+$/, "") + "/" + rel.replace(/^\/+/, "");
+    const child = this.repo(root);
+    if (options.repo) Object.assign(child, options.repo);
+    const list = this.nestedRepos.get(parent) ?? [];
+    const existing = list.find((entry) => entry.root === root);
+    if (existing) existing.repo = child;
+    else list.push({ root, rel, submodule: options.submodule === true, repo: child });
+    this.nestedRepos.set(parent, list);
+    return child;
+  }
+
+  /** Makes `directory` a subfolder of the repository at `root`: reads resolve upward like plain git. */
+  subfolder(root: string, directory: string): void {
+    const repo = this.repo(root);
+    this.repoMap.set(directory, repo);
   }
 
   /** Changes a repository and emits `filesystem.changed` at the folder. */
@@ -183,6 +212,39 @@ export class FakeGit {
   }
 
   // ---- daemon git RPCs (fixture) ----
+
+  /** Repositories in or containing `directory`: the folder's own repo (if any) and its bounded nested repos. */
+  repos(directory: string, _options?: { refresh?: boolean }): GitReposPayload {
+    const base = directory.replace(/\/+$/, "");
+    const repos: GitRepo[] = [];
+    const own = this.repoMap.get(base);
+    if (own?.provider === "git") {
+      const payload = this.status(base);
+      repos.push({
+        root: base,
+        rel: ".",
+        name: base.split("/").filter(Boolean).pop() ?? base,
+        branch: payload.branch ?? null,
+        detached: payload.detached ?? false,
+        changed: payload.files?.length ?? 0,
+        containing: true,
+      });
+    }
+    for (const nested of this.nestedRepos.get(base) ?? []) {
+      if (nested.repo.provider !== "git") continue;
+      const payload = this.status(nested.root);
+      repos.push({
+        root: nested.root,
+        rel: nested.rel,
+        name: nested.root.split("/").filter(Boolean).pop() ?? nested.root,
+        branch: payload.branch ?? null,
+        detached: payload.detached ?? false,
+        changed: payload.files?.length ?? 0,
+        ...(nested.submodule ? { submodule: true } : {}),
+      });
+    }
+    return { repos, truncated: false, error: null };
+  }
 
   status(directory: string): GitStatusPayload {
     const repo = this.repo(directory);

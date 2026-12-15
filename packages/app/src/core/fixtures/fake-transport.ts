@@ -290,6 +290,9 @@ export class FakeTransport implements HostTransport {
   /** Open Devices subscriptions (the daemon keeps one per socket). */
   connectedClientSubscriptions = 0;
 
+  gitRepos(directory: string, options?: { refresh?: boolean }) {
+    return Promise.resolve(this.git.repos(directory, options));
+  }
   gitStatus(directory: string) {
     return Promise.resolve(this.git.status(directory));
   }

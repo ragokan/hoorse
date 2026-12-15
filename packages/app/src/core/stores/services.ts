@@ -9,6 +9,7 @@ import type {
   GitCommitsPayload,
   GitDiffPayload,
   GitMutationPayload,
+  GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -240,6 +241,8 @@ export interface GitApi {
    */
   statusProbe(directory: string, signal?: AbortSignal): Promise<string>;
 
+  /** The repositories in or around a folder: the containing repo (if any) and nested repos (bounded). */
+  repos(directory: string, options?: { refresh?: boolean }): Promise<GitReposPayload>;
   // The daemon's `git.*` RPCs (packages/protocol/src/git.ts): exact status/staged split, per-file
   // bounded patches, staging, discard (after confirmation), commit, branches, stashes and sync.
   /** Branch, upstream, ahead/behind and per-file index/worktree state (no patches). */
@@ -347,6 +350,7 @@ export function createGitApi(api: OpenCodeApi, events?: GitEventSource, transpor
       const { data } = await api.vcsStatus(directory, signal);
       return JSON.stringify(data);
     },
+    repos: (directory, options) => need().gitRepos(directory, options),
     status: (directory) => need().gitStatus(directory),
     fileDiff: (directory, path, options) => need().gitDiff({ directory, path, ...options }),
     branches: (directory, options) => need().gitBranches(directory, options),
