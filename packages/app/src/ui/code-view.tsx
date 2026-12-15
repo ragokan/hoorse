@@ -11,7 +11,7 @@
 // reports its sideways scroll to the drawer as `CodeScroll` did, so the drawer's open swipe
 // fails while the code is scrolled right and scrolls it back instead.
 import { Clipboard, cleanup, signal } from "nsh";
-import { Editor, type EditorRef } from "nsh/base";
+import { Editor, type EditorRef, type EditorStyles } from "nsh/base";
 import { isNative } from "../app/platform/form-factor";
 import { registerHorizontalScrollOffset, unregisterHorizontalScrollOffset } from "../app/layout/mobile-panels";
 import { appearanceSettings, codeFontStyle, lineHeightOf } from "./appearance";
@@ -22,7 +22,7 @@ export interface ReadOnlyCodeViewProps {
   code: string;
   /** A language name, extension or file name/path, as the Editor resolves them; plain when none/unknown. */
   language?: string | null;
-  /** The gutter's line numbers (from 1 within `code`). */
+  /** The gutter's line numbers (from 1 within `code`), muted, outside the selection and the copy. */
   lineNumbers?: boolean;
   /** Long lines wrap at the width given; without it they scroll sideways inside the view. */
   softWrap?: boolean;
@@ -49,6 +49,14 @@ export interface ReadOnlyCodeViewProps {
  * family/size/line only (no weight prop), and a monospace's advance widths do not change with
  * weight, so the class draws the face's weight (regular by default) without moving the text. */
 const WEIGHT_CLASSES: Record<string, string> = { "400": "font-normal", "500": "font-medium", "600": "font-semibold", "700": "font-bold" };
+
+/** The Editor's parts: the caret is off; with line numbers the gutter's numbers end 12 pt short of the code, at the view's own edge, in tabular figures. */
+const CARET_STYLES: EditorStyles = { caret: { backgroundColor: "transparent" } };
+const LINE_NUMBER_STYLES: EditorStyles = {
+  ...CARET_STYLES,
+  gutter: { paddingLeft: 0, paddingRight: 12 },
+  lineNumber: { fontVariant: ["tabular-nums"] },
+};
 
 let nextCodeViewId = 0;
 
@@ -111,7 +119,7 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
       </Popover>
       <Editor
         // No caret: a read-only view selects and copies, it does not place a caret to type at.
-        styles={{ caret: { backgroundColor: "transparent" } }}
+        styles={props.lineNumbers ? LINE_NUMBER_STYLES : CARET_STYLES}
         ref={(node) => {
           editor = node;
           if (node) props.ref?.(node);
@@ -134,7 +142,7 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
         fontFamily={codeFontStyle().fontFamily}
         fontSize={props.fontSize}
         lineHeight={props.lineHeight}
-        classes={codeFontStyle().fontWeight ? { line: WEIGHT_CLASSES[codeFontStyle().fontWeight!] } : undefined}
+        classes={{ line: codeFontStyle().fontWeight ? WEIGHT_CLASSES[codeFontStyle().fontWeight!] : undefined, lineNumber: props.lineNumbers ? "text-foreground-muted" : undefined }}
         class={props.class ?? "flex-1"}
         onContextMenu={(event) => openMenuAt(event)}
         onScroll={onScroll}

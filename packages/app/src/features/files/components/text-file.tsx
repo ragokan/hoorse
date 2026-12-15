@@ -1,5 +1,5 @@
 // Adapted from Apache-2.0 licensed code; see LICENSE. It covers the text file panel (too large,
-// the Preview and Source views, the code pages and the line target), the toolbar (TextFileToolbar),
+// the Preview and Source views and the line target), the toolbar (TextFileToolbar),
 // the code view (FileCodeView) and the text read hook (useFileText).
 // Files only reads. The source is a read-only native Editor over the file's whole text, highlighted by the
 // file's name, on every platform: the Editor makes only the rows in view, and a tap on it does not raise the
@@ -9,7 +9,6 @@ import { cleanup, computed, effect, signal, untracked, View, type JSX } from "ns
 import type { EditorRef } from "nsh/base";
 import { fileCodeViewMetrics, ReadOnlyCodeView, SegmentedControl, toast, UiText } from "../../../ui";
 import { copyText } from "../state/host-actions";
-import { codePageForLine, splitCodePages, WHOLE_FILE_LIMITS, type CodePage } from "../logic/code-pages";
 import type { PanelFile } from "../logic/file-handle";
 import { formatFileSize } from "../../../core/ext/format";
 import { MAX_PREVIEW_BYTES, MAX_VIEWABLE_BYTES } from "../logic/format";
@@ -49,35 +48,26 @@ export function createTextFileView(location: () => FileLocation, revision: () =>
   return view;
 }
 
-/** Previous, Next and Copy path sit 4 pt apart (`gap-1`): half the gap sideways, 4 pt vertically, none on touch. */
-export function filePagerButtonHitSlop(sizing: ControlSizing) {
+/** The file panel's small toolbar buttons (Copy path) sit 4 pt from the next control (`gap-1`): half the gap sideways, 4 pt vertically, none on touch. */
+export function fileToolbarButtonHitSlop(sizing: ControlSizing) {
   return resolveIconButtonGapHitSlop(4, sizing);
 }
 
-/** The lines the viewer shows of a file too large for one page, and how to move between pages. */
-export interface CodePager {
-  firstLine: number;
-  lastLine: number;
-  onPrevious?: () => void;
-  onNext?: () => void;
-}
-
 /**
- * The text file panel's toolbar: the file's size and lines, the page shown, then Copy path and, when
- * the panel has a preview, the Preview|Source control.
+ * The text file panel's toolbar: the file's size and lines, then Copy path and, when the panel has a
+ * preview, the Preview|Source control.
  */
 export function TextFileToolbar(props: {
   /** What Copy path copies. */
   absolutePath: string;
   size: number;
   lineCount: number;
-  pager?: CodePager;
   view?: TextFileView;
   onViewChange?: (view: TextFileView) => void;
 }) {
   const hasViewControl = () => Boolean(props.view && props.onViewChange);
   // ToolbarButton takes `compact={isCompact()}`; its small pointer buttons cap their slop to the 4 pt gap.
-  const pagerSlop = () => filePagerButtonHitSlop(controlSizingForLayout(isCompact()));
+  const buttonSlop = () => fileToolbarButtonHitSlop(controlSizingForLayout(isCompact()));
   const copyPath = () => {
     void copyText(props.absolutePath)
       .then(() => toast.copied("path"))
@@ -101,28 +91,7 @@ export function TextFileToolbar(props: {
             </UiText>
           </View>
           <View class="shrink-0 flex-row items-center gap-1">
-            <If when={props.pager}>
-              <ToolbarButton
-                label="Previous lines"
-                icon="chevron-left"
-                disabled={!props.pager?.onPrevious}
-                hitSlop={pagerSlop()}
-                testID="file-code-previous-page"
-                onPress={() => props.pager?.onPrevious?.()}
-              />
-              <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="file-code-page">
-                {`${props.pager?.firstLine.toLocaleString()}–${props.pager?.lastLine.toLocaleString()}`}
-              </UiText>
-              <ToolbarButton
-                label="Next lines"
-                icon="chevron-right"
-                disabled={!props.pager?.onNext}
-                hitSlop={pagerSlop()}
-                testID="file-code-next-page"
-                onPress={() => props.pager?.onNext?.()}
-              />
-            </If>
-            <ToolbarButton label="Copy path" icon="copy" hitSlop={pagerSlop()} testID="file-copy-path" onPress={copyPath} />
+            <ToolbarButton label="Copy path" icon="copy" hitSlop={buttonSlop()} testID="file-copy-path" onPress={copyPath} />
             <If when={hasViewControl()}>
               <SegmentedControl
                 size="xs"
@@ -152,7 +121,7 @@ interface CodeScrollTarget {
  * Read-only code in nsh's native Editor: the file's text, highlighted by the file's name, wrapping as the
  * chat's code block wrapped it, with the Editor's selection and copy. The Editor owns the scroll (sized by the
  * panel, not grown to the page and scrolled outside), and a line target is revealed in it by line. The code
- * sits on the panel's surface, with no card around it. No line numbers yet.
+ * sits on the panel's surface, with no card around it, and its gutter numbers each line (not selected or copied).
  */
 function FileCodeViewEditor(props: { code: string; path: string; scrollTarget: CodeScrollTarget | null }) {
   const metrics = () => fileCodeViewMetrics();
@@ -168,13 +137,14 @@ function FileCodeViewEditor(props: { code: string; path: string; scrollTarget: C
     // The Editor's lines are from 0; the reveal waits for its first layout if it has none yet.
     editor.revealPosition({ line: target.line - 1, column: 0 }, true);
   });
-  // The Editor's text sits 4 pt inside its edge, so 8 pt here puts the code on the header's 12 pt (pl-3).
+  // The gutter's numbers start at the header's 12 pt (pl-3); the code follows them.
   return (
-    <View class="min-h-0 flex-1 py-3 pl-2 pr-3" testID="file-code-viewer">
+    <View class="min-h-0 flex-1 p-3" testID="file-code-viewer">
       <View class="min-h-0 flex-1" testID="file-code-block">
         <ReadOnlyCodeView
           code={props.code}
           language={props.path}
+          lineNumbers
           softWrap
           class="flex-1"
           scrollBeyondLastLine={false}
@@ -301,41 +271,15 @@ function CodeFile(props: {
   preview?: "markdown";
   view: ReturnType<typeof createTextFileView>;
 }) {
-  // The Editor makes only the rows in view, so the whole file is one page on every platform.
-  const pages = computed<CodePage[]>(() => splitCodePages(props.text(), WHOLE_FILE_LIMITS));
   const target = computed(() => {
     const line = props.location().lineStart;
     return line ? { line, revision: props.revision() } : null;
   });
-  const pageIndex = signal(untracked(() => (target() ? codePageForLine(pages(), target()!.line) : 0)));
-  // Each new line request shows the page holding that line.
-  let shownTarget = untracked(target)?.revision ?? null;
-  effect(() => {
-    const request = target();
-    if (!request || request.revision === shownTarget) return;
-    shownTarget = request.revision;
-    pageIndex.set(codePageForLine(untracked(pages), request.line));
-  });
-  // A re-read can shorten the file; the last page stands in for a page that is gone.
-  const index = computed(() => Math.min(pageIndex(), pages().length - 1));
-  const page = computed(() => pages()[index()]!);
+  const lineCount = computed(() => props.text().split("\n").length);
+  // The Editor makes only the rows in view, so the whole file is one view and a line target is revealed in it.
   const scrollTarget = computed<CodeScrollTarget | null>(() => {
     const request = target();
-    const current = page();
-    return request && request.line >= current.firstLine && request.line <= current.lastLine
-      ? { line: request.line - current.firstLine + 1, revision: request.revision }
-      : null;
-  });
-  const pager = computed<CodePager | undefined>(() => {
-    if (pages().length <= 1) return undefined;
-    const current = page();
-    const at = index();
-    return {
-      firstLine: current.firstLine,
-      lastLine: current.lastLine,
-      onPrevious: at > 0 ? () => pageIndex.set(at - 1) : undefined,
-      onNext: at < pages().length - 1 ? () => pageIndex.set(at + 1) : undefined,
-    };
+    return request && request.line <= lineCount() ? { line: request.line, revision: request.revision } : null;
   });
   const showPreview = () => props.preview !== undefined && props.view() === "preview";
   // Keep a change on disk from reparsing the hidden preview until it is shown again.
@@ -344,26 +288,13 @@ function CodeFile(props: {
     if (showPreview()) shown = props.text();
     return shown;
   });
-  const source = () => (
-    // A new page starts at its top.
-    <Each of={[String(page().start)]} key={(start: string) => start}>
-      {() => (
-        <FileCodeViewEditor
-          code={props.text().slice(page().start, page().end)}
-          path={props.path}
-          scrollTarget={scrollTarget()}
-        />
-      )}
-    </Each>
-  );
+  const source = () => <FileCodeViewEditor code={props.text()} path={props.path} scrollTarget={scrollTarget()} />;
   return (
     <View class="min-h-0 flex-1" testID="file-text-panel">
       <TextFileToolbar
         absolutePath={props.absolutePath}
         size={props.size()}
-        lineCount={pages()[pages().length - 1]!.lastLine}
-        // Pages split the source; the preview renders the whole document.
-        pager={showPreview() ? undefined : pager()}
+        lineCount={lineCount()}
         view={props.preview ? props.view() : undefined}
         onViewChange={props.preview ? (next) => props.view.set(next) : undefined}
       />

@@ -20,10 +20,9 @@ file tabs this way.
   `files.list` (OpenCode's own file listing). No Size or Modified sort: a sort an earlier version saved is
   ignored. The header has Show hidden files and Refresh only. Show hidden files defaults to on (only a stored `false` hides them).
 - **Text files** show highlighted source in a read-only native Editor on every platform (`ReadOnlyCodeView` in
-  `src/ui`, drawn on the side panel's own surface with no card around it, coloured by the theme's syntax group; the Editor
+  `src/ui`, drawn on the side panel's own surface with no card around it, with a gutter of line numbers (muted, the code's size, not selected or copied; a wrapped line takes one number), coloured by the theme's syntax group; the Editor
   resolves every name, alias and extension itself, so `mjs` and `h` colour as JavaScript and C). The Editor holds the whole
-  file (the toolbar counts its lines). `logic/code-pages.ts` still splits pages, but a whole file is one page, so the pager
-  never shows. Selection copies (`mod+c`, the context menu), as in any Editor. The file follows changes on disk
+  file (the toolbar counts its lines). Selection copies (`mod+c`, the context menu), as in any Editor. The file follows changes on disk
   (core `files.watch`); a deleted file says so. A line target (`lineStart`) scrolls the Editor to the line once per
   request, so a re-read does not undo the reader's scroll.
 - **Markdown** has a **Preview | Source** control in the toolbar (test ids `file-mode-preview` and
@@ -40,7 +39,7 @@ file tabs this way.
     over 4 MiB, fails to read while the host is online or doesn't decode reads "<alt> (unavailable)" in its place; a
     failed read is read again when the host comes back. Web, `data:` and `blob:` images show as they are.
   - A link to a line opens **Source** at that line, and so does a Markdown file over 1 MiB (it opens on
-    Source, paged; Preview stays one press away).
+    Source; Preview stays one press away).
 - **File actions** are one shared menu (`components/file-actions-menu.tsx`): Open file, Open in default app,
   Reveal in Files (not on the tree's own rows), Copy path, Copy relative path, Reveal in Finder, Add to chat
   (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, and for a
@@ -70,7 +69,7 @@ panel around it is the shell's: a column on the Mac and a wide iPad, a bottom sh
 
 | Where | Mac | iPad and Android |
 |---|---|---|
-| Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / pager / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
+| Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
 | Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones; no Reveal in Finder, Open in default app or editors (no desktop host) |
 | Filter field | stays focused | `releaseFilterKeyboard` (`logic/filter-keyboard.ts`): a file opened from the tree or the results first blurs the filter if it has the focus, so its software keyboard goes |
 | Source viewer | the read-only Editor, one per file; a line target is revealed once per request | the same Editor (a tap does not raise the soft keyboard); its sideways scroll reaches the drawer (`ReadOnlyCodeView`) |
@@ -103,7 +102,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
 
 - `nsh check`: no errors. `nsh build` and `nsh build src/features/files/dev/Entry.tsx -o .nsh/files-out` build.
 - Headless, one file at a time (`nsh test <file>`):
-  - `logic/code-pages.test.ts` (8), `markdown-images.test.ts`, `markdown-document.test.ts`
+  - `markdown-images.test.ts`, `markdown-document.test.ts`
     (4: front matter table, the 64 KiB cap), `tree.test.ts` (3: folders first, then by name), `paths.test.ts` (3:
     filesystem roots).
   - `files.test.tsx` (17): tree and its saved state, toolbar without sort or new-entry controls, source with
@@ -115,7 +114,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
     folder refused), the image panel, a Markdown web link and relative link, a link to a line, and a relative
     image read from the host and drawn by the preview, with a missing one reading "Old diagram (unavailable)"
     (fails without `renderImage`).
-  - `files-chat.test.tsx` (4): Add to chat and a file paged by size.
+  - `files-chat.test.tsx` (4): Add to chat from a row's menu, in the sheet, from a filter result, and none with no session.
   - `files-download.test.tsx` (2): a row's Download saved (the dev entry records saves instead of writing the disk),
     a taken name getting " (1)", none for a folder; the binary state's Download button.
   - `files-reconnect.test.tsx` (6): Files waiting and listing by itself, loading while connecting, a listed tree

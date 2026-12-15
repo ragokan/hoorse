@@ -118,6 +118,28 @@ describe("file-views.editor.test", () => {
     app.dispose();
   });
 
+  test("line numbers: the gutter numbers the file's lines from 1, a wrapped line takes one number, and copy leaves them out", async () => {
+    const app = await openPage();
+    await app.waitFor("id:file-code-editor");
+    // The leading run of numbers on the page belongs to the file view (it comes first): 1, 2, 3 ... one per line, so the wrapped line 8 adds none.
+    const run = () => {
+      const numbers = app.texts().filter((text) => /^\d+$/.test(text)).map(Number);
+      const break_ = numbers.findIndex((n, i) => n !== i + 1);
+      return break_ < 0 ? numbers : numbers.slice(0, break_);
+    };
+    await app.waitUntil(() => run().length >= 12);
+    expect(run().slice(0, 12)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    // Select all and copy: the clipboard holds the code only, the numbers are not in it.
+    await app.press("id:file-code-editor >> text:export const label: string = backoff.name;");
+    await app.keyboard.press("mod+a");
+    await app.keyboard.press("mod+c");
+    await app.waitUntil(() => (app.clipboard() ?? "").includes("findneedle-file"));
+    const copied = (app.clipboard() ?? "").split("\n");
+    expect(copied[0]).toBe("// Jittered exponential backoff for the dispatcher (findneedle-file).");
+    expect(copied[1]).toBe("export function backoff(attempt: number, base = 100): number {");
+    app.dispose();
+  });
+
   test("the code sits on the panel's surface: no card or border around the Editor", async () => {
     const app = await openPage();
     await app.waitFor("id:file-code-editor");
@@ -129,10 +151,6 @@ describe("file-views.editor.test", () => {
       expect(style!.cornerRadii ?? null).toBeNull();
       expect(style!.borderWidths ?? null).toBeNull();
     }
-    // Line 2 sits 12 pt inside the viewer: the header's left edge (pl-3).
-    const viewer = app.layout("id:file-code-viewer");
-    const secondRow = app.layout("id:file-code-editor >> text:export function backoff(attempt: number, base = 100): number {");
-    expect(viewer && secondRow ? secondRow.x - viewer.x : Number.NaN).toBe(12);
     app.dispose();
   });
 });
@@ -159,6 +177,8 @@ describe("file-views.platform.test", () => {
       expect(app.count("id:tool-code-editor")).toBe(0);
       const joined = app.texts().join("\n");
       expect(joined).toContain("findneedle-file");
+      // The gutter numbers the lines from 1 on phones too.
+      expect(Number(app.texts().find((text) => /^\d+$/.test(text)))).toBe(1);
       // The Read/Write tool code: the built-in code block, with no line-number gutter on phones.
       await app.waitFor("id:tool-code-block");
       expect(joined).toContain("read-offset-128");
@@ -302,29 +322,24 @@ describe("file-views.perf.test", () => {
     await app.waitFor("id:tool-code-editor >> nth=0");
     app.dispose();
   });
-  // The desktop Source view reads a 20,000-line file in one Editor, with no pager: the whole file, far past the
-  // 1,000-line and 64 KiB page bound, is one view. On phones the paged
-  // Markdown block stays. The editors count is the metric: pages turned to
-  // reach the file's end, plus the first view.
-  test("a 20,000-line file reads in one Editor on desktop: no page controls, one view to its end", async () => {
+  // The desktop Source view reads a 20,000-line file as one Editor: the whole file, far past the old page bound,
+  // is one view, and only the rows on screen are mounted.
+  test("a 20,000-line file reads in one Editor on desktop: one view, only the rows on screen numbered", async () => {
     const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:fileperf-page");
     const before = app.workCounts();
     await app.press("id:fileperf-open-20000");
     await app.waitFor("text:/large20k opens here/");
     await app.waitFor("id:file-code-editor");
-    const label = () => app.texts().find((text) => /^[\d,]+–[\d,]+$/.test(text)) ?? "";
-    let editors = 1;
-    while (app.count("id:file-code-next-page") > 0 && app.enabled("id:file-code-next-page")) {
-      const shown = label();
-      await app.press("id:file-code-next-page");
-      await app.waitUntil(() => label() !== shown);
-      editors += 1;
-    }
     const after = app.workCounts();
-    console.log(`FILE_VIEWS_EDITORS large20k editors=${editors} mountDelta=${after.mountItems - before.mountItems}`);
-    expect(app.count("id:file-code-page")).toBe(0);
-    expect(editors).toBe(1);
+    console.log(`FILE_VIEWS_LARGE20K mountDelta=${after.mountItems - before.mountItems}`);
+    // The file view comes first on the page: its leading run of numbers is the rows on screen, 1 down the top of the
+    // file. (The tool details on the page have their own gutters, which restart at their own lines.)
+    const numbers = app.texts().filter((text) => /^\d+$/.test(text)).map(Number);
+    const break_ = numbers.findIndex((n, i) => n !== i + 1);
+    const shown = break_ < 0 ? numbers.length : break_;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(1000);
     app.dispose();
   });
 });
