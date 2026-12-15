@@ -191,3 +191,45 @@ test("a session folder that is itself a repository: 20 file writes cost a few co
   expect(writes.counts.status).toBeLessThanOrEqual(12);
   app.dispose();
 });
+
+/** Steps the clock and fails the moment the pill is not on screen. */
+async function stayVisible(app: App, steps: number, stepMs: number, when: string): Promise<void> {
+  for (let index = 0; index < steps; index += 1) {
+    await app.clock!.runFor(stepMs);
+    if (!app.shows("id:composer-diff-stat-pill")) throw new Error(`the pill went blank ${when}, after ${(index + 1) * stepMs} ms`);
+  }
+}
+
+test("the pill keeps its last value while the app is hidden and across the fresh read on return (a folder of repositories)", async () => {
+  const app = await openMany();
+  const label = () => app.accessibility("id:composer-diff-stat-pill")?.name;
+  expect(label()).toBe("Changes: +3 −0");
+  await app.setLifecycle("background");
+  await stayVisible(app, 20, 500, "while hidden");
+  expect(label()).toBe("Changes: +3 −0");
+  await app.setLifecycle("active");
+  await stayVisible(app, 60, 50, "on return");
+  expect(label()).toBe("Changes: +3 −0");
+  app.dispose();
+});
+
+test("the pill keeps its last value while the app is hidden and across the fresh read on return (a folder that is one repository)", async () => {
+  const app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.clock!.runFor(5_000);
+  const label = app.accessibility("id:composer-diff-stat-pill")?.name;
+  expect(label).toMatch(/^Changes: \+\d+ −\d+$/);
+  await app.setLifecycle("background");
+  await stayVisible(app, 20, 500, "while hidden");
+  await app.setLifecycle("active");
+  await stayVisible(app, 60, 50, "on return");
+  expect(app.accessibility("id:composer-diff-stat-pill")?.name).toBe(label);
+  app.dispose();
+});
