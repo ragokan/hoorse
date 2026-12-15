@@ -377,4 +377,39 @@ describe("session todos", () => {
     core.dispose();
     await Storage.removeItem(TODO_SCANS_KEY);
   });
+
+  test("the todo-scan record is parsed once into a module cache across opens and writes", async () => {
+    const { core, host, fake } = await ready();
+    const id = fixtureIds.idle;
+    const messages = fake.timelines.get(id)!.messages as MessageInfo[];
+    messages.splice(0, messages.length);
+    messages.push(assistant([todo([{ content: "Cache the scans", status: "pending" }])]));
+    const getItem = Storage.getItem;
+    let recordReads = 0;
+    Storage.getItem = async (key, ...rest) => {
+      if (key === TODO_SCANS_KEY) recordReads += 1;
+      return getItem(key, ...rest);
+    };
+    try {
+      const todos = host.sessionTodos(id);
+      let release = todos.retain();
+      await until(() => todos.state().phase === "ready", "the first scan");
+      release();
+      await todoScanWrites();
+      for (let index = 0; index < 3; index++) {
+        release = todos.retain();
+        await until(() => todos.state().phase === "ready", "the retained list");
+        release();
+        await todos.refresh();
+      }
+      await todoScanWrites();
+    } finally {
+      Storage.getItem = getItem;
+    }
+    // Cold, the record loads once; every later open and write reads the cache instead of the storage.
+    expect(recordReads).toBeLessThanOrEqual(1);
+    expect(JSON.parse((await Storage.getItem(TODO_SCANS_KEY))!)[`local:${id}`].todos[0].text).toBe("Cache the scans");
+    core.dispose();
+    await Storage.removeItem(TODO_SCANS_KEY);
+  });
 });

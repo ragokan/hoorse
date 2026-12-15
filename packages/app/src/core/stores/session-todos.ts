@@ -60,24 +60,41 @@ function storedScan(value: unknown): value is Scan {
     (head === undefined || (typeof head.id === "string" && (head.write === undefined || typeof head.write === "string")))
   );
 }
+let storedScansCache: Record<string, Scan> | null = null;
+let storedScansLoad: Promise<Record<string, Scan> | null> | null = null;
+
 async function readStoredScans(): Promise<Record<string, Scan>> {
-  try {
-    const parsed: unknown = JSON.parse((await Storage.getItem(TODO_SCANS_KEY)) ?? "{}");
-    if (!parsed || typeof parsed !== "object") return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([, scan]) => storedScan(scan)));
-  } catch {
+  if (storedScansCache) return storedScansCache;
+  if (!storedScansLoad) {
+    storedScansLoad = (async () => {
+      try {
+        const parsed: unknown = JSON.parse((await Storage.getItem(TODO_SCANS_KEY)) ?? "{}");
+        if (!parsed || typeof parsed !== "object") return {};
+        return Object.fromEntries(Object.entries(parsed).filter(([, scan]) => storedScan(scan)));
+      } catch {
+        return null;
+      }
+    })();
+  }
+  const loaded = await storedScansLoad;
+  if (!loaded) {
+    storedScansLoad = null;
     return {};
   }
+  storedScansCache ??= loaded;
+  return storedScansCache;
 }
 function keepScan(key: string, scan: Scan | undefined) {
-  // Writes read, change and write the one record, so they run one at a time.
+  // Writes change and write the one cached record, so they run one at a time. The cache only takes the
+  // new record once the write lands; a failed write leaves the stored one in place.
   async function write() {
-    const scans = await readStoredScans();
+    const scans = { ...(await readStoredScans()) };
     delete scans[key];
     if (scan) scans[key] = scan;
     const keys = Object.keys(scans);
     for (const old of keys.slice(0, Math.max(0, keys.length - MAX_SESSIONS))) delete scans[old];
     await Storage.setItem(TODO_SCANS_KEY, JSON.stringify(scans));
+    storedScansCache = scans;
   }
   // The stored scan only seeds the next launch; a failed write means that launch scans again.
   scanWrites = scanWrites.then(write, write).catch(() => undefined);
