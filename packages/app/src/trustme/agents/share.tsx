@@ -1,21 +1,17 @@
-// The sharing sheet (`trustme.agent.share`): a Private switch and the people who may see a private agent.
-// Rendered once in the overlay layer; the sidebar's share buttons open it with `openShare`.
+// Sharing (`trustme.agent.share`): the owner decides, per person, who else may see and edit the agent; everyone else
+// reads who owns it. Used by the share dialog (the sidebar's share buttons call `openShare`) and the settings sheet.
+// Rendered once in the overlay layer, with the settings sheet and the new-agent dialog (registerShareOverlay).
 import { cleanup, signal, View } from "nsh";
 import { registerOverlay } from "../../app";
 import type { HostStore } from "../../core";
-import {
-  Button,
-  cx,
-  Dialog,
-  Icon,
-  Pressable,
-  sizingClass,
-  Switch,
-  UiText,
-} from "../../ui";
+import { Button, cx, Dialog, sizingClass, Switch, UiText } from "../../ui";
 import { PersonAvatar } from "../people/avatar";
 import { trustmePeople } from "../people/store";
-import type { PersonView } from "../people/types";
+import { TrustmeNewAgentHost } from "./new-agent/dialog";
+import { loadSettings } from "./settings/load";
+import { refreshAgents, shareWith } from "./settings/rpc";
+import { TrustmeSettingsHost } from "./settings/sheet";
+import type { AgentSettings } from "./settings/types";
 import { trustmeAgents } from "./store";
 
 interface ShareTarget {
@@ -44,161 +40,142 @@ export function TrustmeShareHost() {
   return (
     <Each of={target() ? [target()!] : []} key={(value) => String(value.id)}>
       {(value) => (
-        <ShareDialog
-          host={value().host}
-          directory={value().directory}
-          open={open()}
-          onClose={closeShare}
-          onDismiss={() => clearShare(value().id)}
-        />
+        <ShareDialog host={value().host} directory={value().directory} open={open()} onClose={closeShare} onDismiss={() => clearShare(value().id)} />
       )}
     </Each>
   );
 }
 
+/** The overlay layer's Trustme sheets: sharing, agent settings and the new agent dialog. */
 export function registerShareOverlay(): () => void {
-  return registerOverlay(() => <TrustmeShareHost />);
+  return registerOverlay(() => (
+    <>
+      <TrustmeShareHost />
+      <TrustmeSettingsHost />
+      <TrustmeNewAgentHost />
+    </>
+  ));
 }
 
-function ShareDialog(props: {
-  host: HostStore;
-  directory: string;
-  open: boolean;
-  onClose: () => void;
-  onDismiss: () => void;
-}) {
+function ShareDialog(props: { host: HostStore; directory: string; open: boolean; onClose: () => void; onDismiss: () => void }) {
   const agents = trustmeAgents(props.host);
   cleanup(agents.retain());
-  const peopleStore = trustmePeople(props.host);
-  cleanup(peopleStore.retain());
-  const initial = agents.find(props.directory);
-  const draftPrivate = signal(initial?.private ?? false);
-  const draftShared = signal<readonly string[]>(initial?.sharedWith ?? []);
-  const saving = signal(false);
-  const error = signal<string | null>(null);
-  const agent = () => agents.find(props.directory) ?? initial;
-  const name = () => agent()?.name ?? "Agent";
-  const payload = () => peopleStore.data();
-  const people = () => payload()?.people ?? [];
-  const me = () => payload()?.me;
-  const selected = (id: string) => draftShared().includes(id);
-  const togglePerson = (id: string) => {
-    draftShared.set(selected(id) ? draftShared().filter((current) => current !== id) : [...draftShared(), id]);
-  };
-  const save = () => {
-    if (saving()) return;
-    saving.set(true);
-    error.set(null);
-    void (async () => {
-      try {
-        const known = people()
-          .map((person) => person.id)
-          .filter(selected);
-        const unknown = draftShared().filter((id) => !people().some((person) => person.id === id));
-        await agents.share({
-          directory: props.directory,
-          private: draftPrivate(),
-          sharedWith: [...known, ...unknown],
-        });
-        props.onClose();
-      } catch (failure) {
-        error.set(failure instanceof Error && failure.message ? failure.message : "Could not save sharing.");
-      } finally {
-        saving.set(false);
-      }
-    })();
-  };
+  const loaded = loadSettings(props.host, props.directory);
+  cleanup(loaded.dispose);
+  const name = () => loaded.settings()?.name ?? agents.find(props.directory)?.name ?? "Agent";
   return (
     <Dialog
       open={props.open}
-      onClose={() => {
-        if (!saving()) props.onClose();
-      }}
+      onClose={props.onClose}
       onDismiss={props.onDismiss}
-      dismissible={!saving()}
       title={"Sharing · " + name()}
-      subtitle="Who can see this agent"
+      subtitle="Who can see and edit this agent"
       testID="trustme-share-dialog"
       footerAlign="stack"
       footer={
-        <View class="flex-row gap-3">
-          <Button class="flex-1" variant="secondary" disabled={saving()} testID="trustme-share-cancel" onPress={props.onClose}>
-            Cancel
-          </Button>
-          <Button class="flex-1" disabled={saving()} testID="trustme-share-save" onPress={save}>
-            {saving() ? "Saving..." : "Save"}
-          </Button>
-        </View>
+        <Button variant="secondary" testID="trustme-share-done" onPress={props.onClose}>
+          Done
+        </Button>
       }
     >
-      <View class="gap-4">
-        <View class="flex-row items-center justify-between gap-3">
-          <View class="min-w-0 flex-1 gap-0.5">
-            <UiText size="base" weight="medium">
-              Private
-            </UiText>
-            <UiText size="sm" color="foreground-muted">
-              {draftPrivate() ? "Only the people you choose can see this agent." : "Everyone in the household can see this agent."}
-            </UiText>
-          </View>
-          <Switch
-            checked={draftPrivate()}
-            onChange={(checked) => draftPrivate.set(checked)}
-            accessibilityLabel="Private"
-            testID="trustme-share-private"
-          />
-        </View>
-        <View class="gap-1">
-          <UiText size="sm" weight="medium" color="foreground-secondary">
-            People
+      <If
+        when={loaded.settings()}
+        else={
+          <UiText size="sm" color={loaded.error() ? "destructive-text" : "foreground-muted"} testID="trustme-share-status">
+            {loaded.error() ?? "Loading..."}
           </UiText>
-          <If when={people().length > 0} else={<UiText size="sm" color="foreground-muted" testID="trustme-share-no-people">No people yet.</UiText>}>
-            <Each of={people()} key={(person) => person.id}>
-              {(person) => (
-                <SharePersonRow
-                  person={person()}
-                  me={person().id === me()}
-                  checked={selected(person().id)}
-                  onToggle={() => togglePerson(person().id)}
-                />
-              )}
-            </Each>
-          </If>
-        </View>
-        <If when={error()}>
-          {(message) => (
-            <UiText size="sm" color="destructive-text" testID="trustme-share-error">
-              {message()}
-            </UiText>
-          )}
-        </If>
-      </View>
+        }
+      >
+        {(settings) => <SharingSection host={props.host} settings={settings()} />}
+      </If>
     </Dialog>
   );
 }
 
-function SharePersonRow(props: { person: PersonView; me: boolean; checked: boolean; onToggle: () => void }) {
+/** Owner: a switch per person. Anyone else with access: who owns it and who it is shared with, read only. */
+export function SharingSection(props: { host: HostStore; settings: AgentSettings }) {
+  const peopleStore = trustmePeople(props.host);
+  cleanup(peopleStore.retain());
+  const shared = signal<readonly string[]>(props.settings.sharedWith);
+  const error = signal<string | null>(null);
+  const busy = signal(false);
+  const people = () => peopleStore.data()?.people ?? [];
+  const nameOf = (id: string) => people().find((person) => person.id === id)?.name ?? "Someone";
+  const toggle = (id: string) => {
+    if (busy()) return;
+    const before = shared();
+    const next = before.includes(id) ? before.filter((current) => current !== id) : [...before, id];
+    shared.set(next);
+    busy.set(true);
+    error.set(null);
+    void (async () => {
+      try {
+        await shareWith(props.host.api, props.settings.directory, [...next]);
+        await refreshAgents(props.host);
+      } catch (failure) {
+        shared.set(before);
+        error.set(failure instanceof Error && failure.message ? failure.message : "Could not save sharing.");
+      } finally {
+        busy.set(false);
+      }
+    })();
+  };
+  const owner = () => people().find((person) => person.id === props.settings.owner);
   return (
-    <Pressable
-      role="checkbox"
-      accessibilityLabel={props.person.name}
-      accessibilityState={{ checked: props.checked }}
-      testID={"trustme-share-person-" + props.person.id}
-      class={cx(
-        "flex-row items-center gap-2 rounded-lg px-2 active:bg-surface2 hover:bg-surface2",
-        sizingClass("min-h", { touch: 44, pointer: 36 }),
-      )}
-      onPress={() => props.onToggle()}
-    >
-      <PersonAvatar name={props.person.name} avatar={props.person.avatar} size={26} />
-      <UiText size="base" weight="book" class="min-w-0 flex-1" numberOfLines={1}>
-        {props.person.name + (props.me ? " (you)" : "")}
-      </UiText>
-      <View class={cx("size-5 items-center justify-center rounded-md border", props.checked ? "border-accent bg-accent" : "border-border")}>
-        <If when={props.checked}>
-          <Icon name="check" size={14} color="accent-foreground" />
-        </If>
-      </View>
-    </Pressable>
+    <View class="gap-3" testID="trustme-sharing">
+      <If
+        when={props.settings.canShare}
+        else={
+          <View class="gap-2">
+            <UiText size="base" weight="medium" testID="trustme-sharing-owned-by">
+              {"Owned by " + nameOf(props.settings.owner)}
+            </UiText>
+            <UiText size="sm" color="foreground-muted">
+              {shared().length > 0 ? "Shared with " + shared().map(nameOf).join(", ") + ". Only the owner can change who it is shared with." : "Only the owner can change who it is shared with."}
+            </UiText>
+          </View>
+        }
+      >
+        <UiText size="sm" color="foreground-muted">
+          Only you and the people you turn on can see this agent. Unsharing hides its chats from them; they come back when you share it again.
+        </UiText>
+        <View class="gap-1">
+          <If when={owner()}>
+            {(person) => (
+              <View class={cx("flex-row items-center gap-2 px-2", sizingClass("min-h", { touch: 44, pointer: 36 }))} testID="trustme-share-owner">
+                <PersonAvatar name={person().name} avatar={person().avatar} size={26} />
+                <UiText size="base" class="min-w-0 flex-1" numberOfLines={1}>
+                  {person().name + " (you)"}
+                </UiText>
+                <UiText size="sm" color="foreground-muted">
+                  Owner
+                </UiText>
+              </View>
+            )}
+          </If>
+          <Each of={people().filter((person) => person.id !== props.settings.owner)} key={(person) => person.id}>
+            {(person) => (
+              <View
+                testID={"trustme-share-person-" + person().id}
+                class={cx("flex-row items-center gap-2 px-2", sizingClass("min-h", { touch: 44, pointer: 36 }))}
+              >
+                <PersonAvatar name={person().name} avatar={person().avatar} size={26} />
+                <UiText size="base" weight="book" class="min-w-0 flex-1" numberOfLines={1}>
+                  {person().name}
+                </UiText>
+                <Switch checked={shared().includes(person().id)} onChange={() => toggle(person().id)} accessibilityLabel={person().name} testID={"trustme-share-switch-" + person().id} />
+              </View>
+            )}
+          </Each>
+        </View>
+      </If>
+      <If when={error()}>
+        {(message) => (
+          <UiText size="sm" color="destructive-text" testID="trustme-share-error">
+            {message()}
+          </UiText>
+        )}
+      </If>
+    </View>
   );
 }

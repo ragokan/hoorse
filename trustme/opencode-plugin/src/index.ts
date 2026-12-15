@@ -3,7 +3,7 @@
 // OpenCode loads it straight from the Hoorse checkout with no install of its own (plugin.test.ts).
 import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
-import { registerTrustmeAgents } from "./agents/register";
+import { registerTrustmeAgents, watchTrustmeAgents } from "./agents/register";
 import { registerGenui } from "./genui/tools";
 import { register } from "./settings/index";
 
@@ -23,7 +23,12 @@ const plugin: Plugin.Plugin = {
       editor.default(TRUSTME_AGENT.id);
     });
     await registerGenui(ctx);
-    return await register(ctx);
+    const stopWatching = watchTrustmeAgents(() => ctx.agent.reload());
+    const cleanup = await register(ctx);
+    return async () => {
+      stopWatching();
+      await cleanup();
+    };
   },
 };
 
