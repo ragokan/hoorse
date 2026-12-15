@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isAbsolute, resolve } from "node:path";
 import { DeclaredPlugin, FailedImport, PluginStatuses } from "#aot/src/runtime/runtime.schema.js";
 
-// OpenCode 2.4.x serves model and provider catalogs before activation finishes. Inventory only
+// OpenCode (2.4.x, still 2.5.1) serves model and provider catalogs before activation finishes. Inventory only
 // names a plugin after its setup has finished, so poll for that plugin, not for a nonempty list.
 // Concurrent callers for one Location/plugin share the wait but keep their own cancel and bound.
 const WAIT_MS = 20_000;

@@ -1,4 +1,6 @@
 import type { Plugin } from "@opencode/plugin";
+import { LocationActivationTimeoutError } from "../runtime/activation";
+import { ownService, OwnServiceError } from "../runtime/own-service";
 
 const agentKeys = [
   "id",
@@ -46,7 +48,25 @@ function shape(keys: readonly string[]) {
 }
 const modelShape = shape([...modelKeys, "variants", "settings"]);
 
+// OpenCode (2.5.1) activates a Location on its first request and meanwhile answers its catalogs
+// from what has loaded: nothing, then everything but the config's providers. These RPCs answer
+// about a second before the inventory lists this plugin, so a caller that skipped that wait got an
+// empty or partial picker. Wait for the inventory once per Location. A host without its own service,
+// or a Location still activating after the wait's bound, answers with what it has.
+function activated(ctx: Plugin.Context): () => Promise<void> {
+  let ready: Promise<void> | undefined;
+  return () =>
+    (ready ??= ownService()
+      .then((service) => service.location.ready({ directory: ctx.location.directory }))
+      .catch((error: unknown) => {
+        ready = undefined;
+        if (!(error instanceof OwnServiceError || error instanceof LocationActivationTimeoutError))
+          throw error;
+      }));
+}
+
 export function createCatalogRpc(ctx: Plugin.Context) {
+  const ready = activated(ctx);
   const envelope = (data: object) => ({
     type: "object",
     additionalProperties: false,
@@ -91,6 +111,7 @@ export function createCatalogRpc(ctx: Plugin.Context) {
     },
     handlers: {
       async "catalog.agent.list"() {
+        await ready();
         const { location, data } = await ctx.agent.list();
         return {
           location: { directory: location.directory },
@@ -98,6 +119,7 @@ export function createCatalogRpc(ctx: Plugin.Context) {
         };
       },
       async "catalog.model.list"() {
+        await ready();
         const { location, data } = await ctx.model.list();
         return {
           location: { directory: location.directory },
@@ -105,6 +127,7 @@ export function createCatalogRpc(ctx: Plugin.Context) {
         };
       },
       async "catalog.model.default"() {
+        await ready();
         const { location, data } = await ctx.model.default();
         return {
           location: { directory: location.directory },
@@ -112,6 +135,7 @@ export function createCatalogRpc(ctx: Plugin.Context) {
         };
       },
       async "catalog.provider.list"() {
+        await ready();
         const { location, data } = await ctx.provider.list();
         return {
           location: { directory: location.directory },
@@ -119,6 +143,7 @@ export function createCatalogRpc(ctx: Plugin.Context) {
         };
       },
       async "catalog.reference.list"() {
+        await ready();
         const { location, data } = await ctx.reference.list();
         return {
           location: { directory: location.directory },
