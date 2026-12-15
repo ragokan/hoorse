@@ -23,12 +23,17 @@ import {
   safeInsets,
   sessionActionState,
   shellHosts,
+  sidebarDocked,
+  sidebarWidth,
+  sidePanelShowing,
   startupRestoredRoute,
   type SidePanelScope,
   useKeptScreen,
   usePageShown,
   usePaneFocus,
+  viewportWidth,
 } from "../../app";
+import { selectSidePanelTab, setFixedTabShown, sidePanel, WORK_TAB_ID } from "../../app/panels/side-panel-store";
 import {
   createMessageID,
   type DemandLease,
@@ -43,7 +48,7 @@ import {
 } from "../../core";
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
-import { Alert, cx, FileIcon, HeavierTextProvider, Icon, UiText } from "../../ui";
+import { Alert, AnchoredPopup, cx, FileIcon, HeavierTextProvider, Icon, UiText } from "../../ui";
 import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { cancelTreeDrag, registerTreeDragDrop, resolveFolderFileDrop, treeDrag, type FolderFileDragPayload } from "../composer/folder-drag";
@@ -58,10 +63,23 @@ import { createCommandHints } from "./command-hints";
 import { EmptySessionStarters } from "./empty-starters";
 import { ArchiveExitPending } from "./archive-exit-pending";
 import { ArchivedSessionCallout } from "./archived-callout";
-import { compactHeaderFloats, FLOATING_HEADER_FADE_OVERHANG, FloatingHeaderFade, SessionHeader } from "./header";
+import { compactHeaderFloats, FLOATING_HEADER_FADE_OVERHANG, FloatingHeaderFade, SessionHeader, type WorkHeaderChrome } from "./header";
 import { confirmSessionArchive, ManagedSideChatActions, managedSideChatAnswer, NewSideChatButton, sessionSideChats } from "./side-chat";
 import { composerSending, forkMenuShown, provideSessionRewind, sessionForkHandler, sessionRewindHandler } from "./turn-actions";
 import { MissingFolderNotice, PoolResumeNotice, SessionRevertNotice, SessionServiceNotice } from "./notices";
+import {
+  cardHidden,
+  setCardHidden,
+  useWorkSummary,
+  workButtonAction,
+  workPlacement,
+  WorkCard,
+  WORK_CARD_GAP,
+  WORK_CARD_RIGHT,
+  WORK_CARD_TOP,
+  WORK_CARD_WIDTH,
+  type WorkPlacementInput,
+} from "../work";
 import {
   AgentLoadErrorView,
   AgentMissingState,
@@ -123,6 +141,7 @@ export interface SessionViewProps {
 
 export function SessionView(props: SessionViewProps) {
   const host = props.host;
+  const work = useWorkSummary(props.hostId, props.sessionId);
   const timeline = host.openSession(props.sessionId);
   cleanup(() => timeline.release());
   // `reads.info`: a session the live catalog doesn't list (archived, or not listed yet) is read on its own.
@@ -514,6 +533,74 @@ export function SessionView(props: SessionViewProps) {
     return capacity === undefined ? undefined : Math.max(0, capacity - dock.padding());
   };
   const inlineLaneHeight = signal(0);
+  // The Work shell: the session's summary drives the fixed Work tab's visibility, the header's
+  // Work button and popover host, the phone toggle's count and the compact menu's Work item. Only
+  // the main session route draws the column and popover (a panel session has its own Work tab).
+  effect(() => {
+    work.model().observe();
+  });
+  effect(() => {
+    const current = scope();
+    if (!current || current.sessionId !== props.sessionId) return;
+    setFixedTabShown(current, WORK_TAB_ID, work.hasContent());
+  });
+  const popoverOpen = signal(false);
+  let workAnchor: ViewRef | null = null;
+  const workBodyHeight = signal(0);
+  const workInput = (): WorkPlacementInput => {
+    const current = scope();
+    return {
+      hasContent: work.hasContent(),
+      compact: isCompact(),
+      panelShowing: current ? sidePanelShowing(current) : false,
+      contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
+      cardHidden: cardHidden(),
+    };
+  };
+  const workPlace = () => (props.panel ? "none" : workPlacement(workInput()));
+  const workCardVisible = () => {
+    const place = workPlace();
+    if (place === "column") return !fullscreen();
+    if (place === "popover") return popoverOpen();
+    if (place === "panel-tab") {
+      const current = scope();
+      return !!current && sidePanelShowing(current) && sidePanel(current).activeTabId === WORK_TAB_ID;
+    }
+    return false;
+  };
+  effect(() => {
+    const place = workPlace();
+    if (place === "popover") return;
+    if (untracked(popoverOpen)) popoverOpen.set(false);
+  });
+  const workColumnMaxHeight = () => {
+    const height = workBodyHeight();
+    const composer = inlineLaneHeight();
+    return height > 0 && composer > 0 ? Math.max(0, height - WORK_CARD_TOP - composer - WORK_CARD_GAP) : undefined;
+  };
+  const workChrome: WorkHeaderChrome | undefined = props.panel
+    ? undefined
+    : {
+        count: () => work.count(),
+        hasContent: () => work.hasContent(),
+        placement: workPlace,
+        visible: workCardVisible,
+        press: () => {
+          const action = workButtonAction(workInput());
+          if (action === "select-tab") {
+            const current = scope();
+            if (current) selectSidePanelTab(current, WORK_TAB_ID);
+          } else if (action === "toggle-column") setCardHidden(!cardHidden());
+          else if (action === "open-popover") popoverOpen.set(!popoverOpen());
+        },
+        openTab: () => {
+          const current = scope();
+          if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
+        },
+        anchor: (node) => {
+          workAnchor = node;
+        },
+      };
   // The file drop zone on the session screen: the composer registers
   // its sink while mounted, so an archived (read-only) session has none and shows no overlay.
   const dropSink = signal<FileDropSink | null>(null);
@@ -768,12 +855,55 @@ export function SessionView(props: SessionViewProps) {
                 }
                 onArchive={actionsWritable() && !archived() ? archive : undefined}
                 archiving={() => pendingAction() === "Archiving"}
+                work={workChrome}
               />
             </View>
           </View>
         )}
       </If>
-      {body()}
+      {props.panel ? (
+        body()
+      ) : (
+        <View
+          class="min-h-0 flex-1 flex-row"
+          onLayout={(e) => {
+            const height = e.bounds.size.height;
+            if (height > 0) workBodyHeight.set(height);
+          }}
+          testID="session-body-row"
+        >
+          <View class="min-h-0 min-w-0 flex-1">{body()}</View>
+          <If when={workPlace() === "column" && !fullscreen()}>
+            <View class="relative shrink-0" style={{ width: WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP }} testID="work-column">
+              <View
+                class="absolute"
+                style={{ top: WORK_CARD_TOP, right: WORK_CARD_RIGHT, width: WORK_CARD_WIDTH, maxHeight: workColumnMaxHeight() }}
+                testID="work-column-slot"
+              >
+                <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="column" />
+              </View>
+            </View>
+          </If>
+        </View>
+      )}
+      <If when={!props.panel && popoverOpen() && workPlace() === "popover" && workAnchor !== null}>
+        <AnchoredPopup
+          anchor={workAnchor!}
+          open
+          onOpenChange={(open) => {
+            if (!open) popoverOpen.set(false);
+          }}
+          placement="bottom"
+          align="end"
+          offset={6}
+          margin={8}
+          flip={false}
+          popupClass="flex-col"
+          testID="work-popover"
+        >
+          <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="popover" onNavigate={() => popoverOpen.set(false)} />
+        </AnchoredPopup>
+      </If>
           </>
         }
       >
