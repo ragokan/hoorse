@@ -152,9 +152,8 @@ What the features read from core:
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes
-  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), git writes and the Changes, commits,
-  review-base, branch-switcher and worktree reads (`GitApi` keeps `vcs`, `diff`, `info` and the
-  pill; `model/git.ts` keeps `parseVcsInfo`), `projectWorktrees`, `readShellOutput` (whole tail),
+  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), worktree reads (`projectWorktrees`),
+  review-base, Clone, `readShellOutput` (whole tail),
   `problem-log/` and the client-log listing (`clients`, `describeClientLabel`, the client filter),
   the automation form, `create` and cron validation, the plugin's `accounts.list` (`Accounts`),
   the `closeTerminals` restart option, Clone (`cloneRepository`, `projects.clone`, the clone helpers,
@@ -1019,6 +1018,12 @@ interface GitApi {                                 // host.git; every method tak
   //   FileDiffInfo: { file, patch, additions, deletions, status, more? }
   info(dir, signal?): Promise<VcsInfo>;            // { provider?: "git", branch: { current?, default? } }
   activatedInfo(dir, signal?); diffStat(dir, signal?); folderDiffStat(dir, signal?);   // the composer's +N −M pill
+  // Daemon git RPCs (protocol/git.ts; host.git.*):
+  status(dir); fileDiff(dir, path, { staged, originalPath?, context?, ignoreWhitespace? });
+  branches(dir, { search?, limit? }?); commits(dir, { base?, limit? }?); commitDiff(dir, sha);
+  stage(dir, { paths?, all? }); unstage(dir, { paths?, all? }); discard(dir, { paths, untracked? });   // UI confirms discard first
+  commit(dir, { message, amend? }); checkoutBranch(dir, { branch, create?, startPoint? });
+  stash(dir, { action: "push" | "pop", message? }); sync(dir, "fetch" | "pull" | "push");
 }
 // model/git.ts: parseVcsInfo, VcsInfo, VcsDiffMode, GitResponseError.
 ```
@@ -1152,6 +1157,7 @@ fake.setConnectedClients(state);                 // Devices: two fixture clients
 fake.uploadError = "Upload folder is full";      // the daemon refuses uploads
 fake.media.set(hash, { mime, data }); fake.tooLargeMedia.add(hash);   // stored originals; 413
 fake.git.repo(dir) / fake.git.update(dir, (repo) => …);   // a folder's repository (FakeRepo); update emits filesystem.changed
+fake.git.stage(dir, …) / discard / commit / branches / commits / commitDiff / stash / sync;   // same behavior as the daemon git RPCs, logged in repo.discards / commitMessages / stashes / syncs
 fake.archiveRecovery.add(id);                    // its folder cannot be inspected: archive offers scope "local"
 fake.archiveInspectionExtra[id] = { worktrees: [...] };   // fields merged into its archive inspection
 fake.forks; fake.reverts;                        // session.fork / session.revert.stage calls

@@ -15,6 +15,10 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Subagents:** every finished subagent archives automatically after ten idle minutes; a follow-up
   revives an automatically archived child. The old permanent label and flag are gone, and an older
   plugin's permanent value is ignored.
+- **Git in the daemon:** additive `git.*` RPCs for the Changes panel: status with staged/unstaged
+  split, bounded per-file diffs (512 KiB / 4000 lines), branches, commit history and commit diffs,
+  staging, discard (explicit paths only), commit, branch switch/create, stash push/pop and
+  fetch/pull (fast-forward only)/push. Reads require `files.read`, mutations `files.write`.
 - **Several hosts:** connect straight to each machine's daemon, with encrypted backup routes, a
   Machine view of CPU, memory and disk, and Usage for Claude, Azure, OpenDesign and OpenCode Go limits.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.

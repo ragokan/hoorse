@@ -382,7 +382,7 @@ export class HostStore {
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
     this.files = createFilesApi(link.transport);
-    this.git = createGitApi(this.api, this.events);
+    this.git = createGitApi(this.api, this.events, link.transport);
     this.devices = createDevicesApi(link);
     this.stops.push(this.events.subscribe((frame) => this.onFrame(frame)));
     this.stops.push(link.onStatus((status) => this.onStatus(status)));

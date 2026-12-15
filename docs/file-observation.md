@@ -8,7 +8,17 @@ Booting a Location can start its MCP servers; do not read every session folder e
 
 For the visible folder, the composer and sidebar share the native Git reads: `vcs.get` supplies
 branch and provider information, and branch-mode `vcs.diff` supplies the totals shown in the pill
-and sidebar. Hoorse has no dedicated Git panels or Git actions.
+and sidebar. The Changes panel reads and acts through the daemon's own `git.*` RPCs
+(`packages/protocol/src/git.ts`, `packages/server/src/git/`): `git.status` gives the exact
+staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB / 4000 lines, else
+`tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, and the mutations
+`git.stage`, `git.unstage`, `git.discard` (explicit paths only, the app confirms first),
+`git.commit`, `git.branch.checkout`, `git.stash` (push/pop) and `git.sync` (fetch, pull
+`--ff-only`, push without force). Reads require `files.read`; mutations `files.write`. Expected
+refusals (dirty switch, rejected push, empty commit message) come back in the reply's `error` field,
+not as an `rpc_error`. The daemon runs git with argv arrays only
+(`GIT_TERMINAL_PROMPT=0`, no shell), refuses the home/system folder as a repository, keeps paths
+inside the work tree, and queues mutations per repository root.
 
 OpenCode 2.4 has no general working-tree change event, so a visible pill probes `vcs.status`
 every two seconds and on `filesystem.changed`. Don't use `vcs.diff` for that poll: it returns
@@ -25,7 +35,8 @@ A cold VCS read can be empty while repository detection and plugin activation fi
 also mean a clean folder. Retry an empty result once, after `plugin.updated` or one second. Don't
 add a daemon Git poller for a readiness race.
 
-The daemon runs no Git. Folder search is OpenCode's `fs.find`, which applies `.gitignore` itself.
+The daemon's git RPCs run on request only (no poller or file watcher). Folder search is OpenCode's
+`fs.find`, which applies `.gitignore` itself.
 
 ## Open files
 

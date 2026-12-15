@@ -27,6 +27,7 @@ import type { OpenCodeBridge } from "../opencode/index.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { AzureCosts } from "../azure-costs/index.js";
+import { handleGitRequest } from "../git/service.js";
 
 /** The daemon's live client sessions, for the Devices page. */
 export interface ConnectedClientsSource {
@@ -357,6 +358,9 @@ export class Session {
     this.onMessage(msg);
   }
   private dispatchDaemonMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    if (msg.type.startsWith("git.") && msg.type.endsWith(".request")) {
+      return this.handleGit(msg as Extract<SessionInboundMessage, { type: `git.${string}.request` }>);
+    }
     switch (msg.type) {
       case "machine.snapshot.request":
       case "machine.icon.request":
@@ -429,6 +433,13 @@ export class Session {
       type: "usage.opendesign.get.response",
       payload: { requestId: msg.requestId, quota },
     });
+  }
+  private async handleGit(
+    msg: Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
+  ): Promise<void> {
+    // Expected git refusals come back as the reply's error field, never as an rpc_error.
+    const reply = await handleGitRequest(msg);
+    this.emit(reply);
   }
   private async handleAzureCosts(
     msg: Extract<SessionInboundMessage, { type: "azure.costs.get.request" }>,

@@ -290,6 +290,42 @@ export class FakeTransport implements HostTransport {
   /** Open Devices subscriptions (the daemon keeps one per socket). */
   connectedClientSubscriptions = 0;
 
+  gitStatus(directory: string) {
+    return Promise.resolve(this.git.status(directory));
+  }
+  gitDiff(input: { directory: string; path: string; originalPath?: string; staged: boolean; context?: number; ignoreWhitespace?: boolean }) {
+    return Promise.resolve(this.git.diff(input));
+  }
+  gitBranches(directory: string, options?: { search?: string; limit?: number }) {
+    return Promise.resolve(this.git.branches(directory, options));
+  }
+  gitCommits(directory: string, _options?: { base?: string; limit?: number }) {
+    return Promise.resolve(this.git.commits(directory));
+  }
+  gitCommitDiff(directory: string, sha: string) {
+    return Promise.resolve(this.git.commitDiff(directory, sha));
+  }
+  gitStage(directory: string, input: { paths?: string[]; all?: boolean }) {
+    return Promise.resolve(this.git.stage(directory, input));
+  }
+  gitUnstage(directory: string, input: { paths?: string[]; all?: boolean }) {
+    return Promise.resolve(this.git.unstage(directory, input));
+  }
+  gitDiscard(directory: string, input: { paths: string[]; untracked?: boolean }) {
+    return Promise.resolve(this.git.discard(directory, input));
+  }
+  gitCommit(directory: string, input: { message: string; amend?: boolean }) {
+    return Promise.resolve(this.git.commit(directory, input));
+  }
+  gitCheckoutBranch(directory: string, input: { branch: string; create?: boolean; startPoint?: string }) {
+    return Promise.resolve(this.git.checkoutBranch(directory, input));
+  }
+  gitStash(directory: string, input: { action: "push" | "pop"; message?: string }) {
+    return Promise.resolve(this.git.stash(directory, input));
+  }
+  gitSync(directory: string, action: "fetch" | "pull" | "push") {
+    return Promise.resolve(this.git.sync(directory, action));
+  }
   /** `DaemonClient.observeConnectedClients`: the list after a beat, then each change. */
   observeConnectedClients(listener: (state: ConnectedClientsState) => void): () => void {
     this.clientsListeners.add(listener);

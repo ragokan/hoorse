@@ -11,6 +11,7 @@ import {
 } from "./machine.js";
 import { OpenDesignUsageRequest, OpenDesignUsageResponse } from "./opendesign.js";
 import { AzureCostsRequest, AzureCostsResponse } from "./azure-costs.js";
+import { GitInboundSchemas, GitOutboundSchemas } from "./git.js";
 import { ProblemEntrySchema } from "./problem-log.js";
 import { OpenCodeInboundSchemas, OpenCodeOutboundSchemas } from "./opencode/index.js";
 
@@ -269,6 +270,7 @@ export const SessionInboundMessageSchema = type.or(
   MachineRemoteSnapshotRequest,
   OpenDesignUsageRequest,
   AzureCostsRequest,
+  ...GitInboundSchemas,
   DaemonConfigReloadRequestSchema,
   DaemonLogsListRequestSchema,
   DaemonLogsDeleteRequestSchema,
@@ -538,6 +540,7 @@ export const SessionOutboundMessageSchema = type.or(
   MachineRemoteSnapshotResponse,
   OpenDesignUsageResponse,
   AzureCostsResponse,
+  ...GitOutboundSchemas,
   DaemonConfigReloadResponseSchema,
   DaemonLogsListResponseSchema,
   DaemonLogsDeleteResponseSchema,
@@ -641,6 +644,18 @@ const SESSION_INBOUND_TAGS = {
   "machine.list.request": true,
   "machine.remote.snapshot.request": true,
   "azure.costs.get.request": true,
+  "git.status.request": true,
+  "git.diff.request": true,
+  "git.branches.request": true,
+  "git.commits.request": true,
+  "git.commitDiff.request": true,
+  "git.stage.request": true,
+  "git.unstage.request": true,
+  "git.discard.request": true,
+  "git.commit.request": true,
+  "git.branch.checkout.request": true,
+  "git.stash.request": true,
+  "git.sync.request": true,
   "machine.snapshot.request": true,
   "usage.opendesign.get.request": true,
   "opencode.call.cancel.request": true,
@@ -676,6 +691,18 @@ const SESSION_OUTBOUND_TAGS = {
   "machine.list.response": true,
   "machine.remote.snapshot.response": true,
   "azure.costs.get.response": true,
+  "git.status.response": true,
+  "git.diff.response": true,
+  "git.branches.response": true,
+  "git.commits.response": true,
+  "git.commitDiff.response": true,
+  "git.stage.response": true,
+  "git.unstage.response": true,
+  "git.discard.response": true,
+  "git.commit.response": true,
+  "git.branch.checkout.response": true,
+  "git.stash.response": true,
+  "git.sync.response": true,
   "machine.snapshot.response": true,
   "usage.opendesign.get.response": true,
   "notifications.completion": true,

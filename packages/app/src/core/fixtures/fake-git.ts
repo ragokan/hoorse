@@ -1,7 +1,25 @@
 // The fixture host's git: OpenCode's native VCS routes in the daemon's current shape
 // (`{ location, data }`, @opencode/client 2.4.2 VcsGetOutput / VcsDiffOutput) with what the app
-// reads (`vcs.get`, `vcs.status`, `vcs.diff`). Every repository and patch is synthetic.
+// reads (`vcs.get`, `vcs.status`, `vcs.diff`), plus the daemon's `git.*` RPCs over the same
+// synthetic repository state. Every repository and patch is synthetic.
 // Each folder is a repository on `main` unless a test changes it (`repo`, `update`).
+
+import type {
+  GitBranch,
+  GitBranchCheckoutPayload,
+  GitBranchesPayload,
+  GitCommit,
+  GitCommitDiffPayload,
+  GitCommitPayload,
+  GitCommitsPayload,
+  GitDiffPayload,
+  GitFileChangeKind,
+  GitFileDiff,
+  GitFileStatus,
+  GitMutationPayload,
+  GitStatusPayload,
+  GitSyncPayload,
+} from "@hoorse/protocol/git";
 
 /** A changed file as native VCS reports it. */
 export interface FakeVcsFile {
@@ -12,14 +30,44 @@ export interface FakeVcsFile {
   patch: string;
 }
 
+export interface FakeCommit {
+  sha: string;
+  shortSha: string;
+  subject: string;
+  authorName: string;
+  authorDate: string;
+  isOnRemote: boolean;
+  files: FakeVcsFile[];
+}
+
 export interface FakeRepo {
   /** "git", or undefined for a folder outside a repository. */
   provider?: string;
   branch: { current?: string; default?: string };
   /** Uncommitted changes (the working diff). */
   working: FakeVcsFile[];
+  /** Files staged in the index (still in `working` until committed). */
+  staged?: string[];
   /** Committed since the base (the committed diff; branch = committed + working). */
   committed: FakeVcsFile[];
+  /** Branches other than the current one. */
+  branches?: string[];
+  /** Upstream name (null when unpublished). */
+  upstream?: string | null;
+  ahead?: number;
+  behind?: number;
+  /** Commit history (ahead of base), newest first. */
+  commits?: FakeCommit[];
+  /** Untracked paths among `working` (default: added files). */
+  untracked?: string[];
+  /** staged discard calls (path + untracked flag) for assertions. */
+  discards?: { paths: string[]; untracked: boolean }[];
+  /** commit messages passed to `git.commit`. */
+  commitMessages?: string[];
+  /** stashes pushed (messages). */
+  stashes?: string[];
+  /** sync actions called. */
+  syncs?: string[];
   /** `/api/vcs/diff` refuses as too large (the daemon's `too_large`). */
   tooLarge?: boolean;
 }
@@ -38,8 +86,8 @@ function countLines(patch: string) {
   let additions = 0;
   let deletions = 0;
   for (const line of patch.split("\n")) {
-    if (line.startsWith("+")) additions++;
-    else if (line.startsWith("-")) deletions++;
+    if (line.startsWith("+") && !line.startsWith("+++")) additions++;
+    else if (line.startsWith("-") && !line.startsWith("---")) deletions++;
   }
   return { additions, deletions };
 }
@@ -64,8 +112,40 @@ export function defaultFakeRepo(): FakeRepo {
   return {
     provider: "git",
     branch: { current: "main", default: "main" },
-    working: [fakeVcsFile("src/dispatch/backoff.ts", "modified", BACKOFF_PATCH), fakeVcsFile("test/jitter.test.ts", "added", JITTER_TEST_PATCH)],
+    working: [
+      fakeVcsFile("src/dispatch/backoff.ts", "modified", BACKOFF_PATCH),
+      fakeVcsFile("test/jitter.test.ts", "added", JITTER_TEST_PATCH),
+    ],
     committed: [],
+  };
+}
+
+function kindOf(file: FakeVcsFile): GitFileChangeKind {
+  return file.status;
+}
+
+function statusOfFile(file: FakeVcsFile, staged: boolean, untracked: boolean): GitFileStatus {
+  return {
+    path: file.file,
+    index: staged ? (file.status === "added" ? "A" : file.status === "deleted" ? "D" : "M") : ".",
+    worktree: untracked ? "?" : staged ? "." : file.status === "added" ? "A" : file.status === "deleted" ? "D" : "M",
+    untracked,
+    staged,
+    additions: untracked ? file.additions : staged ? 0 : file.additions,
+    deletions: untracked ? 0 : staged ? 0 : file.deletions,
+    stagedAdditions: staged ? file.additions : 0,
+    stagedDeletions: staged ? file.deletions : 0,
+  };
+}
+
+function diffOf(file: FakeVcsFile, staged: boolean): GitFileDiff {
+  return {
+    path: file.file,
+    status: kindOf(file),
+    patch: file.patch,
+    additions: file.additions,
+    deletions: file.deletions,
+    tooLarge: false,
   };
 }
 
@@ -91,6 +171,220 @@ export class FakeGit {
   update(directory: string, change: (repo: FakeRepo) => void) {
     change(this.repo(directory));
     this.emit("filesystem.changed", directory);
+  }
+
+  private isUntracked(repo: FakeRepo, file: string): boolean {
+    if (repo.untracked) return repo.untracked.includes(file);
+    return repo.working.some((entry) => entry.file === file && entry.status === "added");
+  }
+
+  private isStaged(repo: FakeRepo, file: string): boolean {
+    return repo.staged?.includes(file) === true;
+  }
+
+  // ---- daemon git RPCs (fixture) ----
+
+  status(directory: string): GitStatusPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { isRepo: false, error: "Not a Git repository." };
+    const files = repo.working.map((file) => statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file)));
+    return {
+      isRepo: true,
+      branch: repo.branch.current ?? null,
+      detached: !repo.branch.current,
+      unborn: false,
+      upstream: repo.upstream ?? null,
+      ahead: repo.ahead ?? (repo.committed.length > 0 ? repo.committed.length : 0),
+      behind: repo.behind ?? 0,
+      operation: null,
+      files,
+      error: null,
+    };
+  }
+
+  diff(input: { directory: string; path: string; staged: boolean }): GitDiffPayload {
+    const repo = this.repo(input.directory);
+    if (repo.provider !== "git") return { file: null, error: "Not a Git repository." };
+    const file = repo.working.find((entry) => entry.file === input.path);
+    if (!file) return { file: null, error: null };
+    if (input.staged && !this.isStaged(repo, file.file)) return { file: null, error: null };
+    return { file: diffOf(file, input.staged), error: null };
+  }
+
+  branches(directory: string, options: { search?: string } = {}): GitBranchesPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { current: null, branches: [], error: "Not a Git repository." };
+    const current = repo.branch.current ?? null;
+    const names = [current, ...(repo.branches ?? [])].filter((name): name is string => !!name);
+    const needle = options.search?.trim().toLowerCase() ?? "";
+    const branches: GitBranch[] = names
+      .filter((name) => !needle || name.toLowerCase().includes(needle))
+      .map((name) => ({
+        name,
+        current: name === current,
+        upstream: name === current ? repo.upstream ?? null : null,
+        ...(name === current ? { ahead: repo.ahead ?? 0, behind: repo.behind ?? 0 } : {}),
+      }));
+    return { current, branches, error: null };
+  }
+
+  commits(directory: string): GitCommitsPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { baseRef: null, commits: [], error: "Not a Git repository." };
+    const commits: GitCommit[] = (repo.commits ?? []).map((commit) => ({
+      sha: commit.sha,
+      shortSha: commit.shortSha,
+      subject: commit.subject,
+      authorName: commit.authorName,
+      authorDate: commit.authorDate,
+      isOnRemote: commit.isOnRemote,
+      files: commit.files.map((file) => ({ ...diffOf(file, false), patch: "", tooLarge: false })),
+    }));
+    return { baseRef: repo.branch.default ?? "main", commits, error: null };
+  }
+
+  commitDiff(directory: string, sha: string): GitCommitDiffPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { files: [], truncated: false, error: "Not a Git repository." };
+    const commit = (repo.commits ?? []).find((entry) => entry.sha === sha);
+    if (!commit) return { files: [], truncated: false, error: "Commit not found." };
+    return { files: commit.files.map((file) => diffOf(file, false)), truncated: false, error: null };
+  }
+
+  stage(directory: string, input: { paths?: string[]; all?: boolean }): GitMutationPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository." };
+    const paths = input.all ? repo.working.map((file) => file.file) : (input.paths ?? []);
+    if (paths.length === 0) return { error: "No paths were given." };
+    repo.staged = [...new Set([...(repo.staged ?? []), ...paths])];
+    this.emit("filesystem.changed", directory);
+    return { error: null };
+  }
+
+  unstage(directory: string, input: { paths?: string[]; all?: boolean }): GitMutationPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository." };
+    if (input.all) repo.staged = [];
+    else {
+      const drop = new Set(input.paths ?? []);
+      repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
+    }
+    this.emit("filesystem.changed", directory);
+    return { error: null };
+  }
+
+  discard(directory: string, input: { paths: string[]; untracked?: boolean }): GitMutationPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository." };
+    if (!input.paths.length) return { error: "No paths were given." };
+    const drop = new Set(input.paths);
+    for (const path of input.paths) {
+      if (this.isUntracked(repo, path) && input.untracked !== true) {
+        return { error: `${path} is untracked; confirming removal is required.` };
+      }
+    }
+    repo.discards = [...(repo.discards ?? []), { paths: [...input.paths], untracked: input.untracked === true }];
+    repo.working = repo.working.filter((file) => !drop.has(file.file));
+    repo.staged = (repo.staged ?? []).filter((path) => !drop.has(path));
+    repo.untracked = (repo.untracked ?? []).filter((path) => !drop.has(path));
+    this.emit("filesystem.changed", directory);
+    return { error: null };
+  }
+
+  commit(directory: string, input: { message: string; amend?: boolean }): GitCommitPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository." };
+    const message = input.message.trim();
+    if (!message) return { error: "A commit message is required." };
+    const staged = new Set(repo.staged ?? []);
+    if (staged.size === 0) return { error: "Nothing is staged for commit." };
+    repo.commitMessages = [...(repo.commitMessages ?? []), message];
+    const committed = repo.working.filter((file) => staged.has(file.file));
+    repo.working = repo.working.filter((file) => !staged.has(file.file));
+    repo.staged = [];
+    repo.untracked = (repo.untracked ?? []).filter((path) => !staged.has(path));
+    repo.committed = [...repo.committed, ...committed];
+    const sha = `${(repo.commits?.length ?? 0) + 1}`.padStart(7, "a");
+    repo.commits = [
+      {
+        sha,
+        shortSha: sha.slice(0, 7),
+        subject: message,
+        authorName: "Fixture Author",
+        authorDate: new Date().toISOString(),
+        isOnRemote: false,
+        files: committed,
+      },
+      ...(repo.commits ?? []),
+    ];
+    repo.ahead = (repo.ahead ?? 0) + 1;
+    this.emit("filesystem.changed", directory);
+    return { error: null, sha };
+  }
+
+  checkoutBranch(
+    directory: string,
+    input: { branch: string; create?: boolean; startPoint?: string },
+  ): GitBranchCheckoutPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository.", reason: "invalid" };
+    const name = input.branch.trim();
+    if (!name) return { error: "Enter a valid branch name.", reason: "invalid" };
+    if (!input.create && name !== repo.branch.current && !(repo.branches ?? []).includes(name)) {
+      return { error: `Branch ${name} was not found.`, reason: "not_found" };
+    }
+    const dirty = repo.working.some((file) => !this.isUntracked(repo, file.file));
+    if (dirty && !input.create) {
+      return { error: "Uncommitted changes would be overwritten. Commit them or stash them first.", reason: "dirty" };
+    }
+    if (repo.branch.current && (repo.branches ?? []).includes(repo.branch.current) === false && name !== repo.branch.current) {
+      // keep the list simple: the previous branch becomes switchable
+      repo.branches = [...new Set([...(repo.branches ?? []), repo.branch.current])];
+    }
+    repo.branches = (repo.branches ?? []).filter((entry) => entry !== name);
+    repo.branch.current = name;
+    repo.upstream = null;
+    repo.ahead = 0;
+    this.emit("filesystem.changed", directory);
+    return { error: null, branch: name, reason: null };
+  }
+
+  stash(directory: string, input: { action: "push" | "pop"; message?: string }): GitMutationPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { error: "Not a Git repository." };
+    if (input.action === "push") {
+      if (repo.working.length === 0) return { error: "No local changes to stash." };
+      const message = (input.message ?? "").trim() || "hoorse: work in progress";
+      repo.stashes = [...(repo.stashes ?? []), message];
+      repo.working = [];
+      repo.staged = [];
+      repo.untracked = [];
+      this.emit("filesystem.changed", directory);
+      return { error: null };
+    }
+    if ((repo.stashes ?? []).length === 0) return { error: "No stash entries found." };
+    repo.stashes = (repo.stashes ?? []).slice(0, -1);
+    repo.working = [...defaultFakeRepo().working];
+    this.emit("filesystem.changed", directory);
+    return { error: null };
+  }
+
+  sync(directory: string, action: "fetch" | "pull" | "push"): GitSyncPayload {
+    const repo = this.repo(directory);
+    if (repo.provider !== "git") return { ok: false, error: "Not a Git repository." };
+    repo.syncs = [...(repo.syncs ?? []), action];
+    if (action === "fetch") return { ok: true, error: null, summary: "Fetched from origin" };
+    if (action === "pull") {
+      repo.behind = 0;
+      return { ok: true, error: null, summary: "Fast-forward" };
+    }
+    if (!repo.upstream) {
+      const branch = repo.branch.current ?? "main";
+      repo.upstream = `origin/${branch}`;
+      return { ok: true, error: null, summary: `Published ${branch} to origin` };
+    }
+    repo.ahead = 0;
+    return { ok: true, error: null, summary: "Pushed to " + repo.upstream };
   }
 
   /** Native VCS routes; undefined when the path is not one of them. */

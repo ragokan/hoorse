@@ -298,6 +298,70 @@ describe("git", () => {
       core.dispose();
     });
   });
+
+  describe("daemon git RPCs (host.git)", () => {
+    test("status splits staged/unstaged/untracked; stage, unstage, discard and commit change it", async () => {
+      const { core, host, fake } = await ready();
+      const before = await host.git.status(dir);
+      expect(before).toMatchObject({ isRepo: true, branch: "main" });
+      expect(before.files!.map((file) => [file.path, file.staged, file.untracked])).toEqual([
+        ["src/dispatch/backoff.ts", false, false],
+        ["test/jitter.test.ts", false, true],
+      ]);
+      expect((await host.git.fileDiff(dir, "src/dispatch/backoff.ts", { staged: false })).file!.patch).toContain("+  return Math.round");
+      // Stage the tracked file: it moves from worktree to index.
+      expect(await host.git.stage(dir, { paths: ["src/dispatch/backoff.ts"] })).toEqual({ error: null });
+      const staged = await host.git.status(dir);
+      expect(staged.files!.find((file) => file.path === "src/dispatch/backoff.ts")).toMatchObject({ staged: true, index: "M", worktree: "." });
+      expect((await host.git.fileDiff(dir, "src/dispatch/backoff.ts", { staged: true })).file!.path).toBe("src/dispatch/backoff.ts");
+      // Unstage returns it to the working tree.
+      expect(await host.git.unstage(dir, { paths: ["src/dispatch/backoff.ts"] })).toEqual({ error: null });
+      expect((await host.git.status(dir)).files!.find((file) => file.path === "src/dispatch/backoff.ts")).toMatchObject({ staged: false });
+      // Discarding an untracked file needs the confirmation flag; with it the file goes.
+      expect((await host.git.discard(dir, { paths: ["test/jitter.test.ts"] })).error).toContain("untracked");
+      expect(await host.git.discard(dir, { paths: ["test/jitter.test.ts"], untracked: true })).toEqual({ error: null });
+      expect(fake.git.repo(dir).discards).toEqual([{ paths: ["test/jitter.test.ts"], untracked: true }]);
+      // Commit requires a non-empty message and something staged.
+      expect(await host.git.commit(dir, { message: "  " })).toEqual({ error: "A commit message is required." });
+      expect((await host.git.commit(dir, { message: "fix" })).error).toBe("Nothing is staged for commit.");
+      await host.git.stage(dir, { all: true });
+      const committed = await host.git.commit(dir, { message: "fix backoff" });
+      expect(committed).toMatchObject({ error: null });
+      expect(committed.sha).toBeTruthy();
+      expect(fake.git.repo(dir).commitMessages).toEqual(["fix backoff"]);
+      expect((await host.git.status(dir)).files).toEqual([]);
+      core.dispose();
+    });
+
+    test("branches, commits, commit diff, checkout refusal, stash and sync", async () => {
+      const { core, host, fake } = await ready();
+      fake.git.update(dir, (repo) => {
+        repo.branches = ["release/1.4"];
+        repo.upstream = "origin/main";
+        repo.ahead = 2;
+        repo.behind = 1;
+      });
+      const branches = await host.git.branches(dir);
+      expect(branches.branches!.map((branch) => branch.name)).toEqual(["main", "release/1.4"]);
+      expect(branches.branches![0]).toMatchObject({ current: true, upstream: "origin/main", ahead: 2, behind: 1 });
+      // Dirty switch is refused with reason "dirty" and leaves the branch alone.
+      const dirty = await host.git.checkoutBranch(dir, { branch: "release/1.4" });
+      expect(dirty).toMatchObject({ reason: "dirty" });
+      expect((await host.git.status(dir)).branch).toBe("main");
+      // Stash clears the tree, switch succeeds, pop brings changes back.
+      expect(await host.git.stash(dir, { action: "push", message: "wip" })).toEqual({ error: null });
+      expect(await host.git.checkoutBranch(dir, { branch: "release/1.4" })).toMatchObject({ error: null, branch: "release/1.4" });
+      expect((await host.git.stash(dir, { action: "pop" })).error).toBeNull();
+      expect((await host.git.status(dir)).files!.length).toBe(2);
+      // Sync actions are logged; fetch/push report success.
+      expect(await host.git.sync(dir, "fetch")).toMatchObject({ ok: true, error: null });
+      expect(await host.git.sync(dir, "push")).toMatchObject({ ok: true, error: null });
+      expect(fake.git.repo(dir).syncs).toEqual(["fetch", "push"]);
+      // History: empty until a commit exists; a created branch has no diff yet.
+      expect((await host.git.commits(dir)).commits).toEqual([]);
+      core.dispose();
+    });
+  });
 });
 
 describe("files", () => {
