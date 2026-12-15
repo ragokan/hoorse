@@ -51,7 +51,7 @@ export default {...nativePlugin, async setup(ctx) {
           parentSessionID: parentID,
           messageID: "message", callID: "call", sessionID, operationID: "operation",
           inputDigest: "digest", inputID: "input",
-          logicalDepth: 1, permanent: false,
+          logicalDepth: 1,
           group: null, kind: "native", createdAt: 1});
         return {};
       },

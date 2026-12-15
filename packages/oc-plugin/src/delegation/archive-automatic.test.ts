@@ -149,7 +149,6 @@ function seed(id = "ancestor", outcome: SessionInfo["outcome"] = "failed", paren
       parentSessionID: parentID,
       operationID: `operation-${id}`,
       kind: "native",
-      permanent: false,
       createdAt: 1,
     }),
   );

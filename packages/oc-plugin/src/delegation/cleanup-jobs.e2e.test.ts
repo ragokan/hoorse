@@ -39,7 +39,6 @@ test("automatic archive waits for a child's background job and then archives it"
       agent: "worker",
       description: "Job holder",
       prompt: "Start the job",
-      permanent: false,
     });
     expect(launched.status).toBe("completed");
     const child = await childTitled(service, parent.id, "Job holder");
@@ -71,7 +70,6 @@ test("archive inspection lists a child that only waits for a job as running", as
       agent: "worker",
       description: "Inspected job holder",
       prompt: "Start the job",
-      permanent: true,
     });
     const child = await childTitled(service, parent.id, "Inspected job holder");
     await settled(service, child.id);

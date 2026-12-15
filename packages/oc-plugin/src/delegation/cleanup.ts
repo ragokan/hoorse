@@ -200,7 +200,7 @@ export async function sweep(
   const latest = new Map(
     recorded.toSorted((a, b) => a.createdAt - b.createdAt).map((edge) => [edge.sessionID, edge]),
   );
-  const local = [...latest.values()].filter((edge) => !edge.permanent);
+  const local = [...latest.values()];
   if (local.length === 0) return onHold("no_local_candidates");
   const snapshot = await cleanupSnapshot(ctx, signal);
   if (!snapshot) return onHold("snapshot_unavailable");
@@ -210,7 +210,7 @@ export async function sweep(
     (child) =>
       !working(work, child.id) &&
       (child.time.archived !== undefined || readyForAutomaticArchive(child, afterMs)) &&
-      (latest.get(child.id)?.permanent ?? !automationRunSession(child.id)) === false,
+      (latest.has(child.id) || automationRunSession(child.id)),
   );
   const cursor = await ctx.storage.get(cursorKey);
   const pass = await admitCleanup(

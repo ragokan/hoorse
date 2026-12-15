@@ -31,7 +31,7 @@ test("every supported launch returns immediately and records policy and a notice
         ...input,
       });
 
-    const variants = [{ description: "Ordinary" }, { description: "Permanent", permanent: true }];
+    const variants = [{ description: "Ordinary" }, { description: "Second" }];
     for (const variant of variants) {
       const gate = Promise.withResolvers<void>();
       scriptNext(service, "worker", {
@@ -84,7 +84,7 @@ test("every supported launch returns immediately and records policy and a notice
         expect(await completionNotices(service, parent.id, child.id)).toHaveLength(1),
       );
 
-    const permanent = await childTitled(service, parent.id, "Permanent");
+    const second = await childTitled(service, parent.id, "Second");
     const ordinary = await childTitled(service, parent.id, "Ordinary");
     const { edges, current } = await edgeListing(service, [parent.id]);
     expect(edges).toHaveLength(4);
@@ -98,14 +98,14 @@ test("every supported launch returns immediately and records policy and a notice
         logicalDepth: 1,
         kind: "native",
       });
-    expect(edgeOf(ordinary.id)).toMatchObject({ permanent: false, group: null });
-    expect(edgeOf(permanent.id)).toMatchObject({ permanent: true, group: null });
-    for (const child of squad)
-      expect(edgeOf(child.id)).toMatchObject({ permanent: false, group: "squad" });
+    expect(edgeOf(ordinary.id)).toMatchObject({ group: null });
+    expect(edgeOf(second.id)).toMatchObject({ group: null });
+    expect(edgeOf(ordinary.id)).not.toHaveProperty("permanent");
+    for (const child of squad) expect(edgeOf(child.id)).toMatchObject({ group: "squad" });
 
     const listed = toolValue(await callTool(service.client, parent.id, "subagent_list", {}));
     expect((listed.local as { id: string }[]).map((session) => session.id).toSorted()).toEqual(
-      [ordinary, permanent, ...squad].map((child) => child.id).toSorted(),
+      [ordinary, second, ...squad].map((child) => child.id).toSorted(),
     );
   } finally {
     await service.close();
@@ -118,7 +118,7 @@ test("parallel launches in one turn each get their own child, edge and notice", 
     const parent = await rootSession(service);
     const launches = [
       { description: "Parallel A" },
-      { description: "Parallel B", permanent: true },
+      { description: "Parallel B" },
       { description: "Parallel grouped", group: "batch" },
       { description: "Parallel ordinary" },
     ];
@@ -148,8 +148,10 @@ test("parallel launches in one turn each get their own child, edge and notice", 
     expect(new Set(edges.map((edge) => edge.operationID)).size).toBe(launches.length);
     const edgeFor = (description: string) =>
       edges.find((edge) => edge.sessionID === children.find((c) => c.title === description)!.id);
-    expect(edgeFor("Parallel A")).toMatchObject({ kind: "native", permanent: false });
-    expect(edgeFor("Parallel B")).toMatchObject({ kind: "native", permanent: true });
+    expect(edgeFor("Parallel A")).toMatchObject({ kind: "native" });
+    expect(edgeFor("Parallel B")).toMatchObject({ kind: "native" });
+    expect(edgeFor("Parallel A")).not.toHaveProperty("permanent");
+    expect(edgeFor("Parallel B")).not.toHaveProperty("permanent");
     expect(edgeFor("Parallel grouped")).toMatchObject({
       kind: "native",
       group: "batch",
@@ -196,7 +198,6 @@ test.each([1, null])(
               agent: "worker",
               description: "Depth one",
               prompt: "Try to nest",
-              permanent: true,
             })
           ).status,
         ).toBe("completed");
@@ -260,7 +261,6 @@ test("a limit of 2 allows one grandchild and refuses the next level", async () =
           agent: "worker",
           description: "Child",
           prompt: "Start",
-          permanent: true,
         })
       ).status,
     ).toBe("completed");
@@ -295,7 +295,6 @@ test("a rejected local model leaves no orphan edge, session or reservation", asy
         description: "Invalid reference",
         prompt: "Never runs",
         model: "invalid-model-reference",
-        permanent: true,
       });
       expect(rejected.status).toBe("error");
       expect(JSON.stringify(rejected)).toContain("Invalid model");
@@ -343,7 +342,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       location: { directory: service.directory },
       model: { providerID: "hoorse-test", id: "relay" },
     });
-    const policy = { permanent: true };
     const modelOf = async (sessionID: string) =>
       (await service.client.session.get({ sessionID })).model?.id;
 
@@ -352,7 +350,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       agent: "worker",
       description: "Configured",
       prompt: "Go",
-      ...policy,
     });
     const configured = await childTitled(service, defaultParent.id, "Configured");
     await settled(service, configured.id);
@@ -364,7 +361,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       description: "Explicit",
       prompt: "Go",
       model: "hoorse-test/relay",
-      ...policy,
     });
     const explicit = await childTitled(service, defaultParent.id, "Explicit");
     await settled(service, explicit.id);
@@ -376,7 +372,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       agent: "inherit",
       description: "Inherits default",
       prompt: "Go",
-      ...policy,
     });
     const inheritedDefault = await childTitled(service, defaultParent.id, "Inherits default");
     await settled(service, inheritedDefault.id);
@@ -387,7 +382,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       agent: "inherit",
       description: "Inherits relay",
       prompt: "Go",
-      ...policy,
     });
     expect(viaRelay.status).toBe("completed");
     const inheritedRelay = await childTitled(service, relayParent.id, "Inherits relay");
@@ -400,7 +394,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       sessionID: explicit.id,
       description: "Explicit",
       prompt: "Again",
-      ...policy,
     });
     await settled(service, explicit.id);
     expect(await modelOf(explicit.id)).toBe("relay");
@@ -410,7 +403,6 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
       description: "Explicit",
       prompt: "Switch back",
       model: "hoorse-test/worker",
-      ...policy,
     });
     await settled(service, explicit.id);
     expect(await modelOf(explicit.id)).toBe("worker");

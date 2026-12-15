@@ -72,7 +72,6 @@ async function launch(service: Fixture, parentID: string, extra: Record<string, 
     agent: "worker",
     description: "Follow-up child",
     prompt: "First task",
-    permanent: true,
     ...extra,
   });
   expect(created.status).toBe("completed");

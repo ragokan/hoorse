@@ -98,7 +98,6 @@ async function fixture(info?: () => Response) {
     "delegation/edge/operation",
     testEdge({
       sessionID: child.id,
-      permanent: false,
       kind: "native",
     }),
   );
@@ -538,7 +537,7 @@ import {sweep} from ${JSON.stringify(join(import.meta.dir, "cleanup.ts"))};
 import {edges} from ${JSON.stringify(join(import.meta.dir, "state.ts"))};
 export default {id:"cleanup-probe",async setup(ctx){
  const registration=await ctx.rpc.register({id:"cleanup-probe",events:{},methods:{seed:{input:{type:"string"},output:{}},sweep:{input:{type:"null"},output:{}}}}, {
-  async seed(sessionID){const edge=Object.fromEntries(["parentSessionID","messageID","callID","operationID","inputDigest","inputID"].map(key=>[key,"fixture"]));await ctx.storage.set("delegation/edge/fixture",{...edge,version:1,sessionID,logicalDepth:1,permanent:false,group:null,kind:"native",createdAt:1});return {};},
+  async seed(sessionID){const edge=Object.fromEntries(["parentSessionID","messageID","callID","operationID","inputDigest","inputID"].map(key=>[key,"fixture"]));await ctx.storage.set("delegation/edge/fixture",{...edge,version:1,sessionID,logicalDepth:1,group:null,kind:"native",createdAt:1});return {};},
   async sweep(_, {signal}){await sweep(ctx,0,signal);return {edges:(await edges(ctx)).length};}
  });return ()=>registration.dispose();
 }};`,
@@ -597,7 +596,7 @@ export default {...nativePlugin, setup(ctx){
  return setup({...ctx,options:{...ctx.options,autoArchiveAfterMs:100},storage:{...storage,scan:async(input)=>{if(input.prefix==="delegation/edge/")scans++;return storage.scan(input);}}},{rpc:[{
   methods:{"test.cleanup.seed":{input:{type:"string"},output:{}},"test.cleanup.state":{input:{type:"null"},output:{}},"test.cleanup.retry":{input:{type:"null"},output:{}}},
   handlers:{
-   async "test.cleanup.seed"(sessionID){const edge=Object.fromEntries(["parentSessionID","messageID","callID","operationID","inputDigest","inputID"].map(key=>[key,"fixture"]));await storage.set("delegation/edge/fixture",{...edge,version:1,sessionID,logicalDepth:1,permanent:false,group:null,kind:"native",createdAt:1});return {};},
+   async "test.cleanup.seed"(sessionID){const edge=Object.fromEntries(["parentSessionID","messageID","callID","operationID","inputDigest","inputID"].map(key=>[key,"fixture"]));await storage.set("delegation/edge/fixture",{...edge,version:1,sessionID,logicalDepth:1,group:null,kind:"native",createdAt:1});return {};},
    async "test.cleanup.state"(){return {scans,retry:(await storage.get("delegation/cleanup-sweep-retry"))??null,problems:globalThis[Symbol.for("opencode-improved.problems.v2")]??[],diagnostics:globalThis[Symbol.for("opencode-improved.diagnostics.v2")]??[]};},
    async "test.cleanup.retry"(){const row=await storage.get("delegation/cleanup-sweep-retry");await storage.set("delegation/cleanup-sweep-retry",{...row,after:0});return {};}
   }

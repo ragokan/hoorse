@@ -3,7 +3,7 @@ import { StoredEdge } from "#aot/src/delegation/delegation.schema.js";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { locked } from "../runtime/locks.js";
-import { canonical, isRecord, object } from "./values.js";
+import { canonical } from "./values.js";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import { unarchiveSession } from "./unarchive.js";
 import { ownService } from "./service.js";
@@ -20,7 +20,6 @@ export interface Edge {
   inputDigest: string;
   inputID: string;
   logicalDepth: number;
-  permanent: boolean;
   group: string | null;
   kind: "native";
   createdAt: number;
@@ -46,16 +45,7 @@ export function observationKey(edge: Pick<Edge, "parentSessionID" | "sessionID">
   return `${CURRENT_PREFIX}${edge.parentSessionID}/${localID}/${edge.sessionID}`;
 }
 
-/** Read the current policy; unknown fields are not part of it. */
-function storedPermanence(value: unknown): boolean | undefined {
-  if (!isRecord(value)) return;
-  if ("permanent" in value && typeof value.permanent === "boolean") return value.permanent;
-}
-
-/**
- * Pure read normalization: no scan-time writes can overwrite a concurrent policy update. A row
- * that is not a current edge, one without a boolean `permanent` included, reads as absent.
- */
+/** Pure read normalization: no scan-time writes can overwrite a concurrent edge update. */
 export function readEdge(value: unknown): Edge | undefined {
   const edge = StoredEdge(value);
   return edge instanceof ArkErrors ? undefined : edge;
@@ -94,9 +84,6 @@ export async function recordEdge(
       return existing;
     }
     if (typeof input.sessionID === "string") await unarchiveAutomaticChild(ctx, sessionID);
-    const prior = await ctx.storage.get(`delegation/policy/${sessionID}`);
-    const permanent =
-      typeof input.permanent === "boolean" ? input.permanent : (storedPermanence(prior) ?? false);
     const edge: Edge = {
       version: 1,
       parentSessionID: context.sessionID,
@@ -107,7 +94,6 @@ export async function recordEdge(
       inputDigest,
       inputID: `msg_${digest(operationID + "/prompt").slice(0, 26)}`,
       logicalDepth: (await logicalDepth(ctx, context.sessionID)) + 1,
-      permanent,
       group: typeof input.group === "string" ? input.group : null,
       kind: "native",
       createdAt: Date.now(),
@@ -116,8 +102,6 @@ export async function recordEdge(
       if (typeof input.group !== "string")
         edge.group = (await currentEdgeFor(ctx, edge))?.group ?? null;
       await ctx.storage.set(`delegation/edge/${operationID}`, { ...edge });
-      const policy = isRecord(prior) ? object(prior) : {};
-      await ctx.storage.set(`delegation/policy/${sessionID}`, { ...policy, permanent });
       await ctx.storage.set(observationKey(edge, localID), operationID);
     });
     await publishEdgesChange(ctx).catch(() => undefined);

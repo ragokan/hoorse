@@ -151,10 +151,6 @@ export async function createDelegation(ctx: Context) {
           prompt: { type: "string" },
           model: { type: "string" },
           sessionID: { type: "string" },
-          permanent: {
-            type: "boolean",
-            description: `Defaults to false for helpers, reviewers and one-shot work: terminally finished children, including failed or interrupted ones, are eligible for automatic archive after 10 idle minutes. Set true to never auto-archive this session; archive it by hand with ${delegationNames("subagent_archive")} when done.`,
-          },
           group: { type: "string" },
         },
         required: ["agent", "description", "prompt"],
@@ -175,7 +171,6 @@ export async function createDelegation(ctx: Context) {
         const launchInput = { ...nativeInput };
         let edge: Edge | undefined;
         async function execute(permit: NativeAdmissionPermit) {
-          delete nativeInput.permanent;
           delete nativeInput.group;
           return admitNative(
             (track) => {

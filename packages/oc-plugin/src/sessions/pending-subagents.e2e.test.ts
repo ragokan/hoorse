@@ -28,7 +28,6 @@ test("a Location read returns exactly the asked sessions' pending input, in the 
             agent: "worker",
             description,
             prompt: "Finish",
-            permanent: true,
           })
         ).status,
       ).toBe("completed");
@@ -137,7 +136,6 @@ test("a worktree child's pending input is read from the worktree's own Location"
           agent: "worker",
           description: "Worktree asker",
           prompt: "Finish",
-          permanent: true,
         })
       ).status,
     ).toBe("completed");

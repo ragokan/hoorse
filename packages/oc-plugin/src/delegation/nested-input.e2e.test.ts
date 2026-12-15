@@ -59,7 +59,6 @@ test(`Local nested questions route through the delegated root`, async () => {
       agent: "relay",
       description: "Nested question child",
       prompt: "Ask a question",
-      permanent: true,
     });
     source.worker[1] = { text: "Delegated the nested child" };
     const parent = await rootSession(source);
@@ -69,7 +68,6 @@ test(`Local nested questions route through the delegated root`, async () => {
           agent: "worker",
           description: "Delegated root",
           prompt: "Delegate the nested child",
-          permanent: true,
         })
       ).status,
     ).toBe("completed");

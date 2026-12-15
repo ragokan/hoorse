@@ -19,7 +19,6 @@ const edge = {
   inputDigest: HASH,
   inputID: "in_1",
   logicalDepth: 2,
-  permanent: false,
   group: "g",
   kind: "native",
   createdAt: NOW,
@@ -86,9 +85,7 @@ export const storageProbes: Record<string, Probe> = {
   "delegation.readEdge": {
     cases: () => [
       ...mutations("edge", edge, 4, (path) =>
-        /^(permanent|kind|logicalDepth|createdAt|version|group|inputDigest)$/.test(path)
-          ? "types"
-          : "none",
+        /^(kind|logicalDepth|createdAt|version|group|inputDigest)$/.test(path) ? "types" : "none",
       ),
       ...roots,
       ...values("edge", edge, ["group"], [null, "", "x"]),

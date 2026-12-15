@@ -7,8 +7,8 @@ unless you pass a new one. Delegate within the current OpenCode service.
 ## Launch, follow up and wait
 
 - `subagent` starts work asynchronously. Keep its `sessionID` and use it to continue the same child.
-- `permanent: true` keeps a child for follow-ups. Other children can archive automatically after
-  ten minutes idle.
+- Finished children archive automatically after ten minutes idle. A follow-up revives an
+  auto-archived child; `subagent_archive` archives sooner.
 - `group` tags a child for coordinated waits without suppressing per-child reports.
 - `subagent_send({ sessionID, prompt })` steers the running turn by default. Pass `delivery: "queue"`
   to start a new turn after the current work. Either mode starts an idle child.

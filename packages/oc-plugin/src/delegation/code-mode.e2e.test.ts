@@ -70,7 +70,6 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
       description: "Code Mode child",
       prompt: "Finish",
       group: "cm",
-      permanent: true,
     });
     expect(launched.status).toBe("completed");
     const child = (await service.client.session.list({ parentID: parent.id })).data[0]!;
@@ -240,7 +239,6 @@ test("cancel and archive give the same outcome when a script repeats them or run
       agent: "worker",
       description: "Runner",
       prompt: "Work for a long time",
-      permanent: true,
     });
     const runner = await childTitled(service, parent.id, "Runner");
     await eventually(async () =>
@@ -273,7 +271,6 @@ test("cancel and archive give the same outcome when a script repeats them or run
       agent: "worker",
       description: "Finished",
       prompt: "Finish",
-      permanent: true,
     });
     const finished = await childTitled(service, parent.id, "Finished");
     await service.client.experimental.session.wait({ sessionID: finished.id });
@@ -316,7 +313,6 @@ test("subagent_send stays a direct tool and a script cannot reach it", async () 
       agent: "worker",
       description: "Receiver",
       prompt: "Wait for messages",
-      permanent: true,
     });
     const child = await childTitled(service, parent.id, "Receiver");
     await service.client.experimental.session.wait({ sessionID: child.id });
@@ -376,7 +372,6 @@ test("subagent (launch) stays a direct tool: a script cannot launch, and direct 
         agent: "worker",
         description: title,
         prompt: `Task ${title}`,
-        permanent: true,
       });
       expect(launch.status).toBe("completed");
       expect(JSON.stringify(launch)).toContain("working in the background");

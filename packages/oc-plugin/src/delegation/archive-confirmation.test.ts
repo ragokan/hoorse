@@ -144,7 +144,6 @@ function seed(id = "root", parentID = "parent") {
       callID: `call-${id}`,
       inputID: `input-${id}`,
       kind: "native",
-      permanent: false,
     }),
   );
   return session;
@@ -257,7 +256,6 @@ const changes: [string, () => unknown][] = [
   ["permission", () => pending.set("permission/root", [{}])],
   ["non-notice inbox", () => pending.set("inbox/root", [{}])],
   ["unverified input", () => (unknownInput = true)],
-  ["permanent policy", () => (recorded[0]!.permanent = true)],
   ["unknown policy", () => (recorded.length = 0)],
 ];
 for (const boundary of ["schedule-result"] as const)

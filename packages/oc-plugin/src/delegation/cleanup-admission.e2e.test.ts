@@ -53,7 +53,7 @@ export default {...nativePlugin, async setup(ctx){
           const edge={version:1,parentSessionID:parentID,
             messageID:"fixture",callID:label,sessionID,operationID:label,inputDigest:label,
             inputID:label,logicalDepth:1,
-            permanent:false,group:null,kind:"native",createdAt:label==="held"?1:2};
+            group:null,kind:"native",createdAt:label==="held"?1:2};
           await ctx.storage.set("delegation/edge/"+label,edge);
         }
         return {};

@@ -23,7 +23,6 @@ for (const delivery of ["steer", "queue"] as const) {
             agent: "worker",
             description: "Provenance child",
             prompt: "Complete the original task",
-            permanent: true,
           })
         ).status,
       ).toBe("completed");

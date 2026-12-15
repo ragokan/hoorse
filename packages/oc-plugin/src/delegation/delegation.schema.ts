@@ -12,7 +12,7 @@ const MAX_OPTION_VALUE = 256;
 export const AttentionId = type(`0 < string <= ${MAX_ID}`);
 const Id = AttentionId;
 
-/** A delegation edge. A row without a boolean `permanent` is refused and skipped by every read. */
+/** A delegation edge. Unknown stored fields, including retired ones, are dropped on read. */
 export const StoredEdge = Entry.and({
   version: "1",
   kind: "'native'",
@@ -26,7 +26,6 @@ export const StoredEdge = Entry.and({
   logicalDepth: "number",
   group: "string | null",
   createdAt: "number",
-  permanent: "boolean",
 }).pipe((e) => ({
   version: 1 as const,
   parentSessionID: e.parentSessionID,
@@ -37,7 +36,6 @@ export const StoredEdge = Entry.and({
   inputDigest: e.inputDigest,
   inputID: e.inputID,
   logicalDepth: e.logicalDepth,
-  permanent: e.permanent,
   group: e.group,
   kind: "native" as const,
   createdAt: e.createdAt,

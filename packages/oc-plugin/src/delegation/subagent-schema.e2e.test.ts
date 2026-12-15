@@ -13,13 +13,13 @@ import {
   settled,
 } from "./subagent-fixture.js";
 
-test("the closed launch schema leaves unknown arguments to native repair", async () => {
+test("the closed launch schema strips retired arguments and leaves them out of edges", async () => {
   const service = await startService({ recordSubagentInput: true });
   try {
     const parent = await service.client.session.create({
       location: { directory: service.directory },
     });
-    const task = { agent: "worker", description: "Permanent child", prompt: "Finish" };
+    const task = { agent: "worker", description: "Retired arguments", prompt: "Finish" };
     // Removed flags and misspellings never reach the plugin.
     const launch = await callTool(service.client, parent.id, "subagent", {
       ...task,
@@ -33,10 +33,7 @@ test("the closed launch schema leaves unknown arguments to native repair", async
       notify: true,
     });
     expect(launch).toMatchObject({ status: "completed", metadata: { status: "running" } });
-    expect(await Bun.file(join(service.root, "subagent-input.json")).json()).toEqual({
-      ...task,
-      permanent: true,
-    });
+    expect(await Bun.file(join(service.root, "subagent-input.json")).json()).toEqual(task);
     const children = await childrenOf(service, parent.id);
     expect(children).toHaveLength(1);
     const child = children[0]!;
@@ -51,10 +48,11 @@ test("the closed launch schema leaves unknown arguments to native repair", async
       {
         sessionID: child.id,
         kind: "native",
-        permanent: true,
         group: null,
       },
     ]);
+    expect(listing.edges[0]).not.toHaveProperty("permanent");
+    expect(listing.current[0]).not.toHaveProperty("permanent");
 
     const request = record(
       service.model.requests.find((entry) => entry.model === "scripted")!.body,
@@ -70,11 +68,10 @@ test("the closed launch schema leaves unknown arguments to native repair", async
       "description",
       "group",
       "model",
-      "permanent",
       "prompt",
       "sessionID",
     ]);
-    expect(properties.permanent).toMatchObject({ type: "boolean" });
+    expect(JSON.stringify(subagent)).not.toContain("permanent");
     expect(parameters.additionalProperties).toBe(false);
     expect(subagent.description).toContain("when a group's results are needed now");
     expect(subagent.description).toContain("or for a pending question");
@@ -93,7 +90,7 @@ test("the closed launch schema leaves unknown arguments to native repair", async
   }
 }, 30_000);
 
-test("edges and policies stored before `permanent` are skipped on every read, quietly", async () => {
+test("edges stored with or without the retired flag load on every read, quietly", async () => {
   const service = await startService({ problems: true });
   try {
     const parent = await rootSession(service);
@@ -114,15 +111,27 @@ test("edges and policies stored before `permanent` are skipped on every read, qu
       ...extra,
     });
     seedPluginRows(service, {
-      "delegation/edge/old": edge("old", "ses_old_child"),
-      "delegation/edge/current": edge("current", "ses_current_child", { permanent: true }),
-      "delegation/policy/ses_old_child": { keepAlive: true },
+      "delegation/edge/flagged": edge("flagged", "ses_flagged_child", {
+        permanent: true,
+        createdAt: 1,
+      }),
+      "delegation/edge/plain": edge("plain", "ses_plain_child", { createdAt: 2 }),
+      "delegation/edge/off": edge("off", "ses_off_child", {
+        permanent: false,
+        createdAt: 3,
+      }),
+      "delegation/policy/ses_flagged_child": { permanent: true },
     });
     await service.restart();
     for (let read = 0; read < 3; read++) {
       const listing = await edgeListing(service);
-      expect(listing.edges.map((item) => item.sessionID)).toEqual(["ses_current_child"]);
-      expect(listing.currentOperationIDs).toEqual(["current"]);
+      expect(listing.edges.map((item) => item.sessionID).toSorted()).toEqual([
+        "ses_flagged_child",
+        "ses_off_child",
+        "ses_plain_child",
+      ]);
+      expect(listing.currentOperationIDs.toSorted()).toEqual(["flagged", "off", "plain"]);
+      for (const item of listing.edges) expect(item).not.toHaveProperty("permanent");
     }
     expect((await reported(service.client, service.directory)).problems).toEqual([]);
   } finally {

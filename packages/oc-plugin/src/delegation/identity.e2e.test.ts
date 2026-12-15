@@ -21,10 +21,7 @@ const targets = [
   ["subagent_send", { prompt: "Never delivered" }],
   ["subagent_cancel", {}],
   ["subagent_archive", {}],
-  [
-    "subagent",
-    { agent: "worker", description: "Continue", prompt: "Never delivered", permanent: true },
-  ],
+  ["subagent", { agent: "worker", description: "Continue", prompt: "Never delivered" }],
 ] as const;
 
 async function launchChild(service: Service, parentID: string) {
@@ -33,7 +30,6 @@ async function launchChild(service: Service, parentID: string) {
     agent: "worker",
     description: TITLE,
     prompt: "First task",
-    permanent: true,
   });
   expect(launched.status).toBe("completed");
   const child = await childTitled(service, parentID, TITLE);

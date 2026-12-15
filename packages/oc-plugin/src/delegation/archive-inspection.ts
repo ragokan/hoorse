@@ -167,7 +167,7 @@ export function assertAutomaticEligibility(
         child.permissions.length ||
         child.inbox.some((item) => !isAttentionNotice(item)) ||
         pendingAdmission(ctx, child.session, latest.get(child.session.id)) ||
-        (latest.get(child.session.id)?.permanent ?? !automationRunSession(child.session.id)),
+        (latest.get(child.session.id) === undefined && !automationRunSession(child.session.id)),
     )
   )
     throw new ArchiveError("automatic_archive_held");

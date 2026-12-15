@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { startService } from "./fixture-service.js";
 import { callTool } from "./fixture-tools.js";
 import { eventually } from "../../test-utils/fixtures";
-import { archivedAt, rootSession, toolTurn } from "./subagent-fixture.js";
+import { archivedAt, rootSession, scriptNext, toolTurn } from "./subagent-fixture.js";
 
 for (const holdNativeAdmissionEvents of [false, true])
   test(`child permission denial and a later cancellation stay distinct with held admission=${holdNativeAdmissionEvents}`, async () => {
@@ -33,7 +33,6 @@ for (const holdNativeAdmissionEvents of [false, true])
         agent: "worker",
         description: "Human denial",
         prompt: "Ask for the shell tool",
-        permanent: true,
       };
       const first = track("first", callTool(service.client, parent.id, "subagent", input));
       let childID = "";
@@ -122,7 +121,6 @@ test("delegation preserves explicitly restricted parent permissions", async () =
       agent: "worker",
       description: "Restricted parent",
       prompt: "Keep the saved parent policy",
-      permanent: true,
     });
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     if (!child) throw new Error("Missing child");
@@ -164,7 +162,6 @@ test("delegation defaults to global Full access while honoring the child Agent",
             agent,
             description: "Permission inheritance",
             prompt: "Check the child Agent policy",
-            permanent: true,
           })
         ).status,
       ).toBe("completed");
@@ -193,7 +190,6 @@ test("delegation defaults to global Full access while honoring the child Agent",
           sessionID: child.id,
           description: "Saved child policy",
           prompt: "Keep the child's explicit permission choice",
-          permanent: true,
         });
         await service.client.experimental.session.wait({ sessionID: child.id });
         expect((await service.client.session.get({ sessionID: child.id })).permissions).toEqual(
@@ -219,7 +215,6 @@ test("a child without a terminal outcome protects its ancestor from automatic ar
       agent: "worker",
       description: "Automatic ancestor",
       prompt: "Finish normally",
-      permanent: false,
     });
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     if (!child) throw new Error("Missing ancestor");
@@ -267,7 +262,7 @@ test("an archived caller cannot create a child", async () => {
   }
 }, 30_000);
 
-test("a local permanent continuation revives a child after automatic archive", async () => {
+test("a local continuation revives a child after automatic archive", async () => {
   const service = await startService({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
@@ -275,25 +270,61 @@ test("a local permanent continuation revives a child after automatic archive", a
       agent: "worker",
       description: "Local continuation",
       prompt: "First",
-      permanent: false,
     };
     await callTool(service.client, parent.id, "subagent", task);
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     if (!child) throw new Error("Missing local child");
     await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
+    const firstArchivedAt = await archivedAt(service, child.id);
+    scriptNext(service, "worker", { text: "Continued answer" });
     expect(
       (
         await callTool(service.client, parent.id, "subagent", {
           ...task,
           prompt: "Continue",
           sessionID: child.id,
-          permanent: true,
         })
       ).status,
     ).toBe("completed");
     await service.client.experimental.session.wait({ sessionID: child.id });
-    await Bun.sleep(700);
-    expect(await archivedAt(service, child.id)).toBeUndefined();
+    expect(JSON.stringify(await service.client.session.context({ sessionID: child.id }))).toContain(
+      "Continued answer",
+    );
+    // Every finished child is archived again after its next idle window, with no exemption.
+    await eventually(async () => {
+      const archived = (await service.client.session.get({ sessionID: child.id })).time.archived;
+      expect(archived).toBeNumber();
+      expect(archived).toBeGreaterThanOrEqual(firstArchivedAt!);
+    });
+  } finally {
+    await service.close();
+  }
+}, 30_000);
+
+test("a parent send revives an automatically archived child and runs the follow-up", async () => {
+  const service = await startService({ autoArchiveAfterMs: 500 });
+  try {
+    const parent = await rootSession(service);
+    await callTool(service.client, parent.id, "subagent", {
+      agent: "worker",
+      description: "Archived receiver",
+      prompt: "First",
+    });
+    const child = (await service.client.session.list({ parentID: parent.id })).data[0];
+    if (!child) throw new Error("Missing local child");
+    await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
+    scriptNext(service, "worker", { text: "Revived by parent send" });
+    await callTool(service.client, parent.id, "subagent_send", {
+      sessionID: child.id,
+      prompt: "Run the follow-up",
+      delivery: "queue",
+    });
+    await eventually(async () =>
+      expect(
+        JSON.stringify(await service.client.session.context({ sessionID: child.id })),
+      ).toContain("Revived by parent send"),
+    );
+    await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
   } finally {
     await service.close();
   }
@@ -307,7 +338,6 @@ test("automatic archive is not held by a passive attention notice left in a fini
       agent: "worker",
       description: "Local child with a stale notice",
       prompt: "Finish",
-      permanent: false,
     });
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     if (!child) throw new Error("Missing local child");
@@ -339,7 +369,6 @@ test("a terminal failed descendant does not hold automatic archive of its succes
       agent: "relay",
       description: "Failed descendant",
       prompt: "Fail the child",
-      permanent: false,
     });
     service.relay[0] = { error: { message: "Scripted descendant failure", status: 400 } };
     const parent = await rootSession(service);
@@ -347,7 +376,6 @@ test("a terminal failed descendant does not hold automatic archive of its succes
       agent: "worker",
       description: "Successful ancestor",
       prompt: "Delegate, then finish",
-      permanent: false,
     };
     await callTool(service.client, parent.id, "subagent", input);
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
@@ -392,7 +420,6 @@ test.each(["failed", "interrupted"] as const)(
         agent: "worker",
         description: "Unsuccessful child",
         prompt: "Try the child",
-        permanent: false,
       };
       await callTool(service.client, parent.id, "subagent", input);
       const child = (await service.client.session.list({ parentID: parent.id })).data[0];
@@ -429,16 +456,15 @@ test.each(["failed", "interrupted"] as const)(
   30_000,
 );
 
-test("automatic soft archive respects permanent and survives a location reload", async () => {
+test("automatic soft archive archives every finished child once and survives a location reload", async () => {
   const service = await startService({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
-    for (const permanent of [false, true])
+    for (let index = 0; index < 2; index++)
       await callTool(service.client, parent.id, "subagent", {
         agent: "worker",
         description: "Archive policy",
         prompt: "Finish",
-        permanent,
       });
     const children = await service.client.session.list({ parentID: parent.id });
     expect(children.data).toHaveLength(2);
@@ -446,20 +472,19 @@ test("automatic soft archive respects permanent and survives a location reload",
     await eventually(async () =>
       expect(
         (await service.client.session.list({ parentID: parent.id, archived: true })).data,
-      ).toHaveLength(1),
+      ).toHaveLength(2),
     );
     const all = [
       ...(await service.client.session.list({ parentID: parent.id, archived: false })).data,
       ...(await service.client.session.list({ parentID: parent.id, archived: true })).data,
     ];
-    expect(all.filter((child) => child.time.archived !== undefined)).toHaveLength(1);
-    expect(all.filter((child) => child.time.archived === undefined)).toHaveLength(1);
+    expect(all.filter((child) => child.time.archived !== undefined)).toHaveLength(2);
+    expect(all.filter((child) => child.time.archived === undefined)).toHaveLength(0);
     const known = new Set(children.data.map((child) => child.id));
     await callTool(service.client, parent.id, "subagent", {
       agent: "worker",
       description: "Deleted child",
       prompt: "Finish",
-      permanent: false,
     });
     const removed = (await service.client.session.list({ parentID: parent.id })).data.find(
       (child) => !known.has(child.id),
@@ -470,7 +495,6 @@ test("automatic soft archive respects permanent and survives a location reload",
       agent: "worker",
       description: "After deleted child",
       prompt: "Finish",
-      permanent: false,
     });
     const later = (await service.client.session.list({ parentID: parent.id })).data.find(
       (child) => !known.has(child.id) && child.id !== removed.id,

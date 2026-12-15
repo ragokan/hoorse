@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove the `permanent` subagent option. Every delegated child is eligible for automatic archive after ten idle minutes when terminally finished, and a follow-up to an automatically archived child revives it. Stored edges are read without `permanent`, whether the row carries the flag or omits it, and the flag is ignored. No policy row is written, and old `delegation/policy/` rows are left unread. An older caller's `permanent` argument is stripped by native input repair like other retired arguments.
 - Pin cc-proxy to `31648e1`, which names Hoorse in its comments and Keychain test vectors; `arktype.config.ts` stays identical to its copy.
 - Name the bundled skill `hoorse`, after the app's new name; restart OpenCode to load it. The test harness follows: `HOORSE_TEST_OPENCODE_BIN`, `HOORSE_TEST_OPENCODE_VERSION` and `HOORSE_TEST_OPENCODE_CACHE` (default cache `~/.cache/hoorse-test/opencode`) and the `hoorse-test` fake provider.
 - `ccproxy.quota.get` and `ccproxy.accounts.check` check their output against the same ArkType schema Hoorse parses with (account states, cooldown kinds, ISO dates, fractions and counts), so a malformed cc-proxy reply fails at the plugin instead of in Hoorse.

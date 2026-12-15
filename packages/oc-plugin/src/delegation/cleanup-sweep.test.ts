@@ -135,7 +135,6 @@ function seed(id: string, parentID = "parent") {
     sessionID: id,
     parentSessionID: parentID,
     kind: "native",
-    permanent: false,
     operationID: `op-${id}`,
     createdAt: 1,
   } as unknown as Edge);
@@ -384,27 +383,24 @@ test("cancellation advances the cursor quietly and a reloaded sweep makes fair p
   expect(requests.find((request) => request.method === "schedule.list")?.sessionID).toBe("leaf-01");
 });
 
-for (const permanent of ["middle", "leaf"])
-  test(`archived intermediates preserve connectivity and permanent ${permanent} safety`, async () => {
-    seed("a-root");
-    seed("middle", "a-root").time.archived = now;
-    seed("leaf", "middle");
-    recorded.find((edge) => edge.sessionID === permanent)!.permanent = true;
-    seed("z-independent");
-    await run();
-    expect(writes).toContain("z-independent");
-    expect(writes).not.toContain("a-root");
-    if (permanent === "leaf") expect(writes).not.toContain("leaf");
-    const before = [...writes];
-    recorded.find((edge) => edge.sessionID === permanent)!.permanent = false;
-    schedules.add("leaf");
-    await run();
-    expect(writes).toEqual(before);
-    schedules.clear();
-    await run();
-    expect(writes).toContain("a-root");
-    expect(writes).toContain("leaf");
-  });
+test("archived intermediates preserve connectivity and scheduled descendant safety", async () => {
+  seed("a-root");
+  seed("middle", "a-root").time.archived = now;
+  seed("leaf", "middle");
+  schedules.add("leaf");
+  seed("z-independent");
+  await run();
+  expect(writes).toContain("z-independent");
+  expect(writes).not.toContain("a-root");
+  expect(writes).not.toContain("leaf");
+  const before = [...writes];
+  await run();
+  expect(writes).toEqual(before);
+  schedules.clear();
+  await run();
+  expect(writes).toContain("a-root");
+  expect(writes).toContain("leaf");
+});
 
 test("unknown native descendants and cyclic branches hold without starving a known independent leaf", async () => {
   seed("a-root");
@@ -562,20 +558,17 @@ test("a resumed ordinary tree cannot be perpetually deferred behind held prelimi
   expect(writes).toContain("ordinary-root");
 });
 
-for (const guard of ["input", "schedule", "permanent"] as const)
+for (const guard of ["input", "schedule"] as const)
   test(`funded large roots freshly preserve archived-intermediate ${guard} safety`, async () => {
     seed("large-root");
     seed("archived-middle", "large-root").time.archived = now;
     for (let i = 0; i < 19; i++) seed(`large-leaf-${i}`, "archived-middle");
     if (guard === "input") held.add("archived-middle");
     if (guard === "schedule") schedules.add("archived-middle");
-    const middle = recorded.find((edge) => edge.sessionID === "archived-middle")!;
-    if (guard === "permanent") middle.permanent = true;
     for (let pass = 0; pass < 9; pass++) await run();
     expect(writes).not.toContain("large-root");
     held.clear();
     schedules.clear();
-    middle.permanent = false;
     for (let pass = 0; pass < 9; pass++) await run();
     expect(writes).toContain("large-root");
   });

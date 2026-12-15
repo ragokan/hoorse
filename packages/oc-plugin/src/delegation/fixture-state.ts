@@ -20,7 +20,6 @@ export function testEdge(overrides: Partial<Edge> = {}): Edge {
     inputDigest: "digest",
     inputID: "input",
     logicalDepth: 1,
-    permanent: true,
     group: null,
     kind: "native",
     createdAt: 1,

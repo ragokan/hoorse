@@ -41,7 +41,6 @@ test("watched local children share one own-service event stream and leave fetch 
         agent: "worker",
         description: `Waiting child ${index}`,
         prompt: "Ask for the shell tool",
-        permanent: true,
       });
       // Before the fix the launch that takes the last slot never returns.
       if (!(await answersWithin(20_000, launch)))
@@ -88,7 +87,6 @@ test("watched children in different folders share the one own-service event stre
           agent: "worker",
           description: `Running child ${index}`,
           prompt: "Wait for the held reply",
-          permanent: true,
         });
       }
     await eventually(async () => {

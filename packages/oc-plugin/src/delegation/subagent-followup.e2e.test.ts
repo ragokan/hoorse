@@ -25,7 +25,6 @@ async function launchNotifying(
     agent: "worker",
     description,
     prompt: `${description}: first task`,
-    permanent: true,
     ...extra,
   });
   const child = await childTitled(service, parentID, description);

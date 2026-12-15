@@ -121,16 +121,16 @@ test("validators drop undeclared keys from their result, not from the caller's v
     inputID: "in_1",
     logicalDepth: 1,
     group: null,
-    permanent: false,
     createdAt: 1,
     junk: 3,
   };
-  expect(StoredEdge(edge)).toMatchObject({ permanent: false });
+  expect(StoredEdge(edge)).toMatchObject({ sessionID: "ses_c" });
   expect(JSON.stringify(StoredEdge(edge))).not.toContain("junk");
   expect(edge).toHaveProperty("junk", 3);
-  // A row written before `permanent` existed is refused, not read as permanent.
-  const { permanent: _, ...old } = edge;
-  expect(StoredEdge(old)).toBeInstanceOf(ArkErrors);
-  for (const permanent of [undefined, null, "true", 1])
-    expect(StoredEdge({ ...edge, permanent })).toBeInstanceOf(ArkErrors);
+  // Rows stored with the retired archive flag, or without it, both read as plain edges.
+  for (const permanent of [undefined, true, false, null, "true", 1]) {
+    const stored = StoredEdge({ ...edge, permanent });
+    expect(stored).not.toBeInstanceOf(ArkErrors);
+    if (!(stored instanceof ArkErrors)) expect(stored).not.toHaveProperty("permanent");
+  }
 });

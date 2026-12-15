@@ -92,7 +92,7 @@ function seed(id = "child", outcome: SessionInfo["outcome"] = "failed", parentID
     time: { created: 1, updated: 1, idle: now - window },
   } as SessionInfo;
   sessions.set(id, session);
-  recorded.push({ sessionID: id, kind: "native", permanent: false } as Edge);
+  recorded.push({ sessionID: id, kind: "native" } as Edge);
   return session;
 }
 
@@ -223,13 +223,11 @@ test("a busy descendant holds its failed ancestor", async () => {
   expect(archives).toHaveLength(4);
 });
 
-test("a permanent child and a permanent descendant are never automatically archived", async () => {
+test("a stored archive exemption on a child or descendant is ignored", async () => {
   seed();
   seed("descendant", "failed", "child");
+  Object.assign(recorded[0]!, { permanent: true });
   Object.assign(recorded[1]!, { permanent: true });
-  await run();
-  expect(archives).toHaveLength(0);
-  Object.assign(recorded[1]!, { permanent: false });
   await run();
   expect(archives).toHaveLength(4);
 });

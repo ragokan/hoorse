@@ -28,7 +28,6 @@ function history(data: Map<string, unknown>, operations: number) {
     const edge = testEdge({
       sessionID: `child-${index}`,
       operationID: `op-${String(index).padStart(5, "0")}`,
-      permanent: false,
       kind: "native",
       createdAt: index + 1,
     });

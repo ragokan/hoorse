@@ -16,7 +16,6 @@ test("an explicitly archived child refuses companion prompt admission", async ()
       agent: "worker",
       description: "Final child",
       prompt: "Finish once",
-      permanent: true,
     });
     const child = (await service.client.session.list({ parentID: parent.id })).data[0];
     if (!child) throw new Error("No child");
@@ -54,7 +53,6 @@ test("archive can interrupt a native child after admission loses its event strea
       agent: "worker",
       description: "Native admission",
       prompt: "Run until interrupted",
-      permanent: true,
     });
     await eventually(async () =>
       expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(

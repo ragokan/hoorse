@@ -10,7 +10,7 @@ export function archiveProblem(input: Parameters<typeof reportProblem>[0]) {
 const archiveRefusals: Record<string, string> = {
   stale_revision: "The sessions changed. Inspect them again before archiving.",
   automatic_archive_held:
-    "A permanent session, idle window, active automation, or pending work is holding this archive.",
+    "An idle window, active automation, or pending work is holding this archive.",
   unknown:
     "The host could not verify the archive state. Check the host connection, inspect again and retry.",
 };

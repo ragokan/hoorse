@@ -16,8 +16,6 @@ import {
   settled,
 } from "./subagent-fixture.js";
 
-const policy = { permanent: true } as const;
-
 async function launchChild(
   service: Awaited<ReturnType<typeof startService>>,
   parentID: string,
@@ -28,7 +26,6 @@ async function launchChild(
     agent: "worker",
     description,
     prompt: `${description}: first task`,
-    ...policy,
     ...extra,
   });
   expect(launched.status).toBe("completed");
@@ -147,7 +144,7 @@ test("a refused send leaves an automatically archived child archived", async () 
   const service = await startService({ subagentDepth: 1, autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
-    const child = await launchChild(service, parent.id, "Archived by timer", { permanent: false });
+    const child = await launchChild(service, parent.id, "Archived by timer");
     const archivedAt = async () =>
       (await service.client.session.get({ sessionID: child.id })).time.archived;
     await eventually(async () => expect(await archivedAt()).toBeNumber());
@@ -190,7 +187,6 @@ test("failed and cancelled children report their own state and remain readable",
         agent: "worker",
         description,
         prompt: `${description}: task`,
-        permanent: true,
         ...extra,
       });
 
@@ -236,7 +232,7 @@ test("failed and cancelled children report their own state and remain readable",
   }
 }, 120_000);
 
-test("a continuation's policy supersedes its launch's and announces the change", async () => {
+test("a continuation's edge supersedes its launch's and announces the change", async () => {
   const service = await startService({ subagentDepth: 1 });
   const events: string[] = [];
   const stop = new AbortController();
@@ -254,9 +250,10 @@ test("a continuation's policy supersedes its launch's and announces the change",
     await eventually(async () => expect(events.length).toBeGreaterThanOrEqual(1));
     const first = await edgeListing(service, [child.id]);
     expect(first.edges).toHaveLength(1);
-    expect(first.current).toMatchObject([{ permanent: true, group: "crew" }]);
+    expect(first.current).toMatchObject([{ group: "crew" }]);
+    expect(first.current[0]).not.toHaveProperty("permanent");
 
-    // Continue without restating anything: the stored policy and group carry over.
+    // Continue without restating anything: the group carries over.
     const eventsBefore = events.length;
     await callTool(service.client, parent.id, "subagent", {
       agent: "worker",
@@ -268,25 +265,25 @@ test("a continuation's policy supersedes its launch's and announces the change",
     const second = await edgeListing(service, [child.id]);
     expect(second.edges).toHaveLength(2);
     expect(second.current).toHaveLength(1);
-    expect(second.current[0]).toMatchObject({ permanent: true, group: "crew" });
+    expect(second.current[0]).toMatchObject({ group: "crew" });
     expect(second.current[0]!.operationID).not.toBe(first.current[0]!.operationID);
     expect(second.currentOperationIDs).toEqual([String(second.current[0]!.operationID)]);
     await eventually(async () => expect(events.length).toBeGreaterThan(eventsBefore));
 
-    // Continue and drop permanence: the new edge is current and the historical one keeps its own.
+    // Continue with a new group: the new edge is current and the historical ones keep their own.
     await callTool(service.client, parent.id, "subagent", {
       agent: "worker",
       sessionID: child.id,
       description: "Policy child",
       prompt: "Third task",
-      permanent: false,
+      group: "other",
     });
     await settled(service, child.id);
     const third = await edgeListing(service, [child.id]);
     expect(third.edges).toHaveLength(3);
     expect(third.current).toHaveLength(1);
-    expect(third.current[0]).toMatchObject({ permanent: false, group: "crew" });
-    expect(third.edges.filter((edge) => edge.permanent === true)).toHaveLength(2);
+    expect(third.current[0]).toMatchObject({ group: "other" });
+    expect(third.edges.map((edge) => edge.group)).toEqual(["crew", "crew", "other"]);
     // Filtering by the parent returns the same child records; an unrelated ID returns none.
     expect((await edgeListing(service, [parent.id])).edges).toHaveLength(3);
     expect((await edgeListing(service, ["ses_unrelated"])).edges).toEqual([]);
@@ -384,7 +381,7 @@ test("a parent woken by its cancelled child during an archive is stopped again o
   }
 }, 60_000);
 
-test("automatic archive takes a finished subtree, spares permanent children and waits for pending input", async () => {
+test("automatic archive takes a finished subtree and waits for pending input", async () => {
   const service = await startService({ subagentDepth: 2, autoArchiveAfterMs: 700 });
   try {
     const root = await rootSession(service);
@@ -400,14 +397,13 @@ test("automatic archive takes a finished subtree, spares permanent children and 
             agent: "worker",
             description: "Grandchild",
             prompt: "Help",
-            permanent: false,
           },
         },
       ],
     };
-    const nested = await launchChild(service, root.id, "Nested", { permanent: false });
-    const permanent = await launchChild(service, root.id, "Permanent");
-    const waiting = await launchChild(service, root.id, "Waiting", { permanent: false });
+    const nested = await launchChild(service, root.id, "Nested");
+    const ordinary = await launchChild(service, root.id, "Ordinary");
+    const waiting = await launchChild(service, root.id, "Waiting");
     const form = await service.client.session.form.create({
       sessionID: waiting.id,
       title: "Human decision",
@@ -421,9 +417,9 @@ test("automatic archive takes a finished subtree, spares permanent children and 
       expect(await archivedAt(nested.id)).toBeNumber();
       expect(await archivedAt(grandchild.id)).toBeNumber();
     });
-    // The permanent child and the child holding an unanswered form are still there.
+    // The child holding an unanswered form stays; every other finished child is archived.
+    await eventually(async () => expect(await archivedAt(ordinary.id)).toBeNumber());
     await Bun.sleep(1500);
-    expect(await archivedAt(permanent.id)).toBeUndefined();
     expect(await archivedAt(waiting.id)).toBeUndefined();
     expect(await archivedAt(root.id)).toBeUndefined();
 
@@ -434,22 +430,22 @@ test("automatic archive takes a finished subtree, spares permanent children and 
     });
     await eventually(async () => expect(await archivedAt(waiting.id)).toBeNumber(), 15_000);
     await Bun.sleep(1500);
-    expect(await archivedAt(permanent.id)).toBeUndefined();
+    expect(await archivedAt(ordinary.id)).toBeNumber();
     expect(await activeIDs(service)).toEqual([]);
 
-    // A permanent child is still reachable: a follow-up runs, and manual archive then takes it.
+    // An auto-archived child is still reachable: a follow-up runs, and manual archive then takes it.
     scriptNext(service, "worker", { text: "Still here" });
     await callTool(service.client, root.id, "subagent_send", {
-      sessionID: permanent.id,
+      sessionID: ordinary.id,
       prompt: "Are you there?",
       delivery: "queue",
     });
-    await settled(service, permanent.id);
+    await settled(service, ordinary.id);
     expect(
-      JSON.stringify(await service.client.session.context({ sessionID: permanent.id })),
+      JSON.stringify(await service.client.session.context({ sessionID: ordinary.id })),
     ).toContain("Still here");
-    expect((await archiveThroughTool(service, root.id, permanent.id)).status).toBe("completed");
-    expect(await archivedAt(permanent.id)).toBeNumber();
+    expect((await archiveThroughTool(service, root.id, ordinary.id)).status).toBe("completed");
+    expect(await archivedAt(ordinary.id)).toBeNumber();
   } finally {
     await service.close();
   }
@@ -465,7 +461,6 @@ test("a notifying continuation through the subagent tool reports every turn", as
       agent: "worker",
       description: "Continued by tool",
       prompt: "First task",
-      permanent: true,
     });
     const child = await childTitled(service, parent.id, "Continued by tool");
     await eventually(async () =>

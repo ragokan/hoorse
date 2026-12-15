@@ -58,8 +58,8 @@ function legacyEdge(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** An edge row from before `permanent` existed. */
-function preEdge(overrides: Record<string, unknown> = {}) {
+/** A stored edge written by a build before the retired archive flag existed. */
+function unflaggedEdge(overrides: Record<string, unknown> = {}) {
   const { permanent: _, ...row } = legacyEdge(overrides);
   return row;
 }
@@ -70,7 +70,8 @@ test("an edge with retired fields loads without interpreting them or rewriting s
   data.set(`delegation/edge/${saved.operationID}`, saved);
   const before = structuredClone([...data]);
   const [edge] = await edges(ctx);
-  expect(edge).toMatchObject({ permanent: true, kind: "native", inputDigest: saved.inputDigest });
+  expect(edge).toMatchObject({ kind: "native", inputDigest: saved.inputDigest, group: null });
+  expect(edge).not.toHaveProperty("permanent");
   expect(edge).not.toHaveProperty("keepAlive");
   expect(edge).not.toHaveProperty("hidden");
   expect(edge).not.toHaveProperty("notifyOnFinish");
@@ -78,36 +79,40 @@ test("an edge with retired fields loads without interpreting them or rewriting s
   expect([...data]).toEqual(before);
 });
 
-for (const [name, policy, input, permanent] of [
-  ["default", undefined, {}, false],
-  ["new opt-in", undefined, { permanent: true }, true],
-  ["unrecognized stored policy", { retiredField: false }, {}, false],
-  ["explicit policy override", { permanent: false, keepAlive: true }, {}, false],
-  ["explicit input override", { keepAlive: true }, { permanent: false }, false],
+for (const [name, policy] of [
+  ["no stored policy", undefined],
+  ["old stored archive exemption", { permanent: true }],
+  ["unrecognized stored policy", { retiredField: false }],
+  ["stored exemption with other fields", { permanent: false, keepAlive: true }],
 ] as const) {
-  test(`${name} records only the permanent policy`, async () => {
+  test(`${name} is ignored when recording an edge`, async () => {
     const { ctx, data, context } = fixture();
     if (policy !== undefined) data.set("delegation/policy/child", policy);
-    const recorded = await recordEdge(ctx, context, "child", input);
-    expect(recorded).toMatchObject({ permanent });
+    const recorded = await recordEdge(ctx, context, "child", { group: "crew" });
+    expect(recorded).toMatchObject({ sessionID: "child", group: "crew" });
+    expect(recorded).not.toHaveProperty("permanent");
     expect(Object.hasOwn(recorded, "keepAlive")).toBe(false);
-    expect(data.get("delegation/policy/child")).toEqual({ ...policy, permanent });
+    expect(data.get("delegation/policy/child")).toEqual(policy);
   });
 }
 
 test("new edge digests contain only current arguments", async () => {
   const { ctx, context } = fixture();
-  const recorded = await recordEdge(ctx, context, "child", { permanent: true });
-  expect(recorded.inputDigest).toBe(digest(canonical({ permanent: true })));
-  expect(await recordEdge(ctx, context, "child", { permanent: true })).toEqual(recorded);
+  const input = { group: "crew" };
+  const recorded = await recordEdge(ctx, context, "child", input);
+  expect(recorded.inputDigest).toBe(digest(canonical(input)));
+  expect(await recordEdge(ctx, context, "child", input)).toEqual(recorded);
 });
 
-test("replay digests in the old background/hidden shapes no longer verify", async () => {
-  for (const alternate of [{ background: true, notifyOnFinish: true }, { hidden: true }]) {
+test("replay digests in the old background/hidden/exemption shapes no longer verify", async () => {
+  for (const alternate of [
+    { background: true, notifyOnFinish: true },
+    { hidden: true },
+    { permanent: true },
+  ]) {
     const { ctx, data, context } = fixture();
-    const input = { permanent: true };
+    const input = { group: "crew" };
     const saved = legacyEdge({
-      permanent: true,
       inputDigest: digest(canonical({ ...input, ...alternate })),
     });
     data.set(`delegation/edge/${saved.operationID}`, saved);
@@ -117,47 +122,56 @@ test("replay digests in the old background/hidden shapes no longer verify", asyn
   }
 });
 
-test("policy normalization preserves unrelated stored fields", async () => {
+test("stored policy rows are left untouched when an edge is recorded", async () => {
   const { ctx, data, context } = fixture();
   data.set("delegation/policy/child", { keepAlive: true, extension: "preserved" });
-  await recordEdge(ctx, context, "child", { permanent: false });
+  await recordEdge(ctx, context, "child", {});
   expect(data.get("delegation/policy/child")).toEqual({
-    permanent: false,
     keepAlive: true,
     extension: "preserved",
   });
 });
 
-test("stored edges from before `permanent` are skipped on every read, quietly", async () => {
+test("stored edges with or without the retired archive flag load on every read, quietly", async () => {
   const { ctx, data } = fixture();
   const problems = captureProblems();
   const diagnostics = captureDiagnostics();
-  const old = preEdge({ sessionID: "old-child", operationID: "old-operation" });
-  const current = legacyEdge({ permanent: false });
-  for (const edge of [old, current]) {
+  const flagged = legacyEdge({ sessionID: "flagged-child", operationID: "flagged-operation" });
+  const unflagged = unflaggedEdge({
+    sessionID: "unflagged-child",
+    operationID: "unflagged-operation",
+  });
+  for (const edge of [flagged, unflagged]) {
     data.set(`delegation/edge/${edge.operationID}`, edge);
     data.set(observationKey(edge, "source"), edge.operationID);
   }
   const before = structuredClone([...data]);
   for (let read = 0; read < 3; read++) {
-    expect((await edges(ctx)).map((edge) => edge.sessionID)).toEqual(["child"]);
-    expect((await currentEdges(ctx)).map((edge) => edge.sessionID)).toEqual(["child"]);
-    expect(await currentEdgeFor(ctx, old)).toBeUndefined();
-    expect(await currentEdgeFor(ctx, current)).toMatchObject({ permanent: false });
+    expect((await edges(ctx)).map((edge) => edge.sessionID).toSorted()).toEqual([
+      "flagged-child",
+      "unflagged-child",
+    ]);
+    expect((await currentEdges(ctx)).map((edge) => edge.sessionID).toSorted()).toEqual([
+      "flagged-child",
+      "unflagged-child",
+    ]);
+    expect(await currentEdgeFor(ctx, flagged)).toMatchObject({ sessionID: "flagged-child" });
+    expect(await currentEdgeFor(ctx, unflagged)).toMatchObject({ sessionID: "unflagged-child" });
+    for (const edge of await edges(ctx)) expect(edge).not.toHaveProperty("permanent");
   }
   expect([...data]).toEqual(before);
   expect(problems()).toEqual([]);
   expect(diagnostics()).toEqual([]);
 });
 
-test("a call replayed over a pre-`permanent` edge records a current edge", async () => {
+test("a call replayed over an edge stored without the retired flag returns it", async () => {
   const { ctx, data, context } = fixture();
   const problems = captureProblems();
-  const saved = preEdge({ inputDigest: digest(canonical({})) });
+  const saved = unflaggedEdge({ inputDigest: digest(canonical({})) });
   data.set(`delegation/edge/${saved.operationID}`, saved);
   const recorded = await recordEdge(ctx, context, "child", {});
-  expect(recorded).toMatchObject({ permanent: false });
-  expect(data.get(`delegation/edge/${saved.operationID}`)).toMatchObject({ permanent: false });
+  expect(recorded).toMatchObject({ sessionID: "child", group: null });
+  expect(recorded).not.toHaveProperty("permanent");
   expect(await edges(ctx)).toEqual([recorded]);
   expect(problems()).toEqual([]);
 });

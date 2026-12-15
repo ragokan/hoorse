@@ -27,7 +27,6 @@ test("native notice overflow is explicit in status, preserves human forms and cl
       agent: "worker",
       description: "Many human decisions",
       prompt: "Wait",
-      permanent: true,
     });
     await eventually(async () => {
       const child = (await service.client.session.list({ parentID: parent.id })).data[0];
@@ -202,7 +201,6 @@ for (const explicitWait of [false, true]) {
         agent: "worker",
         description: "Region selection child",
         prompt: "Ask which region to use",
-        permanent: true,
       });
       void launching.catch(() => undefined);
       await eventually(async () => {
@@ -372,7 +370,6 @@ test(`local human-only permission is surfaced but cannot be answered by subagent
       agent: "worker",
       description: "Permission child",
       prompt: "Run a restricted command",
-      permanent: true,
     });
     expect(launched.status).toBe("completed");
     await eventually(async () => {

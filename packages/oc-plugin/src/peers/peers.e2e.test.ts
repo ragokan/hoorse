@@ -169,7 +169,6 @@ test("native children cannot grant access from their own user turns", async () =
           agent: "relay",
           prompt: "Parent supplies " + b.id,
           description: title,
-          permanent: true,
         })
       ).status,
     ).toBe("completed");

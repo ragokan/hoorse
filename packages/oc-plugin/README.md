@@ -91,9 +91,9 @@ Children start in their parent's folder, including an existing worktree. Use Git
 create checkouts. Archive and unarchive never change a checkout; unarchive requires the original
 folder to exist.
 
-For one-shot helpers and reviewers, `permanent` defaults to `false`: finished children,
-including failed or interrupted ones, are eligible for automatic archive after ten minutes.
-Use `permanent: true` for sessions needing follow-ups and manually archive them when done.
+Finished children, including failed or interrupted ones, are eligible for automatic archive
+after ten minutes idle; archive a child sooner with `subagent_archive`. A follow-up to an
+automatically archived child revives it and runs; an explicitly archived child refuses one.
 Every unarchived descendant gets its own idle window. Active native automations owned by a member
 hold the tree, including delayed automatic resumes; disabled automations in one Location do not
 hold others.
@@ -519,8 +519,8 @@ session tree and recorded edges, and completion rows use native `metadata.source
 notices, not the launch tool part.
 
 The closed launch schema declares native `agent`, `description`, `prompt`, `model`, `sessionID`
-plus `permanent` and `group`. Native input repair strips retired arguments. The two plugin
-policy arguments are unavailable when host tool injection is off.
+plus `group`. Native input repair strips retired arguments. The `group` argument is unavailable
+when host tool injection is off.
 
 Local children retain the safety exception for a parent's single allow-all override: clear it
 before the first prompt so the child's Agent restrictions still apply. Native 2.3.0 inheritance

@@ -95,7 +95,6 @@ function seed(id = "root", parentID = "parent") {
       parentSessionID: parentID,
       operationID: `op-${id}`,
       kind: "native",
-      permanent: false,
       createdAt: 1,
     }),
   );

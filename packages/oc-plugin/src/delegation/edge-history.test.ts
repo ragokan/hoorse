@@ -69,7 +69,6 @@ function record(operationID: string, overrides: Partial<Edge> = {}): Edge {
     callID: `call-${operationID}`,
     operationID,
     inputID: `input-${operationID}`,
-    permanent: false,
     kind: "native",
     ...overrides,
   });
