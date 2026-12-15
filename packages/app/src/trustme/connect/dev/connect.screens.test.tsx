@@ -45,6 +45,20 @@ async function start(target: Target, scenario: string, selector: string, storage
   return app;
 }
 
+/** Presses Sign in until \`selector\` shows: on a device the first tap after typing can only close the keyboard. */
+async function submit(app: App, selector: string, timeout: number) {
+  for (let attempt = 1; ; attempt++) {
+    await app.press("id:sign-in-submit");
+    try {
+      await app.waitFor(selector, { timeout: attempt === 1 ? 6_000 : timeout });
+      if (attempt > 1) console.log(`sign-in: ${attempt} presses`);
+      return;
+    } catch (failure) {
+      if (attempt >= 3) throw failure;
+    }
+  }
+}
+
 async function shot(app: App, target: Target, name: string) {
   await app.wait(600);
   await app.screenshot(target === "android" ? `artifacts/mobile/android/connect-${name}.png` : `artifacts/connect/${target}/${name}.png`);
@@ -56,14 +70,14 @@ for (const target of ["web", "web-phone", "macos", "android"] as const) {
     if (!first) return;
     await shot(first, target, "01-sign-in");
     await first.type("id:sign-in-code", "zzzzz-zzzzz");
-    await first.press("id:sign-in-submit");
-    await first.waitFor("id:sign-in-error", { timeout: 15_000 });
+    await first.waitUntil(() => first.accessibility("id:sign-in-submit")?.disabled !== true, { timeout: 10_000 });
+    await submit(first, "id:sign-in-error", 15_000);
     await shot(first, target, "02-wrong-code");
     await first.clear("id:sign-in-code");
     await first.type("id:sign-in-code", "abcde-fghjk");
+    await first.waitUntil(() => first.accessibility("id:sign-in-submit")?.disabled !== true, { timeout: 10_000 });
     await shot(first, target, "03-code-typed");
-    await first.press("id:sign-in-submit");
-    await first.waitFor("id:trustme-dashboard", { timeout: 30_000 });
+    await submit(first, "id:trustme-dashboard", 30_000);
     await first.wait(1200);
     await shot(first, target, "04-signed-in");
     const kept = first.storage();
