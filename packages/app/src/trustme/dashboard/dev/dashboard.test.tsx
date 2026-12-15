@@ -66,7 +66,7 @@ test("the Dashboard shows the greeting, Needs you, Coming up, Today's runs and t
   app.dispose();
 });
 
-test("on a phone the Dashboard stacks its sections and opens an agent full-screen with a side panel sheet", async () => {
+test("on a phone the Dashboard stacks its sections and opens an agent full-screen with its chats sheet", async () => {
   const app = await open(ENTRY, at(PHONE));
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:launch-cover", { state: "gone" });
@@ -78,8 +78,9 @@ test("on a phone the Dashboard stacks its sections and opens an agent full-scree
   await app.press("id:trustme-dashboard-agent-harbor-api");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
   await app.waitFor("id:workspace-header-agent-icon");
-  await app.press("id:side-panel-toggle");
-  await app.waitFor("id:side-panel-sheet-header");
-  expect(app.shows("id:side-panel-column")).toBe(false);
+  // A Trustme chat has no side panel: the header's chat icon opens the agent's chats sheet.
+  expect(app.shows("id:side-panel-toggle")).toBe(false);
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-dialog");
   app.dispose();
 });
