@@ -102,6 +102,8 @@ export class OpenCodePush {
   private readonly proofs = new WeakMap<SessionAttention, boolean>();
   private readonly saved: PendingCompletions;
   private readonly initialized: Promise<void>;
+  /** The saved state is loaded, so live events can be observed synchronously. */
+  private restored = false;
   private readonly opencode: OpenCodeClient;
   private readonly observedFile: ObservedCompletions;
   /** Every completion idle before this time reached this daemon home, live or by catch-up. */
@@ -160,6 +162,14 @@ export class OpenCodePush {
     this.unsubscribe = options.bridge.observeEvents((event) => {
       const receivedAt = this.now();
       this.noteExecution(event);
+      if (this.restored) {
+        try {
+          this.observe(event, receivedAt);
+        } catch (err) {
+          options.logger.error({ err }, "Failed to observe notification activity");
+        }
+        return;
+      }
       void this.initialized
         .then(() => this.observe(event, receivedAt))
         .catch((err) => options.logger.error({ err }, "Failed to observe notification activity"));
@@ -397,6 +407,7 @@ export class OpenCodePush {
       this.created.set(attention, record.createdAt);
       this.completions.add(attention, record.createdAt);
     }
+    this.restored = true;
   }
 
   heartbeat(source: object, heartbeat: PushHeartbeat, send?: Presence["send"]): void {

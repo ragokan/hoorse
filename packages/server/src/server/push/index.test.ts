@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pino from "pino";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { waitFor } from "../../../../../test-utils/bun";
 import { Session } from "../session.js";
@@ -269,6 +269,27 @@ describe("push notifications", () => {
       },
     };
   }
+
+  test("events after notification restore do no promise work per native event", async () => {
+    const push = slowPush();
+    try {
+      push.emit("session.execution.failed", "root");
+      await push.started;
+      push.release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const then = spyOn(Promise.prototype, "then");
+      let calls = 0;
+      try {
+        for (let n = 0; n < 1_000; n++) push.emit("session.text.delta", "root");
+      } finally {
+        calls = then.mock.calls.length;
+        then.mockRestore();
+      }
+      expect(calls).toBe(0);
+    } finally {
+      await push.notifications.close();
+    }
+  });
 
   test.each(["new execution", "shutdown", "unexpected abort"])(
     "reports only unexpected errors during a completion delivery read: %s",
