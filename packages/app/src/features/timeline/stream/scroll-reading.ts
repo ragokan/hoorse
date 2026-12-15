@@ -62,3 +62,55 @@ export function readingMessageIDFromViewable(
   }
   return first === null ? null : readingMessageIDAtOrBefore(rows, first);
 }
+
+/** Within this of the end the List counts as at it and follows the end by itself (NSH core/list.rs `PIN_SLACK`). */
+export const END_SLACK = 2;
+
+/** Following a sent prompt to the transcript's end (`followingSend`). */
+export interface SendFollowState {
+  readonly following: boolean;
+}
+
+export const NOT_FOLLOWING_SEND: SendFollowState = { following: false };
+
+/** The send's explicit `scrollToEnd` starts following the transcript's end. */
+export function sendScrollToEnd(): SendFollowState {
+  return { following: true };
+}
+
+/** A reader gesture (wheel, drag, key, a reveal) stops following. */
+export function cancelSendFollow(): SendFollowState {
+  return NOT_FOLLOWING_SEND;
+}
+
+export interface SendFollowStep {
+  readonly state: SendFollowState;
+  /** Scroll to the end again once the List has taken the new last row. */
+  readonly scroll: boolean;
+}
+
+/**
+ * A new last row arrived while following a sent prompt: until the list is at its end (`END_SLACK`),
+ * scroll to the end again; at the end the List follows by itself, so following stops.
+ */
+export function followSentRow(state: SendFollowState, endDistance: number): SendFollowStep {
+  if (!state.following) return { state, scroll: false };
+  if (endDistance <= END_SLACK) return { state: cancelSendFollow(), scroll: false };
+  return { state, scroll: true };
+}
+
+/** A scroll reports the end (`END_SLACK`): the List follows it by itself, so following stops. */
+export function sendFollowReachedEnd(state: SendFollowState, endDistance: number): SendFollowState {
+  return endDistance <= END_SLACK ? cancelSendFollow() : state;
+}
+
+/** The stream's last row as the follow decision needs it. */
+export interface LastRowLike {
+  readonly item: { readonly id: string };
+}
+
+/** The transcript's last row identity: changes when a row is added or the last row is replaced (`lastRow`). */
+export function lastRowKey(rows: readonly LastRowLike[]): string {
+  const last = rows.at(-1);
+  return `${rows.length}:${last?.item.id ?? ""}`;
+}

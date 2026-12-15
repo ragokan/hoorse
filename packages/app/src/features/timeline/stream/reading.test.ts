@@ -2,7 +2,21 @@
 // Run: nsh test src/features/timeline/stream/reading.test.ts
 import { expect, test, describe } from "nsh/test";
 import { readingPositionKey, recallReadingPosition, rememberReadingPosition } from "./reading-memory";
-import { NEAR_BOTTOM_THRESHOLD, isNearBottom, nearBottomWrite, readingMessageIDAtOrBefore, readingMessageIDFromViewable, type ReadingRowLike } from "./scroll-reading";
+import {
+  END_SLACK,
+  NEAR_BOTTOM_THRESHOLD,
+  NOT_FOLLOWING_SEND,
+  cancelSendFollow,
+  followSentRow,
+  isNearBottom,
+  lastRowKey,
+  nearBottomWrite,
+  readingMessageIDAtOrBefore,
+  readingMessageIDFromViewable,
+  sendFollowReachedEnd,
+  sendScrollToEnd,
+  type ReadingRowLike,
+} from "./scroll-reading";
 
 describe("reading-memory.test", () => {
   test("a reading place is kept apart by host and session", () => {
@@ -98,5 +112,43 @@ describe("scroll-reading.test", () => {
       expect(readingMessageIDFromViewable(lines, [])).toBeNull();
       expect(readingMessageIDFromViewable([], tokens(0))).toBeNull();
     });
+  });
+});
+
+describe("send-follow.test", () => {
+  test("the last row key changes when a row arrives or the last row is replaced", () => {
+    const rows = (...ids: string[]) => ids.map((id) => ({ item: { id } }));
+    expect(lastRowKey([])).toBe("0:");
+    expect(lastRowKey(rows("a"))).toBe("1:a");
+    expect(lastRowKey(rows("a", "b"))).toBe("2:b");
+    expect(lastRowKey(rows("a", "c"))).toBe("2:c");
+    expect(lastRowKey(rows("a", "b"))).toBe(lastRowKey(rows("a", "b")));
+  });
+
+  test("a sent prompt follows new last rows to the end, then stops; a reader gesture cancels it", () => {
+    // No send yet: a new last row leaves the view where it is.
+    expect(followSentRow(NOT_FOLLOWING_SEND, 400)).toEqual({ state: NOT_FOLLOWING_SEND, scroll: false });
+    // The send's explicit scrollToEnd starts following.
+    let state = sendScrollToEnd();
+    expect(state.following).toBe(true);
+    // Each new row arriving short of the end scrolls to the end again.
+    for (const endDistance of [400, 180, END_SLACK + 1]) {
+      const step = followSentRow(state, endDistance);
+      expect(step).toEqual({ state: { following: true }, scroll: true });
+      state = step.state;
+    }
+    // Reaching the end (within END_SLACK) stops following; later rows do not scroll.
+    const reached = followSentRow(state, END_SLACK);
+    expect(reached).toEqual({ state: NOT_FOLLOWING_SEND, scroll: false });
+    expect(followSentRow(reached.state, 400).scroll).toBe(false);
+    // A reader gesture cancels following even short of the end.
+    state = sendScrollToEnd();
+    state = cancelSendFollow();
+    expect(state).toBe(NOT_FOLLOWING_SEND);
+    expect(followSentRow(state, 400).scroll).toBe(false);
+    // A scroll event at the end also stops following; one short of it leaves following on.
+    state = sendScrollToEnd();
+    expect(sendFollowReachedEnd(state, 120).following).toBe(true);
+    expect(sendFollowReachedEnd(state, END_SLACK).following).toBe(false);
   });
 });

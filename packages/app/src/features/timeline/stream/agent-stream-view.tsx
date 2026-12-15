@@ -53,9 +53,15 @@ import {
 } from "./history-start-pagination";
 import { countMarkdownMatches } from "../markdown/markdown";
 import {
+  cancelSendFollow,
+  followSentRow,
+  lastRowKey,
   nearBottomWrite,
+  NOT_FOLLOWING_SEND,
   readingMessageIDAtOrBefore,
   readingMessageIDFromViewable,
+  sendFollowReachedEnd,
+  sendScrollToEnd,
   type ViewableIndexLike,
 } from "./scroll-reading";
 import {
@@ -523,9 +529,6 @@ function itemMatchCount(item: StreamItem, query: string): number {
 // takes it instead of reading every prompt again. The history epoch counts within one timeline, so it goes with it.
 const keptPromptIndexes = new WeakMap<SessionTimeline, { index: ChatPromptIndex & { continuation?: string }; latest: string | null }>();
 
-/** Within this of the end the List counts as at it and follows the end by itself (NSH core/list.rs `PIN_SLACK`). */
-const END_SLACK = 2;
-
 /**
  * How far the viewport's bottom is from the transcript's end, read the same past two viewports: Scroll to bottom's lift only
  * uses it while the cards docked at the end are in reach, and docked cards fit the viewport.
@@ -578,7 +581,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   let list: ListRef | undefined;
   const nearBottom = signal(true);
   // A prompt went out and the transcript follows it to its very end (`lastRow`).
-  let followingSend = false;
+  let sendFollow = NOT_FOLLOWING_SEND;
   const paneWidth = signal(0);
   const ready = () => timeline.state() === "ready";
   const restoreKey = readingPositionKey(env.host.id, timeline.sessionID);
@@ -691,7 +694,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const revealItem = (itemId: string, viewPosition = 0.3, viewOffset = 0): boolean => {
     const index = rows().findIndex((row) => row.item.id === itemId);
     if (index < 0) return false;
-    followingSend = false;
+    sendFollow = cancelSendFollow();
     list?.scrollToIndex({ index, animated: false, viewPosition, viewOffset });
     return true;
   };
@@ -979,7 +982,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   let disclosureEpoch = 0;
   let interruptDisclosure: (() => void) | undefined;
   const cancelDisclosure = () => {
-    followingSend = false;
+    sendFollow = cancelSendFollow();
     disclosureEpoch++;
     interruptDisclosure?.();
   };
@@ -1067,24 +1070,22 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   // prompt's row or the reply's first rows arriving while the scroll still moves left it short of them. Until the list
   // is at its end, each new last row scrolls to the end again, a frame later, once the List has taken the rows. Streamed
   // text only grows the last row, which the List follows at its end by itself. A scroll of the reader's stops it.
-  const lastRow = computed(() => {
-    const all = rows();
-    return `${all.length}:${all.at(-1)?.item.id ?? ""}`;
-  });
+  const lastRow = computed(() => lastRowKey(rows()));
   effect(() => {
     lastRow();
-    if (!followingSend) return;
+    if (!sendFollow.following) return;
     requestAnimationFrame(() => {
-      if (!followingSend) return;
-      if (untracked(metrics).endDistance <= END_SLACK) followingSend = false;
-      else list?.scrollToEnd({ animated: true });
+      if (!sendFollow.following) return;
+      const step = followSentRow(sendFollow, untracked(metrics).endDistance);
+      sendFollow = step.state;
+      if (step.scroll) list?.scrollToEnd({ animated: true });
     });
   });
 
   props.controller?.({
     scrollToEnd: (animated = true) => {
       cancelRestore();
-      followingSend = true;
+      sendFollow = sendScrollToEnd();
       list?.scrollToEnd({ animated });
     },
     openPromptJump: () => pickerOpen.set(true),
@@ -1175,7 +1176,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             const endDistance = transcriptEndDistance(event.contentSize.height, event.size.height, event.offset.y);
             if (m.offsetY !== offsetY || m.viewportHeight !== event.size.height || m.endDistance !== endDistance)
               metrics.set({ offsetY, viewportHeight: event.size.height, endDistance });
-            if (endDistance <= END_SLACK) followingSend = false;
+            sendFollow = sendFollowReachedEnd(sendFollow, endDistance);
             if (resized && wasNearBottom) repinToTail();
             keyboardDismiss?.onScroll(event);
           }}
