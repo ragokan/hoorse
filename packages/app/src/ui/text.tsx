@@ -75,7 +75,8 @@ export const CHAT_BODY_WEIGHT_CLASS = WEIGHT_CLASS.book;
  * except on the native Mac. NSH draws an Input in an AppKit text view, which keeps the system's font smoothing while
  * the app's own text inherits `antialiased` (`AppearanceProvider`); at 500 the smoothed glyphs carry about a quarter
  * more ink than the chat paragraph, and regular (400) draws as heavy there. Delete the Mac branch once NSH applies
- * `fontSmoothing` to Input (`nsh-platform-macos/src/text_input.rs:4134` never reads it; `text.rs:4052` draws Text with it).
+ * `fontSmoothing` to Input (#6252; `nsh-platform-macos/src/text_input.rs:4134` never reads it, `text.rs:4052`
+ * draws Text with it).
  */
 export const COMPOSER_TEXT_WEIGHT_CLASS = isMacOS ? WEIGHT_CLASS.normal : CHAT_BODY_WEIGHT_CLASS;
 
