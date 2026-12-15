@@ -214,7 +214,18 @@ test("the extension answers the agents RPCs as the connection's person and stamp
             error: null,
           },
         });
-        if (input.path.endsWith("/projects.list")) return ok({ output: [] });
+        if (input.path.endsWith("/projects.list"))
+          return ok({
+            output: [
+              {
+                id: "prj_garden",
+                canonical: h.agent("garden"),
+                name: "Garden",
+                icon: { override: "data:image/png;base64,AA", color: "#4caf50" },
+                sandboxes: [],
+              },
+            ],
+          });
         if (input.method === "POST" && input.path === "/api/session")
           return ok({ data: { id: "ses_main1" } });
         const sessionID = /^\/api\/session\/(ses_[A-Za-z0-9]+)$/.exec(input.path)?.[1];
@@ -259,7 +270,9 @@ test("the extension answers the agents RPCs as the connection's person and stamp
           agents: [
             {
               directory: h.agent("garden"),
-              name: "garden",
+              // The project's name and picture, from opencode-improved's list.
+              name: "Garden",
+              icon: { override: "data:image/png;base64,AA", color: "#4caf50" },
               owner: "alex",
               sharedWith: ["robin"],
               private: true,

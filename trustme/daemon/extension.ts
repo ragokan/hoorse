@@ -57,11 +57,13 @@ function backendFor(context: DaemonExtensionContext): AgentsBackend {
       if (!Array.isArray(output)) return [];
       return output.flatMap((row) => {
         const value = record(row);
-        if (!value || typeof value.worktree !== "string") return [];
+        // opencode-improved names a project's folder `canonical`, as OpenCode does; older rows said `worktree`.
+        const folder = value?.canonical ?? value?.worktree;
+        if (!value || typeof folder !== "string") return [];
         const icon = record(value.icon);
         return [
           {
-            worktree: value.worktree,
+            worktree: folder,
             ...(typeof value.name === "string" ? { name: value.name } : {}),
             ...(icon
               ? {
