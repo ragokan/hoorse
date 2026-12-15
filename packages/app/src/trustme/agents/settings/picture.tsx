@@ -77,21 +77,21 @@ export function PicturePicker(props: {
       </View>
       <View class="flex-row flex-wrap gap-2" testID={`${props.testID}-colors`}>
         <Each of={AGENT_COLORS} key={(hex) => hex}>
-          {(hex) => (
+          {(swatch) => (
             <Pressable
               role="button"
-              accessibilityLabel={`Colour ${hex}`}
-              accessibilityState={{ selected: props.value?.kind === "glyph" && color() === hex }}
-              testID={`${props.testID}-color-${hex.slice(1)}`}
+              accessibilityLabel={`Colour ${swatch()}`}
+              accessibilityState={{ selected: props.value?.kind === "glyph" && color() === swatch() }}
+              testID={`${props.testID}-color-${swatch().slice(1)}`}
               class="items-center justify-center"
               style={{ width: sizedValue(CELL), height: sizedValue(CELL) }}
-              onPress={() => props.onChange({ kind: "glyph", glyph: glyph(), color: hex })}
+              onPress={() => props.onChange({ kind: "glyph", glyph: glyph(), color: swatch() })}
             >
               <View
-                class={cx("items-center justify-center rounded-full border", props.value?.kind === "glyph" && color() === hex ? "border-2 border-foreground" : "border-border")}
-                style={{ width: sizedValue({ touch: 32, pointer: 24 }), height: sizedValue({ touch: 32, pointer: 24 }), backgroundColor: hex }}
+                class={cx("items-center justify-center rounded-full border", props.value?.kind === "glyph" && color() === swatch() ? "border-2 border-foreground" : "border-border")}
+                style={{ width: sizedValue({ touch: 32, pointer: 24 }), height: sizedValue({ touch: 32, pointer: 24 }), backgroundColor: swatch() }}
               >
-                <If when={props.value?.kind === "glyph" && color() === hex}>
+                <If when={props.value?.kind === "glyph" && color() === swatch()}>
                   <Icon name="check" size={14} color="foreground" />
                 </If>
               </View>

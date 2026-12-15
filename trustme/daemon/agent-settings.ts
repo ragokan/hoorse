@@ -243,16 +243,19 @@ export class AgentSettings {
   } {
     const agents = [...this.rows()]
       .filter(([, row]) => row.archived && row.owner === person.id)
-      .map(([directory]) => {
-        const entry = this.entryOf(directory);
-        return {
-          directory,
-          name: entry.name,
-          ...(entry.appearance ? { appearance: entry.appearance } : {}),
-        };
-      })
+      .map(([directory]) => this.archivedView(directory))
       .sort((a, b) => a.name.localeCompare(b.name));
     return { agents };
+  }
+
+  private archivedView(directory: string) {
+    const entry = this.entryOf(directory);
+    const view: { directory: string; name: string; appearance?: Appearance } = {
+      directory,
+      name: entry.name,
+    };
+    if (entry.appearance) view.appearance = entry.appearance;
+    return view;
   }
 
   // ---- picture --------------------------------------------------------------------------------
@@ -413,5 +416,3 @@ export class AgentSettings {
     return { archived: value.archived };
   }
 }
-
-export { ensureDir };
