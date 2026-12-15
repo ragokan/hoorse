@@ -30,8 +30,6 @@ function gitEnv(): Record<string, string> {
   return env;
 }
 
-const active = new Set<ReturnType<typeof Bun.spawn>>();
-
 /** Runs git in `cwd` with `args`, capturing stdout and stderr up to the output cap. */
 export async function runGit(
   cwd: string,
@@ -56,34 +54,17 @@ export async function runGit(
       truncated: false,
     };
   }
-  active.add(proc);
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      readCapped(proc.stdout as ReadableStream<Uint8Array>),
-      new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
-      proc.exited,
-    ]);
-    return {
-      code,
-      stdout: stdout.text,
-      stderr: stderr.slice(0, 64 * 1024),
-      truncated: stdout.truncated,
-    };
-  } finally {
-    active.delete(proc);
-  }
-}
-
-/** Kills any git child still running (daemon shutdown). */
-export function killActiveGit(): void {
-  for (const proc of active) {
-    try {
-      proc.kill();
-    } catch {
-      // already exited
-    }
-  }
-  active.clear();
+  const [stdout, stderr, code] = await Promise.all([
+    readCapped(proc.stdout as ReadableStream<Uint8Array>),
+    new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
+    proc.exited,
+  ]);
+  return {
+    code,
+    stdout: stdout.text,
+    stderr: stderr.slice(0, 64 * 1024),
+    truncated: stdout.truncated,
+  };
 }
 
 async function readCapped(

@@ -4,8 +4,8 @@ import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import { resolveRepository, runGit, safeRepoPath } from "./run.js";
 
 /** A patch over this size or line count is reported as tooLarge with no patch sent to the app. */
-export const MAX_PATCH_BYTES = 512 * 1024;
-export const MAX_PATCH_LINES = 4000;
+const MAX_PATCH_BYTES = 512 * 1024;
+const MAX_PATCH_LINES = 4000;
 const MAX_UNTRACKED_BYTES = 512 * 1024;
 
 export interface GitDiffPayload {
