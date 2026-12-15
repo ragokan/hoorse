@@ -4,7 +4,7 @@
 // drill-in on compact sheets), the file actions (stage / unstage / discard with confirmation / open
 // file), then the CommitBox and History slots from Track C. The file list and the diff lines are
 // virtualized NSH Lists; the repo switcher is the UI Select; the history section comes from Track C.
-import { computed, List, View, type JSX } from "nsh";
+import { computed, List, signal, View, type JSX } from "nsh";
 import type { GitCommit, GitRepo } from "@hoorse/protocol/git";
 import type { SidePanelScope } from "../../app";
 import type { HostStore } from "../../core";
@@ -28,6 +28,7 @@ import {
 import { DiffView } from "./diff-view";
 import { FileList } from "./file-list";
 import { RepoSwitcher } from "./repo-switcher";
+import { GitToolbarWidth } from "./shared";
 import type { FileGroup, GitListFile } from "./logic/files";
 import type { RepoBranchTotals } from "./logic/repos";
 import type { GitFileSection } from "./state";
@@ -277,6 +278,7 @@ function FileActions(props: {
 }
 
 export function ChangesBody(props: ChangesBodyProps) {
+  const toolbarWidth = signal(9999);
   const hasRepos = () => props.repos().length > 0;
   const showSwitcher = () => props.repos().length > 1;
   const wide = () => props.wide();
@@ -415,7 +417,8 @@ export function ChangesBody(props: ChangesBodyProps) {
 
   return (
     <View class="min-h-0 flex-1" testID="git-changes-body">
-      <View class={TOP_BAR} testID="git-toolbar">
+      <GitToolbarWidth.Provider value={toolbarWidth}>
+      <View class={TOP_BAR} testID="git-toolbar" onLayout={(e) => toolbarWidth.set(e.bounds.size.width)}>
         <If when={showSwitcher()}>
           <RepoSwitcher
             repos={props.repos()}
@@ -451,6 +454,7 @@ export function ChangesBody(props: ChangesBodyProps) {
           </If>
         </If>
       </View>
+      </GitToolbarWidth.Provider>
       <If
         when={hasRepos()}
         else={

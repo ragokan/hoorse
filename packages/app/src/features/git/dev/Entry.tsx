@@ -1,19 +1,22 @@
-// Throwaway entry: the fixture app with the Changes tab registered, for the Git feature's tests and
-// screenshots. The fixture host's repositories are seeded below and can be changed from a test
-// through host messages: git.nested (parent folder with two nested repos + a submodule),
-// git.link (connection status), git.open-changes (open the tab, optionally for one repo root),
-// git.open-repository (openRepository), git.edit (mutate a repository's working files and emit
-// filesystem.changed), git.fail (a daemon error field on repos/status/diff), git.truncated
-// (git.repos truncated flag), git.pick-commit (invoke Track C's onOpenCommit), git.no-track-c
-// (remove the Track C slots to see the fallback), git.stats (write the fake's read logs to Storage).
-import { host, mount, platform, Storage, Text, View } from "nsh";
+// Throwaway entry: the fixture app with the Changes tab and Track C's commit box, branch button,
+// sync actions, history and commit diff registered through the contract slots, for the Git
+// feature's tests and screenshots. The fixture host's repositories are seeded below and can be
+// changed from a test through host messages: git.nested (parent folder with two nested repos + a
+// submodule), git.link (connection status), git.open-changes (open the tab, optionally for one
+// repo root), git.open-repository (openRepository), git.edit (mutate a repository's working files
+// and emit filesystem.changed), git.repo (merge fields into one repository and emit), git.fail (a
+// daemon error field on repos/status/diff), git.truncated (git.repos truncated flag), git.no-track-c
+// (remove Track C's slots and dialogs to see the fallback), git.stats (write the fake's read logs to
+// Storage).
+import { host, mount, platform, Storage } from "nsh";
 import { createFixtureCore, fixtureLink, fixtureTransport, FOLDERS, fakeVcsFile } from "../../../core/fixtures";
 import { HoorseApp } from "../../../app";
 import { registerFilesFeature } from "../../files";
 import { registerPanelFeature } from "../../panel";
 import { registerSessionFeature } from "../../session";
 import { registerGitFeature } from "../register";
-import { openChangesTab, openRepository, registerGitComponents } from "../contracts";
+import { openChangesTab, openRepository } from "../contracts";
+import { uninstallGitComponents } from "../register-c";
 
 const core = createFixtureCore();
 const transport = fixtureTransport(core);
@@ -22,25 +25,6 @@ registerFilesFeature();
 registerPanelFeature();
 registerGitFeature();
 registerSessionFeature(core);
-
-// Stand-ins for Track C's slots so the CommitBox / BranchButton / SyncActions / History slots exist
-// in the fixture (text markers the tests can find) without Track C's code. The HistorySection
-// stand-in records its onOpenCommit callback; the CommitDiff stand-in records its onBack.
-let pickCommit: ((sha: string) => void) | null = null;
-let backFromCommit: (() => void) | null = null;
-let removeTrackC = registerGitComponents({
-  CommitBox: () => <View testID="track-c-commit-box"><Text>Track C commit box</Text></View>,
-  BranchButton: () => <View testID="track-c-branch-button"><Text>Track C branch</Text></View>,
-  SyncActions: () => <View testID="track-c-sync-actions"><Text>Track C sync</Text></View>,
-  HistorySection: (props) => {
-    pickCommit = props.onOpenCommit;
-    return <View testID="track-c-history"><Text>Track C history</Text></View>;
-  },
-  CommitDiff: (props) => {
-    backFromCommit = props.onBack;
-    return <View testID="track-c-commit-diff"><Text>Track C commit diff</Text></View>;
-  },
-});
 
 host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => {
   fixtureLink(core).setStatus(data.status);
@@ -173,6 +157,13 @@ host.on<{
   transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
 });
 
+// Merge fields into one repository (branches, upstream, ahead, behind, ...) and notify readers.
+host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data) => {
+  Object.assign(transport.git.repo(data.directory), data.patch);
+  transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
 host.on<{ key: "repos" | "status" | "diff"; message: string | null }>("git.fail", (data) => {
   if (data.message === null) transport.git.failures.delete(data.key);
   else transport.git.failures.set(data.key, data.message);
@@ -182,22 +173,12 @@ host.on<{ value: boolean }>("git.truncated", (data) => {
   transport.git.reposTruncated = data.value;
 });
 
-host.on<{ sha: string }>("git.pick-commit", (data) => {
-  pickCommit?.(data.sha);
-});
-
-host.on("git.commit-back", () => {
-  backFromCommit?.();
-});
-
 host.on("git.stats", () => {
   void Storage.setItem("@hoorse:git-dev/stats", JSON.stringify({ repos: transport.git.reposCalls, diff: transport.git.diffCalls })).catch(() => {});
 });
 
 host.on("git.no-track-c", () => {
-  removeTrackC();
-  pickCommit = null;
-  backFromCommit = null;
+  uninstallGitComponents();
 });
 
 // The screens test names its output folder after the running platform ("web", "android", "ios", "macos").

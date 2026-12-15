@@ -163,11 +163,11 @@ test("opening a repository explicitly selects it; not a repository and offline s
   await app.host.send("git.link", { status: "online" });
   await app.waitFor("id:git-diff-list");
   await app.waitFor("id:git-file-list");
-  // Track C registered in this entry: its slots are mounted (no fallback list is shown).
-  await app.waitFor("id:track-c-commit-box");
-  expect(has(app, "id:track-c-branch-button")).toBe(true);
-  expect(has(app, "id:track-c-sync-actions")).toBe(true);
-  expect(has(app, "id:track-c-history")).toBe(true);
+  // Track C's real components are mounted through the contract slots (no fallback list is shown).
+  await app.waitFor("id:git-commit-box");
+  expect(has(app, "id:git-branch-button")).toBe(true);
+  expect(has(app, "id:git-sync-actions")).toBe(true);
+  expect(has(app, "id:git-history-section")).toBe(true);
   expect(has(app, "id:git-commits-fallback")).toBe(false);
   app.dispose();
 });
@@ -183,8 +183,8 @@ test("without Track C's components the tab falls back to its own commits-ahead l
   // The fallback lists alpha's commit (from the same git.commits read the summary uses).
   await app.waitFor("id:git-commits-fallback");
   await app.waitFor("id:git-commit-row-a1b2c3d");
-  expect(has(app, "id:track-c-history")).toBe(false);
-  expect(has(app, "id:track-c-commit-box")).toBe(false);
+  expect(has(app, "id:git-history-section")).toBe(false);
+  expect(has(app, "id:git-commit-box")).toBe(false);
   app.dispose();
 });
 
@@ -201,6 +201,7 @@ test("a folder that is not a repository shows the not-a-repository state", async
 
 test("phone: the sheet lists the files, a tap drills into the diff with a Back button, and the toolbar is touch-sized", async () => {
   const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.press("id:composer-diff-stat-pill");
@@ -373,19 +374,22 @@ test("the pill lands on the only repository with uncommitted changes; Track C's 
   await app.waitFor("id:changes-tab");
   await app.waitFor("id:git-file-unstaged-a.txt");
   expect(has(app, "id:git-repo-switcher")).toBe(true);
-  // Opening a commit from Track C's history shows the commit-diff slot; Back goes to the changes body.
-  await app.waitFor("id:track-c-history");
-  await app.host.send("git.pick-commit", { sha: "a1b2c3d" });
-  await app.waitFor("id:track-c-commit-diff");
+  // Opening a commit from Track C's history shows its commit diff; Back goes to the changes body.
+  await app.waitFor("id:git-history-section");
+  await app.waitFor("id:git-commit-row-a1b2c3d");
+  await app.press("id:git-commit-row-a1b2c3d");
+  await app.waitFor("id:git-commit-diff");
+  await app.waitFor("id:git-commit-file-a.txt");
   expect(has(app, "id:git-file-list")).toBe(false);
-  await app.host.send("git.commit-back");
+  await app.press("id:git-commit-diff-back");
   await app.waitFor("id:git-file-list");
-  expect(has(app, "id:track-c-commit-diff")).toBe(false);
+  expect(has(app, "id:git-commit-diff")).toBe(false);
   app.dispose();
 });
 
 test("phone: stage/unstage actions are touch-sized buttons inside the drill-in; files rows are 44 pt", async () => {
   const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.press("id:composer-diff-stat-pill");
