@@ -471,6 +471,10 @@ has no wake-only API or cancellation tombstone. The plugin checks again immediat
 the same-ID wake and skips it if the item is gone. A native cancel between that last check and
 the wake request can still be undone by same-ID admission.
 
+## Work tools
+
+The guidance on when to call `needs_user` and `work_link` lives in the system prompt (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool description only when it already means to call the tool. Compaction, generate and title requests get none.
+
 ## Delegation tools
 
 These read, wait, cancel and archive tools are Code Mode tools, not direct ones. `subagent_status`,

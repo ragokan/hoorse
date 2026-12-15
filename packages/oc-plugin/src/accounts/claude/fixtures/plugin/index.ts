@@ -17,6 +17,14 @@ import { edges } from "../../../../delegation/state";
 import { runtime } from "../../../../delegation/runtime";
 import { Effect, Fiber } from "effect";
 
+function safeKeys(read: () => object) {
+  try {
+    return Object.keys(read());
+  } catch {
+    return null;
+  }
+}
+
 export default Plugin.define({
   id: "opencode-improved",
   async setup(ctx) {
@@ -145,6 +153,27 @@ export default Plugin.define({
     }
     // Both the sweep and its preflight use the same immediate window, only in this fixture.
     const archiveContext = { ...ctx, options: { ...ctx.options, autoArchiveAfterMs: 0 } };
+    // Runs before the guidance hook, which sets up next: reading `needs_user` throws. Hidden from
+    // enumeration, so OpenCode's own pass over the tools still works.
+    if (process.env.S1_GUIDANCE_FAULT)
+      await ctx.session.hook(
+        "context",
+        (event) => {
+          event.tools = new Proxy(event.tools, {
+            get(target, property, receiver) {
+              if (property === "needs_user") throw new Error("Private tools fault");
+              return Reflect.get(target, property, receiver);
+            },
+            getOwnPropertyDescriptor(target, property) {
+              const descriptor = Reflect.getOwnPropertyDescriptor(target, property);
+              return descriptor && property === "needs_user"
+                ? { ...descriptor, enumerable: false }
+                : descriptor;
+            },
+          });
+        },
+        { providerID: "claude-agent" },
+      );
     const cleanup = await setup(ctx, {
       rpc: [
         {
@@ -278,6 +307,7 @@ export default Plugin.define({
               kind,
               sessionID: event.sessionID,
               instructions: event.options.claudeCodeInstructions,
+              tools: safeKeys(() => ("tools" in event ? event.tools : {})),
               system: event.system,
               messages: event.messages,
             }) + "\n",

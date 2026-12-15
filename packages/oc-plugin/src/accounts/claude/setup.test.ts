@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { stopRelay } from "./relay";
 import { stripMarkers } from "./marker";
 import * as remoteModule from "./remote";
+import { registerWorkGuidance, WORK_GUIDANCE } from "../../work/guidance";
 
 /** The real follower, captured before any test mocks it: Bun patches the module namespace live, so re-exporting remoteModule after a mock would keep the mock. */
 const realFollowRemotePlacement = remoteModule.followRemotePlacement;
@@ -470,3 +471,70 @@ test("when the Location that owns the catalog check closes first, the other Loca
     await closeOther?.();
   }
 });
+
+for (const order of ["guidance first", "guidance last"] as const)
+  test(`the routing marker stays last with the Work guidance hook registered ${order}`, async () => {
+    const root = mkdtempSync(join(tmpdir(), "oi-proxy-setup-"));
+    const hooks: { kind: string; handler: (event: never) => unknown }[] = [];
+    let close: (() => Promise<void>) | undefined;
+    let release: (() => void) | undefined;
+    try {
+      process.env.OPENCODE_TEST_HOME = root;
+      Reflect.set(globalThis, key, new Map());
+      Reflect.set(globalThis, catalogKey, { done: true });
+      mkdirSync(join(root, "secrets"));
+      writeFileSync(join(root, "secrets/api-token"), "private-fixture-token");
+      writeFileSync(
+        join(root, "config.json"),
+        JSON.stringify({ port: 1, remotePool: { url: "http://127.0.0.1:1" } }),
+      );
+      delete require.cache[require.resolve("./setup")];
+      const { setupClaude } = await import("./setup");
+      const ctx = {
+        options: { ccProxyRoot: root, ccProxyPath: "fixture-proxy" },
+        session: {
+          hook: async (kind: string, handler: (event: never) => unknown) => {
+            hooks.push({ kind, handler });
+            return { dispose() {} };
+          },
+          get: async () => ({}),
+          context: async () => [{ id: "m1", type: "user" }],
+        },
+        integration: {
+          connection: { active: async () => ({ type: "credential", id: "fixture" }) },
+        },
+      } as unknown as Plugin.Context;
+      if (order === "guidance first") release = await registerWorkGuidance(ctx);
+      close = await setupClaude(ctx);
+      if (order === "guidance last") release = await registerWorkGuidance(ctx);
+      // What OpenCode does for a claude-agent request: every hook of the kind, in order.
+      async function run(kind: string, tools: Record<string, unknown>) {
+        const event = {
+          sessionID: "ses_order",
+          options: {} as Record<string, unknown>,
+          system: [] as { type: string; text: string }[],
+          tools,
+        };
+        for (const hook of hooks) if (hook.kind === kind) await hook.handler(event as never);
+        return event;
+      }
+      const first = await run("context", { needs_user: {} });
+      const instructions = String(first.options.claudeCodeInstructions);
+      expect(instructions.startsWith(WORK_GUIDANCE + "\n\n")).toBe(true);
+      expect(instructions).toMatch(/<cc-proxy:v1:[^>]*>$/);
+      expect(stripMarkers([], instructions).routing?.sessionID).toBe("ses_order");
+      // The same bytes on the next step of the turn.
+      const second = await run("context", { needs_user: {} });
+      expect(second.options.claudeCodeInstructions).toBe(instructions);
+      const without = await run("context", { read: {} });
+      expect(String(without.options.claudeCodeInstructions)).not.toContain("<work-card>");
+      expect(String(without.options.claudeCodeInstructions)).toMatch(/<cc-proxy:v1:[^>]*>$/);
+      const compaction = await run("compaction", { needs_user: {} });
+      expect(String(compaction.options.claudeCodeInstructions)).not.toContain("<work-card>");
+      expect(JSON.stringify(compaction.system)).not.toContain("<work-card>");
+    } finally {
+      release?.();
+      await close?.();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
