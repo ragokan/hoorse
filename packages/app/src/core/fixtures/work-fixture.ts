@@ -55,9 +55,9 @@ export const WORK_FIXTURE = {
 export function workFixtureLinks(now: number) {
   return [
     { ref: "rendair/rendair#675", kind: "issue" as const, title: "Better Auth reads", added: now - 14 * MIN, messageID: "msg_fx_work_675", callID: "call_fx_work_675", agent: "Build" },
-    { ref: "rendair/rendair#677", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads: the shared checks", added: now - 13 * MIN, agent: "Build" },
-    { ref: "rendair/rendair#679", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads: the common kinds", added: now - 12 * MIN, agent: "Build" },
-    { ref: "rendair/rendair#680", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads: sign-in and admin search", added: now - 11 * MIN, messageID: "msg_fx_work_680", callID: "call_fx_work_680", agent: "Build" },
+    { ref: "rendair/rendair#677", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads - shared checks", added: now - 13 * MIN, agent: "Build" },
+    { ref: "rendair/rendair#679", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads - common kinds", added: now - 12 * MIN, agent: "Build" },
+    { ref: "rendair/rendair#680", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads - sign-in and admin search", added: now - 11 * MIN, messageID: "msg_fx_work_680", callID: "call_fx_work_680", agent: "Build" },
   ];
 }
 
