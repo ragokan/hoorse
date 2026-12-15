@@ -1,52 +1,35 @@
-// Pure Dashboard derivations: Coming up order, today's runs (local day), due labels.
+// The agents' state, order and preview on the Dashboard.
 import { expect, test } from "nsh/test";
-import type { AutomationInfo } from "../../../core/ext";
-import { comingUp, dueLabel, todayRuns } from "../model";
+import type { DashboardAgent } from "../agents";
+import { agentState, previewText, sortAgents } from "../model";
 
-function automation(id: string, extra: Partial<AutomationInfo>): AutomationInfo {
-  return {
-    id,
-    name: id,
-    projectID: "p",
-    directory: "/a",
-    trigger: { type: "every", every: "1 hour" },
-    tz: "UTC",
-    action: { type: "code", code: "1" },
-    status: "active",
-    runCount: 0,
-    time: { created: 0, updated: 0 },
-    ...extra,
-  } as AutomationInfo;
-}
-
-test("comingUp keeps active automations with a next run, soonest first", () => {
-  const now = 1_000_000;
-  const rows = [
-    automation("late", { nextDueAt: now + 900_000 }),
-    automation("paused", { status: "paused", nextDueAt: now + 1 }),
-    automation("done", { status: "done", nextDueAt: now + 2 }),
-    automation("no-due", {}),
-    automation("soon", { nextDueAt: now + 60_000 }),
-  ];
-  expect(comingUp(rows).map((row) => row.id)).toEqual(["soon", "late"]);
+const agent = (name: string, activity: Partial<DashboardAgent["activity"]> = {}): DashboardAgent => ({
+  directory: "/a/" + name.toLowerCase().replace(/\s+/g, "-"),
+  name,
+  owner: "alex",
+  sharedWith: [],
+  activity: { running: false, needsYou: 0, unread: 0, ...activity },
 });
 
-test("todayRuns keeps runs from the same local calendar day, newest first", () => {
-  const now = new Date(2026, 11, 15, 14, 30).getTime();
-  const rows = [
-    automation("morning", { lastRunAt: new Date(2026, 11, 15, 8, 0).getTime() }),
-    automation("yesterday", { lastRunAt: new Date(2026, 11, 14, 23, 59).getTime() }),
-    automation("noon", { lastRunAt: new Date(2026, 11, 15, 12, 0).getTime() }),
-    automation("never", {}),
-  ];
-  expect(todayRuns(rows, now).map((row) => row.id)).toEqual(["noon", "morning"]);
+test("an agent's state: an open approval or question first, then a finished reply, then a running turn", () => {
+  expect(agentState(agent("A", { needsYou: 1, unread: 3, running: true }))).toBe("needs_input");
+  expect(agentState(agent("B", { unread: 1, running: true }))).toBe("attention");
+  expect(agentState(agent("C", { running: true }))).toBe("running");
+  expect(agentState(agent("D"))).toBe("idle");
 });
 
-test("dueLabel rounds to the next unit", () => {
-  const now = 1_000_000;
-  expect(dueLabel(now - 1, now)).toBe("Due now");
-  expect(dueLabel(now + 30_000, now)).toBe("in 1m");
-  expect(dueLabel(now + 5 * 60_000, now)).toBe("in 5m");
-  expect(dueLabel(now + 5 * 3_600_000, now)).toBe("in 5h");
-  expect(dueLabel(now + 3 * 86_400_000, now)).toBe("in 3d");
+test("the grid lists Needs you first, then Ready to review, In progress and Available, each by name", () => {
+  const sorted = sortAgents([
+    agent("Zeta"),
+    agent("Lab", { running: true }),
+    agent("Harbor", { needsYou: 1 }),
+    agent("Notes", { unread: 2 }),
+    agent("Alpha"),
+  ]).map((entry) => entry.name);
+  expect(sorted).toEqual(["Harbor", "Notes", "Lab", "Alpha", "Zeta"]);
+});
+
+test("the preview is the last message on one line", () => {
+  expect(previewText(agent("A", { lastMessage: { text: "Two\n  lines   here", time: 1, role: "assistant" } }))).toBe("Two lines here");
+  expect(previewText(agent("B"))).toBeUndefined();
 });
