@@ -31,7 +31,7 @@ function KeyForm(props: { provider: () => ProviderView; store: TrustmeSettingsSt
     }
   }
   return (
-    <View class="gap-3" testID={`provider-form-${id()}`}>
+    <View class="gap-3 px-4 pb-4" testID={`provider-form-${id()}`}>
       <FormField label={`New key for ${providerCopy(id()).title}`}>
         <TextField
           value={key()}
@@ -95,11 +95,11 @@ function ProviderRow(props: { provider: () => ProviderView; store: TrustmeSettin
   }
 
   return (
-    <View class="gap-2" testID={`provider-${props.provider().id}`}>
+    <View testID={`provider-${props.provider().id}`}>
       <SettingsRow label={copy().title} hint={copy().purpose} testID={`provider-row-${props.provider().id}`}>
         <StatusBadge label={props.provider().configured ? "Key saved" : "No key"} variant={props.provider().configured ? "success" : "muted"} />
       </SettingsRow>
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2 px-4 pb-4">
         <UiText size="base" color={testLine(test(), props.provider()).destructive ? "destructive" : "foreground-muted"} testID={`provider-test-line-${props.provider().id}`}>
           {testLine(test(), props.provider()).text}
         </UiText>
