@@ -16,7 +16,7 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
+import { CHAT_BODY_WEIGHT_CLASS, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
 import { hasDesktopOpenBridge, isNative } from "../../../app";
@@ -178,7 +178,7 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
-    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : "font-book") : heavier ? "font-book" : undefined,
+    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : CHAT_BODY_WEIGHT_CLASS) : heavier ? CHAT_BODY_WEIGHT_CLASS : undefined,
     heavier,
     colorClass: muted === "secondary" ? "text-foreground-secondary" : muted ? "text-foreground-muted" : "text-foreground",
   };

@@ -2,7 +2,8 @@
 // rows and the cards' labels at book (500); headings and strong text at 650 -> 700; code stays regular (400, the
 // mono faces snap 600 to bold). The cards' titles and buttons stay at 550 (a step over the 500 body), the question
 // tabs at 500, and the header title at 650. The composer under the stream is outside the stream's lift: its toolbar
-// label draws at book (500) and its typed text and placeholder at book (500) too.
+// label draws at book (500); its typed text and placeholder take the chat body's book on Android, and regular (400)
+// on the Mac, where NSH's AppKit input is smoothed while the chat is antialiased (COMPOSER_TEXT_WEIGHT_CLASS).
 //   nsh test src/features/timeline/dev/session-heavier-weights.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 

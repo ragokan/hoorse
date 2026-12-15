@@ -5,7 +5,7 @@
 import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
 import { BackHandler, Haptics } from "nsh/mobile";
 import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
-import { BareInput, cx, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
+import { BareInput, cx, COMPOSER_TEXT_WEIGHT_CLASS, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
 import { PROMPT_FILES_MAX_BYTES } from "../logic/files";
@@ -416,7 +416,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={showFocusHint()}>
             <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
               <Text
-                class={cx(textSize.content, lineHeight.content, "invisible self-start font-book")}
+                class={cx(textSize.content, lineHeight.content, "invisible self-start", COMPOSER_TEXT_WEIGHT_CLASS)}
                 onTextLayout={(e) => placeholderLine.set({ lines: e.lines.length, width: e.lines[0]?.bounds.size.width ?? 0 })}
               >
                 {props.placeholder}
@@ -426,7 +426,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
-                class={cx("invisible font-book", textSize.content, !isNative && lineHeight.content)}
+                class={cx("invisible", COMPOSER_TEXT_WEIGHT_CLASS, textSize.content, !isNative && lineHeight.content)}
                 onTextLayout={(e) => {
                   if (untracked(text)) renderedLines.set(e.lines.length);
                   else renderedLines.set(0);
@@ -477,7 +477,7 @@ export function MessageInput(props: MessageInputProps) {
             accessibilityLabel="Message input"
             testID="message-input"
             size="content"
-            class={cx("w-full shrink font-book", !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
+            class={cx("w-full shrink", COMPOSER_TEXT_WEIGHT_CLASS, !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
             style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : { height: inlineHeight(), textAlignVertical: isNative ? "top" : undefined }}
           />
           <If when={canExpand()}>

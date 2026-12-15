@@ -19,6 +19,15 @@ for (const platform of ["macos", "ios", "android"] as const) {
   });
 }
 
+test("the composer text takes the chat body's 500, except regular 400 on the Mac where AppKit smooths the input", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+    const app = await open(ENTRY, { platform, width: 900, height: 700 });
+    await app.waitFor("text:Composer text");
+    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, weight]);
+    app.dispose();
+  }
+});
+
 test("code draws at the regular 400 (SF Mono Regular on the Mac) unless a role asks for bold", async () => {
   const mac = await open(ENTRY, { platform: "macos", width: 900, height: 700 });
   await mac.waitFor("text:Mono text");

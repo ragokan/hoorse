@@ -8,7 +8,7 @@ import { Button } from "../../controls/button";
 import { Dialog } from "../../controls/dialog";
 import { Menu, MenuItem } from "../../controls/menu";
 import { Popover } from "../../controls/popover";
-import { textRole, UiText } from "../../text";
+import { COMPOSER_TEXT_WEIGHT_CLASS, textRole, UiText } from "../../text";
 
 function Page() {
   const dialog = signal(false);
@@ -17,6 +17,7 @@ function Page() {
       <Text class="text-foreground">Plain page text</Text>
       <UiText>Normal text</UiText>
       <UiText weight="book">Book text</UiText>
+      <Text class={`text-foreground ${COMPOSER_TEXT_WEIGHT_CLASS}`}>Composer text</Text>
       <UiText weight="medium">Medium text</UiText>
       <UiText weight="semibold">Semibold text</UiText>
       <UiText weight="bold">Bold text</UiText>
