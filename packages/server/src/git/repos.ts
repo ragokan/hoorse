@@ -13,7 +13,7 @@ import type { GitRepo, GitReposPayload } from "@hoorse/protocol/git";
 import { runGit } from "./run.js";
 
 /** Mirrors the Work card's REPO_SCAN (packages/oc-plugin/src/work/shared.ts): keep the two in step. */
-export const REPO_SCAN = {
+const REPO_SCAN = {
   maxDepth: 2,
   maxRepos: 64,
   /** Directories the nested walk may visit (the root counts as the first). */
@@ -24,7 +24,7 @@ export const REPO_SCAN = {
 } as const;
 
 /** Wall-clock budget for one scan: past it the scan stops and marks the result truncated. */
-export const SCAN_BUDGET_MS = 4_000;
+const SCAN_BUDGET_MS = 4_000;
 
 const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", "/private/tmp"]);
 
@@ -47,7 +47,7 @@ async function realHome(): Promise<string | null> {
  * never accepted as a repository root. A work tree whose top level is home (a dotfiles repository)
  * therefore does not swallow the folders inside it.
  */
-export async function isRefusedRoot(directory: string): Promise<boolean> {
+async function isRefusedRoot(directory: string): Promise<boolean> {
   if (REFUSED_ROOTS.has(directory)) return true;
   const home = await realHome();
   return home !== null && (directory === home || home.startsWith(directory + path.sep));
