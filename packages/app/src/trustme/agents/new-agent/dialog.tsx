@@ -21,7 +21,10 @@ let nextId = 1;
 const target = signal<NewAgentTarget | null>(null);
 const open = signal(false);
 
-/** Opens the new agent dialog on a host. */
+/**
+ * Opens the new agent dialog on a host (the sidebar's New agent row).
+ * @public
+ */
 export function openNewAgent(host: HostStore): void {
   target.set({ id: nextId++, host });
   open.set(true);

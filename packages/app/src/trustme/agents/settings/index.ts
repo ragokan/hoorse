@@ -1,3 +1,4 @@
+// What the agent header (openAgentSettings) and Settings → Archived (the archive RPCs) call.
 export { openAgentSettings } from "./sheet";
-export { readArchivedAgents, archiveAgent } from "./rpc";
+export { archiveAgent, readArchivedAgents } from "./rpc";
 export type { ArchivedAgent } from "./types";

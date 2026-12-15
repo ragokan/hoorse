@@ -11,7 +11,7 @@ import { createDraft, type SettingsDraft } from "./draft";
 import { GeneralTab } from "./general";
 import { loadSettings } from "./load";
 import { archiveAgent, refreshAgents, writeAgentSettings } from "./rpc";
-import { SharingSection } from "../share";
+import { SharingSection } from "./sharing";
 import { InstructionsTab, ToolsTab } from "./tabs";
 import type { AgentSettings } from "./types";
 
@@ -26,7 +26,10 @@ let nextId = 1;
 const target = signal<SettingsTarget | null>(null);
 const open = signal(false);
 
-/** Opens the settings sheet of one agent (the agent header's Settings button). */
+/**
+ * Opens the settings sheet of one agent (the agent header's Settings button).
+ * @public
+ */
 export function openAgentSettings(host: HostStore, directory: string): void {
   target.set({ id: nextId++, host, directory });
   open.set(true);
@@ -79,12 +82,12 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
         </FormDialog>
       }
     >
-      {(settings) => <SettingsForm {...props} settings={settings()} reload={loaded.reload} />}
+      {(settings) => <SettingsForm host={props.host} directory={props.directory} settings={settings()} open={props.open} onClose={props.onClose} onDismiss={props.onDismiss} />}
     </If>
   );
 }
 
-function SettingsForm(props: { host: HostStore; directory: string; settings: AgentSettings; open: boolean; onClose: () => void; onDismiss: () => void; reload: () => Promise<void> }) {
+function SettingsForm(props: { host: HostStore; directory: string; settings: AgentSettings; open: boolean; onClose: () => void; onDismiss: () => void }) {
   const draft: SettingsDraft = createDraft(props.settings);
   const agents = trustmeAgents(props.host);
   const tab = signal<Tab>("general");
