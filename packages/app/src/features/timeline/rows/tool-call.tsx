@@ -1,4 +1,5 @@
 import { computed } from "nsh";
+import { trustme } from "#trustme";
 import { isCompact } from "../../../app";
 import type { IconName } from "../../../ui/icons/Icon";
 import { openCodePermissionToolDetail, type ToolCallDetail } from "../../../core/index";
@@ -11,6 +12,9 @@ import { type TimelineEnvironment, useTimeline } from "../view-state";
 import { ExpandableBadge, type ExpandableBadgeProps } from "./expandable-badge";
 import { ToolCallDetailsContent } from "./tool-call-details";
 import { liveShellOutputSource } from "../logic/live-shell-output";
+
+/** Trustme's GenUI slot, or null in Hoorse and Hoorse Beta (read once at module load). */
+const genui = trustme?.genui ?? null;
 
 /** The tool icons of `resolveToolCallIcon`, as `src/ui` icon names. */
 export const TOOL_CALL_ICONS: Record<ToolCallIcon, IconName> = {
@@ -34,6 +38,8 @@ export interface ToolCallProps {
   toolName: string;
   args?: unknown;
   result?: unknown;
+  /** The assistant message holding the tool part (GenUI ticks live on its metadata). */
+  messageId?: string;
   error?: unknown;
   status: "executing" | "running" | "completed" | "failed" | "canceled";
   detail?: ToolCallDetail;
@@ -99,6 +105,21 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
 
 export function ToolCall(props: ToolCallProps) {
   const env = useTimeline();
+  if (genui?.isTool(props.toolName)) {
+    // Trustme's GenUI cards replace the tool row (render_spec, show_widget, edit_widget);
+    // read_me and every other tool keep the standard row. The renderer is loaded lazily.
+    const args = props.args ?? (props.detail?.type === "unknown" ? props.detail.input : undefined);
+    return (
+      <genui.Slot
+        toolName={props.toolName}
+        args={args}
+        status={props.status}
+        itemId={props.itemId}
+        messageId={props.messageId}
+        error={props.error}
+      />
+    );
+  }
   const call = createToolCallModel(props, env);
   const presentation = call.presentation;
   const running = call.running;

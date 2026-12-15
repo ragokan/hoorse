@@ -140,6 +140,7 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
     return (
       <ToolCall
         itemId={props.item().id}
+        messageId={props.item().messageId}
         toolName={data().name}
         error={data().error}
         status={data().status}

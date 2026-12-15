@@ -6,6 +6,7 @@ import { signal } from "nsh";
 import { TRUSTME_DAEMON_PORT } from "@hoorse/protocol/daemon-endpoints";
 import type { Core } from "../core";
 import type { TrustmeRuntime } from "./agents/runtime";
+import { genuiBuild } from "./genui/slot";
 import type { TrustmeBuild } from "./types";
 
 // Trustme's UI modules are loaded when this build starts (not while the theme module evaluates this file: the dynamic
@@ -101,4 +102,5 @@ export const trustme: TrustmeBuild | null = {
   registerFeatures,
   registerSidebar,
   sessionTitle,
+  genui: genuiBuild,
 };

@@ -1,6 +1,7 @@
 import type { Core } from "../core";
 import type { DesktopProfile } from "../features/system/local-daemon/desktop-profile";
 import type { InkPalette } from "../ui/tokens";
+import type { GenuiBuild } from "./genui/contract";
 
 /** Trustme's browser shell (src/trustme/web/): the page is served by the Trustme daemon behind Access. */
 export interface TrustmeWebShell {
@@ -29,4 +30,6 @@ export interface TrustmeBuild {
   readonly registerSidebar?: () => () => void;
   /** The agent's name for its main conversation (or any session in its folder when no main id is known yet). */
   readonly sessionTitle?: (hostId: string, directory: string | undefined, sessionId?: string) => string | null;
+  /** Generative UI: the lazy renderer for render_spec/show_widget/edit_widget tool parts. */
+  readonly genui: GenuiBuild;
 }
