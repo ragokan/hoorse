@@ -29,7 +29,7 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
   expect(app.enabled("id:trustme-settings-save")).toBe(false);
   await app.press("id:trustme-settings-tab-instructions");
   await app.waitFor("id:trustme-settings-instructions-text");
-  expect(app.texts().some((text) => text.includes("Keep the harbour schedule."))).toBe(true);
+  expect(app.texts().some((text) => text.includes("These are the agent's AGENTS.md."))).toBe(true);
   await app.press("id:trustme-settings-tab-tools");
   await app.waitFor("id:trustme-settings-gmail");
   expect(String(app.accessibility("id:trustme-settings-gmail-switch")?.checked)).toBe("true");
@@ -55,6 +55,7 @@ test("the owner's sheet shows General, Instructions, Tools and Sharing; saving s
 test("the owner shares per person at once and archives after confirming", async () => {
   const app = await open(ENTRY, at("owner"));
   await app.waitFor("id:trustme-settings-dialog");
+  await app.waitFor("id:trustme-settings-general");
   await app.press("id:trustme-settings-tab-sharing");
   await app.waitFor("id:trustme-share-person-robin");
   expect(String(app.accessibility("id:trustme-share-switch-sam")?.checked)).toBe("true");
@@ -90,6 +91,7 @@ test("a person it is shared with reads the settings and who owns it; nothing to 
 test("a refused save shows the daemon's text and keeps the sheet open", async () => {
   const app = await open(ENTRY, at("refuse"));
   await app.waitFor("id:trustme-settings-dialog");
+  await app.waitFor("id:trustme-settings-general");
   await app.press("id:trustme-settings-tab-tools");
   await app.press("id:trustme-settings-browser-switch");
   await app.press("id:trustme-settings-save");
@@ -138,7 +140,7 @@ test("on a phone the sheet opens full height with 44 pt press areas", async () =
   const app = await open(ENTRY, at("owner", PHONE));
   await app.waitFor("id:trustme-settings-dialog");
   await app.waitFor("id:trustme-settings-general");
-  for (const id of ["trustme-settings-tab-tools", "trustme-settings-save", "trustme-settings-picture-glyph-bot", "trustme-settings-picture-upload"])
+  for (const id of ["trustme-settings-tabs", "trustme-settings-save", "trustme-settings-picture-glyph-bot", "trustme-settings-picture-upload"])
     expect(app.layout(`id:${id}`)!.height).toBeGreaterThanOrEqual(44);
   app.dispose();
 });
