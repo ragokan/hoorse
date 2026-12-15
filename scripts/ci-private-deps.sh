@@ -39,32 +39,37 @@ fi
 # write_ssh_config <dir>: the two host aliases, in a marked block so a
 # re-run replaces our block instead of duplicating it.
 write_ssh_config() {
-  dir=$1
-  config="$dir/config"
-  : >> "$config"
-  tmp="$config.tmp.$$"
+  # Variables carry the wsc_ prefix: POSIX sh has no locals, and a bare
+  # "tmp" here clobbered the caller's probe temp dir (ssh then got a -F
+  # path under the config's temp file, which does not exist).
+  wsc_dir=$1
+  wsc_config="$wsc_dir/config"
+  : >> "$wsc_config"
+  wsc_tmp="$wsc_config.tmp.$$"
   awk '
     /^# hoorse-ci-private-deps begin$/ { skip=1 }
     /^# hoorse-ci-private-deps end$/ { skip=0; next }
     !skip { print }
-  ' "$config" > "$tmp"
+  ' "$wsc_config" > "$wsc_tmp"
   {
     printf '%s\n' '# hoorse-ci-private-deps begin'
+    # Global options come before the first Host block; after one, they
+    # would be scoped to that host only.
+    printf '%s\n' 'StrictHostKeyChecking accept-new'
     printf '%s\n' 'Host oi.github.com'
     printf '%s\n' '  HostName github.com'
     printf '%s\n' '  User git'
-    printf '  IdentityFile %s/oi_deploy_key\n' "$dir"
+    printf '  IdentityFile %s/oi_deploy_key\n' "$wsc_dir"
     printf '%s\n' '  IdentitiesOnly yes'
     printf '%s\n' 'Host ccproxy.github.com'
     printf '%s\n' '  HostName github.com'
     printf '%s\n' '  User git'
-    printf '  IdentityFile %s/cc_proxy_deploy_key\n' "$dir"
+    printf '  IdentityFile %s/cc_proxy_deploy_key\n' "$wsc_dir"
     printf '%s\n' '  IdentitiesOnly yes'
-    printf '%s\n' 'StrictHostKeyChecking accept-new'
     printf '%s\n' '# hoorse-ci-private-deps end'
-  } >> "$tmp"
-  mv "$tmp" "$config"
-  chmod 600 "$config"
+  } >> "$wsc_tmp"
+  mv "$wsc_tmp" "$wsc_config"
+  chmod 600 "$wsc_config"
 }
 
 write_key() {
