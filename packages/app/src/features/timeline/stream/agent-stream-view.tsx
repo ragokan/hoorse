@@ -605,8 +605,21 @@ export function AgentStreamView(props: AgentStreamViewProps) {
         if (!before.length) return undefined;
         const parts = rowParts.get(before as RowSource);
         if (!parts) return undefined;
-        if (parts.history !== history && !(parts.history.length === 0 && history.length === 0)) return undefined;
-        return [history.length, parts.head.length, head.length];
+        // Rows are matched by key (row.item.id, the List's keyExtractor), as an array of rows would be:
+        // a row whose layout item was rebuilt is still the same row, so it keeps its cell and its
+        // measurement. Returning undefined made the List replace every row whenever history was
+        // rebuilt, clearing measurements and the end pin: a pinned transcript jumped and a sent
+        // prompt's scroll stopped short. A row at the same key ([offset, 0, 0]) only refreshes in place.
+        const oldLength = parts.history.length + parts.head.length;
+        const oldId = (index: number) =>
+          index < parts.history.length ? parts.history[index]!.item.id : parts.head[index - parts.history.length]!.item.id;
+        const newId = (index: number) => (index < history.length ? history[index]!.item.id : head[index - history.length]!.item.id);
+        const shared = Math.min(oldLength, length);
+        let prefix = 0;
+        while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
+        let suffix = 0;
+        while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
+        return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
       },
     };
     rowParts.set(source, { history, head });
