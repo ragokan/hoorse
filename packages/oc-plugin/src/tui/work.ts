@@ -1,0 +1,402 @@
+// The Work part of the TUI sidebar: Needs you (the session's `needs_user` items plus native pending
+// permissions, forms and the last run error), Links (live state from `work.state`) and Repository.
+// Pure row layout lives in work-rows.ts; this file turns rows into nodes on the Dom interface,
+// polls `work.state` every 30 s while the shown session has links or a repository and plays the
+// attention sound when a need appears after mount.
+import type { Plugin } from "@opencode/plugin/tui";
+import { WorkStateRpc } from "../work/rpc";
+import { NeedsResolveRpc } from "./work-rpc";
+import { GH_NOTE, readWork, type WorkRecord, type WorkStateResponse } from "../work/shared";
+import {
+  sectionText,
+  workSections,
+  type NeedEntry,
+  type RowAction,
+  type Section,
+  type Segment,
+  type Tone,
+} from "./work-rows";
+import { openNeedDialog } from "./work-dialog";
+import type { Dom } from "./sidebar";
+
+/** Runs `run` every `ms` until the returned stop; tests drive it by hand. */
+export type Every = (run: () => Promise<void>, ms: number) => () => void;
+const every: Every = (run, ms) => {
+  const timer = setInterval(() => void run(), ms);
+  return () => clearInterval(timer);
+};
+
+export const WORK_POLL_MS = 30_000;
+
+/** The theme tokens the work rows use. */
+export interface WorkTheme {
+  readonly base: unknown;
+  readonly muted: unknown;
+  readonly warning: unknown;
+  readonly success: unknown;
+  readonly danger: unknown;
+  readonly border: unknown;
+  readonly hover: unknown;
+}
+
+export function workTheme(context: Pick<Plugin.Context, "theme">): WorkTheme {
+  const { theme } = context;
+  return {
+    base: theme.text.base,
+    muted: theme.text.muted,
+    warning: theme.text.feedback.warning.base,
+    success: theme.text.feedback.success.base,
+    danger: theme.text.feedback.error.base,
+    border: theme.border.base,
+    hover: theme.background.action.primary.$hovered ?? theme.background.raised.base,
+  };
+}
+
+function toneColor(theme: WorkTheme, tone: Tone): unknown {
+  switch (tone) {
+    case "warning":
+      return theme.warning;
+    case "success":
+      return theme.success;
+    case "danger":
+      return theme.danger;
+    case "muted":
+    case "dim":
+      return theme.muted;
+    default:
+      return theme.base;
+  }
+}
+
+/** A colour span inside a text line; OpenTUI takes the colour through `style.fg`, not `fg`. */
+export function span(dom: Dom, fg: unknown, value: string): object {
+  const node = dom.createElement("span");
+  dom.setProp(node, "style", { fg });
+  dom.insertNode(node, dom.createTextNode(value));
+  return node;
+}
+
+/** A row of coloured segments as one OpenTUI text node. */
+export function rowText(dom: Dom, theme: WorkTheme, segments: readonly Segment[]): object {
+  const node = dom.createElement("text");
+  for (const segment of segments)
+    dom.insertNode(node, span(dom, toneColor(theme, segment.tone), segment.text));
+  return node;
+}
+
+/** A bold title in the base text colour. */
+export function titleText(dom: Dom, theme: WorkTheme, value: string): object {
+  const node = dom.createElement("text");
+  dom.setProp(node, "fg", theme.base);
+  const b = dom.createElement("b");
+  dom.insertNode(b, dom.createTextNode(value));
+  dom.insertNode(node, b);
+  return node;
+}
+
+/** Opens a URL with the platform's opener, detached; errors are ignored. */
+export function openUrl(url: string): void {
+  if (!url) return;
+  try {
+    const command = process.platform === "darwin" ? "open" : "xdg-open";
+    const child = Bun.spawn([command, url], { stdio: ["ignore", "ignore", "ignore"] });
+    void child.exited.catch(() => {});
+  } catch {}
+}
+
+/** Pending permissions, forms and the last run error of a session as Needs you entries. */
+export function nativeNeeds(
+  context: Pick<Plugin.Context, "data">,
+  sessionID: string,
+  errors: Readonly<Record<string, string>>,
+  seen: Map<string, number>,
+  now: number,
+): NeedEntry[] {
+  const out: NeedEntry[] = [];
+  const at = (key: string) => {
+    const known = seen.get(key);
+    if (known !== undefined) return known;
+    seen.set(key, now);
+    return now;
+  };
+  const session = context.data.session;
+  try {
+    for (const request of session.permission?.list(sessionID) ?? []) {
+      const what = request.resources?.[0] ?? request.action;
+      out.push({
+        key: `perm:${request.id}`,
+        title: `Permission · ${what}`,
+        created: at(`perm:${request.id}`),
+        action: { kind: "session", sessionID },
+      });
+    }
+  } catch {}
+  try {
+    for (const form of session.form?.list(sessionID) ?? []) {
+      out.push({
+        key: `form:${form.id}`,
+        title: `Question · ${form.title}`,
+        created: at(`form:${form.id}`),
+        action: { kind: "session", sessionID },
+      });
+    }
+  } catch {}
+  const message = errors[sessionID];
+  if (message) {
+    const oneLine = message.replace(/\s+/g, " ").trim();
+    out.push({
+      key: `error:${sessionID}:${oneLine}`,
+      title: `Error · ${oneLine}`,
+      created: at(`error:${sessionID}:${oneLine}`),
+      action: { kind: "session", sessionID },
+    });
+  }
+  return out;
+}
+
+function isWorkState(value: unknown): value is WorkStateResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "links" in value &&
+    "repo" in value &&
+    "gh" in value
+  );
+}
+
+export interface WorkSidebarOptions {
+  every?: Every;
+  now?: () => number;
+  open?: (url: string) => void;
+  navigate?: (sessionID: string) => void;
+}
+
+/** A token that changes when any colour the Work section draws has changed. */
+function themeTokenOf(context: Pick<Plugin.Context, "theme">): string {
+  const t = context.theme;
+  return JSON.stringify([
+    t.text.base,
+    t.text.muted,
+    t.text.feedback.warning.base,
+    t.text.feedback.success.base,
+    t.text.feedback.error.base,
+    t.border.base,
+  ]);
+}
+
+export interface WorkSidebar {
+  /** The accessor a slot render returns for `sessionID`: re-runs reactively on record/state changes. */
+  view(sessionID: () => string): () => object[];
+  /** Polls every 30 s while the shown session has links or a repository. */
+  tick(): Promise<void>;
+  /** Stops the poller and forgets the shown session. */
+  stop(): void;
+}
+
+export function createWorkSidebar(
+  context: Plugin.Context,
+  dom: Dom,
+  options: WorkSidebarOptions = {},
+): WorkSidebar {
+  const now = options.now ?? (() => Date.now());
+  const open = options.open ?? openUrl;
+  const navigate =
+    options.navigate ??
+    ((sessionID: string) => context.ui.router.navigate({ type: "session", sessionID }));
+  const theme = workTheme(context);
+  const [state, setState] = context.storage.memory("work-sidebar", {
+    initial: { states: {} as Record<string, WorkStateResponse> },
+  }) as [
+    { states: Record<string, WorkStateResponse> },
+    (mutate: (draft: { states: Record<string, WorkStateResponse> }) => void) => void,
+  ];
+  let stopped = false;
+  let shownSession: string | undefined;
+  const inFlight = new Set<string>();
+  const seen = new Map<string, number>();
+  const errors: Record<string, string> = {};
+  const mountedNeeds = new Map<string, Set<string>>();
+  const lastPolled = new Map<string, WorkStateResponse | null>();
+  let sawFirst = false;
+
+  function recordOf(sessionID: string): WorkRecord | null {
+    const session = context.data.session.get(sessionID);
+    return session ? readWork(session) : null;
+  }
+
+  async function poll(sessionID: string) {
+    if (stopped || inFlight.has(sessionID)) return;
+    inFlight.add(sessionID);
+    try {
+      const rpc = context.client.rpc(WorkStateRpc);
+      const answer: unknown = await rpc["work.state"]({ sessionID });
+      if (stopped) return;
+      if (isWorkState(answer))
+        setState((draft) => {
+          draft.states[sessionID] = answer;
+        });
+    } catch {
+      // Keep the last answer on any error, policy errors included.
+    } finally {
+      inFlight.delete(sessionID);
+    }
+  }
+
+  /** Work.state polls only while the shown session has links or a repository to draw. */
+  function shouldPoll(sessionID: string): boolean {
+    const record = recordOf(sessionID);
+    if (record?.links.length) return true;
+    return state.states[sessionID]?.repo != null;
+  }
+
+  async function pollShown() {
+    if (stopped) return;
+    const sessionID = shownSession;
+    if (sessionID && shouldPoll(sessionID)) await poll(sessionID);
+  }
+  const stopPolling = (options.every ?? every)(pollShown, WORK_POLL_MS);
+
+  function attention(sessionID: string, added: boolean) {
+    if (!added || !sawFirst) return;
+    const session = context.data.session.get(sessionID);
+    void Promise.resolve(
+      context.attention?.notify({
+        title: session?.title,
+        message: "Needs you",
+        notification: session?.parentID === undefined ? { when: "blurred" } : false,
+        sound: { name: "question", when: "always" },
+      }),
+    ).catch(() => {});
+  }
+
+  function activate(action: RowAction) {
+    if (action.kind === "url") {
+      open(action.url);
+      return;
+    }
+    if (action.kind === "session") {
+      navigate(action.sessionID);
+      return;
+    }
+    if (!action.own) {
+      navigate(action.sessionID);
+      return;
+    }
+    const record = recordOf(action.sessionID);
+    const need = record?.needs.find((entry) => entry.id === action.needID);
+    if (!need) return;
+    const rpc = context.client.rpc(NeedsResolveRpc) as {
+      "annotations.apply"(input: unknown): Promise<unknown>;
+    };
+    openNeedDialog({
+      sessionID: action.sessionID,
+      need,
+      sessionTitle: context.data.session.get(action.sessionID)?.title,
+      context,
+      dom,
+      rpc,
+      now,
+    });
+  }
+
+  function rowNode(row: Section["rows"][number]): object {
+    const box = dom.createElement("box");
+    dom.setProp(box, "height", 1);
+    dom.setProp(box, "flexDirection", "row");
+    dom.insertNode(box, rowText(dom, theme, row.segments));
+    if (row.action) {
+      const action = row.action;
+      dom.setProp(box, "onMouseUp", () => activate(action));
+      dom.setProp(box, "onMouseOver", () => dom.setProp(box, "backgroundColor", theme.hover));
+      dom.setProp(box, "onMouseOut", () => dom.setProp(box, "backgroundColor", undefined));
+    }
+    return box;
+  }
+
+  function build(sections: readonly Section[]): object[] {
+    const nodes: object[] = [];
+    sections.forEach((section, index) => {
+      if (index > 0) {
+        const blank = dom.createElement("text");
+        dom.insertNode(blank, dom.createTextNode(""));
+        nodes.push(blank);
+      }
+      const box = dom.createElement("box");
+      dom.insertNode(box, titleText(dom, theme, section.title));
+      for (const row of section.rows) dom.insertNode(box, rowNode(row));
+      nodes.push(box);
+    });
+    return nodes;
+  }
+
+  function view(sessionID: () => string) {
+    let shownKey: string | undefined;
+    let shownTheme: string | undefined;
+    let nodes: object[] = [];
+    return () => {
+      const id = sessionID();
+      if (id !== shownSession) {
+        shownSession = id;
+        sawFirst = false;
+      }
+      const record = recordOf(id);
+      const live = state.states[id] ?? null;
+      // work.state is read once for the session shown while it has links or a repository, then on
+      // the 30 s timer; a later link added by the agent turns polling on at the next tick.
+      if (!inFlight.has(id) && (record?.links.length || live?.repo != null)) {
+        const answer = lastPolled.get(id);
+        if (answer === undefined) {
+          lastPolled.set(id, live);
+          void poll(id);
+        }
+      }
+      const native = nativeNeeds(context, id, errors, seen, now());
+      const sections = workSections({ sessionID: id, record, state: live, native, now: now() });
+      const themeKey = themeTokenOf(context);
+      const keyNow = JSON.stringify([
+        sections.map(sectionText),
+        live && live.gh !== "ok" ? GH_NOTE[live.gh] : null,
+      ]);
+      if (keyNow === shownKey && shownTheme === themeKey) return nodes;
+      shownKey = keyNow;
+      shownTheme = themeKey;
+      // Sound only for needs that appear after the sidebar showed this session's first state.
+      const needs = record?.needs ?? [];
+      const ids = new Set<string>([
+        ...needs.map((need) => need.id),
+        ...native.map((entry) => entry.key),
+      ]);
+      const before = mountedNeeds.get(id);
+      if (!before) mountedNeeds.set(id, ids);
+      else {
+        let added = false;
+        for (const id of ids)
+          if (!before.has(id)) {
+            before.add(id);
+            added = true;
+          }
+        for (const id of [...before]) if (!ids.has(id)) before.delete(id);
+        if (added && sawFirst) attention(id, true);
+      }
+      sawFirst = true;
+      nodes = build(sections);
+      const ghNote = live && live.gh !== "ok" ? GH_NOTE[live.gh] : undefined;
+      if (ghNote) {
+        const note = dom.createElement("text");
+        dom.insertNode(note, span(dom, theme.muted, `● ${ghNote}`));
+        nodes.push(note);
+      }
+      return nodes;
+    };
+  }
+
+  return {
+    view,
+    /** Polls every 30 s while the shown session has links or a repository. */
+    tick: pollShown,
+    stop() {
+      stopped = true;
+      stopPolling();
+    },
+  };
+}

@@ -13,6 +13,7 @@ import {
   type SidebarSource,
   type UsageRow,
 } from "./sidebar-figures";
+import { createWorkSidebar } from "./work";
 
 /** The universal renderer's node functions: OpenTUI's in the TUI, a plain tree in tests. */
 export interface Dom {
@@ -60,7 +61,7 @@ function isSource(value: unknown): value is UsageSource {
 export function registerUsageSidebar(
   context: Plugin.Context,
   dom: Dom,
-  options: { contextReplaced?: () => boolean; every?: Every } = {},
+  options: { contextReplaced?: () => boolean; every?: Every; workEvery?: Every } = {},
 ) {
   const contextReplaced =
     options.contextReplaced ??
@@ -172,39 +173,62 @@ export function registerUsageSidebar(
    * One claim's contents. Solid re-runs the accessor when a figure it read changes; the nodes are
    * built again only when what they show changed, so a streaming reply costs no new nodes.
    */
-  function view(sessionID: () => string, withContext: boolean) {
+  function view(sessionID: () => string, parts: { context?: boolean; usage?: boolean }) {
     let shown: string | undefined;
     let theme: unknown;
     let nodes: object[] = [];
     return () => {
-      const drawn = withContext ? contextSection(sessionID()) : null;
-      const rows = usageRows(
-        orderSources(usage.opencode ? [...usage.sources, usage.opencode] : usage.sources),
-      );
+      const drawn = parts.context ? contextSection(sessionID()) : null;
+      const rows = parts.usage
+        ? usageRows(
+            orderSources(usage.opencode ? [...usage.sources, usage.opencode] : usage.sources),
+          )
+        : [];
       const key = JSON.stringify([drawn?.key ?? null, rows]);
       if (key === shown && theme === context.theme) return nodes;
       shown = key;
       theme = context.theme;
-      nodes = [drawn?.build(), usageSection(rows)].filter((node) => node != null);
+      nodes = [drawn?.build(), parts.usage ? usageSection(rows) : null].filter(
+        (node) => node != null,
+      );
       return nodes;
     };
+  }
+
+  const work = createWorkSidebar(context, dom, { every: options.workEvery });
+
+  /**
+   * One prepend claim always draws the Work sections between Context (when the built-in is off)
+   * and Usage (when the built-in is off): Context, Needs you, Links, Repository, Usage. Each part
+   * is an accessor merged into one list so Solid tracks every figure, record and state it reads.
+   */
+  function topView(input: { sessionID: string }) {
+    const workView = work.view(() => input.sessionID);
+    const contextOff = contextReplaced();
+    const contextView = contextOff ? view(() => input.sessionID, { context: true }) : null;
+    const usageView = contextOff ? view(() => input.sessionID, { usage: true }) : null;
+    return () => [
+      ...(contextView ? contextView() : []),
+      ...workView(),
+      ...(usageView ? usageView() : []),
+    ];
   }
 
   const claims = [
     context.ui.slot({
       prepend: "sidebar.content",
-      render: (input: { sessionID: string }) =>
-        contextReplaced() ? view(() => input.sessionID, true) : null,
+      render: (input: { sessionID: string }) => topView(input),
     }),
     context.ui.slot({
       append: "sidebar.content",
       render: (input: { sessionID: string }) =>
-        contextReplaced() ? null : view(() => input.sessionID, false),
+        contextReplaced() ? null : view(() => input.sessionID, { usage: true }),
     }),
   ];
   return () => {
     stopped = true;
     stopPolling();
+    work.stop();
     for (const remove of claims) remove();
   };
 }
