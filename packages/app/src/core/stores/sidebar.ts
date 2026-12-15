@@ -202,8 +202,6 @@ function treeHosts(hosts: readonly HostStore[]) {
   return hosts.map((host) => ({
     serverId: host.id,
     catalog: host.sessions() as SessionInfo[],
-    edges: host.edges().edges,
-    currentOperationIDs: host.edges().currentOperationIDs,
   }));
 }
 

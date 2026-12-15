@@ -118,8 +118,8 @@ When a delegated worker needs a parent decision, it uses the native question too
 question and options. The child waits on the form while the parent receives a notice and decides
 whether to answer or escalate to the human. The child tool description asks its delegation parent;
 the top-level description stays unchanged and asks the human. Use
-`BLOCKED: <what>` for non-form blockers; that report ends the turn. See [permanence](#archive-and-permanence)
-when planning to reuse a finished child.
+`BLOCKED: <what>` for non-form blockers; that report ends the turn. See
+[archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
 
 Every delegated child surfaces pending questions and permissions as deduplicated attention notices
 in the parent. A notice identifies the child and its title; a question notice includes the form ID
@@ -140,8 +140,8 @@ before answering, using the same delegated root.
 
 Completion and input notices wake an idle parent. Use wait/status when a group's results are
 needed now or for a pending question; otherwise rely on the native report.
-The closed launch schema declares the native fields plus `permanent` and `group`. Native input
-repair strips other arguments. A group wait does not suppress reports.
+The closed launch schema declares the native fields plus `group`. Native input repair strips other
+arguments, including retired ones. A group wait does not suppress reports.
 
 Native OpenCode owns every report. The plugin has no completion ledger or foreground executor
 and emits no separate quota-recovery notice. A report can carry `state="running"` when the child has
@@ -170,17 +170,20 @@ can arrive later. Do not create another child to retry ambiguous admission.
 See [src/delegation/tools.ts](https://github.com/ragokan/opencode-improved/blob/main/src/delegation/tools.ts) and
 [src/delegation/wake.ts](https://github.com/ragokan/opencode-improved/blob/main/src/delegation/wake.ts).
 
-## Archive and permanence
+## Archive and automatic archive
 
-`permanent` controls automatic archive, not process residency. Helpers and reviewers default to
-`permanent: false`: after a succeeded, failed or interrupted child is idle for ten minutes, the
-plugin may archive it. Every unarchived descendant gets its own idle window. Running children,
-active native automations and pending forms, permissions or inbox work remain
-protected. A child with no outcome or an unknown outcome is unfinished and remains protected.
-`permanent: true` disables automatic archive and holds its tree; archive it manually when done.
-A later continuation can change the child's policy.
+Every delegated child follows the same archive lifecycle. After a succeeded, failed or
+interrupted child is idle for ten minutes, the plugin may archive it. Every unarchived descendant
+gets its own idle window. Running children, active native automations and pending forms,
+permissions or inbox work remain protected. A child with no outcome or an unknown outcome is
+unfinished and remains protected.
 
-Automatic archive refreshes eligibility after slow policy-history awaits and before native
+A follow-up to an automatically archived child revives it: `subagent` with its `sessionID`, or
+`subagent_send`, unarchives the child and runs. A child archived explicitly stays archived and
+refuses a follow-up. An older plugin's `permanent` flag on a stored edge is ignored; the child
+follows the same lifecycle.
+
+Automatic archive refreshes eligibility after slow edge-history awaits and before native
 mutation. OpenCode has no conditional archive or shared native schedule-admission transaction.
 A schedule can still arrive between the final read and write; the guards are not atomic and
 promise no bound on that gap. Usage-limit automatic resume creates its schedule at failure.
@@ -190,7 +193,7 @@ Background cleanup shares preliminary reads only within a pass and persists its 
 reloads. Private admission budgets defer work to later passes, and large trees accumulate work
 credits for an isolated fresh attempt, so the work budget is amortized rather than a hard
 per-pass ceiling. It does not cap total RPCs or elapsed time. Complete native catalog and
-policy-history reads remain prerequisites. Final archive guards always read fresh state.
+edge-history reads remain prerequisites. Final archive guards always read fresh state.
 
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit

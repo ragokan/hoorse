@@ -2888,13 +2888,10 @@ export class HostStore {
     if (this.archivedSignal() !== undefined) this.archivedSignal.set(archive);
     const catalog = [...this.sessionsSignal().values()];
     const held = new Set(catalog.map((info) => info.id));
-    const edges = this.edgesSignal();
     const nodes = archivedSessions([
       {
         serverId: this.id,
         catalog: [...catalog, ...archive.filter((info) => !held.has(info.id))],
-        edges: edges.edges,
-        currentOperationIDs: edges.currentOperationIDs,
       },
     ]);
     const find = (list: readonly SessionNode[]): SessionNode | undefined => {

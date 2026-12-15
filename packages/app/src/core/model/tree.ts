@@ -7,14 +7,11 @@ export interface SessionEdge {
   parentSessionID: string;
   sessionID: string;
   operationID?: string;
-  permanent?: boolean;
 }
 
 export interface SessionTreeHost {
   serverId: string;
   catalog: readonly SessionInfo[];
-  edges: readonly SessionEdge[];
-  currentOperationIDs?: readonly string[];
 }
 
 export interface SessionNode {
@@ -23,7 +20,6 @@ export interface SessionNode {
   children: SessionNode[];
   /** Set when the tree nests this node under a parent, which is always on the same host. */
   parentServerId?: string;
-  permanent?: boolean;
   /** A sidebar row can omit children visually without dropping their status ancestry. */
   statusSource?: SessionNode;
 }
@@ -40,24 +36,8 @@ function sideChatsToHide(host: SessionTreeHost, keep: boolean | undefined): Read
   return new Set(keep ? [] : host.catalog.flatMap(ownedSideChats));
 }
 
-const policyKey = (serverId: string, parentID: string, sessionID: string) =>
-  `${serverId}\u0000${parentID}\u0000${sessionID}`;
-
-function projectPolicies(hosts: readonly SessionTreeHost[]) {
-  const policies = new Map<string, boolean | undefined>();
-  for (const host of hosts) {
-    const current = new Set(host.currentOperationIDs ?? []);
-    for (const edge of host.edges) {
-      if (!edge.operationID || !current.has(edge.operationID)) continue;
-      policies.set(policyKey(host.serverId, edge.parentSessionID, edge.sessionID), edge.permanent);
-    }
-  }
-  return policies;
-}
-
-function placeUnder(node: SessionNode, parent: SessionNode, policies: ReadonlyMap<string, boolean | undefined>) {
+function placeUnder(node: SessionNode, parent: SessionNode) {
   node.parentServerId = parent.serverId;
-  node.permanent = policies.get(policyKey(parent.serverId, parent.session.id, node.session.id));
 }
 
 const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId}\u0000${sessionID ?? ""}`;
@@ -121,8 +101,7 @@ export function projectSessionTree(
   options: { archived?: boolean; keepSideChats?: boolean } = {},
 ): SessionNode[] {
   const { nodes, parents, isHidden } = relate(hosts, options);
-  const policies = projectPolicies(hosts);
-  for (const [node, parent] of parents) placeUnder(node, parent, policies);
+  for (const [node, parent] of parents) placeUnder(node, parent);
   const visible = [...nodes.values()].filter(
     (node) => !isHidden(node) && (!options.archived || Boolean(node.session.time.archived)),
   );
@@ -160,7 +139,6 @@ function sameNode(held: SessionNode, next: SessionNode) {
     held.serverId === next.serverId &&
     held.session === next.session &&
     held.parentServerId === next.parentServerId &&
-    held.permanent === next.permanent &&
     held.statusSource === next.statusSource
   );
 }

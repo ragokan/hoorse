@@ -113,11 +113,12 @@ test("subagents: segments, rows with facts, opening a child, archiving one", asy
   expect(has(app, "text:1 working")).toBe(true);
   await app.press("id:subagents-track-header");
   await app.waitFor("id:subagents-track-row-ses_fx_child_done");
-  // Oldest first; facts under the title; the permanent child says so.
+  // Oldest first; facts under the title.
   const done = app.layout("id:subagents-track-row-ses_fx_child_done")!;
   const running = app.layout("id:subagents-track-row-ses_fx_child_running")!;
   expect(done.y < running.y).toBe(true);
-  expect(has(app, "text:explore · claude-sonnet-5-5 · permanent")).toBe(true);
+  expect(has(app, "text:explore · claude-sonnet-5-5")).toBe(true);
+  expect(has(app, "text:permanent")).toBe(false);
   expect(has(app, "id:subagents-track-archive-finished")).toBe(true);
   // The row's archive action, revealed on hover, archives that child after inspecting it.
   await app.hover("id:subagents-track-row-ses_fx_child_done");

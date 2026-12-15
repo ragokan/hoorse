@@ -44,6 +44,25 @@ describe("fixture host", () => {
     core.dispose();
   });
 
+  test("an older plugin's edges carrying the retired archive flag load and are ignored", async () => {
+    const core = createFixtureCore({ now: NOW, streamDelayMs: 1 });
+    const host = core.host("local")!;
+    const fake = fixtureTransport(core);
+    const legacy = {
+      edges: [
+        { parentSessionID: fixtureIds.parent, sessionID: fixtureIds.childDone, operationID: "op_legacy", permanent: true },
+      ],
+      currentOperationIDs: ["op_legacy"],
+    };
+    fake.addRpcHandler((method) => (method === "edges.list" ? { output: legacy } : undefined));
+    await host.sync();
+    expect(host.edges().edges).toEqual(legacy.edges);
+    const parent = sessionTree([host]).find((node) => node.session.id === fixtureIds.parent)!;
+    expect(parent.children.map((child) => child.session.id)).toContain(fixtureIds.childDone);
+    expect(JSON.stringify(parent)).not.toContain("permanent");
+    core.dispose();
+  });
+
   test("a stalled pending-inputs read does not block the session catalog", async () => {
     const core = createFixtureCore({ now: NOW, streamDelayMs: 1 });
     const host = core.host("local")!;

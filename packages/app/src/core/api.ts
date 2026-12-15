@@ -510,7 +510,7 @@ export class OpenCodeApi {
     return this.rpc<{ controlFolder: string; [key: string]: unknown }>("info.get", {}, undefined, signal);
   }
   sessionEdges(signal?: AbortSignal) {
-    return this.rpc<{ edges: { parentSessionID: string; sessionID: string; operationID?: string; permanent?: boolean }[]; currentOperationIDs?: string[] }>("edges.list", {}, undefined, signal);
+    return this.rpc<{ edges: { parentSessionID: string; sessionID: string; operationID?: string }[]; currentOperationIDs?: string[] }>("edges.list", {}, undefined, signal);
   }
 
   // ---- catalog ----

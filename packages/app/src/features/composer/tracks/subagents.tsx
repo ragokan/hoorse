@@ -17,7 +17,6 @@ export interface SubagentRow {
   title: string;
   facts: string | null;
   providerID?: string;
-  permanent?: boolean;
   status: TrackBucket;
   unavailable?: boolean;
 }
@@ -53,9 +52,8 @@ function childStatus(host: HostStore, session: SessionInfo, launched: boolean): 
 
 /** A session's direct children (a Side chat lists its own too: keepSideChats), oldest first (tracked). */
 export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] {
-  const edges = host.edges();
   const tree = projectSessionTree(
-    [{ serverId: host.id, catalog: host.sessions() as SessionInfo[], edges: edges.edges, currentOperationIDs: edges.currentOperationIDs }],
+    [{ serverId: host.id, catalog: host.sessions() as SessionInfo[] }],
     { keepSideChats: true },
   );
   const unavailable = !host.connected();
@@ -67,9 +65,8 @@ export function subagentRows(host: HostStore, sessionId: string): SubagentRow[] 
       title: node.session.title ?? "",
       status: childStatus(host, node.session, launched.has(node.session.id)),
       unavailable,
-      facts: [node.session.agent, model?.id, model?.variant, node.permanent ? "permanent" : undefined].filter(Boolean).join(" · ") || null,
+      facts: [node.session.agent, model?.id, model?.variant].filter(Boolean).join(" · ") || null,
       providerID: model?.providerID,
-      permanent: node.permanent,
     };
   });
 }
@@ -198,7 +195,7 @@ function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArch
             </UiText>
             <If when={props.row.facts}>
               {(facts) => (
-                <UiText size="sm" color="foreground-muted" numberOfLines={props.row.permanent ? undefined : 1} testID={`subagents-track-row-facts-${props.row.id}`}>
+                <UiText size="sm" color="foreground-muted" numberOfLines={1} testID={`subagents-track-row-facts-${props.row.id}`}>
                   {facts()}
                 </UiText>
               )}

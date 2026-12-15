@@ -29,7 +29,7 @@ At the start of non-trivial work, list `docs/` and skim anything relevant to the
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | [docs/product.md](docs/product.md)                                   | What Hoorse is, who it's for, where it's going                                                                |
 | [docs/architecture.md](docs/architecture.md)                         | OpenCode/plugin/daemon ownership, package boundaries and transport constraints                                |
-| [docs/agent-lifecycle.md](docs/agent-lifecycle.md)                   | Sessions, subagents, delegation, archive and permanence                                                       |
+| [docs/agent-lifecycle.md](docs/agent-lifecycle.md)                   | Sessions, subagents, delegation, archive and automatic archive                                                |
 | [docs/history.md](docs/history.md)                                   | History filters, selection, Cmd+A ownership, and bulk delete, archive and restore                             |
 | [docs/data-model.md](docs/data-model.md)                             | OpenCode DB, plugin storage, annotations and retained daemon files                                            |
 | [docs/glossary.md](docs/glossary.md)                                 | Session, subagent, Agent, folder and host terminology                                                         |

@@ -99,7 +99,7 @@ export interface FixtureSnapshot {
   inbox: Record<string, InboxItem[]>;
   permissions: PermissionRequest[];
   forms: FormInfo[];
-  edges: { parentSessionID: string; sessionID: string; operationID?: string; permanent?: boolean }[];
+  edges: { parentSessionID: string; sessionID: string; operationID?: string }[];
   done: { sessionID: string; stay: number }[];
   /** The daemon's pins (session-pins.json): empty until a test or a dev scenario sets them. */
   pins?: { sessionID: string; pinnedAt: number }[];
@@ -404,8 +404,8 @@ export function buildFixture(now = Date.now()): FixtureSnapshot {
   ];
 
   const edges = [
-    { parentSessionID: ids.parent, sessionID: ids.childRunning, operationID: "op_fx_1", permanent: false },
-    { parentSessionID: ids.parent, sessionID: ids.childDone, operationID: "op_fx_2", permanent: true },
+    { parentSessionID: ids.parent, sessionID: ids.childRunning, operationID: "op_fx_1" },
+    { parentSessionID: ids.parent, sessionID: ids.childDone, operationID: "op_fx_2" },
   ];
 
   const done = [{ sessionID: ids.done, stay: Math.max(t(30 * HOUR), t(6 * HOUR), t(5 * HOUR)) }];
