@@ -147,14 +147,14 @@ test("Projects: the generated initial scales from its tile (12 on the 16 pt row,
   expect(app.layout(row)?.width).toBe(16);
   const rowLetter = app.spanStyle(`${row} >> text:/^[A-Z]$/ >> nth=0`);
   expect(rowLetter.fontSize).toBe(12);
-  expect(rowLetter.fontWeight).toBe(600);
+  expect(rowLetter.fontWeight).toBe(550);
   await app.press("id:project-edit-prj_harbor");
   await app.waitFor("id:project-edit-sheet");
   const sheet = "id:project-edit-sheet >> id:project-icon-fallback";
   expect(app.layout(sheet)?.width).toBe(40);
   const sheetLetter = app.spanStyle(`${sheet} >> text:/^[A-Z]$/ >> nth=0`);
   expect(sheetLetter.fontSize).toBe(22.5);
-  expect(sheetLetter.fontWeight).toBe(600);
+  expect(sheetLetter.fontWeight).toBe(550);
   app.dispose();
 });
 
@@ -583,9 +583,9 @@ test("the host page's Edit label button keeps its 22 pt frame and reaches 44 on 
 });
 
 
-test("weights: per-host settings regular labels are 500", async () => {
+test("weights: per-host settings regular labels are 450", async () => {
   const app = await open(ENTRY, at("hosts"));
   await app.waitFor("text:Installed version");
-  expect(app.spanStyle("text:Installed version").fontWeight).toBe(500);
+  expect(app.spanStyle("text:Installed version").fontWeight).toBe(450);
   app.dispose();
 });

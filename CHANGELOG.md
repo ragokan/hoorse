@@ -77,3 +77,4 @@ phone, tablet and desktop. Your code stays on your machines.
   block in the chat, and tapping a need or link jumps to its row. A session with an open need shows
   as needing input in the sidebar and sends one "Needs you" push. The OpenCode sidebar gains the same
   sections. Links are read through `gh` and repositories through `git`, and both are optional.
+- **Text:** macOS draws text with the system's font smoothing (`auto`) instead of `antialiased`, and the font weights from the theme are 50 lighter (350 to 650 in place of 400 to 700).

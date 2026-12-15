@@ -48,7 +48,8 @@ export interface ReadOnlyCodeViewProps {
 /** The code face's weight as a class for the Editor's text rows: the Editor measures its font by
  * family/size/line only (no weight prop), and a monospace's advance widths do not change with
  * weight, so the class draws the face's weight (regular by default) without moving the text. */
-const WEIGHT_CLASSES: Record<string, string> = { "400": "font-normal", "500": "font-medium", "600": "font-semibold", "700": "font-bold" };
+/** The code face's weights (400, 550, 600, 650) on the tokens that draw those numbers now (the tokens moved 50 lighter). */
+const WEIGHT_CLASSES: Record<string, string> = { "400": "font-regular", "500": "font-semibold", "600": "font-bold", "700": "font-extrabold" };
 
 /** The Editor's parts: the caret is off; with line numbers the gutter's numbers end 12 pt short of the code, at the view's own edge, in tabular figures. */
 const CARET_STYLES: EditorStyles = { caret: { backgroundColor: "transparent" } };

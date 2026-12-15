@@ -48,7 +48,7 @@ test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer ba
     expect(app.layout(selector)?.width).toBe(tile);
     const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
     expect(letter.fontSize).toBe(font);
-    expect(letter.fontWeight).toBe(600);
+    expect(letter.fontWeight).toBe(550);
     app.dispose();
   }
 });
@@ -353,7 +353,7 @@ test("a collapsed status group shows its row count at the right end of the heade
     const style = app.spanStyle(`${count} >> text:12`);
     expect(style.color).toBe("#97949bff");
     expect(style.fontSize).toBe(countSize);
-    expect(style.fontWeight).toBe(400);
+    expect(style.fontWeight).toBe(350);
     const labelStyle = app.spanStyle(`${done} >> text:Done`);
     expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
     expect(style.fontSize).toBeGreaterThanOrEqual(12);

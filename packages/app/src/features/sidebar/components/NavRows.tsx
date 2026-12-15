@@ -164,7 +164,7 @@ const NAV_ROW_CONTENT_CLASS = cx(
   sizingClass("px", { touch: 12, pointer: 10 }),
 );
 
-/** A nav row: book (500), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
+/** A nav row: book (450), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
 /**
  * A nav row's press slop: its 2 pt above and below, on the outer sides only. The rows are 40 pt and stacked with no gap, so an
  * inner side would reach the neighbour's frame: the shared side takes none. No slop without the compact floor (`undefined`).

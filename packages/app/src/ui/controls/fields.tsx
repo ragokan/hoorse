@@ -193,7 +193,7 @@ export function TextField(props: TextFieldProps) {
           props.align && TEXT_ALIGN[props.align],
           props.multiline && "self-stretch",
         )}
-        style={props.mono ? { fontWeight: codeFontWeight() } : undefined}
+        style={props.mono ? { fontWeight: codeFontWeight() ?? "400" } : undefined}
         onChange={(e) => props.onChange?.(e.value)}
         submitBehavior={props.submitBehavior}
         returnKeyType={props.returnKeyType}

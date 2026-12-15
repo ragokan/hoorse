@@ -48,7 +48,7 @@ test("Inter is the Interface face and Geist Mono the code face, in the theme's a
   expect(uiFont().family).toBe("Inter");
   expect(codeFontChoice()).toBe("geist-mono");
   expect(codeFontStyle().fontFamily).toBe("Geist Mono");
-  expect(codeFontStyle().fontWeight).toBeUndefined();
+  expect(codeFontStyle().fontWeight).toBe("400");
 });
 
 test("an uninstalled saved choice draws exactly as Default does", () => {

@@ -41,13 +41,13 @@ export type ColorToken = {
   [K in keyof Tokens]: Tokens[K] extends string ? (K extends `font-${string}` ? never : K) : never;
 }[keyof Tokens];
 
-/** The weights (`nsh.json` `tailwind.fontWeight`: normal 400, book 500, medium 550, semibold 600, bold 650, extrabold 700). */
+/** The weights (`nsh.json` `tailwind.fontWeight`: normal 350, book 450, medium 500, semibold 550, bold 600, extrabold 650). */
 export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold" | "extrabold";
 
 /**
  * The mockup's weights as the nearest weight token: 400 and its 450 (a done to-do's verb) are `normal`; 500 (a tool
- * row's verb) and 550 (labels, buttons, pills, the selected row) are `medium`, which draws 550; 600 and 620 (the
- * phone's title) are `semibold`; 650 (strong text, headings, a primary button) and 700 are `bold`, which draws 650.
+ * row's verb) and 550 (labels, buttons, pills, the selected row) are `medium`, which draws 500; 600 and 620 (the
+ * phone's title) are `semibold`, which draws 550; 650 (strong text, headings, a primary button) and 700 are `bold`, which draws 600.
  */
 export const MOCKUP_WEIGHT = { 400: "normal", 450: "normal", 500: "medium", 550: "medium", 600: "semibold", 620: "semibold", 650: "bold" } as const satisfies Record<number, TextWeight>;
 
@@ -67,7 +67,7 @@ const WEIGHT_CLASS: Record<TextWeight, string> = {
   extrabold: "font-extrabold",
 };
 
-/** The stream's chat body weight class (`book`, 500): the Markdown paragraphs' root weight. */
+/** The stream's chat body weight class (`book`, 450): the Markdown paragraphs' root weight. */
 export const CHAT_BODY_WEIGHT_CLASS = WEIGHT_CLASS.book;
 
 /**
@@ -76,7 +76,7 @@ export const CHAT_BODY_WEIGHT_CLASS = WEIGHT_CLASS.book;
  */
 export const COMPOSER_TEXT_WEIGHT_CLASS = CHAT_BODY_WEIGHT_CLASS;
 
-/** The stream's lift per weight: regular text to the book (500) reading weight, then a step (50) up. */
+/** The stream's lift per weight: regular text to the book (450) reading weight, then a step (50) up. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
   normal: "book",
   book: "medium",
@@ -89,8 +89,8 @@ const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
 const HeavierTextContext = context<boolean>(false);
 
 /**
- * Asks the texts inside to draw heavier: regular text (400) at the book reading weight (500), and a weight a text
- * set itself a step heavier (book 500 -> medium 550, bold 650 -> extrabold 700). The session stream asks, so its
+ * Asks the texts inside to draw heavier: regular text (350) at the book reading weight (450), and a weight a text
+ * set itself a step heavier (book 450 -> medium 500, bold 600 -> extrabold 650). The session stream asks, so its
  * chat, tool rows and cards read bolder without the rest of the app moving. Code (`mono`) keeps its regular
  * weight: the mono faces snap a step up to bold.
  */
@@ -106,13 +106,13 @@ export function heavierText(): boolean {
 const BookTextContext = context<boolean>(false);
 
 /**
- * Asks the texts inside to draw regular text (400) at the book reading weight (500), and nothing else: a weight a text
- * set itself (550 labels, 600 headings, 650 strong text) stays, and so does every control label (buttons, menus,
+ * Asks the texts inside to draw regular text (no weight, 350 or 400) at the book reading weight (450), and nothing else: a weight a text
+ * set itself (500 labels, 550 headings, 600 strong text) stays, and so does every control label (buttons, menus,
  * segmented controls), set or not. The settings-like views (Choose host,
  * Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
  * side panel's tab labels and the Files panel ask, so their reading text matches the chat's
- * 500 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
- * wrappers can lift it, and unwrapped `Tabs` keep 400. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
+ * 450 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
+ * wrappers can lift it, and unwrapped `Tabs` keep 350. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
  */
 export function BookTextProvider(props: { children?: JSX.Element }) {
   return <BookTextContext.Provider value>{props.children}</BookTextContext.Provider>;
@@ -124,7 +124,7 @@ export function bookText(): boolean {
 }
 
 /**
- * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), book (500)
+ * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), book (450)
  * on every platform; empty outside, so the input keeps its own weight.
  */
 export function scopedInputWeightClass(): string {
@@ -136,8 +136,7 @@ export function scopedInputWeightClass(): string {
  * weight around it (the stream's `HeavierTextProvider`, a bold paragraph) never reaches the code. Tracked: read it in JSX.
  */
 export function codeTextStyle(): { fontFamily: string; fontWeight: `${number}` } {
-  const face = codeFontStyle();
-  return { fontFamily: face.fontFamily, fontWeight: face.fontWeight ?? "400" };
+  return codeFontStyle();
 }
 
 export interface UiTextProps {
@@ -182,7 +181,7 @@ export type TextRoleProps = Pick<UiTextProps, "size" | "weight" | "tracking" | "
 
 /**
  * The mockup's named text roles, one place for the size, weight and tracking each takes on the Mac and on a touch
- * screen (a title is 15 / 650 on the Mac, 16 / 650 on the phone). Spread it on a text:
+ * screen (a title is 15 / 600 on the Mac, 16 / 600 on the phone). Spread it on a text:
  * `<UiText {...textRole("title")}>`. `meta` ages, counts, footers, dividers; `title` a header's title; `question`
  * a question card's text; `placeholder` an input's hint (the input's own size); `picker` the composer's pickers;
  * `verb` a tool row's verb; `section` an uppercase section label (add `class="uppercase"`).
@@ -193,7 +192,7 @@ const TEXT_ROLES = {
     pointer: { size: "base", weight: "bold", tracking: "snug" },
     touch: { size: "lg", weight: "bold", tracking: "tight" },
   },
-  // Book (500), so the stream's step draws it at 550: the question leads its card a step over the choices (500), not bold.
+  // Book (450), so the stream's step draws it at 500: the question leads its card a step over the choices (450), not bold.
   question: {
     pointer: { size: "base", weight: "book" },
     touch: { size: "base", weight: "book", leading: "base" },
@@ -214,7 +213,7 @@ export function textRole(role: TextRole, input: "pointer" | "touch" = touchPrima
   return TEXT_ROLES[role][input];
 }
 
-/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's; under `BookTextProvider` regular text (no weight, or 400) draws at the book weight (500) and set weights stay. */
+/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's; under `BookTextProvider` regular text (no weight, or 350) draws at the book weight (450) and set weights stay. */
 export function textClass(
   props: Omit<UiTextProps, "children" | "style" | "numberOfLines" | "ellipsizeMode" | "role" | "selectable" | "testID" | "tracking">,
 ): string {
@@ -228,9 +227,9 @@ export function textClass(
   return parts.join(" ");
 }
 
-function monoWeight(weight: TextWeight | undefined): TextStyle | undefined {
-  const w = codeFontWeight(weight);
-  return w === undefined ? undefined : { fontWeight: w };
+/** A mono text's weight: the code face's own, the one asked for when heavier, else regular (400). */
+function monoWeight(weight: TextWeight | undefined): TextStyle {
+  return { fontWeight: codeFontWeight(weight) ?? "400" };
 }
 
 /** A text in the UI face, sized by the appearance ramp. */

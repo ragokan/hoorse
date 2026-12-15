@@ -1,5 +1,5 @@
 // The app's weights: a text without one at the platform's regular weight, in the
-// page and in its overlays, the `UiText` weights (book is 500), and code.
+// page and in its overlays, the `UiText` weights (book is 450), and code.
 //   nsh test src/ui/appearance/dev/font-weight.test.tsx
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
