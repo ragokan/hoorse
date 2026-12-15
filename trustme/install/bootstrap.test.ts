@@ -66,7 +66,6 @@ interface Fixture {
   prefix: string;
   fake: FakeLaunchctl;
   fakeGenerator: string;
-  savedHome: string | undefined;
 }
 
 function writeFake(source: string, dest: string): void {
