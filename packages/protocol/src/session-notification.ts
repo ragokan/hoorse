@@ -4,17 +4,14 @@ import type { OpenCodeNativeEvent } from "./opencode.js";
 import { redactText } from "./problem-log.js";
 import { poolUsageLimit } from "./usage-limit.js";
 
-const TITLES = {
-  "session.execution.succeeded": "Session completed",
-  "session.execution.failed": "Session failed",
-  "permission.asked": "Permission requested",
-  "form.created": "Needs input",
-} as const;
-const BODIES = {
-  "session.execution.succeeded": "Session completed.",
-  "session.execution.failed": "Encountered an error.",
-  "permission.asked": "Permission requested.",
-  "form.created": "Question asked.",
+const NOTIFICATIONS = {
+  "session.execution.succeeded": {
+    title: "Session completed",
+    body: "Session completed.",
+  },
+  "session.execution.failed": { title: "Session failed", body: "Encountered an error." },
+  "permission.asked": { title: "Permission requested", body: "Permission requested." },
+  "form.created": { title: "Needs input", body: "Question asked." },
 } as const;
 const SessionEvent = type({
   sessionID: "string > 0",
@@ -47,7 +44,7 @@ const Messages = type({
 });
 
 export interface SessionAttention {
-  type: keyof typeof BODIES;
+  type: keyof typeof NOTIFICATIONS;
   sessionID: string;
   eventID?: string;
   /** Only selected, redacted display text is retained in the bounded delivery queue. */
@@ -87,7 +84,7 @@ export function readSessionAttention(event: OpenCodeNativeEvent): SessionAttenti
 }
 
 function isAttentionType(type: string): type is SessionAttention["type"] {
-  return Object.hasOwn(BODIES, type);
+  return Object.hasOwn(NOTIFICATIONS, type);
 }
 
 /** Read only this execution's text, never reasoning, tool output or an earlier turn's reply. */
@@ -148,7 +145,7 @@ export function buildSessionNotification(input: SessionNotificationInput) {
   const name =
     cleanText(input.session.title ?? "") || cleanText(folder ?? "") || "Untitled session";
   const usageLimited = attention.type === "session.execution.failed" && attention.usageLimited;
-  const reason = usageLimited ? "Usage limited" : TITLES[attention.type];
+  const reason = usageLimited ? "Usage limited" : NOTIFICATIONS[attention.type].title;
   const title = `${reason}: ${truncateText(name, 160, 768)}`;
   let detail: string | undefined;
   if (attention.type === "session.execution.succeeded") {
@@ -156,7 +153,7 @@ export function buildSessionNotification(input: SessionNotificationInput) {
   } else if (attention.type === "permission.asked" || attention.type === "form.created") {
     detail = attention.detail;
   }
-  let body = detail || BODIES[attention.type];
+  let body = detail || NOTIFICATIONS[attention.type].body;
   if (usageLimited) body = "Usage limit reached. Try again after capacity resets.";
   const data = { serverId: input.serverId, sessionID: attention.sessionID };
   // Leave room for Expo/APNs/FCM envelopes under the 4 KiB provider limit. Never shorten IDs.

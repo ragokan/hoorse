@@ -358,4 +358,32 @@ describe("daemon-client transport helpers", () => {
     expect(decodeMessageData(bytes.buffer)).toBe("hello");
     expect(decodeMessageData(bytes)).toBe("hello");
   });
+
+  test("decodeMessageData reuses one UTF-8 decoder", () => {
+    const Original = TextDecoder;
+    let created = 0;
+    class CountingTextDecoder extends Original {
+      constructor(...args: ConstructorParameters<typeof TextDecoder>) {
+        super(...args);
+        created++;
+      }
+    }
+    const replace = (value: typeof TextDecoder) =>
+      Object.defineProperty(globalThis, "TextDecoder", {
+        value,
+        configurable: true,
+        writable: true,
+      });
+    replace(CountingTextDecoder);
+    try {
+      const bytes = new TextEncoder().encode("hello");
+      for (let n = 0; n < 50; n++) {
+        if (decodeMessageData(bytes.buffer) !== "hello") throw new Error("bad decode");
+        if (decodeMessageData(bytes) !== "hello") throw new Error("bad decode");
+      }
+    } finally {
+      replace(Original);
+    }
+    expect(created).toBe(0);
+  });
 });
