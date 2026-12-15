@@ -4,6 +4,8 @@ export interface UsageSource {
   id: "claude" | "opendesign" | "azure";
   label: string;
   unit: "percent" | "usd";
+  /** The Claude pool's enabled accounts and how many of them are eligible now. Only Claude has it. */
+  pool?: { accounts: number; eligible: number };
   windows: { label: string; value: number | null }[];
 }
 
@@ -16,6 +18,12 @@ const source = {
     id: { enum: ["claude", "opendesign", "azure"] },
     label: { type: "string" },
     unit: { enum: ["percent", "usd"] },
+    pool: {
+      type: "object",
+      additionalProperties: false,
+      required: ["accounts", "eligible"],
+      properties: { accounts: { type: "number" }, eligible: { type: "number" } },
+    },
     windows: {
       type: "array",
       items: {

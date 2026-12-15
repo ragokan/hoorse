@@ -11,6 +11,7 @@ import {
   type ContextMessage,
   type ContextModel,
   type SidebarSource,
+  type Tone,
   type UsageRow,
 } from "./sidebar-figures";
 import { createWorkSidebar, type WorkSidebarOptions } from "./work";
@@ -106,9 +107,9 @@ export function registerUsageSidebar(
       dom.insertNode(node, typeof child === "string" ? dom.createTextNode(child) : child);
     return node;
   };
-  const bold = (value: string) => {
+  const bold = (child: object | string) => {
     const node = dom.createElement("b");
-    dom.insertNode(node, dom.createTextNode(value));
+    dom.insertNode(node, typeof child === "string" ? dom.createTextNode(child) : child);
     return node;
   };
   // A span takes its color in `style`; OpenTUI ignores a plain `fg` on one.
@@ -153,15 +154,22 @@ export function registerUsageSidebar(
   function usageSection(rows: readonly UsageRow[]) {
     if (!rows.length) return null;
     const { muted } = context.theme.text;
-    const tones = {
+    const warning = context.theme.text.feedback.warning.base;
+    // The theme has no stronger orange: the bolder tone (86 to 99%) is the warning colour, in bold.
+    const tones: Record<Tone, unknown> = {
       default: muted,
-      warning: context.theme.text.feedback.warning.base,
+      warning,
+      strong: warning,
       danger: context.theme.text.feedback.error.base,
     };
     const lines = rows.map((row) => {
       const parts: (object | string)[] = [row.label];
       row.windows.forEach((window, index) => {
-        parts.push(`${index ? " / " : ""}${window.lead}`, span(tones[window.tone], window.text));
+        const figure = span(tones[window.tone], window.text);
+        parts.push(
+          `${index ? " / " : ""}${window.lead}`,
+          window.tone === "strong" ? bold(figure) : figure,
+        );
         if (window.tail) parts.push(window.tail);
       });
       return text(muted, ...parts);
