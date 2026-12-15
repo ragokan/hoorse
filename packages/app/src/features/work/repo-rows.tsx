@@ -1,0 +1,226 @@
+// The Repository / Repositories section rows: a folder of checkouts (shown checkouts, then the
+// "N more checkouts" row unfolding the rest) or one work tree (branch, uncommitted changes, PR, last
+// commit). The PR row and checkout rows open the repository's branch PR (openRepository seam).
+//   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
+import { View, type JSX } from "nsh";
+import type { CheckoutState, RepoState, WorkStateResponse } from "@hoorse/protocol/work";
+import { Icon, Pressable, UiText, cx } from "../../ui";
+import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, trackingSuffix, uncommittedLabel } from "./format";
+import { LinkRowStatusValue } from "./link-row";
+
+const TABULAR = { fontVariant: ["tabular-nums" as const] };
+
+function DiffCounts(props: { added: string; removed: string }): JSX.Element {
+  return (
+    <View class="shrink-0 flex-row items-center gap-[5px]">
+      <UiText size="xs" color="status-pill-success" style={TABULAR}>
+        {props.added}
+      </UiText>
+      <UiText size="xs" color="status-pill-danger" style={TABULAR}>
+        {props.removed}
+      </UiText>
+    </View>
+  );
+}
+
+/** One checkout (two lines): name, branch line (middle-truncated, with its ahead/behind suffix), change counts. */
+function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: () => void }): JSX.Element {
+  const checkout = () => props.checkout;
+  const touch = () => props.touch;
+  const branchLine = () => `${checkout().branch ? middleTruncate(checkout().branch!, 15) : "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
+  const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
+  return (
+    <Pressable
+      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", touch() ? "min-h-[52px] py-[6px]" : "min-h-[40px] py-[4px]")}
+      focusRing="inside"
+      accessibilityLabel={checkout().name}
+      testID={`work-checkout-${checkout().name}`}
+      onPress={() => props.onPress()}
+    >
+      <View class="w-[14px] shrink-0 items-center justify-center">
+        <Icon name="git-branch" size={14} color="foreground-muted" />
+      </View>
+      <View class="min-w-0 flex-1 flex-col">
+        <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1}>
+          {checkout().name}
+        </UiText>
+        <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
+          {branchLine()}
+        </UiText>
+      </View>
+      <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
+    </Pressable>
+  );
+}
+
+/** One of the "N more checkouts": a one-line row with the name and its branch in muted text. */
+function OtherCheckoutRow(props: { name: string; branch: string | null }): JSX.Element {
+  return (
+    <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-[7px] px-[8px]" testID={`work-checkout-other-${props.name}`}>
+      <View class="w-[14px] shrink-0 items-center justify-center">
+        <Icon name="git-branch" size={14} color="foreground-muted" />
+      </View>
+      <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+        {props.name}
+      </UiText>
+      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0">
+        {props.branch ?? ""}
+      </UiText>
+    </View>
+  );
+}
+
+/** The "N more checkouts" toggle row with its chevron. */
+function MoreRow(props: { count: number; open: boolean; touch: boolean; onPress: () => void }): JSX.Element {
+  return (
+    <Pressable
+      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
+      focusRing="inside"
+      accessibilityLabel={moreCheckoutsLabel(props.count)}
+      testID="work-more-checkouts"
+      onPress={() => props.onPress()}
+    >
+      <View class="w-[14px] shrink-0 items-center justify-center">
+        <Icon name={props.open ? "chevron-down" : "chevron-right"} size={14} color="foreground-muted" />
+      </View>
+      <UiText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+        {moreCheckoutsLabel(props.count)}
+      </UiText>
+    </Pressable>
+  );
+}
+
+function Glyph(props: { name: "git-branch" | "file-diff" | "scroll-text" }): JSX.Element {
+  return (
+    <View class="w-[14px] shrink-0 items-center justify-center">
+      <Icon name={props.name} size={14} color="foreground-muted" />
+    </View>
+  );
+}
+
+const ROW = "flex-row items-center gap-[8px] rounded-[7px] px-[8px]";
+
+/** The work tree's PR row: muted "No pull request yet", or "#681 title" with its checks status. */
+function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; onPress: () => void }): JSX.Element {
+  const pr = () => props.checkout.pr ?? null;
+  return (
+    <Pressable
+      class={cx(ROW, "hover:bg-interaction-highlight active:bg-interaction-highlight", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
+      focusRing="inside"
+      accessibilityLabel={pr() ? `Pull request #${pr()!.number}` : "No pull request yet"}
+      testID="work-tree-pr"
+      onPress={() => props.onPress()}
+    >
+      <Glyph name="git-branch" />
+      <If
+        when={pr()}
+        else={
+          <UiText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+            No pull request yet
+          </UiText>
+        }
+      >
+        {(value) => (
+          <>
+            <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
+              <UiText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+                {`#${value().number}`}
+              </UiText>
+              <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+                {value().ref}
+              </UiText>
+            </View>
+            <LinkRowStatusValue status={branchPrStatus(value(), props.state?.links[value().ref])} stale={props.state?.links[value().ref]?.stale === true} />
+          </>
+        )}
+      </If>
+    </Pressable>
+  );
+}
+
+/** The work tree's four rows: branch, uncommitted changes, PR, last commit. */
+export function TreeRows(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; onOpenPr: () => void }): JSX.Element {
+  const checkout = () => props.checkout;
+  const touch = () => props.touch;
+  const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
+  const last = () => checkout().last;
+  const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
+  return (
+    <View class="flex-col">
+      <View class={row()} testID="work-tree-branch">
+        <Glyph name="git-branch" />
+        <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" mono numberOfLines={1} class="min-w-0 flex-1">
+          {checkout().branch ?? "detached HEAD"}
+        </UiText>
+        <UiText size="xs" color="foreground-muted" mono style={TABULAR} numberOfLines={1} class="shrink-0">
+          {`↑${checkout().ahead} ↓${checkout().behind}`}
+        </UiText>
+      </View>
+      <View class={row()} testID="work-tree-diff">
+        <Glyph name="file-diff" />
+        <UiText size={touch() ? "base" : "sm"} color={checkout().files > 0 ? "foreground-unselected" : "foreground-muted"} numberOfLines={1} class="min-w-0 flex-1">
+          {uncommittedLabel(checkout().files)}
+        </UiText>
+        <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
+      </View>
+      <TreePrRow checkout={checkout()} state={props.state} touch={touch()} onPress={props.onOpenPr} />
+      <If when={last()}>
+        {(commit) => (
+          <View class={row()} testID="work-tree-commit">
+            <Glyph name="scroll-text" />
+            <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+              {commit().subject}
+            </UiText>
+            <UiText size="xs" color="foreground-muted" mono numberOfLines={1} class="shrink-0" testID="work-tree-sha">
+              {commit().sha.slice(0, 7)}
+            </UiText>
+          </View>
+        )}
+      </If>
+    </View>
+  );
+}
+
+/** The Repository section's rows: a work tree's four rows, or the checkouts plus the unfolded rest. */
+export function RepoRows(props: {
+  repo: () => RepoState;
+  state: () => WorkStateResponse | null;
+  touch: () => boolean;
+  moreOpen: () => boolean;
+  onToggleMore: () => void;
+  onOpenRepository: (checkout: CheckoutState | null | undefined) => void;
+}): JSX.Element {
+  const tree = () => {
+    const value = props.repo();
+    return value.kind === "tree" ? value.checkout : null;
+  };
+  const checkouts = () => {
+    const value = props.repo();
+    return value.kind === "checkouts" ? value : null;
+  };
+  return (
+    <If when={tree()} else={
+      <If when={checkouts()}>
+        {(value) => (
+          <View class="flex-col">
+            <Each of={value().shown} key={(checkout) => checkout.path}>
+              {(checkout) => <CheckoutRow checkout={checkout()} touch={props.touch()} onPress={() => props.onOpenRepository(checkout())} />}
+            </Each>
+            <If when={value().others.length > 0}>
+              <MoreRow count={value().others.length} open={props.moreOpen()} touch={props.touch()} onPress={props.onToggleMore} />
+              <If when={props.moreOpen()}>
+                <Each of={value().others} key={(other) => other.path}>
+                  {(other) => <OtherCheckoutRow name={other().name} branch={other().branch} />}
+                </Each>
+              </If>
+            </If>
+          </View>
+        )}
+      </If>
+    }>
+      {(checkout) => (
+        <TreeRows checkout={checkout()} state={props.state()} touch={props.touch()} onOpenPr={() => props.onOpenRepository(checkout())} />
+      )}
+    </If>
+  );
+}

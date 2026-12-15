@@ -11,7 +11,11 @@ import type { Need } from "./needs";
  * request URL when it has one, else nothing. One exported seam so the git Changes tab can replace it.
  */
 export function openRepository(checkout: CheckoutState | null | undefined): void {
-  const url = checkout?.pr?.url;
+  openRepositoryUrl(checkout?.pr?.url);
+}
+
+/** Opens an https URL in the browser (the card's GitHub link and the repository seam). */
+export function openRepositoryUrl(url: string | null | undefined): void {
   if (!url) return;
   void openUrl(url).catch(() => undefined);
 }
