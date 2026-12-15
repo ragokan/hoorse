@@ -319,6 +319,35 @@ describe("folders", () => {
     core.dispose();
   });
 
+  test("caches folder keys across passes and flags whether any folder is missing", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const memory = new Map<string, boolean>();
+    const first = await resolved(core, memory);
+    const tree = sessionTree(core.hosts());
+    buildSidebarFolders(core.hosts(), tree, memory);
+    const stringify = JSON.stringify;
+    let keyBuilds = 0;
+    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+      keyBuilds += 1;
+      return stringify(...args);
+    }) as typeof JSON.stringify;
+    let again: ReturnType<typeof buildSidebarFolders> | undefined;
+    try {
+      again = buildSidebarFolders(core.hosts(), tree, memory);
+    } finally {
+      JSON.stringify = stringify;
+    }
+    expect(keyBuilds).toBe(0);
+    expect(first.hasMissing).toBe(false);
+    expect(again!.hasMissing).toBe(false);
+    expect(again!.pending.size).toBe(0);
+    fixtureTransport(core).setFolderMissing(FOLDERS.notes);
+    fixtureTransport(core).frame({ type: "reset", reason: "reconnect" });
+    await until(() => host.folderIdentity(FOLDERS.notes) === null, "the missing folder");
+    expect(buildSidebarFolders(core.hosts(), tree, memory).hasMissing).toBe(true);
+    core.dispose();
+  });
+
   // Folders keep the path exactly as opened. Another spelling (a symlink) is its own folder
   // of the same project (OpenCode's `location.get`), so it does not fold into the parent's row.
   test("a child in another spelling of its parent's folder stays its own folder", async () => {

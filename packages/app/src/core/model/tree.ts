@@ -201,6 +201,17 @@ export function folderIdentityKey(serverId: string, directory: string) {
   return JSON.stringify([serverId, directory]);
 }
 
+const folderKeyCache = new WeakMap<SessionNode, string>();
+/** `folderIdentityKey` for a tree node, kept per node object across projections. */
+export function nodeFolderKey(node: SessionNode): string {
+  let key = folderKeyCache.get(node);
+  if (key === undefined) {
+    key = folderIdentityKey(node.serverId, node.session.location.directory);
+    folderKeyCache.set(node, key);
+  }
+  return key;
+}
+
 /** One request per distinct (host, folder) of the non-archived sessions in the tree. */
 export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, { serverId: string; directory: string }][] {
   const unique = new Map<string, { serverId: string; directory: string }>();
@@ -208,7 +219,7 @@ export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, 
     for (const node of entries) {
       if (!node.session.time.archived) {
         const { directory } = node.session.location;
-        unique.set(folderIdentityKey(node.serverId, directory), { serverId: node.serverId, directory });
+        unique.set(nodeFolderKey(node), { serverId: node.serverId, directory });
       }
       visit(node.children);
     }
@@ -223,7 +234,7 @@ export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, 
  */
 export function resolvedFolderNodes(nodes: readonly SessionNode[], pending: ReadonlySet<string>): SessionNode[] {
   return nodes.flatMap((node) => {
-    if (pending.has(folderIdentityKey(node.serverId, node.session.location.directory))) return [];
+    if (pending.has(nodeFolderKey(node))) return [];
     const children = resolvedFolderNodes(node.children, pending);
     return [sameElements(children, node.children) ? node : { ...node, children }];
   });
@@ -240,10 +251,9 @@ export function filterMissingFolderNodes(
   needsInput: (node: SessionNode) => boolean,
 ): SessionNode[] {
   const actionable = new Set<string>();
-  const key = (node: SessionNode) => folderIdentityKey(node.serverId, node.session.location.directory);
   const collect = (entries: readonly SessionNode[]) => {
     for (const node of entries) {
-      if (needsInput(node)) actionable.add(key(node));
+      if (needsInput(node)) actionable.add(nodeFolderKey(node));
       collect(node.children);
     }
   };
@@ -251,7 +261,8 @@ export function filterMissingFolderNodes(
   const visit = (entries: readonly SessionNode[]): SessionNode[] =>
     entries.flatMap((node) => {
       const children = visit(node.children);
-      if (identities.get(key(node)) === null && !actionable.has(key(node))) return children;
+      const key = nodeFolderKey(node);
+      if (identities.get(key) === null && !actionable.has(key)) return children;
       return [shownRows(node, children)];
     });
   return visit(nodes);
