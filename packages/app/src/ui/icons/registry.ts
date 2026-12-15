@@ -137,6 +137,7 @@ import i_opendesign from "../../../assets/icons/custom/opendesign.svg";
 import i_panel from "../../../assets/icons/custom/panel.svg";
 import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
+import i_work from "../../../assets/icons/custom/work.svg";
 
 /** The 106 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
@@ -249,7 +250,7 @@ export const LUCIDE_ICON_NAMES = [
 ] as const;
 
 /** The brand marks and the Ink & Signal mockup's glyphs. */
-export const CUSTOM_ICON_NAMES = ["architect", "azure", "chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks"] as const;
+export const CUSTOM_ICON_NAMES = ["architect", "azure", "chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
 
 export type LucideIconName = (typeof LUCIDE_ICON_NAMES)[number];
 export type CustomIconName = (typeof CUSTOM_ICON_NAMES)[number];
@@ -386,6 +387,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "panel": i_panel,
   "sidebar": i_sidebar,
   "tasks": i_tasks,
+  "work": i_work,
 };
 
 /** Assets at another stroke width: `STROKE_VARIANTS[width][name]`. */
