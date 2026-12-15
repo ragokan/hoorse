@@ -255,8 +255,10 @@ export class OpenCodePush {
 
   /** "Needs you" and the session's title only: nothing from the item's text leaves the host. */
   private async pushNeed(sessionID: string): Promise<void> {
+    // The audience names whose phones hear about this session, as for completions.
+    await this.readAudience(sessionID);
     // A session whose chat is focused on a visible client already shows its need: no push.
-    if (this.closed || this.focused(sessionID) || !this.hasTokens()) return;
+    if (this.closed || this.focused(sessionID) || !this.hasTokens(sessionID)) return;
     const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(5_000)]);
     signal.throwIfAborted();
     const session = await this.readSession(sessionID, signal);
@@ -267,7 +269,7 @@ export class OpenCodePush {
       sessionID,
       session,
     });
-    if (payload) await this.options.send(payload, signal);
+    if (payload) await this.options.send(payload, signal, this.allowed(sessionID));
   }
 
   /** Counted on arrival, before the event waits for restore, so a catch-up sees it at once. */
