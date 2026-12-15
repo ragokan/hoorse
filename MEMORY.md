@@ -414,10 +414,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - On the Trustme web shell, keep browser E2EE on `/ws/e2ee` with `nobleE2eePrimitives`; report before any
   plaintext fallback. The bootstrap host saves the page's own origin as `ws(s)://<host>/ws`, no pairing or
   password behind Access.
-- NSH Android manifest meta-data can select channel resources through `nsh.json`
-  `android.manifestPlaceholders`; `ext/hoorse-push` holds both channels' notification drawables/colours and
-  `HoorsePush.java` reads the named resource ids from meta-data instead of hardcoding a colour. Rebuild both
-  `hoorse-push-res.aar` and `hoorse-push-glue.jar` after changing them.
+- No `android.manifestPlaceholders` in a crate's manifest meta-data: `nsh test --target android`'s shared test host reads no
+  app's `nsh.json`, leaves them empty and `aapt2` fails every `device-test.sh android` run (2026-12-16). NSH has no
+  default for a placeholder and rejects `tools:replace`; a channel selects resources by listing an AAR of the same
+  resource names first in its manifest's `android.libraries` (an app's library wins over a crate's): Trustme's
+  `trustme-push-res.aar` over `ext/hoorse-push`'s `hoorse-push-res.aar`. `HoorsePush.java` reads the resource ids from
+  meta-data instead of hardcoding a colour. Rebuild the AARs (`build-res.sh`) and `hoorse-push-glue.jar` after changing them.
 - Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.

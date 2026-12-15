@@ -86,13 +86,15 @@ builder Agent screens are separate tracks, and the sealed `/genui/frame` widget 
 without it they carry Hoorse's version and build. Mac and iOS get their own dark icon variants through
 `scripts/app-icon.mjs`; Android's adaptive and monochrome icons come from the manifest.
 
-Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` packs both channels'
-drawables and colours into `android/libs/hoorse-push-res.aar`, `Cargo.toml` refers to them through the app manifest
-placeholders `${push_icon}` and `${push_icon_color}`, `nsh.json` sets Hoorse's values and the Trustme channel
-manifest overrides them with `trustme_notification_icon` and `trustme_notification_icon_color`. `HoorsePush.java` reads
-those manifest meta-data resource ids for both FCM's background display and its foreground builder, so no channel colour
-is hardcoded; `android/build-glue.sh` rebuilds the jar. `scripts/channel.test.mjs` checks the AAR contents, the colour
-values and the placeholder wiring. The Android package script compares the installed package's signing certificate
+Trustme's Android notification icon and colour are in `ext/hoorse-push`: `android/build-res.sh` builds
+`android/libs/hoorse-push-res.aar` (Hoorse's) and `android/libs/trustme-push-res.aar`, both defining drawable
+`notification_icon` and colour `notification_icon_color`, which `Cargo.toml`'s FCM meta-data names. The crate lists Hoorse's
+AAR; the Trustme channel manifest (`scripts/channel.mjs`) lists its own first in `android.libraries`, and an app's library
+wins over a crate's for a resource of one name, so Trustme's APK gets Trustme's. There are no manifest placeholders: the
+shared test host that `nsh test --target android` installs reads no app's `nsh.json` and leaves them empty, which `aapt2`
+rejects. `HoorsePush.java` reads those manifest meta-data resource ids for both FCM's background display and its foreground
+builder, so no channel colour is hardcoded; `android/build-glue.sh` rebuilds the jar. `scripts/channel.test.mjs` checks
+the AAR contents, the colour values and the wiring. The Android package script compares the installed package's signing certificate
 before any Trustme install-over and never uninstalls; iOS device builds are never installed by the script.
 
 ## Beta train and devices
