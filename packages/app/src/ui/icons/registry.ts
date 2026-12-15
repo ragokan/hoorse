@@ -42,6 +42,7 @@ import i_file_exclamation_point from "../../../assets/icons/lucide/file-exclamat
 import i_file_symlink from "../../../assets/icons/lucide/file-symlink.svg";
 import i_file_text from "../../../assets/icons/lucide/file-text.svg";
 import i_files from "../../../assets/icons/lucide/files.svg";
+import i_flag from "../../../assets/icons/lucide/flag.svg";
 import i_focus from "../../../assets/icons/lucide/focus.svg";
 import i_folder from "../../../assets/icons/lucide/folder.svg";
 import i_folder_git_2 from "../../../assets/icons/lucide/folder-git-2.svg";
@@ -139,7 +140,7 @@ import i_sidebar from "../../../assets/icons/custom/sidebar.svg";
 import i_tasks from "../../../assets/icons/custom/tasks.svg";
 import i_work from "../../../assets/icons/custom/work.svg";
 
-/** The 106 Lucide icons the app uses, canonical names. */
+/** The 107 Lucide icons the app uses, canonical names. */
 export const LUCIDE_ICON_NAMES = [
   "apple",
   "archive",
@@ -182,6 +183,7 @@ export const LUCIDE_ICON_NAMES = [
   "file-symlink",
   "file-text",
   "files",
+  "flag",
   "focus",
   "folder",
   "folder-git-2",
@@ -301,6 +303,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "file-symlink": i_file_symlink,
   "file-text": i_file_text,
   "files": i_files,
+  "flag": i_flag,
   "focus": i_focus,
   "folder": i_folder,
   "folder-git-2": i_folder_git_2,

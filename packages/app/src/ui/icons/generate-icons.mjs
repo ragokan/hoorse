@@ -21,7 +21,7 @@ const ICONS = [
   "chevron-right", "chevron-up", "circle", "circle-alert", "circle-check", "circle-dot", "circle-minus",
   "circle-question-mark", "circle-x", "clipboard-paste", "copy", "corner-down-left", "cpu", "diff", "download",
   "external-link", "eye", "eye-off", "file", "file-diff", "file-exclamation-point", "file-symlink", "file-text",
-  "files", "focus", "folder", "folder-git-2", "folder-minus", "folder-open", "folder-plus", "git-branch", "git-commit-horizontal", "git-pull-request", "globe",
+  "files", "flag", "focus", "folder", "folder-git-2", "folder-minus", "folder-open", "folder-plus", "git-branch", "git-commit-horizontal", "git-pull-request", "globe",
   "hash", "house", "image", "image-off", "info", "keyboard", "laptop", "layers", "link-2", "list-tree", "maximize-2",
   "message-square", "message-square-plus", "minimize-2", "monitor", "monitor-smartphone", "palette", "paperclip",
   "pencil", "pin", "pin-off", "play", "plug", "plus", "puzzle", "refresh-cw", "rotate-ccw-clock", "rotate-cw",

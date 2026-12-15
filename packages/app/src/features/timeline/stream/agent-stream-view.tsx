@@ -10,7 +10,7 @@
 // Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, reduceMotion, signal, untracked, View } from "nsh";
 import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -97,6 +97,8 @@ import {
 import { QuestionAnswerCard } from "../rows/question-answer";
 import { GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT, ThoughtRow, ToolCall, type ToolCallProps } from "../rows/tool-call";
 import { ToolCallSheet } from "../rows/tool-call-sheet";
+import { NeedsUserRow, needsUserOfItem } from "../rows/needs-user";
+import { isJumpMessage, isJumpToolCall, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
 import { TurnStatsButton } from "../rows/turn-stats";
@@ -122,19 +124,39 @@ interface StreamModel {
   env: TimelineEnvironment;
   presentation: () => StreamPresentation;
   stats: TurnStatsSource;
+  /** The row a jump landed on (tinted surface2 until its timer clears it, or null). */
+  jumpTint: () => string | null;
   /** A row's measured height changed (the rail's reading line walks measured heights only). */
   onRowLayout?: (id: string, height: number) => void;
 }
+
+/** How long a jumped-to row stays tinted surface2 before its background clears. */
+export const JUMP_TINT_MS = 1200;
 
 // ---------------------------------------------------------------------------------------------
 // Tool calls
 
 function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: number; standalone?: boolean; model: StreamModel }) {
   const question = untracked(() => isQuestionCard(props.item()));
-  const source = untracked(() => props.item().payload.source);
   if (question) {
     return <QuestionAnswerCard detail={(props.item().payload.data as { detail: Parameters<typeof QuestionAnswerCard>[0]["detail"] }).detail} />;
   }
+  // A needs_user call is the Needs you block (section 9.6) once its input reads: a call still streaming its JSON has
+  // no title yet and keeps its generic row until then. Reactive, so the row switches when the input completes.
+  const needs = computed(() => needsUserOfItem(props.item()));
+  return (
+    <If
+      when={needs()}
+      else={<GenericToolCall item={props.item} maxDetailHeight={props.maxDetailHeight} standalone={props.standalone} model={props.model} />}
+    >
+      {(block) => <NeedsUserRow title={block().title} detail={block().detail} tinted={() => props.model.jumpTint() === props.item().id} />}
+    </If>
+  );
+}
+
+/** A tool call's generic row: an agent call's `ToolCall`, or an orchestrator call's. */
+function GenericToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: number; standalone?: boolean; model: StreamModel }) {
+  const source = untracked(() => props.item().payload.source);
   if (source === "agent") {
     const data = () => (props.item().payload as Extract<ToolCallItem["payload"], { source: "agent" }>).data;
     return (
@@ -171,7 +193,7 @@ function sheetCallOf(item: StreamItem | undefined, cwd: string | undefined): Too
   if (item?.kind === "thought") {
     return { itemId: item.id, toolName: "thinking", args: item.text, status: item.status === "ready" ? "completed" : "executing" };
   }
-  if (item?.kind !== "tool_call" || isQuestionCard(item)) return null;
+  if (item?.kind !== "tool_call" || isQuestionCard(item) || needsUserOfItem(item)) return null;
   if (item.payload.source === "agent") {
     const data = item.payload.data;
     return {
@@ -472,6 +494,11 @@ export interface AgentStreamController {
   scrollToEnd(animated?: boolean): void;
   /** Opens "Jump to earlier prompt" (the `session.prompt-jump` action). */
   openPromptJump(): void;
+  /**
+   * Scrolls to a message's first row, or to its tool call's row when `callID` is given (loading older
+   * pages until it is loaded), then tints the row surface2 for 1.2 s. False when the row cannot be found.
+   */
+  jumpToMessage(messageID: string, callID?: string): Promise<boolean>;
 }
 
 export interface AgentStreamViewProps {
@@ -640,7 +667,14 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     }
     return undefined;
   };
-  const model: StreamModel = { env, presentation, stats: createTurnStats(timeline) };
+  // A jump landing: the row id tinted surface2 for JUMP_TINT_MS (cleared early by the next jump or unmount).
+  const jumpTint = signal<string | null>(null);
+  let jumpTintTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => {
+    clearTimeout(jumpTintTimer);
+    jumpTintTimer = undefined;
+  });
+  const model: StreamModel = { env, presentation, stats: createTurnStats(timeline), jumpTint };
 
   let list: ListRef | undefined;
   const nearBottom = signal(true);
@@ -1181,18 +1215,54 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   }));
   cleanup(cancelDisclosure);
 
-  const userItemOf = (messageID: string) =>
-    streamItems().find((item) => item.kind === "user_message" && (item.messageId === messageID || item.id === messageID));
-  const jumpToPrompt = async (messageID: string) => {
+  // A jump's target: the row of the tool call `callID` of `messageID` (its tool row, or the group
+  // hosting it when folded), else the first row of `messageID` itself.
+  const jumpTargetOf = (messageID: string, callID?: string) => {
+    if (callID) {
+      const direct = findRow((row) => isJumpToolCall(row.item, messageID, callID));
+      if (direct) return { row: direct, groupId: undefined as string | undefined };
+      // Folded into a tool call group: its host row opens the group holding the call.
+      const source = rows();
+      for (let index = 0; index < source.length; index++) {
+        const host = source.at(index)!;
+        const group = presentation().groupsByHostId.get(host.item.id);
+        if (group?.run.calls.some((call) => isJumpToolCall(call, messageID, callID))) return { row: host, groupId: host.item.id };
+      }
+    }
+    const first = findRow((row) => isJumpMessage(row.item, messageID));
+    return first ? { row: first, groupId: undefined as string | undefined } : undefined;
+  };
+  /** Scrolls to a message (or its tool call) and tints the row surface2 for 1.2 s unless Reduce Motion is on. */
+  const jumpToMessage = async (messageID: string, callID?: string): Promise<boolean> => {
     cancelRestore();
     try {
-      await loadOlderUntil(() => userItemOf(messageID) !== undefined);
+      await waitForInitialHistory();
+      await loadOlderUntil(() => jumpTargetOf(messageID, callID) !== undefined);
     } catch {
-      // The source drops a jump whose window failed to load (`onJumpError`).
+      // A jump whose window failed to load lands nowhere (false below).
     }
-    const item = userItemOf(messageID);
-    if (item) revealItem(item.id, 0, -PROMPT_JUMP_TOP_INSET);
+    const target = jumpTargetOf(messageID, callID);
+    if (!target) return false;
+    if (target.groupId) {
+      const group = presentation().groupsByHostId.get(target.groupId);
+      env.view.setGroupExpanded(target.groupId, true, (group?.run.calls.length ?? 0) >= INLINE_GROUP_VIRTUALIZE_CALLS);
+    }
+    if (!revealItem(target.row.item.id, 0, -PROMPT_JUMP_TOP_INSET)) return false;
+    clearTimeout(jumpTintTimer);
+    jumpTintTimer = undefined;
+    if (reduceMotion()) {
+      jumpTint.set(null);
+    } else {
+      const tintedId = target.row.item.id;
+      jumpTint.set(tintedId);
+      jumpTintTimer = setTimeout(() => {
+        jumpTintTimer = undefined;
+        if (untracked(jumpTint) === tintedId) jumpTint.set(null);
+      }, JUMP_TINT_MS);
+    }
+    return true;
   };
+  cleanup(registerStreamJumper({ hostId: env.host.id, sessionId: timeline.sessionID }, jumpToMessage));
 
   // A prompt went out: follow the transcript to its very end. The List drops an animated scrollToEnd's end target when
   // its rows change (NSH core/list.rs `ListState::splice`) and follows a growing end only from the end itself, so the
@@ -1218,6 +1288,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       list?.scrollToEnd({ animated });
     },
     openPromptJump: () => pickerOpen.set(true),
+    jumpToMessage,
   });
 
   // A flick toward older messages closes the software keyboard. Native only: the desktop and the web have no
@@ -1377,7 +1448,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           </View>
         </If>
         <If when={railShown()}>
-          <ChatOutlineRail prompts={prompts()} activeMessageID={activePromptID()} onJumpToPrompt={(id) => void jumpToPrompt(id)} />
+          <ChatOutlineRail prompts={prompts()} activeMessageID={activePromptID()} onJumpToPrompt={(id) => void jumpToMessage(id)} />
         </If>
         <View
           class={cx(
@@ -1417,7 +1488,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             loading={promptsLoading()}
             failed={promptsFailed()}
             retry={() => void readIndex()}
-            jump={(id) => void jumpToPrompt(id)}
+            jump={(id) => void jumpToMessage(id)}
             onClose={() => pickerOpen.set(false)}
           />
         </If>
