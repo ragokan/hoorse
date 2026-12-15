@@ -11,7 +11,7 @@ import {
 import { ICON_BUTTON_SIZING, OVERLAY_TOOLBAR_GAPS, OVERLAY_TOOLBAR_INSET } from "../mobile/sizing";
 import { rowActionHitSlop as historyRowActionHitSlop } from "../../features/history/ui/rows";
 import { findButtonHitSlop } from "../../features/timeline/find/chat-find-widget";
-import { filePagerButtonHitSlop } from "../../features/files/components/text-file";
+import { fileToolbarButtonHitSlop } from "../../features/files/components/text-file";
 import { explorerToolbarHitSlop } from "../../features/files/components/FileExplorerPane";
 import { showMoreHitSlop } from "../../features/timeline/rows/messages";
 
@@ -46,7 +46,7 @@ test("IconButton frames and glyphs: small 20 / 14 pointer, large 28 / 16 pointer
 });
 
 test("neighbours capped at half their gap: horizontal slop never overlaps; vertical keeps the 28 pt floor; touch stays none", () => {
-  expect([historyRowActionHitSlop, findButtonHitSlop, filePagerButtonHitSlop].map((resolve) => resolve("pointer"))).toEqual([
+  expect([historyRowActionHitSlop, findButtonHitSlop, fileToolbarButtonHitSlop].map((resolve) => resolve("pointer"))).toEqual([
     { top: 4, bottom: 4, left: 4, right: 4 },
     { top: 4, bottom: 4, left: 2, right: 2 },
     { top: 4, bottom: 4, left: 2, right: 2 },
@@ -54,7 +54,7 @@ test("neighbours capped at half their gap: horizontal slop never overlaps; verti
   // History row actions sit 8 pt apart on a pointer: 4 pt each side brings the 20 pt frame to 28 wide.
   const slop = historyRowActionHitSlop("pointer")!;
   expect(ICON_BUTTON_SIZING.small.pointer + (slop.left ?? 0) + (slop.right ?? 0)).toBeGreaterThanOrEqual(28);
-  for (const resolve of [historyRowActionHitSlop, findButtonHitSlop, filePagerButtonHitSlop]) {
+  for (const resolve of [historyRowActionHitSlop, findButtonHitSlop, fileToolbarButtonHitSlop]) {
     expect(resolve("touch")).toBeUndefined();
   }
   // 4 pt gap, 2 pt each side: the two press areas meet at the middle and do not cross.

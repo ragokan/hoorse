@@ -51,7 +51,7 @@ test("the file tab, its close cross and the file actions; the tree; the Markdown
   }
   expect(app.shows("id:file-reveal")).toBe(false);
 
-  // A .mjs file: the native table names its fence "javascript", so the engine colors it (plain through the web name "mjs").
+  // A .mjs file: the Editor colors it by its extension, as JavaScript.
   await app.host.send("files.openLine", { path: "src/retry/index.mjs" });
   await app.waitFor("role:tab[index.mjs]", { timeout: 15_000 });
   await app.waitFor("id:file-code-viewer");

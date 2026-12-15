@@ -214,7 +214,7 @@ describe("files-links.test", () => {
     app.dispose();
   });
 
-  test("markdown: a link to a line opens the file on Source, on the page that holds the line", async () => {
+  test("markdown: a link to a line opens the file on Source at that line", async () => {
     const app = await openFiles();
     await app.press("label:docs");
     await app.waitFor("label:with-image.md");

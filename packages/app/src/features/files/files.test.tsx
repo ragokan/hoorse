@@ -1,5 +1,5 @@
 // The Files feature headless: the explorer (tree, expand, hidden files, refresh, filter, context menu),
-// the read-only file viewer (source in the chat's code block, paged every 1,000 lines, following
+// the read-only file viewer (source in one read-only Editor, following
 // changes on disk; the Markdown preview with Preview | Source, a line target, a file over 1 MiB) and
 // the panel's tab row ("+" menu, file tab icon and menu). Runs against the fixture app with extra files
 // (dev/fixture-files.ts).
@@ -157,13 +157,12 @@ test("open: a file opens in the preview tab as highlighted source with its toolb
   await app.press("label:package.json");
   await app.waitFor("id:file-code-viewer");
   expect(app.shows("id:file-panel-bar")).toBe(true);
-  // The pager counts a trailing newline's empty last line.
+  // The count includes a trailing newline's empty last line.
   expect(app.texts()).toContain("6 lines");
   expect(app.texts()).toContain("65 B");
-  // The file's text, with no Preview | Source control and no pages.
+  // The file's text, with no Preview | Source control.
   expect(app.texts().some((text) => text.includes('"name": "aurora"'))).toBe(true);
   expect(app.shows("id:file-preview-mode")).toBe(false);
-  expect(app.shows("id:file-code-page")).toBe(false);
   // The tab row shows the file's tab, selected.
   expect(app.shows("role:tab[package.json]")).toBe(true);
   // A second look-up replaces the preview tab instead of adding one.
@@ -247,13 +246,11 @@ test("html: opens as source, with no Preview", async () => {
   app.dispose();
 });
 
-test("a file of 2,500 lines reads in one Editor on desktop: no pages, the toolbar counts every line", async () => {
+test("a file of 2,500 lines reads in one Editor on desktop: the toolbar counts every line", async () => {
   const app = await openFiles();
   await openFile(app, "docs", "paged.ts");
   await app.waitFor("id:file-code-editor");
   expect(app.texts()).toContain("2,500 lines");
-  expect(app.shows("id:file-code-page")).toBe(false);
-  expect(app.shows("id:file-code-next-page")).toBe(false);
   expect(app.texts().some((text) => text.includes("row1 = 1"))).toBe(true);
   app.dispose();
 });
@@ -292,7 +289,6 @@ test("markdown over 1 MiB opens on Source, in one Editor on desktop, and Preview
   expect(app.shows("id:file-preview-mode")).toBe(true);
   expect(app.shows("id:markdown-preview-body")).toBe(false);
   expect(app.texts()).toContain("36,003 lines");
-  expect(app.shows("id:file-code-page")).toBe(false);
   expect(app.texts()).toContain("1.0 MB");
   app.dispose();
 });

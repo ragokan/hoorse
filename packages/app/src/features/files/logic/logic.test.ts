@@ -2,7 +2,6 @@
 // Run: nsh test src/features/files/logic/logic.test.ts
 import { describe, expect, test } from "nsh/test";
 import { codeFenceLanguage, fencedCode } from "./code-fence";
-import { codePageForLine, splitCodePages, WHOLE_FILE_LIMITS } from "./code-pages";
 import type { HostStore } from "../../../core";
 import { hostFileSession } from "../state/file-session";
 import { FileHandle, type FileContents } from "./file-handle";
@@ -65,74 +64,6 @@ describe("code-fence.test", () => {
       expect(fencedCode("```md\n# Title\n```", "md")).toBe("````md\n```md\n# Title\n```\n````");
       // A plain file has no info string.
       expect(fencedCode("x", "")).toBe("```\nx\n```");
-    });
-  });
-});
-
-describe("code-pages.test", () => {
-  const text = (lines: number) => Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join("\n");
-  const pageText = (source: string, limits?: { maxLines: number; maxChars: number }) =>
-    splitCodePages(source, limits).map((page) => source.slice(page.start, page.end));
-
-  describe("WHOLE_FILE_LIMITS", () => {
-    test("the whole text is one page; a trailing newline's empty line is a line", () => {
-      expect(splitCodePages("a\nb", WHOLE_FILE_LIMITS)).toEqual([{ start: 0, end: 3, firstLine: 1, lastLine: 2 }]);
-      expect(splitCodePages("a\nb\n", WHOLE_FILE_LIMITS)).toEqual([{ start: 0, end: 4, firstLine: 1, lastLine: 3 }]);
-      expect(splitCodePages("", WHOLE_FILE_LIMITS)).toEqual([{ start: 0, end: 0, firstLine: 1, lastLine: 1 }]);
-    });
-
-    test("a file of 20,000 lines is one page, where the phone pages it every 1,000", () => {
-      const source = text(20_000);
-      expect(splitCodePages(source, WHOLE_FILE_LIMITS)).toEqual([{ start: 0, end: source.length, firstLine: 1, lastLine: 20_000 }]);
-      expect(splitCodePages(source)).toHaveLength(20);
-    });
-  });
-
-  describe("splitCodePages", () => {
-    test("ends a page after its line limit without losing or repeating a line", () => {
-      const source = text(7);
-      const pages = splitCodePages(source, { maxLines: 3, maxChars: 1_000 });
-      expect(pages.map(({ firstLine, lastLine }) => [firstLine, lastLine])).toEqual([
-        [1, 3],
-        [4, 6],
-        [7, 7],
-      ]);
-      expect(pageText(source, { maxLines: 3, maxChars: 1_000 }).join("\n")).toBe(source);
-    });
-
-    test("pages every 1,000 lines by default", () => {
-      const pages = splitCodePages(text(2_500));
-      expect(pages.map(({ firstLine, lastLine }) => [firstLine, lastLine])).toEqual([
-        [1, 1_000],
-        [1_001, 2_000],
-        [2_001, 2_500],
-      ]);
-    });
-
-    test("ends a page before the line that would pass its character budget", () => {
-      const source = ["aaaa", "bbbb", "cccc"].join("\n");
-      expect(pageText(source, { maxLines: 100, maxChars: 10 })).toEqual(["aaaa\nbbbb", "cccc"]);
-    });
-
-    test("continues a line longer than a page on the next page", () => {
-      const source = `short\n${"x".repeat(25)}\nend`;
-      const limits = { maxLines: 100, maxChars: 10 };
-      const pages = splitCodePages(source, limits);
-      expect(pageText(source, limits)).toEqual(["short", "xxxxxxxxxx", "xxxxxxxxxx", "xxxxx\nend"]);
-      expect(pages.map(({ firstLine, lastLine }) => [firstLine, lastLine])).toEqual([
-        [1, 1],
-        [2, 2],
-        [2, 2],
-        [2, 3],
-      ]);
-    });
-
-    test("finds the page holding a line", () => {
-      const pages = splitCodePages(text(7), { maxLines: 3, maxChars: 1_000 });
-      expect(codePageForLine(pages, 1)).toBe(0);
-      expect(codePageForLine(pages, 4)).toBe(1);
-      expect(codePageForLine(pages, 7)).toBe(2);
-      expect(codePageForLine(pages, 99)).toBe(2);
     });
   });
 });

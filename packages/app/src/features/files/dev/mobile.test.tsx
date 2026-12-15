@@ -136,9 +136,14 @@ test("android phone: a result of the filter opens its file in the sheet", async 
 test("android phone: a line target scrolls the code to the line", async () => {
   using app = await openFiles(PHONE);
   await app.host.send("files.openLine", { path: "docs/paged.ts", lineStart: 1500 });
-  await app.waitFor("text:1,001–2,000");
-  const viewer = app.layout("id:file-code-viewer");
-  await app.waitUntil(() => (app.layout("id:file-code-block")?.y ?? 0) < (viewer?.y ?? 0) - 100);
+  await app.waitFor("id:file-code-editor");
+  // The Editor reveals the line: its row is in the box.
+  const rowInView = (text: string) => {
+    const row = app.layout(`text:${text}`);
+    const box = app.layout("id:file-code-editor");
+    return Boolean(row && box && row.y >= box.y && row.y < box.y + box.height);
+  };
+  await app.waitUntil(() => rowInView("export const row1500 = 1500;"));
 });
 
 for (const size of [PHONE, SPLIT_VIEW]) {
