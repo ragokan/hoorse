@@ -28,6 +28,15 @@ test("the composer text takes the chat body's 500, except regular 400 on the Mac
   }
 });
 
+test("an input inside BookTextProvider takes the composer weight: 400 on the Mac, 500 elsewhere", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+    const app = await open(ENTRY, { platform, width: 900, height: 700 });
+    await app.waitFor("text:Scoped input text");
+    expect([platform, app.spanStyle("text:Scoped input text").fontWeight]).toEqual([platform, weight]);
+    app.dispose();
+  }
+});
+
 test("code draws at the regular 400 (SF Mono Regular on the Mac) unless a role asks for bold", async () => {
   const mac = await open(ENTRY, { platform: "macos", width: 900, height: 700 });
   await mac.waitFor("text:Mono text");

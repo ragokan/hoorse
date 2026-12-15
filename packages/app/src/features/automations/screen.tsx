@@ -10,7 +10,7 @@ import { effect, signal, untracked, View } from "nsh";
 import { MenuHeader, navigate, whileAppDataActive, type Route } from "../../app";
 import { useCore, type SessionInfo } from "../../core";
 import { isAutomationsDisabled } from "../../core/ext";
-import { ALL_HOSTS, Button, HostFilter, Icon, ScrollArea, SegmentedControl, Spinner, UiText } from "../../ui";
+import { ALL_HOSTS, BookTextProvider, Button, HostFilter, Icon, ScrollArea, SegmentedControl, Spinner, UiText } from "../../ui";
 import { hostLabel } from "../hosts";
 import { AutomationDetail } from "./detail";
 import {
@@ -107,6 +107,7 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
     closeSheet();
   };
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="automations-screen">
       <MenuHeader title="Automations" />
       <Toolbar
@@ -155,6 +156,7 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
         )}
       </If>
     </View>
+    </BookTextProvider>
   );
 }
 

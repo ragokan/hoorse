@@ -16,7 +16,7 @@ import {
   registerAction,
 } from "../../../app";
 import { useCore } from "../../../core";
-import { ALL_HOSTS, Button, HostFilter, SearchField, Spinner, UiText } from "../../../ui";
+import { ALL_HOSTS, BookTextProvider, Button, HostFilter, SearchField, Spinner, UiText } from "../../../ui";
 import { hostLabel } from "../../hosts";
 import { coreBulkHost, createHistoryBulk } from "../bulk";
 import { activeHistoryFilters, DEFAULT_HISTORY_FILTERS, historyFilters, setHistoryFilters } from "../logic/filters";
@@ -94,6 +94,7 @@ export function HistoryScreen() {
   const back = () => navigate(hostId() === ALL_HOSTS ? { kind: "open-project" } : { kind: "new", hostId: hostId() });
 
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="history-screen">
       <FocusRegionView region={list} focusOnMount class="min-h-0 flex-1" testID="history-focus-scope">
       <MenuHeader title="History" titleTestID="page-title" />
@@ -199,5 +200,6 @@ export function HistoryScreen() {
       </View>
       </FocusRegionView>
     </View>
+    </BookTextProvider>
   );
 }

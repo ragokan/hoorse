@@ -28,7 +28,7 @@ import {
   type ScreenProps,
   type SettingsPage,
 } from "../../app";
-import { ComboboxPopover, cx, densityIconSize, Icon, IconButton, type IconName, TOOLTIP_DELAY, UiText } from "../../ui";
+import { BookTextProvider, ComboboxPopover, cx, densityIconSize, Icon, IconButton, type IconName, TOOLTIP_DELAY, UiText } from "../../ui";
 import { AddHostDialogs, openAddHost } from "../hosts/add-host";
 import { HostStatusDot } from "../hosts/HostStatusDot";
 import { hostLabel, sortedHosts } from "../hosts/model";
@@ -480,11 +480,13 @@ export function SettingsScreen(props: ScreenProps<"settings">) {
     </If>
   );
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="settings-screen">
       <If when={isCompact()} else={wide()}>
         {compact()}
       </If>
       <AddHostDialogs />
     </View>
+    </BookTextProvider>
   );
 }

@@ -22,7 +22,7 @@ import {
   type AddProjectMethodId,
   type HostStore,
 } from "../../core";
-import { BareInput, BottomSheet, Icon, Kbd, PanelDialog, PanelDialogPanel, Pressable, SHEET_BACKDROP_OPACITY, UiText, cx, type IconName, useSheetHiddenBottom } from "../../ui";
+import { BareInput, BookTextProvider, BottomSheet, Icon, Kbd, PanelDialog, PanelDialogPanel, Pressable, SHEET_BACKDROP_OPACITY, UiText, cx, type IconName, useSheetHiddenBottom } from "../../ui";
 import { hostLabel, openAddHost } from "../hosts";
 import { browseAvailable, browseProjectDirectory } from "./browse";
 import { addProjectRequest, closeAddProject, openNewSessionInFolder, type AddProjectRequest } from "./flow-store";
@@ -152,15 +152,17 @@ export function AddProjectFlowHost() {
   const flows = () => (
     <Each of={requests()} key={(request: AddProjectRequest) => request.id}>
       {(request: () => AddProjectRequest) => (
-        <AddProjectFlow
-          preferredHostId={request().preferredHostId}
-          onClose={closeAddProject}
-          onSelect={(hostId, directory) => {
-            const onSelect = request().onSelect ?? openNewSessionInFolder;
-            closeAddProject();
-            onSelect(hostId, directory);
-          }}
-        />
+        <BookTextProvider>
+          <AddProjectFlow
+            preferredHostId={request().preferredHostId}
+            onClose={closeAddProject}
+            onSelect={(hostId, directory) => {
+              const onSelect = request().onSelect ?? openNewSessionInFolder;
+              closeAddProject();
+              onSelect(hostId, directory);
+            }}
+          />
+        </BookTextProvider>
       )}
     </Each>
   );

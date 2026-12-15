@@ -31,7 +31,7 @@ import {
   type MachineDaemons,
   type MachineRoute,
 } from "../../core/ext";
-import { Alert, ScrollArea, SegmentedControl, Select, Spinner, UiText } from "../../ui";
+import { Alert, BookTextProvider, ScrollArea, SegmentedControl, Select, Spinner, UiText } from "../../ui";
 import { hostLabel } from "../hosts";
 import { MachineApps } from "./apps";
 import { MachineRings } from "./rings";
@@ -61,6 +61,7 @@ export function MachineScreen() {
   const labels = computed(() => new Map(hosts().map((host) => [host.id, hostLabel(host)] as const)));
   // The source keys MachineHost by the machine: a new machine starts a new view (its own sort and polling).
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="machine-screen">
       <Each of={[machine()?.key ?? ""]} key={(key) => key}>
         {(key) => (
@@ -74,6 +75,7 @@ export function MachineScreen() {
         )}
       </Each>
     </View>
+    </BookTextProvider>
   );
 }
 

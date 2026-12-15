@@ -581,3 +581,11 @@ test("the host page's Edit label button keeps its 22 pt frame and reaches 44 on 
   expect(button.width + 2 * 8).toBeGreaterThanOrEqual(28);
   mac.dispose();
 });
+
+
+test("weights: per-host settings regular labels are 500", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  await app.waitFor("text:Installed version");
+  expect(app.spanStyle("text:Installed version").fontWeight).toBe(500);
+  app.dispose();
+});

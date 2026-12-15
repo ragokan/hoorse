@@ -22,6 +22,10 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Several hosts:** connect straight to each machine's daemon, with encrypted backup routes, a
   Machine view of CPU, memory and disk, and Usage for Claude, Azure, OpenDesign and OpenCode Go limits.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.
+- **Reading weight:** Choose host, Add project, Usage, Hosts, Settings (including per-host pages),
+  Machine, Automations and History draw their regular text at the chat's reading weight (500);
+  heavier labels, headings and buttons are unchanged. The sidebar's Settings tooltip now ends at
+  its gear button instead of crossing the sidebar's edge.
 - **A daemon and a CLI** (`hoorse`): the Bun daemon bridges OpenCode to the apps over an
   authenticated WebSocket, and the CLI administers it.
 - **oc-plugin** (hoorse-oc-plugin), the OpenCode plugin for subagents, the Claude pool and accounts,

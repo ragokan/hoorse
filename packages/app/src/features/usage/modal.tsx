@@ -11,7 +11,7 @@ import { claudePool, pinUsageWindow } from "../../core/ext";
 import { AzureCostsSection } from "./azure-costs-card";
 import { azureCostWindow, showsAzureCosts } from "./azure-costs";
 import { useAzureCosts } from "./use-azure-costs";
-import { Alert, Button, Dialog } from "../../ui";
+import { Alert, BookTextProvider, Button, Dialog } from "../../ui";
 import { hostLabel } from "../hosts";
 import { ClaudePoolCard, showsClaudePool } from "./claude";
 import { UsageControls, type UsageHostSelection } from "./controls";
@@ -33,6 +33,7 @@ export function UsageModal() {
   };
   return (
     // The host filter's label gives way at phone widths, so "Usage" stays readable.
+    <BookTextProvider>
     <Dialog
       open={usageModalOpen()}
       onClose={closeUsageModal}
@@ -58,6 +59,7 @@ export function UsageModal() {
         </If>
       </View>
     </Dialog>
+    </BookTextProvider>
   );
 }
 
