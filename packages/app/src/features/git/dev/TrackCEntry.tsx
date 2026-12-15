@@ -15,7 +15,7 @@
 //   "git.restore" { action }        drop a persistent git.fail for `action`
 //   "git.throw" { action, message } the next call of `action` rejects with `message`
 //   "git.delay" { action, ms }      delay the next call of `action` by ms (pending states)
-//   "git.patch" { root, patch }     merge fields into a FakeRepo and emit filesystem.changed (upstream, ahead, branches, commits, ...)
+//   "git.patch" { root, patch }     merge fields into a FakeRepo and emit filesystem.changed and vcs.branch.updated (upstream, ahead, branches, commits, ...)
 //   "git.statusMock" { answer }     merge fields into every status answer until answer is null (operation, detached, ...)
 //   "git.commitDiffMock" { root, sha, answer }  the next commitDiff answer is `answer` (binary, tooLarge, truncated, long patches)
 //   "git.discard" { root, paths, untracked? }   call Track C's registered gitDialogs().confirmDiscard; the answer lands in DISCARD_KEY
@@ -135,6 +135,9 @@ host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => f
 host.on<{ root: string; patch: Record<string, unknown> }>("git.patch", (data) => {
   // Emit through `update` so subscribers re-read (a test changing a repo's branches, upstream, ahead/behind or commits).
   transport.git.update(data.root, (repo) => Object.assign(repo, data.patch));
+  // A branch, upstream or commit change comes with the branch event OpenCode sends; file writes alone no
+  // longer re-read the branch list or the history on a fast beat.
+  transport.emit("vcs.branch.updated", {}, { location: { directory: data.root } });
 });
 host.on<{ action: GitMethod; ms: number }>("git.delay", (data) => {
   const git = transport.git as unknown as Record<string, (...args: unknown[]) => unknown>;

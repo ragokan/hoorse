@@ -70,8 +70,11 @@ is live in every visible folder:
 - File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
   and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
   rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).
-- The Changes tab reads its selected repository's status after the same kind of burst (1 s / 5 s) and
-  its commits only after branch/plugin events, a reconnect or an action, never for a file write.
+- The Changes tab and Track C's components (`shared.ts` `useGitEvents`/`gitSource`) read only while the
+  tab is shown and the app is visible. File writes re-read the working tree's status after a burst
+  (1 s / 5 s: the tab, the commit box, the sync actions) and the commits on a slower beat (5 s / 30 s:
+  the tab's ahead summary and the history section; a commit made outside the app shows no event of its
+  own). Branch and plugin events re-read at once; the branch list and a commit's diff ignore file writes.
 
 ## Tests
 

@@ -12,6 +12,7 @@ import type { HistorySectionProps } from "./contracts";
 import {
   errorText,
   gitSource,
+  HISTORY_REFRESH,
   hostOnline,
   matchesSource,
   repoName,
@@ -26,7 +27,7 @@ function commitTime(date: string): string {
 }
 
 export function HistorySection(props: HistorySectionProps) {
-  const tick = useGitEvents(props);
+  const tick = useGitEvents(props, { writes: HISTORY_REFRESH });
   const source = computed(() => gitSource(props, tick));
   const commits = resource(source, async (src) => ({
     source: src,

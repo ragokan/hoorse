@@ -18,10 +18,11 @@ import {
   matchesSource,
   repoName,
   useGitEvents,
+  WORKTREE_REFRESH,
 } from "./shared";
 
 export function CommitBox(props: CommitBoxProps) {
-  const tick = useGitEvents(props);
+  const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
   const source = computed(() => gitSource(props, tick));
   const status = resource(source, async (src) => ({
     source: src,

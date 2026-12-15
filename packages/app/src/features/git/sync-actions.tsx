@@ -20,6 +20,7 @@ import {
   matchesSource,
   repoName,
   useGitEvents,
+  WORKTREE_REFRESH,
 } from "./shared";
 
 type SyncKind = "fetch" | "pull" | "push";
@@ -31,7 +32,7 @@ const COMPACT_TOOLBAR_WIDTH = 560;
 
 export function SyncActions(props: SyncActionsProps) {
   const toolbarWidth = GitToolbarWidth();
-  const tick = useGitEvents(props);
+  const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
   const source = computed(() => gitSource(props, tick));
   const status = resource(source, async (src) => ({
     source: src,

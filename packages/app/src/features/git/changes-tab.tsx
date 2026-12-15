@@ -60,6 +60,8 @@ const NO_COMMITS: { baseRef: string | null; commits: readonly never[] } = { base
 
 /** A visible tab waits this long for quiet after file writes (at most this long in a stream). */
 const TAB_REFRESH: CoalesceTiming = { delayMs: 1_000, maxWaitMs: 5_000 };
+/** The ahead commits cost more to read and file writes are only a hint of a new commit: a slower beat. */
+const TAB_HISTORY_REFRESH: CoalesceTiming = { delayMs: 5_000, maxWaitMs: 30_000 };
 
 export function ChangesTab(props: ChangesTabProps) {
   // The tab reads only while it is the shown tab and the app is visible; the reads start again, with
@@ -232,6 +234,7 @@ export function ChangesTab(props: ChangesTabProps) {
   // Refresh on host events: working-tree changes, branch moves, reconnects and when the tab shows
   // again. Refetch keeps the current value meanwhile, so the list does not blank on each event.
   const writes = createCoalescer(() => refreshedAt.set(untracked(refreshedAt) + 1), TAB_REFRESH);
+  const historyWrites = createCoalescer(() => historyAt.set(untracked(historyAt) + 1), TAB_HISTORY_REFRESH);
   effect(() => {
     const current = host();
     if (!current || !shown() || !online()) return;
@@ -249,6 +252,7 @@ export function ChangesTab(props: ChangesTabProps) {
       if (type !== "filesystem.changed" && type !== "vcs.branch.updated" && type !== "plugin.updated" && type !== "rpc.opencode-improved.worktree.changed") return;
       if (type === "filesystem.changed") {
         writes.poke();
+        historyWrites.poke();
         return;
       }
       untracked(() => {
@@ -260,6 +264,7 @@ export function ChangesTab(props: ChangesTabProps) {
     return () => {
       off();
       writes.cancel();
+      historyWrites.cancel();
     };
   });
   // A new connection means what is on screen may be stale.

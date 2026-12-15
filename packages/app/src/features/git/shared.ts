@@ -6,7 +6,9 @@
 import { context, effect, signal, untracked } from "nsh";
 import type { GitFileChangeKind } from "@hoorse/protocol/git";
 import type { HostStore } from "../../core";
+import { appDataActive } from "../../app";
 import { controlSizing, sizingClass } from "../../ui";
+import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
 
 /**
  * The Changes toolbar's measured width, provided by the tab (changes-body.tsx). Track C's sync
@@ -118,45 +120,65 @@ export interface GitSource {
 }
 
 /**
- * A resource source for Track C reads: present only while the tab is active, a repository is
- * selected and the host is online. The key changes on every mutation (revision) and host event,
+ * A resource source for Track C reads: present only while the tab is active, the app is visible
+ * (nothing is read while it is hidden; the source returns, and the read with it, on return), a
+ * repository is selected and the host is online. The key changes on every mutation (revision) and host event,
  * so a resource keyed on it re-reads automatically. Reactive.
  */
 export function gitSource(ctx: GitReadContext, tick: () => number): GitSource | null {
   const host = ctx.host();
   const root = ctx.selectedRepoRoot();
-  if (!ctx.active() || !host || !root) return null;
+  if (!ctx.active() || !appDataActive() || !host || !root) return null;
   if (!hostOnline(host)) return null;
   return { host, root, key: tick() + gitRevision() };
 }
 
+/** A reader of the working tree (status) waits this long for quiet after file writes, at most this long in a stream. */
+export const WORKTREE_REFRESH: CoalesceTiming = { delayMs: 1_000, maxWaitMs: 5_000 };
 /**
- * Subscribe to the host's event stream for the selected repository while active: a filesystem
- * change in this repository, a branch update or a plugin update bumps a local tick, and a
- * reconnect resumes/re-reads. Holds a folder demand lease so the daemon keeps sending them.
- * Returns a reactive tick; pass it to `gitSource`. Call in the component body.
+ * A reader of the commit history: a commit made outside the app shows no event of its own, so file
+ * writes are the only hint, and a history read costs far more than a status read. Slower beat.
  */
-export function useGitEvents(ctx: GitReadContext): () => number {
+export const HISTORY_REFRESH: CoalesceTiming = { delayMs: 5_000, maxWaitMs: 30_000 };
+
+/**
+ * Subscribe to the host's event stream for the selected repository while active and visible: a
+ * branch update or a plugin update bumps a local tick at once, and a reconnect resumes/re-reads.
+ * Holds a folder demand lease so the daemon keeps sending them. Returns a reactive tick; pass it to
+ * `gitSource`. Call in the component body.
+ *
+ * File writes (`filesystem.changed`) fire constantly while an agent works, so they bump the tick only
+ * for a reader that asks for them (`writes`: how long to coalesce a burst), and then once per
+ * burst. A branch tab or a commit diff asks for none.
+ */
+export function useGitEvents(ctx: GitReadContext, options: { writes?: CoalesceTiming } = {}): () => number {
   const tick = signal(0);
   effect(() => {
     const host = ctx.host();
     const root = ctx.selectedRepoRoot();
-    if (!host || !root || !ctx.active()) return;
+    if (!host || !root || !ctx.active() || !appDataActive()) return;
     const release = host.lease({ folders: [root] });
+    const bump = () => untracked(() => tick.set(tick() + 1));
+    const writes = createCoalescer(bump, options.writes ?? WORKTREE_REFRESH);
     const unsubscribe = host.events.subscribe((frame) => {
       if (frame.type === "event") {
         const event = frame.event;
         const directory = (event as { location?: { directory?: string } }).location?.directory;
         if (directory && directory !== root) return;
         const type = event.type;
-        if (type !== "filesystem.changed" && type !== "vcs.branch.updated" && type !== "plugin.updated") return;
+        if (type === "filesystem.changed") {
+          if (options.writes) writes.poke();
+          return;
+        }
+        if (type !== "vcs.branch.updated" && type !== "plugin.updated") return;
       } else if (frame.type !== "resumed" && frame.type !== "reset") {
         return;
       }
-      untracked(() => tick.set(tick() + 1));
+      bump();
     });
     return () => {
       unsubscribe();
+      writes.cancel();
       release();
     };
   });

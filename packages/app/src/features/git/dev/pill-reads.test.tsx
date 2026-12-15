@@ -114,17 +114,20 @@ test("nothing is read while the app is hidden, and one fresh read runs on return
   app.dispose();
 });
 
-test("the open Changes tab reads the commits only for a branch event or an action, not for file writes", async () => {
+test("the open Changes tab reads the commits once per slow burst of file writes, a branch event or an action, never once per write", async () => {
   const app = await openMany();
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
-  await app.waitFor("id:git-file-list");
+  // The file list can be squeezed to nothing beside the commit box and 5 commits of history in a 900 pt
+  // window; the history section shows the tab has read.
+  await app.waitFor("id:git-history-section");
   await app.clock!.runFor(3_000);
   await app.host.send("git.reads-reset");
   await app.host.send("git.write", { count: 20 });
   await app.clock!.runFor(7_000);
   const writes = await reads(app);
-  expect(writes.counts.commits).toBe(0);
+  // The tab's summary and C's history each read the commits once, after 5 s of quiet (not 20 times).
+  expect(writes.counts.commits).toBeLessThanOrEqual(2);
   // The tab's own repository status follows the writes (once, coalesced).
   expect(writes.counts.status).toBeGreaterThan(0);
   expect(writes.counts.status).toBeLessThanOrEqual(SWEEP_READS * 2 + 2);
@@ -139,7 +142,9 @@ test("the open Changes tab reads nothing while the app is hidden and reads again
   const app = await openMany();
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
-  await app.waitFor("id:git-file-list");
+  // The file list can be squeezed to nothing beside the commit box and 5 commits of history in a 900 pt
+  // window; the history section shows the tab has read.
+  await app.waitFor("id:git-history-section");
   await app.clock!.runFor(3_000);
   await app.host.send("git.reads-reset");
   await app.setLifecycle("background");
@@ -152,5 +157,37 @@ test("the open Changes tab reads nothing while the app is hidden and reads again
   await app.clock!.runFor(1_500);
   const back = await reads(app);
   expect(back.counts.status).toBeGreaterThan(0);
+  app.dispose();
+});
+
+test("a session folder that is itself a repository: 20 file writes cost a few coalesced reads, not one per write", async () => {
+  const app = await open(ENTRY, {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    clock: { time: START },
+    storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL },
+  });
+  lastSeq = 0;
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-history-section");
+  await app.clock!.runFor(15_000);
+  await app.host.send("git.reads-reset");
+  // Writes at the repository root itself, the case a nested repository's events never reach.
+  for (let index = 0; index < 20; index += 1) {
+    await app.host.send("git.write", { count: 1 });
+    await app.clock!.runFor(500);
+  }
+  await app.clock!.runFor(6_000);
+  const writes = await reads(app);
+  // The slow history beat reads the commits once for the tab's summary and once for the history section.
+  expect(writes.counts.commits).toBeLessThanOrEqual(4);
+  expect(writes.counts.repos).toBe(0);
+  // About 16 s of writes: a status read per surface (tab, commit box, sync) for each coalesced burst,
+  // not one per write.
+  expect(writes.counts.status).toBeLessThanOrEqual(12);
   app.dispose();
 });
