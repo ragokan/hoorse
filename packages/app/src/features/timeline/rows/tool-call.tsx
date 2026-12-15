@@ -69,7 +69,8 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
   };
   // The row's diff, read by its presentation and its edit counts: a waiting edit's proposed diff, else its tool result's.
   const detail = computed((): ToolCallDetail | undefined => pendingPermissionDetail() ?? effectiveDetail());
-  const presentation = () =>
+  // A row reads its presentation many times (label, target, icon, details); build it once per change.
+  const presentation = computed(() =>
     buildToolCallPresentation({
       agentMessage: props.agentMessage,
       toolName: props.toolName,
@@ -79,7 +80,8 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
       metadata: props.metadata,
       cwd: props.cwd ?? env.cwd(),
       resolveIcon: resolveToolCallIconName,
-    });
+    }),
+  );
   // An edit's +N -M, from the diff the row shows; failed and canceled edits show none.
   const diffCounts = (): EditLineCounts | undefined => {
     const current = detail();
