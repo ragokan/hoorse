@@ -55,7 +55,7 @@ selected session changes and its row is not fully visible, it scrolls to the mid
 Pins come from the host's OpenCode marks snapshot and discovery updates. Pin appears when
 the snapshot answers. During reconnect the last pins stay in place. The Core hoists pins
 out of projects into a leading Pinned group with no Show more row (the host allows at
-most 20). The row shows a muted pin in its meta line and an Unpin chat hover control on
+most 20). Marking a pinned chat done unpins it (`HostStore.markDone`). The row shows a muted pin in its meta line and an Unpin chat hover control on
 desktop. Pin / Unpin sits after Rename and Open in file manager, before Archive.
 On hosts that support ranked pins, Move above and Move below follow Unpin where the merged list has a
 neighbour in that direction. The sidebar computes the new rank across hosts and saves

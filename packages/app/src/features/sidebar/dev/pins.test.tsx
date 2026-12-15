@@ -236,3 +236,29 @@ test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0
   expect(older.texts().some((text) => text.startsWith("Move"))).toBe(false);
   older.dispose();
 });
+
+test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned group for Done", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor(row(IDLE));
+  await pinFromMenu(app, IDLE);
+  await app.waitFor(GROUP);
+  await app.rightClick(row(IDLE));
+  await app.waitFor(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
+  await app.press(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
+  await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
+  await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
+  app.dispose();
+});
+
+test("Cmd+Shift+D on a pinned chat marks it done and unpins it", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor(row(IDLE));
+  await pinFromMenu(app, IDLE);
+  await app.waitUntil(() => app.count(PINS) === 1);
+  await app.press(row(IDLE));
+  await app.waitUntil(() => app.accessibility(row(IDLE))?.selected === true);
+  await app.keyboard.press("mod+shift+d");
+  await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
+  await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
+  app.dispose();
+});
