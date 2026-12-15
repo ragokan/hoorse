@@ -52,7 +52,7 @@ test("the tunnel host serves the web shell, its bootstrap and avatars to a house
   try {
     const index = (await s.serve("/"))!;
     expect(index.status).toBe(200);
-    expect(index.headers.get("cache-control")).toBe("no-cache");
+    expect(index.headers.get("cache-control")).toBe("no-cache, no-transform");
     expect(index.headers.get("content-security-policy")).toContain(
       "script-src 'self' 'wasm-unsafe-eval'",
     );
@@ -63,7 +63,7 @@ test("the tunnel host serves the web shell, its bootstrap and avatars to a house
     expect((await s.serve("/assets/app-1a2b.js"))!.headers.get("cache-control")).toContain(
       "immutable",
     );
-    expect((await s.serve("/sw.js"))!.headers.get("cache-control")).toBe("no-cache");
+    expect((await s.serve("/sw.js"))!.headers.get("cache-control")).toBe("no-cache, no-transform");
     expect((await s.serve("/assets/missing.js"))!.status).toBe(404);
     expect((await s.serve("/%2e%2e/daemon/people.json"))!.status).toBe(404);
     const boot = (await s.serve("/trustme/bootstrap.json"))!;

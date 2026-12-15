@@ -81,7 +81,7 @@ export async function serveTunnelHttp(
     const frame = join(web, "genui", "frame.html");
     if (!existsSync(frame)) return new Response("Not found", { status: 404 });
     return file(frame, request, {
-      "Cache-Control": "no-cache",
+      "Cache-Control": "no-cache, no-transform",
       "Content-Security-Policy": FRAME_CSP,
     });
   }
@@ -109,9 +109,12 @@ function sitePath(pathname: string): string | undefined {
   return relative === "/" ? "/index.html" : relative;
 }
 
+// `no-transform`: edge proxies (Cloudflare's Rocket Loader, minification) serve the shell's bytes as built.
 function cacheControl(relative: string): string {
-  if (REVALIDATED.has(relative) || relative.endsWith(".html")) return "no-cache";
-  return relative.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+  if (REVALIDATED.has(relative) || relative.endsWith(".html")) return "no-cache, no-transform";
+  return relative.startsWith("/assets/")
+    ? "public, max-age=31536000, immutable, no-transform"
+    : "no-cache, no-transform";
 }
 
 function serveShell(request: Request, web: string, pathname: string): Response {
