@@ -227,6 +227,15 @@ type Item =
   | { kind: "event"; epoch: string; event: OpenCodeNativeEvent; bytes: number; id: number }
   | { kind: "gap"; epoch: string; reason: OpenCodeGapReason; stream: OpenCodeStreamPosition };
 
+type ReplayEntry = {
+  id: number;
+  event: OpenCodeNativeEvent;
+  // The event's raw text length, which bounds a subscription queue.
+  length: number;
+  // Its UTF-8 byte length, which bounds the replay log.
+  bytes: number;
+};
+
 // The bounded suffix of the shared upstream stream that reconnecting apps resume from. Each
 // connection to OpenCode's `/api/event` starts a new epoch: that stream has no resume cursor,
 // so nothing carries across it. Events are numbered from 1 within an epoch.
@@ -234,7 +243,8 @@ class ReplayLog {
   epoch: string | null = null;
   private startedAt: number | null = null;
   private last = 0;
-  private entries: { id: number; data: string; bytes: number }[] = [];
+  private entries: ReplayEntry[] = [];
+  private head = 0;
   private bytes = 0;
   // The oldest cursor that still resumes: every event after it is retained.
   private floor = 0;
@@ -256,23 +266,27 @@ class ReplayLog {
   }
   private clear() {
     this.entries = [];
+    this.head = 0;
     this.bytes = 0;
   }
-  append(data: string): number {
+  append(event: OpenCodeNativeEvent, length: number, bytes: number): number {
     const id = ++this.last;
-    const bytes = Buffer.byteLength(data);
     if (bytes > this.maxBytes) {
       // Live apps still get it; replay can't cross it, so coverage restarts after it.
       this.clear();
       this.floor = id;
       return id;
     }
-    this.entries.push({ id, data, bytes });
+    this.entries.push({ id, event, length, bytes });
     this.bytes += bytes;
-    while (this.entries.length > this.maxEvents || this.bytes > this.maxBytes) {
-      const dropped = this.entries.shift()!;
+    while (this.entries.length - this.head > this.maxEvents || this.bytes > this.maxBytes) {
+      const dropped = this.entries[this.head++]!;
       this.bytes -= dropped.bytes;
       this.floor = dropped.id;
+    }
+    if (this.head >= 64 || this.head === this.entries.length) {
+      this.entries = this.entries.slice(this.head);
+      this.head = 0;
     }
     return id;
   }
@@ -286,8 +300,8 @@ class ReplayLog {
   after(cursor: OpenCodeReplayCursor) {
     if (!this.epoch || cursor.epoch !== this.epoch) return undefined;
     if (cursor.lastEventId < this.floor || cursor.lastEventId > this.last) return undefined;
-    const first = this.entries[0]?.id ?? this.last + 1;
-    return this.entries.slice(Math.max(0, cursor.lastEventId + 1 - first));
+    const first = this.entries[this.head]?.id ?? this.last + 1;
+    return this.entries.slice(this.head + Math.max(0, cursor.lastEventId + 1 - first));
   }
 }
 
@@ -505,16 +519,16 @@ export class OpenCodeEvents {
     const items: Item[] = [];
     let bytes = 0;
     for (const entry of suffix) {
-      const event = delivered(replayed, JSON.parse(entry.data) as OpenCodeNativeEvent);
+      const event = delivered(replayed, entry.event);
       if (!event) continue;
       items.push({
         kind: "event",
         epoch: subscription.epoch,
         event,
-        bytes: entry.data.length,
+        bytes: entry.length,
         id: entry.id,
       });
-      bytes += entry.data.length;
+      bytes += entry.length;
     }
     if (
       items.length > (this.options.maxQueuedEvents ?? 4_096) ||
@@ -722,10 +736,11 @@ export class OpenCodeEvents {
 
   private forward(event: OpenCodeNativeEvent, data: string) {
     // Retained and fanned out in one step, so a cursor always names a retained boundary.
-    const id = this.replay.append(data);
+    const length = data.length;
+    const id = this.replay.append(event, length, Buffer.byteLength(data));
     for (const subscription of this.subscriptions.values()) {
       const delivery = delivered(subscription.demand, event);
-      if (delivery) this.enqueue(subscription, delivery, data.length, id);
+      if (delivery) this.enqueue(subscription, delivery, length, id);
     }
   }
 

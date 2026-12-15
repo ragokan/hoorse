@@ -2935,6 +2935,71 @@ test("an oversized event reaches live apps but ends replay coverage before it", 
   );
 });
 
+test("a resume replays retained events without parsing them again", async () => {
+  await withBridge(async ({ native, bridge }) => {
+    await connected(native, bridge);
+    const live: Message[] = [];
+    await subscribe(bridge, "app", { sessions: ["ses_a"] }, live);
+    native.emit(delta("ses_a", "live"));
+    await waitFor(() => expect(eventsOf(live)).toHaveLength(1));
+    const cursor = cursorOf(live);
+    bridge.detach("app");
+    const watch: Message[] = [];
+    await subscribe(bridge, "watch", { sessions: ["ses_a"] }, watch);
+    const missed = Array.from({ length: 5 }, (_, n) => delta("ses_a", "missed-" + n));
+    native.emit(...missed);
+    await waitFor(() => expect(eventsOf(watch)).toEqual(missed));
+
+    const resumed: Message[] = [];
+    const parse = spyOn(JSON, "parse");
+    let parsedReplay = 0;
+    try {
+      await subscribe(bridge, "resumed", { sessions: ["ses_a"], resume: cursor }, resumed);
+      parsedReplay = parse.mock.calls.filter(
+        ([text]) => typeof text === "string" && text.includes("ses_a") && text.includes("missed-"),
+      ).length;
+    } finally {
+      parse.mockRestore();
+    }
+    expect(parsedReplay).toBe(0);
+    expect(responseOf(resumed)).toMatchObject({ replayed: true, replayedEvents: 5 });
+    expect(eventsOf(resumed)).toEqual(missed);
+  });
+});
+
+test("a cursor at the oldest retained event replays the wrapped suffix", async () => {
+  await withBridge(
+    async ({ native, bridge }) => {
+      await connected(native, bridge);
+      const app: Message[] = [];
+      await subscribe(bridge, "app", { sessions: ["ses_a"] }, app);
+      const cursors: OpenCodeReplayCursor[] = [];
+      for (let n = 0; n < 3; n++) {
+        native.emit(delta("ses_a", "wrapped-" + n));
+        await waitFor(() => expect(eventsOf(app)).toHaveLength(n + 1));
+        cursors.push(cursorOf(app));
+      }
+      bridge.detach("app");
+      const watch: Message[] = [];
+      await subscribe(bridge, "watch", { sessions: ["ses_a"] }, watch);
+      native.emit(delta("ses_a", "wrapped-3"), delta("ses_a", "wrapped-4"));
+      await waitFor(() => expect(eventsOf(watch)).toHaveLength(2));
+      const atFloor: Message[] = [];
+      await subscribe(bridge, "floor", { sessions: ["ses_a"], resume: cursors[1] }, atFloor);
+      expect(responseOf(atFloor).replayed).toBe(true);
+      expect(eventsOf(atFloor)).toEqual([
+        delta("ses_a", "wrapped-2"),
+        delta("ses_a", "wrapped-3"),
+        delta("ses_a", "wrapped-4"),
+      ]);
+      const beforeFloor: Message[] = [];
+      await subscribe(bridge, "before", { sessions: ["ses_a"], resume: cursors[0] }, beforeFloor);
+      expect(responseOf(beforeFloor).replayed).toBe(false);
+    },
+    { replayEvents: 3 },
+  );
+});
+
 test("an OpenCode stream reconnect starts a new epoch: gaps carry it and older cursors reset", async () => {
   await withBridge(async ({ native, bridge }) => {
     await connected(native, bridge);
