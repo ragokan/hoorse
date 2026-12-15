@@ -239,6 +239,104 @@ describe("git.repos discovery", () => {
     expect(reply.payload.truncated).toBe(true);
   });
 
+  test("caps the nested walk at 2000 directories visited and marks truncated", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-visited-"));
+    roots.push(parent);
+    // 2100 plain folders at depth 1 (no repositories): the walk visits the root and 1999 children,
+    // hits REPO_SCAN.maxVisited and stops before the rest.
+    await Promise.all(
+      Array.from({ length: 2100 }, (_, i) =>
+        mkdir(join(parent, "d-" + String(i).padStart(4, "0"))),
+      ),
+    );
+    await connect();
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+      type: "git.repos.request",
+      requestId: "v1",
+      directory: parent,
+    });
+    expect(reply.payload.error).toBeNull();
+    expect(reply.payload.repos).toEqual([]);
+    expect(reply.payload.truncated).toBe(true);
+  });
+
+  test("a small folder under the cap is not truncated", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-small-"));
+    roots.push(parent);
+    await mkdir(join(parent, "a", "b"), { recursive: true });
+    await makeRepo(join(parent, "one"));
+    await connect();
+    const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+      type: "git.repos.request",
+      requestId: "v2",
+      directory: parent,
+    });
+    expect(reply.payload.repos!.map((repo) => repo.rel)).toEqual(["one"]);
+    expect(reply.payload.truncated).toBe(false);
+  });
+
+  test("an ancestor of the home folder is refused as a scan root", async () => {
+    const ancestor = await mkdtemp(join(tmpdir(), "hoorse-repos-ancestor-"));
+    roots.push(ancestor);
+    const home = join(ancestor, "home");
+    await mkdir(home, { recursive: true });
+    await makeRepo(join(home, "code", "alpha"));
+    const savedHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      await connect();
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+        type: "git.repos.request",
+        requestId: "a1",
+        directory: ancestor,
+      });
+      expect(reply.payload.repos).toEqual([]);
+      expect(reply.payload.error).toContain("Refusing to scan");
+      // The home folder itself is refused too.
+      const atHome = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+        type: "git.repos.request",
+        requestId: "a2",
+        directory: home,
+      });
+      expect(atHome.payload.repos).toEqual([]);
+      expect(atHome.payload.error).toContain("Refusing to scan");
+    } finally {
+      if (savedHome === undefined) delete process.env.HOME;
+      else process.env.HOME = savedHome;
+    }
+  });
+
+  test("a dotfiles repository rooted at home is not the work tree; checkouts below the folder are found", async () => {
+    const home = await mkdtemp(join(tmpdir(), "hoorse-repos-dotfiles-"));
+    roots.push(home);
+    // A repository at HOME (a dotfiles repo tracked at the top level) ...
+    await makeRepo(home);
+    await writeFile(join(home, "dotfiles-note.txt"), "tracked at home\n");
+    await git(home, ["add", "."]);
+    await git(home, ["commit", "-q", "-m", "dotfiles"]);
+    // ... with a folder of checkouts inside it.
+    const workspace = join(home, "code");
+    await makeRepo(join(workspace, "alpha"));
+    await makeRepo(join(workspace, "beta"));
+    const savedHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      await connect();
+      const reply = await ask<Extract<GitOutboundMessage, { type: "git.repos.response" }>>({
+        type: "git.repos.request",
+        requestId: "d1",
+        directory: workspace,
+      });
+      expect(reply.payload.error).toBeNull();
+      // The home-level repo is not listed as the containing repository; both checkouts are.
+      expect(reply.payload.repos!.map((repo) => repo.rel).sort()).toEqual(["alpha", "beta"]);
+      expect(reply.payload.repos!.every((repo) => repo.containing === undefined)).toBe(true);
+    } finally {
+      if (savedHome === undefined) delete process.env.HOME;
+      else process.env.HOME = savedHome;
+    }
+  });
+
   test("git.repos is a read and needs only files.read", async () => {
     const parent = await mkdtemp(join(tmpdir(), "hoorse-repos-perm-"));
     roots.push(parent);

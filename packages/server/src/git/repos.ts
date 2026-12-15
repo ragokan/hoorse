@@ -1,9 +1,11 @@
 // Repository discovery for the daemon's `git.repos` RPC: the repository containing a folder and the
 // repositories nested inside it, bounded so a home-like folder with many checkouts stays cheap.
 //
-// Bounds: the Work card's REPO_SCAN values (depth <= 2, <= 64 repos, skip hidden folders and
-// node_modules; discovery cache 5 min, status cache 15 s), plus a truncated flag when the cap is hit.
-// Submodules of a found repository count as nested repositories, marked `submodule`.
+// Bounds: the Work card's REPO_SCAN values (depth <= 2, <= 64 repos, <= 2000 directories visited,
+// skip hidden folders and node_modules; discovery cache 5 min, status cache 15 s), plus a truncated
+// flag when a cap is hit. Submodules of a found repository count as nested repositories, marked
+// `submodule`. The home folder, any ancestor of it and "/" are never scan roots or repository roots
+// (a dotfiles repository at home is not treated as the work tree of the folders inside it).
 import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -14,6 +16,8 @@ import { runGit } from "./run.js";
 export const REPO_SCAN = {
   maxDepth: 2,
   maxRepos: 64,
+  /** Directories the nested walk may visit (the root counts as the first). */
+  maxVisited: 2_000,
   skip: ["node_modules"],
   discoveryCacheMs: 5 * 60_000,
   statusCacheMs: 15_000,
@@ -24,15 +28,29 @@ export const SCAN_BUDGET_MS = 4_000;
 
 const REFUSED_ROOTS = new Set(["/", "/private", "/usr", "/etc", "/var", "/tmp", "/private/tmp"]);
 
-async function isRefusedFolder(directory: string): Promise<boolean> {
-  if (REFUSED_ROOTS.has(directory)) return true;
+/**
+ * The home folder's real path (for the refusals below), or null when it cannot be resolved.
+ * HOME is honoured first so a process (or a test) can name the home it serves; otherwise the
+ * platform's home.
+ */
+async function realHome(): Promise<string | null> {
+  const named = process.env.HOME && path.isAbsolute(process.env.HOME) ? process.env.HOME : null;
   try {
-    const home = await realpath(homedir());
-    return directory === home || home.startsWith(directory + path.sep);
+    return await realpath(named ?? homedir());
   } catch {
-    // no home to compare against
-    return false;
+    return null;
   }
+}
+
+/**
+ * True for "/", the home folder or an ancestor of home (or a system folder): never a scan root and
+ * never accepted as a repository root. A work tree whose top level is home (a dotfiles repository)
+ * therefore does not swallow the folders inside it.
+ */
+export async function isRefusedRoot(directory: string): Promise<boolean> {
+  if (REFUSED_ROOTS.has(directory)) return true;
+  const home = await realHome();
+  return home !== null && (directory === home || home.startsWith(directory + path.sep));
 }
 
 function compareNames(a: string, b: string): number {
@@ -129,11 +147,17 @@ interface ScanState {
   repos: GitRepo[];
   truncated: boolean;
   seen: Set<string>;
+  /** Directories visited by the nested walk and the submodule pass. */
+  visited: number;
 }
 
-/** True when the budget or the repo cap is exhausted. */
+/** True when the budget, the repo cap or the visited-directory cap is exhausted. */
 function scanStopped(state: ScanState): boolean {
-  if (Date.now() - state.started >= SCAN_BUDGET_MS || state.repos.length >= REPO_SCAN.maxRepos) {
+  if (
+    Date.now() - state.started >= SCAN_BUDGET_MS ||
+    state.repos.length >= REPO_SCAN.maxRepos ||
+    state.visited >= REPO_SCAN.maxVisited
+  ) {
     state.truncated = true;
     return true;
   }
@@ -160,7 +184,9 @@ async function addContainingRepo(state: ScanState): Promise<void> {
   const own = await runGit(state.resolved, ["--no-optional-locks", "rev-parse", "--show-toplevel"]);
   if (own.code !== 0 || !own.stdout.trim()) return;
   const root = await realpath(own.stdout.trim()).catch(() => null);
-  if (!root || REFUSED_ROOTS.has(root)) return;
+  // A dotfiles repository rooted at home (or "/") is not this folder's work tree: skip it so the
+  // checkouts inside the folder are still discovered.
+  if (!root || (await isRefusedRoot(root))) return;
   await addRepo(state, root, ".", { containing: true });
 }
 
@@ -224,8 +250,15 @@ async function scanDirectory(
 
 async function addNestedRepos(state: ScanState): Promise<void> {
   const queue = [{ dir: state.resolved, depth: 0, rel: "." }];
-  while (queue.length > 0 && !scanStopped(state)) {
-    await scanDirectory(state, queue, queue.shift()!);
+  while (queue.length > 0) {
+    if (scanStopped(state)) return;
+    if (state.visited >= REPO_SCAN.maxVisited) {
+      state.truncated = true;
+      return;
+    }
+    const current = queue.shift()!;
+    state.visited += 1;
+    await scanDirectory(state, queue, current);
   }
 }
 
@@ -234,6 +267,7 @@ async function addSubmodules(state: ScanState): Promise<void> {
   for (const repo of state.repos) {
     for (const subPath of await submodulePaths(repo.root)) {
       if (scanStopped(state)) return;
+      state.visited += 1;
       const depth = subPath.split("/").filter((part) => part.length > 0).length;
       if (depth > REPO_SCAN.maxDepth) continue;
       const subRoot = path.join(repo.root, subPath);
@@ -248,9 +282,11 @@ async function addSubmodules(state: ScanState): Promise<void> {
  * Discovers the repositories in or around `directory`:
  * - the repository containing `directory` (as plain git resolves upward; the folder may be a subfolder of it);
  * - repositories nested inside `directory` up to REPO_SCAN.maxDepth, skipping hidden folders and
- *   node_modules, not descending into a found repository's ignored folders, capped at REPO_SCAN.maxRepos;
+ *   node_modules, not descending into a found repository's ignored folders, capped at REPO_SCAN.maxRepos
+ *   nested repositories and REPO_SCAN.maxVisited directories visited;
  * - its submodules, marked `submodule`;
- * - the session folder at `~` (or a system folder) is refused: no scan.
+ * - the session folder at `~`, an ancestor of home or `/` is refused: no scan; a work tree whose top
+ *   level is home or `/` (a dotfiles repository) is not listed as the containing repository.
  * Cached per folder for REPO_SCAN.discoveryCacheMs; each repository's status is re-read at most
  * every REPO_SCAN.statusCacheMs while the cached list is served.
  */
@@ -265,7 +301,7 @@ export async function discoverRepos(directory: string, refresh = false): Promise
   } catch {
     return { repos: [], truncated: false, error: "Folder not found." };
   }
-  if (await isRefusedFolder(resolved)) {
+  if (await isRefusedRoot(resolved)) {
     return { repos: [], truncated: false, error: "Refusing to scan the home or system folder." };
   }
   const key = await cacheKey(resolved);
@@ -285,7 +321,14 @@ export async function discoverRepos(directory: string, refresh = false): Promise
     return { repos, truncated: cached.truncated, error: null };
   }
 
-  const state: ScanState = { resolved, started: now, repos: [], truncated: false, seen: new Set() };
+  const state: ScanState = {
+    resolved,
+    started: now,
+    repos: [],
+    truncated: false,
+    seen: new Set(),
+    visited: 0,
+  };
   await addContainingRepo(state);
   if (!scanStopped(state)) await addNestedRepos(state);
   if (!scanStopped(state)) await addSubmodules(state);
