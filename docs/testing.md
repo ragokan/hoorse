@@ -382,11 +382,13 @@ fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`
 `sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
 counts and cached files.
 
-The app `nsh check` steps (install's generated types and the app job's check) are cached by a
+The app job's `nsh check` is cached by a
 stage key like the test key — global inputs, every file of the app and protocol trees, the exact
 NSH build and toolchain — under `~/.cache/hoorse/stage-results/`. A cached green is skipped with
 `cached (green at …)` in the log; a red deletes the green for that key (strict), and
-`--no-cache` bypasses the cache while still recording a green or removing a red key.
+`--no-cache` bypasses the cache while still recording a green or removing a red key. Install's
+generated-types `nsh check` always runs: a cached green writes no files, and knip needs
+`packages/app/.nsh/tsconfig.json` in the fresh tree.
 
 For CI reuse, documentation means `docs/`, root `*.md`, any `README.md`, `AGENTS.md` or
 `CLAUDE.md` and `LICENSE`. A Markdown fixture under a package's `src` is a test
