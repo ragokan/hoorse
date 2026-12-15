@@ -212,9 +212,10 @@ describe("widget page", () => {
     expect(theme.variables["--font-mono"]).toMatch(/, monospace$/);
   });
 
-  test("the page is transparent with no margin, embeds the widget and reports height and bridge messages", () => {
+  test("the page has the app's background and no margin, embeds the widget and reports height and bridge messages", () => {
     const html = buildSealedWidgetHtml("<p>x</p>", widgetTheme(COLORS, true, "Inter"));
-    expect(html).toContain("html,body{margin:0;padding:0;background:transparent}");
+    expect(html).toContain("html,body{margin:0;padding:0;background:var(--color-background)}");
+    expect(html).toContain("body{display:flow-root}");
     expect(html).toMatch(/body\{[^}]*font-size:\d+px/);
     expect(html).toContain("<body><p>x</p>");
     expect(html).toContain('type:"resize"');

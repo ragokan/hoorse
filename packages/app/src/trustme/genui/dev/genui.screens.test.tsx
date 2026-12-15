@@ -87,5 +87,7 @@ for (const target of ["web", "android"] as const) {
     using _app = app;
     await app.wait(2500);
     await shot(app, target, "06-widgets");
+    await app.wait(6000);
+    await shot(app, target, "07-widgets-settled");
   });
 }

@@ -1,5 +1,5 @@
 // The page a widget runs in: the widget's own HTML, with the app's colours as the page's tokens,
-// 16 px text on a transparent page, the sealed policy and the page's bridge to the app.
+// 16 px text on the app's background, the sealed policy and the page's bridge to the app.
 import {
   WIDGET_FRAME_META_CSP,
   WIDGET_PROMPT_MAX_LENGTH,
@@ -74,7 +74,10 @@ export function widgetTheme(colors: WidgetColors, light: boolean, family: string
 }
 
 const BASE_CSS = [
-  "html,body{margin:0;padding:0;background:transparent}",
+  // The page is its own opaque canvas (an Android web view paints its own dark backdrop under a transparent one); the
+  // body is a block formatting context so the first and last child's margins count in the height it reports.
+  "html,body{margin:0;padding:0;background:var(--color-background)}",
+  "body{display:flow-root}",
   "body{font-family:var(--font-sans);font-size:16px;line-height:1.5;color:var(--color-text);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}",
   "h1{font-size:22px}h2{font-size:18px}h3{font-size:16px}h4{font-size:14px}",
   "code,kbd,pre,samp{font-family:var(--font-mono);font-size:.9em}",
