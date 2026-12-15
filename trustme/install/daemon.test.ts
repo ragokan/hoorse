@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installDaemon, daemonPaths, type DaemonOptions } from "./daemon";
+import { installDaemon, daemonPaths, parseDaemonArgs, type DaemonOptions } from "./daemon";
 import { run } from "./lib";
 
 interface FakeLaunchctl {
@@ -153,6 +153,28 @@ describe("trustme daemon install", () => {
       expect(second.code).toBe(0);
       expect(second.lines.join("\\n")).toContain("up to date");
       expect(f.fake.commands()).toEqual(before);
+    } finally {
+      process.env.PATH = savedPath;
+      delete process.env.FAKE_LAUNCHCTL_DIR;
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("--network listens in auto mode", async () => {
+    const f = fixture();
+    const savedPath = process.env.PATH;
+    process.env.PATH = f.fake.env.PATH;
+    process.env.FAKE_LAUNCHCTL_DIR = f.fake.stateDir;
+    try {
+      const opts = optionsFor(f.root, f.fake, f.checkout, f.home, { network: true });
+      expect((await installDaemon(opts)).code).toBe(0);
+      const config = JSON.parse(readFileSync(daemonPaths(opts).config, "utf8"));
+      expect(config.daemon.listen).toBe("auto:3739");
+      expect(config.daemon.auth.password).toMatch(/^\$2[aby]\$12\$/);
+      expect(parseDaemonArgs(["--hostname", "app.example.test", "--network"], f.home).network).toBe(
+        true,
+      );
+      expect(parseDaemonArgs(["--hostname", "app.example.test"], f.home).network).toBe(false);
     } finally {
       process.env.PATH = savedPath;
       delete process.env.FAKE_LAUNCHCTL_DIR;

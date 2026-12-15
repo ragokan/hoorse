@@ -1,11 +1,12 @@
 // trustme/install/daemon.ts — install and start the Trustme Hoorse daemon:
-//   ~/.trustme/daemon/config.json (loopback port 3739, tunnel host encrypted-only, bcrypt password,
+//   ~/.trustme/daemon/config.json (loopback port 3739, or with --network Hoorse's auto mode: loopback, LAN and
+//   Tailscale behind the password; tunnel host encrypted-only, bcrypt password,
 //   external OpenCode service with native credentials), the plain password file (0600) the acceptance
 //   checks read, the generated plist (~/.trustme/launchd/com.ragokan.trustme-daemon.plist) and its
 //   launchd agent (RunAtLoad, KeepAlive, Umask 63, logs under ~/.trustme/daemon/).
 //
 //   bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
-//        [--bun BIN] [--port 3739] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
+//        [--bun BIN] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the daemon is running, or a
 // password hash exists without its plain file).
@@ -42,6 +43,8 @@ export interface DaemonOptions {
   bun: string;
   hostname: string;
   port: number;
+  /** Listen in Hoorse's auto mode (loopback, LAN and Tailscale) so devices can connect directly with the password. */
+  network?: boolean;
   passwordFile: string;
   resetPassword: boolean;
   restart: boolean;
@@ -62,12 +65,12 @@ export interface DaemonResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN] [--port 3739] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]";
 
 export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
   const args = new Args(argv, {
     values: ["hostname", "root", "checkout", "entry", "bun", "port", "password-file"],
-    switches: ["reset-password", "restart", "dry-run", "json"],
+    switches: ["network", "reset-password", "restart", "dry-run", "json"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
   if (args.positionals.length) throw new UsageError(`unexpected argument ${args.positionals[0]}`);
@@ -84,6 +87,7 @@ export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
     bun: args.get("bun") ? resolve(expandHome(args.get("bun")!)) : "",
     hostname: args.need("hostname"),
     port: Number(portText),
+    network: args.has("network"),
     passwordFile: resolve(expandHome(args.get("password-file", join(root, "daemon/password"))!)),
     resetPassword: args.has("reset-password"),
     restart: args.has("restart"),
@@ -93,6 +97,11 @@ export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
     launchAgentsDir: join(home, "Library/LaunchAgents"),
     launchdSourceDir: join(root, "launchd"),
   };
+}
+
+/** `auto` binds loopback first, so the tunnel's loopback route works either way. */
+function listenAddress(options: DaemonOptions): string {
+  return `${options.network ? "auto" : "127.0.0.1"}:${options.port}`;
 }
 
 function escapeXml(value: string): string {
@@ -242,7 +251,7 @@ function desiredConfig(existing: unknown, options: DaemonOptions, hash: string):
     version: typeof base.version === "number" ? base.version : 1,
     daemon: {
       ...daemon,
-      listen: `127.0.0.1:${options.port}`,
+      listen: listenAddress(options),
       hostnames: [options.hostname],
       encryptedHostnames: [options.hostname],
       auth: { ...auth, password: hash },
@@ -393,7 +402,7 @@ function planSummary(
   if (up) lines.push(`${dry ? "would stop" : "stopping"} ${plan.label} (--restart)`);
   for (const line of plan.differences) lines.push(`${prefix} ${verbLine(line)}`);
   lines.push(
-    `${prefix} write config for ${options.hostname} on 127.0.0.1:${options.port}, install ${plan.paths.agentPlist} and launchctl bootstrap ${plan.label}`,
+    `${prefix} write config for ${options.hostname} on ${listenAddress(options)}, install ${plan.paths.agentPlist} and launchctl bootstrap ${plan.label}`,
   );
   return lines;
 }
