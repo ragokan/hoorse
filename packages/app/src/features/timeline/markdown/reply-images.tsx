@@ -5,7 +5,7 @@
 // in the timeline lightbox.
 import { Clipboard, type JSX, Image, signal, untracked, View } from "nsh";
 import type { TextViewImage, TextViewImageContext } from "nsh/base";
-import { canDownloadFiles, downloadFile, isDesktop, MAX_DOWNLOAD_BYTES } from "../../../app";
+import { canDownloadFiles, downloadFile, isCompact, isDesktop, MAX_DOWNLOAD_BYTES } from "../../../app";
 import { bytesToBase64, hostReadState, ImageUrl, type HostStore } from "../../../core";
 import { detectIconMimeType } from "../../../core/model/project-icon";
 import { imageMimeType, isLocalImageSource } from "../../files/logic/markdown-images";
@@ -15,6 +15,8 @@ import { Pressable } from "../../../ui/controls/pressable";
 import { UiText } from "../../../ui/text";
 import { useOptionalTimeline } from "../view-state";
 import { isRemoteImageLoaded, isRemoteImageSource, loadRemoteImage, remoteImageHost } from "./remote-images";
+import { compactToolImageTile, TOOL_IMAGE_GAP, TOOL_IMAGE_TILE, type ThumbnailSize } from "../logic/tool-image-tile";
+import type { ReplyImageGalleryItem } from "./source";
 
 /** An image larger than this is not read (it would be held in memory as one string): it is unavailable. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -235,12 +237,14 @@ export function createReplyImages(input: {
   };
 }
 
-/** The image's box (full width block, or inline within a line), as the Files preview draws it. */
-function imageBox(context: { inline: boolean }) {
-  return context.inline ? "" : "w-full h-80 rounded-lg";
+/** A reply's standalone image is a thumbnail, the tool-image strip's tile size, with the whole image contained. */
+function imageBox(inline: boolean) {
+  return inline ? "" : "rounded-md border border-border-over-page bg-surface1";
 }
-function imageSize(context: { inline: boolean; lineHeight: number }) {
-  return context.inline ? { width: context.lineHeight, height: context.lineHeight } : undefined;
+function imageSize(context: { inline: boolean; lineHeight: number }, size?: ThumbnailSize) {
+  if (context.inline) return { width: context.lineHeight, height: context.lineHeight };
+  const tile = size ?? TOOL_IMAGE_TILE;
+  return { width: tile.width, height: tile.height, objectFit: "contain" as const };
 }
 
 const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
@@ -360,6 +364,28 @@ function UnavailableImage(props: { alt: string }) {
   );
 }
 
+/** A row of standalone reply-image thumbnails, sized like the tool-image strip (132 × 88 wide; three across on phones). */
+export function ReplyImageGallery(props: {
+  items: readonly ReplyImageGalleryItem[];
+  renderImage: (image: TextViewImage, context: TextViewImageContext, size: ThumbnailSize) => JSX.Element;
+}) {
+  const columnWidth = signal(0);
+  const tile = (): ThumbnailSize => (isCompact() && columnWidth() > 0 ? compactToolImageTile(columnWidth()) : TOOL_IMAGE_TILE);
+  return (
+    <View
+      class="w-full min-w-0 flex-row flex-wrap items-start"
+      style={{ gap: TOOL_IMAGE_GAP }}
+      testID="markdown-image-gallery"
+      onLayout={(event) => {
+        const width = event.bounds.size.width;
+        if (width > 0 && isCompact()) columnWidth.set(width);
+      }}
+    >
+      {props.items.map((item) => props.renderImage(item.image, { link: item.link }, tile()))}
+    </View>
+  );
+}
+
 /**
  * One image of a reply, drawn in TextView's place (Markdown's `renderImage`): a folder image from its
  * host read, a `data:`/`blob:` image as it is, a remote one behind its Load placeholder until the
@@ -370,6 +396,8 @@ export function ReplyImage(props: {
   context: TextViewImageContext & { inline: boolean; lineHeight: number };
   images: () => ReplyImages;
   occurrenceKey: string;
+  size?: ThumbnailSize;
+  onLinkPress?: (url: string) => void;
 }) {
   const env = useOptionalTimeline();
   const source = props.image.src;
@@ -403,6 +431,9 @@ export function ReplyImage(props: {
   };
   const open = (url: string) => env?.view.openLightbox([{ name: alt || undefined, original: { type: "uri", uri: url } }], 0, false);
   const label = () => `Image from ${heldHost() ?? ""} · Load`;
+  const boxClass = () => imageBox(props.context.inline);
+  const boxStyle = () => imageSize(props.context, props.size);
+  const openLink = (url: string) => props.onLinkPress?.(url);
   return (
     <If
       when={readyUrl()}
@@ -412,8 +443,8 @@ export function ReplyImage(props: {
           else={
             <If when={pending()} else={<UnavailableImage alt={alt} />}>
               <View
-                class={imageBox(props.context)}
-                style={imageSize(props.context)}
+                class={boxClass()}
+                style={boxStyle()}
                 accessibilityLabel={alt || undefined}
                 testID="markdown-image-pending"
               />
@@ -444,21 +475,34 @@ export function ReplyImage(props: {
         ) : (
           <ImageContextMenu url={url() as string}>
             {linked || !env?.view ? (
-              <Image
-                src={url() as string}
-                accessibilityLabel={alt || undefined}
-                class={imageBox(props.context)}
-                style={imageSize(props.context)}
-                onError={onError}
-                testID="markdown-image"
-              />
+              linked && !props.context.inline && props.context.link && props.onLinkPress ? (
+                <Pressable accessibilityLabel={alt ? `Open ${alt}` : "Open link"} onPress={() => openLink(props.context.link!.url)}>
+                  <Image
+                    src={url() as string}
+                    accessibilityLabel={alt || undefined}
+                    class={boxClass()}
+                    style={boxStyle()}
+                    onError={onError}
+                    testID="markdown-image"
+                  />
+                </Pressable>
+              ) : (
+                <Image
+                  src={url() as string}
+                  accessibilityLabel={alt || undefined}
+                  class={boxClass()}
+                  style={boxStyle()}
+                  onError={onError}
+                  testID="markdown-image"
+                />
+              )
             ) : (
               <Pressable accessibilityLabel={alt ? `Open ${alt}` : "Open image"} onPress={() => open(url() as string)}>
                 <Image
                   src={url() as string}
                   accessibilityLabel={alt || undefined}
-                  class={imageBox(props.context)}
-                  style={imageSize(props.context)}
+                  class={boxClass()}
+                  style={boxStyle()}
                   onError={onError}
                   testID="markdown-image"
                 />

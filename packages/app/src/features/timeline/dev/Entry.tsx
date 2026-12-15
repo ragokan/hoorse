@@ -15,7 +15,7 @@ import { TimelineLightbox } from "../rows/lightbox";
 import { createTimelineViewState, TimelineContext, type TimelineEnvironment } from "../view-state";
 import { ToastHost } from "../../../ui/controls/toast";
 import { configureDesktopEditors, configureDesktopFileBridge, configureDownloads, configureHosts, isMacOS } from "../../../app";
-import { BOLD_CODE_SAMPLE, FILE_LINKS_SAMPLE, HTML_SAMPLE, KNOWN_SESSION_MENTION, MARKDOWN_SAMPLE, REPLY_IMAGES_SAMPLE } from "./samples";
+import { BOLD_CODE_SAMPLE, FILE_LINKS_SAMPLE, HTML_SAMPLE, KNOWN_SESSION_MENTION, MARKDOWN_SAMPLE, REPLY_IMAGE_ROW_SAMPLE, REPLY_IMAGES_SAMPLE } from "./samples";
 import { createTimelineFixture, LIVE_SHELL, TIMELINE_FIXTURE_IDS } from "./fixture";
 
 type Page = "markdown" | "timeline" | "live" | "cards" | "media" | "queued" | "shell" | "links" | "images";
@@ -303,6 +303,9 @@ function ImagesPage() {
             ? <Markdown text={streamedImage()} testID="html-image-reply" />
             : null}
           <AssistantMessage itemId="reply-images" message={REPLY_IMAGES_SAMPLE} phase="complete" />
+          <View testID="reply-image-row">
+            <Markdown text={REPLY_IMAGE_ROW_SAMPLE} />
+          </View>
         </View>
       </Scroll>
       <TimelineLightbox state={view.lightbox()} onClose={view.closeLightbox} onNavigate={view.navigateLightbox} />

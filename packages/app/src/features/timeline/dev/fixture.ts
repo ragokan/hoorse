@@ -24,6 +24,8 @@ export const TIMELINE_FIXTURE_IDS = {
   underfilledTurn: "ses_tl_underfilled",
   /** One prompt and one finished reply of 500 tool calls: one group of 500 once it opens (`TimelineFixtureOptions.toolGroup` only). */
   toolGroup: "ses_tl_tool_group",
+  /** A user prompt with wide and tall screenshot attachments and a reply with tall Markdown screenshots (`TimelineFixtureOptions.thumbs` only). */
+  thumbs: "ses_tl_thumbs",
 } as const;
 
 /**
@@ -175,6 +177,20 @@ function mediaMessages(now: number): MessageInfo[] {
     list.push(idle(start + 2 * MIN));
   });
   return list;
+}
+
+/** The reply of `TIMELINE_FIXTURE_IDS.thumbs`: three consecutive Markdown screenshots. */
+export const THUMB_REPLY =
+  "The blue icon is ready. On the iPad's dark icon style, the beta tile stays blue:\n\n![Tall iPad screenshot](test/fixtures/thumbs-tall.png)\n\n![Wide Mac screenshot](test/fixtures/thumbs-wide.png)\n\n![Android screenshot](test/fixtures/thumbs-wide.png)\n\nMac and Android are unchanged.";
+
+function thumbsMessages(now: number): MessageInfo[] {
+  const start = now - 10 * MIN;
+  const attachment = (name: string, data: string) => ({ data, mime: "image/png", source: { type: "inline" as const }, name });
+  const prompt = {
+    ...user(start, "Look at these screenshots."),
+    files: [attachment("wide.png", MEDIA_IMAGES.wide), attachment("tall.png", MEDIA_IMAGES.tall)],
+  } as MessageInfo;
+  return [prompt, assistant(start + 30_000, [{ type: "text", text: THUMB_REPLY }]), idle(start + 60_000)];
 }
 
 function liveShellMessages(now: number): MessageInfo[] {
@@ -379,6 +395,8 @@ export interface TimelineFixtureOptions {
   underfilledTurn?: boolean;
   /** Adds `TIMELINE_FIXTURE_IDS.toolGroup`: one reply of 500 tool calls (a group of 500 once opened). */
   toolGroup?: boolean;
+  /** Adds `TIMELINE_FIXTURE_IDS.thumbs`: a screenshot prompt and a reply of tall Markdown screenshots. */
+  thumbs?: boolean;
   /** Sessions with an automatic Claude resume scheduled (`Usage limited · resumes automatically at …`). */
   poolResume?: string[];
   /** Folders `location.get` reports as gone. */
@@ -460,6 +478,17 @@ export function createTimelineFixture(options: TimelineFixtureOptions = {}): Tim
     const group: SessionInfo = { ...media, id: TIMELINE_FIXTURE_IDS.toolGroup, title: "500 checks", time: { created: now - 21 * MIN, updated: now - 19 * MIN } };
     fake.sessions.set(group.id, group);
     fake.timelines.set(group.id, { messages: toolGroupMessages(now), pending: [], info: group });
+  }
+  if (options.thumbs) {
+    const thumbs: SessionInfo = { ...media, id: TIMELINE_FIXTURE_IDS.thumbs, title: "Icon screenshots", location: { directory: FOLDERS.harbor }, time: { created: now - 10 * MIN, updated: now - 9 * MIN } };
+    fake.sessions.set(thumbs.id, thumbs);
+    fake.timelines.set(thumbs.id, { messages: thumbsMessages(now), pending: [], info: thumbs });
+    const png = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    fake.data.binaryFiles = {
+      ...(fake.data.binaryFiles ?? {}),
+      [`${FOLDERS.harbor}/test/fixtures/thumbs-tall.png`]: png(MEDIA_IMAGES.tall),
+      [`${FOLDERS.harbor}/test/fixtures/thumbs-wide.png`]: png(MEDIA_IMAGES.wide),
+    };
   }
   if (options.underfilledTurn) {
     const underfilled: SessionInfo = { ...media, id: TIMELINE_FIXTURE_IDS.underfilledTurn, title: "Underfilled turn", time: { created: now - 30 * MIN, updated: now - MIN } };
