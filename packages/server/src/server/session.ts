@@ -24,6 +24,7 @@ import type { PushNotifications } from "./push/index.js";
 import type pino from "pino";
 import { SessionAuthorization, type DaemonPermission } from "./authorization/index.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
+import type { OpenCodeScope } from "../opencode/scope.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { AzureCosts } from "../azure-costs/index.js";
@@ -41,6 +42,8 @@ export interface SessionOptions {
   remoteMachines?: RemoteMachines;
   openDesignQuota?: OpenDesignQuotaService;
   opencodeBridge?: OpenCodeBridge;
+  // What this client may see through the tunnel when the daemon serves several people; absent sees everything.
+  opencodeScope?: OpenCodeScope;
   clientId: string;
   permissions?: readonly DaemonPermission[];
   onMessage: (msg: SessionOutboundMessage) => void;
@@ -583,6 +586,7 @@ export class Session {
         await bridge.handle({
           connectionID: subscriptionConnectionID,
           permissions: this.getPermissions(),
+          ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
           message,
           send: async (response) => {
             if (this.openCodeConnections.get(source) !== id || owner.signal.aborted) {
@@ -622,6 +626,7 @@ export class Session {
       connectionID,
       clientId: this.options.clientId,
       permissions: this.getPermissions(),
+      ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
       message,
       send: (response) => {
         if (

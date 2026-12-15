@@ -152,6 +152,8 @@ interface Demand {
   discovery: boolean;
   folders: ReadonlySet<string>;
   sessions: ReadonlySet<string>;
+  // A scoped connection's filter (scope.ts): events from folders it may not see never reach it.
+  visible?: (event: OpenCodeNativeEvent) => boolean;
 }
 function discoveryEvent(type: string) {
   return (
@@ -206,6 +208,7 @@ function wanted(demand: Demand, event: OpenCodeNativeEvent): boolean {
 // OpenCode's own store reads (it settles the form like `form.cancelled`).
 function delivered(demand: Demand, event: OpenCodeNativeEvent): OpenCodeNativeEvent | undefined {
   if (!wanted(demand, event)) return undefined;
+  if (demand.visible && !demand.visible(event)) return undefined;
   if (event.type === "hoorse.background-shells.changed") return { type: event.type, data: {} };
   if (event.type === "session.inbox.enqueued" && !demand.sessions.has(sessionOf(event) ?? "")) {
     if (passiveCompletionNotice(event.data)) return undefined;
@@ -316,6 +319,7 @@ async function replayDemandOf(
     discovery: given.discovery,
     folders: new Set(await Promise.all(given.folders.map(checkFolder))),
     sessions: new Set(given.sessions),
+    ...(demand.visible ? { visible: demand.visible } : {}),
   };
   const within =
     (!replay.discovery || demand.discovery) &&
@@ -368,6 +372,20 @@ export class OpenCodeEvents {
     this.done = this.run(this.controller.signal);
   }
 
+  /**
+   * A daemon's own host-wide event (an extension's invalidation), delivered to discovery subscriptions as OpenCode's
+   * are. Not replayed on resume: its readers refetch after a reconnect anyway.
+   */
+  publish(event: OpenCodeNativeEvent) {
+    const data = JSON.stringify(event);
+    const id = this.replay.append(event, data.length, Buffer.byteLength(data));
+    for (const subscription of this.subscriptions.values()) {
+      const { demand } = subscription;
+      if (demand.discovery && (!demand.visible || demand.visible(event)))
+        this.enqueue(subscription, event, data.length, id);
+    }
+  }
+
   observe(listener: (event: OpenCodeNativeEvent) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -379,6 +397,7 @@ export class OpenCodeEvents {
   private async admit(
     permissions: readonly OpenCodePermission[],
     request: OpenCodeEventsSubscribeRequest,
+    visible?: (event: OpenCodeNativeEvent) => boolean,
   ) {
     const parsed = OpenCodeEventsSubscribeRequestSchema(request);
     if (parsed instanceof type.errors)
@@ -397,6 +416,7 @@ export class OpenCodeEvents {
       discovery: parsed.discovery,
       folders: new Set(folders),
       sessions: new Set(parsed.sessions),
+      ...(visible ? { visible } : {}),
     };
     const resume: OpenCodeReplayCursor | undefined = parsed.resume;
     const replayDemand = resume ? await replayDemandOf(parsed.replayDemand, demand) : undefined;
@@ -408,6 +428,7 @@ export class OpenCodeEvents {
     permissions: readonly OpenCodePermission[];
     request: OpenCodeEventsSubscribeRequest;
     send: OpenCodeEventSend;
+    visible?: (event: OpenCodeNativeEvent) => boolean;
   }) {
     const { connectionID, permissions, request, send } = options;
     const token = {};
@@ -416,7 +437,7 @@ export class OpenCodeEvents {
       !this.controller.signal.aborted && this.pending.get(connectionID) === token;
     let admitted: Awaited<ReturnType<typeof this.admit>>;
     try {
-      admitted = await this.admit(permissions, request);
+      admitted = await this.admit(permissions, request, options.visible);
     } catch (error) {
       // Annotated, so ArkType's precompiler can tell no Type is read.
       const fault: { code: OpenCodeFault["code"]; message: string } =

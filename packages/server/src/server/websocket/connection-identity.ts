@@ -23,6 +23,8 @@ export interface SocketRequestMetadata {
   userAgent?: string;
   remoteAddress?: string;
   encrypted?: boolean;
+  // A person the daemon's extension identified at the upgrade (an Access identity); admitted without the password.
+  principalId?: string;
 }
 
 export function createWebSocketConnectionIdentity(
