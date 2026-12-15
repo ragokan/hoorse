@@ -1,0 +1,265 @@
+import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DaemonExtensionContext } from "../../packages/server/src/server/extension";
+import { Agents, AgentError, canSee, type AgentsBackend } from "./agents";
+import { createTrustmeExtension } from "./extension";
+import { People } from "./people";
+
+async function household() {
+  const root = await mkdtemp(join(tmpdir(), "trustme-agents-"));
+  const agent = (slug: string) => join(root, "agents", slug);
+  for (const slug of ["health-sam", "notes", "jobs-alex"])
+    await mkdir(agent(slug), { recursive: true });
+  await mkdir(join(root, "daemon"), { recursive: true });
+  await writeFile(
+    join(root, "daemon", "people.json"),
+    JSON.stringify({
+      access: { team: "household.cloudflareaccess.com", aud: ["aud"] },
+      local: "alex",
+      people: [
+        { id: "alex", name: "Alex", seesAll: true },
+        { id: "sam", name: "Sam" },
+        { id: "robin", name: "Robin" },
+      ],
+    }),
+  );
+  await writeFile(
+    join(root, "daemon", "agents.json"),
+    JSON.stringify({
+      agents: {
+        [agent("health-sam")]: { private: true, sharedWith: ["sam"] },
+        [agent("jobs-alex")]: { private: true, sharedWith: [] },
+      },
+    }),
+  );
+  const created: string[] = [];
+  let changes = 0;
+  const sessions = new Map<string, string>();
+  const backend: AgentsBackend = {
+    async projects() {
+      return [
+        {
+          worktree: agent("health-sam"),
+          name: "Health - Sam",
+          icon: { override: "data:image/png;base64,AA", color: "#9575db" },
+        },
+      ];
+    },
+    async sessionFolder(id) {
+      return sessions.get(id) ?? null;
+    },
+    async createSession(directory) {
+      await Bun.sleep(5);
+      const id = `ses_new${created.length}`;
+      created.push(directory);
+      sessions.set(id, directory);
+      return id;
+    },
+    changed() {
+      changes++;
+    },
+  };
+  const people = new People(join(root, "daemon", "people.json"));
+  return {
+    root,
+    agent,
+    people,
+    agents: new Agents(root, people, backend),
+    created,
+    changes: () => changes,
+    backend,
+    sessions,
+  };
+}
+
+test("visibility: shared agents for everyone, a private one for its list and whoever sees everything", async () => {
+  const h = await household();
+  try {
+    const [alex, sam, robin] = ["alex", "sam", "robin"].map((id) => h.people.byId(id)!);
+    expect(canSee(robin!, { private: false, sharedWith: [] })).toBe(true);
+    expect((await h.agents.list(sam!)).map((agent) => agent.name)).toEqual([
+      "Health - Sam",
+      "notes",
+    ]);
+    expect((await h.agents.list(robin!)).map((agent) => agent.name)).toEqual(["notes"]);
+    expect((await h.agents.list(alex!)).map((agent) => agent.name)).toEqual([
+      "Health - Sam",
+      "jobs-alex",
+      "notes",
+    ]);
+    expect([...h.agents.hiddenFor(robin)].sort()).toEqual([
+      h.agent("health-sam"),
+      h.agent("jobs-alex"),
+    ]);
+    expect(h.agents.hiddenFor(alex).size).toBe(0);
+    // Someone the household no longer lists sees no agent at all.
+    expect(h.agents.hiddenFor(undefined).size).toBe(3);
+    const [health] = await h.agents.list(sam!);
+    expect(health).toEqual({
+      directory: h.agent("health-sam"),
+      name: "Health - Sam",
+      icon: { override: "data:image/png;base64,AA", color: "#9575db" },
+      private: true,
+      sharedWith: ["sam"],
+    });
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
+
+test("sharing is checked, saved privately and announced; only those who see an agent change it", async () => {
+  const h = await household();
+  try {
+    const sam = h.people.byId("sam")!;
+    const robin = h.people.byId("robin")!;
+    const directory = h.agent("health-sam");
+    await expect(
+      h.agents.share(robin, { directory, private: false, sharedWith: [] }),
+    ).rejects.toThrow(AgentError);
+    await expect(
+      h.agents.share(sam, { directory, private: true, sharedWith: ["nobody"] }),
+    ).rejects.toThrow(/household/);
+    const view = await h.agents.share(sam, {
+      directory,
+      private: true,
+      sharedWith: ["sam", "robin", "robin"],
+    });
+    expect(view.sharedWith).toEqual(["sam", "robin"]);
+    expect(h.changes()).toBe(1);
+    expect((await h.agents.list(robin)).map((agent) => agent.name)).toContain("Health - Sam");
+    const saved = JSON.parse(await readFile(join(h.root, "daemon", "agents.json"), "utf8"));
+    expect(saved.agents[directory]).toEqual({ private: true, sharedWith: ["sam", "robin"] });
+    expect((await stat(join(h.root, "daemon", "agents.json"))).mode & 0o777).toBe(0o600);
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
+
+test("an agent's main conversation is created once, even when two people open it together", async () => {
+  const h = await household();
+  try {
+    const sam = h.people.byId("sam")!;
+    const alex = h.people.byId("alex")!;
+    const directory = h.agent("health-sam");
+    const [a, b] = await Promise.all([
+      h.agents.main(sam, { directory }),
+      h.agents.main(alex, { directory }),
+    ]);
+    expect(a).toBe(b);
+    expect(h.created).toEqual([directory]);
+    expect(await h.agents.main(sam, { directory })).toBe(a);
+    expect(h.created).toHaveLength(1);
+    expect((await h.agents.list(sam))[0]!.mainSessionId).toBe(a);
+    // A main session OpenCode no longer has is replaced.
+    h.sessions.clear();
+    expect(await h.agents.main(sam, { directory })).not.toBe(a);
+    await expect(h.agents.main(h.people.byId("robin")!, { directory })).rejects.toThrow(
+      /No such agent/,
+    );
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
+
+test("the extension answers the agents RPCs as the connection's person and stamps their prompts", async () => {
+  const h = await household();
+  try {
+    const published: unknown[] = [];
+    const extension = createTrustmeExtension({ root: h.root });
+    const bridge = {
+      async forward(
+        _permissions: unknown,
+        input: { method: string; path: string; body?: unknown },
+      ) {
+        const ok = (data: unknown) => ({
+          payload: {
+            requestId: "",
+            status: 200,
+            headers: {},
+            body: { encoding: "json", data },
+            error: null,
+          },
+        });
+        if (input.path.endsWith("/projects.list")) return ok({ output: [] });
+        if (input.method === "POST" && input.path === "/api/session")
+          return ok({ data: { id: "ses_main1" } });
+        return {
+          payload: {
+            requestId: "",
+            status: 404,
+            headers: {},
+            body: { encoding: "empty" },
+            error: null,
+          },
+        };
+      },
+      publish(event: unknown) {
+        published.push(event);
+      },
+    };
+    await extension.start!({
+      hoorseHome: join(h.root, "daemon"),
+      serverId: "srv",
+      daemonVersion: "0.0.0",
+      e2eePublicKey: null,
+      bridge: bridge as unknown as DaemonExtensionContext["bridge"],
+      logger: { warn() {}, info() {} } as unknown as DaemonExtensionContext["logger"],
+    });
+    const robin = extension.openCodeScope!("robin")!;
+    const owner = extension.openCodeScope!("owner")!;
+    const rpc = (scope: typeof robin, method: string, input: unknown = {}) =>
+      scope.answer!({
+        type: "opencode.call.request",
+        requestId: "r",
+        method: "POST",
+        path: `/api/rpc/opencode-improved/${method}`,
+        body: { input },
+      });
+    expect(await rpc(robin, "trustme.agents.list")).toEqual({
+      status: 200,
+      body: {
+        output: {
+          agents: [{ directory: h.agent("notes"), name: "notes", private: false, sharedWith: [] }],
+        },
+      },
+    });
+    expect(
+      ((await rpc(owner, "trustme.people.list")) as { body: { output: { me: string } } }).body
+        .output.me,
+    ).toBe("alex");
+    expect(await rpc(robin, "trustme.agent.main", { directory: h.agent("notes") })).toEqual({
+      status: 200,
+      body: { output: { sessionId: "ses_main1" } },
+    });
+    expect(published).toEqual([{ type: "trustme.agents.changed", data: {} }]);
+    expect(
+      (await rpc(robin, "trustme.agent.main", { directory: h.agent("health-sam") }))?.status,
+    ).toBe(400);
+    expect((await rpc(robin, "trustme.unknown"))?.body).toEqual({
+      error: "method not found: trustme.unknown",
+    });
+    expect(
+      await robin.answer!({
+        type: "opencode.call.request",
+        requestId: "x",
+        method: "GET",
+        path: "/api/session",
+      }),
+    ).toBeUndefined();
+    expect([...robin.hiddenFolders()].sort()).toEqual([
+      h.agent("health-sam"),
+      h.agent("jobs-alex"),
+    ]);
+    expect(owner.hiddenFolders().size).toBe(0);
+    expect(
+      robin.prompt!({ id: "m", metadata: { trustme: { author: "alex" }, other: 1 } }, "ses_1"),
+    ).toEqual({
+      id: "m",
+      metadata: { trustme: { author: "robin" }, other: 1 },
+    });
+  } finally {
+    await rm(h.root, { recursive: true, force: true });
+  }
+});
