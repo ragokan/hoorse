@@ -4,7 +4,7 @@
 // event stream). An answer without a branch may be the VCS plugin still activating: it is
 // asked again one second later, when the row next reads it (an invalidation does that at once).
 import { signal, untracked } from "nsh";
-import { worktreeOwner } from "../../core";
+import { branchOf, worktreeOwner, type Core } from "../../core";
 
 /** How long a known branch is kept before a row asking again re-reads it (staleTimeMs 5000). */
 export const BRANCH_FRESH_MS = 5000;
@@ -55,6 +55,23 @@ export interface BranchReader {
 }
 
 const keyOf = (hostId: string, directory: string) => `${hostId}\u0000${directory}`;
+
+const sharedReaders = new WeakMap<Core, BranchReader>();
+
+/** The branch reader shared by the sidebar, History and the command center: one cache per Core. */
+export function branchReaderFor(core: Core): BranchReader {
+  const existing = sharedReaders.get(core);
+  if (existing) return existing;
+  const reader = createBranchReader({
+    read: (hostId, directory) => {
+      const store = untracked(() => core.host(hostId));
+      return store ? store.git.vcs(directory).then(branchOf) : Promise.reject(new Error("The host is not available"));
+    },
+    isGit: (hostId, directory, projectID) => isGitProject(core.host(hostId)?.projects() ?? [], directory, projectID),
+  });
+  sharedReaders.set(core, reader);
+  return reader;
+}
 
 export function createBranchReader(deps: BranchReaderDeps): BranchReader {
   const now = deps.now ?? Date.now;

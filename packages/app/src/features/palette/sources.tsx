@@ -1,13 +1,13 @@
 // The palette's own contributions, registered while the overlay is mounted (the command-center root and folder
 // registrations, session-done commands and session-attention action). Rows that dispatch a shell action only list while a
 // feature registers that action; the source always had a handler on these screens.
-import { Clipboard, effect, signal, untracked, View } from "nsh";
+import { Clipboard, signal, untracked, View } from "nsh";
 import { action, DEFAULT_ACTIONS, isNative, navigate, route, runAction, settingsPages } from "../../app";
 import { canMarkNodeDone, errorMessage, hostsByAge, sessionIsUnread, sessionTree, type Core, type HostStore, type SessionInfo, type SessionNode } from "../../core";
 import { Button, toast, UiText } from "../../ui";
 import { chooseHost } from "../add-project";
 import { openShortcutsDialog } from "../shortcuts/state";
-import { vcsCurrentBranch } from "../sidebar/logic";
+import { branchReaderFor } from "../sidebar/branch-reader";
 import { commandContext, type CommandContext } from "./context";
 import { actionIcon, actionKeys, actionTitle } from "./logic/catalog";
 import type { CommandCenterContribution } from "./logic/contributions";
@@ -365,35 +365,6 @@ const FOLDER_ROW_ACTIONS: Record<string, string> = {
   "folder:toggle-focus-mode": "folder.focus.toggle",
 };
 
-interface VcsSummary {
-  branch: string | null;
-}
-
-const vcsCache = signal<ReadonlyMap<string, VcsSummary>>(new Map());
-const vcsRequested = new Set<string>();
-
-function readVcs(core: Core, hostId: string, directory: string): VcsSummary | undefined {
-  const key = `${hostId}\0${directory}`;
-  const known = vcsCache().get(key);
-  if (known || vcsRequested.has(key)) return known;
-  vcsRequested.add(key);
-  const host = core.host(hostId);
-  void host?.git
-    .vcs(directory)
-    .then((info) => {
-      // The daemon answers `{ data: { branch: { current } } }`: the envelope is read as the sidebar and History read it.
-      const next = new Map(vcsCache());
-      next.set(key, { branch: vcsCurrentBranch(info) || null });
-      vcsCache.set(next);
-    })
-    .catch(() => {
-      const next = new Map(vcsCache());
-      next.set(key, { branch: null });
-      vcsCache.set(next);
-    });
-  return undefined;
-}
-
 async function copy(value: string) {
   try {
     const result = await Clipboard.writeText(value);
@@ -407,7 +378,7 @@ async function copy(value: string) {
 export function buildFolderContributions(core: Core, context: CommandContext): CommandCenterContribution[] {
   const host = core.host(context.serverId);
   const directory = context.directory;
-  const vcs = directory ? readVcs(core, context.serverId, directory) : undefined;
+  const branch = directory ? branchReaderFor(core).branch(context.serverId, directory) : "";
   const session = context.focusedSessionID ? host?.session(context.focusedSessionID) : undefined;
   const activeTabKind = context.focusedTabKind;
   const sideChatRegistered = Boolean(action("session.side-chat"));
@@ -431,12 +402,12 @@ export function buildFolderContributions(core: Core, context: CommandContext): C
     icon: actionIcon,
     capabilities: { sideChat },
     activeTabKind,
-    currentBranch: vcs?.branch ?? null,
+    currentBranch: branch || null,
     copyPath: () => {
       if (directory) void copy(directory);
     },
     copyBranchName: () => {
-      if (vcs?.branch) void copy(vcs.branch);
+      if (branch) void copy(branch);
     },
     dispatch: (definition) => {
       if (definition.id === "folder.tab.copy-id") {
@@ -479,11 +450,6 @@ export function CommandCenterSources(props: { core: Core }) {
       return Boolean(c.serverId) && Boolean(c.panelDirectory) && !c.archived && (Boolean(c.sessionID) || c.routeKind === "folder");
     },
     actions: () => buildFolderContributions(props.core, context()),
-  });
-  effect(() => {
-    // Keep a stale vcs answer from outliving a branch switch: re-read on every new route.
-    route();
-    vcsRequested.clear();
   });
   return <></>;
 }

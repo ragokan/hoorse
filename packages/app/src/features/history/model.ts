@@ -11,7 +11,7 @@ import {
 import { scoreTextFields } from "@hoorse/protocol/search/text-match";
 import { ALL_HOSTS } from "../../ui";
 import { archivedFailures, archivedLoadState, archivedSessionTree, ensureArchived } from "./archived";
-import { folderBranch } from "./branches";
+import { branchReaderFor } from "../sidebar/branch-reader";
 import {
   historyFolderOptions,
   historyFiltersReady,
@@ -121,10 +121,10 @@ export function createHistoryModel(input: { core: Core; hostId: () => string; se
   });
 
   const metadata = (node: SessionNode) => historySessionMetadata(node, core.host(node.serverId)?.projects());
+  const branches = branchReaderFor(core);
   const branchOf = (node: SessionNode, enabled: boolean) => {
-    const host = core.host(node.serverId);
-    const git = Boolean(metadata(node).project?.vcs);
-    return folderBranch(host, node.session.location.directory, enabled && git);
+    if (!enabled) return "";
+    return branches.branch(node.serverId, node.session.location.directory, node.session.projectID);
   };
 
   const pendingCatalogs = computed(() => new Set(allHosts().filter(hostLoading).map((host) => host.id)));

@@ -3,7 +3,8 @@
 //   nsh test src/features/sidebar/branch-reader.test.ts
 import { effect } from "nsh";
 import { expect, test } from "nsh/test";
-import { BRANCH_FRESH_MS, BRANCH_RETRY_MS, createBranchReader, isGitProject, type GitGateProject } from "./branch-reader";
+import type { Core } from "../../core";
+import { BRANCH_FRESH_MS, BRANCH_RETRY_MS, branchReaderFor, createBranchReader, isGitProject, type GitGateProject } from "./branch-reader";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -56,6 +57,33 @@ test("a folder outside a Git project is never read", async () => {
 });
 
 const project = (extra: Partial<GitGateProject>): GitGateProject => ({ id: "prj_a", canonical: "/work/app", vcs: "git", sandboxes: ["/work/app"], ...extra });
+
+test("the sidebar, History and the palette share one read per folder per Core", async () => {
+  const projects = [project({})];
+  let reads = 0;
+  const host = {
+    id: "local",
+    projects: () => projects,
+    git: {
+      vcs: () => {
+        reads++;
+        return Promise.resolve({ data: { branch: { current: "main" } } });
+      },
+    },
+  };
+  const core = { host: (id: string) => (id === "local" ? host : undefined) } as unknown as Core;
+  const reader = branchReaderFor(core);
+  expect(branchReaderFor(core)).toBe(reader);
+  // Three callers ask for the same folder: the sidebar (no project id), History (its project id) and the palette.
+  expect(reader.branch("local", "/work/app")).toBe("");
+  expect(reader.branch("local", "/work/app", "prj_a")).toBe("");
+  expect(reader.branch("local", "/work/app")).toBe("");
+  expect(reads).toBe(1);
+  await flush();
+  expect(reader.branch("local", "/work/app")).toBe("main");
+  expect(reader.branch("local", "/work/app", "prj_a")).toBe("main");
+  expect(reads).toBe(1);
+});
 
 test("the Git gate follows the session's project id, so a repo subdirectory keeps its branch", () => {
   const projects = [project({}), project({ id: "prj_notes", canonical: "/work/notes", vcs: undefined, sandboxes: ["/work/notes"] })];

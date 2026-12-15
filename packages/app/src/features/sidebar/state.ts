@@ -15,7 +15,7 @@ import {
   type SidebarStatusGroup,
 } from "../../core";
 import { route } from "../../app";
-import { createBranchReader, isGitProject } from "./branch-reader";
+import { branchReaderFor } from "./branch-reader";
 import {
   SIDEBAR_GROUP_LIMIT,
   buildSidebarEntries,
@@ -25,7 +25,6 @@ import {
   sessionRowKey,
   sidebarSessionTargets,
   sidebarShortcutNumber,
-  vcsCurrentBranch,
   type SessionSelection,
   type SidebarEntry,
   type SidebarEntryGroup,
@@ -200,13 +199,7 @@ export function createSidebarState(core: Core): SidebarState {
   // seconds, then a row asking again re-reads; an empty answer is asked again after a second (the plugin may
   // still be activating), and vcs.branch.updated / plugin.updated / worktree.updated / worktree.resolved / a
   // gap in the event stream invalidate them and wake the rows at once.
-  const branches = createBranchReader({
-    read: (hostId, directory) => {
-      const store = untracked(() => hostsById().get(hostId));
-      return store ? store.git.vcs(directory).then(vcsCurrentBranch) : Promise.reject(new Error("The host is not available"));
-    },
-    isGit: (hostId, directory, projectID) => isGitProject(hostsById().get(hostId)?.projects() ?? [], directory, projectID),
-  });
+  const branches = branchReaderFor(core);
   const BRANCH_EVENTS = new Set(["vcs.branch.updated", "plugin.updated", "worktree.updated", "worktree.resolved"]);
   effect(() => {
     const offs = [...hostsById().values()].map((host) =>
