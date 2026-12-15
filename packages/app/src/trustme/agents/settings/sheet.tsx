@@ -1,7 +1,7 @@
 // The agent settings sheet: General, Instructions, Tools and Sharing for one agent (a desktop dialog, a bottom sheet on
 // the phone). `openAgentSettings(host, directory)` opens it from the agent header; the daemon decides who may edit
 // (the owner and the people it is shared with) and who may share or archive (the owner).
-import { cleanup, effect, signal, untracked, View, type Signal } from "nsh";
+import { cleanup, effect, signal, untracked, View } from "nsh";
 import { isCompact } from "../../../app";
 import type { HostStore } from "../../../core";
 import { Button, confirmDialog, FormDialog, UiText } from "../../../ui";
@@ -146,7 +146,8 @@ function SettingsDialog(props: { host: HostStore; directory: string; open: boole
                 directory={props.directory}
                 settings={settings()}
                 draft={current()}
-                tab={tab}
+                tab={tab()}
+                onTab={(next) => tab.set(next)}
                 disabled={saving()}
                 onArchive={() => archive(settings().name)}
               />
@@ -163,7 +164,8 @@ function EditBody(props: {
   directory: string;
   settings: AgentSettings;
   draft: SettingsDraft;
-  tab: Signal<Tab>;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
   disabled: boolean;
   onArchive: () => void;
 }) {
@@ -174,8 +176,8 @@ function EditBody(props: {
     <View class="gap-4">
       <Segments
         label="Settings sections"
-        value={props.tab()}
-        onChange={(next) => props.tab.set(next)}
+        value={props.tab}
+        onChange={props.onTab}
         options={[
           { value: "general", label: "General", testID: "trustme-settings-tab-general" },
           { value: "instructions", label: "Instructions", testID: "trustme-settings-tab-instructions" },
@@ -184,7 +186,7 @@ function EditBody(props: {
         ]}
         testID="trustme-settings-tabs"
       />
-      <If when={props.tab() === "general"}>
+      <If when={props.tab === "general"}>
         <GeneralTab
           host={props.host}
           directory={props.directory}
@@ -197,13 +199,13 @@ function EditBody(props: {
           disabled={props.disabled}
         />
       </If>
-      <If when={props.tab() === "instructions"}>
+      <If when={props.tab === "instructions"}>
         <InstructionsTab settings={props.settings} draft={draft} disabled={props.disabled} />
       </If>
-      <If when={props.tab() === "tools"}>
+      <If when={props.tab === "tools"}>
         <ToolsTab host={props.host} settings={props.settings} draft={draft} />
       </If>
-      <If when={props.tab() === "sharing"}>
+      <If when={props.tab === "sharing"}>
         <SharingSection host={props.host} settings={props.settings} />
         <If when={props.settings.canArchive}>
           <View class="gap-2" testID="trustme-settings-archive">
