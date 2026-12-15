@@ -20,7 +20,7 @@ import { parsePatch, splitDisplayRows, unifiedDisplayRows, type DiffDisplayRow, 
 import { hideWhitespace } from "./logic/whitespace";
 
 /** The diff toolbar's icon button (44 pt touch, 28 pt pointer, like the Files toolbar). */
-function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | "chevron-down" | "chevron-up" | "rotate-cw"; active?: boolean; disabled?: boolean; testID?: string; onPress: () => void }) {
+function DiffIconButton(props: { label: string; icon: "list-tree" | "eye-off" | "chevron-down" | "chevron-up"; active?: boolean; disabled?: boolean; testID?: string; onPress: () => void }) {
   return (
     <IconButton
       size="small"
@@ -206,7 +206,6 @@ export function DiffView(props: DiffViewProps) {
   const hideWs = signal(false);
   const split = signal(false);
   const collapsed = signal(false);
-  const revision = signal(0);
   const showPath = () => props.showPath?.() ?? true;
   const root = () => props.repoRoot();
   const filePath = () => props.path();
@@ -216,7 +215,7 @@ export function DiffView(props: DiffViewProps) {
     const repo = root();
     const p = filePath();
     if (!host || !repo || !p) return null;
-    return { host, repo, p, staged: props.staged, rev: props.revision() + revision() };
+    return { host, repo, p, staged: props.staged, rev: props.revision() };
   });
   const load = resource(source, async (target) => {
     const reply = await target.host.git.fileDiff(target.repo, target.p, { staged: target.staged, ignoreWhitespace: hideWs() });
@@ -298,7 +297,6 @@ export function DiffView(props: DiffViewProps) {
         <DiffIconButton label={wrap() ? "Unwrap lines" : "Wrap lines"} icon="list-tree" active={wrap()} testID="git-diff-wrap" onPress={() => wrap.set(!wrap())} />
         <DiffIconButton label={hideWs() ? "Show whitespace" : "Hide whitespace"} icon="eye-off" active={hideWs()} testID="git-diff-hide-whitespace" onPress={() => hideWs.set(!hideWs())} />
         <DiffIconButton label={collapsed() ? "Expand diff" : "Collapse diff"} icon={collapsed() ? "chevron-down" : "chevron-up"} testID="git-diff-collapse" onPress={() => collapsed.set(!collapsed())} />
-        <DiffIconButton label="Refresh diff" icon="rotate-cw" testID="git-diff-refresh" onPress={() => revision.set(untracked(revision) + 1)} />
       </View>
       <If when={view() === "diff"}>
         <List

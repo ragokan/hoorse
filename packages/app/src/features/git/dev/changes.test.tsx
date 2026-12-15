@@ -286,7 +286,7 @@ test("diff states: binary, too large, no lines, clean tree and a diff error that
   await app.press("id:git-file-unstaged-big.txt");
   await app.waitFor("id:git-diff-too-large");
   await app.host.send("git.fail", { key: "diff", message: "Could not read the diff: permission denied." });
-  await app.press("id:git-diff-refresh");
+  await app.press("id:git-refresh");
   await app.waitFor("id:git-diff-error");
   expect(app.texts().some((text) => text.includes("permission denied"))).toBe(true);
   await app.host.send("git.fail", { key: "diff", message: null });
@@ -352,7 +352,7 @@ test("hide whitespace refetches with ignoreWhitespace; diff Refresh reads again"
   await app.waitUntil(() => diffCalls().some((call) => call.ignoreWhitespace));
   expect(diffCalls()[0]?.ignoreWhitespace).toBe(false);
   const afterHide = diffCalls().length;
-  await app.press("id:git-diff-refresh");
+  await app.press("id:git-refresh");
   await app.host.send("git.stats");
   await app.waitUntil(() => {
     try { return diffCalls().length > afterHide; } catch { return false; }
