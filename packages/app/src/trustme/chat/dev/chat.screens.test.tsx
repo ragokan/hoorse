@@ -4,7 +4,7 @@
 //   nsh test --target macos src/trustme/chat/dev/chat.screens.test.tsx   → artifacts/agent-page/macos/*.png
 //   nsh test --target web src/trustme/chat/dev/chat.screens.test.tsx     → artifacts/agent-page/web/*.png
 import { type App, open, test } from "nsh/test";
-import { GROCERIES_SESSION_ID, MAIN_SESSION_ID } from "./fixture";
+import { GROCERIES_SESSION_ID, MAIN_SESSION_ID, SPLIT_WIDGET_PART_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -38,6 +38,8 @@ test("desktop: the main chat with its tabs, its conversation, a permission card 
   await app.waitFor("id:trustme-chat-tab-" + GROCERIES_SESSION_ID);
   await app.waitFor("id:permission-request-card");
   await app.waitFor("id:composer-attachment-tray");
+  await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 30_000 });
+  await app.wait(2000);
   await shot(app, "desktop-main");
 });
 
@@ -64,6 +66,8 @@ test("phone width: the main chat with the chats switcher open", async () => {
   using app = await start({ width: 390, height: 844 });
   if (app.storage()["harness.platform"] !== "web") return;
   await app.waitFor("id:trustme-chat-switch");
+  await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 30_000 });
+  await app.wait(2000);
   await shot(app, "phone-main");
   await app.press("id:trustme-chat-switch");
   await app.waitFor("id:trustme-chats-dialog");

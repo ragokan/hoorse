@@ -1,6 +1,6 @@
 // Dev entry for Trustme's agent page (src/trustme/chat) over the fixture core. Test runs resolve #trustme to off.ts, so
 // this entry registers the Trustme runtime directly (as index.ts does in a Trustme build). Harbor Assistant's main chat
-// (a checklist, a widget, a permission card) and two extra chats are in its folder (fixture.ts).
+// (a split-cost widget, a permission card) and two extra chats are in its folder (fixture.ts).
 // Storage "@hoorse:dev/chat-attach": "1" attaches the folder's shopping list to the main chat's composer.
 import { effect, mount, platform, signal, Storage } from "nsh";
 import { HoorseApp } from "../../../app";

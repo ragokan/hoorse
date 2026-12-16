@@ -1,6 +1,5 @@
-// The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a permission card pending)
+// The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a split-cost widget, a permission card pending)
 // and two extra chats, one with a reply. Pure data over the fixture core; the dev entry and the screens tests share it.
-// The main chat's GenUI tool parts are left out: a test run resolves #trustme to off.ts, so the timeline draws no widgets.
 import type { SessionInfo } from "../../../core";
 import { FOLDERS, fixtureIds, type FakeTransport } from "../../../core/fixtures";
 import type { MessageInfo } from "../../../core/types";
@@ -30,14 +29,38 @@ function textMessage(id: string, at: number, type: "user" | "assistant", body: s
   } as MessageInfo;
 }
 
-/** The main chat's conversation: a household question and its answers (Sam asked the first), then the open permission. */
+/** The split-cost widget's part id: its timeline card is `genui-widget-<id>`. */
+export const SPLIT_WIDGET_PART_ID = "w_fx_split";
+const SPLIT_WIDGET_HTML = "<h3>Dinner split</h3><p>Bill <b>$42</b> with the tip in, three ways: <b>$14</b> each.</p>";
+
+/** The main chat's conversation: a household question and its answers (Sam asked the first), a split-cost widget, then the open permission. */
 export function mainMessages(now: number): MessageInfo[] {
   const at = now - 2 * HOUR;
+  const answer = at + 5 * MIN;
   return [
     textMessage("msg_fx_main_1", at, "user", "What is on for the weekend? Keep it short.", "sam"),
     textMessage("msg_fx_main_2", at + MIN, "assistant", "Two errands and one trip. Tick what is done."),
     textMessage("msg_fx_main_3", at + 4 * MIN, "user", "Can you split the dinner bill three ways?"),
-    textMessage("msg_fx_main_4", at + 5 * MIN, "assistant", "Three ways it is 14 each, with the tip in."),
+    {
+      id: "msg_fx_main_4",
+      type: "assistant",
+      agent: "build",
+      model: { providerID: "claude-agent", id: "claude-sonnet-5-5" },
+      content: [
+        { type: "text", text: "Three ways it is 14 each, with the tip in." },
+        {
+          type: "tool",
+          id: SPLIT_WIDGET_PART_ID,
+          name: "show_widget",
+          state: { status: "completed", input: { title: "Dinner split", html: SPLIT_WIDGET_HTML }, content: [{ type: "text", text: "ok" }], metadata: {} },
+          time: { created: answer, ran: answer + 100, completed: answer + 200 },
+        },
+      ],
+      cost: 0.02,
+      tokens: { input: 1200, output: 180 },
+      time: { created: answer, firstToken: answer + 400, completed: answer + 3000 },
+      finish: "stop",
+    } as MessageInfo,
   ];
 }
 
