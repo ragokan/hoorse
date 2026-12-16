@@ -315,8 +315,8 @@ soft-wrapped) and a Read or Write tool detail's code (features/timeline, long li
 On iOS/Android the view reports that sideways scroll to the drawer's open swipe
 (`registerHorizontalScrollOffset` under its own id, flipping only when scrolled past 1 pt and
 unregistered as it leaves); the Mac has no drawer swipe.
-The Editor resolves the language from the name, extension or path and colours it with nsh's fixed palette
-(shared with TextView's code blocks), so these surfaces do not use a highlighter of this layer's own. Folding markers, indent guides and the active-line band stay off; line numbers run
+The Editor resolves the language from the name, extension or path and colours it with the theme's syntax
+group (nsh #6065, shared with TextView's code blocks and DiffView), so these surfaces do not use a highlighter of this layer's own. Folding markers, indent guides and the active-line band stay off; line numbers run
 from 1 within the text shown (the Editor has no first-line offset). `minRows` grows the view with
 its text to at least that many rows (a file page); `maxRows` grows it to at most that many rows, then its
 text scrolls inside the view (a tool detail). The code face is `codeFontStyle()` read in the JSX (tracked,

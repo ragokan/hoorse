@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { aggregateShardOutputs, parseShardOutput } from "./ci-sweep-shards";
+import { aggregateShardOutputs, parseShardOutput, rbNshForVersion } from "./ci-sweep-shards";
 import { shardHeadlessSweep, sweepHosts } from "./ci-local";
 
 describe("three-host sweep shards", () => {
@@ -35,6 +35,12 @@ describe("three-host sweep shards", () => {
       infraRetries: [],
       uncacheable: [],
     });
+  });
+
+  test("derives the side-by-side NSH name from nightly and release versions", () => {
+    expect(rbNshForVersion("nsh 0.9.0 (ec27ee3 nightly 2026-12-14)")).toBe("nightly-ec27ee3");
+    expect(rbNshForVersion("nsh 0.10.0 (138a434)")).toBe("nightly-138a434");
+    expect(rbNshForVersion("nsh unknown")).toBeUndefined();
   });
 
   test("hosts and opt-outs", () => {

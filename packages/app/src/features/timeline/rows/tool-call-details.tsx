@@ -1,6 +1,6 @@
 // The body of an expanded tool call (inline in the timeline, at most `maxHeight` tall, scrolling inside).
 import { cleanup, computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
-import { isCompact, isNative, pollWhileAppDataActive } from "../../../app";
+import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
 import { lineHeight, textRole } from "../../../ui/text";
@@ -18,7 +18,6 @@ import { hasMeaningfulToolCallDetail } from "../logic/tool-call-detail-state";
 import { isQuestionCard } from "../logic/question-model";
 import { Markdown } from "../markdown/markdown";
 import { CHROMIUM_WHEEL_LINE } from "../../../ui/controls/layout";
-import { codeFenceLanguage, fencedCode } from "../../files/logic/code-fence";
 import { CodeScroll } from "./code-scroll";
 import { useSheetHiddenBottom } from "../../../ui/mobile/bottom-sheet";
 import { DiffViewer } from "./diff-viewer";
@@ -118,10 +117,9 @@ export type PaneScrollKey = "up" | "down" | "pageup" | "pagedown" | "home" | "en
 const toolPaneLine = () => lineHeightOf(appearanceSettings().codeFontSize, "code");
 
 /**
- * A read or write's code in nsh's native read-only Editor (desktop; phones render
- * HighlightedLinesMobile below): syntax colors from the file's name, long lines
- * scrolling sideways inside the view, and - when
- * `startLine` is set (a read) - the file's own line numbers. The Editor has no first-line offset
+ * A read or write's code in nsh's native read-only Editor on every platform (a tap raises no soft
+ * keyboard): syntax colors from the file's name, long lines scrolling sideways inside the view, and
+ * - when `startLine` is set (a read) - the file's own line numbers. The Editor has no first-line offset
  * (it numbers from 1 within the text shown), so inside the cap a TSX gutter column beside
  * the Editor carries them: one right-aligned text of the numbers joined by newlines at the same
  * code-line rows (tool code does not wrap and folding is off, so gutter and Editor rows match 1:1, and
@@ -196,30 +194,6 @@ function HighlightedLinesEditor(props: {
   );
 }
 
-/**
- * A read or write's code on iOS/Android: a fenced code block in NSH's built-in code colors (TextView, as the file
- * view draws it), without line numbers. A tap on the read-only Editor raises the soft keyboard there, so the Editor
- * stays on desktop; `ScrollableTextSection` wraps it in `CodeScroll`.
- */
-function HighlightedLinesMobile(props: { content: string; filePath?: string | null }) {
-  const markdown = () => fencedCode(props.content, codeFenceLanguage(props.filePath ?? "", "native"));
-  return <Markdown text={markdown()} testID="tool-code-block" />;
-}
-
-/** Tool code: the Editor on desktop, the built-in code block on iOS/Android (`isNative`). */
-function HighlightedLines(props: {
-  content: string;
-  filePath?: string | null;
-  startLine?: number;
-  codeFontSize: number;
-  onPaneKey?: (key: PaneScrollKey) => void;
-}) {
-  if (isNative) {
-    return <HighlightedLinesMobile content={props.content} filePath={props.filePath} />;
-  }
-  return <HighlightedLinesEditor content={props.content} filePath={props.filePath} startLine={props.startLine} codeFontSize={props.codeFontSize} onPaneKey={props.onPaneKey} />;
-}
-
 function ShellDetailSection(props: { command: string; output: string | null | undefined; wrap?: boolean; boxed: boolean }) {
   const command = () => showHiddenCharacters(props.command.replace(/\n+$/, ""));
   const output = () => showHiddenCharacters((props.output ?? "").replace(/^\n+/, ""));
@@ -254,32 +228,21 @@ function ScrollableTextSection(props: {
   boxed: boolean;
   onPaneKey?: (key: PaneScrollKey) => void;
 }) {
-  // Desktop: the Editor scrolls its long lines sideways itself (and, past TOOL_CODE_MAX_ROWS rows, its
-  // text inside its 400-row window); inside the cap the box grows with its text and the
-  // surrounding details scroll reaches the rest, as before. iOS/Android: CodeScroll over the
-  // built-in code block, as before the Editor (it also reports the sideways scroll to the drawer).
+  // The Editor scrolls its long lines sideways itself (and, past TOOL_CODE_MAX_ROWS rows, its text
+  // inside its 400-row window); inside the cap the box grows with its text and the surrounding
+  // details scroll reaches the rest, as before. On a phone `ReadOnlyCodeView` reports the sideways
+  // scroll to the drawer.
   return (
     <View class="gap-2">
       <View class={wellClass(props.boxed)}>
         <View class={WELL_PADDING}>
-          {isNative ? (
-            <CodeScroll>
-              <HighlightedLines
-                content={showHiddenCharacters(props.content)}
-                filePath={props.filePath}
-                startLine={props.startLine}
-                codeFontSize={props.codeFontSize}
-              />
-            </CodeScroll>
-          ) : (
-            <HighlightedLines
-              content={showHiddenCharacters(props.content)}
-              filePath={props.filePath}
-              startLine={props.startLine}
-              codeFontSize={props.codeFontSize}
-              onPaneKey={props.onPaneKey}
-            />
-          )}
+          <HighlightedLinesEditor
+            content={showHiddenCharacters(props.content)}
+            filePath={props.filePath}
+            startLine={props.startLine}
+            codeFontSize={props.codeFontSize}
+            onPaneKey={props.onPaneKey}
+          />
         </View>
       </View>
     </View>

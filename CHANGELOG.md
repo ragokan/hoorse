@@ -32,6 +32,9 @@ What each version changed, newest first.
   selected option and chosen setting rows use greys tinted from each theme's own text, not the accent yellow.
   Yellow stays the accent: primary buttons, active toggles, focus, links and the brand tick. Backgrounds, surfaces
   and text colors are unchanged.
+- **Read and Write tool details on phones:** the code draws in the same read-only code view as on the Mac,
+  with a read's own line numbers beside it and long lines scrolling sideways, instead of a wrapped block
+  with a Copy button. A long press selects and copies. NSH 0.10 no longer raises the keyboard on a tap.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
