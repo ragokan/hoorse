@@ -46,7 +46,7 @@ for (const target of selected) {
   }
   if (canAot && target !== hostTarget) {
     throw new Error(
-      `Bun ${Bun.version} cannot build ${target}; build non-host JIT targets with Bun 1.4.5 (~/.bun/bin/bun)`,
+      `Bun ${Bun.version} cannot build ${target}; build non-host JIT targets with Bun 1.4.5 (~/.bun/bin/bun, or ~/.bun/bin/bun-1.4.5 once the global Bun is the canary)`,
     );
   }
 }
