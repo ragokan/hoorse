@@ -4,6 +4,12 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
+  the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
+  (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
+  still sends the request gets an unsupported refusal and keeps working; a usage pin saved for Azure is
+  dropped when the preferences load. Azure image models are reached through Bifrost, which has its own mark.
+
 First release. Hoorse monitors and controls [OpenCode](https://opencode.ai) sessions from your
 phone, tablet and desktop. Your code stays on your machines.
 

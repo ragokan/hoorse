@@ -18,8 +18,7 @@ toward the mean, so the figure turns amber when any account is ineligible and re
 eligible.
 
 A source shows only where the host has it: `ccProxyRoot` in the plugin config for Claude, an
-OpenCode Console workspace with a Go plan, an OpenDesign account, an Azure usage proxy on a daemon
-that serves it. A proxy that never answered shows "cc-proxy not running" in Usage and no sidebar
+OpenCode Console workspace with a Go plan, an OpenDesign account. A proxy that never answered shows "cc-proxy not running" in Usage and no sidebar
 figure. After a good read, a failed one keeps the last known quota in Usage (with the reason for
 Claude and OpenDesign) and the last figure in the sidebar, marked last known for OpenCode and
 OpenDesign. Claude's sidebar shows `–%` instead, never a stale number. A failed read never errors

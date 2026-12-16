@@ -619,7 +619,7 @@ automation or turn running.
    - Check `cc-proxy status` and `cc-proxy doctor` separately from native HTTP health, comparing
      `doctor` with its result recorded before the stop: only a new failure blocks. Then the
      [readiness checks](#opencode-provisioning) and the release's acceptance. On Hoorse hosts,
-     exercise Claude and Azure turns when the native stack changes. For a continued-Claude check,
+     exercise Claude and Bifrost turns when the native stack changes. For a continued-Claude check,
      verify worker ownership and its launch token without printing the token; an exited starter PID
      is not a second live worker. If relevant after a cache wipe, verify the service's live
      `opencode-pty` child, its extracted binary and socket. Archive acceptance sessions through

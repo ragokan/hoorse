@@ -38,6 +38,13 @@ the daemon returns `rpc_error` code `unsupported` with a message naming the chan
 socket open. The app shows the message instead of a version mismatch. A removed variant of a kept
 request, such as `fs.entry.create.request` for a file, refuses in its handler with the same code.
 
+`azure.costs.get.request` and its response (the Azure usage costs the daemon read from a usage proxy)
+are removed this way. A newer app never sends the request, so an older daemon is not asked. An older
+app against a newer daemon gets `unsupported` ("Hoorse no longer reads Azure usage costs. Update the
+app.") and the socket stays open. That app's read fails like any refused usage read: its Usage card
+shows nothing or its last figure, and the other sources and the connection are unaffected. A usage pin
+saved for Azure no longer matches the pin schema and is dropped when the preferences load.
+
 The removals `shutdown_server_request` and `session.events.set_subscription.request` are
 exceptions: they get `unknown_schema` and the daemon keeps running. Their `shutdown_requested`
 and `daemon_config_changed` statuses were also retired.
@@ -202,9 +209,3 @@ Git reads and actions use the daemon's `git.*.request` / `git.*.response` pair
 `git.commit`, `git.branch.checkout`, `git.stash`, `git.sync`) require `files.write`. Expected
 git refusals are the reply's `error` field, so they never look like a transport failure. Native
 `vcs.*` stays the composer/sidebar read path.
-
-The daemon reads the Azure usage proxy for `azure.costs.get.request` itself, from the origins of the
-Azure-family providers' base URLs in OpenCode's config. With no usage proxy, the response's
-`report` is `null` and the app hides the item. `/api/config` is refused to the tunnel because it carries every secret, so
-the bridge's `providerBaseURLs` reads it for the daemon alone and returns only the named providers'
-URLs.
