@@ -405,6 +405,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
 - `bun run lint` (Bun lint) prints nothing on success.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
+- The canary Bun reports version `1.5.0` for every build: key a cache on `Bun.revision` too. An AOT binary
+  ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
+  its launchd plist.
 - Use the [CI-pinned Bun](docs/development.md#prerequisites) for release builds. NSH's
   `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
   unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then

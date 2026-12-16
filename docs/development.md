@@ -2,8 +2,12 @@
 
 ## Prerequisites
 
-Use the Bun and Node versions CI pins in [scripts/ci-local.ts](../scripts/ci-local.ts)
-(`BUN` and `NODE`). Install dependencies with `bun install --frozen-lockfile`, then run
+Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
+pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the Bun 1.5 build
+recorded in [scripts/bun-canary.json](../scripts/bun-canary.json) (`bun --revision`): CI installs it
+under `~/.cache/hoorse/tools`, and release packaging uses `~/.bun-canary/bin/bun`. A package script
+runs the first `bun` on PATH, so put the canary's directory ahead of `~/.bun/bin` in a shell that builds,
+lints or typechecks this repo. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
 [test runners](testing.md#runners), Knip and the client and protocol TypeScript watchers:
