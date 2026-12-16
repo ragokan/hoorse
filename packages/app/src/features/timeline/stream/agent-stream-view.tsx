@@ -1186,8 +1186,13 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const edgeY = (box: { pagePosition: { y: number }; bounds: { size: { height: number } } }) =>
       box.pagePosition.y + (request.edge === "bottom" ? box.bounds.size.height : 0);
     try {
-      const before = await measure(() => request.trigger.measure());
+      const initial = await measure(() => Promise.all([request.trigger.measure(), viewport.measureScrollPosition()]));
+      const before = initial?.[0];
+      const start = initial?.[1];
       request.apply();
+      // Correct in the commit that applies the change (the List handles the command after it
+      // measures this commit's rows), so the first painted frame holds the trigger in place.
+      if (before && start && !stopped) viewport.scrollToIndex({ index: start.index, viewOffset: -(start.offset + (request.shift ?? 0)), animated: false });
       if (!before || stopped) return;
 
       // Correct as soon as the trigger moves, then give late layout at most a few frames.
@@ -1220,9 +1225,12 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   cleanup(env.view.onDisclosureHold((request) => {
     cancelRestore();
     const epoch = disclosureEpoch;
-    queuedDisclosure = queuedDisclosure.then(() => holdDisclosure(request, epoch)).catch((error: unknown) => {
-      console.warn("Disclosure toggle failed", error);
-    });
+    queuedDisclosure = queuedDisclosure
+      .then(() => holdDisclosure(request, epoch))
+      .catch((error: unknown) => {
+        console.warn("Disclosure toggle failed", error);
+      })
+      .finally(() => env.view.endDisclosureHold());
   }));
   cleanup(cancelDisclosure);
 
