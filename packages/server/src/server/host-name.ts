@@ -1,12 +1,16 @@
-import { execFileSync } from "node:child_process";
-
 let hostName: string | undefined;
 
 // The kernel hostname comes from DHCP/reverse DNS and can be "UNKNOWN"; ComputerName is the
 // name the user gave the Mac.
 export function getHostName(): string {
-  hostName ??= execFileSync("/usr/sbin/scutil", ["--get", "ComputerName"], {
-    encoding: "utf8",
-  }).trim();
+  if (hostName === undefined) {
+    const result = Bun.spawnSync(["/usr/sbin/scutil", "--get", "ComputerName"]);
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `Command failed: /usr/sbin/scutil --get ComputerName\n${result.stderr.toString()}`,
+      );
+    }
+    hostName = result.stdout.toString().trim();
+  }
   return hostName;
 }

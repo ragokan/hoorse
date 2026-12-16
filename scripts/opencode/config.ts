@@ -1,11 +1,7 @@
-import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
 
 /** The host's live Hoorse checkout, under its home: OpenCode loads oc-plugin from it. */
 const LIVE_CHECKOUT = "coding/hoorse-live";
@@ -71,16 +67,27 @@ export async function pluginCheckout(home: string, sha?: string): Promise<string
   const directory = join(home, LIVE_CHECKOUT);
   const remote = /github\.com[:/]ragokan\/hoorse(\.git)?\/?$/;
   const git = async (...args: string[]) => {
+    const argv = ["git", "--no-optional-locks", "-C", directory, ...args];
+    let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
-      const { stdout } = await run("git", ["--no-optional-locks", "-C", directory, ...args], {
-        encoding: "utf8",
-      });
-      return stdout.trim();
+      child = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     } catch (error) {
       throw new Error(`${directory} is not a usable Git checkout: ${(error as Error).message}`, {
         cause: error,
       });
     }
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (exitCode !== 0) {
+      const error = new Error(`Command failed: ${argv.join(" ")}\n${stderr}`);
+      throw new Error(`${directory} is not a usable Git checkout: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return stdout.trim();
   };
   if ((await git("rev-parse", "--show-toplevel")) !== (await realpath(directory)))
     throw new Error(`${directory} is not the top of a Git checkout`);

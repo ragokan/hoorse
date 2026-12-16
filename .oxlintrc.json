@@ -94,8 +94,6 @@
               "server/bootstrap.ts": ["existsSync", "unlinkSync"],
               // Records that must be on disk before the daemon exits or before its logger exists.
               "server/daemon-log.ts": ["appendFileSync", "mkdirSync"],
-              // Startup host identity: memoized scutil lookup is warmed before listening; later callers use the cache.
-              "server/host-name.ts": ["execFileSync"],
               // Local client bootstrap: reads the local credential and pid lock to select/authenticate a daemon connection.
               "server/local-credential.ts": ["readFileSync"],
               // Startup: the daemon and the launcher's start-failure message read log.file from config.json before the daemon validates it.

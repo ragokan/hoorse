@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { access, constants, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -44,42 +43,35 @@ async function defaultIsExecutable(absolutePath: string): Promise<boolean> {
   }
 }
 
-async function defaultFindOnPath(name: string): Promise<string | null> {
+function defaultFindOnPath(name: string): string | null {
   const searchPath = process.env.PATH;
   if (!searchPath) return null;
-  for (const directory of searchPath.split(path.delimiter)) {
-    if (!directory) continue;
-    const candidate = path.resolve(directory, name);
-    if (await defaultIsExecutable(candidate)) return candidate;
-  }
-  return null;
+  const directories = searchPath.split(path.delimiter).filter(Boolean);
+  if (!directories.length) return null;
+  return Bun.which(name, { PATH: directories.join(path.delimiter) });
 }
 
-function defaultRunCommand(executable: string, args: string[]): Promise<TrashCommandResult> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const child = spawn(executable, args, { shell: false, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      stdout += chunk;
+async function defaultRunCommand(executable: string, args: string[]): Promise<TrashCommandResult> {
+  let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
+  try {
+    child = Bun.spawn([executable, ...args], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
     });
-    child.stderr?.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    child.once("error", (error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    });
-    child.once("close", (code) => {
-      if (settled) return;
-      settled = true;
-      resolve({ exitCode: code, stdout, stderr });
-    });
-  });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (typeof code === "string" && code.startsWith("E")) {
+      throw Object.assign(new Error(`spawn ${executable} ${code}`), { code });
+    }
+    throw error;
+  }
+  const [stdout, stderr] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  await child.exited;
+  return { exitCode: child.exitCode, stdout, stderr };
 }
 
 /**
