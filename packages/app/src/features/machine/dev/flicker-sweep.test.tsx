@@ -12,9 +12,9 @@ const GROUPS = ["g_safari", "g_code"];
 
 await warmUp(ENTRY, { platform: "macos", width: 1200, height: 800 });
 
-// Red on base (evidence: each 3 s poll mounts 32 items with nothing changed: frames 187, 374 and 562 of 601). T5 owns
-// machine/apps.tsx (a stable keyExtractor): un-skip this test with the fix.
-test.skip("machine: the apps list over three polls: rows that did not change are not remounted", async () => {
+// Red on base (evidence: each 3 s poll mounts 32 items with nothing changed: frames 187, 374 and 562 of 601). Green with the
+// fix in machine/apps.tsx (a stable keyExtractor, and the same object for an app whose figures did not change).
+test("machine: the apps list over three polls: rows that did not change are not remounted", async () => {
   const app: App = await open(ENTRY, WINDOW);
   await app.waitFor("id:machine-app-g_safari", { timeout: 20_000 });
   const probe: SweepProbe = {
