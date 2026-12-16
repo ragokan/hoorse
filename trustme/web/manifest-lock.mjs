@@ -5,7 +5,6 @@
 // Trustme's code, a Trustme build would miss its condition).
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const WAIT_MS = 20 * 60_000;
@@ -19,9 +18,11 @@ function alive(pid) {
   }
 }
 
+// Beside the manifest the lock protects: the gate runs its jobs with different TMPDIRs, so a lock under
+// tmpdir() would not be the same folder for the two builds.
 function lockPath(appDir) {
   const key = createHash("sha256").update(resolve(appDir)).digest("hex").slice(0, 16);
-  return join(tmpdir(), `hoorse-manifest-lock-${key}`);
+  return join(appDir, `.nsh-manifest-lock-${key}`);
 }
 
 /** Takes the lock for the app folder's manifest; resolves to a handle whose release() removes it. */
