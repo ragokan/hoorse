@@ -5,7 +5,7 @@ import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, parseSidebarNavItems } from "../../ui/appearance/settings";
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_IDS } from "./nav-visibility";
 
-const ALL = ["new-workspace", "search", "history", "automations", "machine-snapshot"];
+const ALL = ["new-workspace", "history", "automations", "machine-snapshot"];
 
 test("the nav ids are the sidebar's fixed order", () => {
   expect([...SIDEBAR_NAV_IDS]).toEqual(ALL);
@@ -21,25 +21,34 @@ test("a saved preference (the pre-drop shape) hides its items and keeps the fixe
   const prefs = [
     { key: "machine-snapshot", visible: true },
     { key: "history", visible: false },
-    { key: "search", visible: false },
   ];
   expect(resolveVisibleSidebarNavItems(prefs)).toEqual(["new-workspace", "automations", "machine-snapshot"]);
+});
+
+test("a saved entry for the removed Search row is ignored", () => {
+  expect(resolveVisibleSidebarNavItems([{ key: "search", visible: false }])).toEqual(ALL);
+  expect(setSidebarNavItemVisible([{ key: "search", visible: false }], "history", false)).toEqual([
+    { key: "new-workspace", visible: true },
+    { key: "history", visible: false },
+    { key: "automations", visible: true },
+    { key: "machine-snapshot", visible: true },
+  ]);
 });
 
 test("the legacy schedules key hides Automations; the first entry for an item wins", () => {
   expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: false }])).not.toContain("automations");
   expect(
     resolveVisibleSidebarNavItems([
-      { key: "search", visible: false },
-      { key: "search", visible: true },
+      { key: "history", visible: false },
+      { key: "history", visible: true },
     ]),
-  ).not.toContain("search");
+  ).not.toContain("history");
 });
 
 test("parsing drops malformed entries and reads the rest", () => {
   expect(
     parseSidebarNavItems([
-      { key: "search", visible: false },
+      { key: "machine-snapshot", visible: false },
       { key: 3, visible: false },
       { key: "history" },
       { key: "history", visible: "no" },
@@ -49,7 +58,7 @@ test("parsing drops malformed entries and reads the rest", () => {
       { key: "automations", visible: true },
     ]),
   ).toEqual([
-    { key: "search", visible: false },
+    { key: "machine-snapshot", visible: false },
     { key: "automations", visible: true },
   ]);
 });
@@ -65,15 +74,14 @@ test("parseAppearanceSettings carries sidebarNavItems from the stored blob (a sa
 });
 
 test("toggling one item writes every item in the fixed order, the others as they were", () => {
-  const next = setSidebarNavItemVisible([{ key: "search", visible: false }], "history", false);
+  const next = setSidebarNavItemVisible([{ key: "machine-snapshot", visible: false }], "history", false);
   expect(next).toEqual([
     { key: "new-workspace", visible: true },
-    { key: "search", visible: false },
     { key: "history", visible: false },
     { key: "automations", visible: true },
-    { key: "machine-snapshot", visible: true },
+    { key: "machine-snapshot", visible: false },
   ]);
-  expect(resolveVisibleSidebarNavItems(next)).toEqual(["new-workspace", "automations", "machine-snapshot"]);
-  const back = setSidebarNavItemVisible(next, "search", true);
-  expect(resolveVisibleSidebarNavItems(back)).toContain("search");
+  expect(resolveVisibleSidebarNavItems(next)).toEqual(["new-workspace", "automations"]);
+  const back = setSidebarNavItemVisible(next, "machine-snapshot", true);
+  expect(resolveVisibleSidebarNavItems(back)).toContain("machine-snapshot");
 });

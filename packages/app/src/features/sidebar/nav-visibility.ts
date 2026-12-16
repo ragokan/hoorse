@@ -4,7 +4,7 @@
 import type { SidebarNavPreference } from "../../ui";
 
 /** The top rows in their fixed order (NavRows' NAV_ITEMS). */
-export const SIDEBAR_NAV_IDS = ["new-workspace", "search", "history", "automations", "machine-snapshot"] as const;
+export const SIDEBAR_NAV_IDS = ["new-workspace", "history", "automations", "machine-snapshot"] as const;
 
 export type SidebarNavId = (typeof SIDEBAR_NAV_IDS)[number];
 
@@ -12,7 +12,6 @@ export type SidebarNavId = (typeof SIDEBAR_NAV_IDS)[number];
 export const SIDEBAR_NAV_LABELS: Record<SidebarNavId, string> = {
   "new-workspace": "New session",
   history: "History",
-  search: "Search",
   automations: "Automations",
   "machine-snapshot": "Machine",
 };

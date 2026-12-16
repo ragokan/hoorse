@@ -24,11 +24,10 @@ async function launched(app: App) {
   await app.waitFor("id:launch-cover", { state: "gone" });
 }
 
-/** Search in the sidebar (the drawer on a phone) opens the Command Center. */
-async function openFromSidebar(app: App) {
+/** Cmd+P opens the Command Center (the sidebar's Search row is gone). */
+async function openPalette(app: App) {
   await launched(app);
-  await app.waitFor("id:sidebar-search");
-  await app.press("id:sidebar-search");
+  await app.keyboard.press("mod+p");
   await app.waitFor("id:command-center-input");
 }
 
@@ -258,7 +257,7 @@ test("Rename from the palette opens the rename sheet, and Escape dismisses it", 
 
 test("Android phone: the Command Center is a bottom sheet with 44 pt rows; no Keyboard shortcuts row", async () => {
   const app = await open(ENTRY, ANDROID);
-  await openFromSidebar(app);
+  await openPalette(app);
   // The sheet has no panel backdrop of its own (PanelDialogPanel's); the list rows are touch-tall.
   expect(app.count("id:command-center-backdrop")).toBe(0);
   await app.waitFor(NEW_SESSION_ROW);
@@ -273,7 +272,7 @@ test("Android phone: the Command Center is a bottom sheet with 44 pt rows; no Ke
 
 test("iPad (wide, touch): the Command Center is the panel with desktop rows; still no Keyboard shortcuts row", async () => {
   const app = await open(ENTRY, IPAD_LANDSCAPE);
-  await openFromSidebar(app);
+  await openPalette(app);
   expect(app.shows("id:command-center-backdrop")).toBe(true);
   await app.waitFor(NEW_SESSION_ROW);
   expect(app.layout(NEW_SESSION_ROW)!.height).toBe(32);
@@ -286,7 +285,7 @@ test("iPad (wide, touch): the Command Center is the panel with desktop rows; sti
 
 test("the Mac keeps the Keyboard shortcuts row", async () => {
   const app = await open(ENTRY, WINDOW);
-  await openFromSidebar(app);
+  await openPalette(app);
   await app.waitFor(NEW_SESSION_ROW);
   expect(app.texts().some((text) => text.includes("⌘"))).toBe(true);
   await app.type("id:command-center-input", "keyboard");
@@ -304,7 +303,7 @@ test("Android phone: History rows stack and show their actions without hover", a
   app.dispose();
 });
 
-test("Android phone: sidebar Search can jump to an earlier prompt in the open session", async () => {
+test("Android phone: the Command Center can jump to an earlier prompt in the open session", async () => {
   using app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/palette-session": "session" } });
   await launched(app);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
@@ -313,7 +312,7 @@ test("Android phone: sidebar Search can jump to an earlier prompt in the open se
   await app.waitUntil(() => app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity === 0);
   await app.waitFor("id:header-menu-button");
   await app.press("id:header-menu-button");
-  await openFromSidebar(app);
+  await openPalette(app);
   await app.type("id:command-center-input", "jump");
   const jump = "id:command-center-result-prompt-jump:ses_fx_idle:jump";
   await app.waitFor(jump);
@@ -324,7 +323,7 @@ test("Android phone: sidebar Search can jump to an earlier prompt in the open se
 
 test("Android phone: the compact Command Center pads its 60 % rest so the last result is reachable", async () => {
   using app = await open(ENTRY, ANDROID);
-  await openFromSidebar(app);
+  await openPalette(app);
   await app.waitFor("id:command-center-results");
   // The panel is as tall as the 90 % detent (824 of 915); the part below the 60 % rest (549) is hidden below the
   // visible bottom, so a 275 pt spacer follows the results for the list to scroll the last one into view.
@@ -343,7 +342,7 @@ test("Android phone: the compact Command Center pads its 60 % rest so the last r
 
 test("Android phone: the compact Command Center keeps its No matches line when the sheet has a bottom pad", async () => {
   using app = await open(ENTRY, ANDROID);
-  await openFromSidebar(app);
+  await openPalette(app);
   await app.type("id:command-center-input", "zzzznotfound");
   await app.waitUntil(() => app.shows("id:command-center-empty"));
   expect(app.texts()).toContain("No matches");
@@ -352,7 +351,7 @@ test("Android phone: the compact Command Center keeps its No matches line when t
 test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via slop on the Mac", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
     const app = await open(ENTRY, { platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
-    await openFromSidebar(app);
+    await openPalette(app);
     for (const id of ["command-center-tab-all", "command-center-tab-workspaces", "command-center-tab-actions"]) {
       expect(app.layout(`id:${id}`)!.width).toBeGreaterThanOrEqual(44);
     }
@@ -360,7 +359,7 @@ test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via
     app.dispose();
   }
   const mac = await open(ENTRY, { platform: "macos" as const, width: 1280, height: 800 });
-  await openFromSidebar(mac);
+  await openPalette(mac);
   const all = mac.layout("id:command-center-tab-all")!;
   expect(all.width).toBe(22);
   const slop = commandCenterTabHitSlop("pointer")!;
@@ -371,7 +370,7 @@ test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via
 
 test("Android phone: no Command Center option is unnamed in the accessibility tree", async () => {
   using app = await open(ENTRY, ANDROID);
-  await openFromSidebar(app);
+  await openPalette(app);
   await app.type("id:command-center-input", "settings");
   await app.waitFor("id:command-center-results");
   await app.wait(300);

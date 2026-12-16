@@ -185,12 +185,12 @@ test("Appearance: the Chat width menu sits under the size rows, saves per device
 
 test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference and persist theirs", async () => {
   const base = at("appearance");
-  const seeded = JSON.stringify({ sidebarNavItems: [{ key: "search", visible: false }] });
+  const seeded = JSON.stringify({ sidebarNavItems: [{ key: "automations", visible: false }] });
   const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": seeded } });
   await app.waitFor("id:sidebar-nav-toggle-history");
   expect(app.shows("id:appearance-sidebar-nav")).toBe(true);
-  // The saved preference applies: Search starts off, the rest on.
-  expect(app.accessibility("id:sidebar-nav-toggle-search")?.checked).toBe("false");
+  // The saved preference applies: Automations starts off, the rest on.
+  expect(app.accessibility("id:sidebar-nav-toggle-automations")?.checked).toBe("false");
   expect(app.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("true");
   expect(app.accessibility("id:sidebar-nav-toggle-new-workspace")?.checked).toBe("true");
   // Hiding History saves every item's visibility under the restored key.
@@ -203,21 +203,20 @@ test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference 
   expect(app.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("false");
   expect(settings(app).sidebarNavItems).toEqual([
     { key: "new-workspace", visible: true },
-    { key: "search", visible: false },
     { key: "history", visible: false },
-    { key: "automations", visible: true },
+    { key: "automations", visible: false },
     { key: "machine-snapshot", visible: true },
   ]);
-  // Showing Search again only flips Search.
-  await app.press("id:sidebar-nav-toggle-search");
-  await app.waitUntil(() => app.accessibility("id:sidebar-nav-toggle-search")?.checked === "true");
+  // Showing Automations again only flips Automations.
+  await app.press("id:sidebar-nav-toggle-automations");
+  await app.waitUntil(() => app.accessibility("id:sidebar-nav-toggle-automations")?.checked === "true");
   const stored = app.storage()["@hoorse:app-settings"];
   app.dispose();
 
   const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
   await again.waitFor("id:sidebar-nav-toggle-history");
   expect(again.accessibility("id:sidebar-nav-toggle-history")?.checked).toBe("false");
-  expect(again.accessibility("id:sidebar-nav-toggle-search")?.checked).toBe("true");
+  expect(again.accessibility("id:sidebar-nav-toggle-automations")?.checked).toBe("true");
   again.dispose();
 });
 
