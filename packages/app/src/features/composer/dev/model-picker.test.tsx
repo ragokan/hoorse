@@ -235,6 +235,18 @@ test("an OpenDesign model's rail and row show its mark", async () => {
   app.dispose();
 });
 
+test("a Bifrost model's rail and row show Bifrost's mark", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "bifrost" } });
+  await openPicker(app);
+  await app.waitFor("id:model-picker-rail-provider-bifrost");
+  // The icon's testID names the brand it draws: OpenCode before the mapping, Bifrost's mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-bifrost")).toBe(true);
+  await app.press("id:model-picker-rail-provider-bifrost");
+  await app.waitFor("id:model-row-bifrost-deepseek-v4.1-flash");
+  expect(app.shows("id:model-row-provider-icon-bifrost")).toBe(true);
+  app.dispose();
+});
+
 // The picker's projection without an app: providers, the fixture's selected model and one configured Agent.
 const model = (providerID: string, id: string): PickerModel => ({
   key: `${providerID}/${id}`,

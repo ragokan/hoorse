@@ -49,7 +49,7 @@ phone, tablet and desktop. Your code stays on your machines.
   keeps running as a background job and the turn continues.
 - **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
   buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
-  above its chip. Architect Inference shows its own mark beside Claude Agent, OpenAI and OpenDesign.
+  above its chip. Architect Inference and Bifrost show their own marks beside Claude Agent, OpenAI and OpenDesign.
   A running tool group does about half the work per call. Streaming code blocks wrap
   as settled ones do, so a reply no longer jumps when it ends. Switching sessions on a phone runs
   less script.
