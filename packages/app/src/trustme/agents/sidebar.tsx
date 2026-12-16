@@ -6,10 +6,10 @@ import { useCore, type HostStore } from "../../core";
 import { UiText } from "../../ui";
 import { trustmeHost } from "../people/host";
 import { personById, trustmePeople } from "../people/store";
+import { needsYouCount } from "../inbox/source";
 import { TrustmeFooter, TrustmeTopNav } from "../shell/chrome";
 import { loadCollapsed } from "../shell/groups";
 import { AgentList } from "../shell/list";
-import { agentNeedsCount } from "./status";
 import { trustmeAgents } from "./store";
 
 const MINUTE_MS = 60_000;
@@ -61,8 +61,8 @@ function HostSidebar(props: { host: HostStore }) {
   cleanup(people.retain());
   void loadCollapsed();
   const now = useNow();
-  const agents = () => store.data() ?? [];
-  const needsYou = computed(() => agents().reduce((sum, agent) => sum + agentNeedsCount(props.host, agent), 0));
+  // The Dashboard badge counts the Inbox: approvals, questions and unread replies (the store above keeps its agents live).
+  const needsYou = computed(() => needsYouCount(props.host));
   const me = () => personById(people.data(), people.data()?.me);
   return (
     <View class="min-h-0 flex-1">

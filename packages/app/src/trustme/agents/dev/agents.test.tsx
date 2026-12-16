@@ -41,6 +41,8 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   for (let i = 1; i < order.length; i++) expect(order[i - 1]!.y).toBeLessThan(order[i]!.y);
   expect(aurora.y).toBeLessThan(footer.y);
   expect(app.accessibility("id:trustme-sidebar-dashboard")?.selected).toBe(true);
+  // The Dashboard badge counts the Inbox (inbox/source.ts needsYouCount): Harbor's request and Notes Keeper's reply.
+  expect(app.shows("id:trustme-sidebar-dashboard-badge")).toBe(true);
   expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper");
   expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, needs you");
   expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, working");
