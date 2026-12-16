@@ -1,6 +1,6 @@
-// Signed-in devices: a native Trustme app signs in once with a one-time code that someone already signed in made (on the
-// web or another device), and from then on connects with its own device token as that person. <root>/daemon/devices.json
-// keeps only each token's SHA-256, with its person, name and platform; codes live in memory.
+// Signed-in devices: a native Trustme app signs in once, through Cloudflare Access in its web view (device-access.ts) or
+// with a one-time code that someone already signed in made, and from then on connects with its own device token as that
+// person. <root>/daemon/devices.json keeps only each token's SHA-256, with its person, name and platform; codes live in memory.
 //
 // A code is 10 Crockford base32 characters (50 bits), single use, good for 10 minutes. Redeeming is the one thing a
 // stranger can try: failed attempts are limited per address and for the whole daemon (20 a minute), so a live code
@@ -176,6 +176,15 @@ export class Devices {
       throw new DeviceError(WRONG_CODE);
     }
     this.codes.delete(code);
+    return { ...this.issue(entry.person, body), person: entry.person };
+  }
+
+  /**
+   * A device token for `person`, who proved who they are another way (a code, or an Access sign-in in the app's web view).
+   * `input` may name the device and its platform.
+   */
+  issue(person: string, input: unknown): { token: string; deviceId: string } {
+    const body = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
     const name =
       typeof body.name === "string" && body.name.trim()
         ? body.name.trim().slice(0, NAME_MAX)
@@ -185,14 +194,14 @@ export class Devices {
     const token = randomBytes(32).toString("base64url");
     const record: DeviceRecord = {
       id: randomUUID(),
-      person: entry.person,
+      person,
       name,
       platform,
       tokenHash: hash(token),
       createdAt: this.now(),
     };
     this.save([...this.load(), record]);
-    return { token, deviceId: record.id, person: entry.person };
+    return { token, deviceId: record.id };
   }
 
   /** The device a token belongs to, or undefined. Notes when it was last seen. */

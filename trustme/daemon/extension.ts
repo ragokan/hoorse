@@ -14,6 +14,7 @@ import { Activity, type ActivityBackend } from "./activity";
 import { instanceProjects } from "./agent-project";
 import { AgentSettings } from "./agent-settings";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
+import { ACCESS_SIGN_IN_PATH, serveAccessSignIn } from "./device-access";
 import { DEVICE_WS_PATH, REDEEM_PATH, serveRedeem } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
 import { GoogleConnections } from "./google";
@@ -387,10 +388,12 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       return { principalId: DEVICE_PRINCIPAL + device.id };
     },
     async http(request, encryptedHost, peer) {
-      if (new URL(request.url).pathname === REDEEM_PATH)
-        return serveRedeem(request, { devices, peer });
-      if (!encryptedHost || !context || !agents) return undefined;
       const url = new URL(request.url);
+      if (url.pathname === REDEEM_PATH) return serveRedeem(request, { devices, peer });
+      // The app's sign-in through Access: only where Access stands in front (the tunnel host).
+      if (encryptedHost && url.pathname === ACCESS_SIGN_IN_PATH)
+        return serveAccessSignIn(request, { devices, identify });
+      if (!encryptedHost || !context || !agents) return undefined;
       if (request.method === "GET" && google.isCallback(url.pathname)) {
         const who = await identify(request);
         if ("refused" in who) return new Response("Forbidden", { status: 403 });
