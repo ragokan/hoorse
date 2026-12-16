@@ -100,3 +100,32 @@ test("the link details name what a link watches; an unwatched link has no Watchi
   expect(app.shows("text:Linked")).toBe(true);
   expect(app.shows("text:Watching")).toBe(false);
 });
+
+test("a long watch set wraps to two lines on the desktop card and stays on one line on the phone", async () => {
+  const pullRequest = "rendair/rendair#677";
+  using app = await start("watch-long", "column");
+  await app.press("id:work-link-" + pullRequest);
+  await app.waitFor("id:work-link-details-" + pullRequest);
+  const desktop = app.layout("id:work-link-watching-" + pullRequest);
+  expect(desktop).not.toBeNull();
+  expect(desktop!.height).toBeGreaterThan(25);
+  expect(desktop!.height).toBeLessThanOrEqual(50);
+  // The first line sits one 21 pt row under Linked's, where a one-line row's text sits.
+  const linked = app.layout("id:work-link-row-linked-" + pullRequest + "-key");
+  const watchingKey = app.layout("id:work-link-row-watching-" + pullRequest + "-key");
+  const watchingRow = app.layout("id:work-link-row-watching-" + pullRequest);
+  expect(linked).not.toBeNull();
+  expect(watchingKey).not.toBeNull();
+  expect(watchingRow).not.toBeNull();
+  expect(watchingKey!.y - linked!.y).toBeGreaterThan(20.5);
+  expect(watchingKey!.y - linked!.y).toBeLessThan(21.5);
+  // The row is 21 pt plus one line of text: its height less the key's line is 21.
+  expect(watchingRow!.height - watchingKey!.height).toBeGreaterThan(20.5);
+  expect(watchingRow!.height - watchingKey!.height).toBeLessThan(21.5);
+  using phone = await start("watch-long", "sheet", 390, 844);
+  await phone.press("id:work-link-" + pullRequest);
+  await phone.waitFor("id:work-link-details-" + pullRequest);
+  const narrow = phone.layout("id:work-link-watching-" + pullRequest);
+  expect(narrow).not.toBeNull();
+  expect(narrow!.height).toBeLessThan(25);
+});

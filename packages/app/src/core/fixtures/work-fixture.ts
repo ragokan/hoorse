@@ -70,11 +70,11 @@ export function workFixtureLinks(now: number) {
   ];
 }
 
-/** The watched session's links: the issue (comment and close watched), its pull request #677 (checks, review and merge), #679 unwatched. */
-export function workWatchLinks(now: number): WorkRecord["links"] {
+/** The watched session's links: the issue (comment and close watched), its pull request #677 (checks, review and merge, or all five with `longWatch`), #679 unwatched. */
+export function workWatchLinks(now: number, longWatch = false): WorkRecord["links"] {
   return [
     { ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads", added: now - 14 * MIN, messageID: "msg_fx_watch_675", callID: "call_fx_watch_675", agent: "Build", watch: ["comment", "close"] },
-    { ref: "rendair/rendair#677", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads - shared checks", added: now - 13 * MIN, messageID: "msg_fx_watch_677", callID: "call_fx_watch_677", agent: "Build", watch: ["checks", "review", "merge"] },
+    { ref: "rendair/rendair#677", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads - shared checks", added: now - 13 * MIN, messageID: "msg_fx_watch_677", callID: "call_fx_watch_677", agent: "Build", watch: longWatch ? ["checks", "review", "comment", "merge", "close"] : ["checks", "review", "merge"] },
     { ref: "rendair/rendair#679", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads - common kinds", added: now - 12 * MIN, agent: "Build" },
   ];
 }
@@ -257,6 +257,8 @@ export interface WorkFixtureOptions {
   gh?: WorkStateResponse["gh"];
   /** Seeds the watched session (its links carry watches: the Watching row). Default false: the other sessions stay as they are. */
   watched?: boolean;
+  /** With `watched`: the pull request watches all five events, the longest Watching value. */
+  longWatch?: boolean;
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
@@ -290,7 +292,7 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
   setMetadata(noGh, record(noGh.id, 1, links.slice(0, 1), []));
   if (options.watched) {
     const watched = transport.sessions.get(WORK_IDS.watched)!;
-    setMetadata(watched, record(watched.id, 1, workWatchLinks(now), []));
+    setMetadata(watched, record(watched.id, 1, workWatchLinks(now, options.longWatch), []));
     transport.workStates.set(WORK_IDS.watched, workWatchState(now));
   }
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).

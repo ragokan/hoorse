@@ -176,11 +176,20 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   );
 }
 
-/** One key/value line of the unfolded block. */
-function DetailRow(props: { label: string; children?: JSX.Element }): JSX.Element {
+/**
+ * One key/value line of the unfolded block, 21 pt with its one-line text centred. A value of two lines (the Watching row on
+ * the desktop card) keeps that inset, (21 - 15) / 2 = 3 pt top and bottom, so the key stays on its first line where a
+ * one-line row's text sits, and the row grows by one 15 pt line.
+ */
+function DetailRow(props: { label: string; lines?: number; testID?: string; children?: JSX.Element }): JSX.Element {
+  const wrap = (props.lines ?? 1) > 1;
   return (
-    <View class="flex-row items-center gap-[10px]" style={{ height: 21 }}>
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0">
+    <View
+      class={cx("flex-row gap-[10px]", wrap ? "items-start py-[3px]" : "items-center")}
+      style={wrap ? { minHeight: 21 } : { height: 21 }}
+      testID={props.testID}
+    >
+      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0" testID={props.testID && props.testID + "-key"}>
         {props.label}
       </UiText>
       <View class="min-w-0 flex-1 flex-row items-center gap-[5px]">{props.children}</View>
@@ -188,9 +197,9 @@ function DetailRow(props: { label: string; children?: JSX.Element }): JSX.Elemen
   );
 }
 
-function DetailValue(props: { text: string }): JSX.Element {
+function DetailValue(props: { text: string; lines?: number; testID?: string }): JSX.Element {
   return (
-    <UiText size="xs" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1">
+    <UiText size="xs" color="foreground-secondary" numberOfLines={props.lines ?? 1} class="min-w-0 flex-1" testID={props.testID}>
       {props.text}
     </UiText>
   );
@@ -212,6 +221,7 @@ function LinkDetails(props: {
     const checks = live()?.checks;
     return checks?.state === "fail" && checks.failed && checks.failed.length > 0 ? checks.failed[0] : undefined;
   };
+  const watchLines = () => (props.touch ? 1 : 2);
   const base = () => {
     const value = live()?.base;
     return value ? shortRef(value, props.link.ref) : undefined;
@@ -251,13 +261,13 @@ function LinkDetails(props: {
           </DetailRow>
         )}
       </If>
-      <DetailRow label="Linked">
+      <DetailRow label="Linked" testID={`work-link-row-linked-${props.link.ref}`}>
         <DetailValue text={linkedLabel(props.link)} />
       </DetailRow>
       <If when={watchLabel(props.link.watch)}>
         {(value) => (
-          <DetailRow label="Watching">
-            <DetailValue text={value()} />
+          <DetailRow label="Watching" lines={watchLines()} testID={`work-link-row-watching-${props.link.ref}`}>
+            <DetailValue text={value()} lines={watchLines()} testID={`work-link-watching-${props.link.ref}`} />
           </DetailRow>
         )}
       </If>
