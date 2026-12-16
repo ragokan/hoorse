@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "build": 1,
   "resolve": { "conditions": ["browser", "hoorse-nsh-aot"] },
+  "macos": { "infoPlist": { "LSMinimumSystemVersion": "27.0" } },
   "dependencies": {
     "hoorse-crypto": { "path": "../hoorse-crypto" },
     "hoorse-secure-store": { "path": "../hoorse-secure-store" }

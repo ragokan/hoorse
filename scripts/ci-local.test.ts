@@ -236,6 +236,16 @@ describe("the shared cache", () => {
 });
 
 const REPO = join(import.meta.dirname, "..");
+
+// cc-based build scripts (ring, zstd-sys, onig_sys, quickjs-jit-sys) re-run when MACOSX_DEPLOYMENT_TARGET changes, and
+// every crate downstream of them recompiles (about 35 crates, 170 s). NSH sets it from the manifest's macOS minimum, so
+// the app and native/harness, which share one cargo target, must declare the same one or each build undoes the other's.
+test("the app and native/harness build with the same macOS deployment target", () => {
+  const minimum = (manifest: string) =>
+    JSON.parse(readFileSync(join(REPO, manifest), "utf8")).macos?.infoPlist?.LSMinimumSystemVersion;
+  expect(minimum("packages/app/native/harness/nsh.json")).toBeString();
+  expect(minimum("packages/app/native/harness/nsh.json")).toBe(minimum("packages/app/nsh.json"));
+});
 const CLI = "packages/cli";
 const SERVER_PACKAGE = "packages/server";
 
