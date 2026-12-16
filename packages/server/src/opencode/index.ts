@@ -39,6 +39,7 @@ import {
   scopeFolders,
   withoutHidden,
   type OpenCodeScope,
+  type ScopeFolders,
 } from "./scope.js";
 export type { OpenCodeScope } from "./scope.js";
 import type { OpenCodePermission } from "@hoorse/protocol/opencode-routes";
@@ -78,6 +79,8 @@ const OPENCODE_GO = "GET /api/experimental/usage/limits";
 const CLAUDE_QUOTA = "POST /api/rpc/opencode-improved/ccproxy.quota.get";
 const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
 const DEFAULT_TIMEOUT_MS = 30_000;
+// Host routes that name one automation by id (get, pause, resume, delete, run).
+const AUTOMATION_ROUTE = "/api/experimental/automation/{automationID}";
 const DELETE_DRAIN_MS = 8_000;
 
 function nativeSessionRead({ route, folder }: PreparedCall): true | undefined {
@@ -98,6 +101,8 @@ export class OpenCodeBridge {
   // Scoped connections only: which folder each session and project is in.
   private readonly folders = new FolderIndex();
   private readonly missingSessions = new Set<string>();
+  // An automation's folder, which OpenCode fixes when it creates the automation.
+  private readonly automationFolders = new Map<string, string>();
   private indexing: (() => void) | undefined;
   constructor(private readonly options: OpenCodeBridgeOptions = {}) {
     this.connection = new OpenCodeConnection(options);
@@ -541,6 +546,46 @@ export class OpenCodeBridge {
     return folder;
   }
 
+  /**
+   * The folder of the automation a host route names (`/api/experimental/automation/{automationID}…`), null when OpenCode
+   * has none by that id. Anything else OpenCode answers refuses the call, so a scope never runs blind.
+   */
+  private async folderOfAutomation(
+    automationID: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    const known = this.automationFolders.get(automationID);
+    if (known !== undefined) return known;
+    const endpoint = await this.connection.endpoint();
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const url = `${endpoint.url.replace(/\/+$/, "")}/api/experimental/automation/${encodeURIComponent(automationID)}`;
+    let response: Response;
+    try {
+      response = await this.connection.fetch(endpoint, url, {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+    } catch (error) {
+      throw unexpectedFault(signal, timeout, error);
+    }
+    if (response.status === 404) return null;
+    const body: unknown = response.ok ? await response.json() : undefined;
+    const folder = field(field(body, "data"), "directory");
+    if (typeof folder !== "string" || !folder) throw hiddenFolderFault();
+    this.automationFolders.set(automationID, folder);
+    return folder;
+  }
+
+  /** An automation is named by its id alone: its folder decides, as a session's does. */
+  private async scopeAutomation(
+    prepared: PreparedCall,
+    folders: ScopeFolders,
+    signal?: AbortSignal,
+  ) {
+    if (!prepared.route.path.startsWith(AUTOMATION_ROUTE)) return;
+    const folder = await this.folderOfAutomation(prepared.params[0]!, signal);
+    if (folder && (folders.hidden(folder) || folders.outside(folder))) throw hiddenFolderFault();
+  }
+
   /** The folder host-wide plugin calls run in: the scope's visible folders never close it to them. */
   private controlPath(): string {
     return this.options.controlFolder ?? defaultControlFolder();
@@ -577,6 +622,7 @@ export class OpenCodeBridge {
       };
       if (prepared.folder && !this.isControlCall(prepared) && folders.outside(prepared.folder))
         refuse();
+      await this.scopeAutomation(prepared, folders, signal);
       const body: unknown = prepared.body === undefined ? null : JSON.parse(prepared.body);
       for (const value of namedStrings([
         prepared.folder ?? null,
@@ -734,6 +780,14 @@ const UNREAD_SESSION = "OpenCode could not read the session, so nothing was sent
 
 // Native errors can name the service URL, so only a code and a fixed message leave. The fixed
 // message names what is down, as the app's sidebar and Settings do.
+function hiddenFolderFault() {
+  return new OpenCodePolicyFault(
+    "permission_denied",
+    "hidden_folder",
+    "OpenCode operation is not authorized",
+  );
+}
+
 function unexpectedFault(
   signal: AbortSignal | undefined,
   timeout: AbortSignal | undefined,

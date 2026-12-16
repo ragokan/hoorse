@@ -894,8 +894,9 @@ test("a missing stored blob passes through as a native 404", async () => {
 
 // OpenCode 2.4.4 answers a blob's info at its bare path and its bytes at /content, and added
 // listing, upload and edits. Hoorse reads only the bytes, as it did through the bare path.
-// 2.4.5 added machine file reads and Run now for automations, which Hoorse does not call.
-test("a stored blob's bytes pass through, and OpenCode's blob catalog, machine routes and Run now are refused", async () => {
+// 2.4.5 added machine file reads, which Hoorse does not call, and Run now for automations, which Trustme's
+// Schedules call (allowed with automation.manage).
+test("a stored blob's bytes pass through, and OpenCode's blob catalog and machine routes are refused", async () => {
   const bytes = Buffer.from("S3 stored blob fixture\n");
   const stored = await native("/api/experimental/blob?name=fixture.txt", {
     method: "POST",
@@ -914,11 +915,10 @@ test("a stored blob's bytes pass through, and OpenCode's blob catalog, machine r
     { method: "PATCH" as const, path: `/api/experimental/blob/${id}`, body: { name: "renamed" } },
     { method: "DELETE" as const, path: `/api/experimental/blob/${id}` },
     { method: "POST" as const, path: "/api/experimental/machine/worker/update", body: {} },
-    // OpenCode 2.4.5: machine file reads and Run now.
+    // OpenCode 2.4.5: machine file reads.
     { method: "POST" as const, path: "/api/experimental/machine/file/ticket", body: {} },
     { method: "GET" as const, path: "/api/experimental/machine/file/read" },
     { method: "GET" as const, path: "/api/experimental/machine/file/list" },
-    { method: "POST" as const, path: "/api/experimental/automation/aut_fixture/run", body: {} },
   ];
   for (const attempt of attempts) {
     const reply = await call(attempt);

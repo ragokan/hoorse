@@ -57,6 +57,11 @@ function nativeService(extra: Record<string, ReturnType<typeof session>> = {}) {
     ses_private1: session("ses_private1", hidden),
     ...extra,
   };
+  const automations: Record<string, { id: string; directory: string }> = {
+    aut_shared1: { id: "aut_shared1", directory: shared },
+    aut_private1: { id: "aut_private1", directory: hidden },
+    aut_outside1: { id: "aut_outside1", directory: elsewhere },
+  };
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -83,6 +88,18 @@ function nativeService(extra: Record<string, ReturnType<typeof session>> = {}) {
       seen.push({ method: request.method, path: url.pathname, body: await request.text() });
       if (url.pathname === "/api/session")
         return Response.json({ data: Object.values(sessions), cursor: {} });
+      const automation = /^\/api\/experimental\/automation\/(aut_[A-Za-z0-9]+)(\/.*)?$/.exec(
+        url.pathname,
+      );
+      if (automation) {
+        const found = automations[automation[1]!];
+        if (!found)
+          return Response.json(
+            { name: "NotFoundError", data: { message: "Automation not found" } },
+            { status: 404 },
+          );
+        return Response.json({ data: automation[2] ? {} : found });
+      }
       const match = /^\/api\/session\/(ses_[A-Za-z0-9]+)(\/.*)?$/.exec(url.pathname);
       const row = match ? sessions[match[1]!] : undefined;
       if (row && !match![2]) return Response.json({ data: row });
@@ -377,6 +394,61 @@ test("a scope that names the folders it shows hides every other one, except for 
       },
     },
   );
+});
+
+test("a scope refuses an automation of a folder it hides or doesn't show, named by its id alone", async () => {
+  await withBridge(async (bridge, native) => {
+    const scoped: OpenCodeScope = {
+      hiddenFolders: () => new Set([hidden]),
+      visibleFolders: () => new Set([shared]),
+    };
+    const call = (method: "GET" | "POST" | "DELETE", path: string) =>
+      bridge.call(
+        OWNER,
+        {
+          type: "opencode.call.request",
+          requestId: method + path,
+          method,
+          path,
+          ...(method === "POST" ? { body: {} } : {}),
+        },
+        undefined,
+        undefined,
+        scoped,
+      );
+    const routes = [
+      ["GET", ""],
+      ["POST", "/pause"],
+      ["POST", "/resume"],
+      ["POST", "/run"],
+      ["DELETE", ""],
+    ] as const;
+    for (const id of ["aut_private1", "aut_outside1"]) {
+      for (const [method, suffix] of routes) {
+        const reply = await call(method, `/api/experimental/automation/${id}${suffix}`);
+        expect({ id, method, suffix, code: reply.payload.error?.code }).toEqual({
+          id,
+          method,
+          suffix,
+          code: "permission_denied",
+        });
+      }
+    }
+    // Only the lookups reached OpenCode: no refused write did.
+    const writes = () =>
+      native.seen.filter((entry) => entry.method !== "GET" && entry.path.includes("/automation/"));
+    expect(writes()).toEqual([]);
+    // The agent's own automation runs; an id OpenCode doesn't know gets OpenCode's own 404.
+    expect(
+      (await call("POST", "/api/experimental/automation/aut_shared1/run")).payload.error,
+    ).toBeNull();
+    expect(writes().map((entry) => entry.path)).toEqual([
+      "/api/experimental/automation/aut_shared1/run",
+    ]);
+    expect(
+      (await call("POST", "/api/experimental/automation/aut_missing1/run")).payload.status,
+    ).toBe(404);
+  });
 });
 
 test("a scope that names the folders it shows gets no events from any other, but its control folder's", async () => {
