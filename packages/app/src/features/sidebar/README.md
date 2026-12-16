@@ -11,8 +11,7 @@ display menu, project grouping, sort, filter or manual order, and nothing saved 
 
 The list shows top-level sessions only (a subagent's status rolls up onto its
 parent's row, `rollupSessionStatus`: an idle parent with a working child is "Waiting"); there is no
-disclosure chip, child row, indent or reveal-ancestors. The nav rows are fixed (New session, Search,
-History, Automations, Machine; the footer's Usage pin), and nothing reads Settings › Sidebar. A row press warms its session (`warm.ts`: an 80 ms press, or the tap, opens its timeline for 2 s, which shows the page kept for it and
+disclosure chip, child row, indent or reveal-ancestors. The nav rows are fixed (New session, History, Automations, Machine; the footer's Usage pin), and nothing reads Settings › Sidebar. A row press warms its session (`warm.ts`: an 80 ms press, or the tap, opens its timeline for 2 s, which shows the page kept for it and
 reads it). Opening a phone's drawer pulls each host's newest chats (`pullSidebarChats`, `HostStore.pullRoots`). A connecting or idle
 host's dot is a neutral ring (`components/marks.tsx`, `border-[1.5px] border-foreground-muted`).
 
@@ -94,7 +93,7 @@ ignores one it reads before that).
     and display settings change nothing (Status grouping, the row items, the timestamp and the session title).
     `src/core/stores/small-stores.test.ts` and `src/app/settings/device-settings.test.ts` cover clearing the stored
     values on load; `small-stores.test.ts` also covers Done starting collapsed and a toggle flipping the effective state.
-  - `dev/nav.test.tsx` (14): nav rows route and selected state, Search (Command Center), hover shortcut,
+  - `dev/nav.test.tsx` (14): nav rows route and selected state, hover shortcut,
     strip layout under 600 pt and back, footer (Add project opens the flow and the chosen folder's
     route; Settings, Hosts falling back to Settings › Saved hosts), the Usage pin (one line at a constant 32 pt on every platform, with a 44 pt touch press area --- mark and figure per source, the window name and bar only for a single source; opens the Usage modal, as the Usage icon does),
     Cmd+1…9 and Cmd+[ / ], Cmd+Shift+D / Cmd+Shift+A, shortcuts while the sidebar is collapsed; Cmd+N
@@ -137,10 +136,8 @@ Branches of the one sidebar ([mobile.md](../../../docs/mobile.md)), from `isTouc
   card from 600 pt, the sheet below), opened through `RenameState.sheet`, mounted inside the sidebar's view.
   The slot outlet runs the sidebar once, so opening it re-renders nothing else (src/app/slot-outlet.test.tsx).
 - **Compact drawer** (left-sidebar.tsx MobileSidebar): `SidebarCloseButton` ends the first nav row, and every
-  row but Search calls `showMobileAgent` before it navigates. src/app owns the drawer (`MobilePanels`), its
+  row calls `showMobileAgent` before it navigates. src/app owns the drawer (`MobilePanels`), its
   safe areas, and closes it when a route opens.
-- **Search** opens the Command Center through `openCommandCenter()`. It used to set only the shell's flag, so
-  Search opened nothing (also on the Mac).
 
 Tests: `dev/mobile.test.tsx` (Android 412×915; iPad 834×1194, 1194×834, Split View 375×1194; scenario "many-running"),
 `dev/switch.test.tsx` (Android 412×915 on a manual clock, `dev/SwitchApp.tsx`: a kept chat and a chat left while it runs

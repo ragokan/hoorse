@@ -28,7 +28,7 @@ Match on word or field starts; finishing a word doesn't boost a command. Equal f
 
 Actions includes query-only commands that stay out of All's initial list. Files searches the current folder through OpenCode and opens results in the existing side panel. It is omitted without a folder. Space removes the focused Files chip; Backspace on an empty Files query returns to All.
 
-Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row's own Rename edits in place. Archive checks the session tree and asks for confirmation when running sessions, descendants or relevant worktrees require it. Agent settings remains searchable from the compact sidebar without focusing the covered composer.
+Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row's own Rename edits in place. Archive checks the session tree and asks for confirmation when running sessions, descendants or relevant worktrees require it. Agent settings remains searchable from the Command Center without focusing the covered composer.
 
 **Jump to earlier prompt** searches the complete native user-message index, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
 

@@ -17,7 +17,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
   // The remote host's row sits well below the fold (65 pt rows); the list mounts it after the first frame.
   await app.waitUntil(() => app.texts().includes("Build box"), { timeout: 5_000 });
   const texts = app.texts();
-  for (const text of ["New session", "History", "Search", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
+  for (const text of ["New session", "History", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
     expect(texts).toContain(text);
   // Rows: title, compact time and the status pill; the remote host's rows carry its badge.
   expect(texts).toContain("Explain the event bus");

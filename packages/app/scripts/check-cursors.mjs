@@ -45,7 +45,7 @@ const SUITES = {
   sidebar: {
     file: "src/features/sidebar/dev/cursor.test.tsx",
     expect: {
-      "sidebar-new-agent": A, "sidebar-history": A, "sidebar-search": A, "sidebar-automations": A, "sidebar-machine": A, "sidebar-add-project": A, "sidebar-hosts-trigger": A, "sidebar-settings": A, "sidebar-session-row-ses_fx_idle": A, "sidebar-session-kebab-ses_fx_idle": A, "sidebar-usage": A,
+      "sidebar-new-agent": A, "sidebar-history": A, "sidebar-automations": A, "sidebar-machine": A, "sidebar-add-project": A, "sidebar-hosts-trigger": A, "sidebar-settings": A, "sidebar-session-row-ses_fx_idle": A, "sidebar-session-kebab-ses_fx_idle": A, "sidebar-usage": A,
       "sidebar-frame": A, "sidebar-scroll": A,
     },
   },

@@ -26,7 +26,7 @@ import { openAddHost } from "../hosts";
 import { openAddProject } from "../add-project";
 import { showArchiveToast } from "../history/archive-undo";
 import { inspectionArchiveQuestion } from "../history/logic/archive-question";
-import { openCommandCenter, startNewSession } from "../palette";
+import { startNewSession } from "../palette";
 import { openUsageModal, usageHostSelection } from "../usage";
 import { resolveSessionTarget, sessionRowKey } from "./logic";
 import type { SidebarState } from "./state";
@@ -296,11 +296,6 @@ export function addProject(): void {
 /** The Usage modal (`useOpenSidebarUsage`), as the footer's Usage line opens it. */
 export function openUsage(): void {
   openUsageModal();
-}
-
-/** Search (SidebarSearchRow): opens the Command Center on All (the palette's state tells the shell it's open). */
-export function openSearch(): void {
-  openCommandCenter();
 }
 
 /** The host's page under Settings › Saved hosts. */

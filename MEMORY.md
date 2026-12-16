@@ -393,6 +393,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Tooling gotchas
 
+- `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
+  `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
+  tests passed.
 - The stash list is shared by every worktree of a repository, and `git stash push -- <path>` with
   nothing to stash creates no entry, so a following `git stash pop` applies another agent's stash.
   **Never use `git stash`** in agent work: commit, write a patch (`git diff > file.patch`), or leave

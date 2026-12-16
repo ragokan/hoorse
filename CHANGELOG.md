@@ -16,6 +16,8 @@ What each version changed, newest first.
   and sends no "Needs you" push (only a root's own items do). A subagent's permission request or
   human-only question still notifies once, on the phone and the desktop, but under its root session's
   name and opening the root instead of the subagent. The daemon carries the fix; the plugin is unchanged.
+- **Search row removed:** the sidebar and the phone drawer no longer list Search. Cmd+P and Settings' Search
+  button still open the Command Center, and Settings > Appearance > Sidebar has no Search switch.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

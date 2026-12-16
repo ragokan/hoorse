@@ -201,8 +201,8 @@ test("a right click on a session opens its menu over an open kebab menu in one c
   app.dispose();
 });
 
-test("a left click on another row, History or Search closes an open session menu; Escape after it stays closed", async () => {
-  for (const target of ["id:sidebar-session-row-ses_fx_review", "id:sidebar-history", "id:sidebar-search"]) {
+test("a left click on another row, History or Automations closes an open session menu; Escape after it stays closed", async () => {
+  for (const target of ["id:sidebar-session-row-ses_fx_review", "id:sidebar-history", "id:sidebar-automations"]) {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     await app.rightClick("id:sidebar-session-row-ses_fx_idle");
