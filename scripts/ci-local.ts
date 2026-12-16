@@ -86,6 +86,8 @@ const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8
 // nodejs.org/dist/v22.23.4/): bun-darwin-aarch64.zip and node-v22.23.4-darwin-arm64.tar.gz.
 const BUN_SHA256 = "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";
 const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428";
+// Bun.Archive reads zip and Bun.file inputs from 1.5; 1.4 falls back to the system tools.
+const NATIVE_ARCHIVES = Bun.semver.satisfies(Bun.version, ">=1.5.0");
 
 // rb.sh sets NSH_HOME and puts its selected nightly on PATH.
 const selectedNsh = process.env.NSH_HOME ? Bun.which("nsh") : null;
@@ -117,10 +119,17 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
       const bytes = new Uint8Array(await (await fetch(tool.url)).arrayBuffer());
       if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== tool.sha256)
         throw new Error(`${tool.url} fails its SHA-256`);
-      fs.writeFileSync(join(stage, "download"), bytes);
-      const argv = tool.unpack.map((arg) => (arg === "FILE" ? join(stage, "download") : arg));
-      if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
-        throw new Error(`cannot unpack ${tool.url}`);
+      const download = join(stage, "download");
+      fs.writeFileSync(download, bytes);
+      if (NATIVE_ARCHIVES) {
+        await new Bun.Archive(Bun.file(download)).extract(stage).catch((error: unknown) => {
+          throw new Error(`cannot unpack ${tool.url}`, { cause: error });
+        });
+      } else {
+        const argv = tool.unpack.map((arg) => (arg === "FILE" ? download : arg));
+        if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
+          throw new Error(`cannot unpack ${tool.url}`);
+      }
       fs.mkdirSync(dirname(tool.dir), { recursive: true });
       try {
         fs.renameSync(join(stage, tool.unpacked), tool.dir);
