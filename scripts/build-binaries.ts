@@ -7,13 +7,13 @@ import { checkBundles } from "./check-arktype-bundle";
 import { COMPILED_EXECUTABLE_AUTOLOAD } from "./compiled-executable";
 import { describeMacSignIdentity, resolveMacSignIdentity } from "./mac-sign-identity.mjs";
 
-const targets = ["darwin-x64", "darwin-arm64"];
+// Apple silicon only: Hoorse supports no Intel Macs, and Bun 1.5 compiles only the host platform.
+const targets = ["darwin-arm64"];
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-// Bun 1.5 AOT is the default for the host target on a Bun 1.5 binary. Other targets stay JIT
-// because AOT only compiles the host architecture; --jit forces JIT on the host too (the smoke
-// test's baseline). --aot makes the host-only requirement explicit.
+// Bun 1.5 builds AOT by default. --jit forces a JIT build (the smoke test's baseline; Bun 1.4 can
+// only build JIT). --aot makes the Bun 1.5 requirement explicit.
 const aotFlag = requested.includes("--aot");
 const jitFlag = requested.includes("--jit");
 const trimFlag = requested.includes("--trim");
@@ -33,24 +33,18 @@ const flags = new Set([
 const requestedTargets = requested.filter((arg) => !flags.has(arg));
 const hostTarget = `${process.platform}-${process.arch}`;
 const canAot = Bun.semver.satisfies(Bun.version, ">=1.5.0");
-// Bun 1.5 can only compile for the host target; the darwin-x64 JIT target stays on Bun 1.4.5
-// (measured: canary has no bun-darwin-x64-v1.5.0 target, and 1.4.5 JIT is smaller and starts faster).
-let selected: string[];
-if (requestedTargets.length > 0) selected = requestedTargets;
-else selected = canAot ? [hostTarget] : targets;
+const selected = requestedTargets.length > 0 ? requestedTargets : targets;
 if (aotFlag && !canAot) throw new Error(`--aot needs Bun 1.5 or newer; this is Bun ${Bun.version}`);
 for (const target of selected) {
   if (!targets.includes(target)) throw new Error(`Unsupported target: ${target}`);
-  if (aotFlag && target !== hostTarget) {
-    throw new Error(`AOT builds only the host platform (${hostTarget}): ${target}`);
-  }
+  // Bun 1.5 compiles only for the platform it runs on.
   if (canAot && target !== hostTarget) {
     throw new Error(
-      `Bun ${Bun.version} cannot build ${target}; build non-host JIT targets with Bun 1.4.5 (~/.bun/bin/bun, or ~/.bun/bin/bun-1.4.5 once the global Bun is the canary)`,
+      `Bun ${Bun.version} builds only the host platform (${hostTarget}), not ${target}`,
     );
   }
 }
-const usesAot = (target: string) => !jitFlag && (aotFlag || (target === hostTarget && canAot));
+const usesAot = () => !jitFlag && canAot;
 // The Trustme daemon's entry awaits at the top level, which Bun 1.4's compile step rejects; it
 // ships as the Bun 1.5 AOT host binary (TRUSTME-SWITCH.md).
 if (trustmeFlag && !canAot) {
@@ -58,7 +52,7 @@ if (trustmeFlag && !canAot) {
     `--trustme needs Bun 1.5 or newer (trustme/daemon/main.ts uses top-level await, which Bun 1.4's compile step cannot build); this is Bun ${Bun.version}`,
   );
 }
-if ((trimFlag || explainFlag || hardenFlag) && !selected.some(usesAot)) {
+if ((trimFlag || explainFlag || hardenFlag) && !usesAot()) {
   throw new Error(
     "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
   );
@@ -129,7 +123,7 @@ const outDir = path.resolve(root, process.env.HOORSE_BINARY_OUT_DIR ?? "artifact
 await mkdir(outDir, { recursive: true });
 
 async function buildProgram(program: (typeof PROGRAMS)[number], target: string) {
-  const aot = usesAot(target);
+  const aot = usesAot();
   const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
   const outfile = path.join(outDir, `${program.name}-${target}`);
   const compile: AotCompileOptions = {

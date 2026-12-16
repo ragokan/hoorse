@@ -51,6 +51,15 @@ afterAll(async () => {
   if (outDir) await rm(outDir, { recursive: true, force: true });
 });
 
+test("the release build targets Apple silicon only", async () => {
+  const build = await run(
+    [process.execPath, "scripts/build-binaries.ts", "darwin-x64", "--ad-hoc", ...buildFlags],
+    { env: { ...process.env, HOORSE_BINARY_OUT_DIR: outDir } },
+  );
+  expect(build.code).not.toBe(0);
+  expect(build.stderr).toContain("Unsupported target: darwin-x64");
+});
+
 test("the compiled manager output role captures timestamped private metadata without raw output", async () => {
   const home = await mkdtemp(path.join(outDir, "manager-output-"));
   try {
