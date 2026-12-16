@@ -53,9 +53,9 @@ const toolContext = () =>
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "trustme-messaging-"));
-  senderDir = join(root, "agents", "job-research");
-  targetDir = join(root, "agents", "mail-agent");
-  otherDir = join(root, "agents", "ekonomi");
+  senderDir = join(root, "agents", "trip-research");
+  targetDir = join(root, "agents", "post-sorter");
+  otherDir = join(root, "agents", "astronomi");
   selfDir = senderDir;
   await mkdir(senderDir, { recursive: true });
   await mkdir(targetDir, { recursive: true });
@@ -91,15 +91,15 @@ function options(): TrustmeToolsOptions {
 
 test("resolveTarget accepts a folder, a folder name, or a display name folded to the folder slug", () => {
   const allowed = [
-    "/home/fixture/.trustme/agents/mail-agent",
+    "/home/fixture/.trustme/agents/post-sorter",
     "/home/fixture/.trustme/agents/saglik-alex",
-    "/home/fixture/.trustme/agents/job-research",
+    "/home/fixture/.trustme/agents/trip-research",
   ];
-  expect(resolveTarget("Mail Agent", allowed)).toBe(allowed[0]);
-  expect(resolveTarget("mail-agent", allowed)).toBe(allowed[0]);
+  expect(resolveTarget("Post Sorter", allowed)).toBe(allowed[0]);
+  expect(resolveTarget("post-sorter", allowed)).toBe(allowed[0]);
   expect(resolveTarget(allowed[0]!, allowed)).toBe(allowed[0]);
   expect(resolveTarget("Sağlık - Alex", allowed)).toBe(allowed[1]);
-  expect(resolveTarget("Job Research", allowed)).toBe(allowed[2]);
+  expect(resolveTarget("Trip Research", allowed)).toBe(allowed[2]);
   expect(resolveTarget("Nobody", allowed)).toBeUndefined();
   expect(resolveTarget("", allowed)).toBeUndefined();
 });
@@ -109,14 +109,14 @@ test("message_agent posts an authorless message to the allowed agent's main sess
   const before = await readFile(agentsFile, "utf8");
   const plugins = createMessagingTools(fakeContext(), options());
   const result = await toolFor(plugins).execute(
-    { to: "Mail Agent", text: "Please check today's mail." },
+    { to: "Post Sorter", text: "Please check today's mail." },
     toolContext(),
   );
-  expect(result.content).toEqual([{ type: "text", text: "Sent your message to mail-agent." }]);
+  expect(result.content).toEqual([{ type: "text", text: "Sent your message to post-sorter." }]);
   expect(prompts).toEqual([
     {
       sessionID: "ses_mail_main",
-      text: "Sent by agent job-research.\n\nPlease check today's mail.",
+      text: "Sent by agent trip-research.\n\nPlease check today's mail.",
       delivery: "queue",
     },
   ]);
@@ -148,13 +148,13 @@ test("message_agent refuses agents outside messageAgents, itself, and missing se
   );
   const plugins = createMessagingTools(fakeContext(), { ...options(), settingsFile: limited });
   await expect(
-    toolFor(plugins).execute({ to: "ekonomi", text: "hello" }, toolContext()),
+    toolFor(plugins).execute({ to: "astronomi", text: "hello" }, toolContext()),
   ).rejects.toThrow("isn't one this agent can message");
   await expect(
-    toolFor(plugins).execute({ to: "mail-agent", text: " " }, toolContext()),
+    toolFor(plugins).execute({ to: "post-sorter", text: " " }, toolContext()),
   ).rejects.toThrow("Give the message text");
   await expect(
-    toolFor(plugins).execute({ to: "mail-agent", text: "x".repeat(20_001) }, toolContext()),
+    toolFor(plugins).execute({ to: "post-sorter", text: "x".repeat(20_001) }, toolContext()),
   ).rejects.toThrow("too long");
   expect(prompts).toEqual([]);
 
@@ -163,12 +163,12 @@ test("message_agent refuses agents outside messageAgents, itself, and missing se
     settingsFile: join(root, "missing.json"),
   });
   await expect(
-    toolFor(off).execute({ to: "mail-agent", text: "hello" }, toolContext()),
+    toolFor(off).execute({ to: "post-sorter", text: "hello" }, toolContext()),
   ).rejects.toThrow("isn't allowed to message other agents");
 
   const selfAllowed = createMessagingTools(fakeContext(), options());
   await expect(
-    toolFor(selfAllowed).execute({ to: "job-research", text: "hello" }, toolContext()),
+    toolFor(selfAllowed).execute({ to: "trip-research", text: "hello" }, toolContext()),
   ).rejects.toThrow("can't message itself");
   expect(prompts).toEqual([]);
 });

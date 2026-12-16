@@ -1,5 +1,5 @@
 // Frames of Trustme's GenUI on the real targets (nothing here runs in headless tests: the probes stand down when the
-// target is not theirs). Web (Mac desktop layout, headless Chrome on ragdevbox):
+// target is not theirs). Web (Mac desktop layout, headless Chrome on the GUI build host):
 //   mkdir -p artifacts/genui/web && cd packages/app && nsh test --target web --browser <chrome-headless-shell> src/trustme/genui/dev/genui.screens.test.tsx
 //   → artifacts/genui/web/*.png
 // Android emulator (phone):

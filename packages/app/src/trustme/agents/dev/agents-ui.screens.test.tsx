@@ -1,5 +1,5 @@
 // Frames of Trustme's agents UI on the real targets (nothing here runs in headless tests: the probes stand down
-// when the target is not theirs). Web (Mac desktop layout, headless Chrome on ragdevbox):
+// when the target is not theirs). Web (Mac desktop layout, headless Chrome on the GUI build host):
 //   mkdir -p artifacts/agents-ui/web && cd packages/app && nsh test --target web src/trustme/agents/dev/agents-ui.screens.test.tsx
 //   → artifacts/agents-ui/web/*.png
 // Android emulator (phone):

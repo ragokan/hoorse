@@ -144,7 +144,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a3",
       "jobs-alex",
-      "Job Research",
+      "Trip Research",
       ["u-alex"],
       "claude-opus-5-5",
       "claude",
@@ -166,7 +166,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a4",
       "mail-sam",
-      "Mail Agent",
+      "Post Sorter",
       ["u-alex"],
       "claude-opus-5-5",
       "claude",
@@ -224,7 +224,7 @@ function createFixtureDb(fixture: FixtureOptions): string {
     [
       "a7",
       "image-robin",
-      "Image Gen",
+      "Picture Maker",
       ["u-alex", "u-sam"],
       "claude-sonnet-5-5",
       "claude",

@@ -132,7 +132,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
       { toolCalls: [{ name: "browser_act", args: { command: "read" } }] },
       {
         toolCalls: [
-          { name: "message_agent", args: { to: "Mail Agent", text: "Hello from research" } },
+          { name: "message_agent", args: { to: "Post Sorter", text: "Hello from research" } },
         ],
       },
       { text: "All four tools answered." },
@@ -161,7 +161,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
   });
   try {
     const sender = await realpath(service.directory);
-    const target = join(service.root, "agents", "mail-agent");
+    const target = join(service.root, "agents", "post-sorter");
     await mkdir(target, { recursive: true });
     const targetDir = await realpath(target);
     const targetSession = await service.client.session.create({
@@ -197,7 +197,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
 
     await service.client.session.prompt({
       sessionID: session.id,
-      text: "Search mail, list events, read the browser, message Mail Agent",
+      text: "Search mail, list events, read the browser, message Post Sorter",
       metadata: { trustme: { author: "alex" } },
     });
     await service.client.experimental.session.wait({ sessionID: session.id });
@@ -206,7 +206,7 @@ test("the isolated OpenCode fake model calls every Trustme tool, and the author 
     expect(context).toContain("gmail:search_threads:ok");
     expect(context).toContain("calendar:list_events:ok");
     expect(context).toContain("page from ardia");
-    expect(context).toContain("Sent your message to mail-agent.");
+    expect(context).toContain("Sent your message to post-sorter.");
 
     const targetContext = JSON.stringify(
       await service.client.session.context({ sessionID: targetSession.id }),
