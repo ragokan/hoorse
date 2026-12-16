@@ -144,6 +144,10 @@ write_channel_manifest() {
   else
     node scripts/channel.mjs "$channel" nsh.json "$1"
   fi
+  # The Trustme server (TRUSTME_SERVER_FILE) goes into the mirror's bundle sources; the mirror sync puts the committed file back.
+  if [ "$channel" = trustme ]; then
+    node scripts/channel.mjs trustme --write-server "$(dirname "$1")/src/trustme/connect/server.ts"
+  fi
 }
 
 # Android signing-certificate guard for Trustme: installing over the old com.ragokan.trustme.nsh is safe only when the

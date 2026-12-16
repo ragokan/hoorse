@@ -125,8 +125,10 @@ if [ -n "$channel" ]; then
   # The channel's manifest replaces nsh.json for this build only; it is put back on every way out.
   manifest_backup=$(mktemp)
   cp nsh.json "$manifest_backup"
+  server_backup=
   restore_manifest() {
     if [ -n "$manifest_backup" ]; then cp "$manifest_backup" nsh.json; rm -f "$manifest_backup"; manifest_backup=; fi
+    if [ -n "$server_backup" ]; then cp "$server_backup" src/trustme/connect/server.ts; rm -f "$server_backup"; server_backup=; fi
   }
   trap restore_manifest EXIT
   trap 'exit 129' HUP
@@ -136,6 +138,12 @@ if [ -n "$channel" ]; then
     node scripts/channel.mjs "$channel" "$manifest_backup" nsh.json --beta-build "$beta_build"
   else
     node scripts/channel.mjs "$channel" "$manifest_backup" nsh.json
+  fi
+  if [ "$channel" = trustme ]; then
+    # The Trustme server (TRUSTME_SERVER_FILE, kept on the build host) goes into the bundle; the committed file is put back too.
+    server_backup=$(mktemp)
+    cp src/trustme/connect/server.ts "$server_backup"
+    node scripts/channel.mjs trustme --write-server src/trustme/connect/server.ts
   fi
 fi
 rm -rf "$out"

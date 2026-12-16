@@ -30,19 +30,34 @@ import {
   entryRoutes,
   hostReachChanged,
   normalizeStoredRoute,
+  isRoutePath,
   normalizeStoredRouteHeaders,
   routeOfUrl,
+  routeUrl,
   withBackupRoute,
   withEntryRoutes,
   withoutBackupRoute,
   withRouteMovedUp,
   type DirectTcpRoute,
   type HostRoute,
+  type HostRoutes,
   type RoutedHost,
   type RouteHeaders,
 } from "./routes";
 
 export const LOCAL_HOST_ID = "local";
+
+/**
+ * A host the build carries and the person never types (Trustme's one server): its identity and routes come from the
+ * build, so a relaunch re-reads them, and it is saved, with its password from the sign-in, once the person has one.
+ */
+export interface BuiltInHost {
+  id: string;
+  label: string;
+  serverId: string;
+  /** The primary, then its backups. */
+  routes: HostRoutes;
+}
 const HOSTS_KEY = "core.hosts.v1";
 const CLIENT_IDS_KEY = "core.clientIds.v1";
 /** `{ [hostId]: { color, badgeDisplay, label? } }`; `label` is the local host's name here. */
@@ -84,6 +99,8 @@ export interface HostEntry {
    * `withRouteMovedUp`). `url` then dials `/ws/e2ee` and authenticates the daemon before hello.
    */
   e2eePublicKey?: string;
+  /** Where an encrypted primary's socket is when it is not `E2EE_WS_PATH` (routes.ts `DirectTcpRoute.path`). */
+  e2eePath?: string;
   /**
    * Backup addresses in dial order after `url` (Settings → Saved hosts → host → Addresses):
    * each end-to-end encrypted to the daemon key a trusted session pinned, or an address on the
@@ -103,7 +120,7 @@ export interface HostEntry {
  * A remote host's routes: `url`, then its backups (routes.ts). The local host has one route, its
  * discovered endpoint, or none before discovery.
  */
-export function hostRoutes(entry: Pick<HostEntry, "kind" | "url" | "e2eePublicKey" | "backups" | "routeHeaders">): RoutedHost | null {
+export function hostRoutes(entry: Pick<HostEntry, "kind" | "url" | "e2eePublicKey" | "e2eePath" | "backups" | "routeHeaders">): RoutedHost | null {
   if (!entry.url) return null;
   try {
     if (entry.kind === "local") return { routes: [routeOfUrl(entry.url)] };
@@ -225,8 +242,11 @@ export class HostRegistry {
       persist?: boolean;
       /** The `hoorse-secure-store` nshm (`createCore({ secureStore })`): secrets go to the Keychain or the Keystore. */
       secureStore?: SecureStoreModule | null;
+      /** The build's own host (`signInBuiltIn`). */
+      builtIn?: BuiltInHost;
     } = {},
   ) {
+    this.builtIn = options.builtIn ?? null;
     this.includeLocal = options.includeLocal ?? true;
     this.persist = options.persist ?? true;
     const store = (item: SecureItem): TokenStore =>
@@ -239,6 +259,7 @@ export class HostRegistry {
   }
   private readonly includeLocal: boolean;
   private readonly persist: boolean;
+  private readonly builtIn: BuiltInHost | null;
 
   /** Every host: local first, then saved remotes (tracked). */
   readonly entries: Accessor<HostEntry[]> = () =>
@@ -249,6 +270,56 @@ export class HostRegistry {
 
   entry(id: string): HostEntry | undefined {
     return this.entries().find((entry) => entry.id === id);
+  }
+
+  /** The id of the build's own host, or null in a build that has none. */
+  get builtInId(): string | null {
+    return this.builtIn?.id ?? null;
+  }
+
+  /**
+   * Saves the build's host with `password` (a device credential the daemon issued) and connects it. The host's
+   * addresses are the build's, whatever a saved row said; a host saved already keeps its name and age.
+   */
+  async signInBuiltIn(password: string): Promise<HostEntry> {
+    await this.ready;
+    const spec = this.builtIn;
+    if (!spec) throw new Error("This build has no server.");
+    const previous = this.remotes().find((entry) => entry.id === spec.id);
+    const entry: HostEntry = { ...this.fromBuiltIn(spec, previous), password };
+    this.remotes.set(previous ? this.remotes().map((row) => (row === previous ? entry : row)) : [...this.remotes(), entry]);
+    await this.save();
+    if (previous) this.connectionChanged(previous);
+    this.emit();
+    return entry;
+  }
+
+  /** Forgets the credential: the build's host leaves this device until the person signs in again. */
+  async signOutBuiltIn(): Promise<void> {
+    if (this.builtIn) await this.removeRemote(this.builtIn.id);
+  }
+
+  private fromBuiltIn(spec: BuiltInHost, previous?: HostEntry): HostEntry {
+    const base: HostEntry = {
+      ...(previous ?? { appearance: defaultHostAppearance(), createdAt: new Date().toISOString() }),
+      id: spec.id,
+      kind: "remote",
+      label: previous?.label || spec.label,
+      url: routeUrl(spec.routes[0]),
+      serverId: spec.serverId,
+    };
+    return withEntryRoutes(base, { routes: spec.routes, ...(previous?.routeHeaders ? { routeHeaders: previous.routeHeaders } : {}) });
+  }
+
+  /** A saved built-in host dials the build's addresses, so an update that moves the server reaches it. */
+  private async refreshBuiltIn() {
+    const spec = this.builtIn;
+    const previous = spec && this.remotes().find((entry) => entry.id === spec.id);
+    if (!spec || !previous) return;
+    const next = this.fromBuiltIn(spec, previous);
+    if (JSON.stringify(next) === JSON.stringify(previous)) return;
+    this.remotes.set(this.remotes().map((row) => (row === previous ? next : row)));
+    await this.save().catch((error: unknown) => console.warn("[core] could not save hosts", error));
   }
 
   /** Called when the host list changes (not tracked; for stores without an owner). */
@@ -624,7 +695,10 @@ export class HostRegistry {
       ...(patch.url !== undefined ? { url: normalizeHostUrl(patch.url) } : {}),
     };
     // A typed primary is a plain address: the pin of an encrypted primary doesn't follow it.
-    if (next.url !== current.url) delete next.e2eePublicKey;
+    if (next.url !== current.url) {
+      delete next.e2eePublicKey;
+      delete next.e2eePath;
+    }
     if (patch.password !== undefined) {
       if (patch.password) next.password = patch.password;
       else delete next.password;
@@ -762,6 +836,7 @@ export class HostRegistry {
       console.error("[core] could not read saved hosts", error);
     }
     await this.loadSecrets();
+    await this.refreshBuiltIn();
     try {
       this.appearances = await this.loadAppearances();
     } catch (error) {
@@ -971,7 +1046,7 @@ function readableRemote(row: unknown): HostEntry | null {
  * can't read is skipped, and headers of routes it no longer has go.
  */
 function readStoredRemote(entry: HostEntry, now: string): HostEntry {
-  const { backups: rawBackups, routeHeaders: rawHeaders, e2eePublicKey: rawKey, ...rest } = entry as HostEntry & Record<string, unknown>;
+  const { backups: rawBackups, routeHeaders: rawHeaders, e2eePublicKey: rawKey, e2eePath: rawPath, ...rest } = entry as HostEntry & Record<string, unknown>;
   const backups = Array.isArray(rawBackups)
     ? rawBackups.map(normalizeStoredRoute).filter((route): route is DirectTcpRoute => route !== null)
     : [];
@@ -982,6 +1057,7 @@ function readStoredRemote(entry: HostEntry, now: string): HostEntry {
     kind: "remote",
     createdAt: typeof entry.createdAt === "string" ? entry.createdAt : now,
     ...(key ? { e2eePublicKey: key } : {}),
+    ...(key && isRoutePath(rawPath) ? { e2eePath: rawPath } : {}),
   };
   try {
     return withEntryRoutes(base, entryRoutes({ ...base, backups, ...(routeHeaders ? { routeHeaders } : {}) }));

@@ -2,11 +2,11 @@
 //   node --test scripts/channel.test.mjs        (run from packages/app, through rb.sh)
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BETA_TRAIN_VERSION, CHANNELS, betaBuild, channelManifest } from "./channel.mjs";
+import { BETA_TRAIN_VERSION, CHANNELS, betaBuild, channelManifest, trustmeServer, trustmeServerModule } from "./channel.mjs";
 
 const base = JSON.parse(readFileSync(new URL("../nsh.json", import.meta.url), "utf8"));
 const app = (path) => new URL(`../${path}`, import.meta.url);
@@ -203,4 +203,38 @@ test("the command line writes the manifests and answers --get", () => {
   assert.equal(get("trustme", "--get", "iconFill"), "#1A73E8");
   assert.throws(() => get("beta", "--get", "nope"), /--get takes/);
   assert.throws(() => get("nope", "--get", "name"), /no channel/);
+});
+const SERVER = {
+  serverId: "srv_example",
+  e2eePublicKey: "A".repeat(43),
+  routes: [
+    { endpoint: "trustme.example.test:443", useTls: true },
+    { endpoint: "household.example.test:3739", useTls: false },
+  ],
+};
+
+test("the Trustme server file is checked and written as the bundle's server module", () => {
+  assert.deepEqual(trustmeServer(SERVER), SERVER);
+  for (const broken of [
+    { ...SERVER, serverId: "" },
+    { ...SERVER, e2eePublicKey: "short" },
+    { ...SERVER, routes: [] },
+    { ...SERVER, routes: [{ endpoint: "no-port.example.test", useTls: true }] },
+    { ...SERVER, routes: [{ endpoint: "trustme.example.test:443" }] },
+  ]) {
+    assert.throws(() => trustmeServer(broken), /not usable/);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "channel-server-"));
+  const file = join(dir, "server.json");
+  const out = join(dir, "server.ts");
+  writeFileSync(file, JSON.stringify(SERVER));
+  execFileSync("node", [script, "trustme", "--write-server", out], { stdio: "pipe", env: { ...process.env, TRUSTME_SERVER_FILE: file } });
+  assert.equal(readFileSync(out, "utf8"), trustmeServerModule(SERVER));
+  assert.match(readFileSync(out, "utf8"), /trustme\.example\.test:443/);
+  assert.throws(() => execFileSync("node", [script, "beta", "--write-server", out], { stdio: "pipe" }), /trustme channel/);
+});
+
+test("the committed server module names no server", () => {
+  const committed = readFileSync(app("src/trustme/connect/server.ts"), "utf8");
+  assert.match(committed, /serverId: "", e2eePublicKey: "", routes: \[\]/);
 });

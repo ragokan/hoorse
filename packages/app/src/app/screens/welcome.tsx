@@ -1,6 +1,7 @@
 // The welcome / empty state (Direct connection, Settings, version). It moves on to New session once a
 // host is online.
 import { appInfo, effect, openUrl, Scroll, Text, View } from "nsh";
+import { trustme } from "#trustme";
 import { runAction } from "../actions/registry";
 import { shellHosts } from "../hosts";
 import { landingRoute, navigate, toggleSettings } from "../navigation/router";
@@ -12,7 +13,15 @@ function openDirectConnection() {
   if (!runAction("hosts.add.direct", { source: "button" })) navigate({ kind: "settings", page: "hosts" });
 }
 
+// A Trustme build opens on its own sign-in, never on this welcome (read once at load: `trustme` is null in Hoorse).
+const FIRST_RUN = trustme?.signIn ?? null;
+
 export function WelcomeScreen() {
+  if (FIRST_RUN) return <FIRST_RUN />;
+  return <HoorseWelcome />;
+}
+
+function HoorseWelcome() {
   effect(() => {
     if (shellHosts().anyHostOnline()) navigate(landingRoute(), { replace: true });
   });

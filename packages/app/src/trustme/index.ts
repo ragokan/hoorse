@@ -6,6 +6,10 @@ import { signal } from "nsh";
 import { TRUSTME_DAEMON_PORT } from "@hoorse/protocol/daemon-endpoints";
 import type { Core } from "../core";
 import type { TrustmeRuntime } from "./agents/runtime";
+import { builtInHostOf, usableServer } from "./connect/host";
+import { watchSignInLinks } from "./connect/link";
+import { buildServer } from "./connect/server";
+import { TrustmeFirstRunSlot } from "./connect/slot";
 import { genuiBuild } from "./genui/slot";
 import type { TrustmeBuild } from "./types";
 
@@ -40,8 +44,35 @@ function whenLoaded(run: (module: TrustmeRuntime) => () => void): () => void {
   };
 }
 
+// The connection features (Settings → Devices, the sign-out of a refused credential) load on first use as the agents runtime does.
+const SCHEME = "trustme";
+let connectLoading: Promise<typeof import("./connect/register")> | null = null;
+
+function registerConnect(core: Core): () => void {
+  let dispose: (() => void) | null = null;
+  let cancelled = false;
+  connectLoading ??= import("./connect/register");
+  void connectLoading
+    .then((module) => {
+      if (!cancelled) dispose = module.registerTrustmeConnect(core, SCHEME);
+    })
+    .catch((error) => console.warn("Trustme's connection features could not register", error));
+  return () => {
+    cancelled = true;
+    dispose?.();
+    dispose = null;
+  };
+}
+
 function registerFeatures(core: Core): () => void {
-  return whenLoaded((module) => module.registerTrustme(core));
+  const stopLinks = watchSignInLinks(SCHEME);
+  const stopAgents = whenLoaded((module) => module.registerTrustme(core));
+  const stopConnect = registerConnect(core);
+  return () => {
+    stopConnect();
+    stopAgents();
+    stopLinks();
+  };
 }
 
 function registerSidebar(): () => void {
@@ -52,9 +83,14 @@ function sessionTitle(hostId: string, directory: string | undefined, sessionId?:
   return runtime()?.agentTitle(hostId, directory, sessionId) ?? null;
 }
 
+const server = usableServer(buildServer);
+
 export const trustme: TrustmeBuild | null = {
   marker: "hoorse-trustme-build",
-  scheme: "trustme",
+  scheme: SCHEME,
+  server,
+  builtInHost: server ? builtInHostOf(server) : null,
+  signIn: TrustmeFirstRunSlot,
   daemonListen: `127.0.0.1:${TRUSTME_DAEMON_PORT}`,
   // The Trustme daemon runs on one host as a launchd service; the app never starts one.
   desktopProfile: {
