@@ -78,7 +78,7 @@ mkdirSync(join(assets, "lucide-filled"), { recursive: true });
 for (const name of FILLED) writeFileSync(join(assets, "lucide-filled", `${name}.svg`), lucideSvg(iconNode(name), BASE_STROKE, "#000000"));
 
 // Imported brand marks: one-color paths, tinted like lucide icons, kept by hand in assets/icons/custom/<name>.svg.
-const CUSTOM_FILES = ["azure", "claude", "gemini", "hoorse-logo", "opencode"];
+const CUSTOM_FILES = ["claude", "gemini", "hoorse-logo", "opencode"];
 // Generated marks: OpenDesign's own mark (/favicon.svg from open-design.ai, read 2026-12-08),
 // Architect Inference's own mark (/favicon.svg from inference.ai.exchange, read 2026-12-15), Bifrost's own mark
 // (docs/favicon.png from github.com/maximhq/bifrost, read 2026-12-16), the

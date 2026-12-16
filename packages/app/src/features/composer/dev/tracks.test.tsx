@@ -188,7 +188,6 @@ const PROVIDER_ROWS = [
   { title: "OpenCode free check", agent: "explore", mark: "opencode", model: { providerID: "opencode", id: "deepseek-v4.1-flash-free", variant: "high" } },
   { title: "Claude review", agent: "general", mark: "claude", model: { providerID: "claude-agent", id: "claude-opus-5-5", variant: "xhigh" } },
   { title: "OpenAI check", agent: "explore", mark: "openai", model: { providerID: "openai", id: "gpt-5.5", variant: "high" } },
-  { title: "Azure check", agent: "general", mark: "azure", model: { providerID: "azure-westus3", id: "gpt-4.1", variant: "high" } },
 ];
 
 test("subagents: rows name the provider with the model and show that provider's mark", async () => {
@@ -198,7 +197,7 @@ test("subagents: rows name the provider with the model and show that provider's 
   });
   await app.waitFor("id:subagents-track-header");
   await app.press("id:subagents-track-header");
-  await app.waitFor("id:subagents-track-row-ses_fx_subagent_7");
+  await app.waitFor("id:subagents-track-row-ses_fx_subagent_6");
   const texts = labels(app);
   PROVIDER_ROWS.forEach((row, index) => {
     const id = `ses_fx_subagent_${index + 1}`;
