@@ -4,6 +4,13 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **First reads once on connect:** the app waits for the event stream's first `reset` or `resumed` before it
+  reads the catalog, the marks and the watched folders' commands, then reads them once. It used to read
+  them as the connection came online and again when the stream answered a round trip later, which threw
+  the first answers away. A fresh connect to a scratch daemon sends 10 reads instead of 15 (the session
+  list, the running sessions, info, the hidden projects and the projects were each read twice); the list
+  shows as soon as before (about 0.51 s at a 100 ms round trip). A stream that is live, refused or reports
+  OpenCode down sends no frame to wait for, and the app reads at once.
 - **Faster first host-wide reads after connecting:** the daemon starts the control folder's plugin
   activation when a socket opens, so it runs beside the encrypted handshake instead of after the app's
   first read, and it checks the inventory every 50 ms (it was every 250 ms) for the first two seconds.
