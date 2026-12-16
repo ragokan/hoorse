@@ -117,7 +117,6 @@ import i_check_2_2 from "../../../assets/icons/lucide-2.2/check.svg";
 import i_x_2_2 from "../../../assets/icons/lucide-2.2/x.svg";
 import i_pin_filled from "../../../assets/icons/lucide-filled/pin.svg";
 import i_square_filled from "../../../assets/icons/lucide-filled/square.svg";
-import i_bifrost from "../../../assets/icons/custom/bifrost.svg";
 import i_chat from "../../../assets/icons/custom/chat.svg";
 import i_claude from "../../../assets/icons/custom/claude.svg";
 import i_code from "../../../assets/icons/custom/code.svg";
@@ -128,6 +127,7 @@ import i_effort_level_2 from "../../../assets/icons/custom/effort-level-2.svg";
 import i_effort_level_3 from "../../../assets/icons/custom/effort-level-3.svg";
 import i_effort_level_4 from "../../../assets/icons/custom/effort-level-4.svg";
 import i_effort_level_5 from "../../../assets/icons/custom/effort-level-5.svg";
+import i_gateway from "../../../assets/icons/custom/gateway.svg";
 import i_gauge from "../../../assets/icons/custom/gauge.svg";
 import i_gemini from "../../../assets/icons/custom/gemini.svg";
 import i_hoorse_logo from "../../../assets/icons/custom/hoorse-logo.svg";
@@ -251,7 +251,7 @@ export const LUCIDE_ICON_NAMES = [
 ] as const;
 
 /** The brand marks and the Ink & Signal mockup's glyphs. */
-export const CUSTOM_ICON_NAMES = ["bifrost", "chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
+export const CUSTOM_ICON_NAMES = ["chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gateway", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
 
 export type LucideIconName = (typeof LUCIDE_ICON_NAMES)[number];
 export type CustomIconName = (typeof CUSTOM_ICON_NAMES)[number];
@@ -368,7 +368,6 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "x": i_x,
   "zoom-in": i_zoom_in,
   "zoom-out": i_zoom_out,
-  "bifrost": i_bifrost,
   "chat": i_chat,
   "claude": i_claude,
   "code": i_code,
@@ -379,6 +378,7 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "effort-level-3": i_effort_level_3,
   "effort-level-4": i_effort_level_4,
   "effort-level-5": i_effort_level_5,
+  "gateway": i_gateway,
   "gauge": i_gauge,
   "gemini": i_gemini,
   "hoorse-logo": i_hoorse_logo,

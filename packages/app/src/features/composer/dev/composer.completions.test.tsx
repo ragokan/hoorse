@@ -311,7 +311,7 @@ describe("client-commands.test", () => {
   test("/btw with no answer text says so and Retry asks again", async () => {
     const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-btw": JSON.stringify(["empty"]) } });
     await app.waitFor("id:message-input");
-    await submit(app, "/btw is bifrost providers running correctly?");
+    await submit(app, "/btw are the gateway providers running correctly?");
     await app.waitFor("id:side-session-panel");
     // OpenCode answered 200 with text "": the panel says so instead of sitting blank under the question.
     await app.waitFor("text:No answer came back.");
@@ -326,7 +326,7 @@ describe("client-commands.test", () => {
     expect(app.texts()).not.toContain("No answer came back.");
     await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_idle/generate").length === 2);
     expect(find(app, "POST", "/api/session/ses_fx_idle/generate")[1]?.body).toMatchObject({
-      prompt: `${BTW_INSTRUCTION}\n\nis bifrost providers running correctly?`,
+      prompt: `${BTW_INSTRUCTION}\n\nare the gateway providers running correctly?`,
     });
     app.dispose();
   });
@@ -335,7 +335,7 @@ describe("client-commands.test", () => {
     const message = "Model muse-ember-1.1-free has been deprecated. Use muse-ember-1.1 instead.";
     const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-btw": JSON.stringify([{ error: message }]) } });
     await app.waitFor("id:message-input");
-    await submit(app, "/btw is bifrost providers running correctly?");
+    await submit(app, "/btw are the gateway providers running correctly?");
     await app.waitFor("id:side-session-panel");
     await app.waitFor(`text:${message}`);
     await app.waitFor("id:side-retry");

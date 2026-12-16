@@ -18,6 +18,9 @@ What each version changed, newest first.
   name and opening the root instead of the subagent. The daemon carries the fix; the plugin is unchanged.
 - **Search row removed:** the sidebar and the phone drawer no longer list Search. Cmd+P and Settings' Search
   button still open the Command Center, and Settings > Appearance > Sidebar has no Search switch.
+- **AI Gateway mark:** the AI Gateway provider (`gomodel`, and `bifrost` on older sessions) shows a gateway glyph, one input fanning
+  out to three outputs, in the model picker, the subagents track and the Command Center, instead of OpenCode's mark.
+  A provider whose name is "AI Gateway" gets it too. The Bifrost logo is gone.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
@@ -32,9 +35,9 @@ What each version changed, newest first.
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
   still sends the request gets an unsupported refusal and keeps working; a usage pin saved for Azure is
-  dropped when the preferences load. Azure image models are reached through Bifrost, which has its own mark.
+  dropped when the preferences load. Azure image models are reached through the AI Gateway, which has its own mark.
 - **Architect provider mark removed:** the Architect Inference mark and its provider mapping are gone, as the
-  `architect` provider no longer exists on a host (it is one of Bifrost's upstreams). A model that still reports
+  `architect` provider no longer exists on a host (it is one of the AI Gateway's upstreams). A model that still reports
   that provider, like any provider the app has no mark for, shows OpenCode's mark.
 
 First release. Hoorse monitors and controls [OpenCode](https://opencode.ai) sessions from your
@@ -108,7 +111,7 @@ phone, tablet and desktop. Your code stays on your machines.
   keeps running as a background job and the turn continues.
 - **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
   buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
-  above its chip. Architect Inference and Bifrost show their own marks beside Claude Agent, OpenAI and OpenDesign.
+  above its chip. Architect Inference and the AI Gateway show their own marks beside Claude Agent, OpenAI and OpenDesign.
   A running tool group does about half the work per call. Streaming code blocks wrap
   as settled ones do, so a reply no longer jumps when it ends. Switching sessions on a phone runs
   less script.

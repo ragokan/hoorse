@@ -532,7 +532,7 @@ function SectionTrigger(props: { section: PhoneSection; onToggle: () => void; on
     >
       <View class="w-4 items-center justify-center">
         <Icon
-          name={modelProviderBrand(props.section.providerID)}
+          name={modelProviderBrand(props.section.providerID, props.section.label)}
           size={14}
           color={props.section.expanded ? "foreground" : "foreground-muted"}
         />

@@ -235,15 +235,15 @@ test("an OpenDesign model's rail and row show its mark", async () => {
   app.dispose();
 });
 
-test("a Bifrost model's rail and row show Bifrost's mark", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "bifrost" } });
+test("the AI Gateway model's rail and row show the gateway mark", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "ai-gateway" } });
   await openPicker(app);
-  await app.waitFor("id:model-picker-rail-provider-bifrost");
-  // The icon's testID names the brand it draws: OpenCode before the mapping, Bifrost's mark after it.
-  expect(app.shows("id:model-picker-rail-provider-icon-bifrost")).toBe(true);
-  await app.press("id:model-picker-rail-provider-bifrost");
-  await app.waitFor("id:model-row-bifrost-deepseek-v4.1-flash");
-  expect(app.shows("id:model-row-provider-icon-bifrost")).toBe(true);
+  await app.waitFor("id:model-picker-rail-provider-gomodel");
+  // The icon's testID names the brand it draws: OpenCode before the mapping, the gateway mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-gateway")).toBe(true);
+  await app.press("id:model-picker-rail-provider-gomodel");
+  await app.waitFor("id:model-row-gomodel-deepseek-v4.1-flash");
+  expect(app.shows("id:model-row-provider-icon-gateway")).toBe(true);
   app.dispose();
 });
 
@@ -287,20 +287,20 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
   expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
 });
 
-// The user's own list ("five"): Bifrost LLM Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
+// The user's own list ("five"): AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
 const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
-const FIVE_RAIL = ["anthropic", "bifrost", "openai", "opencode-api", "opencode-go", "opendesign"];
+const FIVE_RAIL = ["anthropic", "gomodel", "openai", "opencode-api", "opencode-go", "opendesign"];
 
-test("the rail widens to its longest provider name and the popover with it; every row of both panes shows whole", async () => {
+test("the rail sits between its floor and cap and the popover grows with it; every row of both panes shows whole", async () => {
   using app = await open(ENTRY, FIVE);
   await openPicker(app);
-  await app.waitFor(railRow("bifrost"));
+  await app.waitFor(railRow("gomodel"));
   await app.wait(200);
   const picker = app.layout("id:model-picker")!;
   const rail = app.layout("id:model-picker-rail")!;
   const list = app.layout("id:model-picker-list")!;
-  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): under the cap, so "Bifrost LLM Gateway" is whole.
-  expect(rail.width > 192 && rail.width < 256).toBe(true);
+  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): the user's names are all short now, so it keeps the floor (the next test widens it).
+  expect(rail.width >= 192 && rail.width < 256).toBe(true);
   // The list keeps its 368; the popover grows by the rail's growth.
   expect(list.width).toBe(368);
   expect(picker.width).toBe(rail.width + 368);
@@ -314,7 +314,7 @@ test("two mounted pickers whose provider names differ keep their own rail and po
   const picker = (id: string) => app.layout(`id:${id} >> id:model-picker`)!;
   const rail = (id: string) => app.layout(`id:${id} >> id:model-picker-rail`)!;
   const list = (id: string) => app.layout(`id:${id} >> id:model-picker-list`)!;
-  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-bifrost");
+  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-example-gateway");
   await app.wait(200);
   const shortRail = rail("picker-short");
   const wideRail = rail("picker-wide");

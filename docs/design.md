@@ -108,10 +108,9 @@ A project's generated icon takes its colour from the server and project IDs that
 
 Resolve OpenCode provider IDs through one shared provider-to-mark map on every surface. Add a new mark and its ID mapping there, not in individual pickers or rows. Use monochrome single-path SVGs tinted by the theme ([icon assets](../packages/app/assets/icons/README.md)). This table records each mark's source and licence:
 
-| Mark       | Source                                                 | Licence                                                                                                              |
-| ---------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| OpenDesign | `/favicon.svg` from open-design.ai, read 2026-12-08    | Apache-2.0 for the project's files (github.com/nexu-io/open-design); the name and logo belong to its owners          |
-| Bifrost    | `docs/favicon.png` in maximhq/bifrost, read 2026-12-16 | Apache-2.0 for the repository's files (github.com/maximhq/bifrost); the name and logo belong to its owners, Maxim AI |
+| Mark       | Source                                              | Licence                                                                                                     |
+| ---------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| OpenDesign | `/favicon.svg` from open-design.ai, read 2026-12-08 | Apache-2.0 for the project's files (github.com/nexu-io/open-design); the name and logo belong to its owners |
 
 ## Constraints
 
