@@ -375,7 +375,7 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   // The mockup's `.chip .dn`: the code face at the sm step (13 on the Mac), regular.
   expect(app.spanStyle("text:+7")).toMatchObject({ color: "#7bd88fff", fontSize: 13, fontWeight: 400 });
   expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });
-  expect(app.accessibility("id:composer-diff-stat-pill")?.role).not.toBe("button");
+  expect(app.accessibility("id:composer-diff-stat-pill")?.role).toBe("button");
   expect(find(app, "GET", "/api/vcs/diff")[0]?.query).toMatchObject({ mode: "branch", context: "0", untracked: "files" });
   // Idle, the pill looks at the working tree every two seconds through the status, not by
   // downloading the branch's patches again.

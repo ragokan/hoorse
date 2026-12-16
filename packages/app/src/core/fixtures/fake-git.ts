@@ -17,6 +17,8 @@ import type {
   GitFileDiff,
   GitFileStatus,
   GitMutationPayload,
+  GitRepo,
+  GitReposPayload,
   GitStatusPayload,
   GitSyncPayload,
 } from "@hoorse/protocol/git";
@@ -28,6 +30,10 @@ export interface FakeVcsFile {
   deletions: number;
   status: "added" | "deleted" | "modified";
   patch: string;
+  /** Binary files have no text diff (the pane shows the Binary file state). */
+  binary?: boolean;
+  /** Over the daemon's per-file diff cap (the pane shows the Diff too large state). */
+  tooLarge?: boolean;
 }
 
 export interface FakeCommit {
@@ -135,6 +141,7 @@ function statusOfFile(file: FakeVcsFile, staged: boolean, untracked: boolean): G
     deletions: untracked ? 0 : staged ? 0 : file.deletions,
     stagedAdditions: staged ? file.additions : 0,
     stagedDeletions: staged ? file.deletions : 0,
+    ...(file.binary ? { binary: true } : {}),
   };
 }
 
@@ -145,12 +152,55 @@ function diffOf(file: FakeVcsFile, staged: boolean): GitFileDiff {
     patch: file.patch,
     additions: file.additions,
     deletions: file.deletions,
-    tooLarge: false,
+    tooLarge: file.tooLarge === true,
+    ...(file.binary ? { binary: true } : {}),
   };
 }
 
 export class FakeGit {
-  private readonly repos = new Map<string, FakeRepo>();
+  private readonly repoMap = new Map<string, FakeRepo>();
+  /** Nested repositories below a parent folder (the session folder is not itself a repository). */
+  private readonly nestedRepos = new Map<string, { root: string; rel: string; submodule: boolean; repo: FakeRepo }[]>();
+  /** The next git.repos answer reports truncated (a cap was hit). */
+  reposTruncated = false;
+  /** Expected refusals for the app's tests: "repos" | "status" | "diff" -> error message (the daemon's error field). */
+  readonly failures = new Map<string, string>();
+  /** Every git.diff read (tests assert the hide-whitespace refetch). */
+  readonly diffCalls: { directory: string; path: string; staged: boolean; ignoreWhitespace: boolean }[] = [];
+  /** Every git.repos read, with its refresh flag (tests assert the Refresh button). */
+  readonly reposCalls: { directory: string; refresh: boolean }[] = [];
+  /** Every repos / status / commits read the app made, with the reply's JSON size (the pill's read-cost tests). */
+  readonly readLog: { rpc: "repos" | "status" | "commits"; directory: string; limit?: number; bytes: number }[] = [];
+
+  /** Records a read the app made over the host transport and returns its reply. */
+  logRead<T>(rpc: "repos" | "status" | "commits", directory: string, reply: T, limit?: number): T {
+    this.readLog.push({ rpc, directory, ...(limit === undefined ? {} : { limit }), bytes: JSON.stringify(reply).length });
+    return reply;
+  }
+
+  /**
+   * `count` nested repositories repo-0 … repo-(count-1) under `parent` (a folder of checkouts like
+   * ~/coding), `dirty` of them with one modified file and each with `ahead` commits ahead of main.
+   */
+  manyRepos(parent: string, count: number, options: { dirty?: number; ahead?: number } = {}): void {
+    const dirty = options.dirty ?? 0;
+    const ahead = options.ahead ?? 0;
+    for (let index = 0; index < count; index += 1) {
+      const repo = this.nestedRepo(parent, "repo-" + index);
+      repo.branch = { current: "feature", default: "main" };
+      repo.working = index < dirty ? [fakeVcsFile("f.txt", "modified", "@@ -1,1 +1,2 @@\n a\n+b")] : [];
+      repo.commits = Array.from({ length: ahead }, (_, n) => ({
+        sha: "c" + index + "x" + n,
+        shortSha: "c" + index + "x" + n,
+        subject: "Commit " + n,
+        authorName: "Fixture Author",
+        authorDate: "2026-12-15T10:00:00.000Z",
+        isOnRemote: false,
+        files: [fakeVcsFile("f" + n + ".txt", "modified", "@@ -1,1 +1,2 @@\n a\n+b")],
+      }));
+      repo.ahead = ahead;
+    }
+  }
 
   constructor(
     private readonly emit: (type: string, directory: string) => void,
@@ -159,12 +209,37 @@ export class FakeGit {
 
   /** The folder's repository (made on first use); mutate it, then `update` to tell subscribers. */
   repo(directory: string): FakeRepo {
-    let repo = this.repos.get(directory);
+    let repo = this.repoMap.get(directory);
     if (!repo) {
       repo = this.excluded(directory) ? { branch: {}, working: [], committed: [] } : defaultFakeRepo();
-      this.repos.set(directory, repo);
+      this.repoMap.set(directory, repo);
     }
     return repo;
+  }
+
+  /**
+   * A nested repository under `parent` (the session folder is not a repository): the parent stops
+   * being a repo, and the nested root gets its own `FakeRepo`. Returns that repo so a test can
+   * mutate it. `submodule` marks it as a submodule of an enclosing repo for the UI's badge.
+   */
+  nestedRepo(parent: string, rel: string, options: { submodule?: boolean; repo?: Partial<FakeRepo> } = {}): FakeRepo {
+    const parentRepo = this.repo(parent);
+    parentRepo.provider = undefined;
+    const root = parent.replace(/\/+$/, "") + "/" + rel.replace(/^\/+/, "");
+    const child = this.repo(root);
+    if (options.repo) Object.assign(child, options.repo);
+    const list = this.nestedRepos.get(parent) ?? [];
+    const existing = list.find((entry) => entry.root === root);
+    if (existing) existing.repo = child;
+    else list.push({ root, rel, submodule: options.submodule === true, repo: child });
+    this.nestedRepos.set(parent, list);
+    return child;
+  }
+
+  /** Makes `directory` a subfolder of the repository at `root`: reads resolve upward like plain git. */
+  subfolder(root: string, directory: string): void {
+    const repo = this.repo(root);
+    this.repoMap.set(directory, repo);
   }
 
   /** Changes a repository and emits `filesystem.changed` at the folder. */
@@ -174,6 +249,8 @@ export class FakeGit {
   }
 
   private isUntracked(repo: FakeRepo, file: string): boolean {
+    // A staged file is tracked (its index entry exists), even when it was added since HEAD.
+    if (this.isStaged(repo, file)) return false;
     if (repo.untracked) return repo.untracked.includes(file);
     return repo.working.some((entry) => entry.file === file && entry.status === "added");
   }
@@ -184,7 +261,45 @@ export class FakeGit {
 
   // ---- daemon git RPCs (fixture) ----
 
+  /** Repositories in or containing `directory`: the folder's own repo (if any) and its bounded nested repos. */
+  repos(directory: string, options?: { refresh?: boolean }): GitReposPayload {
+    this.reposCalls.push({ directory, refresh: options?.refresh === true });
+    const failure = this.failures.get("repos");
+    if (failure !== undefined) return { repos: [], truncated: false, error: failure };
+    const base = directory.replace(/\/+$/, "");
+    const repos: GitRepo[] = [];
+    const own = this.repoMap.get(base);
+    if (own?.provider === "git") {
+      const payload = this.status(base);
+      repos.push({
+        root: base,
+        rel: ".",
+        name: base.split("/").filter(Boolean).pop() ?? base,
+        branch: payload.branch ?? null,
+        detached: payload.detached ?? false,
+        changed: payload.files?.length ?? 0,
+        containing: true,
+      });
+    }
+    for (const nested of this.nestedRepos.get(base) ?? []) {
+      if (nested.repo.provider !== "git") continue;
+      const payload = this.status(nested.root);
+      repos.push({
+        root: nested.root,
+        rel: nested.rel,
+        name: nested.root.split("/").filter(Boolean).pop() ?? nested.root,
+        branch: payload.branch ?? null,
+        detached: payload.detached ?? false,
+        changed: payload.files?.length ?? 0,
+        ...(nested.submodule ? { submodule: true } : {}),
+      });
+    }
+    return { repos, truncated: this.reposTruncated, error: null };
+  }
+
   status(directory: string): GitStatusPayload {
+    const failure = this.failures.get("status");
+    if (failure !== undefined) return { isRepo: true, error: failure };
     const repo = this.repo(directory);
     if (repo.provider !== "git") return { isRepo: false, error: "Not a Git repository." };
     const files = repo.working.map((file) => statusOfFile(file, this.isStaged(repo, file.file), this.isUntracked(repo, file.file)));
@@ -202,7 +317,10 @@ export class FakeGit {
     };
   }
 
-  diff(input: { directory: string; path: string; staged: boolean }): GitDiffPayload {
+  diff(input: { directory: string; path: string; staged: boolean; ignoreWhitespace?: boolean }): GitDiffPayload {
+    this.diffCalls.push({ directory: input.directory, path: input.path, staged: input.staged, ignoreWhitespace: input.ignoreWhitespace === true });
+    const failure = this.failures.get("diff");
+    if (failure !== undefined) return { file: null, error: failure };
     const repo = this.repo(input.directory);
     if (repo.provider !== "git") return { file: null, error: "Not a Git repository." };
     const file = repo.working.find((entry) => entry.file === input.path);

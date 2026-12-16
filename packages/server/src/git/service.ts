@@ -14,6 +14,7 @@ import {
 } from "./mutations.js";
 import { findRepositoryRoot } from "./run.js";
 import { readStatus } from "./status.js";
+import { discoverRepos } from "./repos.js";
 
 const queues = new Map<string, Promise<unknown>>();
 
@@ -41,6 +42,10 @@ async function serialized<T>(directory: string, run: () => Promise<T>): Promise<
 export async function handleGitRequest(message: GitInboundRequest): Promise<GitOutboundMessage> {
   const requestId = message.requestId;
   switch (message.type) {
+    case "git.repos.request": {
+      const result = await discoverRepos(message.directory, message.refresh === true);
+      return { type: "git.repos.response", payload: { requestId, ...result } };
+    }
     case "git.status.request": {
       const status = await serialized(message.directory, () => readStatus(message.directory));
       return { type: "git.status.response", payload: { requestId, ...status } };

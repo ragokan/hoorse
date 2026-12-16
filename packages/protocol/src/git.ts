@@ -169,6 +169,42 @@ export const GitCommitDiffResponse = type({
 });
 export type GitCommitDiffResponse = typeof GitCommitDiffResponse.infer;
 
+/** A repository the daemon's `git.repos` found: the containing repo or one nested inside the folder. */
+export const GitRepo = type({
+  /** Absolute repository root (symlinks resolved). */
+  root: nonEmpty,
+  /** Relative to the requested folder; "." for the folder's own (containing) repository. */
+  rel: "string",
+  name: nonEmpty,
+  "branch?": "string | null",
+  "detached?": "boolean",
+  /** Uncommitted files (tracked changes and untracked files). */
+  changed: count,
+  /** A submodule of an enclosing repository found in the same scan. */
+  "submodule?": "boolean",
+  /** The repository contains the requested folder (the folder is its root or a subfolder). */
+  "containing?": "boolean",
+});
+export type GitRepo = typeof GitRepo.infer;
+
+export const GitReposRequest = type({
+  type: "'git.repos.request'",
+  requestId: "string",
+  directory: nonEmpty,
+  "refresh?": "boolean",
+});
+export type GitReposRequest = typeof GitReposRequest.infer;
+export const GitReposResponse = type({
+  type: "'git.repos.response'",
+  payload: {
+    requestId: "string",
+    "repos?": GitRepo.array(),
+    "truncated?": "boolean",
+    "error?": "string | null",
+  },
+});
+export type GitReposResponse = typeof GitReposResponse.infer;
+
 export const GitStageRequest = type({
   type: "'git.stage.request'",
   requestId: "string",
@@ -293,9 +329,11 @@ export interface GitMutationPayload {
 export type GitCommitPayload = Omit<GitCommitResponse["payload"], "requestId">;
 export type GitBranchCheckoutPayload = Omit<GitBranchCheckoutResponse["payload"], "requestId">;
 export type GitSyncPayload = Omit<GitSyncResponse["payload"], "requestId">;
+export type GitReposPayload = Omit<GitReposResponse["payload"], "requestId">;
 
 /** Every git request and response, for the messages unions and dispatch. */
 export const GitInboundSchemas = [
+  GitReposRequest,
   GitStatusRequest,
   GitDiffRequest,
   GitBranchesRequest,
@@ -311,6 +349,7 @@ export const GitInboundSchemas = [
 ] as const;
 
 export const GitOutboundSchemas = [
+  GitReposResponse,
   GitStatusResponse,
   GitDiffResponse,
   GitBranchesResponse,

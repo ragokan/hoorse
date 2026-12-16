@@ -292,8 +292,11 @@ export class FakeTransport implements HostTransport {
   /** Open Devices subscriptions (the daemon keeps one per socket). */
   connectedClientSubscriptions = 0;
 
+  gitRepos(directory: string, options?: { refresh?: boolean }) {
+    return Promise.resolve(this.git.logRead("repos", directory, this.git.repos(directory, options)));
+  }
   gitStatus(directory: string) {
-    return Promise.resolve(this.git.status(directory));
+    return Promise.resolve(this.git.logRead("status", directory, this.git.status(directory)));
   }
   gitDiff(input: { directory: string; path: string; originalPath?: string; staged: boolean; context?: number; ignoreWhitespace?: boolean }) {
     return Promise.resolve(this.git.diff(input));
@@ -301,8 +304,8 @@ export class FakeTransport implements HostTransport {
   gitBranches(directory: string, options?: { search?: string; limit?: number }) {
     return Promise.resolve(this.git.branches(directory, options));
   }
-  gitCommits(directory: string, _options?: { base?: string; limit?: number }) {
-    return Promise.resolve(this.git.commits(directory));
+  gitCommits(directory: string, options?: { base?: string; limit?: number }) {
+    return Promise.resolve(this.git.logRead("commits", directory, this.git.commits(directory), options?.limit));
   }
   gitCommitDiff(directory: string, sha: string) {
     return Promise.resolve(this.git.commitDiff(directory, sha));

@@ -1,0 +1,268 @@
+// Commit box: the message field and the three commit actions for the selected repository.
+// Commit commits what is staged (disabled until something is staged); Stage all & Commit stages
+// every change first; Commit & push commits (staging everything first when nothing is staged yet)
+// and pushes the branch. Every host.git.* call takes its directory from `props.selectedRepoRoot`.
+// A refusal is shown inline with the daemon's own error text; a success clears the message and
+// raises a success line and a toast.
+
+import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
+import type { CommitBoxProps } from "./contracts";
+import { commitMessageProblem, type CommitPending } from "./branch-logic";
+import {
+  bumpGitRevision,
+  buttonSize,
+  errorText,
+  gitSource,
+  hostOnline,
+  matchesSource,
+  repoName,
+  useGitEvents,
+  WORKTREE_REFRESH,
+} from "./shared";
+
+export function CommitBox(props: CommitBoxProps) {
+  const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
+  const source = computed(() => gitSource(props, tick));
+  const status = resource(source, async (src) => ({
+    source: src,
+    answer: await src.host.git.status(src.root),
+  }));
+  const read = computed(() => matchesSource(status(), props)?.answer ?? null);
+  /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
+  const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
+  const root = () => props.selectedRepoRoot();
+  const repo = () => repoName(root());
+
+  const message = signal("");
+  const pending = signal<CommitPending>("none");
+  const error = signal<string | null>(null);
+  const success = signal<string | null>(null);
+
+  // A disconnect makes a success line stale ("Committed" while offline reads as if the host answered);
+  // an error stays so the daemon's refusal text is still readable until the next attempt.
+  effect(() => {
+    if (hostOnline(props.host())) return;
+    untracked(() => success.set(null));
+  });
+
+  // The selected repository is the only target: a message, error or success from the previous
+  // selection must not carry over to the new one.
+  let stateRoot: string | null = null;
+  effect(() => {
+    const current = root();
+    if (current === stateRoot) return;
+    stateRoot = current;
+    untracked(() => {
+      message.set("");
+      error.set(null);
+      success.set(null);
+    });
+  });
+
+  const files = () => read()?.files ?? [];
+  const stagedCount = () => files().filter((file) => file.staged).length;
+  const dirtyCount = () => files().length;
+  const busy = () => pending() !== "none";
+  const online = () => hostOnline(props.host());
+  const loaded = () => read() !== null && readError() === null;
+  const hasMessage = () => commitMessageProblem(message()) === null;
+  const branch = () => read()?.branch ?? null;
+  const detached = () => read()?.detached === true;
+  const pushReady = () => !detached() && branch() !== null;
+
+  const canCommit = () => online() && loaded() && !busy() && hasMessage() && stagedCount() > 0;
+  const canStageAll = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0;
+  const canPush = () => online() && loaded() && !busy() && hasMessage() && dirtyCount() > 0 && pushReady();
+
+  const finish = (text: string) => {
+    success.set(text);
+    toast.show(text, { variant: "success", testID: "git-commit-toast" });
+    bumpGitRevision();
+    props.onRepoChanged();
+  };
+
+  const run = async (mode: Exclude<CommitPending, "none">) => {
+    const host = props.host();
+    const repoRoot = root();
+    if (!host || !repoRoot || busy()) return;
+    const messageProblem = commitMessageProblem(message());
+    if (messageProblem) {
+      error.set(messageProblem);
+      return;
+    }
+    if (mode === "commit" && stagedCount() === 0) {
+      error.set("Nothing is staged for commit.");
+      return;
+    }
+    if (mode !== "commit" && dirtyCount() === 0) {
+      error.set("No changes to commit.");
+      return;
+    }
+    if (mode === "push" && !pushReady()) {
+      error.set("Cannot push a detached HEAD");
+      return;
+    }
+    error.set(null);
+    success.set(null);
+    pending.set(mode);
+    const messageUsed = message().trim();
+    try {
+      // Stage all & Commit always stages every change; Commit & push stages everything only when
+      // nothing is staged yet, so a partial staging stays as it was.
+      const needsStageAll = mode === "stage-all" || (mode === "push" && stagedCount() === 0);
+      if (needsStageAll) {
+        const staged = await host.git.stage(repoRoot, { all: true });
+        if (staged.error) {
+          error.set(staged.error);
+          return;
+        }
+      }
+      const committed = await host.git.commit(repoRoot, { message: messageUsed });
+      if (committed.error) {
+        error.set(committed.error);
+        return;
+      }
+      const sha = committed.sha ? committed.sha.slice(0, 7) : null;
+      if (mode === "push") {
+        const pushed = await host.git.sync(repoRoot, "push");
+        if (!pushed.ok || pushed.error) {
+          // The commit itself landed: clear the message and refresh every read, then report the
+          // push failure plainly without hiding that the commit succeeded.
+          message.set("");
+          bumpGitRevision();
+          props.onRepoChanged();
+          error.set(pushed.error ?? "Push failed after the commit was made.");
+          return;
+        }
+        message.set("");
+        finish(`Committed${sha ? " " + sha : ""} and pushed${pushed.summary ? " · " + pushed.summary : ""}`);
+        return;
+      }
+      message.set("");
+      finish(`Committed${sha ? " " + sha : ""}`);
+    } catch (err) {
+      error.set(errorText(err));
+    } finally {
+      pending.set("none");
+    }
+  };
+
+  return (
+    <View class="gap-3 bg-surface0 px-3 py-3 md:px-4" testID="git-commit-box">
+      <View class="flex-row items-center gap-1.5" testID="git-commit-repo-row">
+        <Icon name="folder-git-2" size="xs" color="foreground-muted" />
+        <UiText
+          size="sm"
+          color="foreground-muted"
+          numberOfLines={1}
+          testID="git-commit-repo"
+          accessibilityLabel={`Repository ${repo()}`}
+        >
+          {repo()}
+        </UiText>
+        <If when={loaded()}>
+          <UiText size="sm" color="foreground-muted" numberOfLines={1} testID="git-commit-target">
+            {`· ${branch() ?? "detached HEAD"}`}
+          </UiText>
+        </If>
+      </View>
+      <If when={!online()}>
+        <Alert variant="default" size="sm" description="Host is not connected" testID="git-commit-offline" />
+      </If>
+      <If when={online() && readError()}>
+        <UiText size="sm" color="destructive-text" role="alert" testID="git-commit-status-error">
+          {readError() ?? ""}
+        </UiText>
+      </If>
+      <TextField
+        value={message()}
+        onChange={(value) => {
+          message.set(value);
+          error.set(null);
+          success.set(null);
+        }}
+        placeholder="Commit message"
+        accessibilityLabel="Commit message"
+        multiline
+        disabled={busy() || !online()}
+        testID="git-commit-message"
+      />
+      <If when={error()}>
+        <UiText size="sm" color="destructive-text" role="alert" testID="git-commit-error">
+          {error() ?? ""}
+        </UiText>
+      </If>
+      <If when={success()}>
+        <View class="flex-row items-center gap-1.5" testID="git-commit-success-row">
+          <Icon name="circle-check" size="sm" color="status-success" />
+          <UiText size="sm" color="status-success" testID="git-commit-success">
+            {success() ?? ""}
+          </UiText>
+        </View>
+      </If>
+      <View class="gap-2">
+        <Button
+          variant="default"
+          size={buttonSize()}
+          loading={pending() === "commit"}
+          disabled={!canCommit()}
+          accessibilityLabel={`Commit to ${repo()}`}
+          accessibilityHint={
+            !hasMessage()
+              ? "Type a commit message first"
+              : stagedCount() === 0
+                ? "Stage a file before committing"
+                : `Commit ${stagedCount()} staged ${stagedCount() === 1 ? "file" : "files"} to ${repo()}`
+          }
+          testID="git-commit-submit"
+          onPress={() => void run("commit")}
+        >
+          {pending() === "commit" ? "Committing..." : "Commit"}
+        </Button>
+        <View class="flex-row flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size={buttonSize()}
+            loading={pending() === "stage-all"}
+            disabled={!canStageAll()}
+            class="grow"
+            accessibilityHint={
+              !hasMessage()
+                ? "Type a commit message first"
+                : `Stage all ${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} and commit`
+            }
+            testID="git-commit-stage-all"
+            onPress={() => void run("stage-all")}
+          >
+            {pending() === "stage-all" ? "Staging..." : "Stage all & Commit"}
+          </Button>
+          <Button
+            variant="outline"
+            size={buttonSize()}
+            loading={pending() === "push"}
+            disabled={!canPush()}
+            leftIcon="upload"
+            class="grow"
+            accessibilityHint={
+              !hasMessage()
+                ? "Type a commit message first"
+                : !pushReady()
+                  ? "Cannot push a detached HEAD"
+                  : `Commit and push ${branch() ?? ""} in ${repo()}`
+            }
+            testID="git-commit-push"
+            onPress={() => void run("push")}
+          >
+            {pending() === "push" ? "Pushing..." : "Commit & push"}
+          </Button>
+        </View>
+      </View>
+      <If when={dirtyCount() > 0 && !busy()}>
+        <UiText size="sm" color="foreground-muted" testID="git-commit-summary">
+          {`${dirtyCount()} changed ${dirtyCount() === 1 ? "file" : "files"} · ${stagedCount()} staged`}
+        </UiText>
+      </If>
+    </View>
+  );
+}
