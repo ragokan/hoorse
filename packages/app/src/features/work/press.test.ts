@@ -3,7 +3,6 @@
 import { expect, test } from "nsh/test";
 import { POINTER_TARGET, TOUCH_TARGET } from "../../ui/mobile/sizing";
 import { openCheckout } from "./actions";
-import { openRepository } from "./open-repository";
 import { actionHitSlop, ACTION_HEIGHT, DISMISS_SIZE, dismissHitSlop, pressSide } from "./press";
 
 test("the dismiss check keeps its visible size and reaches the press floor on pointer and touch", () => {
@@ -37,9 +36,8 @@ test("a repository row passes (scope, checkout path) to the seam and falls back 
   expect(opened).toEqual([pr.url, undefined]);
 });
 
-test("a seam that handles the open stops the fallback; today's seam declines", () => {
+test("a seam that handles the open stops the fallback", () => {
   const opened: unknown[] = [];
   openCheckout(scope, { path, pr }, { seam: () => true, url: (url) => opened.push(url) });
   expect(opened).toEqual([]);
-  expect(openRepository(scope, path)).toBe(false);
 });

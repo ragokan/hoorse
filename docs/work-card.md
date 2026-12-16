@@ -55,8 +55,9 @@ side-panel toggle carries it. Work is a fixed tab of session panels after Files;
 persisted, and a Work tab that disappears while selected falls back to Files. See
 [side panel](side-panel.md#tabs).
 
-A Repository row opens through `openRepository` (`features/work/open-repository.ts`), which is the
-Changes tab's entry point. While it declines, the row opens the branch's pull request.
+A Repository row opens the Changes tab on that checkout through `openRepository`
+(`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
+back to the branch's pull request.
 
 ## Attention
 
