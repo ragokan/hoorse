@@ -1,6 +1,6 @@
 // Per-host Trustme agents: one retained read over the app's ext resource, refreshed by `trustme.agents.changed`.
 import type { HostStore } from "../../core";
-import { ExtResource, HostResources, perHost } from "../../core/ext";
+import { ExtResource, HostResources, hostKept, perHost } from "../../core/ext";
 import { openAgentMain, readAgentsList, shareAgent } from "./rpc";
 import { sameDirectory, type AgentView, type ShareAgentInput } from "./types";
 
@@ -11,7 +11,7 @@ export class TrustmeAgentsStore {
   private readonly binding: HostResources;
 
   constructor(readonly host: HostStore) {
-    this.resource = new ExtResource<AgentView[]>("trustme-agents", (signal) => readAgentsList(host.api, signal));
+    this.resource = new ExtResource<AgentView[]>("trustme-agents", (signal) => readAgentsList(host.api, signal), hostKept(host, "trustme-agents"));
     this.binding = new HostResources(host, [this.resource], { events: new Set([AGENTS_CHANGED_EVENT]) });
   }
 

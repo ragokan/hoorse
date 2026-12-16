@@ -10,6 +10,7 @@ import { HostStore } from "./stores/host-store";
 import { SidebarPrefs } from "./stores/sidebar";
 import { createTailStore, sweepTails, type Budget, type TailStorage } from "./cache/tail-store";
 import { createReplicaStore, sweepReplicas } from "./cache/replica-store";
+import { createKeptStore, sweepKept } from "./cache/kept-store";
 import { deviceTailStorage } from "./cache/tail-storage";
 import { preloadsHost } from "./cache/preload";
 
@@ -114,6 +115,7 @@ export function createCore(options: CreateCoreOptions = {}): Core {
       const store = new HostStore(entry.id, current, link, {
         tails: tails && createTailStore({ storage: tails.storage, key: entry.id, chars: tails.chars }),
         replica: tails && createReplicaStore(tails.storage, entry.id, tails.replicaChars),
+        kept: tails && createKeptStore(tails.storage, entry.id),
       });
       stores.set(entry.id, { store, link });
       if (tails && preloadsHost(platform.os, entry.kind, options.preload)) store.startPreload();
@@ -142,6 +144,7 @@ export function createCore(options: CreateCoreOptions = {}): Core {
         const saved = () => registry.entries().map((entry) => entry.id);
         await sweepTails(tails.storage, saved);
         await sweepReplicas(tails.storage, saved);
+        await sweepKept(tails.storage, saved);
       })
       .catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
 

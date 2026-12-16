@@ -121,11 +121,16 @@ export function workModel(host: HostStore, sessionId: string, options: WorkModel
 }
 function createWorkModel(host: HostStore, sessionId: string, options: WorkModelOptions): WorkModel {
   const pollMs = options.pollMs ?? WORK_STATE_POLL_MS;
+  const keptName = `work:${sessionId}`;
   /** needs_user keys resolved optimistically, awaiting the metadata event or read. */
   const resolved = signal<ReadonlySet<string>>(new Set());
   /** Failed-run reads of descendants (and of sessions without a loaded timeline), by session id and execution boundary. */
   const failedReads = signal<ReadonlyMap<string, { boundary: string; run: FailedRun | null }>>(new Map());
   const state = signal<WorkStateResponse | null>(null);
+  // What the device kept of the last answer: shown, dimmed as old, while the host is away or until it answers.
+  void host.kept<WorkStateResponse>(keptName).then((value) => {
+    if (value && !disposed && untracked(state) === null) state.set(staleState(value));
+  });
   const shows = signal(0);
   let inFlight: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -179,7 +184,10 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     const request = host.api
       .workState(sessionId)
       .then((answer) => {
-        if (!disposed && answer && typeof answer === "object") state.set(answer);
+        if (!disposed && answer && typeof answer === "object") {
+          state.set(answer);
+          host.keep(keptName, answer);
+        }
       })
       .catch(() => {
         // Keep the last answer on failure.
@@ -285,6 +293,11 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   };
 
   return { record, needs, links, state, ghNote, count, hasContent, resolve, refresh, show, visible, observe };
+}
+
+/** A kept answer as old: every link marked stale (the card dims its status). */
+function staleState(answer: WorkStateResponse): WorkStateResponse {
+  return { ...answer, links: Object.fromEntries(Object.entries(answer.links).map(([ref, link]) => [ref, { ...link, stale: true }])) };
 }
 
 function executionBoundary(session: SessionInfo): string {

@@ -13,6 +13,7 @@ import {
 } from "../fixtures";
 import { deferred, sleep, testProject, testSession, until } from "../fixtures/test-helpers";
 import { boundReplica, createReplicaStore, REPLICA_CATALOG, type CachedReplica } from "../cache/replica-store";
+import { createKeptStore } from "../cache/kept-store";
 import { memoryTailStorage } from "../cache/tail-storage";
 import { createCore } from "../core";
 import type { HostEntry } from "../hosts/registry";
@@ -52,7 +53,7 @@ function coldHost(fake: FakeTransport, storage: ReturnType<typeof memoryTailStor
     ? { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }
     : { id: key, kind: "remote", label: key, url: "ws://host/ws" };
   const link = new FakeLink(fake, { status: "offline", localServerId: fake.serverId });
-  const host = new HostStore(key, () => entry, link, { replica: createReplicaStore(storage, key) });
+  const host = new HostStore(key, () => entry, link, { replica: createReplicaStore(storage, key), kept: createKeptStore(storage, key) });
   return { host, link };
 }
 
@@ -137,6 +138,75 @@ describe("replica v3 sidebar seed", () => {
       expect(stored).toBeGreaterThanOrEqual(before);
     } finally {
       host.dispose();
+    }
+  });
+
+  test("a replica saved for another person is never shown, and is removed; the same person's is", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { person: "alex" }));
+    // Before the load: robin is known first (the web shell reads who is signed in before its first frame).
+    const first = coldHost(fake, storage);
+    first.host.setPerson("robin");
+    try {
+      await waitGone(storage, V3("local"));
+      expect(first.host.sessions().length).toBe(0);
+    } finally {
+      first.host.dispose();
+    }
+    // The same person: kept, and the next save is theirs.
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { person: "alex" }));
+    const second = coldHost(fake, storage);
+    second.host.setPerson("alex");
+    try {
+      await until(() => second.host.sessions().length > 0, "the replica seed");
+      second.link.setStatus("online");
+      await until(() => second.host.phase() === "ready", "the session list");
+      expect((await savedReplica(storage, (replica) => replica.person === "alex", "alex's stamp")).person).toBe("alex");
+    } finally {
+      second.host.dispose();
+    }
+  });
+
+  test("a person found after the replica showed takes the other person's cache off the screen and off the disk", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { person: "alex" }));
+    await createKeptStore(storage, "local").save("trustme-agents", ["Harbor"], "alex");
+    const { host } = coldHost(fake, storage);
+    let dropped = 0;
+    host.onCacheDropped(() => dropped++);
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      expect(await host.kept("trustme-agents")).toEqual(["Harbor"]);
+      host.setPerson("robin");
+      await until(() => host.sessions().length === 0, "alex's rows gone");
+      expect(dropped).toBe(1);
+      await waitGone(storage, V3("local"));
+      await waitGone(storage, "opencode-kept:local:trustme-agents");
+      expect(await host.kept("trustme-agents")).toBeNull();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("removing a host or changing its connection clears what it kept too", async () => {
+    const storage = memoryTailStorage();
+    const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
+    try {
+      const first = await core.registry.upsertHost({ serverId: "srv_one", url: "127.0.0.1:1" }, { localServerId: null });
+      core.host(first.entry.id)!.keep("trustme-agents", ["Aurora"]);
+      await until(() => storage.values.has(`opencode-kept:${first.entry.id}:trustme-agents`), "the kept value");
+      await core.registry.removeHost(first.entry.id);
+      await waitGone(storage, `opencode-kept:${first.entry.id}:trustme-agents`);
+
+      const second = await core.registry.upsertHost({ serverId: "srv_pw", url: "127.0.0.1:2" }, { localServerId: null });
+      core.host(second.entry.id)!.keep("automations", []);
+      await until(() => storage.values.has(`opencode-kept:${second.entry.id}:automations`), "the kept value");
+      await core.registry.updateRemote(second.entry.id, { password: "changed" });
+      await waitGone(storage, `opencode-kept:${second.entry.id}:automations`);
+    } finally {
+      core.dispose();
     }
   });
 

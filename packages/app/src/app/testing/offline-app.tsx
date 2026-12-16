@@ -6,6 +6,7 @@
 // The hidden #offline-go-offline / #offline-go-online buttons flip the host's link, as a lost or returning network does.
 import { mount, platform, Storage, View } from "nsh";
 import { coreFromStores } from "../../core/core";
+import { createKeptStore } from "../../core/cache/kept-store";
 import { createReplicaStore } from "../../core/cache/replica-store";
 import { storageTailStorage } from "../../core/cache/tail-storage";
 import { createTailStore } from "../../core/cache/tail-store";
@@ -23,6 +24,8 @@ import { HoorseApp } from "../root";
 export const START_KEY = "@hoorse:dev/offline-start";
 export const TRUSTME_KEY = "@hoorse:dev/offline-trustme";
 export const PERSON_KEY = "@hoorse:dev/offline-person";
+/** The fixture's clock, kept in Storage: every run on the same Storage builds the same session times, as one host's would. */
+const NOW_KEY = "@hoorse:dev/offline-now";
 export const HOST_ID = "remote";
 
 const CONTROL = "absolute left-0 top-0 h-px w-px opacity-0";
@@ -53,19 +56,23 @@ class UnreachableLink extends FakeLink {
 
 async function start() {
   void Storage.setItem("harness.platform", platform.os);
-  const [startState, trustme, person] = await Promise.all([
+  const [startState, trustme, person, kept] = await Promise.all([
     Storage.getItem(START_KEY),
     Storage.getItem(TRUSTME_KEY),
     Storage.getItem(PERSON_KEY),
+    Storage.getItem(NOW_KEY),
   ]);
+  const now = Number(kept) || Date.now();
+  if (!kept) void Storage.setItem(NOW_KEY, String(now));
   const storage = storageTailStorage();
   network.up = startState !== "offline";
-  const transport = new UnreachableTransport(buildFixture(Date.now()), { streamDelayMs: 1 });
+  const transport = new UnreachableTransport(buildFixture(now), { streamDelayMs: 1 });
   const entry: HostEntry = { id: HOST_ID, kind: "remote", label: "Studio", url: "ws://studio.local:3737/ws" };
   const link = new UnreachableLink(transport, { status: startState === "offline" ? "offline" : "online", hostname: "studio" });
   const host = new HostStore(HOST_ID, () => entry, link, {
     tails: createTailStore({ storage, key: HOST_ID }),
     replica: createReplicaStore(storage, HOST_ID),
+    kept: createKeptStore(storage, HOST_ID),
   });
   const core = coreFromStores({ stores: [host], sidebar: new SidebarPrefs(false), fixture: true });
   withExtFixtures(core);

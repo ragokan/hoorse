@@ -3,7 +3,7 @@
 // launch, with the host unreachable (START_KEY) or reachable.
 import { type App, expect, open, test } from "nsh/test";
 import { warmUp } from "../testing/warm-up";
-import { HOST_ID, START_KEY } from "./testing/offline-app";
+import { HOST_ID, PERSON_KEY, START_KEY, TRUSTME_KEY } from "./testing/offline-app";
 
 const ENTRY = "./testing/offline-app.tsx";
 const DESKTOP = { platform: "macos" as const, width: 1200, height: 800 };
@@ -97,4 +97,76 @@ test("desktop: the note goes when the host is back", async () => {
   await app.waitFor("id:sidebar-offline-note", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:session-service-disconnected", { state: "gone" });
   app.dispose();
+});
+
+// ---- Trustme: the Dashboard, and whose data a device shows ----
+
+const DASHBOARD = JSON.stringify({ kind: "dashboard" });
+const HOUSEHOLD = { [TRUSTME_KEY]: "1", [ROUTE_KEY]: DASHBOARD };
+const KEPT = ["trustme-agents", "trustme-people", "automations"].map((name) => `opencode-kept:${HOST_ID}:${name}`);
+
+/** An online Trustme run as `person` on `storage`: the Dashboard read, so its values are kept. Returns the Storage it left. */
+async function warmDashboard(person: string, storage: Record<string, string> = {}) {
+  const app = await open(ENTRY, { ...PHONE, storage: { ...storage, ...HOUSEHOLD, [PERSON_KEY]: person } });
+  await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  await app.waitUntil(() => KEPT.every((key) => key in app.storage()));
+  await app.waitUntil(() => cacheKeys(app).some((key) => key.includes("replica")));
+  await app.wait(1200);
+  const saved = app.storage();
+  app.dispose();
+  return saved;
+}
+
+test("trustme: a cold launch offline shows the Dashboard from the last data, and its agent opens the cached chat", async () => {
+  const chat = await warm(PHONE);
+  const saved = await warmDashboard("alex", chat);
+  const app = await open(ENTRY, { ...PHONE, storage: { ...saved, ...HOUSEHOLD, [START_KEY]: "offline" } });
+  await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  expect(app.texts()).toContain("Hello, Alex");
+  expect(app.texts()).toContain("Aurora Helper");
+  expect(app.texts()).toContain("Harbor Assistant");
+  expect(app.texts()).toContain("Morning standup notes");
+  expect(app.texts().some((text) => NOTE.test(text))).toBe(true);
+  // Nothing is claimed that the host would have to confirm.
+  expect(app.count("id:trustme-dashboard-offline")).toBe(0);
+  expect(app.texts()).toContain("Unknown while the host is offline.");
+  expect(app.texts()).not.toContain("Nothing needs you right now.");
+  // An agent whose conversation the device knows opens it, read-only.
+  await app.press("id:trustme-dashboard-agent-aurora");
+  await app.waitFor("id:user-message", { timeout: 20_000 });
+  expect(app.texts().some((text) => text.startsWith("Done. The short answer"))).toBe(true);
+  app.dispose();
+});
+
+test("trustme: a host lost in the middle of use keeps the Dashboard on screen", async () => {
+  const saved = await warmDashboard("alex");
+  const app = await open(ENTRY, { ...PHONE, storage: { ...saved, ...HOUSEHOLD } });
+  await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  await app.press("id:offline-go-offline");
+  await app.waitUntil(() => app.texts().some((text) => NOTE.test(text)));
+  expect(app.texts()).toContain("Hello, Alex");
+  expect(app.texts()).toContain("Aurora Helper");
+  expect(app.texts()).toContain("Morning standup notes");
+  app.dispose();
+});
+
+test("trustme: another person on the same device never sees the last person's agents, and the cache becomes theirs", async () => {
+  const alex = await warmDashboard("alex");
+  expect(alex[KEPT[0]!]).toContain("Harbor Assistant");
+  const app = await open(ENTRY, { ...PHONE, storage: { ...alex, ...HOUSEHOLD, [PERSON_KEY]: "robin" } });
+  await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  await app.waitUntil(() => app.texts().includes("Hello, Robin"));
+  expect(app.texts()).not.toContain("Harbor Assistant");
+  await app.waitUntil(() => (app.storage()[KEPT[1]!] ?? "").includes("robin") && !(app.storage()[KEPT[0]!] ?? "").includes("Harbor Assistant"));
+  expect(JSON.stringify(app.storage())).not.toContain("Harbor Assistant");
+  await app.wait(1200);
+  const robin = app.storage();
+  app.dispose();
+  // Robin's cold launch offline: their own last data.
+  const cold = await open(ENTRY, { ...PHONE, storage: { ...robin, ...HOUSEHOLD, [PERSON_KEY]: "robin", [START_KEY]: "offline" } });
+  await cold.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  expect(cold.texts()).toContain("Hello, Robin");
+  expect(cold.texts()).toContain("Aurora Helper");
+  expect(cold.texts()).not.toContain("Harbor Assistant");
+  cold.dispose();
 });

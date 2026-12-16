@@ -8,6 +8,7 @@ import { createCore } from "../core";
 import { HostStore } from "../stores/host-store";
 import type { HostEntry } from "../hosts/registry";
 import { boundReplica, createReplicaStore, REPLICA_CATALOG, sweepReplicas, type CachedReplica } from "./replica-store";
+import { createKeptStore, KEPT_CHARS, sweepKept } from "./kept-store";
 
 describe("tail store", () => {
   function info(id: string, updated: number): SessionInfo {
@@ -420,5 +421,52 @@ describe("replica store", () => {
     await cold.sync();
     await until(() => cold.sessionForms(fixtureIds.needsAnswer).length === 0, "successful discovery to retire the unlisted card");
     cold.dispose();
+  });
+});
+
+describe("kept store", () => {
+  test("a value round-trips for its host and name, and clear removes only that host's", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    const other = createKeptStore(storage, "o");
+    await store.save("agents", [{ name: "Aurora" }], undefined);
+    await store.save("people", { me: "alex" }, undefined);
+    await other.save("agents", [], undefined);
+    expect(await store.load("agents", undefined)).toEqual([{ name: "Aurora" }]);
+    expect(await store.load("nothing", undefined)).toBeNull();
+    await store.clear();
+    expect(await store.load("agents", undefined)).toBeNull();
+    expect(await store.load("people", undefined)).toBeNull();
+    expect(await other.load("agents", undefined)).toEqual([]);
+  });
+
+  test("a value saved for one person is never returned to another, and is removed", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    await store.save("agents", ["alex's private agent"], "alex");
+    expect(await store.load("agents", "alex")).toEqual(["alex's private agent"]);
+    // Before the host says who is here, the last person's value shows (a native app is one person's).
+    expect(await store.load("agents", undefined)).toEqual(["alex's private agent"]);
+    expect(await store.load("agents", "robin")).toBeNull();
+    expect([...storage.values.keys()]).toEqual([]);
+  });
+
+  test("a value over the cap is not kept, and an unreadable one is removed", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    await store.save("big", "x".repeat(KEPT_CHARS), undefined);
+    expect(await store.load("big", undefined)).toBeNull();
+    storage.values.set("opencode-kept:h:bad", "{not json");
+    expect(await store.load("bad", undefined)).toBeNull();
+    expect([...storage.values.keys()]).toEqual([]);
+  });
+
+  test("sweepKept removes the values of hosts no longer saved", async () => {
+    const storage = memoryTailStorage();
+    await createKeptStore(storage, "gone").save("a", 1, undefined);
+    await createKeptStore(storage, "kept").save("a", 1, undefined);
+    await sweepKept(storage, () => ["kept"]);
+    expect(await createKeptStore(storage, "gone").load("a", undefined)).toBeNull();
+    expect(await createKeptStore(storage, "kept").load("a", undefined)).toBe(1);
   });
 });

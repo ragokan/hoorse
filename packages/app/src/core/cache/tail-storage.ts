@@ -1,7 +1,7 @@
 // Where the chat pages and replicas live (tail-store.ts, replica-store.ts):
 //
 // - every host with a data folder (the Mac, iOS and Android): one file per entry under the app's data
-//   directory (`fs/promises`), read only when its chat opens, with 16 MB per host. NSH grants native
+//   directory (`fs/promises`, a folder only its owner enters), read only when its chat opens, with 16 MB per host. NSH grants native
 //   files on iOS and Android too (access.rs `native_files`), so phones keep their pages
 //   off NSH Storage, which holds 5 MB for the whole app and shares it with settings, hosts and drafts;
 // - the web and headless runs, which have no data folder: NSH Storage with a phone's budget.
@@ -61,7 +61,7 @@ const missing = (error: unknown) => (error as { code?: string } | null)?.code ==
 const refused = (error: unknown) =>
   ["ERR_FEATURE_UNAVAILABLE_ON_PLATFORM", "ERR_ACCESS_DENIED"].includes((error as { code?: string } | null)?.code ?? "");
 // The keys the tail and replica stores write (their prefixes), the only ones the migration moves.
-const CACHE_KEY = /^opencode-(tails|replica):/;
+const CACHE_KEY = /^opencode-(tails|replica|kept):/;
 
 /** The `fs/promises` calls a file store makes. */
 export type TailFiles = Pick<typeof fs, "mkdir" | "readFile" | "writeFile" | "readdir" | "unlink">;
@@ -77,7 +77,7 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
   let moved: Promise<void> | undefined;
   let made: Promise<unknown> | undefined;
   const ready = () =>
-    (made ??= files.mkdir(dir, { recursive: true }).catch((error: unknown) => {
+    (made ??= files.mkdir(dir, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
       made = undefined;
       throw error;
     }));

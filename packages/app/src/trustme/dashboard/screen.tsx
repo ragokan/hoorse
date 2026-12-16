@@ -31,6 +31,7 @@ import { agentKey, type AgentView } from "../agents/types";
 import { PersonAvatar } from "../people/avatar";
 import { trustmeHost } from "../people/host";
 import { trustmePeople } from "../people/store";
+import { HostOfflineNote } from "../../features/hosts/offline-note";
 import { comingUp, dueLabel, needsYouAgents, todayRuns } from "./model";
 
 export function DashboardScreen(_props: ScreenProps<"dashboard">) {
@@ -73,6 +74,8 @@ function DashboardBody(props: { host: HostStore }) {
   };
   const rules = () => automations.data() ?? [];
   const automationState = () => automations.state();
+  // A host that is away cannot make an agent's main conversation, but it opens the one the device already knows.
+  const openable = (agent: AgentView) => props.host.connected() || !!agent.mainSessionId;
   const open = (agent: AgentView) => {
     actionError.set(null);
     void openAgentSession(props.host, agent).catch((error: unknown) => {
@@ -95,6 +98,7 @@ function DashboardBody(props: { host: HostStore }) {
           </UiText>
         </View>
       </View>
+      <HostOfflineNote host={props.host} testID="trustme-dashboard-offline-note" />
       <If when={actionError()}>
         {(message) => (
           <UiText size="sm" color="destructive-text" testID="trustme-dashboard-error">
@@ -107,13 +111,13 @@ function DashboardBody(props: { host: HostStore }) {
           when={needs().length > 0}
           else={
             <UiText size="sm" color="foreground-muted" testID="trustme-dashboard-needs-empty">
-              Nothing needs you right now.
+              {props.host.connected() ? "Nothing needs you right now." : "Unknown while the host is offline."}
             </UiText>
           }
         >
           <View class="flex-row flex-wrap gap-2">
             <Each of={needs()} key={(agent) => agent.directory}>
-              {(agent) => <NeedsCard host={props.host} agent={agent()} onOpen={() => open(agent())} />}
+              {(agent) => <NeedsCard host={props.host} agent={agent()} openable={openable(agent())} onOpen={() => open(agent())} />}
             </Each>
           </View>
         </If>
@@ -181,7 +185,7 @@ function DashboardBody(props: { host: HostStore }) {
           >
             <View class="flex-row flex-wrap gap-3" testID="trustme-dashboard-agent-grid">
               <Each of={agents()} key={(agent) => agent.directory}>
-                {(agent) => <AgentCard host={props.host} agent={agent()} onOpen={() => open(agent())} />}
+                {(agent) => <AgentCard host={props.host} agent={agent()} openable={openable(agent())} onOpen={() => open(agent())} />}
               </Each>
             </View>
           </If>
@@ -308,7 +312,7 @@ function AutomationRow(props: { kind: "coming" | "today"; automation: Automation
   );
 }
 
-function NeedsCard(props: { host: HostStore; agent: AgentView; onOpen: () => void }) {
+function NeedsCard(props: { host: HostStore; agent: AgentView; openable: boolean; onOpen: () => void }) {
   const bucket = () => agentBucket(props.host, props.agent);
   const label = () => STATUS_PRESENTATION[bucket()].label;
   return (
@@ -317,9 +321,11 @@ function NeedsCard(props: { host: HostStore; agent: AgentView; onOpen: () => voi
       accessibilityLabel={props.agent.name + ", " + label()}
       testID={"trustme-dashboard-needs-" + agentKey(props.agent)}
       highlight="surface1"
+      disabled={!props.openable}
       class={cx(
         "flex-row items-center gap-2 rounded-xl border border-border bg-surface1 px-3 active:bg-surface2",
         sizingClass("min-h", { touch: 44, pointer: 40 }),
+        "disabled:opacity-50",
       )}
       onPress={() => props.onOpen()}
     >
@@ -337,7 +343,7 @@ function NeedsCard(props: { host: HostStore; agent: AgentView; onOpen: () => voi
   );
 }
 
-function AgentCard(props: { host: HostStore; agent: AgentView; onOpen: () => void }) {
+function AgentCard(props: { host: HostStore; agent: AgentView; openable: boolean; onOpen: () => void }) {
   const bucket = () => agentBucket(props.host, props.agent);
   const label = () => STATUS_PRESENTATION[bucket()].label;
   return (
@@ -346,7 +352,8 @@ function AgentCard(props: { host: HostStore; agent: AgentView; onOpen: () => voi
       accessibilityLabel={props.agent.name + ", " + label()}
       testID={"trustme-dashboard-agent-" + agentKey(props.agent)}
       highlight="surface1"
-      class="gap-3 rounded-xl border border-border bg-surface1 p-4 active:bg-surface2"
+      disabled={!props.openable}
+      class="gap-3 rounded-xl border border-border bg-surface1 p-4 active:bg-surface2 disabled:opacity-50"
       style={{ flexGrow: 1, flexBasis: 220, minWidth: 180 }}
       onPress={() => props.onOpen()}
     >

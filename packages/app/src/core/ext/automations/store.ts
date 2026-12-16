@@ -6,7 +6,7 @@ import { isOpenCodeAutomationsDisabled } from "@hoorse/protocol/opencode/index";
 import { ApiError } from "../../api";
 import type { HostStore } from "../../stores/host-store";
 import { hostHasPermission } from "../daemon";
-import { ExtResource, HostResources, perHost, type Retainable } from "../resource";
+import { ExtResource, HostResources, hostKept, perHost, type Retainable } from "../resource";
 import type { AutomationInfo } from "@opencode/client";
 
 export const AUTOMATION_PATH = "/api/experimental/automation";
@@ -93,6 +93,8 @@ export class HostAutomations {
             signal,
           })
           .then((reply) => reply.data),
+        // The host-wide list is the one the device keeps: the Dashboard's Coming up and Today.
+        sessionID ? undefined : hostKept(this.host, "automations"),
       );
       entry = { resource, binding: new HostResources(this.host, [resource]) };
       this.lists.set(key, entry);
