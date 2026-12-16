@@ -1032,9 +1032,8 @@ test("routed child questions stay quiet while human input and parent escalation 
     metadata: { kind: "question" },
     fields: [{ key: "answer", type: "string" }],
   });
-  await waitFor(() =>
-    expect(input.deliveries.some((item) => item.data?.sessionID === parent.id)).toBe(true),
-  );
+  // The child's permission already paged under the parent's name; the escalation is the second.
+  await waitFor(() => expect(input.deliveries).toHaveLength(2));
   await service.client.session.form.create({
     sessionID: child.id,
     title: "Human only",
@@ -1043,11 +1042,12 @@ test("routed child questions stay quiet while human input and parent escalation 
   });
   await waitFor(() => expect(input.deliveries).toHaveLength(3));
   await input.notifications.close();
+  // A child's permission and human-only form page the user under its root's name, never its own.
   expect(input.deliveries).toEqual([
     {
-      title: "Permission requested: Child session",
+      title: "Permission requested: Parent session",
       body: "Permission requested: shell",
-      data: { serverId: "push-host", sessionID: child.id },
+      data: { serverId: "push-host", sessionID: parent.id },
     },
     {
       title: "Needs input: Parent session",
@@ -1055,9 +1055,9 @@ test("routed child questions stay quiet while human input and parent escalation 
       data: { serverId: "push-host", sessionID: parent.id },
     },
     {
-      title: "Needs input: Child session",
+      title: "Needs input: Parent session",
       body: "Question asked.",
-      data: { serverId: "push-host", sessionID: child.id },
+      data: { serverId: "push-host", sessionID: parent.id },
     },
   ]);
   await service.client.permission.reply({

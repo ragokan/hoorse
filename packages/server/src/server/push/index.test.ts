@@ -75,6 +75,12 @@ describe("push notifications", () => {
       idle?: () => number;
       idleMessage?: (sessionID: string) => string;
       schedules?: { rows?: unknown; status?: number; throws?: boolean };
+      /** Titles by session id, over `title`. */
+      titles?: Record<string, string>;
+      /** Parents by session id, besides `child` under `root`. */
+      parents?: Record<string, string>;
+      /** Sessions OpenCode answers with its native not-found. */
+      missing?: string[];
       /** Sessions with the retired background annotation and parent claim. */
       legacyHelpers?: string[];
       audience?: PushAudience;
@@ -122,8 +128,8 @@ describe("push notifications", () => {
       return {
         data: {
           id,
-          parentID: id === "child" ? "root" : null,
-          title: session.title,
+          parentID: session.parents?.[id] ?? (id === "child" ? "root" : null),
+          title: session.titles?.[id] ?? session.title,
           ...(session.legacyHelpers?.includes(id)
             ? {
                 metadata: {
@@ -209,6 +215,24 @@ describe("push notifications", () => {
             const messages = request.path.endsWith("/message");
             const idleOnly = request.query?.type === "idle";
             const id = decodeURIComponent(request.path.split("/").at(-1)!);
+            if (!messages && session.missing?.includes(id))
+              return {
+                type: "opencode.call.response",
+                payload: {
+                  requestId: request.requestId,
+                  status: 404,
+                  headers: {},
+                  error: null,
+                  body: {
+                    encoding: "json",
+                    data: {
+                      _tag: "SessionNotFoundError",
+                      sessionID: id,
+                      message: `Session not found: ${id}`,
+                    },
+                  },
+                },
+              };
             const target = messages ? decodeURIComponent(request.path.split("/").at(-2)!) : id;
             const data = messages
               ? await messageData(target, idleOnly, signal)
@@ -1199,15 +1223,104 @@ describe("push notifications", () => {
     }
   });
 
-  test("subagent attention: a form with no question kind on a child still pages the human", async () => {
-    const push = slowPush();
+  test("subagent attention: a form with no question kind on a child still pages the human, once, under its root's name", async () => {
+    const push = slowPush(undefined, { titles: { root: "Root task", child: "Child task" } });
     push.release();
     try {
       push.emit("form.created", "child", { metadata: { kind: "approval" } });
       push.emit("form.created", "root");
       await waitFor(() => expect(push.deliveries).toHaveLength(2));
       await push.notifications.close();
-      expect(push.deliveredIDs().sort()).toEqual(["child", "root"]);
+      // The child's form and the root's own read the same: the child's name never leaves.
+      const root = {
+        title: "Needs input: Root task",
+        body: "Question asked.",
+        data: { serverId: "queue-host", sessionID: "root" },
+      };
+      expect(push.deliveries).toEqual([root, root]);
+    } finally {
+      await push.notifications.close();
+    }
+  });
+
+  test("subagent attention: a child's or grandchild's permission pages the human under its root's name; a root's is unchanged", async () => {
+    const push = slowPush(undefined, {
+      titles: {
+        root: "Root task",
+        child: "Child task",
+        grandchild: "Grandchild task",
+        solo: "Solo",
+      },
+      parents: { grandchild: "child" },
+    });
+    push.release();
+    try {
+      push.emit("permission.asked", "child", { action: "shell" });
+      await waitFor(() => expect(push.deliveries).toHaveLength(1));
+      push.emit("permission.asked", "grandchild", { action: "shell" });
+      await waitFor(() => expect(push.deliveries).toHaveLength(2));
+      push.emit("permission.asked", "solo", { action: "shell" });
+      await waitFor(() => expect(push.deliveries).toHaveLength(3));
+      await push.notifications.close();
+      expect(push.deliveries).toEqual([
+        {
+          title: "Permission requested: Root task",
+          body: "Permission requested: shell",
+          data: { serverId: "queue-host", sessionID: "root" },
+        },
+        {
+          title: "Permission requested: Root task",
+          body: "Permission requested: shell",
+          data: { serverId: "queue-host", sessionID: "root" },
+        },
+        {
+          title: "Permission requested: Solo",
+          body: "Permission requested: shell",
+          data: { serverId: "queue-host", sessionID: "solo" },
+        },
+      ]);
+    } finally {
+      await push.notifications.close();
+    }
+  });
+
+  test("subagent attention: a child whose parent is missing is its own root for a permission", async () => {
+    const push = slowPush(undefined, { titles: { child: "Child task" }, missing: ["root"] });
+    push.release();
+    try {
+      push.emit("permission.asked", "child", { action: "shell" });
+      await waitFor(() => expect(push.deliveries).toHaveLength(1));
+      await push.notifications.close();
+      expect(push.deliveries).toEqual([
+        {
+          title: "Permission requested: Child task",
+          body: "Permission requested: shell",
+          data: { serverId: "queue-host", sessionID: "child" },
+        },
+      ]);
+    } finally {
+      await push.notifications.close();
+    }
+  });
+
+  test("subagent attention: a viewer focused on the root silences its child's permission, and only while it is", async () => {
+    const push = slowPush();
+    push.release();
+    const viewer = {};
+    try {
+      push.notifications.heartbeat(viewer, {
+        deviceType: "mobile",
+        appVisible: true,
+        focusedSessionID: "root",
+        lastActivityAt: new Date().toISOString(),
+      });
+      push.emit("permission.asked", "child", { action: "shell" });
+      await waitFor(() => expect(push.reads).toContain("root"));
+      await Bun.sleep(100);
+      expect(push.deliveries).toEqual([]);
+      push.notifications.detach(viewer);
+      push.emit("permission.asked", "child", { action: "shell" });
+      await waitFor(() => expect(push.deliveries).toHaveLength(1));
     } finally {
       await push.notifications.close();
     }
@@ -1260,7 +1373,7 @@ describe("push notifications", () => {
       await push.notifications.close();
       expect(told(push)).toEqual([
         ["sending", "Session completed."],
-        ["child", "Permission requested."],
+        ["root", "Permission requested."],
       ]);
     } finally {
       push.release();
@@ -1280,7 +1393,7 @@ describe("push notifications", () => {
       read.resolve();
       await waitFor(() => expect(push.deliveries).toHaveLength(1));
       await push.notifications.close();
-      expect(told(push)).toEqual([["child", "Permission requested."]]);
+      expect(told(push)).toEqual([["root", "Permission requested."]]);
     } finally {
       read.resolve();
       await push.notifications.close();

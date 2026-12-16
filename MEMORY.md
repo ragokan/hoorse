@@ -132,6 +132,13 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
   gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
 
+- A notification has to name its audience, not just its event. A subagent is a session like any other
+  to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
+  `32e31cc`) paged the user for a child until it read `parentID`. Route a child's attention to its
+  root: a `needs_user` item waits in the root's Work card, a permission or human-only form pages once under
+  the root's name, a question goes to the parent agent ([notifications](docs/notifications.md)). Test a
+  new push with a child and a root side by side.
+
 ## Working with agents
 
 - Start each implementer in its own worktree, from the base named in its brief, with explicit file

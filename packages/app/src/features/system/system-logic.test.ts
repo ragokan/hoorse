@@ -106,11 +106,29 @@ describe("session notifications", () => {
     expect(await notificationFor(host, event("session.text.delta", { sessionID: fixtureIds.idle, delta: "x" }), null)).toBeNull();
   });
 
-  test("a sub-agent: its completion is quiet, its permission request notifies", async () => {
+  test("a sub-agent: its completion is quiet, its permission request notifies once, under its root session's name", async () => {
     const host = await readyHost();
     expect(await notificationFor(host, event("session.execution.failed", { sessionID: fixtureIds.childDone, error: { message: "boom" } }), null)).toBeNull();
     const asked = await notificationFor(host, event("permission.asked", { sessionID: fixtureIds.childDone, id: "per_1", action: "Run tests" }), null);
-    expect(asked?.title.startsWith("Permission requested")).toBe(true);
+    // The parent's title, never the subagent's; pressing it opens the parent (the card lists the request).
+    expect(asked?.title).toBe("Permission requested: Audit dependencies for license issues");
+    expect(asked?.body).toBe("Run tests");
+    expect(asked?.id).toBe(notificationId({ hostId: "local", sessionId: fixtureIds.parent }, "permission.asked"));
+    expect(JSON.stringify(asked)).not.toContain("Subagent: scan cargo licenses");
+    // A root's own request is unchanged.
+    const own = await notificationFor(host, event("permission.asked", { sessionID: fixtureIds.parent, id: "per_root", action: "Run tests" }), null);
+    expect(own?.title).toBe("Permission requested: Audit dependencies for license issues");
+    expect(own?.id).toBe(asked?.id);
+  });
+
+  test("a sub-agent's permission stays quiet while its root is on screen, and for the sub-agent itself", async () => {
+    const host = await readyHost();
+    const ask = (sessionID: string, id: string) => event("permission.asked", { sessionID, id, action: "Run tests" });
+    const onRoot = { hostId: "local", sessionId: fixtureIds.parent };
+    expect(await notificationFor(host, ask(fixtureIds.childDone, "per_screen_root"), onRoot)).toBeNull();
+    expect(await notificationFor(host, ask(fixtureIds.childDone, "per_screen_child"), { hostId: "local", sessionId: fixtureIds.childDone })).toBeNull();
+    // Nothing on screen: the same request notifies, so the silence above was the screen.
+    expect(await notificationFor(host, ask(fixtureIds.childDone, "per_screen_none"), { hostId: "local", sessionId: fixtureIds.idle })).not.toBeNull();
   });
 
   test("bodies: a failure says so (buildSessionNotification keeps no error text); a permission names the action", async () => {
@@ -241,7 +259,8 @@ describe("session notifications", () => {
       form: { sessionID: fixtureIds.childDone, title: "Approve?", metadata: { kind: "question", humanOnly: true }, fields: [] },
     });
     const shown = await notificationFor(host, human, null);
-    expect(shown?.title.startsWith("Needs input")).toBe(true);
+    // Named for the root session, not the subagent.
+    expect(shown?.title).toBe("Needs input: Audit dependencies for license issues");
     // A root session's answerable question still notifies from its own session.
     const root = event("form.created", {
       form: { sessionID: fixtureIds.idle, title: "Which file?", metadata: { kind: "question" }, fields: [] },
