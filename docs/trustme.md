@@ -47,6 +47,13 @@ that root's `secrets/` at install; the generator never copies secrets.
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
 `scripts/opencode/`'s coding config. Its tests and the generator's run in the local gate's OpenCode harness job.
 
+Settings sets what the household pays for without anyone reading it back. A provider key from Settings → Providers goes to
+`<root>/providers.json` and to the instance's `opencode.json` (`providers.<id>.settings.apiKey`), which OpenCode reloads
+on change; no reply carries a key, and a provider's Test is a free call. Each person connects their own Google account
+for the plugin's Gmail and Calendar tools: the daemon starts the OAuth flow with the host's client
+(`<root>/google/client.json`, also used by `trustme/instance/google.ts`) and takes Google's answer at the client's
+redirect address on the tunnel host, from the same person's browser.
+
 ## Web shell and PWA
 
 Trustme's web shell is the same app built for NSH's web target with `scripts/channel.mjs trustme`; it is served

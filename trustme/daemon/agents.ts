@@ -83,7 +83,7 @@ function ruleOf(row: Record<string, unknown>, local: string): AgentRule {
   };
 }
 
-const AVATAR_MAX_BYTES = 96 * 1024;
+export const AVATAR_MAX_BYTES = 96 * 1024;
 const AVATAR_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",

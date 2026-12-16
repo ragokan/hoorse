@@ -1,6 +1,6 @@
 // Trustme's daemon extension (docs/trustme.md): the household's Access identities and signed-in devices, agent
-// visibility in the OpenCode tunnel, the agents and devices RPCs, the author stamp on prompts and the web shell on the
-// tunnel host.
+// visibility in the OpenCode tunnel, the agents, devices and Settings RPCs, the author stamp on prompts, and the web shell
+// and Google's sign-in answer on the tunnel host.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type {
@@ -16,8 +16,11 @@ import { AgentSettings } from "./agent-settings";
 import { AgentError, Agents, type AgentsBackend } from "./agents";
 import { DEVICE_WS_PATH, REDEEM_PATH, serveRedeem } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
+import { GoogleConnections } from "./google";
 import { serveTunnelHttp } from "./http";
 import { People, type Person } from "./people";
+import { updateProfile } from "./profile";
+import { Providers } from "./providers";
 
 export const AGENTS_CHANGED_EVENT = "trustme.agents.changed";
 const RPC_PREFIX = "/api/rpc/opencode-improved/trustme.";
@@ -29,6 +32,14 @@ export interface TrustmeExtensionOptions {
   /** The instance root, e.g. ~/.trustme (people and agents under daemon/, the web shell under web/). */
   root: string;
   certs?: AccessCerts;
+}
+
+/** Settings → Archived agents' row: the instance's picture when it has one, else the agent's colour. */
+interface ArchivedRow {
+  directory: string;
+  name: string;
+  archivedAt: number;
+  icon?: { override?: string; color?: string };
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -158,6 +169,8 @@ function backendFor(context: DaemonExtensionContext): AgentsBackend & ActivityBa
 export function createTrustmeExtension(options: TrustmeExtensionOptions): DaemonExtension {
   const people = new People(join(options.root, "daemon", "people.json"));
   const devices = new Devices(options.root);
+  const providers = new Providers({ root: options.root });
+  const google = new GoogleConnections({ root: options.root });
   const certs = options.certs ?? new AccessCerts();
   let context: DaemonExtensionContext | undefined;
   let agents: Agents | undefined;
@@ -205,6 +218,54 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
     }
   };
 
+  /** The caller's own archived agents with their pictures (the instance's project icons). */
+  const archivedAgents = async (person: Person) => {
+    const projects = await backend!.projects().catch(() => []);
+    const icons = new Map(projects.map((project) => [project.worktree, project.icon]));
+    return {
+      agents: settings!.archived(person).agents.map((agent) => {
+        const row: ArchivedRow = {
+          directory: agent.directory,
+          name: agent.name,
+          archivedAt: agent.archivedAt,
+        };
+        const override = icons.get(agent.directory)?.override;
+        const color = icons.get(agent.directory)?.color ?? agent.appearance?.color;
+        if (override || color) row.icon = {};
+        if (override) row.icon!.override = override;
+        if (color) row.icon!.color = color;
+        return row;
+      }),
+    };
+  };
+
+  /** Settings → Profile, Providers & Google and Archived agents; undefined for any other method. */
+  const settingsRpc = async (person: Person, method: string, input: unknown): Promise<unknown> => {
+    switch (method) {
+      case "trustme.people.update": {
+        const saved = updateProfile(people, options.root, person, input);
+        backend?.changed();
+        return { person: agents!.personView(saved) };
+      }
+      case "trustme.providers.list":
+        return providers.list();
+      case "trustme.provider.update":
+        return providers.update(input);
+      case "trustme.provider.test":
+        return await providers.test(input);
+      case "trustme.google.list":
+        return await google.list(person, settings!.googleUses([...agents!.visibleFor(person)]));
+      case "trustme.google.connect":
+        return await google.connect(person);
+      case "trustme.google.disconnect":
+        return await google.disconnect(person);
+      case "trustme.agents.archived":
+        return await archivedAgents(person);
+      default:
+        return undefined;
+    }
+  };
+
   const rpc = async (
     person: Person,
     principalId: string,
@@ -216,6 +277,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       const answer = deviceRpc(person, principalId, method, input);
       if (answer !== undefined) return answer;
     }
+    const setting = await settingsRpc(person, method, input);
+    if (setting !== undefined) return setting;
     switch (method) {
       case "trustme.agents.list":
         return { agents: await store.list(person) };
@@ -239,8 +302,6 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
         return await settings!.update(person, input);
       case "trustme.agent.archive":
         return settings!.archive(person, input);
-      case "trustme.agent.archived":
-        return settings!.archived(person);
       default:
         throw new AgentError(`method not found: ${method}`);
     }
@@ -329,6 +390,12 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       if (new URL(request.url).pathname === REDEEM_PATH)
         return serveRedeem(request, { devices, peer });
       if (!encryptedHost || !context || !agents) return undefined;
+      const url = new URL(request.url);
+      if (request.method === "GET" && google.isCallback(url.pathname)) {
+        const who = await identify(request);
+        if ("refused" in who) return new Response("Forbidden", { status: 403 });
+        return google.finish(who.person, url);
+      }
       return serveTunnelHttp(request, {
         root: options.root,
         identify,

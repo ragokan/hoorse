@@ -467,7 +467,7 @@ test("the extension answers the settings RPCs as the connection's person", async
       status: 400,
       body: { error: "No such agent" },
     });
-  expect(await rpc(robin, "trustme.agent.archived")).toEqual({
+  expect(await rpc(robin, "trustme.agents.archived")).toEqual({
     status: 200,
     body: { output: { agents: [] } },
   });
@@ -475,7 +475,7 @@ test("the extension answers the settings RPCs as the connection's person", async
     200,
   );
   expect(
-    ((await rpc(sam, "trustme.agent.archived")) as { body: { output: { agents: unknown[] } } }).body
-      .output.agents,
+    ((await rpc(sam, "trustme.agents.archived")) as { body: { output: { agents: unknown[] } } })
+      .body.output.agents,
   ).toHaveLength(1);
 });

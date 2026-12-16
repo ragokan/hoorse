@@ -25,7 +25,7 @@ export function ensureDir(path: string) {
 }
 
 /** Temp file in the same folder, then rename, so a reader never sees half a file. */
-export function writeAtomic(path: string, text: string) {
+export function writeAtomic(path: string, text: string | Uint8Array) {
   ensureDir(dirname(path));
   const temporary = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {

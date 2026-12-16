@@ -63,10 +63,20 @@ export interface AgentSettingsView {
   canArchive: boolean;
 }
 
+export interface ArchivedAgent {
+  directory: string;
+  name: string;
+  appearance?: Appearance;
+  /** 0 when it was archived before the time was kept. */
+  archivedAt: number;
+}
+
 interface Row {
   owner?: string;
   sharedWith: string[];
   archived: boolean;
+  /** When it was archived (ms); rows archived before this was kept have none. */
+  archivedAt?: number;
   mainSessionId?: string;
 }
 
@@ -111,6 +121,7 @@ export class AgentSettings {
         ...(typeof row.owner === "string" ? { owner: row.owner } : {}),
         sharedWith: asStrings(row.sharedWith),
         archived: row.archived === true,
+        ...(typeof row.archivedAt === "number" ? { archivedAt: row.archivedAt } : {}),
         ...(typeof row.mainSessionId === "string" ? { mainSessionId: row.mainSessionId } : {}),
       });
     }
@@ -237,25 +248,35 @@ export class AgentSettings {
     return { settings: this.view(person, directory, row) };
   }
 
-  /** The caller's own archived agents, for Settings → Archived. */
-  archived(person: Person): {
-    agents: { directory: string; name: string; appearance?: Appearance }[];
-  } {
+  /** The caller's own archived agents, for Settings → Archived agents. */
+  archived(person: Person): { agents: ArchivedAgent[] } {
     const agents = [...this.rows()]
       .filter(([, row]) => row.archived && row.owner === person.id)
-      .map(([directory]) => this.archivedView(directory))
+      .map(([directory, row]) => this.archivedView(directory, row))
       .sort((a, b) => a.name.localeCompare(b.name));
     return { agents };
   }
 
-  private archivedView(directory: string) {
+  private archivedView(directory: string, row: Row): ArchivedAgent {
     const entry = this.entryOf(directory);
-    const view: { directory: string; name: string; appearance?: Appearance } = {
+    return {
       directory,
       name: entry.name,
+      ...(entry.appearance ? { appearance: entry.appearance } : {}),
+      archivedAt: row.archivedAt ?? 0,
     };
-    if (entry.appearance) view.appearance = entry.appearance;
-    return view;
+  }
+
+  /** The agents among `directories` with Gmail or Calendar on (Settings → Providers & Google). */
+  googleUses(
+    directories: readonly string[],
+  ): { directory: string; name: string; gmail: boolean; calendar: boolean }[] {
+    const doc = this.entryDoc();
+    return directories.flatMap((directory) => {
+      const entry = this.entryOf(directory, doc);
+      const { gmail, calendar } = entry.google;
+      return gmail || calendar ? [{ directory, name: entry.name, gmail, calendar }] : [];
+    });
   }
 
   // ---- picture --------------------------------------------------------------------------------
@@ -411,7 +432,10 @@ export class AgentSettings {
     const row = this.rows().get(value.directory);
     if (!this.canEdit(person, row)) throw new AgentError("No such agent");
     if (row.owner !== person.id) throw new AgentError("Only the owner can archive this agent");
-    this.writeRow(value.directory, { archived: value.archived ? true : undefined });
+    this.writeRow(value.directory, {
+      archived: value.archived ? true : undefined,
+      archivedAt: value.archived ? Date.now() : undefined,
+    });
     this.options.changed();
     return { archived: value.archived };
   }
