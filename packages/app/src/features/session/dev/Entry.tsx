@@ -23,6 +23,7 @@
 // (a reconnect), an overflow (the host's repair), the next page read ended by the connection (the host goes
 // offline with it), and the host offline or online.
 import { host, lifecycle, mount, platform, signal, Storage, Text, View } from "nsh";
+import { appVisible } from "../../../app/window/activity";
 import { windows } from "nsh/desktop";
 import { indicatorLoopsRunning } from "../../../ui/motion";
 import { configureDesktopEditors, configureDownloads, navigate, HoorseApp, type Route, settledMobilePanel, SidebarSlot } from "../../../app";
@@ -308,10 +309,16 @@ void Promise.all([
     void Storage.setItem("@hoorse:dev/indicator-loops", `${seq}:${indicatorLoopsRunning()}`);
   });
   // Profiling only (running-frames): the main window's minimize or hide after a delay (`@hoorse:dev/window-action`).
-  if (windowAction) setTimeout(() => {
+  // Profiling only (running-frames): `probe` logs NSH's lifecycle, the app's visibility and the main window's state each second.
+  if (windowAction === "probe" || windowAction === "close") setInterval(() => {
+    const main = windows().find((win) => win.id === "main");
+    console.log("RF-PROBE " + JSON.stringify({ lifecycle: lifecycle(), appVisible: appVisible(), state: main?.state() ?? null }));
+  }, 1000);
+  if (windowAction && windowAction !== "probe") setTimeout(() => {
     const main = windows().find((win) => win.id === "main");
     if (windowAction === "minimize") main?.minimize();
     if (windowAction === "hide") main?.hide();
+    if (windowAction === "close") main?.close();
     console.log("RF-STATE " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() }));
     setTimeout(() => console.log("RF-STATE-AFTER " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() })), 3000);
   }, Number(windowActionAt ?? 10000));
