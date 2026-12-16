@@ -1,9 +1,9 @@
 // The read-only code view over nsh's native Editor (nsh/base `Editor`, readOnly): a file's Source
-// view and a tool call's read/write details draw their code through it, with the built-in syntax
-// colours (nsh's fixed palette, shared with TextView's code blocks) instead of the app's JS grammars.
+// view and a tool call's read/write details draw their code through it, with the theme's syntax
+// colours (nsh #6065, shared with TextView's code blocks and DiffView) instead of the app's JS grammars.
 // The Editor's own chrome the TSX views never had stays off - folding markers, indent guides and
 // the active-line band - and its keys, selection and copy are the Editor's. Line numbers run from
-// 1 within the text shown: the Editor has no first-line offset in 0.9.
+// 1 within the text shown: the Editor has no first-line offset.
 //
 // The Editor shows no menu of its own, and its rows take the secondary click, so a menu around
 // it never hears a right-click on the text. The view opens the app's menu from the Editor's own
@@ -93,12 +93,12 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
   };
   // The copy menu, anchored to the pointer: the Editor's rows take the secondary click, so the
   // menu opens from the Editor's own onContextMenu, placed against the point it reports (in the
-  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor in nsh 0.9
+  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor in nsh 0.10
   // (neither menu takes an anchor), and a long-press opens during the touch, where the dropdown's
   // sheet would take the touch-up as an outside press and close. Its surface is the context menu's
   // own (`MENU_POPUP_CLASS`, the same `MenuItem` rows), so the two look identical, and it opens at
   // the pointer with no gap (`offset={0}`, the context menu's own). Pointer-only: outside a `Menu`
-  // its items take no arrow keys or Return (nsh 0.9 `MenuItem` registers keys only in a menu).
+  // its items take no arrow keys or Return (nsh `MenuItem` registers keys only in a menu).
   const menuOpen = signal(false);
   const menuPoint = signal({ x: 0, y: 0 });
   const openMenuAt = (event: { x: number; y: number }) => {
