@@ -126,6 +126,9 @@ export function instanceEnvironment(options: InstanceOptions): Record<string, st
     LANG: "en_US.UTF-8",
     OPENCODE_LOG_LEVEL: "WARN",
     BUN_CONFIG_MAX_HTTP_REQUESTS: "1024",
+    // Bun 1.5 Happy Eyeballs waits 250 ms before trying IPv4 when IPv6 black-holes; 0 restores
+    // immediate parallel fallback (harmless for OpenCode's own embedded runtime).
+    BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS: "0",
     NODE_ENV: "production",
     ...(options.claudePath ? { OPENCODE_CLAUDE_PATH: options.claudePath } : {}),
     ...(options.ccProxyPath ? { OPENCODE_IMPROVED_CC_PROXY_PATH: options.ccProxyPath } : {}),

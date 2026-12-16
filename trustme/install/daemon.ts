@@ -6,7 +6,8 @@
 //   launchd agent (RunAtLoad, KeepAlive, Umask 63, logs under ~/.trustme/daemon/).
 //
 //   bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
-//        [--bun BIN] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
+//        [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password]
+//        [--restart] [--dry-run] [--json]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the daemon is running, or a
 // password hash exists without its plain file).
@@ -41,6 +42,8 @@ export interface DaemonOptions {
   checkout: string;
   entry: string;
   bun: string;
+  /** A compiled Trustme daemon binary; when set it runs without Bun or the checkout entry. */
+  binary: string;
   hostname: string;
   port: number;
   /** Listen in Hoorse's auto mode (loopback, LAN and Tailscale) so devices can connect directly with the password. */
@@ -65,11 +68,11 @@ export interface DaemonResult {
 }
 
 const USAGE =
-  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]";
+  "usage: bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE] [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]";
 
 export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
   const args = new Args(argv, {
-    values: ["hostname", "root", "checkout", "entry", "bun", "port", "password-file"],
+    values: ["hostname", "root", "checkout", "entry", "bun", "binary", "port", "password-file"],
     switches: ["network", "reset-password", "restart", "dry-run", "json"],
   });
   if (args.has("help")) throw new UsageError(USAGE);
@@ -85,6 +88,7 @@ export function parseDaemonArgs(argv: string[], home: string): DaemonOptions {
     checkout,
     entry: resolve(expandHome(args.get("entry", join(checkout, "trustme/daemon/main.ts"))!)),
     bun: args.get("bun") ? resolve(expandHome(args.get("bun")!)) : "",
+    binary: args.get("binary") ? resolve(expandHome(args.get("binary")!)) : "",
     hostname: args.need("hostname"),
     port: Number(portText),
     network: args.has("network"),
@@ -160,16 +164,23 @@ export function daemonPlist(options: DaemonOptions): string {
     ["PATH", reviewedPath(options.home)],
     ["LANG", "en_US.UTF-8"],
     ["NODE_ENV", "production"],
+    // Bun 1.5 waits 250 ms before trying the next address (Happy Eyeballs); a black-holed IPv6
+    // path (AdGuard VPN) would stall every first connect by that much. 0 restores immediate fallback.
+    ["BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS", "0"],
   ];
   const environment = env
     .map(([key, value]) => `  <key>${key}</key><string>${escapeXml(value)}</string>`)
     .join("\n");
+  const program = options.binary
+    ? `
+  <string>${escapeXml(options.binary)}</string>`
+    : `
+  <string>${escapeXml(options.bun)}</string><string>${escapeXml(options.entry)}</string>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>${label}</string>
-<key>ProgramArguments</key><array>
-  <string>${escapeXml(options.bun)}</string><string>${escapeXml(options.entry)}</string>
+<key>ProgramArguments</key><array>${program}
 </array>
 <key>EnvironmentVariables</key><dict>
 ${environment}
@@ -439,6 +450,9 @@ function validateOptions(options: DaemonOptions): void {
     throw new UsageError(`--hostname must be one tunnel hostname, got ${options.hostname}`);
   }
   if (!existsSync(options.checkout)) throw new Error(`checkout not found: ${options.checkout}`);
+  if (options.binary && !existsSync(options.binary)) {
+    throw new Error(`daemon binary not found: ${options.binary}`);
+  }
 }
 
 export async function installDaemon(options: DaemonOptions): Promise<DaemonResult> {
@@ -447,11 +461,11 @@ export async function installDaemon(options: DaemonOptions): Promise<DaemonResul
   const env = options.env ?? process.env;
   const running = options.running ?? ((name: string) => isRunning(name, env));
   const paths = daemonPaths(options);
-  const bun = resolveBun(options);
+  const bun = options.binary ? "" : resolveBun(options);
   const effective = { ...options, bun };
   const dry = options.dryRun;
   const lines: string[] = [];
-  if (!existsSync(options.entry)) lines.push(entryWarning(options, dry));
+  if (!options.binary && !existsSync(options.entry)) lines.push(entryWarning(options, dry));
   const password = passwordState(options, paths);
   if ("code" in password) return password;
   const existingConfig = readJsonFile(paths.config) as Record<string, unknown> | undefined;

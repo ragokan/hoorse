@@ -39,5 +39,8 @@ export function daemonLaunchEnvironment(input: {
       if (DAEMON_ENVIRONMENT[key] !== "context") delete env[key];
   }
   env.HOORSE_HOME = input.home;
+  // A daemon started by the CLI or an app is a Bun 1.5 AOT process: keep first connects from
+  // waiting 250 ms on a black-holed IPv6 path (Bun Happy Eyeballs); an explicit value wins.
+  env.BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS ??= "0";
   return env;
 }

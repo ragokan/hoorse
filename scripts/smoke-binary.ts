@@ -239,7 +239,10 @@ async function main(): Promise<void> {
     assert.deepEqual(agent.ProgramArguments.slice(0, 2), ["/bin/bash", "-c"]);
     assert.match(agent.ProgramArguments[2], /exec "\$0" daemon run --home "\$1"/);
     assert.deepEqual(agent.ProgramArguments.slice(3), [binary, home]);
-    assert.deepEqual(agent.EnvironmentVariables, { PATH: env.PATH });
+    assert.deepEqual(agent.EnvironmentVariables, {
+      PATH: env.PATH,
+      BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS: "0",
+    });
     const started = JSON.parse(
       await cli(["daemon", "start", "--home", home, "--timeout", "30", "--json"]),
     );

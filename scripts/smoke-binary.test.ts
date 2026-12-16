@@ -85,7 +85,7 @@ test(`the compiled ${target} binary passes the release smoke`, async () => {
       HOORSE_CLI: path.join(outDir, "unrelated-caller-cli"),
     },
   });
-  expect(await readdir(outDir)).toEqual([path.basename(binary)]);
+  expect((await readdir(outDir)).sort()).toEqual([`hoorse-${target}`, `mcp-supervise-${target}`]);
   expect(smoke.code, `${smoke.stderr}\n${smoke.stdout}`).toBe(0);
   expect(smoke.stdout).toContain(`PASS ${target}: `);
 }, 300_000);

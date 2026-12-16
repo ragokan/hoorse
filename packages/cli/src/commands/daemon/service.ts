@@ -37,7 +37,7 @@ export function renderDaemonService(options: DaemonServiceOptions): string {
 <plist version="1.0"><dict>
 <key>Label</key><string>com.ragokan.hoorse.daemon</string>
 <key>ProgramArguments</key><array>${args.map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(options.path)}</string></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(options.path)}</string><key>BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS</key><string>0</string></dict>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 <key>ThrottleInterval</key><integer>5</integer>

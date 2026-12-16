@@ -263,6 +263,7 @@ test("the launchd agent runs serve --service with that environment and nothing e
   );
   for (const [key, value] of Object.entries(instanceEnvironment(options)))
     expect(plist).toContain(`<key>${key}</key><string>${value}</string>`);
+  expect(instanceEnvironment(options).BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS).toBe("0");
   expect(plist).not.toContain(options.password);
   if (process.platform === "darwin") {
     const lint = spawnSync("plutil", ["-lint", "-"], { input: plist, encoding: "utf8" });

@@ -11,25 +11,50 @@ const targets = ["darwin-x64", "darwin-arm64"];
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-// Opt-in Bun 1.5 AOT target: machine code instead of the JIT, with optional trimming, hardening
-// (bounds-checks) and report.
-const aot = requested.includes("--aot");
-const trim = requested.includes("--trim");
-const explain = requested.includes("--explain");
-const harden = requested.includes("--aot-harden=bounds-checks");
-if (trim && !aot) throw new Error("--trim requires --aot");
-if (explain && !aot) throw new Error("--explain requires --aot");
-if (harden && !aot) throw new Error("--aot-harden=bounds-checks requires --aot");
-const flags = new Set(["--ad-hoc", "--aot", "--trim", "--explain", "--aot-harden=bounds-checks"]);
+// Bun 1.5 AOT is the default for the host target on a Bun 1.5 binary. Other targets stay JIT
+// because AOT only compiles the host architecture; --jit forces JIT on the host too (the smoke
+// test's baseline). --aot makes the host-only requirement explicit.
+const aotFlag = requested.includes("--aot");
+const jitFlag = requested.includes("--jit");
+const trimFlag = requested.includes("--trim");
+const explainFlag = requested.includes("--explain");
+const hardenFlag = requested.includes("--aot-harden=bounds-checks");
+const trustmeFlag = requested.includes("--trustme");
+if (aotFlag && jitFlag) throw new Error("--aot and --jit are mutually exclusive");
+const flags = new Set([
+  "--ad-hoc",
+  "--aot",
+  "--jit",
+  "--trim",
+  "--explain",
+  "--aot-harden=bounds-checks",
+  "--trustme",
+]);
 const requestedTargets = requested.filter((arg) => !flags.has(arg));
-const selected = requestedTargets.length > 0 ? requestedTargets : targets;
+const hostTarget = `${process.platform}-${process.arch}`;
+const canAot = Bun.semver.satisfies(Bun.version, ">=1.5.0");
+// Bun 1.5 can only compile for the host target; the darwin-x64 JIT target stays on Bun 1.4.5
+// (measured: canary has no bun-darwin-x64-v1.5.0 target, and 1.4.5 JIT is smaller and starts faster).
+let selected: string[];
+if (requestedTargets.length > 0) selected = requestedTargets;
+else selected = canAot ? [hostTarget] : targets;
+if (aotFlag && !canAot) throw new Error(`--aot needs Bun 1.5 or newer; this is Bun ${Bun.version}`);
 for (const target of selected) {
   if (!targets.includes(target)) throw new Error(`Unsupported target: ${target}`);
-  if (aot && target !== `${process.platform}-${process.arch}`) {
+  if (aotFlag && target !== hostTarget) {
+    throw new Error(`AOT builds only the host platform (${hostTarget}): ${target}`);
+  }
+  if (canAot && target !== hostTarget) {
     throw new Error(
-      `AOT builds only the host platform (${process.platform}-${process.arch}): ${target}`,
+      `Bun ${Bun.version} cannot build ${target}; build non-host JIT targets with Bun 1.4.5 (~/.bun/bin/bun)`,
     );
   }
+}
+const usesAot = (target: string) => !jitFlag && (aotFlag || (target === hostTarget && canAot));
+if ((trimFlag || explainFlag || hardenFlag) && !selected.some(usesAot)) {
+  throw new Error(
+    "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
+  );
 }
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -37,8 +62,33 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // (mac-sign-identity.mjs). The identifier is part of the designated requirement those
 // grants are stored under: changing it resets them. Hardened runtime blocks JIT memory without
 // allow-jit, and Bun then runs about seven times slower; that entitlement is the only one it needs.
-const DAEMON_SIGN_IDENTIFIER = "com.ragokan.hoorse.daemon";
 const DAEMON_ENTITLEMENTS = path.join(root, "scripts/daemon.entitlements.plist");
+const PROGRAMS = [
+  {
+    name: "hoorse",
+    entry: "scripts/hoorse.ts",
+    signIdentifier: "com.ragokan.hoorse.daemon",
+    precompile: true,
+    unconditionalTrimOnAot: false,
+  },
+  {
+    // The MCP supervisor is spawned as its own process by OpenCode; AOT+trim is smaller and uses
+    // less idle memory than Bun JIT (bun15/aot/RESULTS.md).
+    name: "mcp-supervise",
+    entry: "packages/oc-plugin/src/mcp-supervise/mcp-supervise.ts",
+    signIdentifier: "com.ragokan.hoorse.mcp-supervise",
+    precompile: false,
+    unconditionalTrimOnAot: true,
+  },
+  {
+    name: "trustme",
+    entry: "trustme/daemon/main.ts",
+    signIdentifier: "com.ragokan.trustme.daemon",
+    precompile: true,
+    unconditionalTrimOnAot: false,
+  },
+] as const;
+
 let signHash: string;
 try {
   if (adHoc) {
@@ -70,10 +120,11 @@ interface AotCompileOptions extends Bun.Build.CompileOptions {
 // The binary smoke test builds into its own temporary directory, never over a release build.
 const outDir = path.resolve(root, process.env.HOORSE_BINARY_OUT_DIR ?? "artifacts");
 await mkdir(outDir, { recursive: true });
-for (const target of selected) {
-  const outfile = path.join(outDir, `hoorse-${target}`);
-  // Bun.build, not `bun build`: only the JS API takes ArkType's precompiler, which builds every
-  // validator ahead of time (docs/protocol-validation.md#precompiling). Root ark.json holds its options.
+
+async function buildProgram(program: (typeof PROGRAMS)[number], target: string) {
+  const aot = usesAot(target);
+  const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
+  const outfile = path.join(outDir, `${program.name}-${target}`);
   const compile: AotCompileOptions = {
     target: `bun-${target}` as Bun.Build.CompileTarget,
     outfile,
@@ -83,13 +134,16 @@ for (const target of selected) {
       ? {
           aot: true,
           ...(trim ? { trim: true } : {}),
-          ...(explain ? { explain: ["text"] } : {}),
-          ...(harden ? { aotHarden: ["bounds-checks"] } : {}),
+          ...(explainFlag ? { explain: ["text"] } : {}),
+          // The hardened bounds-checks cost is below measurement noise (bun15/aot/RESULTS.md).
+          aotHarden: ["bounds-checks"],
         }
       : {}),
   };
+  // Bun.build, not `bun build`: only the JS API takes ArkType's precompiler, which builds every
+  // validator ahead of time (docs/protocol-validation.md#precompiling). Root ark.json holds its options.
   const build = await Bun.build({
-    entrypoints: [path.join(root, "scripts/hoorse.ts")],
+    entrypoints: [path.join(root, program.entry)],
     root,
     target: "bun",
     // AOT compiles to machine code and rejects bytecode; the JIT build keeps its bytecode cache.
@@ -105,17 +159,21 @@ for (const target of selected) {
     ...(aot ? { tsconfig: path.join(root, "tsconfig.aot.json") } : {}),
     // The pinned plugin exports generated validators. Include it in this build's AOT scope so
     // those modules resolve against the same ArkType runtime as Hoorse.
-    plugins: [precompile.bun({ cwd: root, dependencies: { "hoorse-oc-plugin": "aot" } })],
+    ...(program.precompile
+      ? {
+          plugins: [precompile.bun({ cwd: root, dependencies: { "hoorse-oc-plugin": "aot" } })],
+        }
+      : {}),
     compile,
   });
   for (const message of build.logs) {
-    if (aot && explain && message.level === "verbose") console.log(message.message);
+    if (aot && explainFlag && message.level === "verbose") console.log(message.message);
     else console.error(message);
   }
   // The executable embeds its own compressed source map, so stack frames read source file:line
   // without the `.map` Bun also writes beside it. That file is 33 MiB and nothing reads it.
   await rm(`${outfile}.map`, { force: true });
-  if (!build.success) throw new Error(`Compilation failed for ${target}`);
+  if (!build.success) throw new Error(`Compilation failed for ${program.name} (${target})`);
   const arktype = checkBundles([outfile]);
   if (arktype.found.length) {
     throw new Error(
@@ -130,7 +188,7 @@ for (const target of selected) {
     // needs Apple's timestamp server; an ad-hoc signature can't have one.
     ...(adHoc ? [] : ["--timestamp"]),
     "--identifier",
-    DAEMON_SIGN_IDENTIFIER,
+    program.signIdentifier,
     "--options",
     "runtime",
     "--entitlements",
@@ -138,4 +196,14 @@ for (const target of selected) {
     outfile,
   ]);
   await codesign(["--verify", "--strict", outfile]);
+  console.log(
+    `${path.basename(outfile)}: ${aot ? `AOT${trim ? "+trim" : ""}+bounds-checks` : "JIT"} (bun ${Bun.version})`,
+  );
+}
+
+for (const target of selected) {
+  for (const program of PROGRAMS) {
+    if (program.name === "trustme" && !trustmeFlag) continue;
+    await buildProgram(program, target);
+  }
 }

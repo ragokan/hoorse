@@ -104,6 +104,11 @@ sign_app() {
     codesign --force --sign "$identity" --identifier com.ragokan.hoorse.daemon.beta \
       --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$helper"
   fi
+  supervise="$1/Contents/MacOS/mcp-supervise"
+  if [ -f "$supervise" ]; then
+    codesign --force --sign "$identity" --identifier com.ragokan.hoorse.mcp-supervise.beta \
+      --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$supervise"
+  fi
   codesign --force --sign "$identity" --options runtime --timestamp "$1"
 }
 if [ -n "$sign_only" ]; then
@@ -153,9 +158,18 @@ if [ -n "$channel" ]; then
     bin_dir=$(cd "$app/Contents/MacOS" && pwd)
     target=darwin-$(node -p 'process.arch')
     version=$(node scripts/channel.mjs beta --get version)
-    (cd ../.. && HOORSE_BETA_BINARY_VERSION="$version" HOORSE_BINARY_OUT_DIR="$bin_dir" \
-      bun run build:binaries --ad-hoc "$target")
+    # Beta ships the Bun 1.5 AOT host binary (hardened); a missing canary must fail loudly here.
+    BUN_CANARY=${BUN_CANARY:-$HOME/.bun-canary/bin/bun}
+    if [ ! -x "$BUN_CANARY" ]; then
+      echo "package-macos: Hoorse Beta needs the Bun 1.5 canary at $BUN_CANARY (missing or not executable); install it there or set BUN_CANARY" >&2
+      exit 1
+    fi
+    echo "package-macos: bun $("$BUN_CANARY" --revision) ($BUN_CANARY)"
+    (cd ../.. && PATH="$(dirname "$BUN_CANARY"):$PATH" HOORSE_BETA_BINARY_VERSION="$version" \
+      HOORSE_BINARY_OUT_DIR="$bin_dir" \
+      "$BUN_CANARY" run build:binaries --ad-hoc --aot --aot-harden=bounds-checks "$target")
     mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
+    mv "$bin_dir/mcp-supervise-$target" "$bin_dir/mcp-supervise"
   fi
   if [ -n "$identity" ]; then sign_app "$app"; else codesign --force --sign - "$app"; fi
 fi

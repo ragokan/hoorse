@@ -6,6 +6,7 @@ import { locked } from "../runtime/locks";
 import { realpath } from "node:fs/promises";
 import { scanEntries } from "../delegation/storage-scan";
 import { controlFolderReal } from "../shared/control-folder";
+import { rewriteSupervisorCommand } from "./supervisor";
 
 interface Folder {
   revision: string;
@@ -105,16 +106,31 @@ export async function createFolderMcp(ctx: Plugin.Context) {
   }
   let configured = new Set<string>();
   let disabled = new Map<string, boolean>();
+  const loggedSupervisors = new Set<string>();
+  function noteSupervisor(name: string, choice: ReturnType<typeof rewriteSupervisorCommand>) {
+    if (choice.used === "none") return;
+    const detail =
+      choice.used === "binary"
+        ? `binary ${choice.binary}`
+        : `source fallback ${choice.source} (binary missing)`;
+    const key = `${name}\0${detail}`;
+    if (loggedSupervisors.has(key)) return;
+    loggedSupervisors.add(key);
+    console.info(`[mcp-supervise] ${name}: using ${detail}`);
+  }
   try {
     await ctx.mcp.transform((editor) => {
       const definitions = editor.list();
       configured = new Set(definitions.map(([name]) => name));
       disabled = new Map(definitions.map(([name, config]) => [name, config.disabled === true]));
-      for (const name of configured) {
+      for (const [name, config] of definitions) {
+        const resolved = rewriteSupervisorCommand(config);
+        if (resolved.used !== "none") noteSupervisor(name, resolved);
         const enabled = isControl ? false : overrides.get(name);
-        if (enabled === undefined) continue;
-        editor.update(name, (config) => {
-          config.disabled = !enabled;
+        if (!resolved.changed && enabled === undefined) continue;
+        editor.update(name, (draft) => {
+          if (resolved.changed && draft.type === "local") draft.command = resolved.command;
+          if (enabled !== undefined) draft.disabled = !enabled;
         });
       }
     });
