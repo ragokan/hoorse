@@ -99,6 +99,20 @@ describe("ext resource", () => {
       release();
     });
 
+    test("a warm start shows the kept value while the read is still pending, then reconciles to the answer", async () => {
+      const reply = deferred<string>();
+      const resource = new ExtResource<string>("probe", () => reply.promise, { load: async () => "kept", save: () => {} });
+      resource.setConnected(true);
+      const release = resource.retain();
+      await until(() => resource.data() === "kept", "the kept value");
+      // The host has not answered: the value is on screen and a read is running.
+      expect(resource.phase()).toBe("loading");
+      reply.resolve("fresh");
+      await until(() => resource.phase() === "ready", "the answer");
+      expect(resource.data()).toBe("fresh");
+      release();
+    });
+
     test("a kept value nobody has answered for is taken off the screen when the cache is dropped", async () => {
       let dropped: (() => void) | undefined;
       const resource = new ExtResource<string>("probe", async () => "fresh", {
