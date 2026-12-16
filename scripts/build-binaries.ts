@@ -11,13 +11,16 @@ const targets = ["darwin-x64", "darwin-arm64"];
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-// Opt-in Bun 1.5 AOT target: machine code instead of the JIT, with optional trimming and report.
+// Opt-in Bun 1.5 AOT target: machine code instead of the JIT, with optional trimming, hardening
+// (bounds-checks) and report.
 const aot = requested.includes("--aot");
 const trim = requested.includes("--trim");
 const explain = requested.includes("--explain");
+const harden = requested.includes("--aot-harden=bounds-checks");
 if (trim && !aot) throw new Error("--trim requires --aot");
 if (explain && !aot) throw new Error("--explain requires --aot");
-const flags = new Set(["--ad-hoc", "--aot", "--trim", "--explain"]);
+if (harden && !aot) throw new Error("--aot-harden=bounds-checks requires --aot");
+const flags = new Set(["--ad-hoc", "--aot", "--trim", "--explain", "--aot-harden=bounds-checks"]);
 const requestedTargets = requested.filter((arg) => !flags.has(arg));
 const selected = requestedTargets.length > 0 ? requestedTargets : targets;
 for (const target of selected) {
@@ -61,6 +64,7 @@ interface AotCompileOptions extends Bun.Build.CompileOptions {
   aot?: boolean;
   trim?: boolean;
   explain?: string[];
+  aotHarden?: string[];
 }
 
 // The binary smoke test builds into its own temporary directory, never over a release build.
@@ -76,7 +80,12 @@ for (const target of selected) {
     execArgv: ["--disallow-code-generation-from-strings=strict"],
     ...COMPILED_EXECUTABLE_AUTOLOAD,
     ...(aot
-      ? { aot: true, ...(trim ? { trim: true } : {}), ...(explain ? { explain: ["text"] } : {}) }
+      ? {
+          aot: true,
+          ...(trim ? { trim: true } : {}),
+          ...(explain ? { explain: ["text"] } : {}),
+          ...(harden ? { aotHarden: ["bounds-checks"] } : {}),
+        }
       : {}),
   };
   const build = await Bun.build({
