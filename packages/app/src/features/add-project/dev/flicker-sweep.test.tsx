@@ -27,8 +27,8 @@ async function openDirectorySearch(): Promise<App> {
 }
 
 // Red on base (evidence: the folder rows go 26 -> 0 -> 26 over about 15 frames when the query is refined; the results box is
-// absent for the same frames). T5 owns AddProjectFlow.tsx and ships the fix: un-skip this test with it.
-test.skip("add project: the folder search typed through three result sets; the result list does not blank between them", async () => {
+// absent for the same frames). Green with the fix in AddProjectFlow.tsx: the rows stay until the new set lands.
+test("add project: the folder search typed through three result sets; the result list does not blank between them", async () => {
   const app = await openDirectorySearch();
   const probe: SweepProbe = {
     counts: { folderRows: () => PATHS.filter((p) => app.count(pathRow(p)) > 0).length },
