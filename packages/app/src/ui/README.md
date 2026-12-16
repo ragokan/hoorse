@@ -460,7 +460,9 @@ submenus in place and right clicks don't exist. Overlays play exit transitions: 
   outside a scroller (and a scroller hands its downward drag over at its top), which no JS claim stops there:
   check it on a device. The only caller is `src/app/panels/SidePanelSheet.tsx`: the compact dialogs
   (`src/ui/controls/dialog.tsx`'s SheetDialog) and menus (`src/ui/controls/popover.tsx`'s SheetPopover) carry no
-  claim, so their drag behavior is unchanged.
+  claim, so their drag behavior is unchanged. The claim answers only while `contentPan` is `false`, and the sheet frees it
+  on the Work tab (one scroller: on the web the claim took the finger from the card, so it never scrolled), where a drag
+  scrolls the card first and hands a downward drag over to the sheet at its top.
 - Clipboard images on Android: NSH's Android clipboard holds text only (`Clipboard.readImage` rejects with
   `ERR_FEATURE_UNAVAILABLE_ON_PLATFORM`, `hasImage` is `false`). The composer's **Paste image**
   menu omits that action on Android; a paste from the keyboard still attaches an image (`Input.onPaste`).

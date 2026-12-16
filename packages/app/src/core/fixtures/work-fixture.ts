@@ -18,6 +18,8 @@ export const WORK_IDS = {
   noGh: "ses_fx_work_nogh",
   /** A session whose links carry watches (an issue with comment and close, a pull request with checks, review and merge, an unwatched pull request). Seeded only with `watched`. */
   watched: "ses_fx_work_watch",
+  /** A session whose card is taller than any window: many needs, links and checkouts (a folder like ~/coding). Seeded only with `many`. */
+  many: "ses_fx_work_many",
 } as const;
 
 const MIN = 60_000;
@@ -49,6 +51,13 @@ export const WORK_FIXTURE = {
     title: "Licenses audit",
     directory: "/Users/demo/code/aurora",
     projectID: "prj_aurora",
+    parentID: undefined as string | undefined,
+  },
+  many: {
+    sessionID: WORK_IDS.many,
+    title: "Many checkouts",
+    directory: "/Users/demo/code",
+    projectID: "prj_code",
     parentID: undefined as string | undefined,
   },
   watched: {
@@ -108,6 +117,56 @@ export function workWatchState(now: number): WorkStateResponse {
       },
     },
     repo: null,
+    gh: "ok",
+  };
+}
+
+/** The many session: 6 needs, 8 links and a folder of 3 shown checkouts and 47 more, so the card outgrows a 720 pt window in every placement. */
+export function workManyRecord(now: number): WorkRecord {
+  const minute = Math.floor(now / MIN) * MIN;
+  const needs = Array.from({ length: 6 }, (_, index) => ({
+    id: `need_fx_many_${index}`,
+    title: `Decide the question ${index + 1}`,
+    messageID: `msg_fx_many_need_${index}`,
+    callID: `call_fx_many_need_${index}`,
+    created: minute - (index + 1) * MIN,
+    agent: "Build",
+  }));
+  const links: WorkRecord["links"] = Array.from({ length: 8 }, (_, index) => ({
+    ref: `rendair/rendair#${700 + index}`,
+    kind: "pr" as const,
+    title: `Many links - part ${index + 1}`,
+    added: now - (20 - index) * MIN,
+    agent: "Build",
+  }));
+  return { v: 1, sessionID: WORK_IDS.many, rev: 1, links, needs };
+}
+
+/** The many session's work.state: gh ok, three shown checkouts and 47 others (the card ends with "47 more checkouts"). */
+export function workManyState(now: number): WorkStateResponse {
+  const base = workFixtureStates(now, "ok")[WORK_IDS.card]!;
+  const repo = base.repo?.kind === "checkouts" ? base.repo : null;
+  const shown = repo ? repo.shown : [];
+  const checkout = (name: string): CheckoutState => ({
+    path: `/Users/demo/code/${name}`,
+    name,
+    rel: name,
+    branch: `feature/${name}`,
+    upstream: `origin/feature/${name}`,
+    ahead: 1,
+    behind: 0,
+    files: 2,
+    added: 10,
+    removed: 3,
+  });
+  return {
+    links: {},
+    repo: {
+      kind: "checkouts",
+      root: "code",
+      shown: [...shown, checkout("hoorse-a"), checkout("hoorse-b")],
+      others: Array.from({ length: 47 }, (_, index) => ({ path: `/Users/demo/code/repo-${index}`, name: `repo-${index}`, rel: `repo-${index}`, branch: "main" })),
+    },
     gh: "ok",
   };
 }
@@ -259,12 +318,14 @@ export interface WorkFixtureOptions {
   watched?: boolean;
   /** With `watched`: the pull request watches all five events, the longest Watching value. */
   longWatch?: boolean;
+  /** Seeds the many session (WORK_IDS.many): a card taller than any window. Default false. */
+  many?: boolean;
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.many ? [WORK_FIXTURE.many] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -294,6 +355,11 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
     const watched = transport.sessions.get(WORK_IDS.watched)!;
     setMetadata(watched, record(watched.id, 1, workWatchLinks(now, options.longWatch), []));
     transport.workStates.set(WORK_IDS.watched, workWatchState(now));
+  }
+  if (options.many) {
+    const many = transport.sessions.get(WORK_IDS.many)!;
+    setMetadata(many, workManyRecord(now));
+    transport.workStates.set(WORK_IDS.many, workManyState(now));
   }
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).
   if (options.permission !== false && !transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {

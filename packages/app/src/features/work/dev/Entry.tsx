@@ -3,7 +3,7 @@
 // a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
-// on the pull request; variant "column" | "popover" | "tab" | "sheet";
+// on the pull request, "many" a card taller than the window (6 needs, 8 links, 50 checkouts); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
@@ -29,6 +29,7 @@ const SESSIONS: Record<string, string> = {
   "no-gh": WORK_IDS.noGh,
   watch: WORK_IDS.watched,
   "watch-long": WORK_IDS.watched,
+  many: WORK_IDS.many,
 };
 
 async function start() {
@@ -43,6 +44,7 @@ async function start() {
     gh: session === "gh-footer" ? "signed-out" : "ok",
     watched: session === "watch" || session === "watch-long",
     longWatch: session === "watch-long",
+    many: session === "many",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   await host.sync();
