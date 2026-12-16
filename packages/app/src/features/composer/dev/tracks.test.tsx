@@ -680,6 +680,18 @@ test("script dialog: a script that began before the loaded messages is found by 
   app.dispose();
 });
 
+test("script dialog: a history read that fails says so instead of reading on", async () => {
+  const app = await scriptSession({ after: 30, readFails: true });
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, "Could not read the script"));
+  expect(shown(app, "Reading the session's messages")).toBe(false);
+  expect(shown(app, scriptLine(1))).toBe(false);
+  app.dispose();
+});
+
 test("script dialog: a 12 000-line log as OpenCode sends it, its first 645 lines and the line naming the saved file, shows as it arrives", async () => {
   const app = await scriptSession({ codeLines: 80, outputLines: 645, outputTotal: 12_003 });
   await app.waitFor("text:1 background task");
