@@ -116,12 +116,19 @@ describe("sidebar prefs", () => {
     await Storage.removeItem(KEY);
   });
 
-  test("a group collapses and expands in memory", () => {
+  test("Done starts collapsed; every other group starts open; a toggle flips the effective state in memory", () => {
     const prefs = new SidebarPrefs(false);
+    expect(prefs.collapsed("status:done")).toBe(true);
     expect(prefs.collapsed("status:idle")).toBe(false);
+    expect(prefs.collapsed("status:pinned")).toBe(false);
+    expect(prefs.collapsed("status:unknown")).toBe(false);
+    // Toggling Done flips the default rather than reading an unset entry as false.
+    prefs.toggleCollapsed("status:done");
+    expect(prefs.collapsed("status:done")).toBe(false);
+    prefs.toggleCollapsed("status:done");
+    expect(prefs.collapsed("status:done")).toBe(true);
     prefs.toggleCollapsed("status:idle");
     expect(prefs.collapsed("status:idle")).toBe(true);
-    expect(prefs.collapsed("status:done")).toBe(false);
     prefs.toggleCollapsed("status:idle");
     expect(prefs.collapsed("status:idle")).toBe(false);
   });

@@ -42,7 +42,13 @@ rows mount the usage feature's `UsageSidebarItem`, one per visible footer item.
 
 `SessionList` is one NSH `List` over the display index (`buildSidebarEntries`): each group's
 header, its previewed rows (top-level sessions only) and "Show more" / "Show less"; a header's own 12 pt top
-(14 on touch) is the break between groups, as in the mockup. Cells are
+(14 on touch) is the break between groups, as in the mockup. Collapsed groups show only their header (no rows,
+no "Show more"), except Done, which keeps the selected session's row in view under its header (the route's session,
+else the remembered one; `collapsedGroupPreview`), so the user sees where they are. A header holds its label and, at its right end, the group's row count (`meta`, muted, tabular,
+never under 12 pt); `StatusGroupHeader`'s accessibility label is `<label> group` when open and
+`<label> group, N session(s)` when collapsed. Done (`status:done`) starts collapsed on every launch,
+platform and host; every other group (Pinned, Unknown included) starts open. A header tap toggles the group for
+the rest of the run (`SidebarPrefs`, memory only; see [core](../../core/README.md)). Cells are
 recycled: rows reset their hover and menu state when they show another line (`onRecycle`), and row
 actions pin their session before awaiting. Lines are keyed (`status:`, the row key,
 `more:`), so inserts above the viewport keep the visible rows in place. When the
@@ -70,22 +76,24 @@ ignores one it reads before that).
 - `nsh check`: no errors in this folder.
 - `nsh build src/features/sidebar/dev/Entry.tsx -o .nsh/sidebar-out` passes.
 - Headless tests (each run on its own):
-  - `logic.test.ts` (10): group preview (seven rows, active roots, the selected row hoisted), active roots,
+  - `logic.test.ts` (11): group preview (seven rows, active roots, the selected row hoisted), active roots,
     meta items, project initials, nav layout, session
-    targets (order, collapsed groups, jumps, wrap), branch (the settled rule, `withDescendants`, the Dock badge
+    targets (order, collapsed groups, jumps, wrap), collapsed group accessibility labels, branch (the settled rule, `withDescendants`, the Dock badge
     count, host badges and availability are the Core's now, tested there); the list's status lines, the row
     backdrop.
-  - `dev/list.test.tsx` (6): sessions under the nav rows and header, press → route and
+  - `dev/list.test.tsx` (16): sessions under the nav rows and header, press → route and
     selected state, top-level only (no disclosure chip or subagent rows; the parent
-    row reads "Waiting" while its subagent works), row hover (kebab).
+    row reads "Waiting" while its subagent works), row hover (kebab), Done collapsed at
+    start with its count, the selected chat's row kept under it, and one tap opening / closing it while other
+    groups stay open; a collapsed group's count position, style and 12 pt floor.
   - `dev/menus.test.tsx` (10): the kebab menu (Copy session ID), the context menu (Mark as read clears
     Ready to review), Mark as done, Mark as unread (before Mark as done; the row turns Ready to review and the
     menu offers Mark as read), Rename in ui's `InlineTextField` (Enter saves, Escape cancels), Archive without a
     question and with one (Cancel keeps, Archive removes); Rename from the kebab and from the context menu takes the focus with the title selected.
-  - `dev/prefs.test.tsx` (2): no display menu (Sessions is its label alone); a saved grouping, sort, filters, manual order
+  - display preferences (two tests in `dev/states.test.tsx` below): no display menu (Sessions is its label alone); a saved grouping, sort, filters, manual order
     and display settings change nothing (Status grouping, the row items, the timestamp and the session title).
     `src/core/stores/small-stores.test.ts` and `src/app/settings/device-settings.test.ts` cover clearing the stored
-    values on load.
+    values on load; `small-stores.test.ts` also covers Done starting collapsed and a toggle flipping the effective state.
   - `dev/nav.test.tsx` (14): nav rows route and selected state, Search (Command Center), hover shortcut,
     strip layout under 600 pt and back, footer (Add project opens the flow and the chosen folder's
     route; Settings, Hosts falling back to Settings › Saved hosts), the Usage pin (one line at a constant 32 pt on every platform, with a 44 pt touch press area --- mark and figure per source, the window name and bar only for a single source; opens the Usage modal, as the Usage icon does),

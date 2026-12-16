@@ -422,6 +422,12 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.
 
+## Testing
+
+- `nsh test --target web` takes only desktop platforms, so a phone-width frame is `platform: "macos"` at
+  390 pt: the compact layout follows the width. A build host may have no Chrome; pass `--browser` a Playwright
+  `chrome-headless-shell`.
+
 ## Where else to look
 
 Keep reports and evidence outside checkouts ([AGENTS.md](CLAUDE.md) says where) and copy evidence

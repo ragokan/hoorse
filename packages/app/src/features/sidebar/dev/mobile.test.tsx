@@ -93,6 +93,9 @@ test("Android phone: a swipe shows the drawer's chats as it opens, grouped by st
 test("Android phone: a group past its preview keeps its running row while the drawer is swiped closed and open", async () => {
   const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-scenario": "many-running" } });
   await openDrawer(app);
+  // Done starts collapsed: open it so its preview (11 rows, the running chat's group is elsewhere) and Show more exist.
+  await app.press("id:sidebar-status-group-done");
+  await app.waitFor("label:Show more");
   const running = row("ses_fx_more_9");
   await app.waitFor(running);
   // Seven rows, the running one past them, and Show more for the rest (the 64 pt rows leave it below the fold).

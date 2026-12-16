@@ -2311,17 +2311,32 @@ export class HostStore {
       }
       case "session.execution.started":
         this.forgetUsageLimit(id);
-        if (id && !this.activeSignal().has(id)) this.activeSignal.set(new Set([...this.activeSignal(), id]));
+        // The run's start is patched in with the busy flag, in one update: the sidebar sorts its row by
+        // `time.busy` and groups it by the flag, and the re-read below lands a frame later (it moved the row twice).
+        // An event without a time, or an older one (a replay), leaves the record to the re-read.
+        batch(() => {
+          const at = event.created;
+          if (id && at !== undefined)
+            this.patchSession(id, (info) => (at < (info.time.busy ?? 0) ? info : { ...info, time: { ...info.time, busy: at, updated: Math.max(at, info.time.updated) } }));
+          if (id && !this.activeSignal().has(id)) this.activeSignal.set(new Set([...this.activeSignal(), id]));
+        });
         return;
       case "session.execution.succeeded":
       case "session.execution.failed":
       case "session.execution.interrupted":
         this.forgetUsageLimit(id);
-        if (id && this.activeSignal().has(id)) {
-          const next = new Set(this.activeSignal());
-          next.delete(id);
-          this.activeSignal.set(next);
-        }
+        // Likewise its end: `time.idle` and the outcome (which make a row unread or failed) land with the flag.
+        batch(() => {
+          const at = event.created;
+          const outcome = type === "session.execution.succeeded" ? "succeeded" : type === "session.execution.failed" ? "failed" : "interrupted";
+          if (id && at !== undefined && !(type === "session.execution.interrupted" && data.reason === "shutdown"))
+            this.patchSession(id, (info) => (at < (info.time.idle ?? 0) ? info : { ...info, outcome, time: { ...info.time, idle: at, updated: Math.max(at, info.time.updated) } }));
+          if (id && this.activeSignal().has(id)) {
+            const next = new Set(this.activeSignal());
+            next.delete(id);
+            this.activeSignal.set(next);
+          }
+        });
         this.reconcilePermissions(id);
         return;
       case "permission.asked": {
