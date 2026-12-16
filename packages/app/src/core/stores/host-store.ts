@@ -2472,16 +2472,23 @@ export class HostStore {
       this.connectionEpochSignal.update((epoch) => epoch + 1);
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);
-      void this.sync();
+      // The stream's first `reset` or `resumed` re-reads these (onFrame), and starts them over if they
+      // were already in flight, so the stream goes first and they are read once.
+      if (this.streamAnswersNext()) {
+        if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
+        this.snapshotsHeld = true;
+      } else this.readSnapshots();
       const activeFolders = this.activeCatalogFolders();
       for (const [dir, catalog] of this.catalogs) if (activeFolders.has(dir)) void catalog.refresh();
-      this.refreshCommandCatalogs();
       if (!this.stopTunnel && this.link.transport.onEventsState)
         this.stopTunnel = this.link.transport.onEventsState((state) => {
           if (!this.disposed) this.tunnelSignal.set(state);
+          // A stream that will not answer leaves no frame to wait for.
+          const status = state?.events.status;
+          if (this.snapshotsHeld && (status === "failed" || status === "upstream_down")) this.readSnapshots();
         });
-      void this.refreshMarks();
     } else if (status === "offline" || status === "error") {
+      this.snapshotsHeld = false;
       this.marksRead?.abort();
       this.marksRead = null;
       // Statuses read "unknown" until the next snapshot; data is kept for display.
@@ -2494,15 +2501,32 @@ export class HostStore {
     }
   }
 
+  /** The snapshot reads the connection came online with are waiting for the stream's first frame (see onStatus). */
+  private snapshotsHeld = false;
+
+  /** The catalog snapshot, the marks and, for watched folders, their commands and skills (a reset reads all of them again). */
+  private readSnapshots() {
+    this.snapshotsHeld = false;
+    void this.sync();
+    void this.refreshMarks();
+    // watchFolder: a restart of the folder's coverage reads its commands and skills again.
+    this.refreshCommandCatalogs();
+  }
+
+  /**
+   * Whether the event stream has yet to say `reset` or `resumed` for this connection: its subscription is
+   * not live, and has not failed or lost OpenCode. A transport that cannot say (no `eventsState`) reads at once.
+   */
+  private streamAnswersNext(): boolean {
+    const status = this.link.transport.eventsState?.()?.events.status;
+    return status === "idle" || status === "subscribing" || status === "disconnected";
+  }
+
   private onFrame(frame: EventFrame) {
     if (this.disposed) return;
     if (frame.type === "event") this.handleEvent(frame.event);
-    else if (frame.type === "reset" && this.connected()) {
-      void this.sync();
-      void this.refreshMarks();
-      // watchFolder: a restart of the folder's coverage reads its commands and skills again.
-      this.refreshCommandCatalogs();
-    }
+    else if (frame.type === "reset" && this.connected()) this.readSnapshots();
+    else if (frame.type === "resumed" && this.snapshotsHeld) this.readSnapshots();
     else if (frame.type === "resumed" && frame.added?.discovery) {
       void this.sync();
       void this.refreshMarks();

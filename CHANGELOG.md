@@ -4,6 +4,19 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **First reads once on connect:** the app waits for the event stream's first `reset` or `resumed` before it
+  reads the catalog, the marks and the watched folders' commands, then reads them once. It used to read
+  them as the connection came online and again when the stream answered a round trip later, which threw
+  the first answers away. A fresh connect to a scratch daemon sends 10 reads instead of 15 (the session
+  list, the running sessions, info, the hidden projects and the projects were each read twice); the list
+  shows as soon as before (about 0.51 s at a 100 ms round trip). A stream that is live, refused or reports
+  OpenCode down sends no frame to wait for, and the app reads at once.
+- **Faster first host-wide reads after connecting:** the daemon starts the control folder's plugin
+  activation when a socket opens, so it runs beside the encrypted handshake instead of after the app's
+  first read, and it checks the inventory every 50 ms (it was every 250 ms) for the first two seconds.
+  On a scratch daemon with a cold control folder, the first host-wide read after connecting answers in
+  0.6 s instead of 1.2 s at a 115 ms round trip, and in 0.56 s instead of 0.78 s with no network delay.
+  The daemon and the plugin carry it; the app is unchanged.
 - **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
   or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
   the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place

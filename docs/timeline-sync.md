@@ -396,6 +396,12 @@ after disconnect, so accepted replay still needs snapshot repair in that case. A
 completion read cut off by disconnect also runs again. Replayed events still cost what they cost
 live: a completed execution rereads its messages, and a rename reloads the list.
 
+A host that comes online while its stream is idle, subscribing or disconnected holds its snapshot
+reads (the catalog, the marks, the watched folders' commands) until the stream's first `reset` or
+`resumed`, and then reads them once. That frame re-reads all of them and abandons any read already
+started, so reading at once on coming online asked everything twice and used only the second answers.
+A live, failed or `upstream_down` stream sends no such frame, and the host reads at once.
+
 ### What a reconnect reads besides the chat
 
 Accepted replay is not itself a reason to refetch event-backed data. Data that can change without

@@ -39,7 +39,7 @@ export interface CallPolicy {
 }
 
 const LOCATION = "location[directory]";
-const RPC_ID = "opencode-improved";
+export const RPC_ID = "opencode-improved";
 
 export function isReadOnlyRpcCall(call: PreparedCall): boolean {
   const [id, name] = call.params;
