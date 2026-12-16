@@ -168,21 +168,28 @@ describe("file-views.platform.test", () => {
   }
 
   for (const platform of ["android", "ios"] as const) {
-    test(`${platform}: the file view is the read-only Editor; a tool detail renders no Editor`, async () => {
+    test(`${platform}: the file view and read/write tool details are read-only Editors`, async () => {
       const app = await openPage(platform);
       // The file Source view is the native Editor on phones too: no fenced block and no card around it.
       await app.waitFor("id:file-code-editor");
       expect(app.shows("id:file-code-block")).toBe(true);
-      // No Editor in a Read/Write tool detail on phones.
-      expect(app.count("id:tool-code-editor")).toBe(0);
+      // Read and write tool details are the native read-only Editor on phones too, with the
+      // file's own line numbers in the gutter for reads (offset 128) and none for writes.
+      await app.waitFor("id:tool-code-editor >> nth=0");
+      expect(app.count("id:tool-code-editor")).toBe(4);
+      expect(app.count("id:tool-code-block")).toBe(0);
+      expect(app.count("id:tool-code-gutter")).toBe(2);
       const joined = app.texts().join("\n");
       expect(joined).toContain("findneedle-file");
+      expect(app.texts().filter((text) => text.startsWith("128\n129\n130")).length).toBe(2);
       // The gutter numbers the lines from 1 on phones too.
       expect(Number(app.texts().find((text) => /^\d+$/.test(text)))).toBe(1);
-      // The Read/Write tool code: the built-in code block, with no line-number gutter on phones.
-      await app.waitFor("id:tool-code-block");
       expect(joined).toContain("read-offset-128");
-      expect(app.count("id:tool-code-gutter")).toBe(0);
+      // A read-only Editor still takes focus and selects/copies its text on the phone.
+      await app.press("id:tool-code-editor >> nth=0 >> text:return base * 2 ** attempt + jitter; // read-offset-128");
+      await app.keyboard.press("mod+a");
+      await app.keyboard.press("mod+c");
+      await app.waitUntil(() => (app.clipboard() ?? "").includes("read-offset-128"));
       app.dispose();
     });
   }
@@ -401,9 +408,8 @@ describe("code-view.menu.test", () => {
     // (Under the old wrapper menu the second long-press kept a Select-all selection and copied
     // the whole text; the popover flow cannot, because the Editor owns the touch.) The whole
     // text after Select all is pinned by the macOS flows above, through the same handler, where
-    // a right-click does not disturb the selection. Phones do not mount this view in the app
-    // (the isNative split keeps the highlighted-text rendering there), so no phone behaviour
-    // changes.
+    // a right-click does not disturb the selection. Tool read/write details mount this view on
+    // phones too.
     await app.longPress(ROW);
     await app.waitFor(SELECT_ALL);
     await app.waitFor(COPY);
