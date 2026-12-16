@@ -20,8 +20,8 @@
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
-// codeLines?, outputLines?, outputTotal? }) runs a Code Mode script in that session: the execute call that started it, `after`
-// replies after it, its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
+// codeLines?, outputLines?, outputTotal?, readFails? }) runs a Code Mode script in that session: the execute call that started it, `after`
+// replies after it (`readFails`: the history reads that page back for it fail), its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
 // the notice ends as OpenCode's does when it cuts a long output: the line that names the file the whole output went to).
 // Storage "@hoorse:dev/composer-subagent-models" (JSON [{ title?, agent?, model: { providerID, id, variant? } }])
 // replaces the parent session's fixture subagents with those rows (each a real fixture child on that model).
@@ -542,8 +542,15 @@ const flags = Promise.all([
   }),
   Storage.getItem(SCRIPT_JOB_KEY).then((value) => {
     if (!value) return;
-    const { sessionID, after = 0, codeLines = 6, outputLines = 3, outputTotal } = JSON.parse(value) as { sessionID: string; after?: number; codeLines?: number; outputLines?: number; outputTotal?: number };
+    const { sessionID, after = 0, codeLines = 6, outputLines = 3, outputTotal, readFails } = JSON.parse(value) as { sessionID: string; after?: number; codeLines?: number; outputLines?: number; outputTotal?: number; readFails?: boolean };
     const fake = fixtureTransport(core);
+    if (readFails) {
+      fake.addRoute((call) => {
+        if (call.method === "GET" && call.query?.limit === "100" && /^\/api\/session\/[^/]+\/message$/.test(call.path))
+          throw new FakeCallError(503, { error: { code: "unavailable", message: "History unavailable." } });
+        return undefined;
+      });
+    }
     const timeline = fake.timelines.get(sessionID);
     if (!timeline) return;
     const added: MessageInfo[] = [];

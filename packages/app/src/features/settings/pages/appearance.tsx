@@ -1,6 +1,6 @@
 // Settings › Appearance: Theme, Fonts (sizes that commit on blur or Return), and a live preview in NSH's built-in
 // code colors.
-import { effect, type JSX, signal, untracked, View } from "nsh";
+import { type JSX, linkedSignal, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import {
   appearanceSettings,
@@ -173,16 +173,6 @@ function FontSizeRow(props: {
   );
 }
 
-/** A draft that follows the committed value when it changes elsewhere (another window, a reset). */
-function syncedDraft(read: () => string) {
-  const draft = signal(untracked(read));
-  effect(() => {
-    const value = read();
-    untracked(() => draft.set(value));
-  });
-  return draft;
-}
-
 /** The Font weight steps, as the segmented control's options (`WEIGHT_OFFSETS`: the saved offset is one of these). */
 const WEIGHT_OFFSET_OPTIONS = WEIGHT_OFFSETS.map((offset) => ({
   value: String(offset),
@@ -207,9 +197,10 @@ export function commitSize(key: SizeKey, draft: string): number {
 
 export function AppearancePage(): JSX.Element {
   const settings = () => appearanceSettings();
-  const uiSize = syncedDraft(() => String(settings().uiBaseFontSize));
-  const contentSize = syncedDraft(() => String(settings().contentFontSize));
-  const codeSize = syncedDraft(() => String(settings().codeFontSize));
+  // Each size draft follows the committed value when it changes elsewhere (another window, a reset).
+  const uiSize = linkedSignal(() => String(settings().uiBaseFontSize));
+  const contentSize = linkedSignal(() => String(settings().contentFontSize));
+  const codeSize = linkedSignal(() => String(settings().codeFontSize));
 
   const overrides = (): PreviewOverrides => ({
     contentFontSize: sizeDraftToOverride(contentSize()),

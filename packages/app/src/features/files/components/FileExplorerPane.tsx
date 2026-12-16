@@ -41,7 +41,7 @@ import {
   setExpandedPathsForFolder,
   toggleExplorerShowHiddenFiles,
 } from "../state/explorer";
-import { beginTreeDrag, cancelTreeDrag, createFolderFileDragPayload, finishTreeDrag, treeDrag, type TreeDrag } from "../../composer/folder-drag";
+import { createFolderFileDragPayload } from "../../composer/folder-drag";
 import { FILE_ACTIONS_MENU_WIDTH, FileActionMenuItems, fileActions, folderFileActions } from "./file-actions-menu";
 import { FileFilterResults } from "./filter-results";
 import {
@@ -109,13 +109,6 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   const filter = signal("");
   const refreshing = signal(false);
   let listRef: ListRef | undefined;
-  const dragSource = Symbol();
-  effect(() => {
-    // The active tab survives collapsing the column. The drag needs the panel itself to be shown.
-    if (props.active() && sidePanelShowing(scope)) return;
-    const drag = untracked(treeDrag);
-    if (drag?.source === dragSource) cancelTreeDrag(drag);
-  });
 
   const isDirectoryLoading = (path: string) => {
     const s = state();
@@ -438,7 +431,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
                     isExpanded={row().entry.kind === "directory" && expandedPaths().has(row().entry.path)}
                     isSelected={selectedEntryPath() === row().entry.path}
                     loading={row().entry.kind === "directory" && isDirectoryLoading(row().entry.path)}
-                    dragSource={dragSource}
+                    shown={props.active() && sidePanelShowing(scope)}
                     onEntryPress={handleEntryPress}
                     onSelectEntry={handleSelectEntry}
                     onCollapseDirectory={handleCollapseDirectory}
@@ -494,13 +487,14 @@ function IconGlyph(props: { name: IconName; size?: number; color?: ColorToken })
 }
 
 interface TreeRowItemProps {
-  dragSource: symbol;
   scope: SidePanelScope;
   row: () => ExplorerTreeRow;
   index: () => number;
   isExpanded: boolean;
   isSelected: boolean;
   loading: boolean;
+  /** The tab is the active one and the panel is shown. */
+  shown: boolean;
   onEntryPress: (entry: ExplorerEntry) => void;
   onSelectEntry: (entry: ExplorerEntry) => void;
   onCollapseDirectory: (path: string) => void;
@@ -512,15 +506,10 @@ function TreeRowItem(props: TreeRowItemProps) {
   const depth = () => props.row().depth;
   const isDirectory = () => entry().kind === "directory";
   const testID = () => `file-explorer-row-${props.index()}`;
-  // The pan drives the session's drag preview and delivers the file through its drop sink.
-  // Touch keeps the Add to chat menu.
-  let drag: TreeDrag | null = null;
-  function cancelDrag() {
-    if (drag) cancelTreeDrag(drag);
-    drag = null;
-  }
-  cleanup(cancelDrag);
-  const canDragFolderFile = () => !isNative && entry().kind === "file" && canAddToChat(props.scope);
+  // The drag carries the file to the session, which delivers it through its drop sink. Touch keeps the Add to chat menu.
+  // Hiding the panel (or switching tab) mid-drag must end the drag: a hidden row gets no release, so NSH would never
+  // end it. A row that stops being a source (no dragValue) ends its drag, and nothing is dropped.
+  const canDragFolderFile = () => props.shown && !isNative && entry().kind === "file" && canAddToChat(props.scope);
   const items = () => {
     const current = entry();
     // Add to chat goes to the session showing this folder (FolderAddToChat); with none, no item.
@@ -547,32 +536,17 @@ function TreeRowItem(props: TreeRowItemProps) {
     >
       <View
         class="min-w-0"
-        onMoveShouldSetResponderCapture={(_, gesture) =>
-          canDragFolderFile() && (Math.abs(gesture.dx) > 6 || Math.abs(gesture.dy) > 6)}
-        onResponderGrant={(e) => {
-          if (!canDragFolderFile()) return;
-          drag = beginTreeDrag({
-            source: props.dragSource,
-            payload: createFolderFileDragPayload({
-              serverId: props.scope.hostId,
-              folderId: props.scope.folder,
-              path: entry().path,
-            }),
-            name: entry().name,
-            origin: { x: e.pageX, y: e.pageY },
-          });
-          return true;
-        }}
-        onResponderMove={(e) => {
-          if (!drag) return;
-          drag.panX.set(e.pageX - drag.origin.x);
-          drag.panY.set(e.pageY - drag.origin.y);
-        }}
-        onResponderRelease={(e) => {
-          if (drag) finishTreeDrag({ x: e.pageX, y: e.pageY }, drag);
-          drag = null;
-        }}
-        onResponderTerminate={cancelDrag}
+        dragValue={
+          canDragFolderFile()
+            ? createFolderFileDragPayload({ serverId: props.scope.hostId, folderId: props.scope.folder, path: entry().path })
+            : undefined
+        }
+        dragPreview={
+          <View class="flex-row items-center gap-1.5 rounded-(--radius-small) border border-border bg-surface2 px-2 py-1" testID="tree-drag-preview">
+            <FileIcon fileName={entry().name} size={14} />
+            <UiText size="sm">{entry().name}</UiText>
+          </View>
+        }
       >
         <Pressable
           highlight="sidebar"

@@ -2,7 +2,7 @@
 // NSH List of rows (a hunk header, then its lines: unified on the phone/compact layout, split side
 // by side on wide columns) with wrap, hide-whitespace and collapse controls, plus the states the
 // daemon and the host can answer with: loading, error + retry, binary, tooLarge and the empty diff.
-import { computed, effect, List, resource, signal, untracked, View } from "nsh";
+import { computed, effect, linkedSignal, List, resource, signal, untracked, View } from "nsh";
 import type { GitFileDiff } from "@hoorse/protocol/git";
 import { hostReadState, type HostStore } from "../../core";
 import {
@@ -204,7 +204,6 @@ function DiffState(props: { title: string; detail?: string; testID?: string; onR
 export function DiffView(props: DiffViewProps) {
   const wrap = signal(true);
   const hideWs = signal(false);
-  const split = signal(false);
   const collapsed = signal(false);
   const showPath = () => props.showPath?.() ?? true;
   const root = () => props.repoRoot();
@@ -233,14 +232,9 @@ export function DiffView(props: DiffViewProps) {
   // Wide layouts start split; compact stays unified. Lines wrap in both: a clipped line cannot be
   // scrolled sideways, so wrapping is the default and the toggle turns it off. The choices are the
   // user's from then on (a mode change — a column widening past 720 or narrowing — resets the split
-  // choice to that layout's default).
-  let lastWide: boolean | undefined;
-  effect(() => {
-    const value = props.wide();
-    if (value === lastWide) return;
-    lastWide = value;
-    split.set(value);
-  });
+  // choice to that layout's default). `props.wide` follows the column's width, so only a change of its answer counts.
+  const wide = computed(() => props.wide());
+  const split = linkedSignal(() => wide());
 
   const file = (): GitFileDiff | null => load()?.reply.file ?? null;
   const loadError = () => {

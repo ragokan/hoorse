@@ -71,6 +71,32 @@ test("1200 pt with the sidebar open: the card is a popover, the Work button sits
   await app.waitFor("id:header-work-badge");
 }, 60_000);
 
+test("a resize that takes the card out of the popover closes it, and it stays closed on the way back", async () => {
+  using app = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await app.waitFor("id:header-work-button");
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-popover");
+  // 1280 pt: the card is its own column and the popover is gone.
+  await app.setViewport(MAC_1280.width, MAC_1280.height);
+  await app.waitFor("id:work-column");
+  expect(app.count("id:work-popover")).toBe(0);
+  // Back at 1200 pt the popover is not open again: the Work button shows its count.
+  await app.setViewport(MAC_1200.width, MAC_1200.height);
+  await app.waitUntil(() => app.count("id:work-column") === 0);
+  await app.waitFor("id:header-work-badge");
+  expect(app.count("id:work-popover")).toBe(0);
+}, 60_000);
+
+test("a resize that keeps the popover as the card's place leaves it open", async () => {
+  using app = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await app.waitFor("id:header-work-button");
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-popover");
+  await app.setViewport(MAC_1200.width - 60, MAC_1200.height);
+  await app.waitFor("id:work-popover >> id:work-card");
+  expect(app.count("id:work-column")).toBe(0);
+}, 60_000);
+
 test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work button toggles cardHidden", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column");

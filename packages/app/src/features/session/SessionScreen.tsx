@@ -1,7 +1,7 @@
 // The session screen: `SessionScreen` and the layout of `ConnectedSessionContent` (the stream with the pending
 // cards at its end, the notices and the question bar above the composer, the archived callout in the composer's
 // place), plus `SessionInitialState`, `SessionReadFeedback` and `sessionAllowsWrites`.
-import { cleanup, computed, effect, keymap, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, linkedSignal, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import {
   appDataActive,
   CHAT_COLUMN_SIDE_PADDING,
@@ -48,10 +48,10 @@ import {
 } from "../../core";
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
-import { Alert, AnchoredPopup, cx, FileIcon, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
+import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
 import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
-import { cancelTreeDrag, registerTreeDragDrop, resolveFolderFileDrop, treeDrag, type FolderFileDragPayload } from "../composer/folder-drag";
+import { resolveFolderFileDrop, type FolderFileDragPayload } from "../composer/folder-drag";
 import { showArchiveToast } from "../history/archive-undo";
 import { useCommandCenterActions } from "../palette";
 import { actionKeys } from "../palette/logic/catalog";
@@ -542,7 +542,6 @@ export function SessionView(props: SessionViewProps) {
     if (!current || current.sessionId !== props.sessionId) return;
     setFixedTabShown(current, WORK_TAB_ID, work.hasContent());
   });
-  const popoverOpen = signal(false);
   let workAnchor: ViewRef | null = null;
   const workBodyHeight = signal(0);
   const workInput = (): WorkPlacementInput => {
@@ -555,7 +554,13 @@ export function SessionView(props: SessionViewProps) {
       cardHidden: cardHidden(),
     };
   };
-  const workPlace = () => (props.panel ? "none" : workPlacement(workInput()));
+  // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
+  const workPlace = computed(() => (props.panel ? "none" : workPlacement(workInput())));
+  // Closed whenever the place changes (a popover that is not the place has nothing to show).
+  const popoverOpen = linkedSignal(() => {
+    workPlace();
+    return false;
+  });
   const workCardVisible = () => {
     const place = workPlace();
     if (place === "column") return !fullscreen();
@@ -566,11 +571,6 @@ export function SessionView(props: SessionViewProps) {
     }
     return false;
   };
-  effect(() => {
-    const place = workPlace();
-    if (place === "popover") return;
-    if (untracked(popoverOpen)) popoverOpen.set(false);
-  });
   const workColumnMaxHeight = () => {
     const height = workBodyHeight();
     const composer = inlineLaneHeight();
@@ -603,48 +603,13 @@ export function SessionView(props: SessionViewProps) {
   // its sink while mounted, so an archived (read-only) session has none and shows no overlay.
   const dropSink = signal<FileDropSink | null>(null);
   const draggingFiles = signal(false);
-  // The entire session is a target, like the OS-drop backdrop. Each view measures its own
-  // root; the same surface position also anchors the pointer preview.
-  let sessionRootRef: ViewRef | null = null;
-  const rootPage = signal({ x: 0, y: 0 });
-  const canDropTreeFile = (payload: FolderFileDragPayload) => {
+  // The entire session is a target, like the OS-drop backdrop: a file dragged from the Files tree drops here.
+  const treeOver = signal(false);
+  const canDropTreeFile = (value: unknown) => {
     const destination = scope();
     return viewActive() && !!dropSink()?.canDrop() && !!destination &&
-      !!resolveFolderFileDrop(payload, { serverId: destination.hostId, folderId: destination.folder });
+      !!resolveFolderFileDrop(value as FolderFileDragPayload, { serverId: destination.hostId, folderId: destination.folder });
   };
-  const target = registerTreeDragDrop({
-    canDrop: canDropTreeFile,
-    drop: (payload) => dropSink()?.drop({ uris: [], files: [], folderFiles: [payload] }),
-  });
-  cleanup(target.dispose);
-  const treeDragHere = computed(() => {
-    const drag = treeDrag();
-    return drag && canDropTreeFile(drag.payload) ? drag : null;
-  });
-  effect(() => {
-    const drag = treeDragHere();
-    if (!drag) return;
-    let measuring = true;
-    void sessionRootRef?.measure().then((measured) => {
-      if (!measuring || !measured) return;
-      const point = measured.pagePosition;
-      rootPage.set(point);
-      target.setBounds(drag, {
-        x: point.x,
-        y: point.y,
-        width: measured.bounds.size.width,
-        height: measured.bounds.size.height,
-      });
-    }, () => {});
-    return () => {
-      measuring = false;
-      target.setBounds(drag, null);
-    };
-  });
-  effect(() => {
-    if (!treeDragHere()) return;
-    return keymap.bind("escape", () => cancelTreeDrag(), { when: "always", overFocused: true });
-  });
   const headerHeight = signal(props.panel ? 0 : HEADER_INNER_HEIGHT);
   // The compact header floats over the transcript on iOS and Android (FloatingHeaderLayout); a fullscreen
   // editor covers it, and the transcript then needs no room under it.
@@ -798,7 +763,6 @@ export function SessionView(props: SessionViewProps) {
 
   return (
     <View
-      ref={(node) => (sessionRootRef = node)}
       class="relative min-h-0 flex-1 bg-surface0"
       onLayout={(e) => {
         if (isNative || untracked(isCompact)) screenSize.set(e.bounds.size);
@@ -811,6 +775,13 @@ export function SessionView(props: SessionViewProps) {
       onFileDrop={(e) => {
         draggingFiles.set(false);
         dropSink()?.drop(e);
+      }}
+      canDrop={canDropTreeFile}
+      onDragEnter={() => treeOver.set(true)}
+      onDragLeave={() => treeOver.set(false)}
+      onDrop={({ value }) => {
+        treeOver.set(false);
+        dropSink()?.drop({ uris: [], files: [], folderFiles: [value as FolderFileDragPayload] });
       }}
       testID={props.panel ? "side-chat-session" : "session-screen"}
     >
@@ -915,7 +886,7 @@ export function SessionView(props: SessionViewProps) {
           }}
         />
       </If>
-      <If when={draggingFiles() || treeDragHere()}>
+      <If when={draggingFiles() || treeOver()}>
         <View class="pointer-events-none absolute inset-0 z-30 items-center justify-center" testID="file-drop-backdrop">
           <View class="absolute inset-0 bg-surface0 opacity-70" />
           <View class="items-center gap-2">
@@ -923,24 +894,6 @@ export function SessionView(props: SessionViewProps) {
             <UiText size="base" class={cx(weightClass("medium"), "text-foreground")}>Drop files here</UiText>
           </View>
         </View>
-      </If>
-      <If when={treeDragHere()}>
-        {(drag) => (
-          <View
-            class="pointer-events-none absolute z-40"
-            style={{
-              left: drag().origin.x - rootPage().x,
-              top: drag().origin.y - rootPage().y,
-              transform: [{ translateX: drag().panX }, { translateY: drag().panY }],
-            }}
-            testID="tree-drag-preview"
-          >
-            <View class="flex-row items-center gap-1.5 rounded-(--radius-small) border border-border bg-surface2 px-2 py-1">
-              <FileIcon fileName={drag().name} size={14} />
-              <UiText size="sm">{drag().name}</UiText>
-            </View>
-          </View>
-        )}
       </If>
     </View>
   );
