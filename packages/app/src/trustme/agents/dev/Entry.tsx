@@ -58,17 +58,21 @@ function RouteRecorder() {
 
 export const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
+// On the Dashboard only, where the tests press it: in a chat it would sit over the header's Files and Settings, and the web
+// target's presses land on what is on top.
 function ShareProbe(props: { agents: () => AgentView[]; host: Parameters<typeof openShare>[0] }) {
   return (
-    <View class="absolute right-2 top-2 flex-row gap-1" testID="trustme-share-probe">
-      <Each of={props.agents()} key={(agent) => agent.directory}>
-        {(agent) => (
-          <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded bg-surface2" onPress={() => openShare(props.host, agent())}>
-            <UiText size="xs">{"S"}</UiText>
-          </Pressable>
-        )}
-      </Each>
-    </View>
+    <If when={route().kind === "dashboard"}>
+      <View class="absolute right-2 top-2 flex-row gap-1" testID="trustme-share-probe">
+        <Each of={props.agents()} key={(agent) => agent.directory}>
+          {(agent) => (
+            <Pressable testID={"trustme-agent-share-" + agentKey(agent())} class="min-h-[44px] min-w-[44px] items-center justify-center rounded bg-surface2" onPress={() => openShare(props.host, agent())}>
+              <UiText size="xs">{"S"}</UiText>
+            </Pressable>
+          )}
+        </Each>
+      </View>
+    </If>
   );
 }
 
