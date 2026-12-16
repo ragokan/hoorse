@@ -556,7 +556,8 @@ export function realWatchDeps(storage: WatchStorage): WatchPollerDeps {
     report: (message) => {
       reportProblemOnce({ code: "work.watch_poll", message }, 10 * 60_000);
     },
-    // Tests shorten the loop through the environment, as they shorten the link cache.
+    // Test-only, not settings (and not documented): the e2e shortens the loop and the send window
+    // through these four variables, as it shortens the link cache.
     pollMs: numberFromEnv("OPENCODE_IMPROVED_WATCH_POLL_MS"),
     minGapMs: numberFromEnv("OPENCODE_IMPROVED_WATCH_GAP_MS"),
     startDelayMs: numberFromEnv("OPENCODE_IMPROVED_WATCH_START_MS"),
