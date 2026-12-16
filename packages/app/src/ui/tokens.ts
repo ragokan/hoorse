@@ -125,11 +125,11 @@ export interface InkPalette {
    */
   syntaxComment?: string;
   /**
-   * When set (Pro Dark, Darker), the idle status uses this neutral grey signal and its pill a neutral text tint (7 %)
-   * instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
+   * When set (Pro, Even Darker, Darkest, Pro Dark, Darker), the idle status uses this text-mixed signal and its pill a
+   * text tint (7 %) instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
    */
   idleSignal?: string;
-  /** When true (Pro Dark, Darker), selected option rows and chosen settings rows take neutral text tints and rings, not the accent's. */
+  /** When true (Pro, Even Darker, Darkest, Pro Dark, Darker), selected option rows and chosen settings rows take the theme's own text tints and rings, not the accent's. */
   neutralSelection?: boolean;
 }
 
@@ -195,7 +195,7 @@ export function buildInkColors(ink: InkPalette) {
   const idleTint = ink.idleSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
   const mutedTint = alpha(ink.text, 0.07);
   // Selected option rows (radio / checkbox) and chosen settings rows: the accent's fill and ring normally;
-  // neutral text tints in Pro Dark and Darker, where yellow is only the accent and never a neutral fill.
+  // the theme's own text tints in Pro, Even Darker, Darkest, Pro Dark and Darker, where yellow is only the accent.
   const selectionTint = ink.neutralSelection ? alpha(ink.text, 0.08) : alpha(ink.accent, 0.08);
   const selectionBorder = ink.neutralSelection ? alpha(ink.text, 0.35) : alpha(ink.accent, 0.35);
   const choiceTint = ink.neutralSelection ? alpha(ink.text, 0.06) : alpha(ink.accent, 0.06);
@@ -344,6 +344,20 @@ function monokaiInk(palette: MonokaiPalette): InkPalette {
   };
 }
 
+/**
+ * A Monokai preset with text-tinted idle and selection chrome: the idle status/pill/dots use the theme's own text
+ * mixed 70 % into its page, and selectionTint/selectionBorder/choiceTint use its text colour. Its background, surfaces
+ * and text tint stay the theme's own (no neutral text or surfaces).
+ */
+function textChromeInk(palette: MonokaiPalette): InkPalette {
+  const ink = monokaiInk(palette);
+  return {
+    ...ink,
+    idleSignal: mixColor(ink.background, ink.text, 0.7),
+    neutralSelection: true,
+  };
+}
+
 /** Hoorse Dark: subtle teal-green tint; its signals are its status-dot colours, its primary the green fill. */
 const hoorseDarkInk: InkPalette = {
   background: "#181B1A",
@@ -385,6 +399,18 @@ const darkerInk: InkPalette = {
   neutralSelection: true,
 };
 
+/** Monokai Pro, Even Darker and Darkest: own tint and surfaces, text-tinted idle and selection chrome. */
+const proInk = textChromeInk(MONOKAI_PALETTES.pro);
+const evenDarkerInk = textChromeInk(MONOKAI_PALETTES.evenDarker);
+/**
+ * Monokai Pro Darkest's idle mix is one step lighter than the other two (0.74, not 0.7): its idle pill label keeps
+ * 4.6 : 1 on surface2, the lightest surface it sits on (4.5 : 1 at 0.7).
+ */
+const darkestInk: InkPalette = {
+  ...textChromeInk(MONOKAI_PALETTES.darkest),
+  idleSignal: mixColor(MONOKAI_PALETTES.darkest.background, MONOKAI_PALETTES.darkest.text, 0.74),
+};
+
 export type ThemePreference =
   | "trustme"
   | "dark"
@@ -407,11 +433,11 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   // A Trustme build's own theme (src/trustme/): none in Hoorse's.
   ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
-  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
+  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(proInk) },
   { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(proDarkInk) },
   { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(darkerInk) },
-  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.evenDarker)) },
-  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darkest)) },
+  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(evenDarkerInk) },
+  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(darkestInk) },
 ];
 
 /** New installs and invalid saved choices. */
