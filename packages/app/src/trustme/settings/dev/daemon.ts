@@ -20,7 +20,7 @@ export function fakeSettingsDaemon(me: "alex" | "robin", options: FakeSettingsOp
   ];
   const providers: { id: string; configured: boolean; costsMoney: boolean; lastTest?: { ok: boolean; at: number; error?: string } }[] = [
     { id: "google", configured: true, costsMoney: false, lastTest: { ok: true, at: Date.now() - 3 * 3_600_000 } },
-    { id: "azure-image", configured: false, costsMoney: true },
+    { id: "bifrost", configured: false, costsMoney: true },
   ];
   let connection: Row | null =
     me === "robin" ? null : { email: "alex@example.test", services: ["gmail", "calendar"], connectedAt: Date.now() - 30 * 86_400_000, status: "connected" };

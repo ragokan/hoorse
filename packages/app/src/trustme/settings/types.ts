@@ -4,7 +4,7 @@
 
 /** A provider the instance can call with a key, as Settings lists it. Its key is never sent back. */
 export interface ProviderView {
-  /** The provider's id in the instance (`google`, `azure-image`). */
+  /** The provider's id in the instance (`google`, `bifrost`). */
   id: string;
   /** A key is saved on the host (the key itself is not sent). */
   configured: boolean;

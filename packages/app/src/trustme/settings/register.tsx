@@ -22,7 +22,7 @@ export function registerTrustmeSettings(): () => void {
       label: "Providers & Google",
       icon: "plug",
       scope: "device",
-      keywords: ["keys", "api key", "gemini", "azure", "image", "gmail", "calendar", "google account"],
+      keywords: ["keys", "api key", "gemini", "bifrost", "image", "gmail", "calendar", "google account"],
       render: () => <ProvidersPage />,
     }),
     registerSettingsPage({

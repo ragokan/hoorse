@@ -3,7 +3,7 @@
 import { platform } from "nsh";
 import { expect, test } from "nsh/test";
 import type { OpenCodeApi } from "../../../core";
-import { formatAgo, lastTestLine, providerCopy } from "../format";
+import { formatAgo, lastTestLine, PROVIDER_COPY, providerCopy } from "../format";
 import { TRUSTME_DEVICE_PAGES, trustmeSettingsNav } from "../nav";
 import { connectGoogle, readArchivedAgents, readProviders, restoreAgent, saveProviderKey, testProvider } from "../rpc";
 import { parseArchivedAgent, parseGoogleView, parseProviderView } from "../types";
@@ -40,18 +40,18 @@ test("saving a key sends it once, to the save request, and the provider that com
 test("the provider list never carries a key, whatever the daemon sends", async () => {
   const { api } = fakeApi({
     "trustme.providers.list": {
-      providers: [{ id: "azure-image", configured: false, costsMoney: true, key: SECRET }, { id: "google", configured: true, apiKey: SECRET }, { nope: true }],
+      providers: [{ id: "bifrost", configured: false, costsMoney: true, key: SECRET }, { id: "google", configured: true, apiKey: SECRET }, { nope: true }],
     },
   });
   const rows = await readProviders(api);
-  expect(rows.map((row) => row.id)).toEqual(["azure-image", "google"]);
+  expect(rows.map((row) => row.id)).toEqual(["bifrost", "google"]);
   expect(JSON.stringify(rows)).not.toContain(SECRET);
 });
 
 test("a provider test reports what the daemon said, without the key", async () => {
   const { api, calls } = fakeApi({ "trustme.provider.test": { ok: false, error: "Not found", key: SECRET } });
-  expect(await testProvider(api, "azure-image")).toEqual({ ok: false, error: "Not found" });
-  expect(calls).toEqual([{ method: "trustme.provider.test", input: { id: "azure-image" } }]);
+  expect(await testProvider(api, "bifrost")).toEqual({ ok: false, error: "Not found" });
+  expect(calls).toEqual([{ method: "trustme.provider.test", input: { id: "bifrost" } }]);
 });
 
 test("the Google account parses to the person's services and the agents that use it, without tokens", () => {
@@ -107,6 +107,9 @@ test("Trustme's settings list: Profile first, Saved hosts only on native, no Hos
 
 test("provider copy and the last test's line read in plain words", () => {
   expect(providerCopy("google").title).toBe("Google Gemini");
+  // Images go through the host's model gateway; no copy names the Azure route that was removed.
+  expect(providerCopy("bifrost").title).toBe("Bifrost images");
+  expect(JSON.stringify(PROVIDER_COPY)).not.toMatch(/azure/i);
   expect(providerCopy("some-new-one").title).toBe("some-new-one");
   expect(lastTestLine(undefined)).toBe("Not tested yet.");
   const now = Date.UTC(2026, 11, 16, 12);

@@ -52,13 +52,13 @@ test("Profile saves a new name through trustme.people.update, and Save waits for
 test("Providers: a saved key is never shown again, and never reaches the daemon's recorded calls", async () => {
   const app = await open(ENTRY, at("providers"));
   await app.waitFor("id:provider-row-google", { timeout: 20_000 });
-  expect(app.shows("id:provider-row-azure-image")).toBe(true);
-  await app.press("id:provider-set-azure-image");
-  await app.waitFor("id:provider-key-azure-image");
-  await app.type("id:provider-key-azure-image", SECRET);
-  await app.press("id:provider-save-azure-image");
+  expect(app.shows("id:provider-row-bifrost")).toBe(true);
+  await app.press("id:provider-set-bifrost");
+  await app.waitFor("id:provider-key-bifrost");
+  await app.type("id:provider-key-bifrost", SECRET);
+  await app.press("id:provider-save-bifrost");
   await app.waitUntil(() => hasCall(app, "trustme.provider.update"));
-  await app.waitUntil(() => !app.shows("id:provider-form-azure-image"));
+  await app.waitUntil(() => !app.shows("id:provider-form-bifrost"));
   expect(app.texts().join("\n")).not.toContain(SECRET);
   expect(app.storage()[CALLS_KEY] ?? "").not.toContain(SECRET);
   app.dispose();
@@ -67,7 +67,7 @@ test("Providers: a saved key is never shown again, and never reaches the daemon'
 test("Providers: Test answers with the provider's result, and a provider without a key cannot be tested", async () => {
   const app = await open(ENTRY, at("providers"));
   await app.waitFor("id:provider-test-google", { timeout: 20_000 });
-  expect(app.enabled("id:provider-test-azure-image")).toBe(false);
+  expect(app.enabled("id:provider-test-bifrost")).toBe(false);
   await app.press("id:provider-test-google");
   await app.waitUntil(() => app.texts().some((text) => text.includes("Works: the provider answered.")));
   expect(hasCall(app, "trustme.provider.test")).toBe(true);

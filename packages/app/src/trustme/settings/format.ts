@@ -6,9 +6,10 @@ export const PROVIDER_COPY: Record<string, { title: string; purpose: string }> =
     title: "Google Gemini",
     purpose: "Runs Gemini 4 Neon, a pay-per-use model. Agents choose it in their settings.",
   },
-  "azure-image": {
-    title: "Azure OpenAI images",
-    purpose: "Draws pictures for agents that have Image generation switched on. Pay per image.",
+  bifrost: {
+    title: "Bifrost images",
+    purpose:
+      "Draws new pictures with MAI Image and edits them with GPT Image, for agents that have Image generation switched on. Pay per image.",
   },
 };
 
