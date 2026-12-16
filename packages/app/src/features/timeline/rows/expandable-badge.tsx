@@ -1,12 +1,13 @@
 // Hover is the nearest `group` (the row and its details): the label brightens, the icon slot shows the
 // chevron, the open-file button appears.
 // In the timeline the stream's gaps space the rows, so the badge has no margins of its own here.
-import { cleanup, computed, createAnimatedValue, createMotion, effect, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
+import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
 import { touchPrimaryPointer } from "../../../app";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
 import { cx } from "../../../ui/controls/shared";
-import { sizedValue, sizingClass } from "../../../ui/mobile/sizing";
+import { controlSizing, type ControlSizing, POINTER_TARGET, sizedValue, sizingClass, TOUCH_TARGET } from "../../../ui/mobile/sizing";
+import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
 import { indicatorSteps, playShimmerSweep, shimmerDurationMs, shimmerTrack } from "../../../ui/motion";
 import { heavierText, textSize, UiText } from "../../../ui/text";
 import { Pressable } from "../../../ui/controls/pressable";
@@ -33,6 +34,22 @@ const ELLIPSIS: TextStyle = { numberOfLines: 1, textOverflow: "ellipsis" };
 /** A row's content height inside the header's 1 pt border: a summary is 26 pt on a pointer, a tool call 27 (the mockup's), both 32 on touch. */
 const SUMMARY_HEIGHT = { touch: 30, pointer: 24 };
 const TOOL_HEIGHT = sizingClass("min-h", { touch: 30, pointer: 25 });
+/** The header's frame: the row's min height plus its 1 pt border top and bottom (touch 32, pointer 27). */
+const TOOL_ROW_FRAME: Record<ControlSizing, number> = { touch: 32, pointer: 27 };
+
+/**
+ * The tool-call header's press slop: no top side, because the message actions above (Copy, Rewind) sit 1 pt over it and keep
+ * their own 44 pt reach into it. Below, the header takes its whole floor (touch 12, pointer 1), so it reaches the floor by its bottom.
+ */
+export function toolRowHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  const floor = sizing === "touch" ? TOUCH_TARGET : POINTER_TARGET;
+  return { top: 0, bottom: Math.max(0, floor - TOOL_ROW_FRAME[sizing]) };
+}
+
+/** The "Open file" glyph button: a 22 pt frame (14 pt glyph, 4 pt padding) lifts to 28 on the pointer by 3 a side. */
+export function openFileHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  return rowIconHitSlop(22, undefined, sizing);
+}
 /** A summary wraps to a second line and cuts with an ellipsis only past it: its counts run long, and one line hard-clips them on a phone. */
 const SUMMARY_LINES: TextStyle = { numberOfLines: 2, textOverflow: "ellipsis" };
 
@@ -256,6 +273,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
       expanded={discloses() ? expanded() : null}
       accessibilityLabel={[props.label, props.secondaryLabel, props.diffCounts && countsLabel(props.diffCounts)].filter(Boolean).join(" ")}
       testID="tool-call-badge-header"
+      hitSlop={toolRowHitSlop()}
       onPress={() => (props.onOpenTarget ? props.onOpenTarget() : toggle())}
     >
       <View
@@ -360,6 +378,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
                 accessibilityLabel="Open file"
                 accessibilityElementsHidden={touchPrimaryPointer}
                 testID="tool-call-open-file"
+                hitSlop={openFileHitSlop()}
                 onPress={() => props.onOpenFile?.()}
               >
                 {/* The button is the glyph's group: it brightens while the button is hovered. */}

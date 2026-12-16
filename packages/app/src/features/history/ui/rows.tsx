@@ -25,6 +25,9 @@ import { HISTORY_ROW, HISTORY_TITLE_LINE_MIN_WIDTH, historyRowLayout, type Histo
 import type { HistoryModel } from "../model";
 import { dismissDeleteError, historyRowActions, rowDeleteError, type HistoryRowActions, type HistoryRowScope } from "../row-actions";
 import { HighlightedText } from "./parts";
+import { type Edges } from "nsh";
+import { slopAtLeast } from "../../../ui/controls/hit-slop";
+import { controlSizing } from "../../../ui/mobile/sizing";
 
 type DateSectionKey = "today" | "yesterday" | "thisWeek" | "thisMonth" | "older";
 const DATE_SECTION_ORDER: readonly DateSectionKey[] = ["today", "yesterday", "thisWeek", "thisMonth", "older"];
@@ -358,6 +361,15 @@ function MetaSeparator() {
 }
 
 /**
+ * The selection box's press slop: vertically it reaches 44 on touch (12 a side) and 32 on the pointer (6). Sideways it
+ * stops at its 28 pt slot (4 a side) on both: wider slop would take the row's title, which is the row's own press.
+ */
+export function rowCheckboxHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  const vertical = slopAtLeast(20, 6, sizing);
+  return { top: vertical, bottom: vertical, left: 4, right: 4 };
+}
+
+/**
  * A row's selection box: a 28 pt slot holding a 20 pt box, radius 4,
  * 1 pt `foreground-muted` border; selected it fills `accent` with a 14 pt check. It keeps its space
  * hidden and shows while a selection is under way or the pointer is on the row.
@@ -383,7 +395,7 @@ function RowCheckbox(props: {
         role="checkbox"
         accessibilityState={{ checked: props.selected }}
         accessibilityLabel={props.label}
-        hitSlop={6}
+        hitSlop={rowCheckboxHitSlop()}
         testID={props.testID}
         class={cx(
           "size-5 items-center justify-center rounded border",

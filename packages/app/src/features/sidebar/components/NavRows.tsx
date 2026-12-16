@@ -1,7 +1,7 @@
 // The sidebar's top navigation: New session, Search, History, Automations and Machine in a fixed order
 // (items the user hid in Settings > Appearance > Sidebar, or with a row's Hide menu, are absent),
 // as rows, or as a strip of icon buttons when the window is too short for rows.
-import { computed, signal, View, type JSX } from "nsh";
+import { computed, signal, View, type Edges, type JSX } from "nsh";
 import { navigate, route, sidebarOwnsTopLeft } from "../../../app";
 import {
   appearanceSettings,
@@ -99,10 +99,10 @@ export function SidebarNavRows(props: {
             else={
               <Each of={visibleItems()} key={(id) => id}>
                 {(id) => (
-                  <If when={id() === visibleItems()[0] && props.firstRowTrailing !== undefined} else={<NavRow id={id()} onPress={() => press(id())} />}>
+                  <If when={id() === visibleItems()[0] && props.firstRowTrailing !== undefined} else={<NavRow id={id()} first={id() === visibleItems()[0]} last={id() === visibleItems()[visibleItems().length - 1]} onPress={() => press(id())} />}>
                     <View class="flex-row items-center">
                       <View class="min-w-0 flex-1">
-                        <NavRow id={id()} onPress={() => press(id())} />
+                        <NavRow id={id()} first={id() === visibleItems()[0]} last={id() === visibleItems()[visibleItems().length - 1]} onPress={() => press(id())} />
                       </View>
                       {/* The drawer's 44 pt close X takes 2 pt of negative margin so it does not stretch the 40 pt first row. */}
                       <View class="-my-0.5 shrink-0">{props.firstRowTrailing?.()}</View>
@@ -165,7 +165,16 @@ const NAV_ROW_CONTENT_CLASS = cx(
 );
 
 /** A nav row: book (500), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
-function NavRow(props: { id: SidebarNavId; onPress: () => void }) {
+/**
+ * A nav row's press slop: its 2 pt above and below, on the outer sides only. The rows are 40 pt and stacked with no gap, so an
+ * inner side would reach the neighbour's frame: the shared side takes none. No slop without the compact floor (`undefined`).
+ */
+export function navRowHitSlop(first: boolean, last: boolean, slop: number | undefined): Partial<Edges> | undefined {
+  if (slop === undefined) return undefined;
+  return { top: first ? slop : 0, bottom: last ? slop : 0 };
+}
+
+function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPress: () => void }) {
   const hovered = signal(false);
   const active = () => navActive(props.id);
   const strong = () => hovered() || active();
@@ -185,7 +194,7 @@ function NavRow(props: { id: SidebarNavId; onPress: () => void }) {
         accessibilityState={{ selected: active() }}
         testID={NAV_TEST_IDS[props.id]}
         class={cx(NAV_ROW_CLASS, (hovered() || active()) && "bg-surface-sidebar-hover")}
-        hitSlop={slop === undefined ? undefined : { top: slop, bottom: slop }}
+        hitSlop={navRowHitSlop(props.first, props.last, slop)}
         onMouseEnter={() => hovered.set(true)}
         onMouseLeave={() => hovered.set(false)}
         onPress={() => props.onPress()}
