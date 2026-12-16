@@ -1,6 +1,5 @@
 import { retiredRequestMessage } from "./retired-requests.js";
 import { MachineIconCache } from "../machine/icons.js";
-import { AzureCosts } from "../azure-costs/index.js";
 import { RemoteMachines } from "../machine/remote.js";
 import { OpenDesignQuotaService } from "../opendesign/service.js";
 import { UsageCache } from "../utils/usage-cache.js";
@@ -274,7 +273,6 @@ class MissingDaemonVersionError extends Error {
 
 export class HoorseWebSocketServer {
   private readonly machineIcons: MachineIconCache;
-  private readonly azureCosts: AzureCosts | undefined;
   private readonly remoteMachines: RemoteMachines;
   private readonly openDesignQuota: OpenDesignQuotaService;
   private readonly usageCache: UsageCache;
@@ -340,15 +338,6 @@ export class HoorseWebSocketServer {
         return machines;
       },
     });
-    this.azureCosts = wsConfig.opencodeBridge
-      ? new AzureCosts({
-          cache: this.usageCache,
-          providerBaseURLs: (providerIDs, signal) =>
-            wsConfig.opencodeBridge!.providerBaseURLs(providerIDs, signal),
-          // Debug, not warn: a warn becomes a problem-log entry, and an outage is one line here.
-          onOutage: (message) => this.logger.debug(message),
-        })
-      : undefined;
     this.daemonConfigStore = daemonConfigStore;
     this.e2eePublicKey = wsConfig.e2eeKeyPair
       ? encodeDaemonPublicKey(wsConfig.e2eeKeyPair.publicKey)
@@ -814,7 +803,6 @@ export class HoorseWebSocketServer {
       machineIcons: this.machineIcons,
       remoteMachines: this.remoteMachines,
       openDesignQuota: this.openDesignQuota,
-      azureCosts: this.azureCosts,
       opencodeBridge: this.wsConfig.opencodeBridge,
       ...(this.wsConfig.openCodeScope
         ? { opencodeScope: this.wsConfig.openCodeScope(options.principalId) }

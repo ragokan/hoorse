@@ -18,7 +18,7 @@ import {
   type OpenCodeEndpoint,
 } from "./connection.js";
 import { awaitLocationReady } from "./activation.js";
-import { defaultControlFolder, prepareControlFolder } from "./control-folder.js";
+import { defaultControlFolder } from "./control-folder.js";
 import { OpenCodeEvents, type OpenCodeEventsOptions } from "./events.js";
 import {
   OpenCodePolicyFault,
@@ -375,38 +375,6 @@ export class OpenCodeBridge {
         "session_archived",
         "This session is archived. Unarchive it to send.",
       );
-  }
-
-  /**
-   * The base URLs OpenCode's merged config gives the named providers, as OpenCode reports them. The
-   * daemon's own read: `/api/config` carries every secret and never passes through the tunnel, so
-   * this returns the one field its callers name and nothing else. It runs in the control folder: a
-   * config read with no location activates the service's own folder, and the sidebar lists that
-   * folder as a project.
-   */
-  async providerBaseURLs(
-    providerIDs: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<(string | null)[]> {
-    const endpoint = await this.connection.endpoint();
-    const folder = await prepareControlFolder(this.options.controlFolder ?? defaultControlFolder());
-    const query = new URLSearchParams({ "location[directory]": folder });
-    const response = await this.connection.fetch(endpoint, `/api/config?${query}`, {
-      signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new OpenCodeFault("opencode_unavailable", OPENCODE_UNAVAILABLE);
-    const config: unknown = await response.json();
-    // OpenCode answers with its documents in precedence order; a later one overrides an earlier one.
-    const found = new Map<string, string>();
-    if (Array.isArray(config))
-      for (const document of config) {
-        const info = field(field(document, "info"), "providers");
-        for (const providerID of providerIDs) {
-          const settings = field(field(field(info, providerID), "settings"), "baseURL");
-          if (typeof settings === "string") found.set(providerID, settings);
-        }
-      }
-    return providerIDs.map((providerID) => found.get(providerID) ?? null);
   }
 
   // A session's diff paths are relative to its folder's worktree.

@@ -13,7 +13,6 @@ export const DAEMON_E2E_FILES = [
   "./src/opencode/plugin-message-recovery.e2e.test.ts",
   "./src/opencode/client.e2e.test.ts",
   "./src/opencode/version.e2e.test.ts",
-  "./src/azure-costs/daemon.e2e.test.ts",
   "./src/server/daemon-e2e/auto-listen.e2e.test.ts",
   "./src/server/daemon-e2e/encrypted-route.e2e.test.ts",
   "./src/server/problem-log/daemon-problem-log.e2e.test.ts",

@@ -1539,28 +1539,6 @@ test("plugin calls to a cold folder and the cold control folder wait for their p
   }
 }, 90_000);
 
-test("a provider read is host-wide: the Azure config read creates no project for the service's folder", async () => {
-  // The service's own folder is its default project, which the sidebar lists. A config read with no
-  // location activates that folder, so the read runs in the control folder instead.
-  const fresh = await isolatedOpenCode({
-    providers: { azure: { settings: { baseURL: "https://azure-usage.example.test/v1" } } },
-  });
-  const isolated = new OpenCodeBridge({
-    serviceFile: fresh.serviceFile,
-    controlFolder: join(fresh.root, "control"),
-  });
-  try {
-    const urls = await isolated.providerBaseURLs(["azure", "not-configured"]);
-    expect(urls).toEqual(["https://azure-usage.example.test/v1", null]);
-    const response = await fetch(new URL("/api/project", fresh.url), { headers: fresh.headers });
-    const folders = ((await response.json()) as { canonical: string }[]).map((p) => p.canonical);
-    expect(folders).not.toContain(await realpath(fresh.directory));
-  } finally {
-    await isolated.close();
-    await fresh.close();
-  }
-});
-
 test("two Hoorse clients share OpenCode marks and recover them only on the same database", async () => {
   const scoped = await isolatedOpenCode({ plugins: [OC_PLUGIN_ROOT] });
   const controlFolder = join(scoped.env.XDG_DATA_HOME!, "opencode-improved/control");
