@@ -4,6 +4,9 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Chats reopen where you stopped reading:** a chat left scrolled up keeps its row and how far into it you
+  were, across a refresh (Cmd+R), a relaunch and a chat switch, and reopens on the same lines. A chat left at
+  its end still opens at its end, and a row that is gone opens at the end.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

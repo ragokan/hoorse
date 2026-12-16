@@ -12,6 +12,7 @@ import { createFixtureCore, fixtureTransport } from "../../core/fixtures";
 import { withExtFixtures } from "../../core/ext/fixtures";
 import { registerFeatures } from "../../features";
 import { flushComposerDrafts } from "../../features/composer/draft";
+import { flushReadingPositions } from "../../features/timeline";
 import { createCoreReloader, registerReloadFlush, reloadGeneration } from "../lifecycle/reload";
 import { Button } from "../../ui";
 import { navigate, route } from "../navigation/router";
@@ -29,9 +30,13 @@ const seqByCore = new WeakMap<Core, number>();
 let made = 0;
 let failNextRegister = false;
 
+// Every Core is built at one clock, so its chats keep their message ids across a reload, as a daemon's do (a kept
+// reading place names its rows by id).
+const FIXTURE_NOW = Date.now();
+
 function makeCore(): Core {
   const seq = ++made;
-  const core = createFixtureCore();
+  const core = createFixtureCore({ now: FIXTURE_NOW });
   seqByCore.set(core, seq);
   withExtFixtures(core);
   // The session views this Core's daemon was sent (OpenSessionRead acknowledges the open chat).
@@ -58,6 +63,7 @@ registerReloadFlush(async () => {
   flushes.set(flushes() + 1);
   await flushComposerDrafts();
 });
+registerReloadFlush(flushReadingPositions);
 
 const reloader = createCoreReloader({
   makeCore,

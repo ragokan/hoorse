@@ -22,6 +22,7 @@ import { configureLeaveApp } from "./src/app/platform/leave-app";
 import { configureLocalNetworkPermissionModule } from "./src/core/hosts/local-network-permission";
 import { createCoreReloader, HoorseApp, registerReloadFlush } from "./src/app";
 import { flushComposerDrafts } from "./src/features/composer";
+import { flushReadingPositions } from "./src/features/timeline";
 import { registerFeatures } from "./src/features";
 
 const natives = await loadNativeModules();
@@ -49,6 +50,7 @@ function makeCore(): Core {
 // here, the route there), then the reloader swaps in a fresh Core and HoorseApp remounts the
 // window's content over it. The route, panel state and drafts carry over.
 registerReloadFlush(flushComposerDrafts);
+registerReloadFlush(flushReadingPositions);
 const reloader = createCoreReloader({
   makeCore,
   registerFeatures: (core) => registerFeatures(core, { localDaemon: natives.localDaemon }),
