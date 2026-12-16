@@ -13,7 +13,7 @@ import { withExtFixtures } from "../../core/ext/fixtures";
 import { registerFeatures } from "../../features";
 import { flushComposerDrafts } from "../../features/composer/draft";
 import { flushReadingPositions } from "../../features/timeline";
-import { createCoreReloader, registerReloadFlush, reloadGeneration } from "../lifecycle/reload";
+import { createCoreReloader, registerReloadFlush, reloadApp, reloadGeneration } from "../lifecycle/reload";
 import { Button } from "../../ui";
 import { navigate, route } from "../navigation/router";
 import { HoorseApp } from "../root";
@@ -89,6 +89,8 @@ function Probe() {
     <View class="absolute bottom-2 left-2 gap-1 bg-surface1 p-2">
       <Text>{`cores:${currentSeq()} flushes:${flushes()} gen:${reloadGeneration()} route:${routeText()}`}</Text>
       <Button onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_working" })}>Go working</Button>
+      {/* A phone has no Cmd+R: the device tests reload through the same reloadApp the shortcut and the error boundary call. */}
+      <Button testID="reload-now" onPress={() => void reloadApp()}>Reload now</Button>
       <Button testID="reload-go-review" onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_review" })}>Go review</Button>
       <Button testID="reload-go-archived" onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_review", archived: true })}>Go archived</Button>
       <Button testID="reload-clear-route" onPress={() => void Storage.removeItem(LAST_ROUTE_KEY)}>Clear route</Button>
