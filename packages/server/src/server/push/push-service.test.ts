@@ -103,6 +103,7 @@ function ticketsByToken(tickets: Record<string, Ticket>): (token: string) => Tic
 function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo {
   const requests: RecordedRequest[] = [];
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -299,6 +300,7 @@ describe("push notifications through Expo", () => {
     const blocked = Promise.withResolvers<Response>();
     let requests = 0;
     const server = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: 0,
       fetch() {

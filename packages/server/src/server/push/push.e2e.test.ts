@@ -313,6 +313,7 @@ test("a quiet native background child eventually notifies its parent without ano
 test("private daemon restart retains a quiet parent's completion for a desktop that connects later", async () => {
   const pushes: unknown[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -448,6 +449,7 @@ function startEventProxy(target: string) {
   const streams = new Set<() => void>();
   let connected = 0;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,
@@ -532,6 +534,7 @@ function startEventProxy(target: string) {
 test("a daemon catches up once on what its event stream missed", async () => {
   const pushed: { sessionID: string; title: string }[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -733,6 +736,7 @@ test("a daemon catches up once on what its event stream missed", async () => {
 test("daemon bootstrap routes pushes and wire heartbeats suppress an active focused session", async () => {
   const deliveries: unknown[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -798,6 +802,7 @@ test("closing push aborts a stalled Expo request and skips queued deliveries", a
   const blocked = Promise.withResolvers<Response>();
   let requests = 0;
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch() {

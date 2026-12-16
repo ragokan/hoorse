@@ -543,6 +543,7 @@ describe("push notifications", () => {
     let requests = 0;
     let idle = 0;
     const expo = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: 0,
       fetch() {

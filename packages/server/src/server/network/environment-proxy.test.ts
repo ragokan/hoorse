@@ -38,6 +38,7 @@ async function proxy() {
 }
 async function directServer() {
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch() {

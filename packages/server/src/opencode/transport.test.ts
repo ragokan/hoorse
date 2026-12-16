@@ -448,6 +448,7 @@ function nativeService(options: NativeOptions = {}) {
   let version = options.version ?? TESTED_OPENCODE_VERSION;
   let pid = process.pid;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -789,6 +790,7 @@ test("readiness timeouts stay distinct from missing registration and allow fresh
   let infoReads = 0;
   const gate = Promise.withResolvers<void>();
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -847,6 +849,7 @@ test("non-timeout discovery failures keep generic redacted wording", async () =>
   const root = await mkdtemp(join(tmpdir(), "readiness-refused-"));
   const file = join(root, "service.json");
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch: () => new Response("private-auth-body", { status: 401 }),
@@ -882,7 +885,12 @@ test("non-timeout discovery failures keep generic redacted wording", async () =>
 
 test("an OpenCode that is not answering reports what is down, for reads and for changes", async () => {
   // A port that was just free and has nobody listening: the connection is refused.
-  const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const closed = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
   const url = closed.url.origin;
   await closed.stop(true);
   const bridge = new OpenCodeBridge({ endpoint: { url, password: "private-fixture" } });
@@ -910,7 +918,12 @@ test("an OpenCode that is not answering reports what is down, for reads and for 
 });
 
 test("an unavailable call keeps only a fixed cause category, for diagnostics", async () => {
-  const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const closed = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
   const url = closed.url.origin;
   await closed.stop(true);
   const root = await mkdtemp(join(tmpdir(), "fault-cause-"));
@@ -3235,6 +3248,7 @@ test("an event stream whose headers never come is retried; a talking stream stay
   // wait for headers as well as silence after them.
   let attempts = 0;
   const stalled = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
