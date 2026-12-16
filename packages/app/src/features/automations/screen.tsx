@@ -47,6 +47,8 @@ export interface AutomationsScreenProps {
 
 // The press slop that caps two neighbours' shared 8 pt gap in the wrapped toolbar (C3): each takes half, so both are 42 on touch.
 export const REFRESH_HIT_SLOP = { top: 4, bottom: 6 } as const;
+export const AUTOMATIONS_FILTER_HIT_SLOP = { top: 6, bottom: 4 } as const;
+
 export function AutomationsScreen(props: AutomationsScreenProps) {
   const core = useCore();
   const filter = signal<StatusFilter>(untracked(() => props.initialStatus) ?? "runnable");
@@ -185,6 +187,8 @@ function Toolbar(props: {
           onSelectHost={props.onSelectHost}
           retryOnOpen
           triggerTestID="automations-host-filter-trigger"
+          // Refresh sits 8 pt under the wrapped filter: each takes half the gap (C3), so the filter is 42 on touch.
+          hitSlop={AUTOMATIONS_FILTER_HIT_SLOP}
           testID="automations-host-filter"
         />
       </If>
