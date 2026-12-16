@@ -34,7 +34,9 @@ integration branch), not yet merged into main or released:
   when `trustme-agents.json` changes. Track F (sign in with a code, the built-in Trustme host, Settings → Devices) is
   merged; packaging reads the server from the host-only `TRUSTME_SERVER_FILE`. Track E's Settings (Profile, Providers &
   Google, Archived agents, Devices on every platform, no Host group) is merged with its daemon RPCs; Google sign-in waits
-  for the host's OAuth client file. Track D (conversation) is open.
+  for the host's OAuth client file. Track D's agent page (header with Files, Settings and chat tabs; the phone chats
+  sheet; GenUI from a runtime registry; no Open in Zed, MCP or diff chips, or Ctrl E hint in Trustme's chats) is
+  merged. Open: widget cards on the web report no height (they stay 150 pt) and need the daemon's `/genui/frame` there.
 
 - **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
   `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
