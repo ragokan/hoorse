@@ -84,6 +84,12 @@ the shared `serve --service` or a plain `serve`. OpenCode loads one-shot plugins
 do not export it in shell profiles. The proxy runs only in that process (no separate plugin,
 child proxy process or LaunchAgent), and Hoorse.app does not manage it.
 
+`OPENCODE_IMPROVED_CC_PROXY_OWNER=external` instead reads a pool that runs in its own process,
+cc-proxy's pool host (`bun packages/oc-plugin/scripts/pool-host.ts`, installed as a LaunchAgent
+in the login user's GUI context). OpenCode then starts no pool: an OpenCode restart leaves the
+pool and its streams running. The plugin reads the host's control API at `ccProxyUrl` (else the
+port in `config.json`) with the token in `ccProxyRoot`.
+
 The first active Location starts one process-wide owner. Location eviction and source reload
 retain it; changing its root requires an authorized OpenCode restart. Cold service discovery
 does not activate a Location, so warm a folder after every restart. The launcher waits for the

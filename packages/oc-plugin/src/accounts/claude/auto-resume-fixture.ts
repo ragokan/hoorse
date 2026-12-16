@@ -13,7 +13,7 @@ export async function fixture(
   options: {
     duplicate?: boolean;
     fault?: string;
-    authFeedback?: boolean;
+    authFeedback?: boolean | "async";
     config?: OpenCodeConfig;
     projectConfig?: boolean;
   } = {},
@@ -23,7 +23,9 @@ export async function fixture(
     config: options.config,
     env: {
       ...(options.duplicate ? { S1_DUPLICATE_RECOVERY_HOOK: "1" } : {}),
-      ...(options.authFeedback ? { S1_AUTH_FEEDBACK: "1" } : {}),
+      ...(options.authFeedback
+        ? { S1_AUTH_FEEDBACK: options.authFeedback === "async" ? "async" : "1" }
+        : {}),
       ...(options.fault ? { S1_RECOVERY_FAULT: options.fault } : {}),
       ...(options.projectConfig
         ? { OPENCODE_DISABLE_PROJECT_CONFIG: "false", OPENCODE_CONFIG_PROJECT_DISABLE: "false" }

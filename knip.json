@@ -32,6 +32,8 @@
       "project": ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]
     },
     "packages/oc-plugin": {
+      // pool-host.ts is run by hand (docs/accounts.md) and compiles pool-host-entry.ts, which only a path names.
+      "entry": ["scripts/pool-host.ts", "scripts/pool-host-entry.ts"],
       // OpenCode's TUI provides @opentui/solid at runtime; scripts/aot.ts resolves @ark/aot by name.
       "project": [
         "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",

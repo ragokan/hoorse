@@ -663,6 +663,16 @@ or unclassified argv with a configured root is reported once. The owner retries 
 loopback bind or busy SQLite startup without taking over a listener. Only the owning process
 uses the pool for Claude auth feedback.
 
+OPENCODE_IMPROVED_CC_PROXY_OWNER=external makes the process read the pool of a cc-proxy pool
+host, a separate process that owns the pool and its listener (cc-proxy's `host/`; `bun
+scripts/pool-host.ts` compiles it with the image budget the in-process pool gets from the
+plugin). The plugin starts no pool: it reads the host's control API at `ccProxyUrl` (else the
+port in `config.json`) with the token in `<ccProxyRoot>/secrets/api-token`, and an OpenCode
+restart leaves the pool and its streams running. Quota and Check ask the host on each read and are
+unavailable when it does not answer; the launched-account and failed-login reads behind Claude
+auth feedback give no verdict then, so nothing is checked or replayed. The host's own problems go
+to its stderr, not OpenCode's problem log.
+
 A host whose cc-proxy `config.json` sets `remotePool` uses another host's pool and runs nothing
 of cc-proxy ([remote pool host](https://github.com/ragokan/cc-proxy#remote-pool-host)). The
 plugin starts no owner and follows no event stream; each launch execs Claude Code at the pool
