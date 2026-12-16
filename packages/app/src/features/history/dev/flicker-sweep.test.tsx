@@ -92,3 +92,31 @@ test("History: the age clock's minute tick changes ages in place; the rows keep 
   expect(flickers).toEqual([]);
   app.dispose();
 }, 180_000);
+
+/**
+ * The search field's own width, y and height, frame by frame. The list below is not asserted: the summary row
+ * gains a "Search: …" chip while the search is set, and that content-driven move is intended (the flicker check still
+ * covers the list: nothing may bounce back).
+ */
+test("History: typing in the search field keeps the field's width, y and height in place", async () => {
+  const app = await openHistory();
+  const probe: SweepProbe = { anchors: { field: "id:sessions-search-input", list: "id:sessions-content" } };
+  const rec = recorder(app, probe);
+  rec.mark();
+  rec.phase("type webhook", false);
+  await app.type("id:sessions-search-input", "webhook");
+  await rec.run(20);
+  const flickers = findFlickers(rec.frames, probe, rec.phases);
+  const widths = [...new Set(rec.frames.map((f) => f.layouts.field?.width))];
+  const ys = [...new Set(rec.frames.map((f) => f.layouts.field?.y))];
+  const heights = [...new Set(rec.frames.map((f) => f.layouts.field?.height))];
+  console.log("WIDTH " + JSON.stringify({ scenario: "History typed", widths, ys, heights }));
+  report("History search field typed", rec, flickers);
+  expect({ widths, ys, heights }).toEqual({
+    widths: [rec.frames[0]!.layouts.field?.width],
+    ys: [rec.frames[0]!.layouts.field?.y],
+    heights: [rec.frames[0]!.layouts.field?.height],
+  });
+  expect(flickers).toEqual([]);
+  app.dispose();
+}, 180_000);
