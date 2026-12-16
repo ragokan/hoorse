@@ -193,7 +193,7 @@ export function HostStatusDotSlot(props: { status: string }) {
   return (
     <View class="h-3.5 w-3.5 shrink-0 items-center justify-center">
       <View
-        class={cx("h-2 w-2 rounded-xl", look())}
+        class={cx("h-2 w-2 rounded-lg", look())}
         accessibilityLabel={hostStatusLabel(props.status)}
         testID={`host-status-dot-${props.status}`}
       />

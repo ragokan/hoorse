@@ -579,7 +579,7 @@ function FullscreenButton(props: { exiting?: boolean; onPress: () => void }) {
   return (
     <View
       role="button"
-      class="shrink-0 items-center justify-center rounded-xl active:bg-surface2"
+      class="shrink-0 items-center justify-center rounded-lg active:bg-surface2"
       style={{ width: geometry().row, height: geometry().row, marginRight: props.exiting ? (geometry().row - geometry().iconGlyph) / -2 : 0 }}
       accessibilityLabel={props.exiting ? "Exit fullscreen" : "Fullscreen"}
       focusable={false}

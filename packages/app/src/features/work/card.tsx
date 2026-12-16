@@ -50,7 +50,7 @@ function SectionHeader(props: { label: string; note?: string }): JSX.Element {
 function GhFooter(props: { note: string }): JSX.Element {
   return (
     <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID="work-gh-note">
-      <View class="size-[6px] shrink-0 rounded-xl bg-foreground-muted" />
+      <View class="size-[6px] shrink-0 rounded-lg bg-foreground-muted" />
       <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.note}
       </UiText>

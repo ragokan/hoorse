@@ -215,8 +215,8 @@ function Stats(props: { cpu: number | null; memory: number; maxMemory: number })
         <Progress
           value={(props.memory / props.maxMemory) * 100}
           accessibilityLabel="Memory"
-          trackClass="h-1 w-full rounded-xl bg-surface2"
-          indicatorClass="h-full rounded-xl bg-surface4"
+          trackClass="h-1 w-full rounded-lg bg-surface2"
+          indicatorClass="h-full rounded-lg bg-surface4"
         />
       </View>
     </>
