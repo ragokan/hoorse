@@ -737,7 +737,7 @@ test("a test-only change gives its changed tests only to the steps that run test
   expect(ranElsewhere).toEqual([]);
   // A root-directory step's directory is the whole tree: a changed root test file reruns it.
   expect(await commandsRun(job("harness"), ["test-utils/opencode.test.ts"])).toContain(
-    "bun check -p tsconfig.harness.json",
+    "bun check -i -p tsconfig.harness.json",
   );
 });
 

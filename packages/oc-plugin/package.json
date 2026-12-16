@@ -38,7 +38,7 @@
   },
   "scripts": {
     "test": "bun --no-env-file scripts/test.ts",
-    "typecheck": "bun check -p tsconfig.json",
+    "typecheck": "bun check -i -p tsconfig.json",
     "lint": "oxlint",
     "prepare": "bun scripts/aot.ts",
     "aot": "bun scripts/aot.ts --force"
