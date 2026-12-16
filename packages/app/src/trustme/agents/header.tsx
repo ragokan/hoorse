@@ -19,7 +19,7 @@ import { closeChat, openMainChat, startChat } from "../chat/actions";
 import { ChatsDialog } from "../chat/chats-dialog";
 import { FilesDialog } from "../chat/files";
 import { agentChats, chatTitle, folderName } from "../chat/model";
-import { openAgentSettings } from "../chat/settings";
+import { openAgentSettings } from "./settings";
 import { ChatTabs } from "../chat/tabs";
 import { AgentIcon } from "./icon";
 import { trustmeAgents } from "./store";

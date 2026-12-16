@@ -74,6 +74,11 @@ test("opening an agent shows its main conversation with the chat tabs, and no si
   expect(app.shows("id:side-chat-availability")).toBe(false);
   await app.waitFor("id:trustme-chat-files");
   await app.waitFor("id:trustme-chat-settings");
+  // Settings opens the agent's settings (agents/settings/sheet.tsx); Cancel closes them.
+  await app.press("id:trustme-chat-settings");
+  await app.waitFor("id:trustme-settings-tabs");
+  await app.press("id:trustme-settings-cancel");
+  await app.waitFor("id:trustme-settings-dialog", { state: "gone" });
   // Notes Keeper has no main session yet: opening it asks the daemon to create (here: return) one.
   await app.press("id:trustme-agent-row-notes");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_notes");
