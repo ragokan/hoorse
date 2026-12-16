@@ -109,8 +109,10 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   await app.waitFor("id:file-explorer-row-4-copy-path");
   await app.drop();
   expect(app.accessibility("id:file-explorer-row-4")?.selected).toBe(true);
-  for (const key of ["open-file", "copy-path", "copy-relative-path"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
+  for (const key of ["open-file", "copy-path", "copy-relative-path", "delete"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
   for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(false);
+  // Delete is one touch target tall (44 pt) in the sheet.
+  expect(box(app, "file-explorer-row-4-delete").height).toBe(44);
   await app.press("id:file-explorer-row-4-copy-relative-path");
   await app.waitUntil(() => app.clipboard() === "package.json");
   // A folder has no Open file, and collapses once it is open.
@@ -118,9 +120,35 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   await app.waitFor("id:file-explorer-row-2-copy-path");
   await app.drop();
   expect(app.shows("id:file-explorer-row-2-open-file")).toBe(false);
+  // Delete is offered on a folder row too, one touch target tall.
+  expect(app.shows("id:file-explorer-row-2-delete")).toBe(true);
+  expect(box(app, "file-explorer-row-2-delete").height).toBe(44);
   // Nor Zed: the editors are the Mac app's (the platform contract), though a headless phone run's
   // runtime is a Mac (`process.platform`).
   for (const key of ["open-in-zed", "reveal"]) expect(app.shows("id:file-explorer-row-2-" + key)).toBe(false);
+});
+
+test("android phone: Delete in the long-press menu asks in a sheet with the Trash wording, Cancel keeps the file, Move to Trash removes it", async () => {
+  using app = await openFiles(PHONE);
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
+  const openDelete = async () => {
+    await app.dragAndHold("id:file-explorer-row-4", { x: 0, y: 0 }, { hold: 600 });
+    await app.waitFor("id:file-explorer-row-4-delete");
+    await app.drop();
+    await app.press("id:file-explorer-row-4-delete");
+    await app.waitFor("id:confirm-dialog");
+  };
+  await openDelete();
+  expect(app.texts()).toContain("Move package.json to the Trash?");
+  expect(app.texts()).toContain("You can restore it from the Trash.");
+  expect(app.texts()).toContain("Move to Trash");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(app.shows("label:package.json")).toBe(true);
+  await openDelete();
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("label:package.json"));
+  await app.waitFor("text:Moved package.json to the Trash");
 });
 
 test("android phone: a result of the filter opens its file in the sheet", async () => {

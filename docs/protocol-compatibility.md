@@ -161,6 +161,9 @@ Hoorse exposes no interactive terminal surface or terminal grants.
 it. An unserved `/ws/e2ee` route is unreachable, not a key failure. See
 [encrypted routes](security.md#encrypted-routes).
 
+`server_info.deleteMovesToTrash` is optional: Files' Delete shows the Trash wording only when the daemon
+reports true, and an older daemon that omits it gets the permanent wording.
+
 `hello.clientInfo` and `hello.check` are optional. The app subscribes to `daemon.clients.*`
 without asking first, and Devices shows a daemon's refusal.
 `hello.clientInfo`'s fields are bounded strings, not enums, because a hello that fails validation

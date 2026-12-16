@@ -22,6 +22,7 @@ import {
 } from "../../file-explorer/native-list.js";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
 import { DownloadTokenStore } from "../../file-download/token-store.js";
+import type { FileDeleteEnvironment } from "../../file-explorer/trash.js";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { Session } from "../../session.js";
 import { DaemonConfigStore } from "../../daemon-config-store.js";
@@ -74,6 +75,7 @@ function makeSubsystem(
     emitBinary?: (frame: Uint8Array) => Promise<void> | void;
     logger?: pino.Logger;
     listFolder?: ListFolder;
+    fileDelete?: FileDeleteEnvironment;
   } = {},
 ) {
   const emitted: SessionOutboundMessage[] = [];
@@ -92,6 +94,7 @@ function makeSubsystem(
     hoorseHome: makeDir("folder-files-home-"),
     logger: options.logger ?? pino({ level: "silent" }),
     listFolder: options.listFolder,
+    fileDelete: options.fileDelete ?? { platform: "win32" },
   });
   return { subsystem, emitted, binary };
 }
@@ -284,6 +287,119 @@ describe("FilesSession", () => {
       },
     ]);
     expect(readdirSync(cwd)).toEqual([]);
+  });
+
+  test("deletes a file and passes refusals through in the response", async () => {
+    const cwd = makeDir("folder-files-delete-");
+    writeFileSync(join(cwd, "notes.txt"), "notes");
+    mkdirSync(join(cwd, "docs"));
+    const { subsystem, emitted } = makeSubsystem();
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "notes.txt",
+      requestId: "req-delete",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: { cwd, path: "notes.txt", success: true, error: null, requestId: "req-delete" },
+    });
+    expect(readdirSync(cwd)).toEqual(["docs"]);
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: ".",
+      requestId: "req-root",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: {
+        cwd,
+        path: ".",
+        success: false,
+        error: "Cannot delete the project root",
+        requestId: "req-root",
+      },
+    });
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "../escape",
+      requestId: "req-outside",
+    });
+    expect(emitted.at(-1)).toMatchObject({
+      type: "fs.entry.delete.response",
+      payload: {
+        path: "../escape",
+        success: false,
+        error: "Access outside of the folder is not allowed",
+      },
+    });
+    expect(readdirSync(cwd)).toEqual(["docs"]);
+  });
+
+  test("deletes through the Trash command when available and reports its failure without falling back", async () => {
+    const cwd = makeDir("folder-files-delete-trash-");
+    const trashDir = makeDir("folder-files-delete-trash-bin-");
+    writeFileSync(join(cwd, "notes.txt"), "notes");
+    const calls: Array<{ executable: string; args: string[] }> = [];
+    let fail = true;
+    const { subsystem, emitted } = makeSubsystem({
+      fileDelete: {
+        platform: "darwin",
+        isExecutable: (candidate) => candidate === "/usr/bin/trash",
+        runCommand: async (executable, args) => {
+          calls.push({ executable, args });
+          if (fail) return { exitCode: 1, stdout: "", stderr: "trash: Permission denied" };
+          await fileSystem.rename(args[0]!, join(trashDir, "notes.txt"));
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      },
+    });
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "notes.txt",
+      requestId: "req-trash-fail",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: {
+        cwd,
+        path: "notes.txt",
+        success: false,
+        error: "trash: Permission denied",
+        requestId: "req-trash-fail",
+      },
+    });
+    expect(readdirSync(cwd)).toEqual(["notes.txt"]);
+
+    fail = false;
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "notes.txt",
+      requestId: "req-trash-ok",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: {
+        cwd,
+        path: "notes.txt",
+        success: true,
+        error: null,
+        requestId: "req-trash-ok",
+      },
+    });
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(readdirSync(trashDir)).toEqual(["notes.txt"]);
+    expect(calls).toEqual([
+      { executable: "/usr/bin/trash", args: [join(cwd, "notes.txt")] },
+      { executable: "/usr/bin/trash", args: [join(cwd, "notes.txt")] },
+    ]);
   });
 
   // The tree's listings are OpenCode's `fs.list`; these cover the daemon's glue around it.

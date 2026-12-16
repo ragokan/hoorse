@@ -8,6 +8,7 @@ import { extractWsBearerProtocol } from "./auth.js";
 import { join } from "path";
 import { getHostName } from "./host-name.js";
 import type { DownloadTokenStore } from "./file-download/token-store.js";
+import { trashDeletionAvailable, type FileDeleteEnvironment } from "./file-explorer/trash.js";
 
 import type pino from "pino";
 import { type, type ArkErrors } from "arktype";
@@ -116,6 +117,8 @@ interface WebSocketServerConfig {
   openCodeScope?: (principalId: string) => OpenCodeScope | undefined;
   /** Who may hear about a session when the daemon serves several people; absent, every device does. */
   pushAudience?: PushAudience;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
 }
 
 function logRejectedHello(
@@ -824,6 +827,7 @@ export class HoorseWebSocketServer {
       daemonVersion: this.daemonVersion,
       daemonRuntimeConfig: this.daemonRuntimeConfig,
       connectedClients: this.connectedClients,
+      fileDelete: this.wsConfig.fileDelete,
     });
   }
   private listConnectedClients(current: Session) {
@@ -914,7 +918,7 @@ export class HoorseWebSocketServer {
     const sessionKey = sessionConnectionKey(admitted.principalId, clientId);
     const existing = this.externalSessionsByKey.get(sessionKey);
     if (existing) {
-      this.resumeSession({ ws, message, pending, existing });
+      await this.resumeSession({ ws, message, pending, existing });
       return;
     }
 
@@ -932,7 +936,7 @@ export class HoorseWebSocketServer {
     this.externalSessionsByKey.set(sessionKey, connection);
     pending.identity.sessionId = connection.session.getSessionId();
     this.startTextCompression(ws, message);
-    this.sendToClient(ws, this.createServerInfoMessage(connection.session));
+    this.sendToClient(ws, await this.createServerInfoMessage(connection.session));
     this.connectedClientsNotifier.notify();
     this.logConnected(connection.connectionLogger, pending, false);
   }
@@ -1051,12 +1055,12 @@ export class HoorseWebSocketServer {
       closeReason,
     );
   }
-  private resumeSession(params: {
+  private async resumeSession(params: {
     ws: WebSocketLike;
     message: WSHelloMessage;
     pending: PendingConnection;
     existing: SessionConnection;
-  }): void {
+  }): Promise<void> {
     const { ws, message, pending, existing } = params;
     if (existing.externalDisconnectCleanupTimeout) {
       clearTimeout(existing.externalDisconnectCleanupTimeout);
@@ -1078,11 +1082,11 @@ export class HoorseWebSocketServer {
     this.sessions.set(ws, existing);
     pending.identity.sessionId = existing.session.getSessionId();
     this.startTextCompression(ws, message);
-    this.sendToClient(ws, this.createServerInfoMessage(existing.session));
+    this.sendToClient(ws, await this.createServerInfoMessage(existing.session));
     this.connectedClientsNotifier.notify();
     this.logConnected(pending.connectionLogger, pending, true);
   }
-  private buildServerInfoStatusPayload(session: Session): ServerInfoStatusPayload {
+  private async buildServerInfoStatusPayload(session: Session): Promise<ServerInfoStatusPayload> {
     return {
       status: "server_info",
       serverId: this.serverId,
@@ -1090,14 +1094,15 @@ export class HoorseWebSocketServer {
       version: this.daemonVersion,
       permissions: session.getPermissions(),
       ...(this.e2eePublicKey ? { e2eePublicKey: this.e2eePublicKey } : {}),
+      deleteMovesToTrash: await trashDeletionAvailable(this.wsConfig.fileDelete),
     };
   }
-  private createServerInfoMessage(session: Session): WSOutboundMessage {
+  private async createServerInfoMessage(session: Session): Promise<WSOutboundMessage> {
     return {
       type: "session",
       message: {
         type: "status",
-        payload: this.buildServerInfoStatusPayload(session),
+        payload: await this.buildServerInfoStatusPayload(session),
       },
     };
   }

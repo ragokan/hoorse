@@ -106,6 +106,23 @@ export interface HostLink extends AppStateTarget {
  */
 export const APP_VERSION = `nsh-${appInfo().version?.trim() || MIN_DAEMON_VERSION}`;
 
+/**
+ * A daemon's `server_info` payload as core's ServerInfo, or null when there is none. Missing
+ * fields are normalized: `deleteMovesToTrash` is true only when the daemon reports it.
+ */
+export function toServerInfo(info: unknown): ServerInfo | null {
+  if (!info || typeof info !== "object") return null;
+  const payload = info as Record<string, unknown>;
+  return {
+    serverId: payload.serverId as string,
+    hostname: typeof payload.hostname === "string" ? payload.hostname : undefined,
+    version: typeof payload.version === "string" ? payload.version : undefined,
+    permissions: Array.isArray(payload.permissions) ? (payload.permissions as string[]) : [],
+    ...(typeof payload.e2eePublicKey === "string" ? { e2eePublicKey: payload.e2eePublicKey } : {}),
+    deleteMovesToTrash: payload.deleteMovesToTrash === true,
+  };
+}
+
 export interface HostConnectionOptions {
   /**
    * How long a remote host that hasn't answered reads "connecting" after the app opens
@@ -414,6 +431,7 @@ export class HostConnection implements HostLink {
         () => listener({ status: "loading" }),
       ),
     createDirectory: (input) => this.forward((inner) => inner.createDirectory(input)),
+    deleteEntry: (input) => this.forward((inner) => inner.deleteEntry(input)),
     getDirectorySuggestions: (input) => this.forward((inner) => inner.getDirectorySuggestions(input)),
     requestDownloadToken: (cwd, path) => this.forward((inner) => inner.requestDownloadToken(cwd, path)),
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),
@@ -730,15 +748,8 @@ export class HostConnection implements HostLink {
 
   /** The client's last server_info as core's ServerInfo, set on `serverInfo()`. */
   private readServerInfo(client: DaemonClient): ServerInfo | null {
-    const info = client.getLastServerInfoMessage() as (ServerInfo & Record<string, unknown>) | null;
-    if (!info) return null;
-    const next: ServerInfo = {
-      serverId: info.serverId,
-      hostname: typeof info.hostname === "string" ? info.hostname : undefined,
-      version: typeof info.version === "string" ? info.version : undefined,
-      permissions: Array.isArray(info.permissions) ? (info.permissions as string[]) : [],
-      ...(typeof info.e2eePublicKey === "string" ? { e2eePublicKey: info.e2eePublicKey } : {}),
-    };
+    const next = toServerInfo(client.getLastServerInfoMessage());
+    if (!next) return null;
     this.infoSignal.set(next);
     for (const listener of [...this.infoListeners]) listener(next);
     return next;

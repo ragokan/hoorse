@@ -18,6 +18,7 @@ import type {
   EventFrame,
   EventsHandle,
   FileContent,
+  FileDeleteResponse,
   FileEntryResponse,
   FileSubscription,
   FileVersion,
@@ -540,6 +541,31 @@ export class FakeTransport implements HostTransport {
     if (this.exists(target)) return reply(null, `"${name}" already exists`);
     this.emptyDirs.add(target);
     return reply(this.relative(input.cwd, target), null);
+  }
+
+  /** `deleteEntry` calls, as sent. */
+  readonly fileDeletes: { cwd: string; path: string }[] = [];
+  /** When set, `deleteEntry` refuses with this message (dev/tests). */
+  deleteError: string | null = null;
+
+  /** `DaemonClient.deleteEntry` (Files' Delete): the daemon's folder-root, outside-root and missing checks. */
+  async deleteEntry(input: { cwd: string; path: string }): Promise<FileDeleteResponse> {
+    this.fileDeletes.push(input);
+    await this.fileLatency();
+    const reply = (error: string | null): FileDeleteResponse => ({
+      cwd: input.cwd,
+      path: input.path,
+      success: error === null,
+      error,
+    });
+    if (this.deleteError) return reply(this.deleteError);
+    const root = normalizeAbsolute(input.cwd);
+    const target = this.resolve(input.cwd, input.path);
+    if (target === root) return reply("Cannot delete the project root");
+    if (!target.startsWith(root === "/" ? "/" : root + "/")) return reply("Access outside of the folder is not allowed");
+    if (!this.exists(target)) return reply("Requested path does not exist");
+    this.removeTree(target);
+    return reply(null);
   }
 
   async getDirectorySuggestions(input: DirectorySuggestionsInput): Promise<DirectorySuggestions> {

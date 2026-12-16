@@ -43,6 +43,8 @@ export class FakeLink implements HostLink {
        * `connectedClients`. Off by default, so Devices says the connection can't list clients.
        */
       connectedClients?: boolean;
+      /** The daemon reports Files' Delete moves entries to the Trash (default false). */
+      deleteMovesToTrash?: boolean;
     } = {},
   ) {
     this.statusSignal = signal<ConnectionStatus>(options.status ?? "online");
@@ -53,12 +55,20 @@ export class FakeLink implements HostLink {
       hostname: options.hostname ?? "studio",
       version: options.version ?? "fixture",
       permissions: ["session.read", "session.write", "files.read", ...(options.connectedClients ? ["daemon.read"] : [])],
+      deleteMovesToTrash: options.deleteMovesToTrash ?? false,
     };
   }
 
   /** Sets the hello's daemon `version`; `serverInfo()` readers update (an outdated-daemon test). */
   setVersion(version: string) {
     this.info = { ...this.info, version };
+    this.infoVersion.set(this.infoVersion() + 1);
+  }
+
+  /** Sets whether the daemon reports Files' Delete moves entries to the Trash. */
+  setDeleteMovesToTrash(deleteMovesToTrash: boolean) {
+    if (this.info.deleteMovesToTrash === deleteMovesToTrash) return;
+    this.info = { ...this.info, deleteMovesToTrash };
     this.infoVersion.set(this.infoVersion() + 1);
   }
 
@@ -120,6 +130,8 @@ export interface FixtureCoreOptions extends FakeTransportOptions {
   tails?: TailStorage;
   /** The daemon version the hosts' hellos report (default "fixture", not a version: no outdated callout). */
   version?: string;
+  /** The hosts report Files' Delete moves entries to the Trash (default false: permanent). */
+  deleteMovesToTrash?: boolean;
 }
 
 /** A Core with a local fixture host (and an offline second host) over fake transports. */
@@ -130,7 +142,7 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
   const local = new FakeTransport(buildFixture(now), options);
   // The local fixture host plays this Mac's daemon: isLocal() is true for it, false for buildbox.
   const stores = [
-    new HostStore("local", () => localEntry, new FakeLink(local, { hostname: localHostname, localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false }), {
+    new HostStore("local", () => localEntry, new FakeLink(local, { hostname: localHostname, localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false }), {
       tails: options.tails ? createTailStore({ storage: options.tails, key: "local" }) : null,
       replica: options.tails ? createReplicaStore(options.tails, "local") : null,
     }),
@@ -138,7 +150,7 @@ export function createFixtureCore(options: FixtureCoreOptions = {}): Core {
   if (options.offlineHost ?? true) {
     const remoteEntry: HostEntry = { id: "buildbox", kind: "remote", label: "Build box", url: "ws://buildbox.local:3737/ws" };
     const remote = new FakeTransport(buildRemoteFixture(now), { ...options, serverId: "srv_fixture_remote" });
-    const link = new FakeLink(remote, { hostname: "buildbox", localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false });
+    const link = new FakeLink(remote, { hostname: "buildbox", localServerId: local.serverId, version: options.version, connectedClients: options.connectedClients ?? false, deleteMovesToTrash: options.deleteMovesToTrash ?? false });
     const store = new HostStore("buildbox", () => remoteEntry, link);
     stores.push(store);
     // Show it with last-known data and "Unknown" statuses, like a host that dropped.

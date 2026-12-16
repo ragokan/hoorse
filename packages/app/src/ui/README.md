@@ -264,7 +264,7 @@ never compact, and touch is not its primary input. Every branch below is pointer
 
 What the controls do with it:
 
-- `Dialog` is the card in a wide window and a `BottomSheet` in the compact layout (adaptive-modal-sheet.tsx): snap
+- `Dialog`'s header title shows up to two lines before it truncates. `Dialog` is the card in a wide window and a `BottomSheet` in the compact layout (adaptive-modal-sheet.tsx): snap
   points 65 % and 90 % (`snapPoints`), the 0.52 backdrop, the same header, the content scrolling in what shows
   (padding 24, gap 16) and the footer at its bottom. `fitContent`: as tall as its content up to 80 %, header and
   content in one scroller and the footer under it, so a one-field form stands on the keyboard with nothing empty

@@ -1,7 +1,7 @@
 # Files
 
 The side panel's **Files** tab (the folder's file tree) and **file** tabs (the read-only viewer). Files is
-**read-only**: it has no editor, Save, Find in file, create/rename/duplicate/delete, HTML preview, Size or Modified sort, or syntax colors for an editor.
+**read-only apart from Delete**: it has no editor, Save, Find in file, create/rename/duplicate, HTML preview, Size or Modified sort, or syntax colors for an editor. Delete removes a file or folder for good (no Trash), after a confirm dialog.
 
 `src/features/index.ts` registers it with the rest of the features (`registerFeatures`):
 
@@ -42,8 +42,8 @@ file tabs this way.
     Source; Preview stays one press away).
 - **File actions** are one shared menu (`components/file-actions-menu.tsx`): Open file, Open in default app,
   Reveal in Files (not on the tree's own rows), Copy path, Copy relative path, Reveal in Finder, Add to chat
-  (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, and for a
-  folder row Open in Zed (the shell's `directoryEditorOpener`, on this Mac or over SSH). The
+  (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, Open in Zed
+  for a folder row (the shell's `directoryEditorOpener`, on this Mac or over SSH), and Delete last. The
   file tab's menu (`file-tab-menu.tsx`) and the Files tree use it. Dragging a file row onto the session
   (pointer platforms; NSH has no drag source, so an in-app pan in `../composer/folder-drag.ts` carries
   the folder-file payload to the session's drop sink) attaches it the same way. Open in default app and Reveal in Finder run
@@ -62,6 +62,37 @@ file tabs this way.
 - **Large files**: up to 10 MiB open as source (`MAX_VIEWABLE_BYTES`); larger ones say "This file is too large
   to display". Binary files show the binary state; images open in the zoomable image panel.
 
+## Delete (`fs.entry.delete`)
+
+The menu's last item, after a separator: destructive text and the trash glyph, on a file (tree row, filter
+result, file tab, the sheet's file actions) and on a folder row; never on the project root. The menu item is
+always "Delete". It always asks first through `confirmDialog` (`state/host-actions.ts`
+`deleteExplorerEntry`), with the wording for what the daemon will do, read from the host's
+`server_info.deleteMovesToTrash` before asking:
+
+- **Trash** (`deleteMovesToTrash: true`): "Move <name> to the Trash?" or "Move the folder <name> and
+  everything in it to the Trash?", message "You can restore it from the Trash.", Cancel and a destructive
+  "Move to Trash"; success toasts "Moved <name> to the Trash".
+- **Permanent** (the capability is absent or false): "Delete <name>?" or "Delete the folder <name> and
+  everything in it?", message "This can't be undone.", Cancel and a destructive Delete; success toasts
+  "Deleted <name>".
+
+`FilesApi.delete` calls `HostTransport.deleteEntry` (`fs.entry.delete.request` / `.response`, permission
+`files.write`). The daemon's `deleteExplorerEntry` resolves the path inside the canonical project folder
+(lexically and after `realpath` of the parent), refuses the root itself ("Cannot delete the project root"),
+paths outside it and symlinks whose target escapes the folder ("Access outside of the folder is not allowed");
+a link that stays inside is removed as a link. Every guard runs before any command. With the guards passed,
+the daemon moves the entry to the Trash when the platform has its command (`file-explorer/trash.ts`): on
+macOS `/usr/bin/trash` when it exists, run with the resolved path as one argument, no shell and an absolute
+executable path; on Linux `gio trash` when `gio` is on PATH. Otherwise it deletes permanently with
+`fs.rm(path, { recursive: true })` (a folder with everything in it). A failing Trash command reports its
+stderr (or exit code) and never falls back to permanent deletion. `server_info.deleteMovesToTrash` reports the
+same platform check. `FileObserver.recheckRemoved` re-checks watched files under the removed path so their
+tabs report the deleted state even when the directory watcher misses a parent folder's removal.
+
+After success `dropExplorerEntry` removes the row (with cached listings and expanded paths under it) and the
+toast confirms; a failed call shows the daemon's message with `toast.error` and keeps the row.
+
 ## iPad and Android
 
 One component with branches (`isCompact()` and `isNative` from `src/app`, read inside JSX; sizes from `src/ui`). The
@@ -70,7 +101,7 @@ panel around it is the shell's: a column on the Mac and a wide iPad, a bottom sh
 | Where | Mac | iPad and Android |
 |---|---|---|
 | Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
-| Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones; no Reveal in Finder, Open in default app or editors (no desktop host) |
+| Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones (Delete is one 44 pt row); no Reveal in Finder, Open in default app or editors (no desktop host) |
 | Filter field | stays focused | `releaseFilterKeyboard` (`logic/filter-keyboard.ts`): a file opened from the tree or the results first blurs the filter if it has the focus, so its software keyboard goes |
 | Source viewer | the read-only Editor, one per file; a line target is revealed once per request | the same Editor (a tap does not raise the soft keyboard); its sideways scroll reaches the drawer (`ReadOnlyCodeView`) |
 | Markdown preview | 16 pt side margins | 12 pt below 600 pt (`px-3 md:px-4`) |
@@ -105,11 +136,15 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
   - `markdown-images.test.ts`, `markdown-document.test.ts`
     (4: front matter table, the 64 KiB cap), `tree.test.ts` (3: folders first, then by name), `paths.test.ts` (3:
     filesystem roots).
-  - `files.test.tsx` (17): tree and its saved state, toolbar without sort or new-entry controls, source with
+  - `files.test.tsx` (27): tree and its saved state, toolbar without sort or new-entry controls, source with
     its toolbar, following disk changes and deletion, the Preview | Source control and each view's scroll
     position, HTML as source, a 2,500-line file in one Editor, a line target, Markdown over 1 MiB on Source, front
-    matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with no
-    create / rename / duplicate / delete, and Files as the only fixed tab with New Side chat the only "+" item.
+    matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with Delete
+    last and no create / rename / duplicate, Files as the only fixed tab with New Side chat the only "+" item,
+    and Delete: the permanent confirm dialog with the file and folder wording, the Trash wording from a host that
+    advertises `deleteMovesToTrash`, Cancel keeps the file, confirming removes it through the fixture transport
+    and toasts, the tree drops the row and its subtree, an open tab shows "The file was deleted.", and a failed
+    delete (including a failed Trash command) shows the daemon's message and keeps the row.
   - `files-links.test.tsx` (6): `files.reveal` (from another tab, a folder with `expand`, a path outside the
     folder refused), the image panel, a Markdown web link and relative link, a link to a line, and a relative
     image read from the host and drawn by the preview, with a missing one reading "Old diagram (unavailable)"
@@ -121,12 +156,14 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
     kept and read again (it fails with the refresh off), the "Reconnecting…" mark, a file tab waiting, the filter.
 - `nsh test --target web` screenshots, saved under `artifacts/files/` and inspected: `files.screenshots.test.tsx`
   (01 to 08: tree, context menu, filter, source, Markdown preview and source, "+" menu, tab menu),
+- Daemon delete: `packages/server/src/server/file-explorer/service.test.ts` (permanent fallback; refuses the root, outside paths and symlink escapes; moves entries with injected macOS `/usr/bin/trash` and Linux `gio trash` runners, including a stand-in `gio` script without a shell; guards run before the command; a failed Trash command is reported and deletes nothing), `observer.test.ts` (`recheckRemoved`), `session/files/files-session.test.ts` (the response, refusals and Trash command through the handler) and `daemon-e2e/filesystem.e2e.test.ts` (delete over the socket, `server_info.deleteMovesToTrash`, Trash command failure and success; a watched file under a deleted folder reports `missing`).
 - `logic/filter-keyboard.test.ts` (4): `releaseFilterKeyboard` blurs a focused filter on native only, leaves an unfocused one
   alone, and tolerates no field yet.
-- `dev/mobile.test.tsx` (12, headless): Android 412 × 915, iPad 834 × 1194 and 1194 × 834, Split View 375 × 1194 and
+- `dev/mobile.test.tsx` (13, headless): Android 412 × 915, iPad 834 × 1194 and 1194 × 834, Split View 375 × 1194 and
   the Mac. Touch-sized toolbars (44 tall, 44 pt buttons; 36 and 20 on the Mac), the file's toolbar and the header's
   file actions in the sheet (copy path reaches the clipboard; Download for the share sheet; no Finder or default app), a long press
-  selecting a row and opening its menu (no Finder or default app), a filter result opening its file in the
+  selecting a row and opening its menu (no Finder or default app; Delete in the menu, 44 pt tall, and its
+  confirm sheet cancel/delete flow), a filter result opening its file in the
   sheet, a line target scrolled to, the Markdown preview's 12 pt margins at 412 and 375, and the Mac's pointer
   sizes with Reveal in Finder, Open in default app and a folder's Open in Zed (none of them under
   `platform: "android"`, which failed while the gates read `process.platform`). It fails with the touch sizing or the sheet's actions
@@ -141,15 +178,15 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
 - Not checked by a test through `press`: the headless `press` delivers a press to the view it names wherever the position falls (the same result with the slop taken out), and no ancestor of the toolbar hears presses to aim at it from beside the button. The resolved `hitSlop` values are checked in `src/ui/controls/icon-button.test.ts`; it is NSH's documented `Button` `hitSlop`, passed through; typed and built.
 - Dev entries: `dev/Entry.tsx` runs the fixture app with extra files from `dev/fixture-files.ts`. Open a session
   route, then press ⌘L. A test plays the host app: `app.host.send("files.touch", { path, content })` (`content:
-  null` deletes), `"files.link", { status }` (the fixture host's connection), `"files.openLine", { path,
+  null` deletes), `"files.fail-delete", { error }`, `"files.delete-moves-to-trash", { enabled }`,
+  `"files.link", { status }` (the fixture host's connection), `"files.openLine", { path,
   lineStart? }`, `"files.reveal", { path, expand }`. Each file the host reads is recorded in Storage
   (`@hoorse:files-dev/reads`); Add to chat has no composer there, so a stand-in handler records each request
   (`@hoorse:files-dev/add-to-chat`).
 
 ## TODO
 
-- Core's `FilesApi` still has `write` / `create` / `rename` / `duplicate` / `delete`;
-  nothing here calls them.
+- Core's `FilesApi` has `delete` for Files; it has no `write`, `create`, `rename` or `duplicate`.
 - `requestCloseSidePanelTab` and the kind's `beforeClose` stay in the app; Files no longer registers one.
 
 ## Notes for maintainers

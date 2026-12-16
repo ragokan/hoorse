@@ -1,5 +1,5 @@
 import { promises as fileSystem } from "node:fs";
-import { mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -275,6 +275,26 @@ describe("FileObserver", () => {
     expect(updates).toEqual(["ready", "ready"]);
     third.unsubscribe();
     fourth.unsubscribe();
+  });
+
+  test("recheckRemoved reports a deleted folder's watched files missing", async () => {
+    const root = await realpath(await workspace());
+    await mkdir(path.join(root, "docs"));
+    await writeFile(path.join(root, "docs", "plan.md"), "plan\n", "utf8");
+    const controls = new ObservationControls();
+    const observer = new FileObserver(controls);
+    const updates: string[] = [];
+    const subscription = await observer.subscribe({ cwd: root, path: "docs/plan.md" }, (version) =>
+      updates.push(version.status),
+    );
+
+    await rm(path.join(root, "docs"), { recursive: true });
+    observer.recheckRemoved(path.join(root, "docs"));
+    const deadline = Date.now() + 1000;
+    while (updates.length === 0 && Date.now() < deadline) await Bun.sleep(5);
+
+    expect(updates).toEqual(["missing"]);
+    subscription.unsubscribe();
   });
 
   test("publishes deletion without dropping the subscription", async () => {
