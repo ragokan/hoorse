@@ -4,7 +4,7 @@ import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { lineHeight, textSize, UiText } from "../text";
 import { CONTROL_HEIGHTS, cx } from "./shared";
-import { clearButtonHitSlop, floorSlop } from "./hit-slop";
+import { clearButtonHitSlop, floorSlop, verticalHitSlop } from "./hit-slop";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 
 export type FieldSize = "xs" | "sm" | "md";
@@ -62,6 +62,8 @@ export function settingsFieldHitSlop(sizing: ControlSizing = controlSizing()): P
 const TEXT_ALIGN = { left: "text-left", right: "text-right" } as const;
 
 export interface TextFieldProps {
+  /** The box's test id. A press on the box focuses the input (the press area). */
+  boxTestID?: string;
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
@@ -128,8 +130,10 @@ export function textEntryInputProps(props: Pick<TextFieldProps, "autoCorrect" | 
  * `surface2` chrome sized like the field controls, the text
  * at `round(size × 1.4)` line height, no ring, `surface3` on hover, plus the 2 px
  * `accent` ring while focused; half opacity disabled; placeholder `foreground-muted`.
+ * A tap anywhere in the box focuses the input.
  */
 export function TextField(props: TextFieldProps) {
+  let input: InputRef | undefined;
   const focused = signal(false);
   const composing = signal(false);
   effect(() => {
@@ -147,6 +151,9 @@ export function TextField(props: TextFieldProps) {
   };
   return (
     <View
+      testID={props.boxTestID}
+      onPress={() => input?.focus()}
+      hitSlop={plain() || props.multiline ? undefined : verticalHitSlop(FIELD_HEIGHT[size()])}
       class={cx(
         "flex-row items-center gap-2",
         plain() ?? cx("bg-surface2", CHROME[size()], FIELD_STATES),
@@ -176,6 +183,9 @@ export function TextField(props: TextFieldProps) {
         accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
         testID={props.testID}
         hitSlop={props.chrome === "settings" ? settingsFieldHitSlop() : undefined}
+        ref={(node) => {
+          input = node;
+        }}
         {...textEntryInputProps(props)}
         class={cx(
           "min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted",
@@ -245,6 +255,8 @@ export function FormField(props: FormFieldProps) {
 }
 
 export interface SearchFieldProps {
+  /** The row's test id. A press on the row focuses the input (the press area). */
+  boxTestID?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -264,17 +276,26 @@ export interface SearchFieldHandle {
 /** The clear cross (14 pt) and the gap before it (`gap-2`): the text keeps this far from the field's end while the cross shows. */
 const CLEAR_CROSS_INSET = 14 + 8;
 
+/** The search row's height: the 20 pt line, 6 pt above and below (`py-1.5`), and the 1 pt border. */
+const SEARCH_FIELD_HEIGHT = 34;
+
 /**
  * A `surface1` row with a 1 px `border`, radius 6, padding 6×12, max width 420,
  * a 14 pt muted search glyph and a clear cross once there is text; focused it turns `surface2`.
  * The cross is overlaid in the end padding, so typing never narrows the field; the text inset keeps it clear of the cross.
+ * A tap anywhere on the row focuses the input.
  */
 export function SearchField(props: SearchFieldProps) {
   let input: InputRef | undefined;
   let focused = false;
   props.ref?.({ isFocused: () => focused, blur: () => input?.blur() });
   return (
-    <View class="min-w-0 max-w-[420px] flex-1 flex-row items-center gap-2 rounded-md border border-border-over-page bg-surface1 px-3 py-1.5 focus-within:bg-surface2">
+    <View
+      testID={props.boxTestID}
+      onPress={() => input?.focus()}
+      hitSlop={verticalHitSlop(SEARCH_FIELD_HEIGHT)}
+      class="min-w-0 max-w-[420px] flex-1 flex-row items-center gap-2 rounded-md border border-border-over-page bg-surface1 px-3 py-1.5 focus-within:bg-surface2"
+    >
       <Icon name="search" size={14} color="foreground-muted" />
       <Input
         value={props.value}
