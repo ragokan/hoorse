@@ -123,7 +123,7 @@ export function SelectTrigger(props: SelectTriggerProps) {
         "aria-expanded:outline-2 aria-expanded:outline-accent aria-expanded:outline-offset-1",
         props.disabled && "opacity-50",
       )}
-      hitSlop={props.hitSlop}
+      hitSlop={selectTriggerHitSlop(size(), props.hitSlop)}
     >
       <UiText
         size="base"
@@ -289,7 +289,7 @@ function TitledSelect(props: SelectProps) {
   return (
     <ComboboxPopover
       trigger={
-        <View role="button" accessibilityLabel={`${props.accessibilityLabel} (${display()})`} hitSlop={props.hitSlop} testID={props.testID}>
+        <View role="button" accessibilityLabel={`${props.accessibilityLabel} (${display()})`} hitSlop={props.trigger ? props.hitSlop : selectTriggerHitSlop(props.size ?? "md", props.hitSlop)} testID={props.testID}>
           {props.trigger ?? (
             <SelectTrigger
               label={display()}
@@ -324,6 +324,14 @@ function TitledSelect(props: SelectProps) {
 /** A dropdown trigger's press slop: its button height lifted to the press floor vertically (6 pt on the 32 pt sm, 7 on the 30 pt xs); none on a pointer, and none at md, which is already 44. */
 export function dropdownTriggerHitSlop(size: ButtonSize = "sm", sizing: ControlSizing = controlSizing()): Partial<Edges> {
   return verticalHitSlop(BUTTON_HEIGHT[size], sizing);
+}
+
+/**
+ * A select trigger's press slop: a sm trigger (32 pt) lifts its vertical sides to 44 on touch, as the dropdown trigger does;
+ * md is 44 already, and a caller's own slop wins (a gap cap, or a trigger whose frame is taller).
+ */
+export function selectTriggerHitSlop(size: "sm" | "md", hitSlop?: number | Partial<Edges>, sizing: ControlSizing = controlSizing()): number | Partial<Edges> {
+  return hitSlop ?? dropdownTriggerHitSlop(size, sizing);
 }
 
 export interface DropdownTriggerProps {

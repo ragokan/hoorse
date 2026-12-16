@@ -1,8 +1,10 @@
 // History's filter menus: last active (presets or a typed number of days), folder and subagents,
 // each an outlined dropdown trigger over a menu of choices with a check column.
-import { View } from "nsh";
+import { type Edges, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import { BareInput, DropdownTrigger, editingTextEntry, Menu, MenuItem, UiText } from "../../../ui";
+import { dropdownTriggerHitSlop } from "../../../ui/controls/select";
+import type { ControlSizing } from "../../../ui/mobile/sizing";
 import {
   ageOptions,
   historyAgeDays,
@@ -13,6 +15,14 @@ import {
   type HistoryFilters,
   type HistoryFolderOption,
 } from "../logic/filters";
+
+/**
+ * The filter wrapper's press slop: its DropdownTrigger is 32 pt (sm) on a wide layout and 44 compact (md). The press
+ * target is this wrapper, so it takes the trigger's vertical lift itself (the trigger's own slop sits inside it).
+ */
+export function valueFilterHitSlop(compact: boolean, sizing?: ControlSizing): Partial<Edges> {
+  return dropdownTriggerHitSlop(compact ? "md" : "sm", sizing);
+}
 
 interface FilterOption<Value> {
   value: Value;
@@ -38,7 +48,7 @@ function ValueFilter<Value extends string>(props: {
       testID={`sessions-${props.kind}-filter-menu`}
       compactMode="sheet"
       trigger={
-        <View role="button" accessibilityLabel={`${props.title}: ${label()}`} testID={`sessions-${props.kind}-filter-trigger`}>
+        <View role="button" accessibilityLabel={`${props.title}: ${label()}`} testID={`sessions-${props.kind}-filter-trigger`} hitSlop={valueFilterHitSlop(isCompact())}>
           {/* Trigger size: `size={compact ? "md" : "sm"}`. */}
           <DropdownTrigger label={label()} size={isCompact() ? "md" : "sm"} />
         </View>

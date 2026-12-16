@@ -7,6 +7,9 @@ import { Icon } from "../icons/Icon";
 import { type ComboboxOption, ComboboxPopover } from "./combobox-popover";
 import { isCompact } from "../../app/platform/form-factor";
 import { cx } from "./shared";
+import { verticalHitSlop } from "./hit-slop";
+import type { ControlSizing } from "../mobile/sizing";
+import type { Edges } from "nsh";
 
 /** The filter's "every host" value (ALL_HOSTS_OPTION_ID). */
 export const ALL_HOSTS = "__all_hosts__";
@@ -39,6 +42,8 @@ export interface HostFilterProps<H extends HostFilterHost> {
    */
   compact?: boolean;
   triggerTestID?: string;
+  /** The trigger's press slop: by default its 32 pt frame lifts to 44 on touch (6 a side); a caller's own value wins. */
+  hitSlop?: number | Partial<Edges>;
   /** The popover's; rows are `<testID>-item-<host id>` (`-item-__all_hosts__` for All hosts). */
   testID?: string;
   /** Each row's test id by host id (`hostOptionTestID`), over the `testID` one. */
@@ -82,6 +87,11 @@ export function orderHostsLocalFirst<H extends HostFilterHost>(hosts: readonly H
  * the chosen one checked and highlighted first; Up / Down / Return / Escape. With `retryOnOpen`, opening it
  * retries offline hosts.
  */
+/** The trigger's press slop: a 32 pt trigger lifts its vertical sides to 44 on touch; a caller's own value wins. */
+export function hostFilterHitSlop(hitSlop?: number | Partial<Edges>, sizing?: ControlSizing): number | Partial<Edges> {
+  return hitSlop ?? verticalHitSlop(32, sizing);
+}
+
 export function HostFilter<H extends HostFilterHost>(props: HostFilterProps<H>) {
   const includeAll = () => props.includeAllHost !== false;
   const label = () => hostFilterLabel(props.hosts, props.label, props.selectedHost, includeAll());
@@ -118,6 +128,7 @@ export function HostFilter<H extends HostFilterHost>(props: HostFilterProps<H>) 
             focusable
             accessibilityLabel={`Filter: ${label()}`}
             testID={props.triggerTestID}
+            hitSlop={hostFilterHitSlop(props.hitSlop)}
             class={cx(
               "flex-row items-center gap-1.5 self-start rounded-md border border-border-over-page bg-surface1 px-3 py-1.5 hover:bg-surface2 active:bg-surface3",
               props.compact && "min-w-0 shrink overflow-hidden",

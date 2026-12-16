@@ -24,6 +24,9 @@ import {
 } from "../../app";
 import { fixedTabsShown, WORK_TAB_ID } from "../../app/panels/side-panel-store";
 import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText } from "../../ui";
+import { verticalHitSlop } from "../../ui/controls/hit-slop";
+import type { Edges } from "nsh";
+import { controlSizing, type ControlSizing } from "../../ui/mobile/sizing";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
 import { useWorkSummary } from "../work";
 
@@ -31,6 +34,15 @@ import { useWorkSummary } from "../work";
 const TAB_ICON_SIZE = 14;
 /** buttonControlHeight.xs: "+" is as tall as a tab, and square. */
 const NEW_TAB_SIZE = 28;
+
+/**
+ * The "+" is a 28 pt square (its style overrides the IconButton's touch frame). On touch its top and bottom reach 44 (8 a side);
+ * sideways it stops at the Files tab's edge, 4 pt away, so the two presses never overlap. The pointer keeps 4 a side.
+ */
+export function newTabHitSlop(sizing: ControlSizing = controlSizing()): number | Partial<Edges> {
+  if (sizing !== "touch") return 4;
+  return { ...verticalHitSlop(NEW_TAB_SIZE, sizing), left: 4, right: 4 };
+}
 const MENU_ICON_SIZE = 14;
 
 function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
@@ -146,6 +158,7 @@ export function SidePanelNewTabMenu(props: { scope?: SidePanelScope }) {
             expanded={open()}
             hasPopup
             style={{ width: NEW_TAB_SIZE, height: NEW_TAB_SIZE }}
+            hitSlop={newTabHitSlop()}
             testID="side-panel-new-tab"
           />
         }

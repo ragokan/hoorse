@@ -3,7 +3,7 @@
 // two lines) and status badge, the trigger (`sm`), the action (`sm` muted, " · host" across hosts) and the
 // run facts (row, wrap, 16 × 4 gaps, 4 above); then a 32 pt `ellipsis` menu (width 220, end) for hosts
 // that allow managing automations.
-import { signal, View } from "nsh";
+import { type Edges, signal, View } from "nsh";
 import {
   canManageAutomation,
   describeAction,
@@ -14,7 +14,18 @@ import {
   statusLabels,
 } from "../../core/ext";
 import { confirmDialog, cx, Icon, Menu, MenuItem, MenuSeparator, Pressable, StatusBadge, UiText } from "../../ui";
+import { verticalHitSlop } from "../../ui/controls/hit-slop";
+import { controlSizing, type ControlSizing } from "../../ui/mobile/sizing";
+import { isCompact } from "../../app/platform/form-factor";
 import { refreshPoolResume, type AutomationRow } from "./model";
+
+/**
+ * The row action is 44 pt below the sm breakpoint and 32 pt from it (`sm:size-8`); a 32 pt frame lifts its vertical sides to
+ * 44 on touch. `isCompact` breaks at md (600 pt), so the 600-640 pt band takes 6 pt of extra slop on its 44 pt frame.
+ */
+export function automationActionHitSlop(compact: boolean = isCompact(), sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  return verticalHitSlop(compact ? 44 : 32, sizing);
+}
 
 export function AutomationListRow(props: {
   row: AutomationRow;
@@ -98,6 +109,7 @@ export function AutomationListRow(props: {
               focusable
               accessibilityLabel={`Actions for ${automation().name}`}
               testID={`automation-menu-${automation().id}`}
+              hitSlop={automationActionHitSlop(isCompact())}
               class="mr-2 mt-2 size-11 items-center justify-center rounded-md sm:size-8"
             >
               <Icon name="dots" size={18} color="foreground-muted" />

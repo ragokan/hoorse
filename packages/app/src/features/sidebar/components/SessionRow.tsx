@@ -1,6 +1,8 @@
 // A session row: press opens the session; right click and the kebab open the session menu. The sidebar lists
 // top-level sessions only: a subagent's status shows on its parent's row.
-import { computed, signal, View, type ViewRef } from "nsh";
+import { computed, type Edges, signal, View, type ViewRef } from "nsh";
+import { slopAtLeast, verticalHitSlop } from "../../../ui/controls/hit-slop";
+import type { ControlSizing } from "../../../ui/mobile/sizing";
 import { isNative, shortcutBadgesVisible, shortcutOf } from "../../../app";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type HostBadgeModel, type SessionNode } from "../../../core";
 import {
@@ -42,6 +44,12 @@ const KEBAB_BOX_CLASS = cx(
   sizingClass("size", { touch: 32, pointer: 20 }),
   sizingClass("mt", { touch: -5, pointer: 0 }).replaceAll("mt-[-", "-mt-["),
 );
+
+/**
+ * The kebab's press slop: 8 on top, bottom and right; 4 on the left, which is the pin's gap, so the kebab's press
+ * never reaches into the pin's frame.
+ */
+export const sidebarKebabHitSlop: Partial<Edges> = { top: 8, bottom: 8, left: 4, right: 8 };
 
 /** The live kebab (workspace menu trigger). */
 const KEBAB_CLASS = cx("group ml-0.5 hover:bg-surface2", KEBAB_BOX_CLASS);
@@ -293,7 +301,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                                     trigger={
                                       <View
                                         role="button"
-                                        hitSlop={8}
+                                        hitSlop={sidebarKebabHitSlop}
                                         accessibilityLabel="Session actions"
                                         testID={`sidebar-session-kebab-${id()}`}
                                         class={KEBAB_CLASS}
@@ -456,6 +464,15 @@ function MetaItem(props: { item: MetaRowItem; hostBadge: HostBadgeModel | null }
 }
 
 /**
+ * The pin's press slop: its vertical sides reach 44 on touch (12 a side on the 20 pt box) and 32 on the pointer (6); sideways
+ * it has none, because the kebab sits 4 pt away and the row's title is the row's own press.
+ */
+export function sidebarPinHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  const vertical = slopAtLeast(20, 6, sizing);
+  return { top: vertical, bottom: vertical };
+}
+
+/**
  * Pin or unpin without opening the menu. It shares the kebab's
  * reveal, so a row's trailing slot keeps its width while hover changes; on touch it is always shown.
  */
@@ -467,8 +484,8 @@ function SessionPinButton(props: { actions: SessionActions }) {
       role="button"
       focusable
       accessibilityLabel={a.pinned() ? "Unpin chat" : "Pin chat"}
-      // The painted box stays the kebab's 20; the slop makes it a 32 target without widening the slot (cb7863397c).
-      hitSlop={6}
+      // The painted box stays the kebab's 20; the slop lifts its height to the press floor without widening the slot (cb7863397c).
+      hitSlop={sidebarPinHitSlop()}
       testID={a.pinned() ? "sidebar-session-unpin" : "sidebar-session-pin"}
       class={cx("size-5 items-center justify-center rounded-[6px] mr-0.5", hovered() && "bg-surface2")}
       onMouseEnter={() => hovered.set(true)}
