@@ -70,6 +70,8 @@ export function createTimelineViewState() {
   const toolSheet = signal<ToolCallSheetState | null>(null);
   /** Disclosure holds requested and not yet settled; nested lists pause following the end while one runs. */
   const disclosureHolds = signal(0);
+  /** The column width a compact tool-image gallery last measured, 0 before any did. Plain: only read when a gallery mounts. */
+  let galleryColumnWidth = 0;
   let markLayoutListener: ((layout: MarkedTextLayout) => void) | null = null;
   let disclosureListener: ((request: DisclosureHoldRequest) => void) | null = null;
 
@@ -154,6 +156,11 @@ export function createTimelineViewState() {
       if (index !== current.index) lightbox.set({ ...current, index });
     },
     closeLightbox: () => lightbox.set(null),
+    /** The column width the last compact gallery measured (not tracked): a gallery mounted later sizes its tiles from it in its first layout. */
+    galleryColumnWidth: () => galleryColumnWidth,
+    setGalleryColumnWidth: (width: number) => {
+      galleryColumnWidth = width;
+    },
     /** The compact tool call sheet (tracked). */
     toolSheet: () => toolSheet(),
     openToolCall: (itemId: string, snap: number) => toolSheet.set({ itemId, snap, open: true }),
