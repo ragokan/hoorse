@@ -29,13 +29,6 @@
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1, which rebuild much faster than the
 # default fat LTO over one codegen unit. The result is not the build that gets installed or benchmarked.
 #
-# A warm release package (no --local) still relinks the fat-LTO runner: ~100 s here and for the iOS simulator. The nsh
-# CLI rewrites .nsh/rust-describe/*/main.rs with the same bytes on every package, and cargo's freshness check is
-# mtime-based (https://github.com/longbridge/nsh/issues/5362). Content fingerprints would skip the relink, but they
-# need unstable cargo flags, they change every crate's metadata hash, and byte identity with a normal build can't be
-# proven anyway, because six of nsh's own crates build nondeterministically from scratch. Revisit when an nsh release
-# writes main.rs only when it changes.
-#
 # It signs with the keychain's one Developer ID Application identity, taken by SHA-1: its
 # designated requirement names the team, not the certificate's common name, so a renewed certificate keeps the
 # Keychain's "Always Allow" answers and the privacy grants. The app is not notarized: it is installed by copy on the
