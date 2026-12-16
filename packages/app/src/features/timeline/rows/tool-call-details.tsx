@@ -1,5 +1,5 @@
 // The body of an expanded tool call (inline in the timeline, at most `maxHeight` tall, scrolling inside).
-import { cleanup, computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
+import { computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
@@ -423,14 +423,10 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const stored = file.uri.startsWith("media:");
   const image = file.mime.startsWith("image/") && (file.uri.startsWith("data:image/") || (stored && !!env));
   // A stored image's preview, read from the host (its original again when opened).
-  const preview = signal<string | "failed" | undefined>(undefined);
-  effect(() => {
-    if (!image || !stored || !env) return;
-    let active = true;
-    void loadStoredOriginal(env.host.api, file.uri, file.mime).then((original) => {
-      if (active) preview.set(original.type === "uri" ? original.uri : "failed");
-    });
-    cleanup(() => (active = false));
+  const preview = computed(async (): Promise<string | undefined> => {
+    if (!image || !stored || !env) return undefined;
+    const original = await loadStoredOriginal(env.host.api, file.uri, file.mime);
+    return original.type === "uri" ? original.uri : "failed";
   });
   const pill = (
     <View class="rounded-lg border border-border-over-page bg-surface1 px-3 py-2">
