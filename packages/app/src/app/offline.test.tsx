@@ -131,6 +131,8 @@ test("trustme: a cold launch offline shows the Dashboard from the last data, and
   expect(app.count("id:trustme-dashboard-offline")).toBe(0);
   expect(app.texts()).toContain("Unknown while the host is offline.");
   expect(app.texts()).not.toContain("Nothing needs you right now.");
+  // The launch cover fades out after the Dashboard is up (on a loaded host it is still there): a press beneath it is refused.
+  await app.waitFor("id:launch-cover", { state: "gone" });
   // An agent whose conversation the device knows opens it, read-only.
   await app.press("id:trustme-dashboard-agent-aurora");
   await app.waitFor("id:user-message", { timeout: 20_000 });
@@ -142,6 +144,8 @@ test("trustme: a host lost in the middle of use keeps the Dashboard on screen", 
   const saved = await warmDashboard("alex");
   const app = await open(ENTRY, { ...PHONE, storage: { ...saved, ...HOUSEHOLD } });
   await app.waitFor("id:trustme-dashboard-agent-grid", { timeout: 20_000 });
+  // The launch cover fades out after the Dashboard is up (on a loaded host it is still there): a press beneath it is refused.
+  await app.waitFor("id:launch-cover", { state: "gone" });
   await app.press("id:offline-go-offline");
   await app.waitUntil(() => app.texts().some((text) => NOTE.test(text)));
   expect(app.texts()).toContain("Hello, Alex");
