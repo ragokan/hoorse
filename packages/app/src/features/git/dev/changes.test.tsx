@@ -118,6 +118,19 @@ test("diff controls: unified/split, wrap, hide whitespace, collapse and expand",
   app.dispose();
 });
 
+test("diff controls: the unified choice survives a resize that keeps the layout wide", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-diff-list");
+  await app.press("id:git-diff-unified");
+  await app.waitFor("id:git-diff-line");
+  await app.setViewport(MAC.width + 160, MAC.height);
+  await app.waitFor("id:git-wide-layout");
+  expect(has(app, "id:git-diff-split-row")).toBe(false);
+  expect(has(app, "id:git-diff-line")).toBe(true);
+  app.dispose();
+});
+
 test("a folder of nested repositories: the pill sums them, the switcher lists them and picks by changes", async () => {
   const app = await openMac();
   await app.host.send("git.nested");
