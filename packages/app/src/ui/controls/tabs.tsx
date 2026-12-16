@@ -13,6 +13,8 @@ export interface TabItem {
   icon?: IconName;
   /** Custom leading glyph (a file icon, an agent mark) in place of `icon`. */
   leading?: JSX.Element;
+  /** Content after the label (a count pill); nothing for a tab without it. */
+  trailing?: JSX.Element;
   /** A 6 pt success dot on the glyph (`unread`, not shown on the active tab; `<testID>-unread`). */
   unread?: boolean;
   /**
@@ -97,6 +99,7 @@ export function Tabs(props: TabsProps) {
                   <UiText size="base" color={active() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
                     {tab().label}
                   </UiText>
+                  <If when={tab().trailing}>{(trailing) => trailing()}</If>
                   <If when={tab().closable}>
                     <View class="absolute bottom-0 right-1 top-0 w-5 items-center justify-center">
                       <View

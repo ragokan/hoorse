@@ -54,8 +54,11 @@ export interface FolderSidePanel {
 }
 
 export const FILES_TAB_ID = "files";
+export const WORK_TAB_ID = "work";
 
 export const EMPTY_SIDE_PANEL: FolderSidePanel = { tabs: [], activeTabId: FILES_TAB_ID, previewTabId: null, open: false };
+
+const NO_FIXED_TABS: ReadonlySet<string> = new Set();
 
 interface State {
   panels: Readonly<Record<string, FolderSidePanel>>;
@@ -66,18 +69,21 @@ export function scopeKey(scope: SidePanelScope): string {
   return `${scope.hostId}\u0000${scope.folder}\u0000${scope.sessionId ?? ""}`;
 }
 
-/** The fixed tab a target stands for (`fixedTabIdFor`): Files. */
+/** The fixed tab a target stands for (`fixedTabIdFor`): Files or Work. */
 export function fixedTabIdFor(target: PanelTarget): string | null {
-  return target.kind === "files" ? FILES_TAB_ID : null;
+  return target.kind === "files" ? FILES_TAB_ID : target.kind === "work" ? WORK_TAB_ID : null;
 }
 
 export function isFixedTabId(tabId: string): boolean {
-  return tabId === FILES_TAB_ID;
+  return tabId === FILES_TAB_ID || tabId === WORK_TAB_ID;
 }
 
-/** Every tab in order: Files, then the closable tabs. */
-export function orderedTabIds(panel: FolderSidePanel): string[] {
-  return [FILES_TAB_ID, ...panel.tabs.map((t) => t.id)];
+/**
+ * Every tab in order: Files, Work when it is shown for the scope, then the closable tabs.
+ * `shownFixedTabs` is the scope's shown fixed tabs (`fixedTabsShown`).
+ */
+export function orderedTabIds(panel: FolderSidePanel, shownFixedTabs: ReadonlySet<string> = NO_FIXED_TABS): string[] {
+  return [FILES_TAB_ID, ...(shownFixedTabs.has(WORK_TAB_ID) ? [WORK_TAB_ID] : []), ...panel.tabs.map((t) => t.id)];
 }
 
 function createTabId(): string {
@@ -110,6 +116,10 @@ export interface SidePanelStore {
   selectSidePanelTab(scope: SidePanelScope, tabId: string): void;
   closeSidePanelTabs(scope: SidePanelScope, tabIds: readonly string[]): void;
   selectRelativeSidePanelTab(scope: SidePanelScope, delta: number): void;
+  /** The fixed tabs shown in the scope's panel (Work is shown while its session has content). */
+  fixedTabsShown(scope: SidePanelScope): ReadonlySet<string>;
+  /** Shows or hides a fixed tab in the scope's panel (Work: gone while selected selects Files). */
+  setFixedTabShown(scope: SidePanelScope, tabId: string, shown: boolean): void;
   activeSidePanelFile(scope: SidePanelScope): { path: string; lineStart?: number; lineEnd?: number } | null;
   setSidePanelOpen(scope: SidePanelScope, open: boolean): void;
   toggleSidePanel(scope: SidePanelScope): void;
@@ -128,7 +138,16 @@ function createSidePanelStore(): SidePanelStore {
   const state = signal<State>({ panels: {}, width: SIDE_PANEL_DEFAULT_WIDTH });
   const focusByScope = signal<ReadonlyMap<string, SidePanelFocus>>(new Map());
   const sheetOpenKeys = signal<ReadonlySet<string>>(new Set());
+  /** The fixed tabs shown per scope (not saved): Work is shown while the session has work content. */
+  const shownFixedTabs = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   let loaded = false;
+
+  const shownFixedFor = (scope: SidePanelScope): ReadonlySet<string> => {
+    const set = shownFixedTabs().get(scopeKey(scope));
+    return set && set.size ? set : NO_FIXED_TABS;
+  };
+  const shownFixedForUntracked = (scope: SidePanelScope): ReadonlySet<string> =>
+    untracked(shownFixedTabs).get(scopeKey(scope)) ?? NO_FIXED_TABS;
 
   function save() {
     const s = state();
@@ -159,6 +178,35 @@ function createSidePanelStore(): SidePanelStore {
 
   function sidePanel(scope: SidePanelScope): FolderSidePanel {
     return state().panels[scopeKey(scope)] ?? EMPTY_SIDE_PANEL;
+  }
+
+  function fixedTabsShown(scope: SidePanelScope): ReadonlySet<string> {
+    return shownFixedFor(scope);
+  }
+
+  /**
+   * Shows or hides a fixed tab in the scope's panel. Work exists for session scopes only. When the
+   * tab leaves while it is selected, Files takes the selection.
+   */
+  function setFixedTabShown(scope: SidePanelScope, tabId: string, shown: boolean): void {
+    if (tabId !== WORK_TAB_ID || scope.sessionId === null) return;
+    const key = scopeKey(scope);
+    const current = untracked(shownFixedTabs);
+    const has = current.get(key)?.has(tabId) ?? false;
+    // An empty set records that this scope's Work visibility is known (hidden); a missing key means unknown yet.
+    if (has !== shown || !current.has(key)) {
+      const tabs = new Set(current.get(key) ?? []);
+      if (shown) tabs.add(tabId);
+      else tabs.delete(tabId);
+      const next = new Map(current);
+      next.set(key, tabs);
+      shownFixedTabs.set(next);
+    }
+    if (!shown) {
+      // The tab is gone (or was never shown this run, e.g. a saved active Work tab with no content).
+      const panel = untracked(() => sidePanel(scope));
+      if (panel.activeTabId === tabId) setPanel(scope, (current) => (current.activeTabId === tabId ? { ...current, activeTabId: FILES_TAB_ID } : current));
+    }
   }
 
   function sidePanelFocus(scope: SidePanelScope): SidePanelFocus {
@@ -217,8 +265,9 @@ function createSidePanelStore(): SidePanelStore {
       const open = panel.open;
       const fixed = fixedTabIdFor(input.target);
       if (fixed) {
-        shown = fixed;
-        return { ...panel, activeTabId: fixed, open };
+        const visible = fixed === FILES_TAB_ID || shownFixedForUntracked(input.scope).has(fixed);
+        shown = visible ? fixed : FILES_TAB_ID;
+        return { ...panel, activeTabId: shown, open };
       }
       const key = resourceKeyOf(input.target);
       const existing = panel.tabs.find((t) => resourceKeyOf(t.target) === key);
@@ -292,6 +341,7 @@ function createSidePanelStore(): SidePanelStore {
   function setSidePanelTabState(scope: SidePanelScope, tabId: string, tabState: JsonValue | undefined): void {
     setPanel(scope, (panel) => {
       if (isFixedTabId(tabId)) {
+        if (tabId !== FILES_TAB_ID) return panel;
         if (panel.fixedTabStates?.files === tabState) return panel;
         const fixedTabStates: FixedTabStates = { ...panel.fixedTabStates };
         if (tabState === undefined) delete fixedTabStates.files;
@@ -311,7 +361,7 @@ function createSidePanelStore(): SidePanelStore {
 
   function selectSidePanelTab(scope: SidePanelScope, tabId: string): void {
     setPanel(scope, (panel) =>
-      panel.activeTabId === tabId || !orderedTabIds(panel).includes(tabId) ? panel : { ...panel, activeTabId: tabId },
+      panel.activeTabId === tabId || !orderedTabIds(panel, shownFixedForUntracked(scope)).includes(tabId) ? panel : { ...panel, activeTabId: tabId },
     );
   }
 
@@ -325,7 +375,7 @@ function createSidePanelStore(): SidePanelStore {
     setPanel(scope, (panel) => {
       const closing = new Set(tabIds.filter((id) => !isFixedTabId(id)));
       if (!panel.tabs.some((t) => closing.has(t.id))) return panel;
-      const order = orderedTabIds(panel);
+      const order = orderedTabIds(panel, shownFixedForUntracked(scope));
       let activeTabId = panel.activeTabId;
       if (closing.has(activeTabId)) {
         closedSelected = true;
@@ -344,10 +394,10 @@ function createSidePanelStore(): SidePanelStore {
     if (closedSelected) setSidePanelFocus(scope, "chat");
   }
 
-  /** Moves the selection `delta` tabs along Files, then the closable tabs, wrapping around. */
+  /** Moves the selection `delta` tabs along Files, Work (when shown), then the closable tabs, wrapping around. */
   function selectRelativeSidePanelTab(scope: SidePanelScope, delta: number): void {
     setPanel(scope, (panel) => {
-      const order = orderedTabIds(panel);
+      const order = orderedTabIds(panel, shownFixedForUntracked(scope));
       const at = Math.max(0, order.indexOf(panel.activeTabId));
       const next = order[(at + delta + order.length * 8) % order.length]!;
       return next === panel.activeTabId ? panel : { ...panel, activeTabId: next };
@@ -391,6 +441,12 @@ function createSidePanelStore(): SidePanelStore {
     const s = state();
     const key = scopeKey(scope);
     setSidePanelSheetOpen(scope, false);
+    const shown = untracked(shownFixedTabs);
+    if (shown.has(key)) {
+      const nextShown = new Map(shown);
+      nextShown.delete(key);
+      shownFixedTabs.set(nextShown);
+    }
     if (!(key in s.panels)) return;
     const panels = { ...s.panels };
     delete panels[key];
@@ -412,7 +468,16 @@ function createSidePanelStore(): SidePanelStore {
       void removeJson(STORAGE_KEYS.sidePanel);
       return;
     }
-    batch(() => state.set({ panels: { ...saved.panels, ...state().panels }, width: saved.width }));
+    // A saved active Work tab for a scope whose Work visibility is already known to be hidden falls
+    // back to Files; for an unknown scope it stays until the session reports (setFixedTabShown).
+    const shown = untracked(shownFixedTabs);
+    const panels: Record<string, FolderSidePanel> = {};
+    for (const [key, panel] of Object.entries(saved.panels)) {
+      const active = panel.activeTabId;
+      const hiddenFixed = shown.has(key) && isFixedTabId(active) && active !== FILES_TAB_ID && !shown.get(key)!.has(active);
+      panels[key] = hiddenFixed ? { ...panel, activeTabId: FILES_TAB_ID } : panel;
+    }
+    batch(() => state.set({ panels: { ...panels, ...state().panels }, width: saved.width }));
   }
 
   return {
@@ -426,6 +491,8 @@ function createSidePanelStore(): SidePanelStore {
     selectSidePanelTab,
     closeSidePanelTabs,
     selectRelativeSidePanelTab,
+    fixedTabsShown,
+    setFixedTabShown,
     activeSidePanelFile,
     setSidePanelOpen,
     toggleSidePanel,
@@ -610,6 +677,16 @@ export function closeSidePanelTabs(scope: SidePanelScope, tabIds: readonly strin
 /** Moves the selection `delta` tabs along, wrapping around. */
 export function selectRelativeSidePanelTab(scope: SidePanelScope, delta: number): void {
   store.selectRelativeSidePanelTab(scope, delta);
+}
+
+/** The fixed tabs shown in the scope's panel, reactive (Work is shown while its session has content). */
+export function fixedTabsShown(scope: SidePanelScope): ReadonlySet<string> {
+  return store.fixedTabsShown(scope);
+}
+
+/** Shows or hides a fixed tab in the scope's panel (Work: gone while selected selects Files). */
+export function setFixedTabShown(scope: SidePanelScope, tabId: string, shown: boolean): void {
+  store.setFixedTabShown(scope, tabId, shown);
 }
 
 /** The file the scope's active tab shows (reactive), else null. */

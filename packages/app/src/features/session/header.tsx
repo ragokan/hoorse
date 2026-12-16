@@ -1,4 +1,4 @@
-import { type Accessor, type JSX, resource, signal, View } from "nsh";
+import { type Accessor, type JSX, resource, signal, View, type ViewRef } from "nsh";
 import { trustme } from "#trustme";
 import {
   CompactHeader,
@@ -16,9 +16,79 @@ import {
   WorkspaceHeaderLeadingSlot,
 } from "../../app";
 import { hostBadges, type HostStore, type SessionInfo, useCore } from "../../core";
-import { Icon, IconButton, Menu, MenuItem, MenuSeparator, toast, UiText } from "../../ui";
+import { cx, Icon, IconButton, Menu, MenuItem, MenuSeparator, Pressable, toast, TooltipContent, UiText } from "../../ui";
 import { HostBadge } from "../hosts";
 import { copyToClipboard } from "../timeline/markdown/copy";
+import type { WorkPlacement } from "../work";
+
+/**
+ * The Work shell state SessionScreen derives for the header: the header's Work button (desktop and
+ * tablet), the phone toggle's count, and the compact menu's Work item.
+ */
+export interface WorkHeaderChrome {
+  /** Open needs of the session. */
+  count: () => number;
+  hasContent: () => boolean;
+  placement: () => WorkPlacement;
+  /** The card is on screen: the column, the open popover, or the Work tab of a showing panel. */
+  visible: () => boolean;
+  /** A press of the header's Work button: select the tab, toggle the column, or open the popover. */
+  press: () => void;
+  /** The compact menu's Work item: open the side panel sheet on the Work tab. */
+  openTab: () => void;
+  /** The Work button's view, the popover's anchor. */
+  anchor: (node: ViewRef | null) => void;
+}
+
+/** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, a 2 pt surface0 ring. */
+function WorkCountBadge(props: { count: () => number }): JSX.Element {
+  return (
+    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-full bg-surface0 p-0.5" testID="header-work-badge-ring">
+      <View class="h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1" testID="header-work-badge">
+        <UiText
+          control
+          size="xs"
+          leading="tight-xs"
+          weight="bold"
+          color="accent-foreground"
+          numberOfLines={1}
+          style={{ fontVariant: ["tabular-nums" as const] }}
+          testID="header-work-count"
+        >
+          {String(props.count())}
+        </UiText>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The header's Work button: 28 pt (the existing header button frame), radius 8, the widget glyph; a
+ * pressed fill (`surface2` + foreground glyph) while the card is on screen; the accent count while
+ * it is not and the count is above zero. Its frame is the popover's anchor.
+ */
+export function WorkHeaderButton(props: { work: WorkHeaderChrome }): JSX.Element {
+  const pressed = () => props.work.visible();
+  const badge = () => (pressed() ? 0 : props.work.count());
+  return (
+    <View ref={(node) => props.work.anchor(node)} class="relative items-center justify-center" testID="header-work-anchor">
+      <Pressable
+        role="button"
+        accessibilityLabel="Work"
+        tooltip={<TooltipContent label="Work" placement="bottom" offset={8} delay={0} labelSize="base" />}
+        testID="header-work-button"
+        class={cx(
+          "size-7 shrink-0 items-center justify-center rounded-lg hover:bg-interaction-highlight active:bg-interaction-highlight focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
+          pressed() && "bg-surface2",
+        )}
+        onPress={() => props.work.press()}
+      >
+        <Icon name="work" size={16} color={pressed() ? "foreground" : "foreground-muted"} hoverColor="foreground" testID="header-work-button-icon" />
+      </Pressable>
+      <If when={badge()}>{(count) => <WorkCountBadge count={count} />}</If>
+    </View>
+  );
+}
 
 /** Trustme's agent title hook, read once at module load (null in Hoorse and the beta). */
 const trustmeSessionTitle = trustme?.sessionTitle ?? null;
@@ -78,6 +148,8 @@ export interface WorkspaceHeaderMenuProps {
   onArchive?: () => void;
   /** The archive is running ("Archiving..."). */
   archiving?: boolean;
+  /** Compact: the Work item at the top of the sheet (the count and opening the side panel on Work). */
+  work?: { count: () => number; hasContent: () => boolean; open: () => void };
 }
 
 /**
@@ -138,8 +210,38 @@ export function WorkspaceHeaderMenu(props: WorkspaceHeaderMenuProps) {
       testID="workspace-header-menu"
       compactMode="sheet"
     >
+      <If when={isCompact() && props.work && props.work.hasContent()}>
+        <MenuItem
+          label="Work"
+          leading={<Icon name="work" size={16} color="foreground-muted" testID="workspace-header-work-icon" />}
+          trailing={
+            <View class="flex-row items-center gap-1.5">
+              <If when={(props.work?.count() ?? 0) > 0}>
+                <UiText
+                  control
+                  size="xs"
+                  leading="tight-xs"
+                  weight="bold"
+                  color="status-pill-idle"
+                  numberOfLines={1}
+                  style={{ fontVariant: ["tabular-nums" as const] }}
+                  testID="workspace-header-work-count"
+                >
+                  {`${props.work?.count() ?? 0} need you`}
+                </UiText>
+              </If>
+              <Icon name="chevron-right" size={16} color="foreground-muted" testID="workspace-header-work-chevron" />
+            </View>
+          }
+          testID="workspace-header-work"
+          onSelect={() => props.work?.open()}
+        />
+      </If>
       <If when={isCompact() && panelState().focusModeEnabled}>
         <MenuItem label="Exit focus mode" testID="workspace-header-exit-focus-mode" onSelect={() => setFocusMode(false)} />
+      </If>
+      <If when={isCompact() && props.work && props.work.hasContent()}>
+        <MenuSeparator />
       </If>
       <MenuItem
         label="Copy folder path"
@@ -244,6 +346,8 @@ export interface WorkspaceHeaderProps {
   session: { hostId: string; sessionId: string } | null;
   /** Before the side panel toggle (`panelActions`): a session's New Side chat. */
   panelActions?: JSX.Element;
+  /** The session's Work shell state: the header's Work button (desktop/tablet), the phone toggle's count and the compact menu's Work item. */
+  work?: WorkHeaderChrome;
 }
 
 /**
@@ -295,7 +399,11 @@ function CompactWorkspaceHeader(props: WorkspaceHeaderProps) {
             {/* frame.tsx `styles.actions`: row, gap 4. On the phone the 44 pt buttons abut: the mockup's 42 pt buttons have a 2 pt gap. */}
             <View class={compactHeaderFloats() ? "flex-row items-center" : "flex-row items-center gap-1"}>
               {props.panelActions}
-              <If when={props.scope}>{(scope) => <SidePanelToggle scope={scope()} />}</If>
+              {/* The compact header is the phone's; a narrow Mac column keeps the Work button beside the toggle. */}
+              <If when={!isCompact() && props.work && props.work.placement() !== "none" && props.work.placement() !== "phone"}>
+                <WorkHeaderButton work={props.work!} />
+              </If>
+              <If when={props.scope}>{(scope) => <SidePanelToggle scope={scope()} count={props.work?.count} />}</If>
             </View>
           </>
         }
@@ -346,6 +454,13 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
                 {/* The mockup's `.vr`: a 1 × 16 hairline before the panel actions (12 pt each side of it). */}
                 <View class="mx-1 h-4 w-px bg-border-accent" />
                 {props.panelActions}
+                <If when={props.work}>
+                  {(work) => (
+                    <If when={work().placement() !== "none" && work().placement() !== "phone"}>
+                      <WorkHeaderButton work={work()} />
+                    </If>
+                  )}
+                </If>
                 <SidePanelToggle scope={scope()} />
               </>
             )}
@@ -371,6 +486,8 @@ export interface SessionHeaderProps {
   onArchive?: () => void;
   /** The archive is running. */
   archiving?: () => boolean;
+  /** The session's Work shell state (main session route only). */
+  work?: WorkHeaderChrome;
 }
 
 /** `WorkspaceHeader` over the session's header model. */
@@ -392,6 +509,7 @@ export function SessionHeader(props: SessionHeaderProps) {
       scope={props.scope()}
       session={session}
       panelActions={props.panelActions}
+      work={props.work}
       menu={
         // `LoadingSession`: no menu until the session is known.
         <If when={props.info()}>
@@ -403,6 +521,7 @@ export function SessionHeader(props: SessionHeaderProps) {
             session={session}
             onArchive={props.onArchive}
             archiving={props.archiving?.()}
+            work={props.work ? { count: props.work.count, hasContent: props.work.hasContent, open: props.work.openTab } : undefined}
           />
         </If>
       }

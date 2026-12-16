@@ -8,7 +8,6 @@ export { WorkCard } from "./card";
 export type { WorkCardProps, WorkVariant } from "./card";
 export type { WorkModel } from "./store";
 export { cardHidden, setCardHidden } from "./hidden";
-export { registerWorkStreamJumper, registerWorkStreamEnd } from "./jump";
 export {
   workPlacement,
   workButtonAction,

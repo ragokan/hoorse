@@ -81,6 +81,8 @@ function isGroupable(item: StreamItem): item is GroupableItem {
     return false;
   }
   if (isQuestionCard(item)) return false;
+  // A needs_user call is its own block, never folded into a tool call group.
+  if (item.kind === "tool_call" && describeToolCall(item).name.trim().toLowerCase() === "needs_user") return false;
   return true;
 }
 

@@ -21,7 +21,7 @@ const ICONS = [
   "chevron-right", "chevron-up", "circle", "circle-alert", "circle-check", "circle-dot", "circle-minus",
   "circle-question-mark", "circle-x", "clipboard-paste", "copy", "corner-down-left", "cpu", "diff", "download",
   "external-link", "eye", "eye-off", "file", "file-diff", "file-exclamation-point", "file-symlink", "file-text",
-  "files", "focus", "folder", "folder-git-2", "folder-minus", "folder-open", "folder-plus", "git-branch", "git-commit-horizontal", "git-pull-request", "globe",
+  "files", "flag", "focus", "folder", "folder-git-2", "folder-minus", "folder-open", "folder-plus", "git-branch", "git-commit-horizontal", "git-pull-request", "globe",
   "hash", "house", "image", "image-off", "info", "keyboard", "laptop", "layers", "link-2", "list-tree", "maximize-2",
   "message-square", "message-square-plus", "minimize-2", "monitor", "monitor-smartphone", "palette", "paperclip",
   "pencil", "pin", "pin-off", "play", "plug", "plus", "puzzle", "refresh-cw", "rotate-ccw-clock", "rotate-cw",
@@ -102,6 +102,8 @@ const CUSTOM_LOCAL = {
   panel: { box: "0 0 24 24", stroked: true, body: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/>' },
   sidebar: { box: "0 0 24 24", stroked: true, body: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>' },
   tasks: { box: "0 0 24 24", stroked: true, body: '<path d="M4 7.2l1.6 1.6L8.4 6M4 15.2l1.6 1.6L8.4 14M11.5 7.5h8.5M11.5 15.5h8.5"/>' },
+  // The Work card's widget glyph: a rounded square holding a smaller square at its top right.
+  work: { box: "0 0 24 24", stroked: true, body: '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="12" y="6.5" width="5.5" height="8" rx="1.2"/>' },
   "effort-level-1": { box: "0 0 22 22", body: '<rect x="0" y="13.4" width="2" height="5.6" rx="1"/><rect x="5" y="10.8" width="2" height="8.2" rx="1" fill-opacity="0.14"/><rect x="10" y="8.2" width="2" height="10.8" rx="1" fill-opacity="0.14"/><rect x="15" y="5.6" width="2" height="13.4" rx="1" fill-opacity="0.14"/><rect x="20" y="3" width="2" height="16" rx="1" fill-opacity="0.14"/>' },
   "effort-level-2": { box: "0 0 22 22", body: '<rect x="0" y="13.4" width="2" height="5.6" rx="1"/><rect x="5" y="10.8" width="2" height="8.2" rx="1"/><rect x="10" y="8.2" width="2" height="10.8" rx="1" fill-opacity="0.14"/><rect x="15" y="5.6" width="2" height="13.4" rx="1" fill-opacity="0.14"/><rect x="20" y="3" width="2" height="16" rx="1" fill-opacity="0.14"/>' },
   "effort-level-3": { box: "0 0 22 22", body: '<rect x="0" y="13.4" width="2" height="5.6" rx="1"/><rect x="5" y="10.8" width="2" height="8.2" rx="1"/><rect x="10" y="8.2" width="2" height="10.8" rx="1"/><rect x="15" y="5.6" width="2" height="13.4" rx="1" fill-opacity="0.14"/><rect x="20" y="3" width="2" height="16" rx="1" fill-opacity="0.14"/>' },

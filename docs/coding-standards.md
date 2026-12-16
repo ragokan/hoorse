@@ -82,6 +82,7 @@ For testing rules, see [testing.md](testing.md).
 - Define components at module scope. Views render and dispatch; models own transitions. Keep values that drive the view in reactive state and nonreactive handles out of it.
 - Derive values with tracked reads. Use effects for external work such as network, timers, and subscriptions, not cascades that compute state.
 - Key reorderable or filterable lists by stable ID, never by array index. Give context stable values or accessors; read changing values narrowly, such as status rather than the whole session.
+- Draw a list that can grow or update live with NSH's native `List`: stable keys, and plain arrays or correct splices. Write a custom `ReadonlyListSource` only when a test shows `List` can't do it.
 - Hoist static literals to module scope with `as const`. Make cached identity depend on actual input data, not untracked mutable reads.
 
 ## Platform gating

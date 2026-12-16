@@ -169,6 +169,16 @@ so receipt-only failures do not revoke tokens.
 Enhanced push security uses `daemon.push.expoAccessToken` or `HOORSE_EXPO_ACCESS_TOKEN`.
 Configuration takes effect when the daemon starts; follow [release restart rules](../UPDATE.md#deployment-execution).
 
+## Needs you
+
+A `needs_user` item that appears in a session's [Work card](work-card.md) pushes once, titled
+"Needs you", with the session's name as the body and nothing from the item's own text, as for any
+other event. The daemon reads items from the native `session.metadata.updated` events and the
+catch-up inventory. A session's items present when the daemon first sees it never notify, and an item
+notifies once however often its record is rewritten. A subagent's item is that subagent's session's
+own. The audience and the presence rules are the completion push's: a recently active client focused
+on the session suppresses the push.
+
 ## Presence
 
 Clients heartbeat to the daemon with `focusedSessionID` and, when they have a live OS sender,
