@@ -25,16 +25,16 @@ An nshm crate, FCM as `nsh-extra`'s push provider (`nsh_extra::push::PushProvide
   and Expo's Android payload shown as expo-notifications shows it (`title`, `message`, `body` JSON,
   `channelId`, `tag`, `threadIdentifier`, `subtitle`, `color`, `badge`, `sticky`, `autoDismiss`); in front,
   list only with no banner or sound. Icon and color are the channel's manifest resources
-  (`notification_icon` / `#20744A` for Hoorse and the beta; `trustme_notification_icon` / `#1A73E8` for
-  Trustme), read from the `default_notification_icon` / `default_notification_color` meta-data. A press opens
+  (`notification_icon` / `#20744A` for Hoorse and the beta; Trustme's AAR defines the same names as `#1A73E8`), read from the `default_notification_icon` / `default_notification_color` meta-data. A press opens
   the launch activity with extras `id` and `body`, which NSH hands to nsh-extra, which reports `Push.on("press")`.
 - `android/java/…/HoorseMessagingService.java`: the `FirebaseMessagingService` (`onNewToken`, `onMessageReceived`).
 - Expo sends Android pushes as FCM *notification* messages: in front `onMessageReceived` shows them (above);
   in the background FCM shows them itself, from the manifest meta-data the crate declares (channel `default`,
-  icon `@drawable/${push_icon}`, color `@color/${push_icon_color}`), and a press opens the app with the
-  message's data (`body`, `title`, `message`, `google.message_id`) as extras. The placeholders are defined in
-  `packages/app/nsh.json` `android.manifestPlaceholders`; `scripts/channel.mjs trustme` selects Trustme's pair.
-- `android/build-res.sh` → `android/libs/hoorse-push-res.aar`: both channels' resources (icons
+  icon `@drawable/notification_icon`, color `@color/notification_icon_color`), and a press opens the app with the
+  message's data (`body`, `title`, `message`, `google.message_id`) as extras. There are no manifest placeholders
+  (the shared test host reads no `nsh.json` and leaves them empty); `scripts/channel.mjs trustme` lists
+  `trustme-push-res.aar` first in `android.libraries`, which wins over the crate's Hoorse AAR for those names.
+- `android/build-res.sh` → `android/libs/hoorse-push-res.aar` and `trustme-push-res.aar`: each channel's resources (icons
   `assets/images/notification-icon.png` and `assets/images/trustme/notification-icon.png`, colors `#20744A` and
   `#1A73E8`).
 - `android/build-glue.sh` → `android/libs/hoorse-push-glue.jar`; `android/maven/` is firebase-messaging 26.0.2 and

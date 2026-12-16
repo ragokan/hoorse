@@ -44,7 +44,7 @@ test("the beta's manifest changes the identity keys and nothing else", () => {
   assert.equal(manifest.id, "com.ragokan.hoorse.beta");
   assert.equal(manifest.version, BETA_TRAIN_VERSION);
   assert.equal(manifest.build, betaBuild(BETA_TRAIN_VERSION, 1));
-  assert.deepEqual(manifest.android.manifestPlaceholders, { push_icon: "notification_icon", push_icon_color: "notification_icon_color" });
+  assert.deepEqual(manifest.android.libraries, base.android.libraries);
   assert.equal(manifest.dataDir, "${homeDir}/Library/Application Support/Hoorse Beta");
   assert.equal(manifest.window.title, "Hoorse Beta");
   assert.deepEqual(manifest.schemes, ["hoorse-beta"]);
@@ -89,36 +89,32 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
   assert.deepEqual(manifest.ios.launchScreen, { background: "#FFFFFF", image: "assets/images/trustme/splash-icon-3x.png" });
   assert.deepEqual(manifest.android.launchScreen, manifest.ios.launchScreen);
   assert.match(manifest.ios.infoPlist.NSLocalNetworkUsageDescription, /^Trustme /);
-  // Trustme's own background/foreground notification resources (ext/hoorse-push's AAR), selected by placeholders.
-  assert.deepEqual(manifest.android.manifestPlaceholders, {
-    push_icon: "trustme_notification_icon",
-    push_icon_color: "trustme_notification_icon_color",
-  });
+  // Trustme's own background/foreground notification resources (an AAR of the same names as Hoorse's, first in the app's libraries).
+  assert.deepEqual(manifest.android.libraries, ["ext/hoorse-push/android/libs/trustme-push-res.aar", ...(base.android.libraries ?? [])]);
   assert.equal(manifest.android.targetSdk, base.android.targetSdk);
   assert.deepEqual(restore(manifest), base);
 });
 
-test("the push resources have both channels' notification icon and colour, selected by manifest placeholders", () => {
+test("each channel's push resources define the notification icon and colour the crate's meta-data names", () => {
   const push = (path) => app(`ext/hoorse-push/${path}`).pathname;
-  const aar = push("android/libs/hoorse-push-res.aar");
-  const entry = (name) => execFileSync("unzip", ["-p", aar, name]);
-  assert.deepEqual(entry("res/drawable-xxxhdpi/notification_icon.png"), readFileSync(app("assets/images/notification-icon.png")));
-  assert.deepEqual(
-    entry("res/drawable-xxxhdpi/trustme_notification_icon.png"),
-    readFileSync(app("assets/images/trustme/notification-icon.png")),
-  );
-  const values = entry("res/values/values.xml").toString("utf8");
-  assert.match(values, /<color name="notification_icon_color">#20744A<\/color>/);
-  assert.match(values, /<color name="trustme_notification_icon_color">#1A73E8<\/color>/);
-  const r = entry("R.txt").toString("utf8");
-  for (const name of ["notification_icon", "trustme_notification_icon", "notification_icon_color", "trustme_notification_icon_color"]) {
-    assert.match(r, new RegExp(`\\b${name}\\b`));
+  const entry = (aar, name) => execFileSync("unzip", ["-p", push(`android/libs/${aar}.aar`), name]);
+  for (const [aar, icon, color] of [
+    ["hoorse-push-res", "notification-icon.png", "#20744A"],
+    ["trustme-push-res", "trustme/notification-icon.png", "#1A73E8"],
+  ]) {
+    assert.deepEqual(entry(aar, "res/drawable-xxxhdpi/notification_icon.png"), readFileSync(app(`assets/images/${icon}`)));
+    assert.match(entry(aar, "res/values/values.xml").toString("utf8"), new RegExp(`<color name="notification_icon_color">${color}</color>`));
+    const r = entry(aar, "R.txt").toString("utf8");
+    assert.match(r, /\bnotification_icon\b/);
+    assert.match(r, /\bnotification_icon_color\b/);
   }
+  // No placeholder: the shared test host reads no app's nsh.json and leaves it empty, which aapt2 rejects.
   const cargo = readFileSync(push("Cargo.toml"), "utf8");
-  assert.ok(cargo.includes('android:resource="@drawable/${push_icon}"'));
-  assert.ok(cargo.includes('android:resource="@color/${push_icon_color}"'));
-  assert.equal(base.android.manifestPlaceholders.push_icon, "notification_icon");
-  assert.equal(base.android.manifestPlaceholders.push_icon_color, "notification_icon_color");
+  assert.ok(cargo.includes('android:resource="@drawable/notification_icon"'));
+  assert.ok(cargo.includes('android:resource="@color/notification_icon_color"'));
+  assert.ok(!cargo.includes("${"));
+  assert.equal(base.android.manifestPlaceholders, undefined);
+  assert.ok(base.android.libraries === undefined || !base.android.libraries.some((lib) => lib.includes("trustme")));
 });
 
 test("Trustme carries Hoorse's version and build, or the beta train's with a beta number", () => {

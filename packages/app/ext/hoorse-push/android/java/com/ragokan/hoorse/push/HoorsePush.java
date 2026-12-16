@@ -170,8 +170,8 @@ public final class HoorsePush {
     }
 
     private static int icon(Context context) {
-        // The channel's resource, named by the app's manifest placeholders (Hoorse: notification_icon, Trustme:
-        // trustme_notification_icon), so FCM's background display and this foreground builder use the same glyph.
+        // The manifest's resource (notification_icon: Hoorse's, or Trustme's AAR's in its package), so FCM's background
+        // display and this foreground builder use the same glyph.
         Integer resource = metaDataResource(context, META_ICON);
         if (resource != null) return resource;
         int drawable = context.getResources().getIdentifier(ICON_DRAWABLE, "drawable", context.getPackageName());

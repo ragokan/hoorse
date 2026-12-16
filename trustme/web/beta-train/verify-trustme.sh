@@ -95,14 +95,17 @@ if [ -n "$BT" ] && [ -x "$BT/aapt2" ]; then
   if [ -n "$REPO" ] && [ -f "$REPO/packages/app/scripts/check-package-fakes.mjs" ]; then
     (cd "$REPO/packages/app" && node scripts/check-package-fakes.mjs "$APK") >/dev/null 2>&1 && ok "apk: no test fakes" || fail "apk: check-package-fakes.mjs"
   fi
-  # The channel's notification resources in the APK: the manifest meta-data must name Trustme's drawable/colour
-  # (aapt2 dump resources gives their ids; xmltree gives the meta-data resource ids).
+  # The channel's notification resources in the APK: Trustme's AAR defines notification_icon / notification_icon_color
+  # (same names as Hoorse's, which it wins over), so the colour value tells them apart; the manifest meta-data must name them
+  # (aapt2 dump resources gives their ids and values; xmltree gives the meta-data resource ids).
   RES=$("$BT/aapt2" dump resources "$APK" 2>/dev/null)
   TREE=$("$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml 2>/dev/null)
-  icon_id=$(print -r -- "$RES" | awk '/drawable\/trustme_notification_icon$/ {print $2; exit}')
-  color_id=$(print -r -- "$RES" | awk '/color\/trustme_notification_icon_color$/ {print $2; exit}')
-  [ -n "$icon_id" ] && ok "apk: drawable trustme_notification_icon ($icon_id)" || fail "apk: no drawable/trustme_notification_icon resource"
-  [ -n "$color_id" ] && ok "apk: color trustme_notification_icon_color ($color_id)" || fail "apk: no color/trustme_notification_icon_color resource"
+  icon_id=$(print -r -- "$RES" | awk '/drawable\/notification_icon$/ {print $2; exit}')
+  color_id=$(print -r -- "$RES" | awk '/color\/notification_icon_color$/ {print $2; exit}')
+  color_val=$(print -r -- "$RES" | awk '/color\/notification_icon_color$/ {getline; print $2; exit}')
+  [ -n "$icon_id" ] && ok "apk: drawable notification_icon ($icon_id)" || fail "apk: no drawable/notification_icon resource"
+  [ -n "$color_id" ] && ok "apk: color notification_icon_color ($color_id)" || fail "apk: no color/notification_icon_color resource"
+  chk apk.notification_color "$color_val" "#ff1a73e8"
   print -r -- "$TREE" | grep -q 'default_notification_icon' && [ -n "$icon_id" ] && print -r -- "$TREE" | grep -qi "@$icon_id" && ok "apk: manifest default_notification_icon -> $icon_id" || fail "apk: manifest default_notification_icon is not Trustme's drawable"
   print -r -- "$TREE" | grep -q 'default_notification_color' && [ -n "$color_id" ] && print -r -- "$TREE" | grep -qi "@$color_id" && ok "apk: manifest default_notification_color -> $color_id" || fail "apk: manifest default_notification_color is not Trustme's colour"
 else

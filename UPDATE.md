@@ -126,10 +126,9 @@ version and build, or the beta train's (`--beta-build N`) while the household ru
 `scripts/channel.mjs trustme` makes its manifest from `nsh.json`, including the `hoorse-trustme` resolve condition that
 puts `src/trustme/` in the bundle. `node scripts/channel-icons.mjs trustme` renders its PNGs into `assets/images/trustme/`
 from `assets/images/source/trustme-mark.svg` (macOS: it uses `sips`). Android notification resources also have a
-Trustme pair in `ext/hoorse-push/android/libs/hoorse-push-res.aar` (white looped t, `#1A73E8`): the crate's manifest
-meta-data uses the app placeholders `push_icon` / `push_icon_color`, and Trustme's manifest selects
-`trustme_notification_icon` / `trustme_notification_icon_color` (Hoorse and the beta keep `notification_icon` /
-`#20744A`). Rebuild the resources and Java glue with `ext/hoorse-push/android/build-res.sh` and `build-glue.sh` after
+Trustme pair, `ext/hoorse-push/android/libs/trustme-push-res.aar` (white looped t, `#1A73E8`): it defines the same
+`notification_icon` / `notification_icon_color` as Hoorse's `hoorse-push-res.aar` (`#20744A`, kept by Hoorse and the beta), the
+crate's manifest meta-data names those, and Trustme's manifest lists its AAR first, which wins. Rebuild the resources and Java glue with `ext/hoorse-push/android/build-res.sh` and `build-glue.sh` after
 changing them.
 
 Packaging, from `packages/app`:

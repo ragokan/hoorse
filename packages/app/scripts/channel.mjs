@@ -73,8 +73,8 @@ export const CHANNELS = {
     /** Written by `bun --conditions hoorse-trustme src/ui/appearance/generate-theme-json.ts`. */
     theme: "trustme-theme.json",
     conditions: ["hoorse-trustme"],
-    /** The Trustme pair in ext/hoorse-push's notification resources (android/libs/hoorse-push-res.aar): white looped t, blue. */
-    manifestPlaceholders: { push_icon: "trustme_notification_icon", push_icon_color: "trustme_notification_icon_color" },
+    /** Trustme's notification icon and colour (white looped t, blue): an AAR of the same resource names as Hoorse's, which the app's library list puts first. */
+    libraries: ["ext/hoorse-push/android/libs/trustme-push-res.aar"],
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
     /** The web shell (trustme/web/build.mjs): its own icon source and a site at the host's root, for index.html fallback at app routes. */
     web: {
@@ -159,11 +159,8 @@ export function channelManifest(base, name, n) {
   if (channel.theme) manifest.theme = channel.theme;
   if (channel.conditions) manifest.resolve.conditions = [...manifest.resolve.conditions, ...channel.conditions];
   if (channel.localNetworkUsage) manifest.ios.infoPlist.NSLocalNetworkUsageDescription = channel.localNetworkUsage;
-  if (channel.manifestPlaceholders) {
-    manifest.android = {
-      ...manifest.android,
-      manifestPlaceholders: { ...(manifest.android?.manifestPlaceholders ?? {}), ...channel.manifestPlaceholders },
-    };
+  if (channel.libraries) {
+    manifest.android = { ...manifest.android, libraries: [...channel.libraries, ...(manifest.android?.libraries ?? [])] };
   }
   if (channel.web) {
     if (channel.web.icon) manifest.icon.web = channel.web.icon;
