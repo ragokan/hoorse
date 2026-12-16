@@ -5,8 +5,13 @@
   "ignoreBinaries": ["nsh"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
-      "project": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "test-utils/**/*.ts"]
+      // trustme/daemon/main.ts installs the daemon extension (packages/server/src/server/extension.ts)
+      // before starting the daemon; Hoorse's own daemon never imports it.
+      "entry": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "trustme/daemon/main.ts"],
+      "project": ["scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "test-utils/**/*.ts"],
+      // trustme/opencode-plugin's tests import its plugin types, installed for packages/oc-plugin; OpenCode provides
+      // the package at run time.
+      "ignoreDependencies": ["@opencode/plugin"]
     },
     "packages/server": {
       "project": [
@@ -25,6 +30,15 @@
     },
     "packages/client": {
       "project": ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]
+    },
+    "packages/oc-plugin": {
+      // OpenCode's TUI provides @opentui/solid at runtime; scripts/aot.ts resolves @ark/aot by name.
+      "project": [
+        "src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "scripts/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "test-utils/**/*.ts"
+      ],
+      "ignoreDependencies": ["@ark/aot", "@opentui/solid"]
     },
     "packages/protocol": {
       // ws-outbound.test.ts runs the shadow-mode check by path, under its own preload.

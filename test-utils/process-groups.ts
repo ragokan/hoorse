@@ -1,23 +1,25 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 
 // A test that starts a shell starts it as the leader of a new process group (`detached: true`):
 // everything the shell forks stays in that group, so killing the group leaves nothing behind when
 // the test fails or times out. Bun's own timeout signals only the process it spawned, and an
 // orphaned release-script fixture once forked for hours after it (docs/testing.md#job-isolation).
+//
+// Children are started with Bun.spawn rather than node:child_process's spawn: under bun test on
+// macOS the latter can emit "exit" and "close" before spawn() returns, so a listener attached
+// right after spawn() never fires and awaiting the run hangs (oven-sh/bun#45483). Bun.spawn's
+// exited promise is already settled by then, so it cannot lose the exit.
 
 const tracked = new Map<number, Promise<void>>();
 
 /** Records a child spawned with `detached: true`; killGroups() kills its group. */
-export function track(child: ChildProcess): Promise<number | null> {
-  const closed = new Promise<number | null>((done) =>
-    child.once("close", (status) => done(status)),
+export function track(child: Bun.Subprocess): Promise<number> {
+  const exited = child.exited;
+  tracked.set(
+    child.pid,
+    exited.then(() => undefined),
   );
-  if (child.pid !== undefined)
-    tracked.set(
-      child.pid,
-      closed.then(() => undefined),
-    );
-  return closed;
+  return exited;
 }
 
 /** The processes in these groups, one `pid pgid command` line each. */
@@ -62,7 +64,7 @@ export async function killGroups(): Promise<string[]> {
   signalGroups(pgids, "SIGTERM");
   const force = setTimeout(() => signalGroups(pgids, "SIGKILL"), 1000);
   try {
-    await Promise.all(owned.map(([, closed]) => closed));
+    await Promise.all(owned.map(([, exited]) => exited));
   } finally {
     clearTimeout(force);
     signalGroups(pgids, "SIGKILL");
@@ -86,23 +88,16 @@ export async function runGroup(
   argv: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {},
 ): Promise<GroupRun> {
-  const [command, ...args] = argv;
-  const child = spawn(command!, args, {
+  const child = Bun.spawn(argv, {
     cwd: options.cwd,
     env: options.env,
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk) => (stdout += chunk));
-  child.stderr.on("data", (chunk) => (stderr += chunk));
-  const closed = new Promise<[number | null, NodeJS.Signals | null]>((done, fail) => {
-    child.once("error", fail);
-    child.once("close", (status, signal) => done([status, signal]));
-  });
+  const pgid = child.pid;
+  const stdout = new Response(child.stdout).text();
+  const stderr = new Response(child.stderr).text();
   track(child);
-  const pgid = child.pid!;
   let force: ReturnType<typeof setTimeout> | undefined;
   const timeout = setTimeout(() => {
     signalGroups([pgid], "SIGTERM");
@@ -111,7 +106,14 @@ export async function runGroup(
   let status: number | null;
   let signal: NodeJS.Signals | null;
   try {
-    [status, signal] = await closed;
+    // The exit settles first, but the pipes drain only once the group is gone; awaiting them
+    // leaves nothing unread when the group is reaped.
+    await child.exited;
+    [status, signal] = [
+      child.exitCode,
+      typeof child.signalCode === "number" ? null : child.signalCode,
+    ];
+    await Promise.all([stdout, stderr]);
   } finally {
     clearTimeout(timeout);
     clearTimeout(force);
@@ -121,5 +123,5 @@ export async function runGroup(
   if (survivors.length > 0) {
     throw new Error(`${argv.join(" ")} left processes running:\n${survivors.join("\n")}`);
   }
-  return { pid: pgid, status, signal, stdout, stderr };
+  return { pid: pgid, status, signal, stdout: await stdout, stderr: await stderr };
 }

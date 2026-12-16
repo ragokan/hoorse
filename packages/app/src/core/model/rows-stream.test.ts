@@ -2,7 +2,7 @@
 // (rows.oracle.fixture.ts): the same random message mutations must yield the same rows, items,
 // head, running flag and turn id.
 import { describe, expect, test } from "nsh/test";
-import { createChatStream } from "./rows";
+import { createChatStream, liveHeadWork } from "./rows";
 import { createChatStream as createOracle } from "./rows.oracle.fixture";
 
 function rng(seed: number) {
@@ -326,4 +326,41 @@ test("a restarted last step crossing a fork re-resolves its rows' turn and time"
       JSON.stringify([expected.items, expected.head, expected.running, expected.turnId]),
     );
   }
+});
+
+describe("live head boundary", () => {
+  test("reads the rendered rows once per update instead of scanning them for each message", () => {
+    const messages: any[] = [{ id: "u", type: "user", text: "go", time: { created: 1 } }];
+    messages.push({
+      id: "a_live",
+      type: "assistant",
+      agent: "build",
+      model: MODEL,
+      content: [{ type: "text", text: "streaming" }],
+      time: { created: 2 },
+      finish: "stop",
+    });
+    for (let index = 0; index < 40; index++) {
+      messages.push({
+        id: "a_empty_" + index,
+        type: "assistant",
+        agent: "build",
+        model: MODEL,
+        content: [],
+        time: { created: 3 + index },
+        finish: "stop",
+      });
+    }
+    const stream = createChatStream("ses_head_boundary");
+    const firstSnapshot = stream.update(messages);
+    const rowCount = firstSnapshot.items.length + firstSnapshot.head.length;
+    expect(rowCount).toBeGreaterThan(1);
+    const before = liveHeadWork.rowReads;
+    const next = messages.slice();
+    next[1] = { ...next[1], content: [{ type: "text", text: "streaming more" }] };
+    const snapshot = stream.update(next);
+    const nextRows = snapshot.items.length + snapshot.head.length;
+    expect(liveHeadWork.rowReads - before).toBeLessThanOrEqual(nextRows);
+    expect(liveHeadWork.rowReads - before).toBeGreaterThan(0);
+  });
 });

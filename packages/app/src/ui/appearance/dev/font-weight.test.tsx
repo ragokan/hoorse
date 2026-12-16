@@ -6,17 +6,36 @@ import { expect, open, test } from "nsh/test";
 const ENTRY = "./WeightEntry.tsx";
 
 for (const platform of ["macos", "ios", "android"] as const) {
-  test(`${platform}: a text with no weight is 400; normal, medium, semibold, bold are 400, 550, 600, 650`, async () => {
+  test(`${platform}: a text with no weight is 400; normal, book, medium, semibold, bold are 400, 500, 550, 600, 650`, async () => {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Plain page text");
     expect(app.spanStyle("text:Plain page text").fontWeight).toBe(400);
     expect(app.spanStyle("text:Normal text").fontWeight).toBe(400);
+    expect(app.spanStyle("text:Book text").fontWeight).toBe(500);
     expect(app.spanStyle("text:Medium text").fontWeight).toBe(550);
     expect(app.spanStyle("text:Semibold text").fontWeight).toBe(600);
     expect(app.spanStyle("text:Bold text").fontWeight).toBe(650);
     app.dispose();
   });
 }
+
+test("the composer text takes the chat body's 500, except regular 400 on the Mac where AppKit smooths the input", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+    const app = await open(ENTRY, { platform, width: 900, height: 700 });
+    await app.waitFor("text:Composer text");
+    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, weight]);
+    app.dispose();
+  }
+});
+
+test("an input inside BookTextProvider takes the composer weight: 400 on the Mac, 500 elsewhere", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 500], ["android", 500]] as const) {
+    const app = await open(ENTRY, { platform, width: 900, height: 700 });
+    await app.waitFor("text:Scoped input text");
+    expect([platform, app.spanStyle("text:Scoped input text").fontWeight]).toEqual([platform, weight]);
+    app.dispose();
+  }
+});
 
 test("code draws at the regular 400 (SF Mono Regular on the Mac) unless a role asks for bold", async () => {
   const mac = await open(ENTRY, { platform: "macos", width: 900, height: 700 });

@@ -21,6 +21,7 @@ target=$1
 [ $# -ge 2 ] && shift || { echo "usage: $0 ios|android|phone <test file> [nsh test args...]" >&2; exit 2; }
 sdk="$HOME/Library/Android/sdk"
 ios_name="Hoorse NSH iPad"
+nsh_host="com.longbridge.nsh.host" # the NSH test host every Android run installs
 case "$target" in
   ios)
     # The iPad simulator lives on the host this runs on: resolve it by exact name, available only (mirror.sh).
@@ -66,7 +67,23 @@ shift
 mirror_sync "device-$target"
 # dev/mobile.screens.test.tsx saves to artifacts/mobile/<platform>/; a test cannot create folders.
 mkdir -p "$mirror/artifacts/mobile/$target" "$mirror/artifacts/mobile/$nsh_target"
-status=0
-(cd "$mirror" && nsh test --target "$nsh_target" --device "$device" "$test_file" "$@") || status=$?
+# The NSH test host is installed on every Android run. A host another run installed with its own debug key cannot be
+# updated in place (INSTALL_FAILED_UPDATE_INCOMPATIBLE): uninstall that host from this device, then run once more.
+log=$(mktemp "${TMPDIR:-/tmp}/hoorse-nsh-test.XXXXXX")
+run_test() {
+  rc="$log.rc"
+  rm -f "$rc"
+  { (cd "$mirror" && nsh test --target "$nsh_target" --device "$device" "$test_file" "$@") 2>&1 || echo $? > "$rc"; } | tee "$log"
+  status=0
+  if [ -f "$rc" ]; then status=$(cat "$rc"); fi
+  rm -f "$rc"
+}
+run_test "$@"
+if [ "$status" -ne 0 ] && [ "$target" = android ] && grep -q "INSTALL_FAILED_UPDATE_INCOMPATIBLE" "$log" && grep -q "Existing package $nsh_host signatures" "$log"; then
+  echo "device-test: $nsh_host on $device was signed with another key; uninstalling it and running once more"
+  "$sdk/platform-tools/adb" -s "$device" uninstall "$nsh_host" || echo "error: could not uninstall $nsh_host from $device" >&2
+  run_test "$@"
+fi
+rm -f "$log"
 mirror_artifacts
 exit $status

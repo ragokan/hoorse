@@ -76,6 +76,11 @@ A remote one:
 
 Inline ![small logo](test/fixtures/logo.png) text.`;
 
+/** Consecutive standalone images: one row of thumbnails, not stacked full-width banners. */
+export const REPLY_IMAGE_ROW_SAMPLE = `![First chart](test/fixtures/logo.png)
+
+![Second chart](test/fixtures/logo.png)`;
+
 /** Inline code in plain text and in each place that keeps a bolder weight (code-weight.ts). */
 export const BOLD_CODE_SAMPLE = `## Heading with \`head code\`
 

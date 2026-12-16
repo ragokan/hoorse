@@ -230,10 +230,6 @@ export class RouteDial {
     }));
   }
 
-  get isSettled(): boolean {
-    return this.settled;
-  }
-
   start(): void {
     if (this.started) return;
     this.started = true;

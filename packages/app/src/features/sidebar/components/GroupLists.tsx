@@ -3,7 +3,8 @@
 // cell moves to another line (onRecycle).
 import { signal, View } from "nsh";
 import type { SidebarStatusGroup, StatusBucket } from "../../../core";
-import { Icon, PRESSABLE_FOCUS_RING, StatusGlyph, UiText, cx, sizedValue, sizingClass } from "../../../ui";
+import { fontSizes, Icon, PRESSABLE_FOCUS_RING, StatusGlyph, UiText, cx, sizedValue, sizingClass } from "../../../ui";
+import { statusGroupAccessibilityLabel } from "../logic";
 import { onRecycle, useSidebar } from "../state";
 import { LEADING_WIDTH_CLASS, ROW_GAP_CLASS, ROW_PAD_CLASS } from "./marks";
 
@@ -57,8 +58,9 @@ function StatusGroupLeadingVisual(props: { group: SidebarStatusGroup }) {
 const GROUP_GLYPH = { touch: 16, pointer: 14 };
 
 /**
- * A status group's header (the mockup's `.grp`): its glyph (a chevron while hovered) and label 12 pt below the rows
- * above and 6 over its own (36 pt on a pointer; 14 and 6 on touch, at least 44 tall); collapses the group.
+ * A status group's header (the mockup's `.grp`): its glyph (a chevron while hovered), its label and, while collapsed,
+ * the group's row count at the right end (meta step, muted, tabular, never under 12 pt). Its label sits 12 pt below
+ * the rows above and 6 over its own (36 pt on a pointer; 14 and 6 on touch, at least 44 tall); it collapses the group.
  */
 export function StatusGroupHeader(props: { group: SidebarStatusGroup; collapsed: boolean }) {
   const state = useSidebar();
@@ -72,7 +74,7 @@ export function StatusGroupHeader(props: { group: SidebarStatusGroup; collapsed:
     <View
       role="button"
       focusable
-      accessibilityLabel={`${props.group.label} group`}
+      accessibilityLabel={statusGroupAccessibilityLabel(props.group.label, props.collapsed, props.group.nodes.length)}
       accessibilityState={{ expanded: !props.collapsed }}
       testID={`sidebar-status-group-${props.group.key}`}
       class={cx(
@@ -94,6 +96,18 @@ export function StatusGroupHeader(props: { group: SidebarStatusGroup; collapsed:
       <UiText size="sm" weight="medium" color="foreground-secondary" numberOfLines={1} class="min-w-0 shrink" leading="sm">
         {props.group.label}
       </UiText>
+      <If when={props.collapsed}>
+        <View class="flex-1" />
+        <UiText
+          size="meta"
+          color="foreground-muted"
+          class="shrink-0"
+          style={{ fontVariant: ["tabular-nums"], fontSize: Math.max(12, fontSizes().meta) }}
+          testID={`sidebar-status-group-count-${props.group.key}`}
+        >
+          {String(props.group.nodes.length)}
+        </UiText>
+      </If>
     </View>
   );
 }

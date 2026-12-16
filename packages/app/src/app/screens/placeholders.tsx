@@ -2,6 +2,7 @@
 // Each keeps the real screen's frame (header row, surface) so the layout around it is final; the
 // body says which route it is.
 import { Text, View } from "nsh";
+import { folderName } from "../../core";
 import { MenuHeader, PageLayout } from "../headers";
 import { setFallbackScreen, type ScreenProps } from "../navigation/screens";
 import { routePath } from "../navigation/routes";
@@ -27,11 +28,6 @@ export function PlaceholderScreen(props: ScreenProps & { title: string }) {
       <Body title={props.title} detail={routePath(props.route)} />
     </View>
   );
-}
-
-function folderName(path: string): string {
-  const parts = path.split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? path;
 }
 
 /**

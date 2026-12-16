@@ -126,15 +126,15 @@ export function IdentityPage() {
         <Row>
           <ProjectIcon initial="P" identityKey="local:hoorse" size={16} />
           <ProjectIcon initial="P" identityKey="local:hoorse" size={20} />
-          <ProjectIcon initial="P" identityKey="local:hoorse" size={24} textSize="base" />
-          <ProjectIcon initial="P" identityKey="local:hoorse" size={40} textSize="xl" />
+          <ProjectIcon initial="P" identityKey="local:hoorse" size={24} />
+          <ProjectIcon initial="P" identityKey="local:hoorse" size={40} />
           <Caption>{`local:hoorse → ${deriveIdentityColorName("local:hoorse")}`}</Caption>
         </Row>
         <Row>
           <Each of={IDENTITY_COLOR_NAMES as unknown as string[]}>
             {(c) => (
               <View class="items-center gap-1">
-                <ProjectIcon initial={c().charAt(0).toUpperCase()} identityKey={c()} color={c() as (typeof IDENTITY_COLOR_NAMES)[number]} size={24} textSize="base" />
+                <ProjectIcon initial={c().charAt(0).toUpperCase()} identityKey={c()} color={c() as (typeof IDENTITY_COLOR_NAMES)[number]} size={24} />
                 <Caption>{c()}</Caption>
               </View>
             )}

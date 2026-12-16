@@ -5,7 +5,7 @@ import { describe, expect, test } from "nsh/test";
 import type { HostStore, SessionInfo } from "../../../core";
 import { createBackgroundWork } from "./background";
 import { mcpLabel } from "./mcp";
-import { subagentPill, subagentRows } from "./subagents";
+import { subagentFacts, subagentPill, subagentRows } from "./subagents";
 
 describe("background.test", () => {
   async function until(condition: () => boolean, what: string) {
@@ -104,5 +104,70 @@ describe("subagents.test", () => {
     expect(rows.find((row) => row.id === working.id)?.status).toBe("running");
     expect(rows.find((row) => row.id === quiet.id)?.status).toBe("done");
     expect(subagentPill(rows).accessibilityLabel).toBe("1 failed, 1 working");
+  });
+
+  test("a row labels the session's actual provider and model, and splits them so only the model ID truncates", () => {
+    const modeled = session("ses_modeled", {
+      title: "Modeled child",
+      parentID: parent.id,
+      agent: "general",
+      model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" },
+    });
+    const modelSessions = [parent, modeled];
+    const modelHost = {
+      id: "local",
+      sessions: () => modelSessions,
+      edges: () => ({
+        edges: modelSessions.filter((child) => child.parentID).map((child) => ({ parentSessionID: child.parentID!, sessionID: child.id })),
+        currentOperationIDs: [],
+      }),
+      connected: () => true,
+      launchedSubagents: () => new Set<string>(),
+      statusSources: () => ({ status: undefined, permissions: [], forms: [], questionAudience: undefined, usageLimit: null, jobs: false }),
+    } as unknown as HostStore;
+
+    let rows = subagentRows(modelHost, parent.id);
+    expect(rows[0]?.facts).toBe("general · architect/deepseek-v4.1-flash-1214-cheapest · max");
+    expect(rows[0]?.factsParts).toEqual({
+      text: "general · architect/deepseek-v4.1-flash-1214-cheapest · max",
+      prefix: "general · architect/",
+      modelID: "deepseek-v4.1-flash-1214-cheapest",
+      suffix: "\u00a0·\u00a0max",
+    });
+    expect(rows[0]?.providerID).toBe("architect");
+
+    // OpenCode's provider fallback moves the session: the row follows session.model (what OpenCode reports), not the requested provider.
+    modeled.model = { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "high" };
+    rows = subagentRows(modelHost, parent.id);
+    expect(rows[0]?.facts).toBe("general · opencode-go/deepseek-v4.1-flash · high");
+    expect(rows[0]?.factsParts).toEqual({
+      text: "general · opencode-go/deepseek-v4.1-flash · high",
+      prefix: "general · opencode-go/",
+      modelID: "deepseek-v4.1-flash",
+      suffix: "\u00a0·\u00a0high",
+    });
+    expect(rows[0]?.providerID).toBe("opencode-go");
+  });
+
+  test("facts keep the agent and provider prefix together, or fall back to the agent alone without a model", () => {
+    expect(subagentFacts("general", { providerID: "opendesign", id: "deepseek-v4.1-flash-1214" })).toEqual({
+      text: "general · opendesign/deepseek-v4.1-flash-1214",
+      prefix: "general · opendesign/",
+      modelID: "deepseek-v4.1-flash-1214",
+      suffix: "",
+    });
+    expect(subagentFacts("general", { id: "claude-opus-5-5" })).toEqual({
+      text: "general · claude-opus-5-5",
+      prefix: "general\u00a0·\u00a0",
+      modelID: "claude-opus-5-5",
+      suffix: "",
+    });
+    expect(subagentFacts("explore", undefined)).toEqual({
+      text: "explore",
+      prefix: "explore",
+      modelID: "",
+      suffix: "",
+    });
+    expect(subagentFacts(undefined, undefined)).toBeNull();
   });
 });

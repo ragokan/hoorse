@@ -14,7 +14,7 @@ import {
   UiText,
 } from "../../../ui";
 
-/** The project badge: its icon or generated initial (half the badge tall), 22 pt, 26 on touch. */
+/** The project badge: its icon or generated initial, 22 pt, 26 on touch. */
 const BADGE_SIZE = { touch: 26, pointer: 22 };
 
 /** The badge's width: the rail "Show more" repeats so its label sits under the titles. */
@@ -62,7 +62,6 @@ export function ProjectStatusIndicator(props: {
         color={projectColorName(props.color)}
         iconDataUri={props.iconDataUri}
         size={size()}
-        textSize={size() / 2}
       />
       <If when={bucket()}>
         {(current) => (

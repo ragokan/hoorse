@@ -31,10 +31,13 @@ import {
   type MachineDaemons,
   type MachineRoute,
 } from "../../core/ext";
-import { Alert, ScrollArea, SegmentedControl, Select, Spinner, UiText } from "../../ui";
+import { Alert, BookTextProvider, ScrollArea, SegmentedControl, Select, Spinner, UiText } from "../../ui";
 import { hostLabel } from "../hosts";
 import { MachineApps } from "./apps";
 import { MachineRings } from "./rings";
+
+// The selector's top side takes the whole 4 pt gap under the header's Open menu (C4): 42 on touch.
+export const MACHINE_SELECTOR_HIT_SLOP = { top: 4, bottom: 6 } as const;
 
 export function MachineScreen() {
   const core = useCore();
@@ -61,6 +64,7 @@ export function MachineScreen() {
   const labels = computed(() => new Map(hosts().map((host) => [host.id, hostLabel(host)] as const)));
   // The source keys MachineHost by the machine: a new machine starts a new view (its own sort and polling).
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="machine-screen">
       <Each of={[machine()?.key ?? ""]} key={(key) => key}>
         {(key) => (
@@ -74,6 +78,7 @@ export function MachineScreen() {
         )}
       </Each>
     </View>
+    </BookTextProvider>
   );
 }
 
@@ -241,6 +246,9 @@ function MachineChooser(props: {
           options={options()}
           onChange={props.onSelect}
           placeholder="Machine"
+          // The header's Open menu ends 4 pt above the selector and has no slop there: the selector's top side reaches the
+          // gap's full 4 pt (C4), so the selector is 42 on touch.
+          hitSlop={MACHINE_SELECTOR_HIT_SLOP}
           emptyText="No machines"
           testID="machine-selector"
         />

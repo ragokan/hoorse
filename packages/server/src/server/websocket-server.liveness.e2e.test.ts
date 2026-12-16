@@ -12,7 +12,43 @@ import { expect, spyOn, test } from "bun:test";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
 import { WSOutboundMessageSchema, type WSOutboundMessage } from "@hoorse/protocol/messages";
-import { TextFrameInflater } from "@hoorse/protocol/binary-frames/compressed-text-codec";
+import {
+  adler32,
+  compressedTextBlocks,
+  InflateError,
+  readCompressedTextHeader,
+} from "@hoorse/protocol/binary-frames/compressed-text";
+import { TextFrameWindow } from "@hoorse/protocol/binary-frames/compressed-text-codec";
+import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@hoorse/protocol/websocket-message-limit";
+import { constants, inflateRawSync } from "node:zlib";
+
+// A synchronous reader over zlib, like the app's native one; the daemon's wire format is the
+// protocol's compressed text frame.
+function textFrameReader(): (frame: Uint8Array) => string {
+  const window = new TextFrameWindow();
+  const decoder = new TextDecoder();
+  let failed = false;
+  return (frame) => {
+    if (failed) throw new InflateError("An earlier frame on this socket failed");
+    try {
+      const { length, checksum } = readCompressedTextHeader(frame, MAX_WEBSOCKET_MESSAGE_BYTES);
+      const dictionary = window.dictionary();
+      const text = new Uint8Array(
+        inflateRawSync(compressedTextBlocks(frame), {
+          finishFlush: constants.Z_SYNC_FLUSH,
+          ...(dictionary.length > 0 ? { dictionary } : {}),
+        }),
+      );
+      if (text.length !== length) throw new InflateError("Compressed text length mismatch");
+      if (adler32(text) !== checksum) throw new InflateError("Compressed text checksum mismatch");
+      window.append(text);
+      return decoder.decode(text);
+    } catch (error) {
+      failed = true;
+      throw error instanceof InflateError ? error : new InflateError(String(error));
+    }
+  };
+}
 
 const LARGE_REQUEST_BYTES = 512 * 1024;
 const BURST_MESSAGE_COUNT =
@@ -208,7 +244,7 @@ test(
         socket.on("upgrade", (response) => {
           negotiated = String(response.headers["sec-websocket-extensions"] ?? "");
         });
-        const inflater = new TextFrameInflater();
+        const readFrame = textFrameReader();
         const frames: { binary: boolean; rsv1: boolean; wire: number; text: string }[] = [];
         socket.on("message", (data: Buffer, isBinary: boolean) => {
           const wire = Buffer.concat(received);
@@ -217,9 +253,7 @@ test(
             binary: isBinary,
             rsv1: (wire[0]! & 0x40) !== 0,
             wire: wire.byteLength,
-            text: isBinary
-              ? Buffer.from(inflater.inflate(new Uint8Array(data))).toString()
-              : data.toString(),
+            text: isBinary ? readFrame(new Uint8Array(data)) : data.toString(),
           });
         });
         const next = async (count: number) => {
@@ -353,13 +387,13 @@ test(
     const connect = async () => {
       const socket = new NodeWebSocket(`ws://127.0.0.1:${daemon.port}/ws`);
       // Each socket's reader starts empty, as the app's does.
-      const inflater = new TextFrameInflater();
+      const readFrame = textFrameReader();
       const frames: { binary: boolean; text: string }[] = [];
       socket.on("message", (data: Buffer, isBinary: boolean) => {
         let text = data.toString();
         if (isBinary) {
           try {
-            text = Buffer.from(inflater.inflate(new Uint8Array(data))).toString();
+            text = readFrame(new Uint8Array(data));
           } catch (error) {
             text = String(error);
           }
@@ -411,6 +445,40 @@ test(
   },
   TEST_TIMEOUT_MS,
 );
+test(
+  "inbound text frames skip the Buffer round trip",
+  async () => {
+    const daemon = await createTestHoorseDaemon();
+    const socket = await connectSocket(daemon.port, "text-frame-client");
+    try {
+      const message = { type: "session", message: { type: "ping", requestId: "plain-text" } };
+      const text = JSON.stringify(message);
+      const from = spyOn(Buffer, "from");
+      let copies = 0;
+      try {
+        for (let n = 0; n < 10; n++) {
+          await sendAndWait(
+            socket,
+            message,
+            (response) =>
+              response.type === "session" &&
+              response.message.type === "pong" &&
+              response.message.payload.requestId === "plain-text",
+          );
+        }
+        copies = from.mock.calls.filter(([value]) => value === text).length;
+      } finally {
+        from.mockRestore();
+      }
+      expect(copies).toBe(0);
+    } finally {
+      socket.terminate();
+      await daemon.close();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
 interface SessionSocket {
   socket: BunWebSocket;
   /** The permissions the daemon granted in this socket's `server_info`. */

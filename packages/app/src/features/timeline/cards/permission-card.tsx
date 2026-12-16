@@ -206,7 +206,7 @@ export function PermissionRequestCard(props: PermissionRequestCardProps) {
         <View class="size-6 items-center justify-center rounded-[7px] bg-status-warning-tint">
           <Icon name={TOOL_CALL_ICONS[resolveToolCallIconName(props.request.action, detail())]} size="sm" color="status-warning" />
         </View>
-        {/* Book, as the question card's question: the stream's step draws it at 550, a step over the card's 450 text. */}
+        {/* Book, as the question card's question: the stream's step draws it at 550, a step over the card's 500 text. */}
         <UiText size="base" weight="book" leading="base">
           {showHiddenCharacters(toHumanReadablePermissionTitle(props.request.action))}
         </UiText>

@@ -146,6 +146,7 @@ function HostCallout(props: { host: HostStore }) {
       {(description) => (
         <SidebarCallout
           title={props.host.name()}
+          titleWeight="book"
           description={description()}
           actions={actions()}
           testID="sidebar-host-callout"

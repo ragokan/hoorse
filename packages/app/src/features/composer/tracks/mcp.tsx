@@ -35,8 +35,8 @@ export function composerMcpFolder(host: HostStore, directory: string): McpFolder
  * with useAppDataActive); a hidden app lets go and reads again on return. Call it in an effect or a
  * component body.
  */
-export function retainComposerMcp(folder: McpFolder): void {
-  retainWhileAppDataActive(folder);
+export function retainComposerMcp(folder: McpFolder, when?: () => boolean): void {
+  retainWhileAppDataActive(folder, when ? { when } : undefined);
 }
 
 /** MENU_VIEWPORT_GUTTER: a `scrollable` menu stops 8 pt from the window's edges. */

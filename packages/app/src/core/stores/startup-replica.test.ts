@@ -1,0 +1,481 @@
+// Replica v3: the sidebar reads (projects, hidden projects, control folder and folder identities)
+// are stored beside the catalog under a versioned key, seeded before any read answers, revalidated
+// on connect, ignored when v2/other host/another version, and cleared by the existing wipes.
+import { describe, expect, test } from "nsh/test";
+import { effect } from "nsh";
+import {
+  buildFixture,
+  FakeLink,
+  FakeTransport,
+  FIXTURE_CONTROL,
+  FOLDERS,
+  fixtureIds,
+} from "../fixtures";
+import { deferred, sleep, testProject, testSession, until } from "../fixtures/test-helpers";
+import { boundReplica, createReplicaStore, REPLICA_CATALOG, type CachedReplica } from "../cache/replica-store";
+import { memoryTailStorage } from "../cache/tail-storage";
+import { createCore } from "../core";
+import type { HostEntry } from "../hosts/registry";
+import { HostStore } from "./host-store";
+import { buildSidebarFolders, buildSidebarProjects, sessionTree } from "./sidebar";
+
+const NOW = 1_700_000_000_000;
+const V3 = (id: string) => `opencode-replica:${id}:v3:data`;
+const LEGACY = (id: string) => `opencode-replica:${id}:data`;
+
+const DIRECTORIES: Record<string, string> = {
+  [FOLDERS.aurora]: "prj_aurora",
+  [FOLDERS.auroraWorktree]: "prj_aurora",
+  [FOLDERS.harbor]: "prj_harbor",
+  [FOLDERS.lab]: "prj_lab",
+  [FOLDERS.notes]: "global",
+};
+
+function fixtureReplica(fake: FakeTransport, overrides: Partial<CachedReplica> = {}): CachedReplica {
+  const folders = Object.fromEntries(
+    Object.entries(DIRECTORIES).filter(([directory]) => [...fake.sessions.values()].some((session) => session.location.directory === directory))
+      .map(([directory, projectID]) => [directory, { directory, projectID }]),
+  );
+  return {
+    catalog: [...fake.sessions.values()],
+    pending: {},
+    projects: fake.data.projects,
+    folders,
+    hiddenProjectIDs: [],
+    controlFolder: FIXTURE_CONTROL,
+    ...overrides,
+  };
+}
+
+function coldHost(fake: FakeTransport, storage: ReturnType<typeof memoryTailStorage>, key = "local") {
+  const entry: HostEntry = key === "local"
+    ? { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }
+    : { id: key, kind: "remote", label: key, url: "ws://host/ws" };
+  const link = new FakeLink(fake, { status: "offline", localServerId: fake.serverId });
+  const host = new HostStore(key, () => entry, link, { replica: createReplicaStore(storage, key) });
+  return { host, link };
+}
+
+function sidebarProjects(host: HostStore) {
+  const tree = sessionTree([host]);
+  return buildSidebarProjects([host], tree, buildSidebarFolders([host], tree)).projects;
+}
+
+async function waitGone(storage: ReturnType<typeof memoryTailStorage>, key: string) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (!(await storage.getAllKeys()).includes(key)) return;
+    await sleep(5);
+  }
+  throw new Error(`still stored: ${key}`);
+}
+
+describe("replica v3 sidebar seed", () => {
+  test("rows release at 0 RTT from the seed while location.get and projects.list never answer", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake));
+    const { host, link } = coldHost(fake, storage);
+    const gate = deferred<void>();
+    const held = () => gate.promise.then(() => undefined);
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      const roots = host.sessions().filter((session) => !session.parentID && !session.time.archived);
+      expect(roots.length).toBeGreaterThan(0);
+      expect(host.projects().length).toBeGreaterThan(0);
+      expect(host.controlFolder()).toBe(FIXTURE_CONTROL);
+      for (const session of roots) expect(host.folderIdentity(session.location.directory)).not.toBeUndefined();
+
+      fake.addRoute(async (call) => {
+        if (call.method === "GET" && call.path === "/api/location") await held();
+        return undefined;
+      });
+      fake.addRpcHandler(async (method) => {
+        if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") await held();
+        return undefined;
+      });
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list while side reads stay held");
+      expect(host.projects().length).toBeGreaterThan(0);
+      expect(host.controlFolder()).toBe(FIXTURE_CONTROL);
+      expect(host.foldersLoading()).toBe(false);
+      for (const session of roots) {
+        expect(host.folderPending(session.location.directory)).toBe(false);
+        expect(host.folderIdentity(session.location.directory)).not.toBeUndefined();
+      }
+      const projects = sidebarProjects(host);
+      expect(projects.length).toBeGreaterThan(0);
+      expect(projects.reduce((count, project) => count + project.nodes.length, 0)).toBeGreaterThan(0);
+    } finally {
+      gate.resolve();
+      await sleep(10);
+      host.dispose();
+    }
+  });
+
+  test("a v2 replica is left untouched and ignored", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const legacy = JSON.stringify({ v: 2, catalog: [testSession("ses_v2")], pending: {} });
+    await storage.setMany({ [LEGACY("local")]: legacy });
+    expect(await createReplicaStore(storage, "local").load()).toBeNull();
+    const { host } = coldHost(fake, storage);
+    try {
+      await sleep(20);
+      expect(host.sessions().length).toBe(0);
+      expect(host.projects().length).toBe(0);
+      expect(await storage.getItem(LEGACY("local"))).toBe(legacy);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a corrupt v3 entry is silently removed and the fresh reads populate the store", async () => {
+    const storage = memoryTailStorage();
+    await storage.setMany({ [V3("local")]: "{not json" });
+    expect(await createReplicaStore(storage, "local").load()).toBeNull();
+    expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
+
+    await storage.setMany({ [V3("local")]: "{not json" });
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready" && host.projects().length > 0 && !host.foldersLoading(), "the fresh sync");
+      await until(() => host.folderIdentity(FOLDERS.aurora) !== undefined, "the fresh folder identity");
+      expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
+      expect(host.folderIdentity(FOLDERS.aurora)).toEqual({ directory: FOLDERS.aurora, projectID: "prj_aurora" });
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("malformed sidebar reads in a v3 envelope reject the whole entry and remove it", async () => {
+    const storage = memoryTailStorage();
+    const store = createReplicaStore(storage, "h");
+    const good = { v: 3, catalog: [testSession("s")], pending: {}, folders: { "/a": { directory: "/a", projectID: "p" } } };
+    const bad = [
+      JSON.stringify({ ...good, folders: [] }),
+      JSON.stringify({ ...good, folders: { "/a": { directory: "/b", projectID: "p" } } }),
+      JSON.stringify({ ...good, folders: { "/a": { directory: "/a", projectID: 7 } } }),
+      JSON.stringify({ ...good, projects: [{ id: "p" }] }),
+      JSON.stringify({ ...good, hiddenProjectIDs: [1] }),
+      JSON.stringify({ ...good, controlFolder: 7 }),
+      JSON.stringify({ ...good, v: 4 }),
+    ];
+    for (const raw of bad) {
+      await storage.setMany({ [V3("h")]: raw });
+      expect(await store.load()).toBeNull();
+      expect((await storage.getAllKeys()).includes(V3("h"))).toBe(false);
+    }
+  });
+
+  test("another host's or another version's replica is never used", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    await createReplicaStore(storage, "other").save(fixtureReplica(fake));
+    expect((await storage.getAllKeys()).includes(V3("other"))).toBe(true);
+    expect(await createReplicaStore(storage, "local").load()).toBeNull();
+
+    await storage.setMany({ [V3("local")]: JSON.stringify({ v: 4, catalog: [testSession("ses_v4")], pending: {} }) });
+    expect(await createReplicaStore(storage, "local").load()).toBeNull();
+    expect((await storage.getAllKeys()).includes(V3("local"))).toBe(false);
+  });
+
+  test("a seeded folder identity replaced by a differing fresh answer moves rows once, never empty", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const replica = fixtureReplica(fake);
+    await createReplicaStore(storage, "local").save({
+      ...replica,
+      folders: { ...replica.folders, [FOLDERS.notes]: null },
+    });
+    const { host, link } = coldHost(fake, storage);
+    const locationGate = deferred<void>();
+    fake.addRoute(async (call) => {
+      if (call.method === "GET" && call.path === "/api/location") await locationGate.promise;
+      return undefined;
+    });
+    const identities: unknown[] = [];
+    const rowSnapshots: string[][] = [];
+    let lastIdentity = "unset";
+    let lastRows = "unset";
+    try {
+      await until(() => host.sessions().length > 0 && host.projects().length > 0, "the replica seed");
+      expect(host.folderIdentity(FOLDERS.notes)).toBe(null);
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list while location.get is held");
+      expect(host.folderIdentity(FOLDERS.notes)).toBe(null);
+      effect(() => {
+        const identity = host.folderIdentity(FOLDERS.notes);
+        const projects = sidebarProjects(host);
+        const rowIDs = projects.flatMap((project) => project.nodes.map((node) => node.session.id)).sort();
+        const identityKey = JSON.stringify(identity);
+        if (identityKey !== lastIdentity) {
+          lastIdentity = identityKey;
+          identities.push(identity);
+        }
+        const rowsKey = rowIDs.join(",");
+        if (rowsKey !== lastRows) {
+          lastRows = rowsKey;
+          rowSnapshots.push(rowIDs);
+        }
+      });
+      expect(identities).toEqual([null]);
+      expect(rowSnapshots.length).toBe(1);
+      expect(rowSnapshots[0]!.length).toBeGreaterThan(0);
+      expect(rowSnapshots[0]).not.toContain(fixtureIds.notes);
+
+      locationGate.resolve();
+      await until(() => host.folderIdentity(FOLDERS.notes) !== null && host.folderIdentity(FOLDERS.notes) !== undefined, "the fresh identity", 1000);
+      await until(() => !host.foldersLoading() && host.projects().length > 0, "the fresh side reads", 1000);
+      await sleep(20);
+      expect(identities).toEqual([null, { directory: FOLDERS.notes, projectID: "global" }]);
+      expect(rowSnapshots.length).toBeLessThanOrEqual(2);
+      for (const rows of rowSnapshots) expect(rows.length).toBeGreaterThan(0);
+      expect(rowSnapshots.at(-1)).toContain(fixtureIds.notes);
+    } finally {
+      locationGate.resolve();
+      host.dispose();
+    }
+  });
+
+  test("seeded projects, hidden projects and control folder are replaced once without an empty state", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const seededProjects = fake.data.projects.filter((project) => project.id !== "prj_lab");
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, {
+      projects: seededProjects,
+      hiddenProjectIDs: ["prj_seed_hidden"],
+      controlFolder: "/seed/control",
+    }));
+    const { host, link } = coldHost(fake, storage);
+    try {
+      await until(() => host.sessions().length > 0 && host.projects().length > 0, "the replica seed");
+      expect(host.projects().map((project) => project.id)).not.toContain("prj_lab");
+      expect(host.hiddenProjectIDs()).toEqual(["prj_seed_hidden"]);
+      expect(host.controlFolder()).toBe("/seed/control");
+      const projectCounts: number[] = [];
+      const hiddenSnapshots: string[][] = [];
+      const controls: (string | null)[] = [];
+      let lastCount = -1;
+      let lastHidden = "unset";
+      let lastControl: string | null | undefined = undefined;
+      effect(() => {
+        const count = host.projects().length;
+        if (count !== lastCount) {
+          lastCount = count;
+          projectCounts.push(count);
+        }
+        const hidden = host.hiddenProjectIDs();
+        const hiddenKey = hidden.join(",");
+        if (hiddenKey !== lastHidden) {
+          lastHidden = hiddenKey;
+          hiddenSnapshots.push([...hidden]);
+        }
+        const control = host.controlFolder();
+        if (control !== lastControl) {
+          lastControl = control;
+          controls.push(control);
+        }
+      });
+      expect(projectCounts).toEqual([seededProjects.length]);
+      expect(hiddenSnapshots).toEqual([["prj_seed_hidden"]]);
+      expect(controls).toEqual(["/seed/control"]);
+
+      link.setStatus("online");
+      await until(() => host.projects().some((project) => project.id === "prj_lab"), "the fresh projects", 1000);
+      await until(() => host.hiddenProjectIDs().length === 0, "the fresh hidden list", 1000);
+      await until(() => host.controlFolder() === FIXTURE_CONTROL, "the fresh control folder", 1000);
+      await sleep(20);
+      expect(projectCounts.length).toBeLessThanOrEqual(2);
+      for (const count of projectCounts) expect(count).toBeGreaterThan(0);
+      expect(projectCounts.at(-1)).toBeGreaterThanOrEqual(seededProjects.length + 1);
+      expect(hiddenSnapshots.length).toBeLessThanOrEqual(2);
+      expect(hiddenSnapshots.at(-1)).toEqual([]);
+      expect(controls.length).toBeLessThanOrEqual(2);
+      expect(controls.at(-1)).toBe(FIXTURE_CONTROL);
+    } finally {
+      host.dispose();
+    }
+  });
+});
+
+describe("replica v3 bounds, round-trip and wipes", () => {
+  test("boundReplica keeps v3 sidebar reads, caps the catalog at 500 and fits the character budget", () => {
+    const catalog = Array.from({ length: REPLICA_CATALOG + 25 }, (_, index) =>
+      testSession(`ses_${index}`, { location: { directory: "/work" } }));
+    const projects = Array.from({ length: 26 }, (_, index) => testProject(`prj_${index}`, `/work/p${index}`, `P${index}`));
+    const folders = Object.fromEntries(projects.map((project) => [project.canonical, { directory: project.canonical, projectID: project.id }]));
+    const replica: CachedReplica = {
+      catalog,
+      pending: {},
+      projects,
+      folders,
+      hiddenProjectIDs: ["prj_hidden"],
+      controlFolder: "/control",
+    };
+    const parsed = JSON.parse(boundReplica(replica)) as Record<string, any>;
+    expect(parsed.v).toBe(3);
+    expect(parsed.catalog.length).toBe(REPLICA_CATALOG);
+    expect(parsed.projects).toHaveLength(26);
+    expect(Object.keys(parsed.folders)).toHaveLength(26);
+    expect(parsed.hiddenProjectIDs).toEqual(["prj_hidden"]);
+    expect(parsed.controlFolder).toBe("/control");
+    expect(Object.keys(parsed.pending)).toEqual([]);
+
+    const large = Array.from({ length: 30 }, (_, index) => testSession(`ses_${index}`, { title: "x".repeat(4000) }));
+    const text = boundReplica({ ...replica, catalog: large }, 80_000);
+    expect(text.length).toBeLessThanOrEqual(80_000);
+    const tight = JSON.parse(text) as Record<string, any>;
+    expect(tight.projects).toHaveLength(26);
+    expect(Object.keys(tight.folders)).toHaveLength(26);
+    expect(tight.catalog.length).toBeGreaterThan(0);
+    expect(tight.catalog.length).toBeLessThan(30);
+
+    const hugeProjects = Array.from({ length: 100 }, (_, index) => testProject(`prj_${index}`, `/work/p${index}`, "n".repeat(400)));
+    const tiny = boundReplica({ ...replica, catalog: [testSession("ses_1")], projects: hugeProjects }, 8_000);
+    expect(tiny.length).toBeLessThanOrEqual(8_000);
+    const trimmed = JSON.parse(tiny) as Record<string, any>;
+    expect(Array.isArray(trimmed.projects) ? trimmed.projects.length : 0).toBeLessThan(100);
+  });
+
+  test("v3 round-trips the catalog, pending cards and sidebar reads through the store", async () => {
+    const storage = memoryTailStorage();
+    const store = createReplicaStore(storage, "h");
+    const replica: CachedReplica = {
+      catalog: [testSession("ses_1")],
+      pending: { ses_1: { permissions: [], forms: [] } },
+      projects: [testProject("prj_1", "/work/p1", "P1")],
+      folders: { "/work/p1": { directory: "/work/p1", projectID: "prj_1" }, "/gone": null },
+      hiddenProjectIDs: ["prj_hidden"],
+      controlFolder: "/control",
+    };
+    await store.save(replica);
+    const keys = await storage.getAllKeys();
+    expect(keys).toEqual([V3("h")]);
+    expect(await store.load()).toEqual(replica);
+  });
+
+  test("removing a host or changing its password or serverId clears the v3 replica", async () => {
+    const storage = memoryTailStorage();
+    const core = createCore({ autoConnect: false, includeLocal: false, persist: false, tails: { storage } });
+    try {
+      const replica: CachedReplica = {
+        catalog: [testSession("ses_1")],
+        pending: {},
+        projects: [],
+        folders: {},
+        hiddenProjectIDs: [],
+        controlFolder: null,
+      };
+      const first = await core.registry.upsertHost({ serverId: "srv_one", url: "127.0.0.1:1" }, { localServerId: null });
+      await createReplicaStore(storage, first.entry.id).save(replica);
+      expect((await storage.getAllKeys()).includes(V3(first.entry.id))).toBe(true);
+      await core.registry.removeHost(first.entry.id);
+      await waitGone(storage, V3(first.entry.id));
+
+      const second = await core.registry.upsertHost({ serverId: "srv_pw", url: "127.0.0.1:2" }, { localServerId: null });
+      await createReplicaStore(storage, second.entry.id).save(replica);
+      await core.registry.updateRemote(second.entry.id, { password: "changed" });
+      await waitGone(storage, V3(second.entry.id));
+
+      const third = await core.registry.upsertHost({ serverId: "srv_old", url: "127.0.0.1:3" }, { localServerId: null });
+      await createReplicaStore(storage, third.entry.id).save(replica);
+      await core.registry.upsertHost({ serverId: "srv_new", url: "127.0.0.1:3" }, { localServerId: null, moveSavedHost: true });
+      await waitGone(storage, V3(third.entry.id));
+    } finally {
+      core.dispose();
+    }
+  });
+});
+
+async function savedReplica(storage: ReturnType<typeof memoryTailStorage>, predicate: (replica: CachedReplica) => boolean, label: string) {
+  const store = createReplicaStore(storage, "local");
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const replica = await store.load();
+    if (replica && predicate(replica)) return replica;
+    await sleep(10);
+  }
+  throw new Error(`no saved replica: ${label}`);
+}
+
+describe("replica v3 saves only what answered", () => {
+  test("a side read still in flight when the replica is saved leaves its field out, then the answer is saved", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const { host, link } = coldHost(fake, storage);
+    const gate = deferred<void>();
+    fake.addRoute(async (call) => {
+      if (call.method === "GET" && call.path === "/api/project") await gate.promise;
+      return undefined;
+    });
+    fake.addRpcHandler(async (method) => {
+      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") await gate.promise;
+      return undefined;
+    });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list while the side reads are held");
+      const early = await savedReplica(storage, (replica) => replica.catalog.length > 0, "the catalog");
+      expect(early.projects).toBeUndefined();
+      expect(early.hiddenProjectIDs).toBeUndefined();
+      expect(early.controlFolder).toBeUndefined();
+      gate.resolve();
+      const late = await savedReplica(
+        storage,
+        (replica) => (replica.projects?.length ?? 0) > 0 && replica.hiddenProjectIDs !== undefined && replica.controlFolder === FIXTURE_CONTROL,
+        "the answers",
+      );
+      expect(late.projects!.length).toBeGreaterThan(0);
+    } finally {
+      gate.resolve();
+      await sleep(10);
+      host.dispose();
+    }
+  });
+
+  test("side reads that fail are not saved as empty answers", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const failure = new Error("offline");
+    fake.failures.set("GET /api/project", failure);
+    fake.addRpcHandler(async (method) => {
+      if (method === "projects.list" || method === "projects.hidden.list" || method === "info.get") throw failure;
+      return undefined;
+    });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      await sleep(600);
+      const saved = await savedReplica(storage, (replica) => replica.catalog.length > 0, "the catalog");
+      expect(saved.projects).toBeUndefined();
+      expect(saved.hiddenProjectIDs).toBeUndefined();
+      expect(saved.controlFolder).toBeUndefined();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a folder nothing names any more is dropped from the saved replica", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const gone = "/removed/old-worktree";
+    const seed = fixtureReplica(fake);
+    await createReplicaStore(storage, "local").save({ ...seed, folders: { ...seed.folders, [gone]: { directory: gone, projectID: "global" } } });
+    const { host, link } = coldHost(fake, storage);
+    try {
+      await until(() => host.sessions().length > 0, "the replica seed");
+      link.setStatus("online");
+      await until(() => host.phase() === "ready" && !host.foldersLoading(), "the fresh sync");
+      const saved = await savedReplica(
+        storage,
+        (replica) => replica.folders !== undefined && Object.keys(replica.folders).length > 0 && !(gone in replica.folders),
+        "the pruned folders",
+      );
+      expect(Object.keys(saved.folders!).length).toBeGreaterThan(0);
+    } finally {
+      host.dispose();
+    }
+  });
+});

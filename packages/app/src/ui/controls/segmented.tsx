@@ -1,7 +1,10 @@
+import type { Edges } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
+import { controlSizing, type ControlSizing } from "../mobile/sizing";
 import { Icon, type IconName } from "../icons/Icon";
 import { UiText } from "../text";
 import { cx, FOCUS_RING } from "./shared";
+import { verticalHitSlop } from "./hit-slop";
 
 export type SegmentedSize = "xs" | "sm" | "md";
 
@@ -21,6 +24,16 @@ const SEGMENT: Record<SegmentedSize, string> = {
   md: "min-h-[38px] px-3 rounded-2xl",
 };
 const ICON: Record<SegmentedSize, number> = { xs: 12, sm: 14, md: 16 };
+/** The segment's frame height, as `SEGMENT` sets it. */
+const SEGMENT_FRAME: Record<SegmentedSize, number> = { xs: 26, sm: 28, md: 38 };
+
+/**
+ * A segment's hit slop: its top and bottom reach the press floor (44 pt touch, 28 pt pointer, from the shared
+ * `verticalHitSlop`), so the pill keeps its frame. Only the vertical sides grow, so neighbouring segments never meet.
+ */
+export function segmentHitSlop(size: SegmentedSize, sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  return verticalHitSlop(SEGMENT_FRAME[size], sizing);
+}
 
 export interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
@@ -53,6 +66,7 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
               pressed={selected()}
               disabled={option().disabled}
               testID={option().testID}
+              hitSlop={segmentHitSlop(size())}
               class={cx(
                 "group shrink-0 flex-row items-center justify-center gap-1 disabled:opacity-50",
                 SEGMENT[size()],

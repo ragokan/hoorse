@@ -71,9 +71,13 @@ export function describeAction(
   return `Prompt ${sessionTitle || action.to.session}`;
 }
 
-export function formatRunTime(value: number, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
+const runTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const MAX_RUN_TIME_FORMATTERS = 16;
+
+function runTimeFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = runTimeFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(undefined, {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -82,7 +86,19 @@ export function formatRunTime(value: number, timeZone: string): string {
       second: "2-digit",
       timeZone,
       timeZoneName: "short",
-    }).format(value);
+    });
+    if (runTimeFormatters.size >= MAX_RUN_TIME_FORMATTERS) {
+      const oldest = runTimeFormatters.keys().next().value;
+      if (oldest !== undefined) runTimeFormatters.delete(oldest);
+    }
+    runTimeFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+export function formatRunTime(value: number, timeZone: string): string {
+  try {
+    return runTimeFormatter(timeZone).format(value);
   } catch {
     // A zone NSH doesn't carry (nsh.json has no `timeZones`) or a time out of range: the ISO instant, as the app does when Intl refuses one.
     const date = new Date(value);

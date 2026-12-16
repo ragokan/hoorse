@@ -1,0 +1,6 @@
+{
+  "precompile": {
+    "config": "./arktype.config.ts",
+    "optimize": "speed"
+  }
+}

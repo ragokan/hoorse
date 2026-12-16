@@ -6,9 +6,17 @@ import { deviceSettings, updateDeviceSettings } from "../../app";
 import { hostsByAge, type Core } from "../../core";
 import { parseUsagePreferences, type UsagePreferences } from "../../core/ext";
 
+let parsedUsageRaw: ReturnType<typeof deviceSettings>["usage"] | undefined;
+let parsedUsage: UsagePreferences | undefined;
+
 /** The usage preferences, validated (`pins` entries of another shape are dropped). Tracked. */
 export function usagePreferences(): UsagePreferences {
-  return parseUsagePreferences(deviceSettings().usage);
+  const raw = deviceSettings().usage;
+  if (raw !== parsedUsageRaw || parsedUsage === undefined) {
+    parsedUsageRaw = raw;
+    parsedUsage = parseUsagePreferences(raw);
+  }
+  return parsedUsage;
 }
 
 export function updateUsagePreferences(update: (current: UsagePreferences) => UsagePreferences): void {

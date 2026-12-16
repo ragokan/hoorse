@@ -84,6 +84,19 @@ describe("file explorer service", () => {
     expect(result.mimeType).toBe("application/octet-stream");
   });
 
+  it("rejects a stream over maxBytes before sniffing or consuming it", async () => {
+    const root = await createTempDir("hoorse-file-stream-max-bytes-");
+    await writeFile(path.join(root, "notes.txt"), "hello world");
+    let consumed = false;
+
+    await expect(
+      streamExplorerFile({ root, relativePath: "notes.txt", maxBytes: 5 }, async () => {
+        consumed = true;
+      }),
+    ).rejects.toThrow("File is too large to display");
+    expect(consumed).toBe(false);
+  });
+
   it("fails a stream when the file grows after its revision is advertised", async () => {
     const root = await createTempDir("hoorse-file-stream-growth-");
 

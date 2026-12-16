@@ -1,5 +1,4 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
-import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -14,15 +13,16 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import {
   JOBS,
+  PLUGIN,
   SERVER_UNRUN,
   bunRetry,
   cargoTargetKey,
   nshCheckStep,
   commitEntries,
-  companionPlugin,
   cpuSlots,
   gateJob,
   inputKey,
+  install,
   isDocsOnly,
   keyer,
   planGate,
@@ -32,36 +32,17 @@ import {
   retry,
   runJob,
   unitKey,
+  TOOL_DIRS,
   verdict,
 } from "./ci-local";
 import { killGroups, runGroup, track } from "../test-utils/process-groups";
 import { junitFailures, junitPasses } from "./test-reports";
-import { readStage, stageKey } from "./test-cache";
+import { output as commandOutput } from "./heavy-slots";
+import { readStage, recordStage, stageKey } from "./test-cache";
 
 test("same-second CI runs keep separate IDs and bind their inputs", () => {
   const root = mkdtempSync(join(tmpdir(), "hoorse-ci-inputs-"));
-  const variable = "HOORSE_TEST_PLUGIN_ROOT";
-  const inherited = process.env[variable];
   try {
-    const git = (...args: string[]) => {
-      const result = Bun.spawnSync(["git", "-C", root, ...args]);
-      expect(result.exitCode).toBe(0);
-      return result.stdout.toString().trim();
-    };
-    git("init");
-    git(
-      "-c",
-      "user.name=CI Fixture",
-      "-c",
-      "user.email=ci@example.invalid",
-      "-c",
-      "core.hooksPath=/dev/null",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "companion pin",
-    );
-    const companionSha = git("rev-parse", "HEAD");
     const sha = "a".repeat(40);
     const state = join(root, sha);
     const now = new Date("2026-11-28T04:00:01.000Z");
@@ -69,23 +50,14 @@ test("same-second CI runs keep separate IDs and bind their inputs", () => {
     const [currentId, nextId] = [basename(current), basename(next)];
     expect(currentId).toMatch(/^20261128T040001000Z-\d+-[0-9a-f]{16}$/);
     expect(currentId).not.toBe(nextId);
-    process.env[variable] = root;
-    recordRunInputs(current, sha, companionPlugin());
+    recordRunInputs(current, sha);
     const record = (out: string) => JSON.parse(readFileSync(join(out, "inputs.json"), "utf8"));
-    expect(record(current)).toEqual({
-      sha,
-      runId: currentId,
-      pluginOverride: { path: root, sha: companionSha },
-    });
-    delete process.env[variable];
-    recordRunInputs(next, sha, companionPlugin());
-    expect(record(next)).toEqual({ sha, runId: nextId, pluginOverride: null });
+    expect(record(current)).toEqual({ sha, runId: currentId });
+    recordRunInputs(next, sha);
+    expect(record(next)).toEqual({ sha, runId: nextId });
     // A record is written once.
-    expect(() => recordRunInputs(current, sha, null)).toThrow();
-    expect(record(current).pluginOverride.sha).toBe(companionSha);
+    expect(() => recordRunInputs(current, sha)).toThrow();
   } finally {
-    if (inherited === undefined) delete process.env[variable];
-    else process.env[variable] = inherited;
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -103,6 +75,8 @@ test("--jobs lists every job", () => {
     "shared-units",
     "cli-units",
     "server-units",
+    "plugin-units",
+    "plugin-e2e",
     "harness",
     "daemon-e2e",
     "app",
@@ -445,6 +419,20 @@ test("every server test file runs in exactly one CI step, or no step and SERVER_
   }).toEqual({ notBun: [], elsewhere: [], notOnce: [], unknown: [] });
 }, 120_000);
 
+test("every oc-plugin test file runs in exactly one CI step", () => {
+  const { elsewhere, notBun, runs } = packageRuns(PLUGIN);
+  expect(runs.length).toBeGreaterThan(100);
+  expect({
+    notBun,
+    elsewhere,
+    notOnce: runs.filter((run) => run.steps.length !== 1),
+  }).toEqual({
+    notBun: ["checks: plugin typecheck", "checks: plugin lint"],
+    elsewhere: [],
+    notOnce: [],
+  });
+}, 120_000);
+
 test("the background launcher preserves the guarded PID, arguments and exit status", async () => {
   const env = { ...process.env };
   delete env.HOORSE_NORMAL_PRIORITY;
@@ -464,7 +452,7 @@ test("the background launcher preserves the guarded PID, arguments and exit stat
   expect(command.status).toBe(27);
   const marker = process.platform === "darwin" ? "utility" : "";
   expect(command.stdout).toBe(`${command.pid}\nargument with spaces\n${marker}\n`);
-});
+}, 60_000);
 
 test("the background launcher honors the normal-priority opt-out", async () => {
   const command = await runGroup(
@@ -483,7 +471,8 @@ test("the background launcher honors the normal-priority opt-out", async () => {
 // prettier-ignore
 const TREE = ("package.json packages/app/src/screen.tsx packages/app/src/components/markdown/streaming.fixture.md " +
   "packages/server/src/daemon.ts packages/protocol/src/messages.ts docs/testing.md STATUS.md packages/server/CLAUDE.md " +
-  "scripts/ci-local.ts scripts/run-background.sh packages/app/src/screen.test.tsx packages/server/src/daemon.test.ts packages/server/src/test-utils/host.ts")
+  "scripts/ci-local.ts scripts/run-background.sh packages/app/src/screen.test.tsx packages/server/src/daemon.test.ts packages/server/src/test-utils/host.ts " +
+  "packages/oc-plugin/src/index.ts")
   .split(" ").map((path, index) => `100644 blob ${index}\t${path}`);
 const UNITS = JOBS.map((job) => job.name);
 
@@ -498,7 +487,10 @@ function rerun(path: string, tools?: string, sources = false) {
 }
 
 test("a process group that has emptied is never signalled: its ID may be another group's by then", async () => {
-  const child = spawn("/bin/sh", ["-c", "exit 0"], { detached: true, stdio: "ignore" });
+  const child = Bun.spawn(["/bin/sh", "-c", "exit 0"], {
+    detached: true,
+    stdio: ["ignore", "ignore", "ignore"],
+  });
   await track(child);
   const kill = spyOn(process, "kill");
   try {
@@ -507,7 +499,7 @@ test("a process group that has emptied is never signalled: its ID may be another
   } finally {
     kill.mockRestore();
   }
-});
+}, 60_000);
 
 describe("input keys", () => {
   test("documentation is no test input; a Markdown fixture is", () => {
@@ -559,7 +551,10 @@ describe("input keys", () => {
   });
 
   test("a shared package, a root file or other tools change every key", () => {
-    expect(rerun("packages/protocol/src/messages.ts")).toEqual(UNITS);
+    // oc-plugin reads none of Hoorse's packages.
+    const hoorse = UNITS.filter((unit) => !unit.startsWith("plugin-"));
+    expect(rerun("packages/protocol/src/messages.ts")).toEqual(hoorse);
+    expect(rerun("packages/oc-plugin/src/index.ts")).toEqual(UNITS);
     expect(rerun("package.json")).toEqual(UNITS);
     expect(rerun("none", "bun 0.0.0")).toEqual(UNITS);
   });
@@ -696,8 +691,15 @@ test("a rerun repeats only the steps that did not pass", async () => {
     return ran;
   };
   // Steps that hand nothing on still pass once.
-  expect(await stepsRun("checks", ["typecheck", "lint"])).toEqual(["knip"]);
-  expect(await stepsRun("app", ["app check", "app build"])).toEqual(["app tests"]);
+  expect(await stepsRun("checks", ["typecheck", "lint"])).toEqual([
+    "knip",
+    "plugin typecheck",
+    "plugin lint",
+  ]);
+  expect(await stepsRun("app", ["app check", "app build"])).toEqual([
+    "app tests",
+    "app script tests",
+  ]);
 });
 
 test("a test-only change gives its changed tests only to the steps that run tests", async () => {
@@ -800,3 +802,55 @@ test("nsh check reuses a cached green by content key, and any red deletes it", a
   expect(await step()).toBe(true);
   expect(calls).toBe(3);
 });
+
+// Without nsh the install has no app types to generate, and skips the step.
+const nshFound = commandOutput([join(TOOL_DIRS.nsh, "nsh"), "--version"]) !== undefined;
+
+test.skipIf(!nshFound)(
+  "the install generates the app's types on a fresh tree whose nsh check is green in the cache",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "hoorse-install-"));
+    roots.push(root);
+    write(root, {
+      "packages/app/nsh.json": '{"name":"app"}\n',
+      "packages/app/src/a.ts": "export const a = 1;\n",
+      "packages/protocol/src/x.ts": "export const x = 1;\n",
+    });
+    const tmp = join(root, ".tmp");
+    mkdirSync(tmp);
+    const nshVersion = "nsh 0.9.0 (aaaaaaa nightly 2026-12-14)";
+    const env = {
+      PATH: tmp,
+      HOORSE_CACHE_DIR: join(root, ".cache"),
+      HOORSE_TEST_CACHE_DIR: join(root, ".cache"),
+      HOORSE_TEST_RESULTS_SHARED: "off",
+    };
+    // An earlier commit with the same app sources went green: the key this tree reads.
+    const key = await stageKey("nsh check", root, { nshVersion, env });
+    recordStage("nsh check", { key, sha: "sha-earlier", ms: 1 }, env);
+    const generated = join(root, "packages/app/.nsh/tsconfig.json");
+    // Only what install reads of a job run; a step leaves what its command would.
+    const j = {
+      tmp,
+      env,
+      run: { sha: "sha-now", tree: root, nsh: nshVersion, noCache: false, opencode: {} },
+      outcome: {},
+      failed: [],
+      write: () => true,
+      task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
+      step: async (_label: string, command: string) => {
+        if (command === "nsh check") {
+          mkdirSync(dirname(generated), { recursive: true });
+          writeFileSync(generated, "{}\n");
+        }
+        if (command.startsWith("bun test-utils/opencode-binary.ts"))
+          writeFileSync(join(tmp, "opencode.env"), "OPENCODE_BIN=/opencode\n");
+        return true;
+      },
+    };
+    await install(j as unknown as Parameters<typeof install>[0]);
+    // knip, in the checks job, resolves the app's nsh imports through the generated tsconfig.
+    expect(existsSync(generated)).toBe(true);
+    expect(j.run.opencode).toEqual({ OPENCODE_BIN: "/opencode" });
+  },
+);

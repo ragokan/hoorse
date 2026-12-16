@@ -23,6 +23,7 @@ type Age =
   | { kind: "date"; value: string; resolution: "static" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function describeAge(date: Date, now: Date): Age {
   const elapsedMs = now.getTime() - date.getTime();
@@ -68,19 +69,53 @@ function localCalendarDaysBetween(earlier: Date, later: Date): number {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+const timeOfDayFormatters = new Map<string, Intl.DateTimeFormat>();
+let resolvedHourCycle: Intl.DateTimeFormatOptions["hourCycle"];
+let hourCycleResolved = false;
+
+function timeOfDayFormatter(): Intl.DateTimeFormat {
+  if (!hourCycleResolved) {
+    resolvedHourCycle = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).resolvedOptions().hourCycle;
+    hourCycleResolved = true;
+  }
+  const key = String(resolvedHourCycle);
+  let formatter = timeOfDayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: resolvedHourCycle,
+    });
+    timeOfDayFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** A clock time in the device's 12h/24h preference: "3:00 PM" or "15:00". */
 export function formatTimeOfDay(date: Date | number): string {
   const d = toDate(date);
   try {
-    const resolved = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).resolvedOptions();
-    return new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-      hourCycle: resolved.hourCycle,
-    }).format(d);
+    return timeOfDayFormatter().format(d);
   } catch {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
+}
+
+/**
+ * When a reset happens on the clock, relative to `baseline`: the time within a day, the short
+ * weekday within a week, then "Dec 7, 3:00 PM". With no baseline the full date always prints.
+ * Null when `baseline` is given and the reset is not in the future.
+ */
+export function formatResetAt(at: number | string | Date, baseline?: number): string | null {
+  const date = new Date(at);
+  const time = formatTimeOfDay(date);
+  const dateText = `${MONTHS[date.getMonth()]} ${date.getDate()}, ${time}`;
+  if (baseline === undefined) return dateText;
+  const diffMs = date.getTime() - baseline;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
+  if (diffMs < DAY_MS) return time;
+  if (diffMs < 7 * DAY_MS) return `${SHORT_WEEKDAYS[date.getDay()]} ${time}`;
+  return dateText;
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

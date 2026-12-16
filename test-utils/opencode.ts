@@ -2,15 +2,15 @@ import { OpenCode, type OpenCodeClient } from "@opencode/client";
 import {
   startOpenCode as startService,
   type OpenCodeOptions,
-} from "opencode-improved/test-utils/opencode";
+} from "hoorse-oc-plugin/test-utils/opencode";
 import { installTestOpenCode } from "./opencode-binary.js";
 
 export type {
   OpenCodeConfig,
   OpenCodeOptions,
   OpenCodeService,
-} from "opencode-improved/test-utils/opencode";
-export { ccProxyStandIn, openCodeEnvironment } from "opencode-improved/test-utils/opencode";
+} from "hoorse-oc-plugin/test-utils/opencode";
+export { ccProxyStandIn, openCodeEnvironment } from "hoorse-oc-plugin/test-utils/opencode";
 export { awaitLocationActivation } from "./opencode-activation.js";
 export { signalGroup } from "./opencode-process.js";
 

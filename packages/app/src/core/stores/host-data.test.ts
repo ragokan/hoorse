@@ -10,6 +10,11 @@ import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { ConnectionStatus } from "../hosts/connection";
 import type { ServerInfo } from "../types";
 import { createDevicesApi, devicesListable } from "./devices";
+import { sessionTree } from "./sidebar";
+import type { SessionNode } from "../model/tree";
+
+const treeIds = (nodes: readonly SessionNode[]): string[] =>
+  nodes.flatMap((node) => [node.session.id, ...treeIds(node.children)]);
 
 describe("archive", () => {
   async function ready() {
@@ -108,6 +113,81 @@ describe("archive", () => {
       // An older plugin's empty legacy lists archive too.
       fake.archiveInspectionExtra[fixtureIds.failed] = { worktrees: [], remote: [], recovery: { available: false, pendingInputUnknownSessionIDs: [], unverifiedRemoteRoots: [] } };
       expect(await host.archiveBranch(fixtureIds.failed, () => true)).toBe(true);
+      core.dispose();
+    });
+  });
+
+  describe("optimistic archive", () => {
+    test("the row leaves before inspection resolves; the later archive event does not bring it back", async () => {
+      const { core, host, fake, archiveCalls } = await ready();
+      expect(treeIds(sessionTree(core.hosts()))).toContain(fixtureIds.idle);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let asked = false;
+      fake.addRpcHandler(async (method) => {
+        if (method !== "sessions.inspect_archive") return undefined;
+        asked = true;
+        await held;
+        return undefined;
+      });
+      const pending = host.archiveBranch(fixtureIds.idle, () => true);
+      // The tree drops the row on the call itself, before the inspection is sent or answered.
+      expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      await until(() => asked, "the held inspection");
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      // The archive commits while its event is held back, as on a slow event stream.
+      fake.frame({ type: "disconnected" });
+      release();
+      expect(await pending).toBe(true);
+      expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      // The server's own event arrives after the reply: the row stays archived, no flicker and no second archive.
+      const event = fake.emitted.find((entry) => entry.type === "session.archived" && (entry.data as { sessionID?: string }).sessionID === fixtureIds.idle)!;
+      fake.frame({ type: "event", event });
+      expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      expect(archiveCalls().filter(([method]) => method === "sessions.archive")).toHaveLength(1);
+      core.dispose();
+    });
+
+    test("a declined confirmation or a refused inspection or archive restores the row exactly", async () => {
+      const { core, host, fake, archiveReads } = await ready();
+      const before = host.session(fixtureIds.idle)!;
+      expect(await host.archiveBranch(fixtureIds.idle, () => false)).toBe(false);
+      expect(host.session(fixtureIds.idle)?.time).toEqual(before.time);
+      expect(treeIds(sessionTree(core.hosts()))).toContain(fixtureIds.idle);
+
+      const refuseInspect = fake.addRpcHandler((method) => {
+        if (method === "sessions.inspect_archive") throw new FakeCallError(500, { message: "Inspection failed" });
+        return undefined;
+      });
+      const pendingInspect = host.archiveBranch(fixtureIds.idle, () => true);
+      expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      await expect(pendingInspect).rejects.toThrow("Inspection failed");
+      expect(host.session(fixtureIds.idle)?.time).toEqual(before.time);
+      expect(treeIds(sessionTree(core.hosts()))).toContain(fixtureIds.idle);
+      refuseInspect();
+
+      let releaseArchive!: () => void;
+      const heldArchive = new Promise<void>((resolve) => (releaseArchive = resolve));
+      const refuseArchive = fake.addRpcHandler(async (method) => {
+        if (method !== "sessions.archive") return undefined;
+        await heldArchive;
+        throw new FakeCallError(409, { message: "The sessions changed. Inspect them again before archiving." });
+      });
+      const pendingArchive = host.archiveBranch(fixtureIds.idle, () => true);
+      await until(() => fake.calls.some((call) => call.path.endsWith("/sessions.archive")), "the held archive");
+      expect(host.session(fixtureIds.idle)?.time.archived).toBeGreaterThan(0);
+      expect(treeIds(sessionTree(core.hosts()))).not.toContain(fixtureIds.idle);
+      releaseArchive();
+      await expect(pendingArchive).rejects.toThrow("The sessions changed");
+      expect(host.session(fixtureIds.idle)?.time).toEqual(before.time);
+      expect(treeIds(sessionTree(core.hosts()))).toContain(fixtureIds.idle);
+      refuseArchive();
+      // The failed archive path never loaded the archive on its own.
+      expect(archiveReads()).toBe(0);
       core.dispose();
     });
   });
@@ -215,6 +295,70 @@ describe("git", () => {
       // The info read waited (one second without plugin.updated) and read again; no diff read.
       expect(vcsReads()).toBe(before + 2);
       expect(fake.calls.filter((call) => call.path === "/api/vcs/diff").length).toBe(diffs);
+      core.dispose();
+    });
+  });
+
+  describe("daemon git RPCs (host.git)", () => {
+    test("status splits staged/unstaged/untracked; stage, unstage, discard and commit change it", async () => {
+      const { core, host, fake } = await ready();
+      const before = await host.git.status(dir);
+      expect(before).toMatchObject({ isRepo: true, branch: "main" });
+      expect(before.files!.map((file) => [file.path, file.staged, file.untracked])).toEqual([
+        ["src/dispatch/backoff.ts", false, false],
+        ["test/jitter.test.ts", false, true],
+      ]);
+      expect((await host.git.fileDiff(dir, "src/dispatch/backoff.ts", { staged: false })).file!.patch).toContain("+  return Math.round");
+      // Stage the tracked file: it moves from worktree to index.
+      expect(await host.git.stage(dir, { paths: ["src/dispatch/backoff.ts"] })).toEqual({ error: null });
+      const staged = await host.git.status(dir);
+      expect(staged.files!.find((file) => file.path === "src/dispatch/backoff.ts")).toMatchObject({ staged: true, index: "M", worktree: "." });
+      expect((await host.git.fileDiff(dir, "src/dispatch/backoff.ts", { staged: true })).file!.path).toBe("src/dispatch/backoff.ts");
+      // Unstage returns it to the working tree.
+      expect(await host.git.unstage(dir, { paths: ["src/dispatch/backoff.ts"] })).toEqual({ error: null });
+      expect((await host.git.status(dir)).files!.find((file) => file.path === "src/dispatch/backoff.ts")).toMatchObject({ staged: false });
+      // Discarding an untracked file needs the confirmation flag; with it the file goes.
+      expect((await host.git.discard(dir, { paths: ["test/jitter.test.ts"] })).error).toContain("untracked");
+      expect(await host.git.discard(dir, { paths: ["test/jitter.test.ts"], untracked: true })).toEqual({ error: null });
+      expect(fake.git.repo(dir).discards).toEqual([{ paths: ["test/jitter.test.ts"], untracked: true }]);
+      // Commit requires a non-empty message and something staged.
+      expect(await host.git.commit(dir, { message: "  " })).toEqual({ error: "A commit message is required." });
+      expect((await host.git.commit(dir, { message: "fix" })).error).toBe("Nothing is staged for commit.");
+      await host.git.stage(dir, { all: true });
+      const committed = await host.git.commit(dir, { message: "fix backoff" });
+      expect(committed).toMatchObject({ error: null });
+      expect(committed.sha).toBeTruthy();
+      expect(fake.git.repo(dir).commitMessages).toEqual(["fix backoff"]);
+      expect((await host.git.status(dir)).files).toEqual([]);
+      core.dispose();
+    });
+
+    test("branches, commits, commit diff, checkout refusal, stash and sync", async () => {
+      const { core, host, fake } = await ready();
+      fake.git.update(dir, (repo) => {
+        repo.branches = ["release/1.4"];
+        repo.upstream = "origin/main";
+        repo.ahead = 2;
+        repo.behind = 1;
+      });
+      const branches = await host.git.branches(dir);
+      expect(branches.branches!.map((branch) => branch.name)).toEqual(["main", "release/1.4"]);
+      expect(branches.branches![0]).toMatchObject({ current: true, upstream: "origin/main", ahead: 2, behind: 1 });
+      // Dirty switch is refused with reason "dirty" and leaves the branch alone.
+      const dirty = await host.git.checkoutBranch(dir, { branch: "release/1.4" });
+      expect(dirty).toMatchObject({ reason: "dirty" });
+      expect((await host.git.status(dir)).branch).toBe("main");
+      // Stash clears the tree, switch succeeds, pop brings changes back.
+      expect(await host.git.stash(dir, { action: "push", message: "wip" })).toEqual({ error: null });
+      expect(await host.git.checkoutBranch(dir, { branch: "release/1.4" })).toMatchObject({ error: null, branch: "release/1.4" });
+      expect((await host.git.stash(dir, { action: "pop" })).error).toBeNull();
+      expect((await host.git.status(dir)).files!.length).toBe(2);
+      // Sync actions are logged; fetch/push report success.
+      expect(await host.git.sync(dir, "fetch")).toMatchObject({ ok: true, error: null });
+      expect(await host.git.sync(dir, "push")).toMatchObject({ ok: true, error: null });
+      expect(fake.git.repo(dir).syncs).toEqual(["fetch", "push"]);
+      // History: empty until a commit exists; a created branch has no diff yet.
+      expect((await host.git.commits(dir)).commits).toEqual([]);
       core.dispose();
     });
   });

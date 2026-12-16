@@ -4,7 +4,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { startOpenCode } from "../../../../test-utils/opencode";
 import { startFakeModel } from "../../../../test-utils/opencode-model";
-import { copyPlugin } from "opencode-improved/src/delegation-catalog/fixtures/plugin-copy.js";
+import { copyPlugin } from "hoorse-oc-plugin/src/delegation-catalog/fixtures/plugin-copy.js";
 
 // The plugin's `sessions.message_index` output, as far as
 // this test reads it.

@@ -6,7 +6,7 @@
 import { signal, untracked, View } from "nsh";
 import { CoreContext, type ActiveConnection, type HostStore } from "../../core";
 import { isCompact, navigate, registerAction, registerOverlay, type ActionAnchor } from "../../app";
-import { Button, ComboboxPopover, Dialog, HostDot, Icon, Pressable, UiText, type ComboboxOption } from "../../ui";
+import { BookTextProvider, Button, ComboboxPopover, Dialog, HostDot, Icon, Pressable, UiText, type ComboboxOption } from "../../ui";
 import { openAddHost } from "./add-host";
 import { hostLabel, sortedHosts } from "./model";
 
@@ -191,6 +191,7 @@ export function HostsSurface() {
   const hosts = () => sortedHosts(core);
   const anchor = () => request()?.anchor ?? null;
   return (
+    <BookTextProvider>
     <>
       <If when={anchor()}>
         <Each of={[anchor()!]} key={(a) => a}>
@@ -199,6 +200,7 @@ export function HostsSurface() {
       </If>
       <HostsSheet open={request() !== null && anchor() === null} hosts={hosts()} />
     </>
+    </BookTextProvider>
   );
 }
 

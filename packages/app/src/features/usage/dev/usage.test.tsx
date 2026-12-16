@@ -3,6 +3,7 @@
 // 35% / 71%, Weekly 52% / 44%) on "studio", an offline "Build box".
 //   nsh test src/features/usage/dev/usage.test.tsx
 import { expect, open, test } from "nsh/test";
+import { USAGE_PIN } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 860 };
@@ -21,13 +22,71 @@ function figures(app: App, expected: readonly string[]): boolean {
   return xs.every((x, index) => index === 0 || x > xs[index - 1]!);
 }
 
+// Monokai Pro Darker (the default theme): the usage tone colours, as the modal rows, averages card and strip draw them.
+const TONE_COLOURS = {
+  low: "#eae4f2ff", // foreground
+  warning: "#fd9353ff", // status-warning
+  strong: "#fe9510ff", // status-warning-strong-text
+  danger: "#fc618dff", // status-danger-text
+} as const;
+
+test("usage tone follows used percent: gray under 60, warning 60-85, strong 86-99, danger 100/limited", async () => {
+  // [preset, percent used, tone] over the fixture pool: both accounts at that used percent on both windows.
+  for (const [preset, phrase, tone] of [
+    ["low", "40% used", "low"],
+    ["warn", "70% used", "warning"],
+    ["high", "92% used", "strong"],
+    ["full", "100% used", "danger"],
+    ["edge85", "85% used", "warning"],
+    ["edge86", "86% used", "strong"],
+  ] as const) {
+    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    await app.waitFor("id:usage-claude-account-claude_a");
+    await app.waitFor("id:sidebar-usage");
+    // The window row's figure, the averages card's figure and the strip's figure share the tone.
+    expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
+    expect(app.spanStyle(`id:usage-averages >> text:${phrase}`).color).toBe(TONE_COLOURS[tone]);
+    expect(app.spanStyle(`id:sidebar-usage >> text:${phrase.split(" ")[0]}`).color).toBe(TONE_COLOURS[tone]);
+    app.dispose();
+  }
+});
+
+test("usage tone keeps its threshold behind the figure's rounding, and follows used percent when showing remaining", async () => {
+  for (const [preset, percent, tone] of [
+    ["edge59", "59% used", "low"],
+    ["edge60", "60% used", "warning"],
+    ["edge99", "99% used", "strong"],
+  ] as const) {
+    const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": preset }));
+    await app.waitFor("id:usage-claude-account-claude_a");
+    expect(app.spanStyle(`id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:${percent}`).color).toBe(TONE_COLOURS[tone]);
+    app.dispose();
+  }
+  // 70% used shown as 30% left is still the warning tone (tone follows the used amount, not the shown figure).
+  const remaining = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-tone": "warn" }));
+  await remaining.waitFor("id:usage-claude-account-claude_a");
+  await remaining.press("id:usage-options-menu");
+  await remaining.waitFor("id:usage-options-surface");
+  await remaining.press("id:usage-display-remaining");
+  await remaining.waitUntil(() => has(remaining, "id:usage-claude-account-claude_a", "30% left"));
+  expect(remaining.spanStyle("id:usage-claude-account-claude_a >> id:usage-pin-claude-5h >> text:30% left").color).toBe(TONE_COLOURS.warning);
+  expect(remaining.spanStyle("id:usage-averages >> text:30% left").color).toBe(TONE_COLOURS.warning);
+  expect(remaining.spanStyle("id:sidebar-usage >> text:30%").color).toBe(TONE_COLOURS.warning);
+  remaining.dispose();
+});
+
 test("the sidebar line shows the Claude pool figure; pressing it opens Usage", async () => {
   const app = await open(ENTRY, at());
   await app.waitFor("id:sidebar-usage");
   // Claude: the Weekly window (pinned by default, no stored pin) averaged over both accounts.
   await app.waitUntil(() => figures(app, ["48%"]));
-  // The mockup's 36 pt pin: an 18 pt line in 8 of padding and the 1 pt ring.
-  expect(app.layout("id:sidebar-usage")?.height).toBe(36);
+  // The quota indicator is about 10% smaller: a 32 pt pin (from 36), a 12 pt mark and 3.5 pt bar; its window
+  // and figure stay readable at xs (12.5 or 12, never below 12). The bar's bottom alignment is checked on the
+  // sidebar's full-width pin (nav.test.tsx), where the bar takes its slack.
+  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.radius, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 9, 8]);
+  expect(app.layout("id:sidebar-usage")?.height).toBe(32);
+  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontSize).toBe(12.5);
+  expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12.5);
   // The pin is one button whose label lists the source; the single source's bar is hidden from accessibility,
   // so no nested progressbar announces the same figure again.
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("Claude Weekly: 48% used");
@@ -84,8 +143,8 @@ test("the sidebar pin rests on the sidebar with only its ring; hover keeps its f
 test("three sources stay on one line at the constant pin height", async () => {
   const app = await open(ENTRY, at({ "@hoorse:dev/usage-azure": "reports", "@hoorse:dev/usage-opendesign": "quota" }));
   await app.waitUntil(() => figures(app, ["48%", "2%", "$210"]));
-  // One shared line: every source at the same y, in the 36 pt pin, whatever the count.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(36);
+  // One shared line: every source at the same y, in the 32 pt pin, whatever the count.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   const sources = [0, 1, 2].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
   for (let n = 1; n < sources.length; n++) {
     expect(sources[n]!.y).toBe(sources[0]!.y);
@@ -380,4 +439,15 @@ test("touch: the OpenCode, OpenDesign and Azure cards' Refresh buttons are 44 pt
     }
     app.dispose();
   }
+});
+
+
+test("weights: modal regular text and reset lines are 500; the sidebar strip stays 400", async () => {
+  const app = await open(ENTRY, at(MODAL));
+  await app.waitFor("id:usage-modal-body");
+  await app.waitFor("text:Weekly · average of 2 accounts");
+  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(500);
+  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(500);
+  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(400);
+  app.dispose();
 });

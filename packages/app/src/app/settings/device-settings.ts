@@ -48,11 +48,6 @@ const loaded = signal(false);
 /** The device settings (reactive). Defaults until `loadDeviceSettings` resolves. */
 export const deviceSettings = (): DeviceSettings => settings();
 
-/** One setting (reactive): `deviceSetting("sendBehavior")`. */
-export function deviceSetting<K extends keyof DeviceSettings>(key: K): DeviceSettings[K] {
-  return settings()[key];
-}
-
 /** Changes settings: applied at once, saved behind. Values are validated as on load. */
 export function updateDeviceSettings(
   updates: Partial<DeviceSettings> | ((current: DeviceSettings) => Partial<DeviceSettings>),

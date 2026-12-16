@@ -67,8 +67,6 @@ export function archivedSessionTree(hosts: readonly HostStore[]): SessionNode[] 
     hosts.map((host) => ({
       serverId: host.id,
       catalog: catalogWithArchived(host),
-      edges: host.edges().edges,
-      currentOperationIDs: host.edges().currentOperationIDs,
     })),
     { archived: true },
   );

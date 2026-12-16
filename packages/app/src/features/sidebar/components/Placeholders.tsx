@@ -1,6 +1,6 @@
 // What the list shows instead of rows: the loading skeleton, the empty states and the per-host callouts.
 import { createMotion, Easing, type AnimatedValue, View, type ViewStyle } from "nsh";
-import { Button, Icon, MOTION, UiText, cx } from "../../../ui";
+import { Button, Icon, MOTION, type TextWeight, UiText, cx } from "../../../ui";
 
 // ---- skeleton --------------------------------------------------------------------------------
 
@@ -119,6 +119,8 @@ export interface CalloutAction {
  */
 export function SidebarCallout(props: {
   title: string;
+  /** The title's weight, when it names a host or folder: `book` (500), like the sidebar rows' names. */
+  titleWeight?: TextWeight;
   description?: string | readonly string[];
   actions?: readonly CalloutAction[];
   onDismiss?: () => void;
@@ -133,7 +135,7 @@ export function SidebarCallout(props: {
       role="alert"
     >
       <View class="flex-row items-start gap-2">
-        <UiText size="base" class="flex-1" numberOfLines={2}>
+        <UiText size="base" weight={props.titleWeight} class="flex-1" numberOfLines={2}>
           {props.title}
         </UiText>
         <If when={props.onDismiss}>

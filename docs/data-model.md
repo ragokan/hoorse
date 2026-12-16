@@ -6,15 +6,15 @@ its schema and migrations. Hoorse does not import legacy agent records.
 
 ## Storage owners
 
-| Owner                     | Data                                                                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenCode                  | Sessions, messages, titles, projects, worktrees, credentials, automations and viewed watermarks                                                       |
-| OpenCode config           | Agents, models, MCP definitions, instructions and runtime flags; see [OpenCode](opencode.md)                                                          |
-| opencode-improved storage | Host policy, accounts, delegation edges and links, Side chat reverse references, MCP choices/names, git receipts, hidden projects and plugin problems |
-| Session metadata          | The plugin's presentation annotations                                                                                                                 |
-| SQLite marks sidecar      | Pin ranks and explicit Done acknowledgements per OpenCode database                                                                                    |
-| Hoorse daemon files       | Admission/config, daemon identity, push tokens, uploads, logs and managed-service ownership                                                           |
-| Device storage            | Saved hosts, UI state, composer drafts, new-session preferences and the [host cache](timeline-sync.md#persisted-cache); addresses include the host    |
+| Owner                                | Data                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode                             | Sessions, messages, titles, projects, worktrees, credentials, automations and viewed watermarks                                                       |
+| OpenCode config                      | Agents, models, MCP definitions, instructions and runtime flags; see [OpenCode](opencode.md)                                                          |
+| hoorse-oc-plugin (oc-plugin) storage | Host policy, accounts, delegation edges and links, Side chat reverse references, MCP choices/names, git receipts, hidden projects and plugin problems |
+| Session metadata                     | The plugin's presentation annotations and the Work record                                                                                             |
+| SQLite marks sidecar                 | Pin ranks and explicit Done acknowledgements per OpenCode database                                                                                    |
+| Hoorse daemon files                  | Admission/config, daemon identity, push tokens, uploads, logs and managed-service ownership                                                           |
+| Device storage                       | Saved hosts, UI state, composer drafts, new-session preferences and the [host cache](timeline-sync.md#persisted-cache); addresses include the host    |
 
 Plugin storage is in OpenCode's DB under the plugin ID. Folder identity is not uniform across
 these boundaries: native Locations retain their reported directory, and so does the app's folder
@@ -105,8 +105,25 @@ can race it.
 
 OpenCode copies metadata into children and forks. Versioned annotation readers require the
 owner ID to match the session; the first edit starts a record under the new owner. See the
-[annotation contract](https://github.com/ragokan/opencode-improved/blob/main/src/annotations/record.ts) and
-[serialized edits](https://github.com/ragokan/opencode-improved/blob/main/src/annotations/register.ts).
+[annotation contract](../packages/oc-plugin/src/annotations/record.ts) and
+[serialized edits](../packages/oc-plugin/src/annotations/register.ts).
+
+## Work record
+
+`metadata["opencode-improved.work"]` holds the links and open `needs_user` items of the
+[Work card](work-card.md), in a record of its own so an older plugin's annotation writes keep it
+and a work write keeps the annotations. It follows the annotation ownership rules: the owner
+`sessionID` must match, so a copy in a child or a fork reads as empty, and a write bumps its own
+revision. The writer takes the annotations lock. The reader drops entries it can't parse one at a
+time. Only the plugin writes it; the app and the TUI dismiss a need through `annotations.apply`'s
+`needs.resolve` op. The types and the tolerant reader are in
+[`work/shared.ts`](../packages/oc-plugin/src/work/shared.ts), which `@hoorse/protocol/work`
+re-exports.
+
+A link can carry `watch`, the events the plugin reports into the session. The poller's index of
+watched items and its per-item state live in the plugin's own storage (`work/watch/v1/`,
+`work/watch-state/v1/`), never in the record; the index is trimmed against the record. A plugin
+older than watches rewrites the record without `watch`.
 
 ## Unread
 
@@ -136,7 +153,7 @@ See [read-session.ts](../packages/app/src/core/stores/read-session.ts).
 
 ## Done and Pins
 
-opencode-improved keeps explicit Done acknowledgements and Pin ranks in its own SQLite file
+oc-plugin keeps explicit Done acknowledgements and Pin ranks in its own SQLite file
 under its data directory, scoped to the canonical OpenCode database. Marking a chat never
 writes native session metadata or changes its activity time. The app reads a snapshot on
 connection and applies revisioned row changes from OpenCode discovery. See
@@ -145,6 +162,10 @@ connection and applies revisioned row changes from OpenCode discovery. See
 Done acknowledges one quiet, settled execution stay. Native execution, unread or pending
 input invalidates that mark. A quiet, read session also ages to Done after 24 hours from its
 last execution boundary.
+
+The app shows Mark as done immediately and holds the optimistic mark until the marks event or
+snapshot confirms it; a refused `marks.apply` clears it. A later marks event for that session
+supersedes the optimistic mark.
 
 ### Pins
 

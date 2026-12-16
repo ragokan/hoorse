@@ -2,6 +2,7 @@
 // newest assistant with token usage, stopping at a completed compaction; plus the meter's labels, cost,
 // token counts and colors.
 import type { CatalogModel, MessageInfo, ModelRef, TokenUsage } from "../../../core";
+import { formatUsd } from "../../../core/ext/format";
 
 export interface SessionContextUsage {
   usedTokens: number | null;
@@ -54,8 +55,7 @@ export function usageLabel(usage: SessionContextUsage): string {
 
 export function formatSessionCost(value: number): string | null {
   if (!Number.isFinite(value) || value <= 0) return null;
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  return `$${value.toFixed(2)}`;
+  return formatUsd(value);
 }
 
 export function formatTokenCount(value: number): string {

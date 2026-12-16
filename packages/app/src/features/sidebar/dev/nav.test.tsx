@@ -75,7 +75,7 @@ test("the New session row is styled exactly like Search's: same height, inset, g
   expect(freshLabel.color).toBe(searchLabel.color);
   expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(500);
   // Hovered, both brighten the same way.
   await app.hover("id:sidebar-new-agent");
   await app.waitUntil(() => labelStyle("sidebar-new-agent", "New session").color !== freshLabel.color);
@@ -105,7 +105,7 @@ test("on a phone, New session matches Search inside the shared line, and the clo
   expect(freshLabel.color).toBe(searchLabel.color);
   expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(500);
   const close = app.layout("id:sidebar-close")!;
   expect(close.width).toBe(44);
   expect(close.x).toBeGreaterThanOrEqual(fresh.x + fresh.width);
@@ -157,7 +157,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   ipad.dispose();
 });
 
-test("on a phone the Usage pin is 36 pt tall with a 44 pt press area, 4 pt above the footer icons", async () => {
+test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above the footer icons", async () => {
   const app = await open(ENTRY, {
     platform: "android" as const,
     width: 384,
@@ -175,21 +175,23 @@ test("on a phone the Usage pin is 36 pt tall with a 44 pt press area, 4 pt above
   const rows = app.layout("id:sidebar-footer-rows")!;
   const icons = app.layout("id:sidebar-footer-bottom-line")!;
   const drawer = app.layout("id:sidebar-drawer-frame")!;
-  // The touch card is the Mac's 36 pt line, with 4 pt above (the top of its press area) and 4 pt to the icons.
-  expect(pin.height).toBe(36);
-  expect(pin.y - rows.y).toBe(4);
-  expect(icons.y - (pin.y + pin.height)).toBe(4);
+  // The touch card is the Mac's 32 pt line, with 6 pt above (the top of its press area) and 6 pt to the icons.
+  expect(pin.height).toBe(32);
+  expect(pin.y - rows.y).toBe(6);
+  expect(icons.y - (pin.y + pin.height)).toBe(6);
+  // The figure takes the xs step on touch: 12 pt at the floor, never below it.
+  expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12);
   // Three sources stay inside the one line at 384 pt.
   for (let n = 0; n < 3; n++) {
     const source = app.layout(`id:sidebar-usage-source >> nth=${n}`)!;
     expect(source.x).toBeGreaterThanOrEqual(pin.x);
     expect(source.x + source.width).toBeLessThanOrEqual(pin.x + pin.width);
   }
-  // Pin bottom to the drawer's bottom: 4 to the icons + the 56 pt icon row + the 24 pt gesture inset.
-  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(4 + 56 + 24);
-  // The 36 pt card's press area reaches 44: a press 2 pt above or below the card (its 4 pt vertical slop, in the
-  // footer rows' own margins) opens Usage.
-  for (const y of [-2, pin.height + 2]) {
+  // Pin bottom to the drawer's bottom: 6 to the icons + the 56 pt icon row + the 24 pt gesture inset.
+  expect(drawer.y + drawer.height - (pin.y + pin.height)).toBe(6 + 56 + 24);
+  // The 32 pt card's press area reaches 44: a press 4 pt above or below the card (inside its 6 pt vertical slop, in
+  // the footer rows' own margins) opens Usage.
+  for (const y of [-4, pin.height + 4]) {
     await app.press("id:sidebar-usage", { position: { x: pin.width / 2, y } });
     await app.waitFor("id:usage-modal-body");
     await app.keyboard.press("escape");
@@ -243,7 +245,16 @@ test("a short window shows the nav as a strip of icon buttons", async () => {
 test("the footer's Usage line shows the host's usage and opens the Usage modal, as the Usage icon does", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-footer-rows >> id:sidebar-usage");
-  expect(app.layout("id:sidebar-usage")?.height).toBe(36);
+  expect(app.layout("id:sidebar-usage")?.height).toBe(32);
+  // The meter bar is 3.5 pt tall (from 4) and rests on the bottom of the line (the text baseline block), not
+  // vertically centred: its bottom edge shares the window label's and the figure's.
+  const bar = app.layout("id:sidebar-usage-bar")!;
+  const label = app.layout("id:sidebar-usage >> text:Weekly")!;
+  const figure = app.layout("id:sidebar-usage >> text:48%")!;
+  expect(Math.abs(bar.height - 3.5)).toBeLessThanOrEqual(0.5);
+  expect(bar.height).toBeLessThan(4);
+  expect(bar.y + bar.height).toBe(label.y + label.height);
+  expect(bar.y + bar.height).toBe(figure.y + figure.height);
   await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
   await app.keyboard.press("escape");
@@ -267,8 +278,8 @@ test("Azure rides in the Usage strip, not as the footer's last item; it hides on
   await app.waitUntil(() => app.shows("id:sidebar-usage >> text:$111"));
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $111 over 7d");
   expect(app.shows("id:sidebar-azure-costs")).toBe(false);
-  // Claude and Azure share the pin's one line: 36 pt for two sources as for one.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(36);
+  // Claude and Azure share the pin's one line: 32 pt for two sources as for one.
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   // The strip opens Usage, where the window is chosen.
   await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
@@ -320,7 +331,17 @@ test("Cmd+Shift+D marks the selected session done; Cmd+Shift+A archives it", asy
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
+  // Done starts collapsed: the marked row leaves Idle for the collapsed Done group, whose count grows by one. It is
+  // the selected chat, so it stays listed there as the group's one row; the other done chats stay out.
   await app.keyboard.press("mod+shift+d");
+  const done = "id:sidebar-status-group-done";
+  await app.waitUntil(() => app.accessibility(done)?.label === "Done group, 3 sessions");
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(true);
+  expect(app.count("id:sidebar-session-row-ses_fx_done")).toBe(0);
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
+  // Opened, the row is listed under Done with its new status; archiving removes it again.
+  await app.press(done);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
   await app.keyboard.press("mod+shift+a");
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_idle"));
@@ -494,5 +515,23 @@ test("a nav row's context menu hides it and saves the preference", async () => {
     sidebarNavItems?: { key: string; visible: boolean }[];
   };
   expect(stored.sidebarNavItems?.find((item) => item.key === "history")?.visible).toBe(false);
+  app.dispose();
+});
+
+
+test("the Settings footer tooltip ends at the button, inside the sidebar", async () => {
+  const app = await open(ENTRY, { platform: "web" as const, width: 1200, height: 800 });
+  await app.waitFor("id:sidebar-settings");
+  await app.hover("id:sidebar-settings");
+  await app.waitFor("text:Settings");
+  await app.wait(400);
+  const btn = app.layout("id:sidebar-settings")!;
+  const kbd = app.layout("text:Ctrl+,")!;
+  expect(kbd.x + kbd.width).toBeLessThanOrEqual(btn.x + btn.width + 1);
+  // The footer's middle is the spacer between Hosts and Settings: hovering it moves off the gear.
+  await app.hover("id:sidebar-footer-bottom-line");
+  await app.wait(400);
+  await app.hover("id:sidebar-add-project");
+  await app.waitFor("text:Add project");
   app.dispose();
 });

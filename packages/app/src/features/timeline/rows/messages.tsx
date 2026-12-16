@@ -1,6 +1,6 @@
 // In the timeline the stream's gaps space the rows, so none of these rows has outer margins.
 import { Image, signal, Text, View, type Edges, type ViewRef } from "nsh";
-import { isCompact, isNative, touchPrimaryPointer } from "../../../app";
+import { isCompact, isNative, touchPrimaryPointer, UserMessageAuthorSlot } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
 import { Spinner, SyncedLoader } from "../../../ui/controls/spinner";
@@ -241,6 +241,8 @@ export interface UserMessageProps {
   attachments?: readonly UserMessageAttachment[];
   /** The prompt's message id (none for an optimistic one): the rewind target. */
   messageId?: string;
+  /** The provider message's metadata (Trustme's author annotation). */
+  metadata?: Record<string, unknown>;
 }
 
 export function UserMessage(props: UserMessageProps) {
@@ -266,6 +268,9 @@ export function UserMessage(props: UserMessageProps) {
     <View class="flex-row justify-end select-text" testID={automation() ? "scheduled-automation" : "user-message"}>
       <View class={cx("group", automation() ? "w-full max-w-full items-stretch" : "max-w-[78%] items-end")}>
         {automation() ? <Notification level="info" message={props.automationLabel!} /> : null}
+        {!automation() && props.metadata && UserMessageAuthorSlot.current() ? (
+          <UserMessageAuthorSlot.Outlet metadata={props.metadata} />
+        ) : null}
         {images().length > 0 || attachments().length > 0 ? (
           // The images' previews, then the file chips, right-aligned above the bubble.
           <View class={cx("flex-row flex-wrap items-center justify-end gap-[6px]", hasText() && "mb-[6px]")}>
@@ -398,10 +403,12 @@ export function TaskListRow(props: { task: TodoEntry }) {
       </View>
       <Text
         class={cx(
-          // The mockup's `.tg`: 13 on the Mac, 12.5 on a phone.
-          isCompact() ? textSize.note : textSize.compact,
+          // The mockup's `.tg`: 13 on the Mac, 12.5 on a phone; one weight step heavier in the session stream (`textClass`).
+          textClass({
+            size: isCompact() ? "note" : "compact",
+            color: completed() || running() ? "foreground" : "foreground-secondary",
+          }),
           "min-w-0 shrink grow basis-auto",
-          completed() || running() ? "text-foreground" : "text-foreground-secondary",
         )}
       >
         {text()}

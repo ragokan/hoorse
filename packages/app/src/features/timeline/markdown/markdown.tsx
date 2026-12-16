@@ -16,7 +16,7 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
+import { CHAT_BODY_WEIGHT_CLASS, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
 import { hasDesktopOpenBridge, isNative } from "../../../app";
@@ -25,7 +25,7 @@ import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { useOptionalTimeline } from "../view-state";
 import { BlockCopyButton, FIND_MARK_CLASS, hasFencedCodeBlock, prepareCodeBlocks } from "./code-block";
 import { copyToClipboard } from "./copy";
-import { classifyLinkTarget, hasQuoteBlocks, shouldConfirmExternalLink, withQuoteNodes } from "./source";
+import { classifyLinkTarget, hasQuoteBlocks, shouldConfirmExternalLink, withQuoteNodes, withReplyImageGalleries, type ReplyImageGalleryItem } from "./source";
 import { matchCommandLink, type LinkSourceType } from "./command-links";
 import { mayRestyleInlineCode, restyleInlineCode } from "./code-weight";
 import { engineSource } from "./engine-source";
@@ -44,7 +44,8 @@ import {
 } from "./file-links";
 import { mayHaveProseLinks, proseTextPattern } from "./prose-links";
 import { countDocumentMatches, markDocumentOccurrence } from "../find/matches";
-import { createReplyImages, ReplyImage, type ReplyImages } from "./reply-images";
+import { createReplyImages, ReplyImage, ReplyImageGallery, type ReplyImages } from "./reply-images";
+import type { ThumbnailSize } from "../logic/tool-image-tile";
 
 const EMPTY_SESSION_IDS: ReadonlySet<string> = new Set();
 const NO_STANDALONE_IMAGES: ReadonlySet<string> = new Set();
@@ -67,7 +68,7 @@ export interface MarkdownProps {
   text: string;
   /**
    * Base size instead of the content size (cards, details); `"compact"` the `compact` step (13, a phone's 14: the answered
-   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (550 in the stream), its line).
+   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (500, 550 in the stream), its line).
    */
   compact?: boolean | "compact" | "question";
   /** Muted text color (`"secondary"`: one step under the text, the answered question's). Compact surfaces only. */
@@ -105,14 +106,15 @@ export interface MarkdownProps {
 export interface MarkdownImageContext extends TextViewImageContext {
   /**
    * In a line of text: `inlineImage`, a square `lineHeight` on a side. Otherwise it stands alone (a paragraph
-   * or a table cell of images): `image`, as wide as the text, 320 tall, contained, radius 8.
+   * or a table cell of images): a thumbnail tile (the tool-image strip's size, or the compact column's tile)
+   * with the whole image contained.
    */
   inline: boolean;
   /** The text's line height (round(size × 1.4), `paragraph.lineHeight`). */
   lineHeight: number;
 }
 
-type RenderImage = (image: TextViewImage, context: TextViewImageContext) => JSX.Element;
+type RenderImage = (image: TextViewImage, context: TextViewImageContext, size?: ThumbnailSize) => JSX.Element;
 
 /** The images in a block of their own: a paragraph or a table cell of nothing but images (linked or not). */
 function standaloneImages(blocks: readonly TextViewBlock[], found = new Set<string>()): Set<string> {
@@ -141,11 +143,78 @@ const PARSE_OPTIONS = { math: false, alerts: true, html: false, preserveLineBrea
 
 // The engine source (engine-source.ts): that pipeline, memoised per text for recycled cells.
 
+/** Test hook: how many Markdown parses the timeline performed. */
+export const markdownWork = { parses: 0 };
+
+function parseTextView(text: string, options: typeof PARSE_OPTIONS): TextViewDocument {
+  markdownWork.parses += 1;
+  return TextView.parse(text, options);
+}
+
 /** The document a (settled) Markdown text renders: quotes and alerts as the port's custom nodes. */
 export function parseMarkdownDocument(text: string): TextViewDocument {
   const source = engineSource(text);
-  const document = TextView.parse(source, PARSE_OPTIONS);
+  const document = parseTextView(source, PARSE_OPTIONS);
   return hasQuoteBlocks(source) ? withQuoteNodes(document) : document;
+}
+
+export interface SettledMarkdown {
+  document: TextViewDocument;
+  /** The images that stand in a block of their own, read from the same parse. */
+  standaloneImages: ReadonlySet<string>;
+}
+
+// Settled texts whose parsed document is reused when a recycled cell mounts the same text again (and by
+// repeated texts), bounded by entries and by the texts' characters like the engine-source cache. Documents
+// are immutable snapshots: the post-passes copy the blocks they change and memoise by block identity.
+const SETTLED_DOCUMENT_CACHE_LIMIT = 64;
+const SETTLED_DOCUMENT_CACHE_CHARS = 512_000;
+const SETTLED_DOCUMENT_ENTRY_CHARS = SETTLED_DOCUMENT_CACHE_CHARS / 4;
+const settledDocuments = new Map<string, SettledMarkdown>();
+let settledDocumentChars = 0;
+
+function rememberSettledDocument(text: string, parsed: SettledMarkdown): void {
+  const size = text.length;
+  if (size > SETTLED_DOCUMENT_ENTRY_CHARS) return;
+  settledDocuments.set(text, parsed);
+  settledDocumentChars += size;
+  while (settledDocuments.size > SETTLED_DOCUMENT_CACHE_LIMIT || settledDocumentChars > SETTLED_DOCUMENT_CACHE_CHARS) {
+    const oldest = settledDocuments.keys().next().value;
+    if (oldest === undefined) break;
+    settledDocumentChars -= oldest.length;
+    settledDocuments.delete(oldest);
+  }
+}
+
+/** Parses a settled Markdown text once: its reply post-pass and standalone images share the document. */
+export function parseSettledMarkdown(text: string, find = false): SettledMarkdown {
+  if (!find) {
+    const cached = settledDocuments.get(text);
+    if (cached) {
+      settledDocuments.delete(text);
+      settledDocuments.set(text, cached);
+      return cached;
+    }
+  }
+  const source = engineSource(text);
+  const document = find ? parseMarkdownDocument(text) : parseTextView(source, PARSE_OPTIONS);
+  const parsed = {
+    document,
+    standaloneImages: source.includes("![") ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
+  };
+  if (!find) rememberSettledDocument(text, parsed);
+  return parsed;
+}
+
+/** The standalone images of a text: the linked document's own when one exists, else a direct parse. */
+export function standaloneImagesOf(
+  source: string,
+  linked: { standaloneImages: ReadonlySet<string> } | null,
+): ReadonlySet<string> {
+  if (linked) return linked.standaloneImages;
+  return source.includes("![")
+    ? standaloneImages(parseTextView(source, PARSE_OPTIONS).blocks)
+    : NO_STANDALONE_IMAGES;
 }
 
 /** How often Find in chat's query occurs in the text as it renders. */
@@ -176,7 +245,7 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
-    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : "font-book") : heavier ? "font-book" : undefined,
+    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : CHAT_BODY_WEIGHT_CLASS) : heavier ? CHAT_BODY_WEIGHT_CLASS : undefined,
     heavier,
     colorClass: muted === "secondary" ? "text-foreground-secondary" : muted ? "text-foreground-muted" : "text-foreground",
   };
@@ -355,6 +424,11 @@ function QuoteBlock(props: { node: TextViewCustomNode; document: DocumentProps }
 
 function renderCustom(node: TextViewCustomNode, document: DocumentProps) {
   if (node.name === "quote") return <QuoteBlock node={node} document={document} />;
+  if (node.name === "reply-image-gallery") {
+    const draw = document.renderImage;
+    const items = (node.data ?? []) as readonly ReplyImageGalleryItem[];
+    if (draw) return <ReplyImageGallery items={items} renderImage={(image, context, size) => draw(image, context, size)} />;
+  }
   return node.children ? <DocumentView document={{ blocks: node.children }} {...document} /> : <Text>{node.text ?? ""}</Text>;
 }
 
@@ -478,16 +552,20 @@ export function Markdown(props: MarkdownProps) {
     const restyle = mayRestyleInlineCode(source());
     // A fence parses here too: only a parsed document can ready its code blocks for the native frame.
     const fences = hasFencedCodeBlock(source());
-    if (!props.find && !quotes && !links && !prose && !restyle && !fences && !authored) return null;
-    let document = props.find ? parseMarkdownDocument(props.text) : TextView.parse(source(), PARSE_OPTIONS);
+    // Standalone reply images become thumbnail rows; a caller with its own renderImage (Files preview) keeps its layout.
+    const images = !props.renderImage && source().includes("![");
+    if (!props.find && !quotes && !links && !prose && !restyle && !fences && !authored && !images) return null;
+    const parsed = parseSettledMarkdown(props.text, !!props.find);
+    let document = parsed.document;
     if (!props.find && quotes) document = withQuoteNodes(document);
     const result =
       links || prose || authored
-        ? linkBlocks(document, paths, prose, folder, titles())
-        : { document, urls: new Set<string>(), authored: new Set<string>(), mentions: new Set<string>(), files: new Set<string>() };
+        ? { ...linkBlocks(document, paths, prose, folder, titles()), standaloneImages: parsed.standaloneImages }
+        : { document, urls: new Set<string>(), authored: new Set<string>(), mentions: new Set<string>(), files: new Set<string>(), standaloneImages: parsed.standaloneImages };
     if (restyle) result.document = restyleInlineCode(result.document);
     if (props.find) result.document = markDocumentOccurrence(result.document, props.find.query, props.find.occurrence).document;
     result.document = prepareCodeBlocks(result.document);
+    if (images) result.document = withReplyImageGalleries(result.document);
     return result;
   });
   const parsed = () => linked()?.document ?? null;
@@ -604,7 +682,7 @@ export function Markdown(props: MarkdownProps) {
       else env?.openFile?.(target.path);
     };
     // Native asks before a web link whose label hides where it goes.
-    if (isNative && !inlineCode && target.kind === "web" && shouldConfirmExternalLink(TextView.parse(source(), PARSE_OPTIONS), url)) {
+    if (isNative && !inlineCode && target.kind === "web" && shouldConfirmExternalLink(parseTextView(source(), PARSE_OPTIONS), url)) {
       void AlertDialog.show({
         title: "Open external link?",
         description: showHiddenCharacters(url),
@@ -641,26 +719,44 @@ export function Markdown(props: MarkdownProps) {
   // is parsed for them: normalize-html writes every <img> as `![`, so a text without it has no image to classify.
   // The equality keeps an image's layout from re-running on a change that leaves the set as it was.
   const standalone = computed(
-    () => (source().includes("![") ? standaloneImages(TextView.parse(source(), PARSE_OPTIONS).blocks) : NO_STANDALONE_IMAGES),
+    () => standaloneImagesOf(source(), linked()),
     { equals: sameMembers },
   );
   // Install the renderer before giving TextView any source. HTML conversion and newly streamed
   // images must both go through the hold on their first render. Only an image's own layout reads
   // the classification, so changes to the source don't rebuild the surrounding TextView.
-  const renderImage: RenderImage = (image, context) => {
+  const renderReplyImage = (image: TextViewImage, context: MarkdownImageContext, size?: ThumbnailSize) => (
+    <ReplyImage
+      image={image}
+      context={context}
+      images={imagesOf}
+      occurrenceKey={occurrenceKey()}
+      size={size}
+      onLinkPress={pressLink}
+    />
+  );
+  const renderImage: RenderImage = (image, context, size) => {
     const imageContext: MarkdownImageContext = {
       ...context,
       get inline() {
-        return !standalone().has(image.src);
+        return size !== undefined ? false : !standalone().has(image.src);
       },
       get lineHeight() {
         return Math.round(t().fontSize * 1.4);
       },
     };
     const draw = props.renderImage;
-    return draw
-      ? draw(image, imageContext)
-      : <ReplyImage image={image} context={imageContext} images={imagesOf} occurrenceKey={occurrenceKey()} />;
+    if (draw) return draw(image, imageContext);
+    if (size !== undefined || imageContext.inline) return renderReplyImage(image, imageContext, size);
+    const lineHeight = Math.round(t().fontSize * 1.4);
+    return (
+      <ReplyImageGallery
+        items={[{ image, link: context.link }]}
+        renderImage={(item, itemContext, tile) =>
+          renderReplyImage(item, { link: itemContext.link, inline: false, lineHeight }, tile)
+        }
+      />
+    );
   };
   const document = (): DocumentProps => ({
     compact: props.compact ?? false,

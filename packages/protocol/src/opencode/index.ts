@@ -154,7 +154,6 @@ export const OpenCodeCallCancelResponseSchema = type({
   type: "'opencode.call.cancel.response'",
   payload: { requestId: "string", target: "string", cancelled: "boolean" },
 });
-export type OpenCodeCallCancelResponse = typeof OpenCodeCallCancelResponseSchema.infer;
 
 // What the daemon accepts in one subscription (CONTRACTS §2.2); the wire allows more.
 export const OPENCODE_DEMAND_LIMITS = { folders: 8, sessions: 32 } as const;

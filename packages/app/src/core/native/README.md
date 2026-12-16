@@ -74,6 +74,8 @@ keeps the map in Storage, saying so once.
 (`hoorse-beta`), so a host added there never reads or overwrites Hoorse's saved passwords
 or route headers, and the stable channel gets the module itself, its names unchanged. Android's and the
 iPad's betas are separate apps (their own files, Keystore key or keychain access group), so nothing clashes there.
+Trustme ([UPDATE.md](../../../../../UPDATE.md#trustme)) knows its channel at build time (its `#trustme` import, not its folder)
+and saves under `hoorse-trustme` the same way.
 
 ## `hoorse-local-daemon`
 

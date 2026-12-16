@@ -16,10 +16,13 @@ import {
 } from "../mobile/sizing";
 import { TooltipContent } from "./tooltip";
 
-export type IconButtonSize = "large" | "small";
+export type IconButtonSize = "large" | "small" | "overlay";
 
 /** A `large` frame's corners: 8 on the Mac, 12 touch-sized (the mockup's `.ibtn` and drawer `.ibtn`). */
 const LARGE_RADIUS_CLASS = sizingClass("rounded", { touch: 12, pointer: 8 });
+
+/** An `overlay` frame's corners: 12 on a pointer for the larger 40 pt frame; touch keeps the small frame's 6. */
+const OVERLAY_RADIUS_CLASS = sizingClass("rounded", { touch: 6, pointer: 12 });
 
 /**
  * The chrome the icon buttons under it take (`IconButtonChromeContext`): `header-island`
@@ -35,23 +38,24 @@ export function IconButtonChromeProvider(props: { value: IconButtonChrome; child
   return <IconButtonChromeContext.Provider value={props.value}>{props.children}</IconButtonChromeContext.Provider>;
 }
 
-/** Glyph size per frame (`iconButtonChromeGlyphSize`, pointer): large 16, small 14. */
-export const ICON_BUTTON_GLYPH_SIZE: Record<IconButtonSize, number> = { large: 16, small: 14 };
+/** Glyph size per frame (`iconButtonChromeGlyphSize`, pointer): large 16, small 14, overlay 22. */
+export const ICON_BUTTON_GLYPH_SIZE: Record<IconButtonSize, number> = { large: 16, small: 14, overlay: 22 };
 
-/** Glyph sizes per frame in both sizings: touch-sized both are `TOUCH_ICON_SIZE.md`. */
+/** Glyph sizes per frame in both sizings: touch-sized every frame is `TOUCH_ICON_SIZE.md`. */
 export const ICON_BUTTON_GLYPH_SIZING: Record<IconButtonSize, SizingValue> = {
   large: { touch: TOUCH_ICON_SIZE.md, pointer: ICON_BUTTON_GLYPH_SIZE.large },
   small: { touch: TOUCH_ICON_SIZE.md, pointer: ICON_BUTTON_GLYPH_SIZE.small },
+  overlay: { touch: TOUCH_ICON_SIZE.md, pointer: ICON_BUTTON_GLYPH_SIZE.overlay },
 };
 
 /**
  * The frame's side: `large` by breakpoint (`bySizing`: 44 in the
  * compact layout and on touch devices, 28 on the Mac), `small` by the caller's `compact` and the device (44 on iOS
- * and Android, 20 on the Mac). Reactive.
+ * and Android, 20 on the Mac), `overlay` 40 on a pointer (44 touch-sized). Reactive.
  */
 export function iconButtonFrameSize(size: IconButtonSize, compact = false): number {
   if (size === "large") return layoutValue(bySizing(ICON_BUTTON_SIZING.large));
-  return ICON_BUTTON_SIZING.small[controlSizingForLayout(compact)];
+  return ICON_BUTTON_SIZING[size][controlSizingForLayout(compact)];
 }
 
 /** The glyph's size (`iconButtonChromeGlyphSize`): by the caller's `compact` and the device. */
@@ -86,7 +90,7 @@ export interface IconButtonProps {
   icon: IconName;
   /** What screen readers say (required: the button has no text). */
   accessibilityLabel: string;
-  /** `large` 28 (headers, default) or `small` 20 (rows, toolbars); touch-sized both are 44 (`iconButtonFrameSize`). */
+  /** `large` 28 (headers, default), `small` 20 (rows, toolbars) or `overlay` 40 with a 22 pt glyph (the image viewer over a full-window image); touch-sized all are 44 (`iconButtonFrameSize`). */
   size?: IconButtonSize;
   /** The caller's compact layout: sizes a `small` frame and the glyph for touch. */
   compact?: boolean;
@@ -139,10 +143,11 @@ export interface IconButtonProps {
 }
 
 /**
- * Icon-only header and toolbar control: a 28 or 20 pt frame (44 touch-sized), radius 8 for
- * `large` (12 touch-sized, the mockup's `.ibtn`) and 6 for `small`, the `interaction-highlight` fill (the surface's
- * next step) while hovered, pressed or active, the glyph `foreground` then, half opacity disabled, and the keyboard
- * ring (`accent-bright`) drawn inside the frame.
+ * Icon-only header and toolbar control: a 40 (`overlay`), 28 (`large`) or 20 (`small`) pt frame (44 touch-sized),
+ * radius 12 for `overlay` on a pointer (6 touch-sized), 8 for `large` (12 touch-sized, the mockup's `.ibtn`) and 6 for `small`, the
+ * `interaction-highlight` fill (the surface's next step) while hovered, pressed or active, the glyph `foreground`
+ * then, half opacity disabled, and the keyboard ring (`accent-bright`) drawn inside the frame. The glyph carries the
+ * `<testID>-icon` test id.
  */
 export function IconButton(props: IconButtonProps) {
   const island = IconButtonChromeContext() === "header-island";
@@ -154,7 +159,13 @@ export function IconButton(props: IconButtonProps) {
         "group shrink-0 items-center justify-center p-0 hover:bg-interaction-highlight active:bg-interaction-highlight disabled:opacity-50",
         props.hasPopup && "aria-expanded:bg-interaction-highlight",
         "focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
-        island || props.round ? "rounded-full" : size() === "large" ? LARGE_RADIUS_CLASS : "rounded-md",
+        island || props.round
+          ? "rounded-full"
+          : size() === "large"
+            ? LARGE_RADIUS_CLASS
+            : size() === "overlay"
+              ? OVERLAY_RADIUS_CLASS
+              : "rounded-md",
         props.active && "bg-interaction-highlight",
         props.class,
       )}
@@ -187,6 +198,7 @@ export function IconButton(props: IconButtonProps) {
           strokeWidth={props.strokeWidth}
           color={props.active || props.expanded === true ? (props.hoverColor ?? "foreground") : (props.color ?? (island ? "foreground-secondary" : "foreground-muted"))}
           hoverColor={props.hoverColor ?? "foreground"}
+          testID={props.testID ? `${props.testID}-icon` : undefined}
         />
       )}
     </BaseButton>

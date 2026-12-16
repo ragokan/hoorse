@@ -1,5 +1,6 @@
 // Uses the numbers and dates of ../format.
-import { formatNumber, formatPercent, formatTimeOfDay, shortMonthDay, shortWeekday } from "../format";
+import { formatResetAt } from "../../time";
+import { formatNumber, formatPercent } from "../format";
 import type { UsagePreferences } from "./preferences";
 
 // Only the floor: cc-proxy reports Claude overage above 100%, which the figure keeps and the bar clamps.
@@ -87,17 +88,7 @@ export function formatResetTime(
   now = Date.now(),
 ): string | null {
   if (timestamp === null || timestamp === undefined) return null;
-  const at = new Date(timestamp);
-  const diffMs = at.getTime() - now;
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
-  const time = formatTimeOfDay(at);
-  if (diffMs < DAY_MS) return time;
-  if (diffMs < 7 * DAY_MS) {
-    const weekday = shortWeekday(at);
-    return `${weekday} ${time}`;
-  }
-  const date = shortMonthDay(at);
-  return `${date}, ${time}`;
+  return formatResetAt(timestamp, now);
 }
 
 export function formatAgo(

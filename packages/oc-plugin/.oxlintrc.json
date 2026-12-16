@@ -1,0 +1,120 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": false
+  },
+  "ignorePatterns": [".dev/**", "aot/**"],
+  "plugins": ["react", "unicorn", "typescript", "oxc", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+
+    "no-await-in-loop": "off",
+    // `__name` marks test-only exports and `_name` an unused parameter.
+    "no-underscore-dangle": "off",
+
+    "no-unused-expressions": "error",
+    "no-useless-catch": "error",
+    "preserve-caught-error": "error",
+    "require-await": "off",
+    "no-async-promise-executor": "error",
+    "no-useless-escape": "error",
+    "no-empty-pattern": "error",
+    "no-self-assign": "error",
+    "no-shadow": "error",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-sort": "off",
+
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "unicorn/no-new-array": "error",
+    "unicorn/no-empty-file": "error",
+
+    "promise/always-return": "error",
+    "promise/no-multiple-resolved": "error",
+
+    "react/no-array-index-key": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/jsx-no-constructed-context-values": "error",
+    "react/no-unescaped-entities": "error",
+    "react/button-has-type": "error",
+    "react/jsx-max-depth": ["error", { "max": 6 }],
+
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+
+    // React Compiler rules. The categories above turn on the upstream recommended set; todo,
+    // unsupported-syntax, rule-suppression and invariant name the remaining reasons the compiler
+    // skips a component or hook. A skipped function loses all memoization, and the app relies on
+    // the compiler for it. Files that still fail sit in the burn-down overrides at the end.
+    "react-hooks/todo": "error",
+    "react-hooks/unsupported-syntax": "error",
+    "react-hooks/rule-suppression": "error",
+    "react-hooks/invariant": "error",
+    // Upstream ships these off: react-hooks/exhaustive-deps already checks dependency arrays, and
+    // capitalized-calls flags `Gesture.Pan()`.
+    "react-hooks/exhaustive-effect-dependencies": "off",
+    "react-hooks/memo-dependencies": "off",
+    "react-hooks/capitalized-calls": "off",
+
+    "oxc/no-map-spread": "error",
+    "oxc/no-async-endpoint-handlers": "error",
+    "oxc/only-used-in-recursion": "error",
+
+    "typescript/no-explicit-any": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/consistent-type-definitions": ["error", "interface"],
+
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css",
+          "**/react-native",
+          "**/@/styles/unistyles",
+          "**/src/styles/unistyles",
+          "**/arktype.config.ts"
+        ]
+      }
+    ],
+
+    "no-nested-ternary": "error",
+    "no-unneeded-ternary": "error",
+
+    "complexity": ["error", { "max": 20 }],
+    "max-depth": ["error", { "max": 4 }],
+    "max-nested-callbacks": ["error", { "max": 3 }],
+
+    // Types live in *.schema.ts and ship precompiled from aot/ (README, Validation).
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "arktype",
+            "message": "Define the Type in a *.schema.ts module and import its validator from #aot/. ArkErrors comes from arktype/runtime."
+          },
+          { "name": "arktype/config", "message": "Only arktype.config.ts configures ArkType." }
+        ],
+        "patterns": [
+          {
+            "group": ["@hoorse/*", "hoorse", "hoorse/*"],
+            "message": "oc-plugin never imports Hoorse: Hoorse depends on it (AGENTS.md)."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.schema.ts", "arktype.config.ts"],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
+}

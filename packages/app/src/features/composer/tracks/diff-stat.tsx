@@ -1,9 +1,10 @@
 // The pill's visible reads; Core owns Git activation and totals.
-import { computed, effect, resource, untracked, View } from "nsh";
-import { appDataActive, pollWhileAppDataActive } from "../../../app";
+import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { appDataActive, pollWhileAppDataActive, usePageShown } from "../../../app";
 import type { FolderDiffStat, HostStore } from "../../../core";
 import { controlSizing, cx, UiText } from "../../../ui";
-import { PILL_CLASS } from "./bar";
+import { PILL_RESCAN_MS, startPillReader, type PillRead, type PillReader } from "../../git/logic/pill";
+import { PILL_CLASS, PILL_HIT_SLOP, PILL_HOVER_CLASS } from "./bar";
 
 // OpenCode 2.4 sends no event when a file in the working tree changes, so a visible pill looks
 // every two seconds, and at once on `filesystem.changed`. It looks with `vcs.status`: each
@@ -23,7 +24,9 @@ const DIFF_BACKSTOP_MS = 5 * 60_000;
 export function useVisibleFolderDiffStat(input: {
   host: () => HostStore | undefined;
   directory: () => string;
-}): () => FolderDiffStat | null {
+}): { stat: () => FolderDiffStat | null; pickRepoRoot: () => string | undefined } {
+  const pageShown = usePageShown();
+  const active = () => appDataActive() && pageShown();
   const host = computed(input.host);
   const directory = computed(input.directory);
   const location = computed(() => {
@@ -31,7 +34,7 @@ export function useVisibleFolderDiffStat(input: {
     const folder = directory();
     if (current?.connected() && folder) return { host: current, directory: folder };
   });
-  const activeLocation = () => appDataActive() ? location() : undefined;
+  const activeLocation = () => active() ? location() : undefined;
   const vcs = resource(activeLocation, async (target, { signal }) => ({
     target,
     info: await target.host.git.activatedInfo(target.directory, signal),
@@ -40,12 +43,34 @@ export function useVisibleFolderDiffStat(input: {
     const current = vcs();
     if (current?.info.provider === "git" && current.target === location()) return current.target;
   });
-  const diff = resource(() => appDataActive() ? git() : undefined, async (target, { signal }) => ({
+  const diff = resource(() => active() ? git() : undefined, async (target, { signal }) => ({
     target,
     stat: await target.host.git.diffStat(target.directory, signal),
   }));
+  // The composer pill is about a folder, and a session's folder is often not a repository: it may hold
+  // several repositories (nested checkouts, submodules) or be a subfolder of one. OpenCode's native
+  // single-folder totals see neither (blank for a parent folder, under-counted for a subfolder), so a
+  // reader (git/logic/pill.ts) discovers the repositories of every connected visible folder, git
+  // provider or not (a folder of checkouts has no provider), and when the folder is not exactly one
+  // repository's root the pill sums the repositories' uncommitted lines (`git.status`; never commits).
+  // The reader lives only while the folder is visible, so nothing reads while the app is hidden and
+  // one fresh read runs on return. The last read stays on screen meanwhile.
+  const repoRead = signal<{ host: HostStore; directory: string; read: PillRead } | null>(null);
+  let reader: PillReader | undefined;
+  const repoChangedRoots = (): string[] => {
+    const current = repoRead();
+    const here = location();
+    if (!current || !here || current.directory !== here.directory || current.host !== here.host) return [];
+    return current.read.changedRoots;
+  };
+  /** Where the pill's press lands: when exactly one repository has uncommitted changes, that
+   * repository; otherwise undefined (the Changes tab's own initial choice or its repo switcher). */
+  const pickRepoRoot = (): string | undefined => {
+    const roots = repoChangedRoots();
+    return roots.length === 1 ? roots[0] : undefined;
+  };
   // folderStatusProbe: the working tree's status, kept per folder to compare with the next look.
-  const status = resource(() => appDataActive() ? git() : undefined, async (target, { signal }) => ({
+  const status = resource(() => active() ? git() : undefined, async (target, { signal }) => ({
     target,
     status: await target.host.git.statusProbe(target.directory, signal),
   }));
@@ -79,40 +104,57 @@ export function useVisibleFolderDiffStat(input: {
     if (!target) return;
     const { host, directory } = target;
     const release = host.lease({ folders: [directory] });
+    const current = startPillReader(host, directory, (read) => repoRead.set({ host, directory, read }));
+    reader = current;
     const unsubscribe = host.events.subscribe((frame) => {
       // KEEP_IN_FLIGHT: a gap in the stream never restarts a read in flight.
       if (frame.type !== "event") {
         if (!vcs.loading()) vcs.refetch();
         if (!diff.loading()) diff.refetch();
+        current.rescan();
         return;
       }
       const eventDirectory = frame.event.location?.directory;
       if (eventDirectory && eventDirectory !== directory) return;
       const type = frame.event.type;
       // An ignored file changes nothing the totals count: the status says whether it did.
-      if (type === "filesystem.changed") untracked(invalidateStatus);
-      else if (type === "plugin.updated" || type === "vcs.branch.updated" || type === "rpc.opencode-improved.worktree.changed") {
+      if (type === "filesystem.changed") {
+        untracked(invalidateStatus);
+        current.poke();
+      } else if (type === "plugin.updated" || type === "vcs.branch.updated" || type === "rpc.opencode-improved.worktree.changed") {
         untracked(invalidateVcs);
         untracked(invalidateDiff);
+        current.rescan();
       }
     });
     return () => {
       unsubscribe();
       release();
+      current.stop();
+      if (reader === current) reader = undefined;
     };
   });
   pollWhileAppDataActive(() => {
     if (!status.loading()) status.refetch();
-  }, STATUS_PROBE_MS, { when: () => !!git(), immediate: false });
+  }, STATUS_PROBE_MS, { when: () => active() && !!git(), immediate: false });
   pollWhileAppDataActive(() => {
     if (!diff.loading()) diff.refetch();
-  }, DIFF_BACKSTOP_MS, { when: () => !!git(), immediate: false });
+  }, DIFF_BACKSTOP_MS, { when: () => active() && !!git(), immediate: false });
+  // A repository added or removed under the folder shows by the daemon's discovery cache lifetime.
+  pollWhileAppDataActive(() => reader?.rescan(), PILL_RESCAN_MS, { when: () => active() && !!location(), immediate: false });
 
-  return () => {
+  const stat = (): FolderDiffStat | null => {
+    const summed = repoRead();
+    const here = location();
+    if (summed?.read.summed && here && summed.directory === here.directory && summed.host === here.host) {
+      return summed.read.stat;
+    }
+    // The native single-folder totals stay for a folder that is exactly one repository's root.
     const current = diff();
     if (!current || current.target !== git()) return null;
     return current.stat.additions > 0 || current.stat.deletions > 0 ? current.stat : null;
   };
+  return { stat, pickRepoRoot };
 }
 
 const compactFormatter = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -120,11 +162,19 @@ export function formatDiffCount(count: number): string {
   return compactFormatter.format(count).toLowerCase();
 }
 
-export function FolderDiffStatPill(props: { stat: FolderDiffStat | null }) {
+export function FolderDiffStatPill(props: { stat: FolderDiffStat | null; onPress?: () => void }) {
   return (
     <If when={props.stat}>
       {(stat) => (
-        <View class={cx(PILL_CLASS, "gap-[5px]")} testID="composer-diff-stat-pill" style={{ pointerEvents: "none" }}>
+        <View
+          role="button"
+          class={cx(PILL_CLASS, PILL_HOVER_CLASS, "gap-[5px] focus-visible:outline-2 focus-visible:outline-accent-bright")}
+          accessibilityLabel={`Changes: +${stat().additions} −${stat().deletions}`}
+          accessibilityHint="Opens the Changes tab"
+          hitSlop={{ top: PILL_HIT_SLOP(), bottom: PILL_HIT_SLOP() }}
+          testID="composer-diff-stat-pill"
+          onPress={props.onPress}
+        >
           <UiText mono size={controlSizing() === "touch" ? "xs" : "sm"} color="status-success">{`+${formatDiffCount(stat().additions)}`}</UiText>
           <UiText mono size={controlSizing() === "touch" ? "xs" : "sm"} color="status-danger-text">{`-${formatDiffCount(stat().deletions)}`}</UiText>
         </View>

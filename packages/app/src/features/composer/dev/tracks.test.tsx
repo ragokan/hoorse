@@ -12,9 +12,13 @@ const ENTRY = "./Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
 const ROUTE_KEY = "@hoorse:dev/composer-route";
 const SHELLS_KEY = "@hoorse:dev/composer-shells";
+const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
+const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
+const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 
 const { find } = callLog();
 const has = (app: App, selector: string) => app.count(selector) > 0;
+const labels = (app: App) => app.texts().map((text) => text.replaceAll("\u00a0", " "));
 const rpc = (app: App, method: string) => find(app, "POST", `/api/rpc/opencode-improved/${method}`);
 
 function session(id: string, shells: string[] = []) {
@@ -111,11 +115,13 @@ test("subagents: segments, rows with facts, opening a child, archiving one", asy
   expect(has(app, "text:1 working")).toBe(true);
   await app.press("id:subagents-track-header");
   await app.waitFor("id:subagents-track-row-ses_fx_child_done");
-  // Oldest first; facts under the title; the permanent child says so.
+  // Oldest first; facts under the title.
   const done = app.layout("id:subagents-track-row-ses_fx_child_done")!;
   const running = app.layout("id:subagents-track-row-ses_fx_child_running")!;
   expect(done.y < running.y).toBe(true);
-  expect(has(app, "text:explore · claude-sonnet-5-5 · permanent")).toBe(true);
+  expect(labels(app)).toContain("explore · anthropic/");
+  expect(labels(app)).toContain("claude-sonnet-5-5");
+  expect(has(app, "text:permanent")).toBe(false);
   expect(has(app, "id:subagents-track-archive-finished")).toBe(true);
   // The row's archive action, revealed on hover, archives that child after inspecting it.
   await app.hover("id:subagents-track-row-ses_fx_child_done");
@@ -173,6 +179,99 @@ test("subagents: a running Code Mode job keeps an idle child working and out of 
   await app.press("id:subagents-track-header");
   await app.waitFor("id:subagents-track-row-ses_fx_child_done");
   expect(has(app, "id:subagents-track-archive-finished")).toBe(false);
+});
+
+const PROVIDER_ROWS = [
+  { title: "Architect audit", agent: "general", mark: "architect", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" } },
+  { title: "OpenDesign review", agent: "explore", mark: "opendesign", model: { providerID: "opendesign", id: "deepseek-v4.1-flash-1214", variant: "max" } },
+  { title: "OpenCode Go build", agent: "general", mark: "opencode", model: { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "high" } },
+  { title: "OpenCode free check", agent: "explore", mark: "opencode", model: { providerID: "opencode", id: "deepseek-v4.1-flash-free", variant: "high" } },
+  { title: "Claude review", agent: "general", mark: "claude", model: { providerID: "claude-agent", id: "claude-opus-5-5", variant: "xhigh" } },
+  { title: "OpenAI check", agent: "explore", mark: "openai", model: { providerID: "openai", id: "gpt-5.5", variant: "high" } },
+  { title: "Azure check", agent: "general", mark: "azure", model: { providerID: "azure-westus3", id: "gpt-4.1", variant: "high" } },
+];
+
+test("subagents: rows name the provider with the model and show that provider's mark", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_parent", [SUBAGENT_MODELS_KEY]: JSON.stringify(PROVIDER_ROWS) },
+  });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_subagent_7");
+  const texts = labels(app);
+  PROVIDER_ROWS.forEach((row, index) => {
+    const id = `ses_fx_subagent_${index + 1}`;
+    expect(texts).toContain(`${row.agent} · ${row.model.providerID}/`);
+    expect(texts).toContain(row.model.id);
+    expect(app.shows(`id:subagents-track-row-${id} >> id:subagents-track-row-facts-${id}-suffix`)).toBe(true);
+    expect(texts).toContain(` · ${row.model.variant}`);
+    expect(app.shows(`id:subagents-track-row-${id} >> id:subagents-track-row-icon-${row.mark}`)).toBe(true);
+  });
+  app.dispose();
+});
+
+test("subagents: a provider fallback moves the row's label and mark to the session's actual provider", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_parent",
+      [SUBAGENT_MODELS_KEY]: JSON.stringify([
+        { title: "Fallback helper", agent: "general", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" } },
+      ]),
+    },
+  });
+  await app.waitFor("id:subagents-track-header");
+  await app.press("id:subagents-track-header");
+  await app.waitFor("id:subagents-track-row-ses_fx_subagent_1");
+  expect(labels(app)).toContain("general · architect/");
+  expect(labels(app)).toContain("deepseek-v4.1-flash-1214-cheapest");
+  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-architect")).toBe(true);
+  // OpenCode's provider fallback moves the running session: the row follows the actual model it reports.
+  await app.host.send("dev.composer-subagent-model", {
+    sessionID: "ses_fx_subagent_1",
+    model: { providerID: "opencode", id: "deepseek-v4.1-flash-free", variant: "max" },
+  });
+  await app.waitUntil(() => labels(app).includes("general · opencode/"));
+  expect(labels(app)).toContain("deepseek-v4.1-flash-free");
+  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-opencode")).toBe(true);
+  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-architect")).toBe(false);
+  app.dispose();
+});
+
+test("subagents: a narrow phone row truncates only the model ID and keeps the provider prefix whole", async () => {
+  const storage = {
+    [ROUTE_KEY]: "session:ses_fx_parent",
+    [SUBAGENT_MODELS_KEY]: JSON.stringify([
+      { title: "Long model", agent: "general", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest-extended-preview", variant: "max" } },
+    ]),
+  };
+  const openPhone = async (width: number) => {
+    const app = await open(ENTRY, { platform: "android" as const, width, height: 800, safeArea: { top: 24, bottom: 24 }, storage });
+    await app.waitFor("id:launch-cover", { state: "gone" });
+    await app.waitFor("id:subagents-track-header");
+    await app.press("id:subagents-track-header");
+    await app.waitFor("id:subagents-track-row-ses_fx_subagent_1");
+    return app;
+  };
+  const roomy = await openPhone(412);
+  const prefixWide = roomy.layout("id:subagents-track-row-facts-ses_fx_subagent_1-prefix")!;
+  const modelWide = roomy.layout("id:subagents-track-row-facts-ses_fx_subagent_1-model")!;
+  expect(labels(roomy)).toContain("general · architect/");
+  expect(labels(roomy)).toContain("deepseek-v4.1-flash-1214-cheapest-extended-preview");
+  roomy.dispose();
+
+  const narrow = await openPhone(300);
+  const row = narrow.layout("id:subagents-track-row-ses_fx_subagent_1")!;
+  const prefix = narrow.layout("id:subagents-track-row-facts-ses_fx_subagent_1-prefix")!;
+  const model = narrow.layout("id:subagents-track-row-facts-ses_fx_subagent_1-model")!;
+  // The provider prefix keeps its whole width on the narrow row; only the model ID is cut, at its end.
+  expect(Math.abs(prefix.width - prefixWide.width)).toBeLessThan(0.5);
+  expect(model.width).toBeLessThan(modelWide.width - 1);
+  expect(prefix.x + prefix.width).toBeLessThanOrEqual(model.x + 0.5);
+  expect(model.x + model.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+  expect(labels(narrow)).toContain(" · max");
+  narrow.dispose();
 });
 
 test("parent pill: Back to the parent", async () => {
@@ -276,7 +375,7 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   // The mockup's `.chip .dn`: the code face at the sm step (13 on the Mac), regular.
   expect(app.spanStyle("text:+7")).toMatchObject({ color: "#7bd88fff", fontSize: 13, fontWeight: 400 });
   expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });
-  expect(app.accessibility("id:composer-diff-stat-pill")?.role).not.toBe("button");
+  expect(app.accessibility("id:composer-diff-stat-pill")?.role).toBe("button");
   expect(find(app, "GET", "/api/vcs/diff")[0]?.query).toMatchObject({ mode: "branch", context: "0", untracked: "files" });
   // Idle, the pill looks at the working tree every two seconds through the status, not by
   // downloading the branch's patches again.
@@ -313,10 +412,143 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   app.dispose();
 });
 
+test("the elapsed timer pauses while the app is hidden and catches up on return", async () => {
+  const START = 1_800_000_000_000;
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: { time: START },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+    },
+  });
+  await app.waitFor("id:background-work-pill");
+  await app.press("id:background-work-pill");
+  await app.waitFor("text:bun run dev");
+  const elapsed = () => app.texts().find((text) => text.startsWith("Shell · ")) ?? "";
+  await app.clock!.runFor(1000);
+  await app.waitUntil(() => elapsed().includes("1m 36s"));
+  await app.setLifecycle("background");
+  await app.clock!.runFor(5000);
+  expect(elapsed()).toContain("1m 36s");
+  await app.setLifecycle("active");
+  await app.waitUntil(() => elapsed().includes("1m 41s"));
+  app.dispose();
+});
+
+test("move to background: the pill waits for OpenCode's 3 s threshold on a controlled clock and sits at the right of the row", async () => {
+  const START = 1_800_000_000_000;
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: { time: START },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+      [BLOCKING_SHELL_KEY]: JSON.stringify({ sessionID: "ses_fx_timeline", startedAt: START }),
+    },
+  });
+  app.clock!.pause();
+  await app.waitUntil(() => app.texts().some((text) => text.includes("Finish the loop conversion")));
+  await app.waitUntil(() => has(app, "id:background-work-pill"));
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.fastForward(2_500);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.fastForward(600);
+  await app.waitUntil(() => has(app, "id:move-to-background"));
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  // The chips stay on the left; the offer is pinned to the content column's right edge.
+  const pill = app.layout("id:move-to-background")!;
+  const work = app.layout("id:background-work-pill")!;
+  const dock = app.layout("id:dev-dock")!;
+  expect(pill.x).toBeGreaterThan(work.x + work.width);
+  expect(Math.abs(pill.x + pill.width - (dock.x + dock.width))).toBeLessThan(1.5);
+  expect(Math.abs(pill.height - 29.4) < 0.6).toBe(true);
+  app.dispose();
+});
+
+test("move to background: on a phone the offer sits at the right, outside the scrolling chip row", async () => {
+  const app = await open(ENTRY, {
+    platform: "android",
+    width: 411,
+    height: 915,
+    safeArea: { top: 24, bottom: 24 },
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_timeline",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+      [BLOCKING_SHELL_KEY]: JSON.stringify({ sessionID: "ses_fx_timeline", ageMs: 4_000 }),
+    },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.waitFor("id:composer-track-scroll");
+  const pill = app.layout("id:move-to-background")!;
+  const scroll = app.layout("id:composer-track-scroll")!;
+  const bar = app.layout("id:composer-track-bar")!;
+  // Right-aligned in the row's content (the bar's px-4), outside the scrolling chips and 6 from them.
+  expect(pill.x).toBeGreaterThanOrEqual(scroll.x + scroll.width - 1);
+  expect(Math.abs(pill.x - (scroll.x + scroll.width) - 6)).toBeLessThan(1.5);
+  expect(Math.abs(pill.x + pill.width - (bar.x + bar.width - 16))).toBeLessThan(1.5);
+  expect(has(app, "text:⌘B")).toBe(false);
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  app.dispose();
+});
+
+test("move to background: a non-shell tool and a shell awaiting permission never offer it", async () => {
+  for (const config of [{ name: "edit", shellID: null, ageMs: 0 }, { name: "shell", shellID: null, ageMs: 0 }]) {
+    const app = await open(ENTRY, {
+      ...WINDOW,
+      clock: {},
+      storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify(config) },
+    });
+    await app.waitUntil(() => app.texts().some((text) => text.includes("Add jittered retries")));
+    await app.clock!.runFor(3_500);
+    expect(has(app, "id:move-to-background")).toBe(false);
+    app.dispose();
+  }
+});
+
+test("move to background: a command that finishes before 3 s never offers it", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    clock: {},
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify({ ageMs: 0, completeAfterMs: 2_000 }) },
+  });
+  await app.waitUntil(() => app.texts().some((text) => text.includes("Add jittered retries")));
+  await app.clock!.runFor(2_000);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  await app.clock!.runFor(1_500);
+  expect(has(app, "id:move-to-background")).toBe(false);
+  app.dispose();
+});
+
+test("move to background: the pill calls session.background and clears once OpenCode settles the shell", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true" },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.press("id:move-to-background");
+  await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_working/background").length === 1);
+  await app.waitFor("id:move-to-background", { state: "gone" });
+  app.dispose();
+});
+
+test("move to background: a refusal keeps the offer and shows the composer's error", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true", [FAIL_BACKGROUND_KEY]: "true" },
+  });
+  await app.waitFor("id:move-to-background");
+  await app.press("id:move-to-background");
+  await app.waitFor("id:composer-send-error");
+  expect(has(app, "text:Backgrounding was refused.")).toBe(true);
+  expect(has(app, "id:move-to-background")).toBe(true);
+  app.dispose();
+});
+
 test("move to background uses the host action and the desktop shortcut", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
-    storage: { [ROUTE_KEY]: "session:ses_fx_working", "@hoorse:dev/composer-blocking-shell": "true" },
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: "true" },
   });
   await app.waitFor("id:move-to-background");
   expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");

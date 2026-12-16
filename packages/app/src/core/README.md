@@ -41,13 +41,13 @@ component body is `createSidebarModel`.
 | `core.ts` | `createCore(options)`, `coreFromStores()`, `Core`, `CoreContext`, `useCore()` |
 | `types.ts` | V2 wire types: `SessionInfo`, `SessionStatus`, `MessageInfo` (union), `AssistantContent`, `ToolState`, `InboxItem`, `PromptFile`, `PermissionRequest`, `FormInfo`/`FormField`/`FormAnswer`, `Project`, `CatalogProject`, `Agent`, `CatalogModel`, `Provider`, `ModelRef`, `ServerInfo`, `OpenCodeEvent`, `CommandInfo`, `SkillInfo`, `FsEntry`, `WorktreeDirectory`, `InboxDelivery`, `SessionUpdate` |
 | `ids.ts` | `createMessageID(now?)` (`msg_` + 12 hex + 14 base62, OpenCode `Identifier.ascending`), `createClientId()` (`cid_<uuid>`) |
-| `time.ts` | `describeTimeAgo`, `describeCompactTimeAgo`, `formatMessageTimestamp`, `formatTimeOfDay`, `formatDuration`, `nowMinute()` (tracked clock, ticks once a minute) |
+| `time.ts` | `describeTimeAgo`, `describeCompactTimeAgo`, `formatMessageTimestamp`, `formatResetAt`, `formatTimeOfDay`, `formatDuration`, `nowMinute()` (tracked clock, ticks once a minute) |
 | `intl.ts` | `installIntlFallbacks()` (runs on import), `FallbackSegmenter`: the `Intl.Segmenter` NSH lacks (see Notes) |
 | `notifications.ts` | The guarded `protocol/session-notification.ts`: `readSessionAttention`, `buildSessionNotification`, `buildSessionPushNotification`, `sessionAssistantPreview`, `SessionSettlement`, `SessionAttention` |
 | `collate.ts` | `compareText(a, b, { numeric?, sensitivity? })`: ICU-like ordering (see Notes) |
 | `version.ts` | `MIN_DAEMON_VERSION`: the oldest daemon release this app accepts (older ones get the daemon-outdated callout) (re-exported by `src/app/app-info.ts`); the hello's `APP_VERSION` (`hosts/connection.ts`) falls back to it |
 | `transport.ts` | `HostTransport` (what stores talk to), `daemonTransport(client)`, call/event/file types, `EventsTunnelState` (the daemon tunnel's event-stream state) |
-| `api.ts` | `OpenCodeApi` (typed native routes + `opencode-improved` RPCs), `ApiError`, `UnsupportedPluginMethodError`, `isNotFound`, `isConnectionEnded`, `errorMessage`, `isFolderMissingError`, `FOLDER_MISSING_MESSAGE` |
+| `api.ts` | `OpenCodeApi` (typed native routes + oc-plugin's `opencode-improved` RPCs), `ApiError`, `UnsupportedPluginMethodError`, `isNotFound`, `isConnectionEnded`, `errorMessage`, `isFolderMissingError`, `FOLDER_MISSING_MESSAGE` |
 | `events.ts` | `EventHub`: one resumable event subscription per host, demand leases, fan-out |
 | `hosts/discovery.ts` | `discoverLocalDaemon()`, `readLocalCredential()`, `hoorseHome()`, `parseListen()`, `localDaemonServerId()` (tracked pid-file serverId), `refreshLocalDaemonServerId()` |
 | `hosts/registry.ts` | `HostRegistry`: local host + saved remotes (probe/upsert by serverId, remove incl. local; `HostIdentityClaimRefusedError`) (Storage `core.hosts.v1`), per-host clientIds (`core.clientIds.v1`), per-host color/badge/local name on this device (`core.hostAppearance.v1`) |
@@ -69,7 +69,7 @@ component body is `createSidebarModel`.
 | `model/host-availability.ts` | `hostAvailability`, `HOST_AVAILABILITY_MESSAGES`, `hostRetryAction`, `isOpenCodeUnavailable(OrStarting)`, `resolveDaemonOutdatedCallout` (the app's `sidebar/availability.ts` and `resolve-daemon-outdated-callout.ts`) |
 | `model/status.ts` | `sessionStatusModel`, `statusIconModel`, `sessionActivity`, settled activity (`settleActivities`, `subtreesWorking`, `withDescendants`, `dockBadgeCount`, `SettlingActivity`), `sessionIsUnread`, `nodeOwnBucket`, `nodeOwnQuietness`, `canMarkSessionDone`, `questionInput`, `isParentQuestion`, `rollupSessionStatus`, `mostUrgentSessionStatus`, `sessionIsDone`, `QuestionAudience`, `SessionUsageLimit`, `STATUS_GROUP_ORDER`, `STATUS_LABELS` |
 | `model/tree.ts` | `projectSessionTree(hosts, {archived?, keepSideChats?})`, `createSessionTreeProjection` (shares unchanged nodes), `archivedSessions`, `listedSessions`, `filterSessionTreeByHost`, `projectSidebarRows` (root sessions only), `createRowNodes`, `sameElements`, `sidebarRowSource`, `nodeNested`, `folderIdentityKey`, `folderIdentityRequests`, `resolvedFolderNodes`, `filterMissingFolderNodes`, `SessionNode` |
-| `model/projects.ts` | `groupProjectSessions`, `projectOptions`, `projectName`, `folderName`, `sessionTitle`, `chooseProject`, `projectIconDataUri`, `projectIconDataUriFor`, project colour (`projectColorName`, `projectColorKey`, `projectIdentityKey`, `stampProjectColor`, `resolveProjectPresentations`, `resolveHostProjectPresentations`, `projectPresentationFor`, `resolveProjectColors`, `resolveHostProjectColors`, `projectColorFor`, `ProjectPresentation`), sidebar keys/order helpers, `compareSessions`, `compareProjects` |
+| `model/projects.ts` | `groupProjectSessions`, `projectOptions`, `projectName`, `folderName`, `sessionTitle`, `chooseProject`, `projectIconDataUri`, `projectIconDataUriFor`, project colour (`projectColorName`, `projectColorKey`, `projectIdentityKey`, `stampProjectColor`, `resolveProjectPresentations`, `resolveHostProjectPresentations`, `projectPresentationFor`, `resolveProjectColors`, `resolveHostProjectColors`, `ProjectPresentation`), sidebar keys/order helpers, `compareSessions`, `compareProjects` |
 | `model/forms.ts` | Question/form drafts: `formFields`, `initialFormDraft`, `evaluateForm`, `setFormValue`, `toggleFormOption`, `setFormText` |
 | `model/catalog.ts` | `selectableModels`, `groupModels`, `visibleAgents`, `resolveAvailableModel`, `modelKey` |
 | `model/prompt-files.ts` | Attachments: `preparePromptFile(s)`, `directoryPromptFile`, `fileUri`, `assertPromptFileSize`, `assertPromptSize`, `folderFileLabel`, `selectFolderFileBytes`, `mimeTypeForPath`, `FileReadLimitError`, the limits (`PROMPT_FILES_MAX_BYTES`…), `PromptFileSource`, `PreparedPromptFile`, `FolderFileSelection` (the app's `attachments/prompt-file.ts`) |
@@ -152,9 +152,8 @@ What the features read from core:
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes
-  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), git writes and the Changes, commits,
-  review-base, branch-switcher and worktree reads (`GitApi` keeps `vcs`, `diff`, `info` and the
-  pill; `model/git.ts` keeps `parseVcsInfo`), `projectWorktrees`, `readShellOutput` (whole tail),
+  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), worktree reads (`projectWorktrees`),
+  review-base, Clone, `readShellOutput` (whole tail),
   `problem-log/` and the client-log listing (`clients`, `describeClientLabel`, the client filter),
   the automation form, `create` and cron validation, the plugin's `accounts.list` (`Accounts`),
   the `closeTerminals` restart option, Clone (`cloneRepository`, `projects.clone`, the clone helpers,
@@ -403,7 +402,7 @@ class HostStore {
   refreshControlFolder(signal?): Promise<string | null>;        // info.get
   projectsError(): unknown;                      // "Couldn't load projects": projects list, else control folder, else hidden list (null: all read)
   retryProjects(): Promise<void>;                // the banner's Retry: reads all three again
-  edges(): { edges; currentOperationIDs };        // delegation edges (opencode-improved)
+  edges(): { edges; currentOperationIDs };        // delegation edges (oc-plugin)
   archivedSessions(): SessionInfo[] | undefined; loadArchived(): Promise<void>;   // once read, sync/archive/unarchive keep it current
 
   // Timelines and per-folder catalogs
@@ -478,7 +477,7 @@ class HostStore {
 - **Status.** `busy` while the session is in the host's active set (`GET /api/session/active` plus
   `session.execution.*` events). It is `retry` instead only while the session's timeline is open and
   its last assistant message carries `retry` (the app's `nativeStatus`). Otherwise it is `idle`.
-- **Unread.** True when `time.idle > time.viewed`, or when the opencode-improved annotation's
+- **Unread.** True when `time.idle > time.viewed`, or when the oc-plugin annotation's
   `unread.at` is at or after `time.viewed`. A nested child is never unread; its parent owns read state.
 - **Needs input.** A pending permission, or a pending form. A `question` form a delegated child
   asks is routed to its parent agent instead: `sessions.question_audience` (re-read when a
@@ -501,6 +500,8 @@ class HostStore {
   **Waiting**. On a disconnected host, every session reads **Unknown**.
 - **Mark as done.** `HostStore.canMarkDone(id)` requires a supported, connected,
   idle, unarchived session with no activity, not done already. A row also needs a quiet subtree.
+  A pinned chat is unpinned once the host accepts the mark (`HostStore.markDone`, `setPin(id, false)`);
+  clearing the mark later does not re-pin it.
   `SidebarModel.canMarkDone(node)` checks that with the second rollup, quietness
   (`rollupBuckets(hosts, roots, "quietness")`). Quietness ignores the usage-limit warning and the
   nested failure mark, so shells or working children keep it from reading `idle`.
@@ -638,7 +639,11 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
 - **Kept pages** (`cache/tail-store.ts`): each opened chat's newest page
   (`CACHE_MESSAGES`, 20 messages, its inbox and `hasOlder`) is its own entry, up to 20 per host
   (`TAIL_ENTRIES`, least recently used first, the preload's before any of an opened chat), none older than 14 days (`TAIL_AGE_MS`), 16 MB of
-  characters per host (`TAIL_CHARS`) and 1 MB per page. An unchanged page isn't written again.
+  characters per host (`TAIL_CHARS`) and 2 MB per page (`TAIL_ENTRY_CHARS`, the largest size whose
+  parse, validation and projection stays under 16 ms median on the fixture runner: 4 ms at 1 MB,
+  10 ms at 2 MB, 22 ms at 4 MB, 32 ms at 8 MB). Pages are never trimmed. An unchanged page isn't
+  written again. A corrupt, truncated or mismatched page is removed from the index and storage and
+  the chat reads fresh.
 - **Shown only while unchanged** (`SessionTimeline.seedKept`): an opened chat that is still on its
   first read, with no messages, shows its kept page when the host's catalog has the chat at the
   `time.updated` it was kept with. `state()` stays "loading" until the host's page lands and replaces
@@ -660,27 +665,35 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
   entry under `${dataDir}/opencode-tails` wherever the device has a data folder (the Mac, iPad and
   phones; NSH grants native files on iOS and Android), read only when its chat opens. NSH Storage
   holds 5 MB per app in memory, shared with settings, hosts and drafts, so it is the fallback only: the
-  web and phones without a data folder use it with `PHONE_TAIL_CHARS` (1 MB) per host, and the files
-  fall back to it with that budget when a file call is refused. Pages Storage kept move to the files on
-  first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
+  web and phones without a data folder use it with `PHONE_TAIL_CHARS` (1 MB) per host and per page,
+  and the files fall back to it with that budget when a file call is refused. Pages Storage kept move
+  to the files on first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
   takes another store (`memoryTailStorage()` in tests); null, or `persist: false`, keeps none.
-- **Phone preload** (`cache/preload.ts`; `HostStore.startPreload`, started by
-  `createCore` on iOS and Android, `preload` option): while the app is idle, the newest page of each
-  of the host's 20 newest main chats (`PRELOAD_ROOTS`; never subagents, `parentID`, or Side chats), one read at a
-  time, newest first. A chat that changed is read 2 s after its latest change, a running chat after
-  its run ends. Nothing is read until touches and the host's own reads have been quiet for 1.5 s,
-  while an open chat loads (`SessionTimeline.reading()`), or under Low Data Mode or Data Saver
-  (`reducedData()`, NSH's `network().constrained`, reactive: the reads wake when it changes). A touch or a read for the
-  screen (`HostStore.noteScreenRead`) stops the read in flight.
+- **Idle preload** (`cache/preload.ts`; `HostStore.startPreload`, started by `createCore` on iOS
+  and Android for every host, and on macOS, Windows and Linux for remote hosts only: `preloadsHost`
+  skips the local daemon, which opens in about 10 ms; never on the web, and the `preload` option
+  overrides): while the app is idle, the newest page of each of the host's 20 newest main chats
+  (`PRELOAD_ROOTS`; never subagents, `parentID`, or Side chats), one read at a time, newest first.
+  A chat that changed is read 2 s after its latest change, a running chat after its run ends. Nothing
+  is read until touches and the host's own reads have been quiet for 1.5 s, while an open chat loads
+  (`SessionTimeline.reading()`), or under Low Data Mode or Data Saver (`reducedData(true)`, NSH's
+  `network().constrained`, reactive: the reads wake when it changes; desktops read it too). A touch
+  or a read for the screen (`HostStore.noteScreenRead`) stops the read in flight.
 - **Touches** (`cache/interaction.ts`): the app shell reports touches and scrolls with
   `noteInteraction()`. Until it does, the preload only waits
   for the host's own reads.
 
 Gaps:
 
-- The replica envelope keeps the catalog and pending cards (cache/replica-store.ts), seeded at
-  cold start. It does not persist a resume cursor or folder forms; a cold start re-reads them from the host.
+- The replica envelope (cache/replica-store.ts, v3 under a versioned `opencode-replica:<host>:v3:data`
+  key; v2 data is left untouched and ignored) keeps the catalog (up to 500 sessions), pending cards,
+  projects, hidden projects, the control folder and folder identities, seeded together at cold start
+  so the sidebar releases rows without waiting for `location.get`. Every connect revalidates them:
+  a fresh answer replaces its seed once, without an empty state in between. It does not persist a
+  resume cursor or folder forms; a cold start re-reads them from the host.
 - Phones keep 1 MB of chat pages and up to 256 Ki characters of replica per host in NSH Storage. The caps leave room for settings and drafts.
+- The in-memory warm set (`HostStore.warmStored`, `WARM_ROOTS` chats) holds at most `WARM_CHARS` (8 MiB
+  of stored characters) together, newest chats first; pages are up to 2 MB, so twelve would take 24 MiB.
 - The file storage isn't run by `nsh test` (no `${dataDir}` there); the unit tests use the memory
   store. The web keeps 1 MB per host in Storage, where OPFS files could keep more, because NSH gives
   the web no `${dataDir}` root.
@@ -814,10 +827,11 @@ host's own problems (`ext/logs`: `hostProblemGroup`, the host's problem groups).
 ## Sidebar
 
 ```ts
-class SidebarPrefs {                             // memory only: which status groups are collapsed
+class SidebarPrefs {                             // memory only: which status groups are collapsed; Done ("status:done") starts collapsed, every other key open
   ready(); loaded: Promise<void>;                // loading clears "core.sidebar.v1", which older versions saved the grouping, sort,
                                                  // filters and manual order under (the view is fixed now: Status grouping)
-  collapsed(key); toggleCollapsed(key);
+  collapsed(key); toggleCollapsed(key);          // collapsed(key) is the effective state (the DEFAULT_COLLAPSED map, Done true, else false);
+                                                 // toggleCollapsed flips that effective state, so it works on a group with a default
 }
 function createSidebarModel(core): SidebarModel;  // call in a component body (owns computeds)
 interface SidebarModel {
@@ -1019,6 +1033,12 @@ interface GitApi {                                 // host.git; every method tak
   //   FileDiffInfo: { file, patch, additions, deletions, status, more? }
   info(dir, signal?): Promise<VcsInfo>;            // { provider?: "git", branch: { current?, default? } }
   activatedInfo(dir, signal?); diffStat(dir, signal?); folderDiffStat(dir, signal?);   // the composer's +N −M pill
+  // Daemon git RPCs (protocol/git.ts; host.git.*):
+  status(dir); fileDiff(dir, path, { staged, originalPath?, context?, ignoreWhitespace? });
+  branches(dir, { search?, limit? }?); commits(dir, { base?, limit? }?); commitDiff(dir, sha);
+  stage(dir, { paths?, all? }); unstage(dir, { paths?, all? }); discard(dir, { paths, untracked? });   // UI confirms discard first
+  commit(dir, { message, amend? }); checkoutBranch(dir, { branch, create?, startPoint? });
+  stash(dir, { action: "push" | "pop", message? }); sync(dir, "fetch" | "pull" | "push");
 }
 // model/git.ts: parseVcsInfo, VcsInfo, VcsDiffMode, GitResponseError.
 ```
@@ -1152,6 +1172,7 @@ fake.setConnectedClients(state);                 // Devices: two fixture clients
 fake.uploadError = "Upload folder is full";      // the daemon refuses uploads
 fake.media.set(hash, { mime, data }); fake.tooLargeMedia.add(hash);   // stored originals; 413
 fake.git.repo(dir) / fake.git.update(dir, (repo) => …);   // a folder's repository (FakeRepo); update emits filesystem.changed
+fake.git.stage(dir, …) / discard / commit / branches / commits / commitDiff / stash / sync;   // same behavior as the daemon git RPCs, logged in repo.discards / commitMessages / stashes / syncs
 fake.archiveRecovery.add(id);                    // its folder cannot be inspected: archive offers scope "local"
 fake.archiveInspectionExtra[id] = { worktrees: [...] };   // fields merged into its archive inspection
 fake.forks; fake.reverts;                        // session.fork / session.revert.stage calls
@@ -1339,8 +1360,6 @@ costs about a second of runner build, so related cases live in one file:
   stale pid file is caught by the connect failing, not up front.
 - **Question audience reads are simpler.** One read per change of a session's parent-routable
   questions, with a 3 s timeout. There is no shared layer that refcounts observers and retries.
-- **Folder identities are not persisted.** They are re-resolved after a restart, so rows wait up to
-  5 s again.
 - **`downloadToken` and `createDirectory` are unverified live**, because the smoke test stays
   read-only. `list`, `read`, `find` and `watch` were checked live.
 - **Host callouts map from core's phases.** `syncing` reads `loading`, `disconnected` reads

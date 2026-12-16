@@ -4,10 +4,21 @@
 import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
-import { flattenColorOver, oklabLightness } from "./color";
-import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS } from "./tokens";
+import { flattenColorOver, oklabLightness, parseHexColor } from "./color";
+import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
 const byName = (name: string) => THEME_OPTIONS.find((option) => option.name === name)!.colors as unknown as Record<string, string>;
+
+/** OKLab lightness and chroma of a hex colour, for comparing two colours' strength. */
+function oklch(hex: string): { L: number; C: number } {
+  const [r, g, b] = parseHexColor(hex)!.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  const l = Math.cbrt(0.4122214708 * r! + 0.5363325363 * g! + 0.0514459929 * b!);
+  const m = Math.cbrt(0.2119034982 * r! + 0.6806995451 * g! + 0.1073969566 * b!);
+  const s = Math.cbrt(0.0883024619 * r! + 0.2817188376 * g! + 0.6299787005 * b!);
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, C: Math.hypot(a, bb) };
+}
 
 function contrastRatio(first: string, second: string): number {
   const luminance = (hex: string) =>
@@ -262,8 +273,10 @@ test("each theme's syntax group carries its palette's Monokai Pro code colours",
     attribute: { color: "#db932e", font_style: "italic" },
     type: { color: "#5caaf6" },
   };
-  const expected = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
+  // Hoorse's presets; a Trustme build's own (src/trustme/) is checked by src/trustme/theme.test.ts.
+  const expected: Record<Exclude<ThemePreference, "trustme">, typeof dark> = { dark, monokaiPro: pro, monokaiProDark: pro, monokaiDarker: spectrum, monokaiEvenDarker: spectrum, monokaiDarkest: spectrum };
   for (const option of THEME_OPTIONS) {
+    if (option.name === "trustme") continue;
     const want = expected[option.name];
     expect(option.colors.syntax).toEqual(want);
     const tokens = buildThemeTokens({
@@ -331,6 +344,31 @@ test("danger text (diff deletions, diff counts and error rows) meets AA on surfa
   expect(proDark.diffDeletion).toBe("#fe6a8e");
   expect(proDark.statusDanger).toBe("#ff6188");
   expect(proDark.statusDotDanger).toBe("#ff6188");
+});
+
+test("the bolder usage orange is a deeper, more saturated orange than the warning, and its text keeps at least the warning's contrast everywhere text sits", () => {
+  const expected: Record<string, readonly [string, string]> = {
+    dark: ["#f27610", "#f5850c"],
+    monokaiPro: ["#fe7824", "#ff9a11"],
+    monokaiProDark: ["#fe7824", "#ff9a11"],
+    monokaiDarker: ["#fe761d", "#fe9510"],
+    monokaiEvenDarker: ["#fe761d", "#fe9510"],
+    monokaiDarkest: ["#fe761d", "#fe9510"],
+  };
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    expect([option.name, c.statusWarningStrong, c.statusWarningStrongText]).toEqual([option.name, ...expected[option.name]!]);
+    // The fill is stronger: more chroma and lower lightness than the warning orange.
+    const warning = c.statusWarning!;
+    const strong = c.statusWarningStrong!;
+    const [wc, sc] = [oklch(warning), oklch(strong)];
+    expect([option.name, sc.C > wc.C, sc.L < wc.L]).toEqual([option.name, true, true]);
+    expect([option.name, contrastRatio(strong, c.surface3!) >= 3]).toEqual([option.name, true]);
+    // Text: the warning's contrast or better on every surface a percentage figure sits on.
+    for (const surface of [c.surface0, c.surface1, c.surface2, c.surface3, c.surface4, c.surfaceSidebar, c.surfaceSidebarHover, c.surfaceSidebarSelected, c.surfaceWell]) {
+      expect([option.name, surface, contrastRatio(c.statusWarningStrongText!, surface!) >= contrastRatio(warning, surface!)]).toEqual([option.name, surface, true]);
+    }
+  }
 });
 
 test("the keyboard focus ring meets 3 : 1 on the dialog surface, the page, menus and the code well in every theme", () => {

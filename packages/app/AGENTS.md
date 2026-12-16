@@ -61,10 +61,11 @@ scripts/package-mobile.sh ios-simulator|android|all     # package, install and l
 #   (android|all first need GOOGLE_SERVICES_FILE or ~/.config/hoorse/secrets/google-services.json, or HOORSE_NSH_ALLOW_NO_PUSH=1)
 scripts/package-mobile.sh ios-device [--install]        # signed .ipa for a paired iPad (HOORSE_IPAD_UDID, HOORSE_APPLE_TEAM)
 scripts/package-macos.sh [OUT]                          # the Mac .app, signed with a Developer ID Application identity (HOORSE_MAC_SIGN_IDENTITY), not notarized
-scripts/package-macos.sh --beta [--no-sign]             # Hoorse Beta (own bundle id, data folder, Keychain names; scripts/beta-channel.mjs makes its manifest; UPDATE.md "Hoorse Beta")
+scripts/package-macos.sh --beta [--no-sign]             # Hoorse Beta (own bundle id, data folder, Keychain names; scripts/channel.mjs makes its manifest; UPDATE.md "Hoorse Beta")
 scripts/package-mobile.sh android --beta                # the Android beta (com.ragokan.hoorse.beta)
 scripts/package-mobile.sh ios-device --beta --no-sign   # the iPad beta's unsigned .app (same id); a host with the signing identity finishes it (UPDATE.md "Hoorse Beta")
-node --test scripts/beta-channel.test.mjs               # the beta manifest generator's checks
+node --test scripts/channel.test.mjs                    # the channel manifest generator's checks (Hoorse Beta, Trustme)
+node scripts/channel-icons.mjs trustme                  # Trustme's PNGs from its mark (macOS); node --test scripts/channel-icons.test.mjs checks them
 scripts/package-macos.sh [OUT] --local                  # opt-in fast local rebuild (no LTO, 16 codegen units); writes macos-local, never the installed/benchmarked build
 scripts/package-mobile.sh ios-simulator|ios-device --local   # opt-in fast local rebuild (no LTO, 16 codegen units); never for benchmarks or personal devices
 ```
@@ -89,9 +90,11 @@ with `openPath` in `nsh/desktop`, which NSH's 0.9.0 release lacks, so `nsh check
 crates are used as they ship: no vendored or patched copy.
 
 A headless sweep runs each test file on its own (`nsh test -j 1 <file>`; a directory must hold an
-`App.tsx`) and leaves out `*.device.test.tsx`, `*.screens.test.tsx`, `native/harness/` and the live tests
-(`network: "live"`). CI's sweep is `scripts/test-headless.sh`, which also leaves out two files that
-already failed on the NSH main this app was imported from (`file-views.reread.test.tsx`; reason there).
+`App.tsx`) and leaves out `*.device.test.tsx`, `*.screens.test.tsx` and the live tests
+(`network: "live"`). It covers every `*.test.ts(x)` in the app — `src/`, `ext/`, `dev/`,
+`native/harness/` and `App.test.tsx` at the root — and CI's sweep is `scripts/test-headless.sh`, which
+also leaves out one file that already failed on the NSH main this app was imported from
+(`file-views.reread.test.tsx`; reason there).
 Save screenshots under `artifacts/` (git-ignored).
 
 The installed Google Chrome can exit in the middle of a `--target web` run ("no host that takes test

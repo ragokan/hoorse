@@ -1,0 +1,32 @@
+{
+  "outcomes": [
+    "throws ConfigError: stale_revision",
+    "throws ConfigError: invalid_edit",
+    "ok \"written, native reload unreachable\""
+  ],
+  "cases": [
+    ["request",0],
+    ["request: drop expectedRevision",1],
+    ["request: expectedRevision wrapped",1],
+    ["request: drop edits",1],
+    ["request: edits wrapped",1],
+    ["request: drop edits[0]",0],
+    ["request: edits[0] wrapped",1],
+    ["request: drop edits[0].op",0],
+    ["request: edits[0].op wrapped",0],
+    ["request: drop edits[0].value",0],
+    ["request: edits[0].value wrapped",0],
+    ["request: edits[0] extra key",0],
+    ["request: root extra key",0],
+    ["root undefined",1],
+    ["root null",1],
+    ["root 0",1],
+    ["root \"\"",1],
+    ["root \"text\"",1],
+    ["root true",1],
+    ["root []",1],
+    ["root [{}]",1],
+    ["root {}",1],
+    ["request: expectedRevision=\"\"",2]
+  ]
+}

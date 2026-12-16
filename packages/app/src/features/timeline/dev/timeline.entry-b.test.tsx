@@ -1,6 +1,7 @@
 // Merged from several smaller test files: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/dev/timeline.entry-b.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
+import { TOOL_IMAGE_TILE } from "../logic/tool-image-tile";
 import { KNOWN_SESSION_MENTION } from "./samples";
 import { inView, openTimeline, textOf } from "./test-support";
 
@@ -369,12 +370,38 @@ describe("timeline.reply-images.test", () => {
     expect(app.requests().some(({ url }) => url.startsWith("https://stream.example.com/"))).toBe(false);
   });
 
-  test("an image arriving in a block of its own mid-stream uses the standalone image box", async () => {
+  test("an image arriving in a block of its own mid-stream uses the thumbnail box", async () => {
     const app = await images();
     await app.press("id:dev-stream-local-image");
     const image = "id:streaming-image-reply >> id:markdown-image";
     await app.waitFor(image);
-    expect(app.layout(image)!.height).toBe(320);
+    const box = app.layout(image)!;
+    expect(box.width).toBeLessThanOrEqual(TOOL_IMAGE_TILE.width);
+    expect(box.height).toBeLessThanOrEqual(TOOL_IMAGE_TILE.height);
+  });
+
+  test("a standalone reply image is a compact thumbnail with the whole aspect visible", async () => {
+    const app = await images();
+    await app.waitUntil(() => app.count("id:markdown-image") >= 2);
+    const image = "id:markdown-image >> nth=0";
+    const box = app.layout(image)!;
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.height).toBeGreaterThan(0);
+    expect(box.width).toBeLessThanOrEqual(TOOL_IMAGE_TILE.width);
+    expect(box.height).toBeLessThanOrEqual(TOOL_IMAGE_TILE.height);
+    // Containment (the whole aspect, not the old cover-cropped banner) is checked where frames draw:
+    // src/features/session/dev/thumbs.screens.test.tsx.
+  });
+
+  test("consecutive standalone reply images sit side by side in one row", async () => {
+    const app = await images(1400);
+    await app.waitFor("id:reply-image-row >> id:markdown-image >> nth=1");
+    const first = app.layout("id:reply-image-row >> id:markdown-image >> nth=0")!;
+    const second = app.layout("id:reply-image-row >> id:markdown-image >> nth=1")!;
+    expect(Math.abs(first.y - second.y)).toBeLessThan(1);
+    expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+    expect(first.width).toBeLessThanOrEqual(TOOL_IMAGE_TILE.width);
+    expect(second.width).toBeLessThanOrEqual(TOOL_IMAGE_TILE.width);
   });
 
   test("a reply limits host image reads and concurrent transfers", async () => {

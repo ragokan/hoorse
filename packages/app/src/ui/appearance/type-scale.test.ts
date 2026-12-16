@@ -21,21 +21,21 @@ const sizesAt = (input: "pointer" | "touch") => {
 
 test("the Mac's defaults are 15 / 15.5 / 15: the desktop table at 15, with sm and note held at 13", () => {
   expect(sizesAt("pointer")).toEqual({
-    "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, compact: 14.5, base: 15,
+    "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, picker: 14, compact: 14.5, base: 15,
     lg: 16.5, xl: 18.5, "2xl": 20.5, "3xl": 24, "4xl": 28, h1: 25, h2: 21, h3: 18, h4: 16, content: 15.5, code: 15,
   });
 });
 
 test("the phone's defaults are 15 / 15.5 / 13: its own table, not the Mac's scaled", () => {
   expect(sizesAt("touch")).toEqual({
-    "2xs": 12, xs: 12, meta: 12.5, sm: 13, note: 13, compact: 14, base: 15,
+    "2xs": 12, xs: 12, meta: 12.5, sm: 13, note: 13, picker: 14, compact: 14, base: 15,
     lg: 16, xl: 18, "2xl": 20, "3xl": 23, "4xl": 27, h1: 25, h2: 21, h3: 18, h4: 16, content: 15.5, code: 13,
   });
 });
 
 test("a size setting scales its input's table in half points", () => {
-  expect(scaleFontSize(18, 18, 14, "pointer")).toMatchObject({ xs: 15, sm: 15.5, base: 18, lg: 20, h1: 29 });
-  expect(scaleFontSize(18, 18, 14, "touch")).toMatchObject({ xs: 14.5, sm: 15.5, compact: 17, base: 18, lg: 19, h1: 29 });
+  expect(scaleFontSize(18, 18, 14, "pointer")).toMatchObject({ xs: 15, sm: 15.5, picker: 17, base: 18, lg: 20, h1: 29 });
+  expect(scaleFontSize(18, 18, 14, "touch")).toMatchObject({ xs: 14.5, sm: 15.5, picker: 17, compact: 17, base: 18, lg: 19, h1: 29 });
 });
 
 test("sizes round to half points and clamp", () => {
@@ -91,16 +91,16 @@ test("stored sizes equal to the previous generation's defaults are the ones the 
   expect(oldDefaultSizeKeys({ uiBaseFontSize: 14.5, contentFontSize: 15, codeFontSize: 13.5 }, "pointer", "5")).toEqual([]);
 });
 
-test("chat width choices: Standard 880, Wide 1040, Wider 1240, Full window no cap", () => {
+test("chat width choices: Standard 900, Wide 1040, Wider 1240, Full window no cap", () => {
   expect(CHAT_WIDTH_CHOICES.map((choice) => [choice.id, choice.label, choice.width])).toEqual([
-    ["standard", "Standard", 880],
+    ["standard", "Standard", 900],
     ["wide", "Wide", 1040],
     ["wider", "Wider", 1240],
     ["full", "Full window", null],
   ]);
-  expect(CHAT_WIDTH_CHOICES.map((choice) => chatWidthToken(choice.id))).toEqual(["880px", "1040px", "1240px", "100%"]);
+  expect(CHAT_WIDTH_CHOICES.map((choice) => chatWidthToken(choice.id))).toEqual(["900px", "1040px", "1240px", "100%"]);
   expect(chatWidthMax("full")).toBeNull();
-  expect(chatWidthMax("standard")).toBe(880);
+  expect(chatWidthMax("standard")).toBe(900);
 });
 
 test("a stored chat width parses; an unknown or missing value reads as Standard", () => {
@@ -135,8 +135,8 @@ test("the named roles: one table per input (the title is the base step, 650, on 
   expect(textRole("title", "pointer")).toEqual({ size: "base", weight: "bold", tracking: "snug" });
   expect(textRole("title", "touch")).toEqual({ size: "lg", weight: "bold", tracking: "tight" });
   expect(textRole("meta", "pointer")).toEqual({ size: "meta" });
-  expect(textRole("picker", "pointer")).toEqual({ size: "note" });
-  expect(textRole("picker", "touch")).toEqual({ size: "compact" });
+  expect(textRole("picker", "pointer")).toEqual({ size: "picker" });
+  expect(textRole("picker", "touch")).toEqual({ size: "picker" });
   expect(textRole("verb", "touch")).toEqual({ size: "compact", weight: "medium" });
   expect(textRole("section", "pointer")).toEqual({ size: "xs", weight: "semibold", tracking: "wide" });
   expect(textRole("placeholder", "touch")).toEqual({ size: "base" });

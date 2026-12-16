@@ -1,6 +1,8 @@
 // A session row: press opens the session; right click and the kebab open the session menu. The sidebar lists
 // top-level sessions only: a subagent's status shows on its parent's row.
-import { computed, signal, View, type ViewRef } from "nsh";
+import { computed, type Edges, signal, View, type ViewRef } from "nsh";
+import { slopAtLeast, verticalHitSlop } from "../../../ui/controls/hit-slop";
+import type { ControlSizing } from "../../../ui/mobile/sizing";
 import { isNative, shortcutBadgesVisible, shortcutOf } from "../../../app";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, type HostBadgeModel, type SessionNode } from "../../../core";
 import {
@@ -43,6 +45,12 @@ const KEBAB_BOX_CLASS = cx(
   sizingClass("mt", { touch: -5, pointer: 0 }).replaceAll("mt-[-", "-mt-["),
 );
 
+/**
+ * The kebab's press slop: 8 on top, bottom and right; 4 on the left, which is the pin's gap, so the kebab's press
+ * never reaches into the pin's frame.
+ */
+export const sidebarKebabHitSlop: Partial<Edges> = { top: 8, bottom: 8, left: 4, right: 8 };
+
 /** The live kebab (workspace menu trigger). */
 const KEBAB_CLASS = cx("group ml-0.5 hover:bg-surface2", KEBAB_BOX_CLASS);
 
@@ -50,13 +58,13 @@ const KEBAB_CLASS = cx("group ml-0.5 hover:bg-surface2", KEBAB_BOX_CLASS);
 const KEBAB_GLYPH = { touch: 18, pointer: 14 };
 
 /**
- * A row (the mockup's `.srow`, its 7 pt raised to 10 for ~10 % more room between sessions): 10 pt above and below the
- * two 21 pt lines (62 pt at 15), 8 pt at the right, radius 9; on touch 9 pt around two 22 pt lines (62 pt), 6 pt at the
- * right, radius 12. The badge sits on its left rail.
+ * A row (the mockup's `.srow`, its 7 pt raised for more room between sessions): 11.5 pt above and below the
+ * two 21 pt lines (65 pt at 15), 8 pt at the right, radius 9; on touch 10.5 pt around two 22 pt lines (65 pt), 6 pt at
+ * the right, radius 12. The badge sits on its left rail. Text, icons and fonts are unchanged: only the padding grows.
  */
 const ROW_CLASS = cx(
   "justify-start active:bg-surface2",
-  sizingClass("py", { touch: 9, pointer: 10 }),
+  sizingClass("py", { touch: 10.5, pointer: 11.5 }),
   sizingClass("pr", { touch: 6, pointer: 8 }),
   sizingClass("rounded", { touch: 12, pointer: 9 }),
   ROW_PAD_CLASS,
@@ -74,9 +82,9 @@ function rowLine(): number {
   return stepLineHeight("base") + (controlSizing() === "touch" ? 1 : 0);
 }
 
-/** A row's estimated height: its two lines and the row's padding (62 at 15 on a pointer, 62 on touch). */
+/** A row's estimated height: its two lines and the row's padding (65 at 15 on a pointer, 65 on touch). */
 export function sessionRowHeight(): number {
-  return 2 * rowLine() + sizedValue({ touch: 18, pointer: 20 });
+  return 2 * rowLine() + sizedValue({ touch: 21, pointer: 23 });
 }
 
 /** The trailing slot: the age's width at least on a pointer; the kebab's 28 (32 less its 4 pt overhang) on touch. */
@@ -293,7 +301,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                                     trigger={
                                       <View
                                         role="button"
-                                        hitSlop={8}
+                                        hitSlop={sidebarKebabHitSlop}
                                         accessibilityLabel="Session actions"
                                         testID={`sidebar-session-kebab-${id()}`}
                                         class={KEBAB_CLASS}
@@ -326,7 +334,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                         <If when={!(touchLayout() && props.statusGrouped)}>
                           <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
                             <StatusBadge
-                              label={actions.markingDone() ? "Marking as done..." : model().label}
+                              label={model().label}
                               variant={model().variant}
                             />
                           </View>
@@ -456,6 +464,15 @@ function MetaItem(props: { item: MetaRowItem; hostBadge: HostBadgeModel | null }
 }
 
 /**
+ * The pin's press slop: its vertical sides reach 44 on touch (12 a side on the 20 pt box) and 32 on the pointer (6); sideways
+ * it has none, because the kebab sits 4 pt away and the row's title is the row's own press.
+ */
+export function sidebarPinHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  const vertical = slopAtLeast(20, 6, sizing);
+  return { top: vertical, bottom: vertical };
+}
+
+/**
  * Pin or unpin without opening the menu. It shares the kebab's
  * reveal, so a row's trailing slot keeps its width while hover changes; on touch it is always shown.
  */
@@ -467,8 +484,8 @@ function SessionPinButton(props: { actions: SessionActions }) {
       role="button"
       focusable
       accessibilityLabel={a.pinned() ? "Unpin chat" : "Pin chat"}
-      // The painted box stays the kebab's 20; the slop makes it a 32 target without widening the slot (cb7863397c).
-      hitSlop={6}
+      // The painted box stays the kebab's 20; the slop lifts its height to the press floor without widening the slot (cb7863397c).
+      hitSlop={sidebarPinHitSlop()}
       testID={a.pinned() ? "sidebar-session-unpin" : "sidebar-session-pin"}
       class={cx("size-5 items-center justify-center rounded-[6px] mr-0.5", hovered() && "bg-surface2")}
       onMouseEnter={() => hovered.set(true)}

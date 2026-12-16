@@ -3,7 +3,7 @@ import { lstat, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { type } from "arktype";
-import { withinRoot } from "opencode-improved/path";
+import { withinRoot } from "hoorse-oc-plugin/path";
 import {
   OPENCODE_FOLDER_MISSING_MESSAGE,
   type OpenCodeCallRequest,
@@ -487,7 +487,7 @@ export async function withholdPrivatePatches(
   const roots = await privateRoots(policy);
   const real = await realpath(folder).catch(() => folder);
   const root = await worktreeRoot(real);
-  const bases = root === undefined ? [real] : [real, root];
+  const bases = root === undefined || root === real ? [real] : [real, root];
   for (const row of rows) {
     const file = field(row, "file");
     if (typeof file !== "string" || typeof field(row, "patch") !== "string")

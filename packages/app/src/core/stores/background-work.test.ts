@@ -4,6 +4,7 @@ import { describe, expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { fixtureIds, fixtureLink, fixtureTransport } from "../fixtures";
 import { LIVE_SHELL_OUTPUT_WINDOW, applyJobUpdate, type JobInfo } from "./background-jobs";
+import { backgroundCommandWait, blockingCommand } from "../model/background-command";
 import { TODO_SCANS_KEY, todoScanWrites } from "./session-todos";
 import type { AssistantMessage, MessageInfo } from "../types";
 
@@ -234,6 +235,30 @@ describe("background jobs", () => {
     timeline.release();
     core.dispose();
   });
+
+  test("the background offer's wait is the 3000 ms left since the shell ran, using OpenCode's clock", () => {
+    const command = { itemId: "msg:tool:prt", started: 10_000, count: 1 };
+    expect(backgroundCommandWait(command, 9_000)).toBe(3_000);
+    expect(backgroundCommandWait(command, 12_999)).toBe(1);
+    expect(backgroundCommandWait(command, 13_000)).toBe(0);
+    expect(backgroundCommandWait(command, 20_000)).toBe(0);
+  });
+
+  test("blockingCommand only accepts a running shell with its shell ID in the latest incomplete assistant message", () => {
+    const shell = (name: string, shellID: string | undefined, status: "running" | "completed" = "running") =>
+      ({
+        type: "tool", id: `prt_${name}_${shellID ?? "none"}`, name,
+        state: { status, input: {}, metadata: shellID ? { shellID } : {} },
+        time: { created: 100, ran: 200, ...(status === "completed" ? { completed: 300 } : {}) },
+      }) as AssistantMessage["content"][number];
+    const message = (content: AssistantMessage["content"]) => assistant(content, false);
+    expect(blockingCommand([])).toBeNull();
+    expect(blockingCommand([message([{ ...shell("shell", "shl_1"), name: "edit" } as AssistantMessage["content"][number]])])).toBeNull();
+    expect(blockingCommand([message([shell("shell", undefined)])])).toBeNull();
+    expect(blockingCommand([message([shell("shell", "shl_1", "completed")])])).toBeNull();
+    const running = message([shell("edit", "shl_edit"), shell("shell", "shl_1"), shell("shell", "shl_2")]);
+    expect(blockingCommand([running])).toMatchObject({ itemId: `${running.id}:tool:prt_shell_shl_1`, started: 200, count: 2 });
+  });
 });
 
 describe("session todos", () => {
@@ -349,6 +374,41 @@ describe("session todos", () => {
     release = otherTodos.retain();
     await until(() => otherReads() > before, "the read without a timeline");
     release();
+    core.dispose();
+    await Storage.removeItem(TODO_SCANS_KEY);
+  });
+
+  test("the todo-scan record is parsed once into a module cache across opens and writes", async () => {
+    const { core, host, fake } = await ready();
+    const id = fixtureIds.idle;
+    const messages = fake.timelines.get(id)!.messages as MessageInfo[];
+    messages.splice(0, messages.length);
+    messages.push(assistant([todo([{ content: "Cache the scans", status: "pending" }])]));
+    const getItem = Storage.getItem;
+    let recordReads = 0;
+    Storage.getItem = async (key, ...rest) => {
+      if (key === TODO_SCANS_KEY) recordReads += 1;
+      return getItem(key, ...rest);
+    };
+    try {
+      const todos = host.sessionTodos(id);
+      let release = todos.retain();
+      await until(() => todos.state().phase === "ready", "the first scan");
+      release();
+      await todoScanWrites();
+      for (let index = 0; index < 3; index++) {
+        release = todos.retain();
+        await until(() => todos.state().phase === "ready", "the retained list");
+        release();
+        await todos.refresh();
+      }
+      await todoScanWrites();
+    } finally {
+      Storage.getItem = getItem;
+    }
+    // Cold, the record loads once; every later open and write reads the cache instead of the storage.
+    expect(recordReads).toBeLessThanOrEqual(1);
+    expect(JSON.parse((await Storage.getItem(TODO_SCANS_KEY))!)[`local:${id}`].todos[0].text).toBe("Cache the scans");
     core.dispose();
     await Storage.removeItem(TODO_SCANS_KEY);
   });

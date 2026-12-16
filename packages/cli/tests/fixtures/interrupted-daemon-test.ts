@@ -9,26 +9,13 @@ import { acquirePidLock } from "../../../server/src/server/pid-lock.ts";
 import { collectProcessTree } from "../../../server/src/utils/process-tree.ts";
 import { processOutput, spawnTestProcess, testDirectory } from "../helpers/cleanup.ts";
 import { runLocalHoorse } from "../helpers/local-cli.ts";
-import { readDaemonStatus, waitFor } from "../helpers/process.ts";
+import { readDaemonStatus, spawnTestShellWithChild, waitFor } from "../helpers/process.ts";
 
 const exits = process.env.CLEANUP_FIXTURE_EXIT === "1";
 const stubborn = process.env.CLEANUP_FIXTURE_STUBBORN === "1";
 
 test("starts processes, then waits to be interrupted", async () => {
-  const shell = spawnTestProcess("/bin/sh", ["-c", "sleep 600; true"], { stdio: "ignore" });
-  let child = 0;
-  await waitFor(
-    () => {
-      child = Number(
-        Bun.spawnSync(["pgrep", "-P", String(shell.pid!)])
-          .stdout.toString()
-          .trim(),
-      );
-      return child > 0;
-    },
-    5_000,
-    "the command never started its child",
-  );
+  const { shell, childPid: child } = await spawnTestShellWithChild();
   const pids = [shell.pid!, child];
   if (!exits) {
     const home = await testDirectory("hoorse-cleanup-interrupted-");

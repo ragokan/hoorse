@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { sseReader } from "opencode-improved/sse";
+import { sseReader } from "hoorse-oc-plugin/sse";
 import { passiveCompletionNotice } from "@hoorse/protocol/completion-delivery";
 import {
   OPENCODE_DEMAND_LIMITS,
@@ -152,6 +152,8 @@ interface Demand {
   discovery: boolean;
   folders: ReadonlySet<string>;
   sessions: ReadonlySet<string>;
+  // A scoped connection's filter (scope.ts): events from folders it may not see never reach it.
+  visible?: (event: OpenCodeNativeEvent) => boolean;
 }
 function discoveryEvent(type: string) {
   return (
@@ -206,6 +208,7 @@ function wanted(demand: Demand, event: OpenCodeNativeEvent): boolean {
 // OpenCode's own store reads (it settles the form like `form.cancelled`).
 function delivered(demand: Demand, event: OpenCodeNativeEvent): OpenCodeNativeEvent | undefined {
   if (!wanted(demand, event)) return undefined;
+  if (demand.visible && !demand.visible(event)) return undefined;
   if (event.type === "hoorse.background-shells.changed") return { type: event.type, data: {} };
   if (event.type === "session.inbox.enqueued" && !demand.sessions.has(sessionOf(event) ?? "")) {
     if (passiveCompletionNotice(event.data)) return undefined;
@@ -227,6 +230,15 @@ type Item =
   | { kind: "event"; epoch: string; event: OpenCodeNativeEvent; bytes: number; id: number }
   | { kind: "gap"; epoch: string; reason: OpenCodeGapReason; stream: OpenCodeStreamPosition };
 
+interface ReplayEntry {
+  id: number;
+  event: OpenCodeNativeEvent;
+  // The event's raw text length, which bounds a subscription queue.
+  length: number;
+  // Its UTF-8 byte length, which bounds the replay log.
+  bytes: number;
+}
+
 // The bounded suffix of the shared upstream stream that reconnecting apps resume from. Each
 // connection to OpenCode's `/api/event` starts a new epoch: that stream has no resume cursor,
 // so nothing carries across it. Events are numbered from 1 within an epoch.
@@ -234,7 +246,8 @@ class ReplayLog {
   epoch: string | null = null;
   private startedAt: number | null = null;
   private last = 0;
-  private entries: { id: number; data: string; bytes: number }[] = [];
+  private entries: ReplayEntry[] = [];
+  private head = 0;
   private bytes = 0;
   // The oldest cursor that still resumes: every event after it is retained.
   private floor = 0;
@@ -256,23 +269,27 @@ class ReplayLog {
   }
   private clear() {
     this.entries = [];
+    this.head = 0;
     this.bytes = 0;
   }
-  append(data: string): number {
+  append(event: OpenCodeNativeEvent, length: number, bytes: number): number {
     const id = ++this.last;
-    const bytes = Buffer.byteLength(data);
     if (bytes > this.maxBytes) {
       // Live apps still get it; replay can't cross it, so coverage restarts after it.
       this.clear();
       this.floor = id;
       return id;
     }
-    this.entries.push({ id, data, bytes });
+    this.entries.push({ id, event, length, bytes });
     this.bytes += bytes;
-    while (this.entries.length > this.maxEvents || this.bytes > this.maxBytes) {
-      const dropped = this.entries.shift()!;
+    while (this.entries.length - this.head > this.maxEvents || this.bytes > this.maxBytes) {
+      const dropped = this.entries[this.head++]!;
       this.bytes -= dropped.bytes;
       this.floor = dropped.id;
+    }
+    if (this.head >= 64 || this.head === this.entries.length) {
+      this.entries = this.entries.slice(this.head);
+      this.head = 0;
     }
     return id;
   }
@@ -286,8 +303,8 @@ class ReplayLog {
   after(cursor: OpenCodeReplayCursor) {
     if (!this.epoch || cursor.epoch !== this.epoch) return undefined;
     if (cursor.lastEventId < this.floor || cursor.lastEventId > this.last) return undefined;
-    const first = this.entries[0]?.id ?? this.last + 1;
-    return this.entries.slice(Math.max(0, cursor.lastEventId + 1 - first));
+    const first = this.entries[this.head]?.id ?? this.last + 1;
+    return this.entries.slice(this.head + Math.max(0, cursor.lastEventId + 1 - first));
   }
 }
 
@@ -302,6 +319,7 @@ async function replayDemandOf(
     discovery: given.discovery,
     folders: new Set(await Promise.all(given.folders.map(checkFolder))),
     sessions: new Set(given.sessions),
+    ...(demand.visible ? { visible: demand.visible } : {}),
   };
   const within =
     (!replay.discovery || demand.discovery) &&
@@ -354,6 +372,20 @@ export class OpenCodeEvents {
     this.done = this.run(this.controller.signal);
   }
 
+  /**
+   * A daemon's own host-wide event (an extension's invalidation), delivered to discovery subscriptions as OpenCode's
+   * are. Not replayed on resume: its readers refetch after a reconnect anyway.
+   */
+  publish(event: OpenCodeNativeEvent) {
+    const data = JSON.stringify(event);
+    const id = this.replay.append(event, data.length, Buffer.byteLength(data));
+    for (const subscription of this.subscriptions.values()) {
+      const { demand } = subscription;
+      if (demand.discovery && (!demand.visible || demand.visible(event)))
+        this.enqueue(subscription, event, data.length, id);
+    }
+  }
+
   observe(listener: (event: OpenCodeNativeEvent) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -365,6 +397,7 @@ export class OpenCodeEvents {
   private async admit(
     permissions: readonly OpenCodePermission[],
     request: OpenCodeEventsSubscribeRequest,
+    visible?: (event: OpenCodeNativeEvent) => boolean,
   ) {
     const parsed = OpenCodeEventsSubscribeRequestSchema(request);
     if (parsed instanceof type.errors)
@@ -383,6 +416,7 @@ export class OpenCodeEvents {
       discovery: parsed.discovery,
       folders: new Set(folders),
       sessions: new Set(parsed.sessions),
+      ...(visible ? { visible } : {}),
     };
     const resume: OpenCodeReplayCursor | undefined = parsed.resume;
     const replayDemand = resume ? await replayDemandOf(parsed.replayDemand, demand) : undefined;
@@ -394,6 +428,7 @@ export class OpenCodeEvents {
     permissions: readonly OpenCodePermission[];
     request: OpenCodeEventsSubscribeRequest;
     send: OpenCodeEventSend;
+    visible?: (event: OpenCodeNativeEvent) => boolean;
   }) {
     const { connectionID, permissions, request, send } = options;
     const token = {};
@@ -402,7 +437,7 @@ export class OpenCodeEvents {
       !this.controller.signal.aborted && this.pending.get(connectionID) === token;
     let admitted: Awaited<ReturnType<typeof this.admit>>;
     try {
-      admitted = await this.admit(permissions, request);
+      admitted = await this.admit(permissions, request, options.visible);
     } catch (error) {
       // Annotated, so ArkType's precompiler can tell no Type is read.
       const fault: { code: OpenCodeFault["code"]; message: string } =
@@ -505,16 +540,16 @@ export class OpenCodeEvents {
     const items: Item[] = [];
     let bytes = 0;
     for (const entry of suffix) {
-      const event = delivered(replayed, JSON.parse(entry.data) as OpenCodeNativeEvent);
+      const event = delivered(replayed, entry.event);
       if (!event) continue;
       items.push({
         kind: "event",
         epoch: subscription.epoch,
         event,
-        bytes: entry.data.length,
+        bytes: entry.length,
         id: entry.id,
       });
-      bytes += entry.data.length;
+      bytes += entry.length;
     }
     if (
       items.length > (this.options.maxQueuedEvents ?? 4_096) ||
@@ -722,10 +757,11 @@ export class OpenCodeEvents {
 
   private forward(event: OpenCodeNativeEvent, data: string) {
     // Retained and fanned out in one step, so a cursor always names a retained boundary.
-    const id = this.replay.append(data);
+    const length = data.length;
+    const id = this.replay.append(event, length, Buffer.byteLength(data));
     for (const subscription of this.subscriptions.values()) {
       const delivery = delivered(subscription.demand, event);
-      if (delivery) this.enqueue(subscription, delivery, data.length, id);
+      if (delivery) this.enqueue(subscription, delivery, length, id);
     }
   }
 

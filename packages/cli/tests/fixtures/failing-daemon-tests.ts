@@ -10,7 +10,7 @@ import { collectProcessTree } from "../../../server/src/utils/process-tree.ts";
 import { daemonHome, processOutput, spawnTestProcess, testDirectory } from "../helpers/cleanup.ts";
 import { runLocalHoorse } from "../helpers/local-cli.ts";
 import { getAvailablePort } from "../../../../test-utils/ports";
-import { waitFor } from "../helpers/process.ts";
+import { spawnTestShellWithChild, waitFor } from "../helpers/process.ts";
 import { testDaemonEnv } from "../helpers/test-daemon.ts";
 
 const CLI_ROOT = join(import.meta.dirname, "../..");
@@ -108,21 +108,8 @@ test("a daemon run, then a failed assertion once its daemon runs", async () => {
 
 test("a command still running, then a timeout", async () => {
   // Its output goes nowhere: a survivor must not hold the checking test's pipes open.
-  const shell = spawnTestProcess("/bin/sh", ["-c", "sleep 600; true"], { stdio: "ignore" });
-  let child = 0;
-  await waitFor(
-    () => {
-      child = Number(
-        Bun.spawnSync(["pgrep", "-P", String(shell.pid!)])
-          .stdout.toString()
-          .trim(),
-      );
-      return child > 0;
-    },
-    5_000,
-    "the command never started its child",
-  );
-  report("command", [shell.pid!, child]);
+  const { shell, childPid } = await spawnTestShellWithChild();
+  report("command", [shell.pid!, childPid]);
   await processOutput(shell);
 }, 2_000);
 

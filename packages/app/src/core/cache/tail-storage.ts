@@ -15,7 +15,7 @@ import process from "process";
 import { REPLICA_CHARS } from "./replica-store";
 import { TAIL_CHARS, type TailStorage } from "./tail-store";
 
-/** A phone's budget per host in NSH Storage (5 MB per app, shared with settings, hosts and drafts). */
+/** A phone's budget per host in NSH Storage (5 MB per app, shared with settings, hosts and drafts); one page is at most this too. */
 export const PHONE_TAIL_CHARS = 1024 * 1024;
 /** Replicas share the same 5 MB with every host's pages, settings and drafts. */
 export const STORAGE_REPLICA_CHARS = 256 * 1024;

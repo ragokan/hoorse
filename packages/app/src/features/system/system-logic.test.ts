@@ -17,6 +17,7 @@ import {
   useSessionNotifications,
 } from "./notifications";
 import { configureOpenRunner, openInEditor, openWithDefaultApp, revealInFinder } from "./open";
+import { createSidebarState } from "../sidebar/state";
 
 const fixtures: Core[] = [];
 
@@ -188,6 +189,46 @@ describe("session notifications", () => {
     } finally {
       unmount();
       restore();
+    }
+  });
+  test("desktop runs one Dock-badge owner across the notifications service and the mounted sidebar", async () => {
+    const core = makeCore();
+    await readyHost(core);
+    const host = core.host("local")!;
+    const original = host.settledActivities;
+    let settledCalls = 0;
+    host.settledActivities = (...args) => {
+      settledCalls += 1;
+      return original.apply(host, args);
+    };
+    const badges: number[] = [];
+    const restore = configureNotifications({
+      permission: async () => "granted",
+      requestPermission: async () => "granted",
+      show: async () => true,
+      setBadge: async (count) => void badges.push(count),
+      on: () => () => {},
+    });
+    const unmount = mount(() => {
+      useSessionNotifications({ core, focused: () => null, open: () => {}, enabled: true });
+      createSidebarState(core);
+      return null;
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const before = settledCalls;
+      const badgesBefore = badges.length;
+      expect(before).toBeGreaterThan(0);
+      fixtureTransport(core).addJob({ id: "job_fx_badge", kind: "code", status: "running", sessionID: fixtureIds.idle, title: "Code Mode" });
+      const deadline = Date.now() + 2000;
+      while (settledCalls === before && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(settledCalls - before).toBe(1);
+      expect(badges.length).toBe(badgesBefore + 1);
+    } finally {
+      unmount();
+      restore();
+      host.settledActivities = original;
     }
   });
   test("a sub-agent's parent-routed question stays quiet; a human-only question notifies", async () => {

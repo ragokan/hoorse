@@ -222,7 +222,8 @@ test("going back to an earlier directory search asks the host again", async () =
   await app.press("id:add-project-flow-method-directory-search");
   await app.waitFor("id:add-project-flow-page-directory-search");
   await app.type("id:add-project-flow-input", "harb");
-  await app.waitFor(pathRow(`${HOME}/code/harbor-api`));
+  // The search has answered (its loading line is gone): while it loads, the rows before it stay in the list.
+  await app.waitUntil(() => app.shows(pathRow(`${HOME}/code/harbor-api`)) && !app.shows("id:add-project-flow-loading"));
   await app.keyboard.press("escape");
   await app.waitFor("id:add-project-flow-page-method");
   await app.press("id:add-project-flow-method-directory-search");
@@ -519,4 +520,16 @@ test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer
 
     app.dispose();
   }
+});
+
+
+test("weights: regular text in Open project and the flow is 500", async () => {
+  const app = await openScreen();
+  await app.waitFor("text:Add a project");
+  expect(app.spanStyle("text:Add a project").fontWeight).toBe(500);
+  expect(app.spanStyle("text:Open a folder on your machine").fontWeight).toBe(500);
+  await app.press("id:open-project-submit");
+  await app.waitFor("id:add-project-flow-page-method");
+  expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(500);
+  app.dispose();
 });

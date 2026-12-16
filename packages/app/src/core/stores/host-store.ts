@@ -73,6 +73,7 @@ import {
   settleActivities,
   subtreesWorking,
   withDescendants,
+  workNeedsUser,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
@@ -130,7 +131,7 @@ import { buildSessionNotification, sessionAssistantPreview, type SessionAttentio
 import { SessionTimeline } from "./session-timeline";
 import { CACHE_MESSAGES, CACHE_SAVE_INTERVAL_MS, CACHE_SAVE_QUIET_MS, isSettledPage, type CachedSession, type TailStore } from "../cache/tail-store";
 import type { CachedReplica, ReplicaStore } from "../cache/replica-store";
-import { createRootPreload, preloadEnvironment, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
+import { createRootPreload, preloadEnvironment, WARM_CHARS, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
 import { FolderCatalog } from "./catalog-store";
 import { COMMAND_CATALOG_EVENTS, CommandCatalog } from "./command-catalog";
 import { createFilesApi, createGitApi, escapeExplorerPath, type FilesApi, type GitApi } from "./services";
@@ -154,6 +155,14 @@ export interface HiddenProjectList {
 
 /** The inspection `archive` commits: what `inspectArchive` showed, nothing added. */
 export type ArchiveCheck = ArchiveInspection;
+
+/** An optimistic Done mark: the intended stay and whether the host has accepted the write. */
+interface PendingDone {
+  stay: number;
+  accepted: boolean;
+  /** When the host accepted the write; a snapshot started after it may clear the overlay. */
+  acceptedAt: number | null;
+}
 
 const PROJECTS_PLUGIN_DEADLINE_MS = 1500;
 /** How long sidebar rows wait for their folder's identity before showing anyway. */
@@ -216,13 +225,23 @@ export class HostStore {
   private readonly connectionEpochSignal = signal(0);
   private readonly projectsSignal = signal<readonly CatalogProject[]>([]);
   private readonly hiddenSignal = signal<readonly string[]>([]);
+  /** Whether the hidden projects hold an answer (a read's or the replica's), not the empty start: only an answer is saved. */
+  private hiddenKnown = false;
   private readonly controlFolderSignal = signal<string | null>(null);
   private readonly edgesSignal = signal<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }>({
     edges: [],
     currentOperationIDs: [],
   });
+  /** Holders of the demand-driven session edges read (`retainEdges`). */
+  private edgesHolds = 0;
+  /** Ignores an edge answer that was in flight when the last holder released. */
+  private edgesReadSeq = 0;
   private readonly marks = signal<(MarkVersion & { rows: ReadonlyMap<string, MarkRow> }) | null>(null);
   private readonly marksReady = signal(false);
+  /** Optimistic Done marks shown at once until the marks state confirms them or the host refuses. */
+  private readonly pendingDone = signal<ReadonlyMap<string, PendingDone>>(emptyMap());
+  /** Sessions hidden by an archive the host has not committed yet: the tree drops them, the screen stays live until the commit. */
+  private readonly optimisticArchives = signal<ReadonlySet<string>>(new Set());
   private marksRead: AbortController | null = null;
   private marksDuringRead: MarkVersion | null = null;
   private readonly phaseSignal = signal<HostPhase>("disconnected");
@@ -247,6 +266,8 @@ export class HostStore {
   private readonly folderStaged = new Map<string, FolderEntry>();
   private folderFlushQueued = false;
   private readonly folderRequestedAt = new Map<string, number>();
+  /** The sync sequence that last requested each folder, so refreshFolders skips a read already in flight. */
+  private readonly folderRequestedSeq = new Map<string, number>();
   private readonly folderHoldTick = signal(0);
   private folderHoldTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly tunnelSignal = signal<EventsTunnelState | null>(null);
@@ -370,7 +391,7 @@ export class HostStore {
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
     this.files = createFilesApi(link.transport);
-    this.git = createGitApi(this.api, this.events);
+    this.git = createGitApi(this.api, this.events, link.transport);
     this.devices = createDevicesApi(link);
     this.stops.push(this.events.subscribe((frame) => this.onFrame(frame)));
     this.stops.push(link.onStatus((status) => this.onStatus(status)));
@@ -411,7 +432,10 @@ export class HostStore {
     for (const jobs of this.jobReads.values()) jobs.dispose();
     for (const todos of this.todoReads.values()) todos.dispose();
     this.timelines.clear();
+    this.timelineRevisionSignals.clear();
     this.pageLimits.clear();
+    this.catalogs.clear();
+    this.commandCatalogs.clear();
     this.poolResumes.dispose();
     this.events.stop();
   }
@@ -492,13 +516,22 @@ export class HostStore {
    * (`warmStored`): a switch to one shows them in its first frame
    * (`takeWarmed`). Read at the switch, the page came after the screen's first frame. Only pages
    * stored at the chat's current `time.updated`, of chats not already open; a page leaves memory
-   * when a later call doesn't name its chat.
+   * when a later call doesn't name its chat. The pages take at most `WARM_CHARS` together, newest
+   * first: a chat whose page would pass it is read at its switch, as before. (A chat that opens
+   * leaves the set at once, `takeWarmed`, so no open chat is ever in it.)
    */
   warmStored(ids: readonly string[]): void {
     const tails = this.tails;
     if (!tails || this.disposed) return;
-    this.warmed = new Map([...this.warmed].filter(([id]) => ids.includes(id)));
-    for (const id of ids) {
+    let chars = 0;
+    const keep = ids.filter((id) => {
+      const size = tails.size(id) ?? 0;
+      if (chars + size > WARM_CHARS) return false;
+      chars += size;
+      return true;
+    });
+    this.warmed = new Map([...this.warmed].filter(([id]) => keep.includes(id)));
+    for (const id of keep) {
       const updated = untracked(() => this.session(id))?.time.updated;
       if (
         updated === undefined ||
@@ -782,6 +815,31 @@ export class HostStore {
         const sessions = new Map(this.sessionsSignal());
         for (const session of seed.catalog) if (sessions.get(session.id) === session) sessions.delete(session.id);
         this.sessionsSignal.set(sessions);
+        const answered = this.foldersAnsweredSignal();
+        const projectsSeeded = seed.projects !== undefined && this.projectsSignal() === seed.projects;
+        const controlSeeded = seed.controlFolder !== undefined && this.controlFolderSignal() === seed.controlFolder;
+        if (seed.projects !== undefined && projectsSeeded) this.projectsSignal.set([]);
+        if (seed.controlFolder !== undefined && controlSeeded) this.controlFolderSignal.set(null);
+        if (seed.hiddenProjectIDs !== undefined && this.hiddenSignal() === seed.hiddenProjectIDs) {
+          this.hiddenSignal.set([]);
+          this.hiddenKnown = false;
+        }
+        if (seed.folders !== undefined) {
+          const next = new Map(this.foldersSignal());
+          let changed = false;
+          for (const [directory, identity] of Object.entries(seed.folders)) {
+            const entry = next.get(directory);
+            if (entry && sameIdentity(entry.identity, identity)) {
+              next.delete(directory);
+              changed = true;
+            }
+          }
+          if (changed) this.foldersSignal.set(next);
+        }
+        let nextAnswered = answered;
+        if (answered.projects && projectsSeeded) nextAnswered = { ...nextAnswered, projects: false };
+        if (answered.control && controlSeeded) nextAnswered = { ...nextAnswered, control: false };
+        if (nextAnswered !== answered) this.foldersAnsweredSignal.set(nextAnswered);
         this.clearSeededInputs();
       });
     }
@@ -790,11 +848,13 @@ export class HostStore {
     return Promise.all([this.tails.clear(), replicaCleared]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
   }
 
-  /** Seeds the catalog and pending cards from the stored replica, unless a real sync landed first. */
+  /** Seeds the catalog, pending cards and sidebar reads from the stored replica, unless a real sync landed first. */
   private async loadReplica(): Promise<void> {
     const replica = await this.replica?.load().catch(() => null);
     if (!replica || this.disposed || this.catalogSynced || this.replicaInvalidated) return;
     this.replicaSeed = replica;
+    const answers = { ...this.foldersAnsweredSignal() };
+    let answersChanged = false;
     batch(() => {
       if (this.sessionsSignal().size === 0 && replica.catalog.length)
         this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
@@ -806,6 +866,26 @@ export class HostStore {
       }
       if (permissions.size && this.permissionsSignal().size === 0) this.permissionsSignal.set(permissions);
       if (forms.size && this.formsSignal().size === 0) this.formsSignal.set(forms);
+      if (replica.projects !== undefined && this.projectsSignal().length === 0)
+        this.projectsSignal.set(replica.projects);
+      if (replica.controlFolder !== undefined && this.controlFolderSignal() === null)
+        this.controlFolderSignal.set(replica.controlFolder);
+      if (replica.hiddenProjectIDs !== undefined && this.hiddenSignal().length === 0)
+        this.setHidden(replica.hiddenProjectIDs);
+      if (replica.projects !== undefined) {
+        answers.projects = true;
+        answersChanged = true;
+      }
+      if (replica.controlFolder !== undefined) {
+        answers.control = true;
+        answersChanged = true;
+      }
+      if (replica.folders !== undefined && this.foldersSignal().size === 0) {
+        const folders = new Map<string, FolderEntry>();
+        for (const [directory, identity] of Object.entries(replica.folders)) folders.set(directory, { identity });
+        if (folders.size) this.foldersSignal.set(folders);
+      }
+      if (answersChanged) this.foldersAnsweredSignal.set(answers);
     });
   }
 
@@ -825,6 +905,11 @@ export class HostStore {
     });
   }
 
+  private setHidden(ids: readonly string[]): void {
+    this.hiddenKnown = true;
+    this.hiddenSignal.set(ids);
+  }
+
   /** Keeps the replica current (debounced): the catalog and pending cards as they stand now. */
   private saveReplica(): void {
     if (!this.replica || this.disposed) return;
@@ -842,7 +927,28 @@ export class HostStore {
         pending[sessionID] = { permissions, forms: pending[sessionID]?.forms ?? [] };
       for (const [sessionID, forms] of this.formsSignal())
         pending[sessionID] = { permissions: pending[sessionID]?.permissions ?? [], forms };
-      return { catalog: [...this.sessionsSignal().values()], pending };
+      const catalog = [...this.sessionsSignal().values()];
+      const answered = this.foldersAnsweredSignal();
+      const errors = this.projectReadErrors();
+      // A read that has not answered (or failed) saves nothing: a seed of its empty start would release rows
+      // against no projects after the next restart, then jump when the real answer lands.
+      const projects = answered.projects && !errors.projects ? [...this.projectsSignal()] : undefined;
+      const controlFolder = answered.control && !errors.control ? this.controlFolderSignal() : undefined;
+      const hiddenProjectIDs = this.hiddenKnown && !errors.hidden ? [...this.hiddenSignal()] : undefined;
+      // Only folders something still names (a catalog session, a project folder, the control folder), so a
+      // removed folder is not resolved again at every start.
+      const named = new Set<string>();
+      for (const session of catalog) if (session.location?.directory) named.add(session.location.directory);
+      for (const project of this.projectsSignal()) {
+        named.add(project.canonical);
+        for (const sandbox of project.sandboxes) named.add(sandbox);
+      }
+      if (this.controlFolderSignal()) named.add(this.controlFolderSignal()!);
+      const folders: Record<string, SidebarFolderIdentity | null> = {};
+      for (const [directory, entry] of this.foldersSignal()) {
+        if (entry.identity !== undefined && named.has(directory)) folders[directory] = entry.identity;
+      }
+      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder };
     });
     await this.replica.save(replica).catch((failure: unknown) =>
       console.warn("OpenCode stored replica could not be written", failure),
@@ -978,6 +1084,23 @@ export class HostStore {
     });
   }
 
+  private readonly timelineRevisionSignals = new Map<string, { read: Accessor<number>; bump: () => void }>();
+
+  /** Per-session timeline creation/removal revision: a status reads only its own session's. */
+  private timelineRevision(id: string): number {
+    let entry = this.timelineRevisionSignals.get(id);
+    if (!entry) {
+      const revision = signal(0);
+      entry = { read: () => revision(), bump: () => revision.update((n) => n + 1) };
+      this.timelineRevisionSignals.set(id, entry);
+    }
+    return entry.read();
+  }
+
+  private bumpTimelineRevision(id: string) {
+    this.timelineRevisionSignals.get(id)?.bump();
+  }
+
   private sortedSource: ReadonlyMap<string, SessionInfo> | null = null;
   private sorted: SessionInfo[] = [];
   /** Non-archived sessions of the host (plus ones archived since the last read), newest update first. */
@@ -1000,7 +1123,7 @@ export class HostStore {
     const active = this.activeSignal().has(id);
     if (!active && !this.sessionsSignal().has(id)) return undefined;
     if (!active) return { type: "idle" };
-    this.timelinesVersion();
+    this.timelineRevision(id);
     const retry = this.timelines.get(id)?.timeline.retry();
     if (retry) return { type: "retry", attempt: retry.attempt, next: retry.at, message: retry.error.message };
     return { type: "busy" };
@@ -1054,8 +1177,14 @@ export class HostStore {
 
   sessionIsDone(id: string): boolean {
     const session = this.session(id);
+    if (!session) return false;
     const marks = this.marks();
-    return !!session && isDone(session, this.marksReady() ? (marks?.rows.get(id)?.doneStay ?? null) : undefined, nowMinute());
+    const pending = this.pendingDone().get(id);
+    const markedStay = pending ? pending.stay : this.marksReady() ? (marks?.rows.get(id)?.doneStay ?? null) : undefined;
+    if (markedStay === undefined) return false;
+    // Both settled cases skip the minute clock so status rollups don't recompute every minute.
+    if (markedStay === sessionDoneStay(session)) return true;
+    return isDone(session, markedStay, nowMinute());
   }
 
   /** The inputs of the status model for one session. */
@@ -1109,6 +1238,24 @@ export class HostStore {
     return this.runningJobsSignal() ?? EMPTY;
   }
 
+  private readonly runningJobsIndex = new WeakMap<readonly RunningJob[], ReadonlyMap<string, readonly RunningJob[]>>();
+
+  private jobsBySession(jobs: readonly RunningJob[]): ReadonlyMap<string, readonly RunningJob[]> {
+    let index = this.runningJobsIndex.get(jobs);
+    if (!index) {
+      const grouped = new Map<string, RunningJob[]>();
+      for (const job of jobs) {
+        const sessionID = job.sessionID;
+        const list = grouped.get(sessionID);
+        if (list) list.push(job);
+        else grouped.set(sessionID, [job]);
+      }
+      index = grouped;
+      this.runningJobsIndex.set(jobs, index);
+    }
+    return index;
+  }
+
   /**
    * A session's running jobs of any kind (tracked).
    * A session that owns one still works: an idle one reads "Waiting", and its attention waits
@@ -1117,8 +1264,7 @@ export class HostStore {
   sessionRunningJobs(id: string): readonly RunningJob[] {
     const jobs = this.runningJobsSignal();
     if (!jobs?.length) return EMPTY;
-    const own = jobs.filter((job) => job.sessionID === id);
-    return own.length ? own : EMPTY;
+    return this.jobsBySession(jobs).get(id) ?? EMPTY;
   }
 
   /**
@@ -1150,11 +1296,38 @@ export class HostStore {
    * folder, and read the first entries back. Tracked. The dock badge is `dockBadgeCount` of every
    * host's.
    */
+  private catalogIndexSource: readonly SessionInfo[] | null = null;
+  private catalogIndexIds: ReadonlySet<string> = EMPTY_SET;
+  private catalogIndexChildren: ReadonlyMap<string, readonly SessionInfo[]> = new Map();
+
+  private syncCatalogIndex(catalog: readonly SessionInfo[]): void {
+    if (catalog === this.catalogIndexSource) return;
+    const ids = new Set<string>();
+    const children = new Map<string, SessionInfo[]>();
+    for (const session of catalog) {
+      ids.add(session.id);
+      if (!session.parentID || session.time.archived) continue;
+      const list = children.get(session.parentID);
+      if (list) list.push(session);
+      else children.set(session.parentID, [session]);
+    }
+    this.catalogIndexSource = catalog;
+    this.catalogIndexIds = ids;
+    this.catalogIndexChildren = children;
+  }
+
+  /** `withDescendants` over this host's catalog snapshot (tracked), reusing its children index. */
+  descendants(roots: readonly SessionInfo[]): SessionInfo[] {
+    const catalog = this.sessions();
+    this.syncCatalogIndex(catalog);
+    return withDescendants(catalog, roots, this.catalogIndexChildren);
+  }
+
   settledActivities(sessions?: readonly SessionInfo[]): (ActivityState | null)[] {
     const catalog = this.sessions();
-    const ids = new Set(catalog.map((session) => session.id));
+    this.syncCatalogIndex(catalog);
     const entries = (sessions ?? catalog.filter((session) => !session.time.archived)).map((session) =>
-      this.settlingActivity(session, ids),
+      this.settlingActivity(session, this.catalogIndexIds),
     );
     return settleActivities(entries);
   }
@@ -1162,10 +1335,12 @@ export class HostStore {
   /** Whether a session or a catalog descendant of its still works (`subtreeWorkingSource`; tracked). */
   subtreeWorking(sessionID: string): boolean {
     const catalog = this.sessions();
-    const session = catalog.find((candidate) => candidate.id === sessionID);
+    const session = this.session(sessionID);
     if (!session) return false;
-    const ids = new Set(catalog.map((candidate) => candidate.id));
-    const members = withDescendants(catalog, [session]).map((member) => this.settlingActivity(member, ids));
+    this.syncCatalogIndex(catalog);
+    const members = withDescendants(catalog, [session], this.catalogIndexChildren).map((member) =>
+      this.settlingActivity(member, this.catalogIndexIds),
+    );
     return subtreesWorking(members)[0] ?? false;
   }
 
@@ -1261,10 +1436,12 @@ export class HostStore {
   }
 
   sessionNeedsInput(id: string): boolean {
+    const session = this.session(id);
     return nodeNeedsInput({
       permissions: this.sessionPermissions(id),
       forms: this.sessionForms(id),
       questionAudience: this.questionAudience(id),
+      needsUser: !!session && workNeedsUser(session),
     });
   }
 
@@ -1283,6 +1460,22 @@ export class HostStore {
   };
   readonly edges: Accessor<{ edges: readonly SessionEdge[]; currentOperationIDs: readonly string[] }> = () =>
     this.edgesSignal();
+  /**
+   * Retains the host's session edges (delegation parents): nothing reads until the first hold,
+   * then once, and `edges.changed` re-reads only while a hold remains. Release on unmount.
+   */
+  retainEdges(): () => void {
+    if (this.disposed) return () => {};
+    this.edgesHolds++;
+    if (this.edgesHolds === 1) void this.refreshEdges();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.edgesHolds = Math.max(0, this.edgesHolds - 1);
+      if (this.edgesHolds === 0) this.edgesReadSeq++;
+    };
+  }
   readonly archivedSessions: Accessor<readonly SessionInfo[] | undefined> = () => this.archivedSignal();
 
   // ---- timelines and catalogs ----
@@ -1311,6 +1504,7 @@ export class HostStore {
       // its rows in its first frame.
       holder.timeline.start();
       this.timelinesVersion.update((n) => n + 1);
+      this.bumpTimelineRevision(sessionID);
     }
     this.resident.delete(sessionID);
     entry.refs++;
@@ -1354,6 +1548,8 @@ export class HostStore {
       this.pageLimits.delete(sessionID);
     }
     this.timelinesVersion.update((n) => n + 1);
+    this.bumpTimelineRevision(sessionID);
+    this.timelineRevisionSignals.delete(sessionID);
   }
 
   /**
@@ -1657,6 +1853,19 @@ export class HostStore {
     return this.timelines.get(sessionID)?.timeline;
   }
 
+  /** The folders this host still knows: projects, their worktrees, sessions and the control folder. */
+  private activeCatalogFolders(): ReadonlySet<string> {
+    const folders = new Set<string>();
+    for (const project of this.projectsSignal()) {
+      folders.add(project.canonical);
+      for (const sandbox of project.sandboxes) folders.add(sandbox);
+    }
+    for (const session of this.sessionsSignal().values()) folders.add(session.location.directory);
+    const control = this.controlFolderSignal();
+    if (control) folders.add(control);
+    return folders;
+  }
+
   /** Agents/models/providers/default model of a folder (cached; loads on first use). */
   catalog(directory: string): FolderCatalog {
     let catalog = this.catalogs.get(directory);
@@ -1670,25 +1879,81 @@ export class HostStore {
 
   // ---- sync ----
 
-  /** Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, edges). */
+  /** Re-reads the catalog snapshot (sessions, busy set, pending inputs, projects, hidden, control folder). */
   async sync(): Promise<void> {
     const seq = ++this.syncSeq;
     if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
     this.touched = new Set();
     const api = this.api;
-    const side = Promise.allSettled([
-      this.readProjects(),
-      api.hiddenProjects(),
-      api.info(),
-      api.sessionEdges(),
-    ]);
+    const current = () => seq === this.syncSeq && !this.disposed;
+    // Each side read publishes as soon as it answers; none waits for another.
+    const projectsRead = this.readProjects().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.projectsSignal.set(value);
+          this.setProjectReadError("projects", null);
+          this.markFoldersAnswered("projects");
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        batch(() => {
+          this.setProjectReadError("projects", error ?? new Error("Couldn't read projects"));
+          this.markFoldersAnswered("projects");
+        });
+      },
+    );
+    const hiddenRead = api.hiddenProjects().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.setHidden(value?.projectIDs ?? []);
+          this.setProjectReadError("hidden", null);
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
+      },
+    );
+    const infoRead = api.info().then(
+      (value) => {
+        if (!current()) return;
+        batch(() => {
+          this.controlFolderSignal.set(value?.controlFolder ?? null);
+          this.setProjectReadError("control", null);
+          this.markFoldersAnswered("control");
+        });
+        this.saveReplica();
+      },
+      (error) => {
+        if (!current()) return;
+        batch(() => {
+          this.setProjectReadError("control", error ?? new Error("Couldn't read the control folder"));
+          this.markFoldersAnswered("control");
+        });
+      },
+    );
     // A loaded archive is read with the catalog (the app's store.refresh follows a read archive):
     // a session archived since the last read leaves the catalog and must appear in the archive.
     const archive =
       this.archivedSignal() === undefined ? null : api.listAllSessions({ archived: true }).then((list) => list, () => null);
+    const sessionsPromise = api.listAllSessions();
+    const activePromise = api.activeSessions();
+    activePromise.catch(() => {});
     try {
-      const [sessions, active] = await Promise.all([api.listAllSessions(), api.activeSessions()]);
-      if (seq !== this.syncSeq || this.disposed) return;
+      const sessions = await sessionsPromise;
+      if (!current()) return;
+      // The session list names every folder and session the next wave needs: start the folder
+      // identities and pending inputs now, before active, worktrees or the side reads answer.
+      this.prefetchFolders(sessions);
+      const activeIDs = activePromise.then((active) => Object.keys(active), () => []);
+      void this.discoverPendingInputs(seq, sessions, activeIDs);
+      const active = await activePromise;
+      if (!current()) return;
       // Publish the catalog without waiting on pending-input discovery or the ancillary reads.
       const touched = this.touched;
       this.touched = null;
@@ -1708,24 +1973,13 @@ export class HostStore {
         for (const id of touched) this.queueRefresh(id);
         void this.refreshActive();
       }
-      void this.discoverPendingInputs(seq, sessions, Object.keys(active));
 
-      const [projects, hidden, info, edges] = await side;
+      await Promise.allSettled([projectsRead, hiddenRead, infoRead]);
+      if (!current()) return;
       const archived = archive ? await archive : null;
-      if (seq !== this.syncSeq || this.disposed) return;
+      if (!current()) return;
       batch(() => {
         if (archived) this.archivedSignal.set(archived);
-        if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
-        this.markFoldersAnswered("projects", "control");
-        this.projectReadErrors.set({
-          projects: projects.status === "rejected" ? (projects.reason ?? new Error("Couldn't read projects")) : null,
-          control: info.status === "rejected" ? (info.reason ?? new Error("Couldn't read the control folder")) : null,
-          hidden: hidden.status === "rejected" ? (hidden.reason ?? new Error("Couldn't read hidden projects")) : null,
-        });
-        if (hidden.status === "fulfilled") this.hiddenSignal.set(hidden.value?.projectIDs ?? []);
-        if (info.status === "fulfilled") this.controlFolderSignal.set(info.value?.controlFolder ?? null);
-        if (edges.status === "fulfilled")
-          this.edgesSignal.set({ edges: edges.value?.edges ?? [], currentOperationIDs: edges.value?.currentOperationIDs ?? [] });
         // A reset re-reads what the connection may have missed (the app's followConnection).
         this.usageSignal.set(emptyMap());
       });
@@ -1739,23 +1993,24 @@ export class HostStore {
       this.scheduleRunningJobs();
       this.refreshFolders();
     } catch (error) {
-      if (seq !== this.syncSeq || this.disposed) return;
+      if (!current()) return;
       this.touched = null;
       batch(() => {
         this.errorSignal.set(errorMessage(error));
         this.syncErrorSignal.set(error);
         this.phaseSignal.set("error");
       });
-      // The projects and the control folder are queries of their own: they answer
-      // whatever the session list did.
-      void side.then(([projects, , info]) => {
-        if (seq !== this.syncSeq || this.disposed) return;
-        batch(() => {
-          if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
-          if (info.status === "fulfilled") this.controlFolderSignal.set(info.value?.controlFolder ?? null);
-          this.markFoldersAnswered("projects", "control");
-        });
-      });
+    }
+  }
+
+  /** Reads the folder identity of every distinct session directory as soon as the session list answers. */
+  private prefetchFolders(sessions: readonly SessionInfo[]) {
+    const seen = new Set<string>();
+    for (const session of sessions) {
+      const directory = session.location?.directory;
+      if (!directory || seen.has(directory)) continue;
+      seen.add(directory);
+      this.requestFolder(directory, this.foldersSignal().has(directory));
     }
   }
 
@@ -1814,6 +2069,7 @@ export class HostStore {
           this.projectsSignal.set(projects);
           this.markFoldersAnswered("projects");
           this.setProjectReadError("projects", null);
+          this.saveReplica();
         })
         .catch((error: unknown) => {
           this.markFoldersAnswered("projects");
@@ -1823,8 +2079,11 @@ export class HostStore {
   }
 
   private async refreshEdges() {
+    if (this.edgesHolds === 0) return;
+    const seq = ++this.edgesReadSeq;
     try {
       const edges = await this.api.sessionEdges();
+      if (seq !== this.edgesReadSeq || this.edgesHolds === 0 || this.disposed) return;
       this.edgesSignal.set({ edges: edges?.edges ?? [], currentOperationIDs: edges?.currentOperationIDs ?? [] });
     } catch {
       // Keep the last edges.
@@ -1922,7 +2181,7 @@ export class HostStore {
   }
 
   /** Discovers pending inputs independently of sync; never overwrite a newer event or read. */
-  private async discoverPendingInputs(seq: number, sessions: readonly SessionInfo[], active: readonly string[]) {
+  private async discoverPendingInputs(seq: number, sessions: readonly SessionInfo[], active: readonly string[] | Promise<readonly string[]>) {
     const guard = new Set<string>();
     this.pendingGuard = guard;
     const permissionsAtRead = this.permissionsSignal();
@@ -1946,9 +2205,11 @@ export class HostStore {
         return;
       }
       // Native per-session reads back up discovery for active sessions with no open timeline.
+      const activeIDs = await active;
+      if (!current()) return;
       const permissionsAtFallback = this.permissionsSignal();
       const formsAtFallback = this.formsSignal();
-      const unread = active.filter((id) => !this.timelines.has(id));
+      const unread = activeIDs.filter((id) => !this.timelines.has(id));
       const reads = await Promise.all(unread.map(async (id) => {
         const [permissions, forms] = await Promise.all([
           this.api.listPermissions(id).catch(() => null),
@@ -2059,14 +2320,17 @@ export class HostStore {
     try {
       for (;;) {
         this.marksDuringRead = null;
+        const startedAt = Date.now();
         const snapshot = await this.api.marksSnapshot(controller.signal);
         if (controller.signal.aborted) return;
         const pending = this.marksDuringRead as MarkVersion | null;
         // If discovery outran the snapshot, read again rather than publishing stale order.
         if (pending && (pending.epoch !== snapshot.epoch || pending.revision > snapshot.revision)) continue;
         batch(() => {
-          this.marks.set({ epoch: snapshot.epoch, revision: snapshot.revision, rows: new Map(snapshot.rows.map((row) => [row.sessionID, row])) });
+          const rows = new Map(snapshot.rows.map((row) => [row.sessionID, row]));
+          this.marks.set({ epoch: snapshot.epoch, revision: snapshot.revision, rows });
           this.marksReady.set(true);
+          this.settlePendingDone({ rows }, { snapshotStartedAt: startedAt });
         });
         return;
       }
@@ -2093,7 +2357,47 @@ export class HostStore {
     const rows = new Map(current.rows);
     if (pinnedAt === null && doneStay === null) rows.delete(sessionID);
     else rows.set(sessionID, event.change);
-    this.marks.set({ epoch: event.epoch, revision: event.revision, rows });
+    batch(() => {
+      this.marks.set({ epoch: event.epoch, revision: event.revision, rows });
+      this.settlePendingDone({ rows }, { eventSessionID: sessionID });
+    });
+  }
+
+  private settlePendingDone(
+    state: { rows: ReadonlyMap<string, MarkRow> },
+    source: { eventSessionID: string } | { snapshotStartedAt: number },
+  ) {
+    const pending = this.pendingDone();
+    if (pending.size === 0) return;
+    const next = new Map(pending);
+    let changed = false;
+    for (const [sessionID, entry] of pending) {
+      const markedStay = state.rows.get(sessionID)?.doneStay ?? null;
+      if (markedStay === entry.stay) {
+        next.delete(sessionID);
+        changed = true;
+        continue;
+      }
+      if (!entry.accepted) continue;
+      // A snapshot started after the accepted write, or a later event about this session, is authoritative.
+      if ("eventSessionID" in source) {
+        if (source.eventSessionID !== sessionID) continue;
+      } else if (entry.acceptedAt === null || source.snapshotStartedAt < entry.acceptedAt) {
+        continue;
+      }
+      next.delete(sessionID);
+      changed = true;
+    }
+    if (changed) this.pendingDone.set(next);
+  }
+
+  private clearPendingDone(sessionID: string) {
+    if (!this.pendingDone().has(sessionID)) return;
+    this.pendingDone.update((map) => {
+      const next = new Map(map);
+      next.delete(sessionID);
+      return next;
+    });
   }
 
   private onStatus(status: string) {
@@ -2103,7 +2407,8 @@ export class HostStore {
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);
       void this.sync();
-      for (const catalog of this.catalogs.values()) void catalog.refresh();
+      const activeFolders = this.activeCatalogFolders();
+      for (const [dir, catalog] of this.catalogs) if (activeFolders.has(dir)) void catalog.refresh();
       this.refreshCommandCatalogs();
       if (!this.stopTunnel && this.link.transport.onEventsState)
         this.stopTunnel = this.link.transport.onEventsState((state) => {
@@ -2164,17 +2469,32 @@ export class HostStore {
       }
       case "session.execution.started":
         this.forgetUsageLimit(id);
-        if (id && !this.activeSignal().has(id)) this.activeSignal.set(new Set([...this.activeSignal(), id]));
+        // The run's start is patched in with the busy flag, in one update: the sidebar sorts its row by
+        // `time.busy` and groups it by the flag, and the re-read below lands a frame later (it moved the row twice).
+        // An event without a time, or an older one (a replay), leaves the record to the re-read.
+        batch(() => {
+          const at = event.created;
+          if (id && at !== undefined)
+            this.patchSession(id, (info) => (at < (info.time.busy ?? 0) ? info : { ...info, time: { ...info.time, busy: at, updated: Math.max(at, info.time.updated) } }));
+          if (id && !this.activeSignal().has(id)) this.activeSignal.set(new Set([...this.activeSignal(), id]));
+        });
         return;
       case "session.execution.succeeded":
       case "session.execution.failed":
       case "session.execution.interrupted":
         this.forgetUsageLimit(id);
-        if (id && this.activeSignal().has(id)) {
-          const next = new Set(this.activeSignal());
-          next.delete(id);
-          this.activeSignal.set(next);
-        }
+        // Likewise its end: `time.idle` and the outcome (which make a row unread or failed) land with the flag.
+        batch(() => {
+          const at = event.created;
+          const outcome = type === "session.execution.succeeded" ? "succeeded" : type === "session.execution.failed" ? "failed" : "interrupted";
+          if (id && at !== undefined && !(type === "session.execution.interrupted" && data.reason === "shutdown"))
+            this.patchSession(id, (info) => (at < (info.time.idle ?? 0) ? info : { ...info, outcome, time: { ...info.time, idle: at, updated: Math.max(at, info.time.updated) } }));
+          if (id && this.activeSignal().has(id)) {
+            const next = new Set(this.activeSignal());
+            next.delete(id);
+            this.activeSignal.set(next);
+          }
+        });
         this.reconcilePermissions(id);
         return;
       case "permission.asked": {
@@ -2223,7 +2543,7 @@ export class HostStore {
         this.applyMarkEvent(data as unknown as MarkEvent);
         return;
       case "rpc.opencode-improved.edges.changed":
-        void this.refreshEdges();
+        if (this.edgesHolds > 0) void this.refreshEdges();
         return;
       case "hoorse.background-shells.changed":
         this.scheduleRunningJobs();
@@ -2235,6 +2555,7 @@ export class HostStore {
             if (this.disposed) return;
             this.controlFolderSignal.set(info?.controlFolder ?? null);
             this.markFoldersAnswered("control");
+            this.saveReplica();
           })
           .catch(() => {});
         return;
@@ -2245,7 +2566,9 @@ export class HostStore {
       case "credential.switched":
       case "models-dev.refreshed": {
         const directory = event.location?.directory;
-        for (const [dir, catalog] of this.catalogs) if (!directory || dir === directory) void catalog.refresh();
+        const activeFolders = this.activeCatalogFolders();
+        for (const [dir, catalog] of this.catalogs)
+          if (activeFolders.has(dir) && (!directory || dir === directory)) void catalog.refresh();
         return;
       }
     }
@@ -2341,6 +2664,7 @@ export class HostStore {
   private requestFolder(directory: string, refresh = false) {
     if (this.folderInflight.has(directory)) return;
     this.folderInflight.add(directory);
+    this.folderRequestedSeq.set(directory, this.syncSeq);
     if (!refresh && !this.folderRequestedAt.has(directory)) {
       this.folderRequestedAt.set(directory, Date.now());
       if (this.folderHoldTimer === undefined)
@@ -2387,11 +2711,15 @@ export class HostStore {
     for (const [directory, entry] of this.folderStaged) map.set(directory, entry);
     this.folderStaged.clear();
     this.foldersSignal.set(map);
+    this.saveReplica();
   }
 
   /** Re-resolves every known folder after a reset (answers stay until the new ones land). */
   private refreshFolders() {
-    for (const directory of this.foldersSignal().keys()) this.requestFolder(directory, true);
+    for (const directory of this.foldersSignal().keys()) {
+      if (this.folderRequestedSeq.get(directory) === this.syncSeq) continue;
+      this.requestFolder(directory, true);
+    }
   }
 
   // ---- actions ----
@@ -2600,7 +2928,47 @@ export class HostStore {
    * inspection archives with `scope: "local"`. A loaded archive is read again.
    */
   async archive(sessionID: string, check: ArchiveCheck): Promise<void> {
-    await this.archiveChecked(sessionID, check);
+    const token = this.beginOptimisticArchive(sessionID);
+    try {
+      await this.archiveChecked(sessionID, check);
+    } catch (error) {
+      this.rollbackOptimisticArchive(token);
+      throw error;
+    }
+  }
+
+  /** Hides the session at once: the tree drops it while its archive is confirmed and committed. */
+  private beginOptimisticArchive(sessionID: string): string | null {
+    const info = this.session(sessionID);
+    if (!info || info.time.archived !== undefined) return null;
+    batch(() => {
+      this.patchSession(sessionID, (current) => ({ ...current, time: { ...current.time, archived: Date.now() } }));
+      this.optimisticArchives.update((ids) => new Set(ids).add(sessionID));
+    });
+    return sessionID;
+  }
+
+  /** True while the archive is only optimistic: the tree hides the session, but the host has not committed it yet. */
+  archivePending(sessionID: string): boolean {
+    return this.optimisticArchives().has(sessionID);
+  }
+
+  private rollbackOptimisticArchive(sessionID: string | null): void {
+    if (sessionID === null) return;
+    batch(() => {
+      this.patchSession(sessionID, (info) => {
+        if (info.time.archived === undefined) return info;
+        const { archived: _archived, ...time } = info.time;
+        return { ...info, time };
+      });
+      if (this.optimisticArchives().has(sessionID)) {
+        this.optimisticArchives.update((ids) => {
+          const next = new Set(ids);
+          next.delete(sessionID);
+          return next;
+        });
+      }
+    });
   }
 
   /** `archive`, with `verify` given the host's reply before the catalog changes. */
@@ -2608,7 +2976,16 @@ export class HostStore {
     const result = await this.api.archive(sessionID, check.expectedTreeRevision, check.inspection?.scope === "local" ? "local" : undefined);
     verify?.(result);
     const now = Date.now();
-    this.patchSession(sessionID, (info) => ({ ...info, time: { ...info.time, archived: info.time.archived ?? now } }));
+    batch(() => {
+      this.patchSession(sessionID, (info) => ({ ...info, time: { ...info.time, archived: info.time.archived ?? now } }));
+      if (this.optimisticArchives().has(sessionID)) {
+        this.optimisticArchives.update((ids) => {
+          const next = new Set(ids);
+          next.delete(sessionID);
+          return next;
+        });
+      }
+    });
     await this.reloadArchive();
   }
 
@@ -2630,14 +3007,23 @@ export class HostStore {
     confirm: (inspection: ArchiveCheck["inspection"]) => boolean | Promise<boolean>,
     verify?: (result: unknown) => void,
   ): Promise<boolean> {
-    let check = await this.inspectArchive(sessionID);
-    if (check.inspection?.recovery?.available) {
-      check = await this.inspectArchive(sessionID, { scope: "local" });
-      if (check.inspection?.scope !== "local") throw new ApiError("Local archive recovery is unavailable.", 409);
+    const token = this.beginOptimisticArchive(sessionID);
+    try {
+      let check = await this.inspectArchive(sessionID);
+      if (check.inspection?.recovery?.available) {
+        check = await this.inspectArchive(sessionID, { scope: "local" });
+        if (check.inspection?.scope !== "local") throw new ApiError("Local archive recovery is unavailable.", 409);
+      }
+      if (!(await confirm(check.inspection))) {
+        this.rollbackOptimisticArchive(token);
+        return false;
+      }
+      await this.archiveChecked(sessionID, check, verify);
+      return true;
+    } catch (error) {
+      this.rollbackOptimisticArchive(token);
+      throw error;
     }
-    if (!(await confirm(check.inspection))) return false;
-    await this.archiveChecked(sessionID, check, verify);
-    return true;
   }
 
   async unarchive(sessionID: string): Promise<void> {
@@ -2773,13 +3159,10 @@ export class HostStore {
     if (this.archivedSignal() !== undefined) this.archivedSignal.set(archive);
     const catalog = [...this.sessionsSignal().values()];
     const held = new Set(catalog.map((info) => info.id));
-    const edges = this.edgesSignal();
     const nodes = archivedSessions([
       {
         serverId: this.id,
         catalog: [...catalog, ...archive.filter((info) => !held.has(info.id))],
-        edges: edges.edges,
-        currentOperationIDs: edges.currentOperationIDs,
       },
     ]);
     const find = (list: readonly SessionNode[]): SessionNode | undefined => {
@@ -3005,11 +3388,12 @@ export class HostStore {
     let hidden: HiddenProjectList;
     if (Array.isArray(result?.projectIDs)) {
       hidden = { projectIDs: result.projectIDs, rev: typeof result.rev === "number" ? result.rev : 0 };
-      if (!this.disposed) this.hiddenSignal.set(hidden.projectIDs);
+      if (!this.disposed) this.setHidden(hidden.projectIDs);
     } else {
-      if (!this.disposed) this.hiddenSignal.set([...new Set([...this.hiddenSignal(), projectID])]);
+      if (!this.disposed) this.setHidden([...new Set([...this.hiddenSignal(), projectID])]);
       hidden = await this.refreshHiddenProjects().catch(() => ({ projectIDs: [...this.hiddenSignal()], rev: 0 }));
     }
+    this.saveReplica();
     await this.refreshControlFolder().catch(() => {});
     return hidden;
   }
@@ -3041,6 +3425,7 @@ export class HostStore {
     if (projects.status === "fulfilled") this.projectsSignal.set(projects.value);
     this.markFoldersAnswered("projects");
     this.setProjectReadError("projects", projects.status === "rejected" ? (projects.reason ?? new Error("Couldn't read projects")) : null);
+    this.saveReplica();
   }
 
   private setProjectReadError(part: "projects" | "control" | "hidden", error: unknown) {
@@ -3061,7 +3446,8 @@ export class HostStore {
     }
     this.setProjectReadError("hidden", null);
     const hidden = { projectIDs: Array.isArray(result?.projectIDs) ? result.projectIDs : [], rev: typeof result?.rev === "number" ? result.rev : 0 };
-    if (!this.disposed) this.hiddenSignal.set(hidden.projectIDs);
+    if (!this.disposed) this.setHidden(hidden.projectIDs);
+    this.saveReplica();
     return hidden;
   }
 
@@ -3081,6 +3467,7 @@ export class HostStore {
     const folder = info?.controlFolder ?? null;
     if (!this.disposed) this.controlFolderSignal.set(folder);
     this.markFoldersAnswered("control");
+    this.saveReplica();
     return folder;
   }
 
@@ -3113,7 +3500,7 @@ export class HostStore {
     for (const projectID of hidden) {
       try {
         const result = await this.api.rpc<{ projectIDs?: string[] }>("projects.hide", { projectID, hidden: false });
-        if (Array.isArray(result?.projectIDs)) this.hiddenSignal.set(result.projectIDs);
+        if (Array.isArray(result?.projectIDs)) this.setHidden(result.projectIDs);
       } catch {
         // A lost reply is not a failure if the flag is already gone. Check below.
       }
@@ -3160,11 +3547,12 @@ export class HostStore {
     };
   }
 
-  /** Reads the held command catalogs again (of `directory`, or all); the others go stale. */
+  /** Reads the held command catalogs of folders the host still knows (of `directory`, or all); the others go stale. */
   private refreshCommandCatalogs(directory?: string) {
+    const activeFolders = this.activeCatalogFolders();
     for (const [dir, catalog] of this.commandCatalogs) {
       if (directory && dir !== directory) continue;
-      if (catalog.holds > 0 && this.connected()) void catalog.refresh();
+      if (catalog.holds > 0 && this.connected() && activeFolders.has(dir)) void catalog.refresh();
       else catalog.stale = true;
     }
   }
@@ -3444,12 +3832,33 @@ export class HostStore {
     });
   }
 
-  /** "Mark as done" at the session's current execution boundary. */
+  /** "Mark as done" at the session's current execution boundary. A pinned chat is unpinned once the host accepts it; a Done mark that clears later does not re-pin it. */
   async markDone(sessionID: string): Promise<void> {
     const session = this.session(sessionID);
     if (!session) throw new ApiError("Unknown session.", 404);
     if (!this.doneSupported()) throw new ApiError("This host does not support Mark as done.", 400);
-    await this.api.applyMark(sessionID, { op: "done.set", stay: sessionDoneStay(session) });
+    if (this.pendingDone().has(sessionID)) return;
+    const stay = sessionDoneStay(session);
+    this.pendingDone.update((map) => {
+      const next = new Map(map);
+      next.set(sessionID, { stay, accepted: false, acceptedAt: null });
+      return next;
+    });
+    try {
+      await this.api.applyMark(sessionID, { op: "done.set", stay });
+    } catch (error) {
+      this.clearPendingDone(sessionID);
+      throw error;
+    }
+    const entry = this.pendingDone().get(sessionID);
+    if (entry?.stay === stay) {
+      this.pendingDone.update((map) => {
+        const next = new Map(map);
+        next.set(sessionID, { ...entry, accepted: true, acceptedAt: Date.now() });
+        return next;
+      });
+    }
+    if (this.sessionPinnedAt(sessionID) !== null) await this.setPin(sessionID, false);
   }
 }
 

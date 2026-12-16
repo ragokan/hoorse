@@ -28,7 +28,7 @@ export function onReducedDataChange(listener: () => void, native: boolean = isNa
     watching = true;
     let first = true;
     effect(() => {
-      reducedData(); // Tracked: the effect runs again when `network()` changes.
+      reducedData(true); // Tracked (the first listener passed `native`): the effect runs again when `network()` changes.
       if (first) {
         first = false;
         return;

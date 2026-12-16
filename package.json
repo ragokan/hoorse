@@ -21,7 +21,8 @@
     "packages/protocol",
     "packages/client",
     "packages/server",
-    "packages/cli"
+    "packages/cli",
+    "packages/oc-plugin"
   ],
   "scripts": {
     "dev": "bun run dev:server",
@@ -44,8 +45,8 @@
     "format": "bun fmt",
     "format:files": "bun fmt",
     "format:check": "bun fmt --check",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
+    "lint": "oxlint --disable-nested-config",
+    "lint:fix": "oxlint --disable-nested-config --fix",
     "knip": "knip --reporter symbols",
     "start": "bun run --cwd packages/server start",
     "cli": "./scripts/dev-home.sh bun --preload ./scripts/arktype-preload.ts packages/cli/src/index.ts",
@@ -64,13 +65,10 @@
     "typescript": "~6.0.3",
     "ws": "^8.23.1"
   },
-  "optionalDependencies": {
-    "opencode-improved": "git+https://ragokan@github.com/ragokan/opencode-improved.git#7f3530d15564b7526269d224e03709e834e9970a"
-  },
   "overrides": {
     "lightningcss": "1.33.0"
   },
   "trustedDependencies": [
-    "opencode-improved"
+    "cc-proxy"
   ]
 }

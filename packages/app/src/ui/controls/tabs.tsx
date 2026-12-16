@@ -1,9 +1,11 @@
-import { computed, type JSX, Scroll, View } from "nsh";
+import { computed, type Edges, type JSX, Scroll, View } from "nsh";
 import { Tab as BaseTab, Tabs as BaseTabs } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { UiText } from "../text";
 import { ContextMenu } from "./menu";
 import { cx } from "./shared";
+import { verticalHitSlop } from "./hit-slop";
+import { controlSizing, type ControlSizing } from "../mobile/sizing";
 import { type StatusBucket, StatusIcon } from "./status";
 import { TooltipContent } from "./tooltip";
 
@@ -13,6 +15,8 @@ export interface TabItem {
   icon?: IconName;
   /** Custom leading glyph (a file icon, an agent mark) in place of `icon`. */
   leading?: JSX.Element;
+  /** Content after the label (a count pill); nothing for a tab without it. */
+  trailing?: JSX.Element;
   /** A 6 pt success dot on the glyph (`unread`, not shown on the active tab; `<testID>-unread`). */
   unread?: boolean;
   /**
@@ -54,6 +58,21 @@ export interface TabsProps {
  * others `foreground-muted`; a 20 pt trailing slot for close (radius 2, on hover, with 4 pt of hit slop; always
  * shown on iOS, Android and in the compact layout); tooltips after 400 ms.
  */
+/** A tab's height (its class is `h-7`). Its vertical sides lift to the 44 pt floor on touch (8 a side); the pointer keeps none. */
+const TAB_HEIGHT = 28;
+export function tabHitSlop(sizing: ControlSizing = controlSizing()): Partial<Edges> {
+  return verticalHitSlop(TAB_HEIGHT, sizing);
+}
+
+/**
+ * The close X is a 20 pt box inside its tab: on touch it takes 12 pt a side vertically (to 44) and keeps its 4 pt
+ * sideways; the pointer keeps its 4 pt on every side.
+ */
+export function tabCloseHitSlop(sizing: ControlSizing = controlSizing()): number | Partial<Edges> {
+  if (sizing !== "touch") return 4;
+  return { ...verticalHitSlop(20, sizing), left: 4, right: 4 };
+}
+
 export function Tabs(props: TabsProps) {
   // Read once: each read of a JSX prop builds it again.
   const actions = computed(() => props.actions);
@@ -76,6 +95,7 @@ export function Tabs(props: TabsProps) {
                     "group relative h-7 max-w-[220px] flex-row items-center gap-1 rounded-md px-2 selected:bg-surface2",
                     tab().closable && "pr-6",
                   )}
+                  hitSlop={tabHitSlop()}
                   onPress={() => props.onSelect(tab().id)}
                 >
                   <View class="relative shrink-0">
@@ -93,9 +113,11 @@ export function Tabs(props: TabsProps) {
                       />
                     </If>
                   </View>
-                  <UiText control size="base" color={active() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
+                  {/* No `control`: a BookTextProvider wrapper (the side panel's tab rows) lifts this label to 500; unwrapped Tabs keep 400. */}
+                  <UiText size="base" color={active() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
                     {tab().label}
                   </UiText>
+                  <If when={tab().trailing}>{(trailing) => trailing()}</If>
                   <If when={tab().closable}>
                     <View class="absolute bottom-0 right-1 top-0 w-5 items-center justify-center">
                       <View
@@ -103,7 +125,7 @@ export function Tabs(props: TabsProps) {
                         accessibilityLabel={`Close ${tab().label}`}
                         testID={tab().testID ? `${tab().testID}-close` : undefined}
                         class="absolute size-5 items-center justify-center rounded-sm opacity-0 group-hover:opacity-100 max-md:opacity-100 ios:opacity-100 android:opacity-100 hover:bg-interaction-highlight"
-                        hitSlop={4}
+                        hitSlop={tabCloseHitSlop()}
                         onPress={() => props.onClose?.(tab().id)}
                       >
                         <Icon name="x" size={12} color="foreground-muted" />

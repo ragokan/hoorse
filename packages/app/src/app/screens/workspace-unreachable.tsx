@@ -3,24 +3,8 @@
 // route gate shows it for its "unreachable" state.
 import { View, type JSX } from "nsh";
 import { Button, Spinner, TooltipContent, UiText } from "../../ui";
-import { shellHosts, type HostConnectionState, type HostConnectionStatus } from "../hosts";
+import { formatConnectionStatus, shellHosts, type HostConnectionState, type HostConnectionStatus } from "../hosts";
 import { navigate } from "../navigation/router";
-
-/** Formats a host connection status as a display label. */
-export function formatConnectionStatus(status: HostConnectionStatus): string {
-  switch (status) {
-    case "online":
-      return "Online";
-    case "connecting":
-      return "Connecting";
-    case "offline":
-      return "Offline";
-    case "error":
-      return "Error";
-    case "idle":
-      return "Idle";
-  }
-}
 
 /** The host's settings page (buildSettingsHostRoute): Manage host. */
 export function manageHost(hostId: string): void {

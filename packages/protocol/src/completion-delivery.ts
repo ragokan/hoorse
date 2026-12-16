@@ -113,9 +113,6 @@ export class CompletionDelivery {
       this.options.removed?.(attention.sessionID);
     }
   }
-  cancelAll(): void {
-    for (const id of this.records.keys()) this.cancel(id);
-  }
   get waiting(): number {
     return [...this.records.values()].filter((record) => record !== this.active).length;
   }
@@ -144,6 +141,7 @@ export class CompletionDelivery {
       this.recheck();
   }
   recheck(): void {
+    if (this.records.size === 0) return;
     const now = this.now();
     for (const record of this.records.values()) {
       // A proof queued behind OS delivery is stale too. Abort that attempt, retain the completion,

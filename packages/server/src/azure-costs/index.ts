@@ -4,7 +4,7 @@ import {
   AzureConfigUnavailable,
   createAzureCosts,
   proxyOrigin,
-} from "opencode-improved/azure-costs";
+} from "hoorse-oc-plugin/azure-costs";
 
 export { AzureConfigUnavailable };
 

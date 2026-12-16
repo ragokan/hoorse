@@ -18,6 +18,7 @@ import { FakeTransport, type FakeTransportOptions } from "./fake-transport";
 export * from "./data";
 export * from "./fake-transport";
 export * from "./fake-git";
+export * from "./work-fixture";
 
 /** A connection that is whatever the test says it is. */
 export class FakeLink implements HostLink {

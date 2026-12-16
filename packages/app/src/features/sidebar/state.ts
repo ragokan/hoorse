@@ -14,18 +14,19 @@ import {
   type SidebarProject,
   type SidebarStatusGroup,
 } from "../../core";
-import { route } from "../../app";
-import { createBranchReader, isGitProject } from "./branch-reader";
+import { appDataActive, lastSessionSelection, route } from "../../app";
+import { sessionNotificationsBadgeOwner } from "../system/notifications";
+import { branchReaderFor } from "./branch-reader";
 import {
   SIDEBAR_GROUP_LIMIT,
   buildSidebarEntries,
+  collapsedGroupPreview,
   isActiveRoot,
   representedHostCount,
   selectSidebarGroupVisibility,
   sessionRowKey,
   sidebarSessionTargets,
   sidebarShortcutNumber,
-  vcsCurrentBranch,
   type SessionSelection,
   type SidebarEntry,
   type SidebarEntryGroup,
@@ -109,6 +110,16 @@ export function createSidebarState(core: Core): SidebarState {
     const s = selection();
     return !!s && s.serverId === node.serverId && s.sessionID === node.session.id;
   };
+  // The session a collapsed Done group keeps in view: the route's, else the remembered one (History, Settings and a
+  // cold launch on them show no session of their own).
+  const keptSelection = computed<SessionSelection | null>(() => {
+    const current = selection();
+    if (current) return current;
+    const remembered = lastSessionSelection();
+    return remembered && "sessionID" in remembered
+      ? { serverId: remembered.serverId, sessionID: remembered.sessionID }
+      : null;
+  });
 
   const hostsById = computed(() => new Map(core.hosts().map((host) => [host.id, host])));
   const host = (node: SessionNode) => hostsById().get(node.serverId);
@@ -159,11 +170,14 @@ export function createSidebarState(core: Core): SidebarState {
     statusPreviews().get(group.key) ?? (group.key === "pinned" ? pinnedPreview(group.nodes) : preview(`status:${group.key}`, group.nodes));
 
   const groups = computed<SidebarEntryGroup[]>(() =>
-    model.statusGroups().map((group) => ({
-      group,
-      collapsed: prefs.collapsed(`status:${group.key}`),
-      preview: statusPreview(group),
-    })),
+    model.statusGroups().map((group) => {
+      const collapsed = prefs.collapsed(`status:${group.key}`);
+      return {
+        group,
+        collapsed,
+        preview: collapsed ? collapsedGroupPreview({ group, selection: keptSelection() }) : statusPreview(group),
+      };
+    }),
   );
   const targets = computed(() => sidebarSessionTargets({ groups: groups() }));
   const entries = computed(() => buildSidebarEntries(groups()));
@@ -200,13 +214,7 @@ export function createSidebarState(core: Core): SidebarState {
   // seconds, then a row asking again re-reads; an empty answer is asked again after a second (the plugin may
   // still be activating), and vcs.branch.updated / plugin.updated / worktree.updated / worktree.resolved / a
   // gap in the event stream invalidate them and wake the rows at once.
-  const branches = createBranchReader({
-    read: (hostId, directory) => {
-      const store = untracked(() => hostsById().get(hostId));
-      return store ? store.git.vcs(directory).then(vcsCurrentBranch) : Promise.reject(new Error("The host is not available"));
-    },
-    isGit: (hostId, directory, projectID) => isGitProject(hostsById().get(hostId)?.projects() ?? [], directory, projectID),
-  });
+  const branches = branchReaderFor(core);
   const BRANCH_EVENTS = new Set(["vcs.branch.updated", "plugin.updated", "worktree.updated", "worktree.resolved"]);
   effect(() => {
     const offs = [...hostsById().values()].map((host) =>
@@ -220,6 +228,14 @@ export function createSidebarState(core: Core): SidebarState {
       }),
     );
     return () => offs.forEach((off) => off());
+  });
+  // Branch reads pause while the app is hidden (branch-reader.ts). On return every host's folders are
+  // stale, so the rows on screen re-read once, at once (an event while hidden left them stale too).
+  let dataWasActive = untracked(appDataActive);
+  effect(() => {
+    const active = appDataActive();
+    if (active && !dataWasActive) for (const host of untracked(() => core.hosts())) branches.invalidate(host.id);
+    dataWasActive = active;
   });
 
   // Diff totals per folder (sidebarDiffQuery): branch mode, untracked files, no context; 5 s stale.
@@ -250,9 +266,11 @@ export function createSidebarState(core: Core): SidebarState {
   const operations = signal<Readonly<Record<string, RowOperation>>>({});
 
   // The Dock badge: sessions that want the user, settled per host: a parent's
-  // attention waits on its descendants.
+  // attention waits on its descendants. On desktop the system notifications service owns it
+  // (useSessionNotifications); the mounted sidebar owns it only off the desktop.
   let lastBadge: number | undefined = -1;
   effect(() => {
+    if (sessionNotificationsBadgeOwner()) return;
     const count = dockBadgeCount(core.hosts().flatMap((store) => store.settledActivities()));
     if (count === lastBadge) return;
     lastBadge = count;

@@ -1,5 +1,5 @@
-// Usage's small pieces: the source mark, the meter (a 6 pt `surface3` track, radius 3, filled
-// `foreground-muted` / `status-success` / `status-warning` / `status-danger-text`), the reset line, the
+// Usage's small pieces: the source mark, the meter (a 6 pt `surface3` track, radius 3, filled by usage tone:
+// `foreground-muted` / `status-warning` / `status-warning-strong` / `status-danger`), the reset line, the
 // window row with its pin, the averages card, a card's Refresh button and the message card.
 import { type JSX, signal, View } from "nsh";
 import { Progress } from "nsh/base";
@@ -8,8 +8,10 @@ import {
   formatDisplayPct,
   formatResetLabel,
   formatResetTime,
+  usageTone,
   type SourceUsageAverage,
   type UsagePreferences,
+  type UsageTone,
 } from "../../core/ext";
 import {
   cx,
@@ -56,15 +58,23 @@ export function usageWindowRowLabel(input: {
   return `${input.pinLabel}, ${summary}`;
 }
 
-export type MeterTone = "default" | "ok" | "warning" | "danger";
-const FILL: Record<MeterTone, string> = {
+/** The meter's fill by tone: quiet grey, warning orange, the bolder orange over 85%, danger red. */
+const FILL: Record<UsageTone, string> = {
   default: "bg-foreground-muted",
-  ok: "bg-status-success",
   warning: "bg-status-warning",
+  strong: "bg-status-warning-strong",
   danger: "bg-status-danger",
 };
 
-export function UsageMeter(props: { percent: number; tone: MeterTone; label: string }) {
+/** The figure's colour by tone: grey is the ordinary foreground. Shared by the modal rows and the strip. */
+export const TONE_TEXT: Record<UsageTone, ColorToken> = {
+  default: "foreground",
+  warning: "status-warning",
+  strong: "status-warning-strong-text",
+  danger: "status-danger-text",
+};
+
+export function UsageMeter(props: { percent: number; tone: UsageTone; label: string }) {
   return (
     <Progress
       value={props.percent}
@@ -106,16 +116,11 @@ export function UsageWindowRow(props: {
   pinLabel: string;
   pinTestID: string;
   resetTestID?: string;
-  healthyTone?: "default" | "ok";
 }) {
   const now = useMinuteClock();
   const shownPct = () => (props.used === null ? null : Math.round(props.displayAs === "used" ? props.used : 100 - props.used));
-  const tone = (): MeterTone => {
-    const used = props.used;
-    if (used !== null && used > 90) return "danger";
-    if (used !== null && used >= 70) return "warning";
-    return used === null ? "default" : (props.healthyTone ?? "default");
-  };
+  // The tone follows the percent used, whichever way the row displays it (used or left).
+  const tone = (): UsageTone => usageTone(props.used);
   const countdown = () => formatResetLabel(props.resetsAt, props.retained ?? false, now());
   const exactTime = () => formatResetTime(props.resetsAt, now());
   const value = () => (shownPct() === null ? "—" : formatDisplayPct(shownPct()!, props.displayAs));
@@ -125,7 +130,7 @@ export function UsageWindowRow(props: {
         <UiText size="sm" numberOfLines={1} class="flex-1">
           {props.label}
         </UiText>
-        <UiText size="sm" weight="medium" numberOfLines={1} class="shrink-0">
+        <UiText size="sm" weight="medium" numberOfLines={1} class="shrink-0" color={TONE_TEXT[tone()]}>
           {value()}
         </UiText>
         <If when={pinnable}>
@@ -188,7 +193,7 @@ export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage
                 {average().sourceLabel}
               </UiText>
               <View class="flex-1" />
-              <UiText size="sm" weight="medium" numberOfLines={1}>
+              <UiText size="sm" weight="medium" numberOfLines={1} color={TONE_TEXT[average().tone]}>
                 {average().valueText}
               </UiText>
             </View>

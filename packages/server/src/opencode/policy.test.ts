@@ -1,10 +1,25 @@
-import { expect, test } from "bun:test";
-import { homedir } from "node:os";
+import { expect, mock, test } from "bun:test";
+import { homedir, tmpdir } from "node:os";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkFolder, type CallPolicy, withholdPrivatePatches } from "./policy.js";
 import { OPENCODE_FOLDER_MISSING_MESSAGE } from "@hoorse/protocol/opencode";
+
+const actualFs = await import("node:fs/promises");
+const actualRealpath = actualFs.realpath;
+const actualLstat = actualFs.lstat;
+const actualStat = actualFs.stat;
+let realpathArgs: string[] = [];
+mock.module("node:fs/promises", () => ({
+  ...actualFs,
+  lstat: actualLstat,
+  stat: actualStat,
+  realpath: async (...args: Parameters<typeof actualRealpath>) => {
+    realpathArgs.push(String(args[0]));
+    return actualRealpath(...args);
+  },
+}));
+const { checkFolder, withholdPrivatePatches } = await import("./policy.js");
+type CallPolicy = import("./policy.js").CallPolicy;
 
 const policy: CallPolicy = { rpcMethods: {}, controlFolder: "/nonexistent", protectedPaths: [] };
 
@@ -37,6 +52,27 @@ test("withholds old patches when a protected directory is gone under an alias", 
       rows,
     );
     expect(rows.map((row) => row.patch)).toEqual(["", "", "public diff"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("checks each changed path against one base when the folder is the repo root", async () => {
+  const root = await mkdtemp(join(tmpdir(), "private-diff-root-"));
+  try {
+    await mkdir(join(root, ".git"));
+    const resolvedRoot = await actualRealpath(root);
+    const rows = [
+      { file: "public/one.md", patch: "one" },
+      { file: "public/two.md", patch: "two" },
+      { file: "public/three.md", patch: "three" },
+    ];
+    realpathArgs = [];
+    await withholdPrivatePatches(policy, root, rows);
+    expect(rows.map((row) => row.patch)).toEqual(["one", "two", "three"]);
+    expect(realpathArgs.filter((arg) => arg.startsWith(resolvedRoot + "/"))).toHaveLength(
+      rows.length,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

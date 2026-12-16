@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cacheRoot } from "./cache-root";
 
-const readText = (path: string) => {
+export const readText = (path: string) => {
   try {
     return fs.readFileSync(path, "utf8");
   } catch {

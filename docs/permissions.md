@@ -66,7 +66,7 @@ of route. The daemon sends at most 1,024 entries, with the caller and live conne
 
 Delegation uses the trusted OpenCode tool context and native ancestry. The model cannot name its caller or gain authority through copied metadata.
 `subagent_send` may answer pending question forms only when they are not human-only. It cannot
-approve a permission request. See [src/delegation/forms.ts](https://github.com/ragokan/opencode-improved/blob/main/src/delegation/forms.ts).
+approve a permission request. See [src/delegation/forms.ts](../packages/oc-plugin/src/delegation/forms.ts).
 
 Native execution policy stays in OpenCode's Agents, permissions and config. Do not recreate
 credentialed agent MCP endpoints or execution-policy translation in the Hoorse daemon.
@@ -92,4 +92,4 @@ allow-all therefore overrides even an explicit Agent deny: an isolated native ch
 `shell: deny` still ran shell. Keep the plugin's user-approved safety exception:
 clear only the single inherited allow-all before the child's first prompt, so its Agent
 rules apply. Other parent rules still inherit; continuing a child preserves its saved choice.
-opencode-improved's `src/delegation/policy.e2e.test.ts` checks both native precedence and the exception.
+hoorse-oc-plugin's (oc-plugin) `packages/oc-plugin/src/delegation/policy.e2e.test.ts` checks both native precedence and the exception.

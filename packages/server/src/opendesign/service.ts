@@ -1,6 +1,6 @@
 import type { OpenDesignQuota } from "@hoorse/protocol/opendesign";
 import type pino from "pino";
-import { createOpenDesignReader } from "opencode-improved/opendesign-usage";
+import { createOpenDesignReader } from "hoorse-oc-plugin/opendesign-usage";
 import type { UsageCache } from "../utils/usage-cache.js";
 import { fetchOpenDesignQuota, OpenDesignUnavailable, readOpenDesignConfig } from "./quota.js";
 

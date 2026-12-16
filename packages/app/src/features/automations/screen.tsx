@@ -10,7 +10,7 @@ import { effect, signal, untracked, View } from "nsh";
 import { MenuHeader, navigate, whileAppDataActive, type Route } from "../../app";
 import { useCore, type SessionInfo } from "../../core";
 import { isAutomationsDisabled } from "../../core/ext";
-import { ALL_HOSTS, Button, HostFilter, Icon, ScrollArea, SegmentedControl, Spinner, UiText } from "../../ui";
+import { ALL_HOSTS, BookTextProvider, Button, HostFilter, Icon, ScrollArea, SegmentedControl, Spinner, UiText } from "../../ui";
 import { hostLabel } from "../hosts";
 import { AutomationDetail } from "./detail";
 import {
@@ -44,6 +44,10 @@ export interface AutomationsScreenProps {
   /** The list's first filter (the route's `status`; Active when absent). */
   initialStatus?: StatusFilter;
 }
+
+// The press slop that caps two neighbours' shared 8 pt gap in the wrapped toolbar (C3): each takes half, so both are 42 on touch.
+export const REFRESH_HIT_SLOP = { top: 4, bottom: 6 } as const;
+export const AUTOMATIONS_FILTER_HIT_SLOP = { top: 6, bottom: 4 } as const;
 
 export function AutomationsScreen(props: AutomationsScreenProps) {
   const core = useCore();
@@ -107,6 +111,7 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
     closeSheet();
   };
   return (
+    <BookTextProvider>
     <View class="flex-1 bg-surface0" testID="automations-screen">
       <MenuHeader title="Automations" />
       <Toolbar
@@ -155,6 +160,7 @@ export function AutomationsScreen(props: AutomationsScreenProps) {
         )}
       </If>
     </View>
+    </BookTextProvider>
   );
 }
 
@@ -183,6 +189,8 @@ function Toolbar(props: {
           onSelectHost={props.onSelectHost}
           retryOnOpen
           triggerTestID="automations-host-filter-trigger"
+          // Refresh sits 8 pt under the wrapped filter: each takes half the gap (C3), so the filter is 42 on touch.
+          hitSlop={AUTOMATIONS_FILTER_HIT_SLOP}
           testID="automations-host-filter"
         />
       </If>
@@ -194,6 +202,8 @@ function Toolbar(props: {
           leftIcon="refresh-cw"
           disabled={!props.listHosts.some((host) => host.connected)}
           testID="automations-refresh"
+          // The wrapped host filter sits 8 pt above: each side takes half of the gap (C3), so Refresh reaches 42 on touch.
+          hitSlop={REFRESH_HIT_SLOP}
           onPress={props.onRefresh}
         >
           Refresh

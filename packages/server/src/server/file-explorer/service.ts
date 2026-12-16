@@ -112,7 +112,7 @@ function openRequestedFile(filePath: ScopedPath): Promise<FileHandle> {
 }
 
 export async function streamExplorerFile(
-  { root, relativePath }: ReadFileParams,
+  { root, relativePath, maxBytes }: ReadFileParams & { maxBytes?: number },
   consume: (file: FileExplorerFileStream) => Promise<void>,
 ): Promise<void> {
   const filePath = await resolveScopedPath({ root, relativePath });
@@ -125,6 +125,9 @@ export async function streamExplorerFile(
     }
 
     const advertisedSize = Number(stats.size);
+    if (maxBytes && advertisedSize > maxBytes) {
+      throw new Error("File is too large to display");
+    }
     const advertisedRevision = fileRevision(stats);
     const { kind, mimeType } = await sniffFileType(handle, filePath.resolvedPath, advertisedSize);
 
@@ -198,6 +201,32 @@ async function* readFileHandleChunks(
   const finalStats = await handle.stat({ bigint: true });
   if (fileRevision(finalStats) !== advertisedRevision) {
     throw new Error("File changed during transfer");
+  }
+}
+
+export type ExplorerFileStat =
+  | { status: "ready"; revision: string }
+  | { status: "missing" }
+  | { status: "error"; error: string };
+
+/** Stat-only version, without opening or reading the file, for observers checking for changes. */
+export async function statExplorerFileVersion({
+  root,
+  relativePath,
+}: ReadFileParams): Promise<ExplorerFileStat> {
+  try {
+    const filePath = await resolveScopedPath({ root, relativePath });
+    const stats = await fs.stat(filePath.resolvedPath, { bigint: true });
+    if (!stats.isFile()) {
+      return { status: "error", error: "Requested path is not a file" };
+    }
+    return { status: "ready", revision: fileRevision(stats) };
+  } catch (error) {
+    if (isMissingEntryError(error)) return { status: "missing" };
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 

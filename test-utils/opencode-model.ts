@@ -1,1 +1,1 @@
-export { startFakeModel } from "opencode-improved/test-utils/opencode-model";
+export { startFakeModel } from "hoorse-oc-plugin/test-utils/opencode-model";

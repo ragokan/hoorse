@@ -3,7 +3,8 @@
 //   nsh test src/features/sidebar/branch-reader.test.ts
 import { effect } from "nsh";
 import { expect, test } from "nsh/test";
-import { BRANCH_FRESH_MS, BRANCH_RETRY_MS, createBranchReader, isGitProject, type GitGateProject } from "./branch-reader";
+import type { Core } from "../../core";
+import { BRANCH_FRESH_MS, BRANCH_RETRY_MS, branchReaderFor, createBranchReader, isGitProject, type GitGateProject } from "./branch-reader";
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -18,7 +19,7 @@ function deferred<T>() {
 }
 
 /** A reader over scripted reads: `answers` are taken in order, each a value, an Error or a pending promise. */
-function setup(answers: Array<string | Error | Promise<string>>, git = true) {
+function setup(answers: Array<string | Error | Promise<string>>, git = true, active: () => boolean = () => true) {
   let clock = 1_000_000;
   const reads: string[] = [];
   const reader = createBranchReader({
@@ -31,6 +32,7 @@ function setup(answers: Array<string | Error | Promise<string>>, git = true) {
       return Promise.resolve(next);
     },
     isGit: () => git,
+    active,
   });
   return { reader, reads, advance: (ms: number) => void (clock += ms) };
 }
@@ -56,6 +58,33 @@ test("a folder outside a Git project is never read", async () => {
 });
 
 const project = (extra: Partial<GitGateProject>): GitGateProject => ({ id: "prj_a", canonical: "/work/app", vcs: "git", sandboxes: ["/work/app"], ...extra });
+
+test("the sidebar, History and the palette share one read per folder per Core", async () => {
+  const projects = [project({})];
+  let reads = 0;
+  const host = {
+    id: "local",
+    projects: () => projects,
+    git: {
+      vcs: () => {
+        reads++;
+        return Promise.resolve({ data: { branch: { current: "main" } } });
+      },
+    },
+  };
+  const core = { host: (id: string) => (id === "local" ? host : undefined) } as unknown as Core;
+  const reader = branchReaderFor(core);
+  expect(branchReaderFor(core)).toBe(reader);
+  // Three callers ask for the same folder: the sidebar (no project id), History (its project id) and the palette.
+  expect(reader.branch("local", "/work/app")).toBe("");
+  expect(reader.branch("local", "/work/app", "prj_a")).toBe("");
+  expect(reader.branch("local", "/work/app")).toBe("");
+  expect(reads).toBe(1);
+  await flush();
+  expect(reader.branch("local", "/work/app")).toBe("main");
+  expect(reader.branch("local", "/work/app", "prj_a")).toBe("main");
+  expect(reads).toBe(1);
+});
 
 test("the Git gate follows the session's project id, so a repo subdirectory keeps its branch", () => {
   const projects = [project({}), project({ id: "prj_notes", canonical: "/work/notes", vcs: undefined, sandboxes: ["/work/notes"] })];
@@ -137,6 +166,35 @@ test("a failed read keeps the branch shown and is asked again after the wait, no
   expect(reads).toHaveLength(3);
   await flush();
   expect(reader.branch("local", "/work/app")).toBe("feature");
+});
+
+test("hidden: a stale branch is not read, an event marks it stale without a read, and the return reads once", async () => {
+  let active = true;
+  const { reader, reads, advance } = setup(["main", "feature"], true, () => active);
+  const shown: string[] = [];
+  effect(() => void shown.push(reader.branch("local", "/work/app")));
+  await flush();
+  expect(shown.at(-1)).toBe("main");
+  expect(reads).toHaveLength(1);
+  active = false;
+  advance(BRANCH_FRESH_MS + 1);
+  // A row asking again while hidden gets the last known branch and starts no read.
+  expect(reader.branch("local", "/work/app")).toBe("main");
+  expect(reads).toHaveLength(1);
+  // vcs.branch.updated while hidden marks the folder stale and wakes the row: still no read.
+  reader.invalidate("local", "/work/app");
+  await flush();
+  expect(reads).toHaveLength(1);
+  expect(shown.at(-1)).toBe("main");
+  // Back on screen, the caller invalidates the host: the row re-reads once, at once.
+  active = true;
+  reader.invalidate("local");
+  await flush();
+  expect(reads).toHaveLength(2);
+  expect(shown.at(-1)).toBe("feature");
+  // Visible again, the five-second freshness holds.
+  reader.branch("local", "/work/app");
+  expect(reads).toHaveLength(2);
 });
 
 test("a read that lands after a newer one is dropped", async () => {

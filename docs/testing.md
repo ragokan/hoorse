@@ -57,6 +57,7 @@ timeout even though it passes from its package.
 | Code                                           | Runner                                                                                         |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Server, protocol, client, CLI and root scripts | `bun test --isolate ./path/to/file.test.ts`                                                    |
+| oc-plugin (`packages/oc-plugin`)               | `bun run test ./path/to/file.test.ts` there: a private home and PATH                           |
 | App units (NSH, `packages/app`)                | `nsh test <file>` there; CI runs the headless sweep in `packages/app/scripts/test-headless.sh` |
 
 From the repository root, `bun run t -- <file>...` picks the Bun runner for each Bun test file and
@@ -155,7 +156,7 @@ inherits PATH/locale/TERM, not account credentials. Managed system config is a s
 harness refuses it unless the caller explicitly asserts `managedConfigKnownEmpty: true`. Do not set
 that flag to bypass an isolation failure.
 
-opencode-improved launches Claude through `cc-proxy` from PATH unless its `ccProxyPath` option is
+hoorse-oc-plugin (oc-plugin) launches Claude through `cc-proxy` from PATH unless its `ccProxyPath` option is
 set (the release config uses `oci`), and either installed binary can reach real accounts.
 `openCodeEnvironment()` puts failing `cc-proxy` and `oci` stand-ins first on PATH and records
 their arguments in `<root>/test-bin/cc-proxy.log`. A fixture that builds its own PATH keeps
@@ -267,13 +268,14 @@ Two gates test a commit.
 **GitHub CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs on GitHub-hosted
 runners only, never self-hosted, with `contents: read`; every action is pinned by its full commit
 SHA. The scrub guard (gitleaks plus `.githooks/scrub-patterns.txt`) runs first and gates the rest.
-The app jobs build against the private git dependencies (opencode-improved, cc-proxy):
-`packages/protocol` is in the app's graph and imports opencode-improved subpaths, protocol
-declares it as a regular dependency, and root `bun install` hard-fails without it. They clone
-through two read-only deploy-key secrets (`OI_DEPLOY_KEY`, `CC_PROXY_DEPLOY_KEY`, created by
-`scripts/ci-keys.sh`) over per-repo SSH host aliases (`scripts/ci-private-deps.sh`); `oi-access`
-probes with the keys when they exist and anonymously otherwise, so forks and outside PRs skip
-the app jobs with a notice and the run succeeds. The app jobs are the app check, a
+The oc-plugin and app jobs build against the private cc-proxy git dependency: oc-plugin pins it,
+`packages/protocol` is in the app's graph and imports oc-plugin subpaths, and root `bun install`
+hard-fails without it. They clone it through a read-only deploy-key secret
+(`CC_PROXY_DEPLOY_KEY`, created by `scripts/ci-keys.sh`) over an SSH host alias
+(`scripts/ci-private-deps.sh`); `deps-access` probes with the key when it exists and anonymously
+otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. The
+`plugin` job runs oc-plugin's typecheck, lint and tests (`bun run test`, its private home). The
+app jobs are the app check, a
 release-bundle build, the headless sweep (five shards, balanced by measured file time) and
 experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
 `*.screens.test.*` set, on a simulator named "Hoorse NSH iPad" like `scripts/device-test.sh`).
@@ -294,7 +296,7 @@ incremental outputs that sccache does not cache.
 **The local gate** ([scripts/ci-local.ts](../scripts/ci-local.ts)) runs every job, including the
 root workspace jobs (format, typecheck, lint, knip, scripts, the protocol/client/server/CLI units,
 the harness and daemon end-to-end tests). Those stay local: fast TypeScript beside the Rust/NSH
-builds on GitHub, and the harness/daemon jobs exercise the private plugin at runtime. It tests
+builds on GitHub, and the harness/daemon jobs exercise oc-plugin at runtime. It tests
 one exact commit and requires a pass for every gate job, including any reused passes. Nothing
 schedules a run. Run builds and tests on other Macs through the build-runner script
 ([quick start](../CLAUDE.md#quick-start)).
@@ -382,11 +384,13 @@ fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`
 `sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
 counts and cached files.
 
-The app `nsh check` steps (install's generated types and the app job's check) are cached by a
+The app job's `nsh check` is cached by a
 stage key like the test key — global inputs, every file of the app and protocol trees, the exact
 NSH build and toolchain — under `~/.cache/hoorse/stage-results/`. A cached green is skipped with
 `cached (green at …)` in the log; a red deletes the green for that key (strict), and
-`--no-cache` bypasses the cache while still recording a green or removing a red key.
+`--no-cache` bypasses the cache while still recording a green or removing a red key. Install's
+generated-types `nsh check` always runs: a cached green writes no files, and knip needs
+`packages/app/.nsh/tsconfig.json` in the fresh tree.
 
 For CI reuse, documentation means `docs/`, root `*.md`, any `README.md`, `AGENTS.md` or
 `CLAUDE.md` and `LICENSE`. A Markdown fixture under a package's `src` is a test
@@ -436,15 +440,23 @@ still needs a root-cause fix.
   [daemon manifest](../test-utils/opencode-ci.ts), CLI daemon and binary smoke.
 - `server-units` runs server unit files, without the files `SERVER_UNRUN` names.
 - `harness` runs the OpenCode harness type check and tests that start real services.
+- `plugin-units` and `plugin-e2e` run oc-plugin's tests (`packages/oc-plugin`), split by whether a
+  file starts OpenCode services (`*.e2e.test.ts` and `PLUGIN_SERVICE`), each under the plugin's
+  private home and PATH (`packages/oc-plugin/test-utils/private-home.ts`); `checks` also runs its
+  typecheck and lint. Every plugin test file runs in exactly one step (ci-local.test.ts). A change
+  to oc-plugin reruns every package job too: the protocol imports it.
 - `app` runs the NSH app: its own install, `nsh check`, the release-bundle check
   (`packages/app/scripts/check-release-bundle.mjs`) and the headless sweep
-  (`packages/app/scripts/test-headless.sh`: each test file in its own process, up to four at a
-  time, device and screens tests left out; unchanged files are skipped by the result cache).
+  (`packages/app/scripts/test-headless.sh`: every `*.test.ts(x)` in the app — `src/`, `ext/`,
+  `dev/`, `native/harness/` and `App.test.tsx` — each test file in its own process, up to four at
+  a time, device and screens tests left out; unchanged files are skipped by the result cache),
+  then the app's script checks (`packages/app/scripts/test-scripts.sh`: `node --test
+  scripts/*.test.mjs` and `package-local-test.sh`).
 
 A job runs its later steps after a failed one, so one run shows every red step. A new workspace
 package needs a job, or a step and its path in an existing job, in `JOBS`. A server test file that
 runs in no step goes in `SERVER_UNRUN` with its reason; none does today. Hoorse's daemon and app
-jobs load the exact pinned plugin; the plugin repository runs its own CI.
+jobs load oc-plugin from the same tree.
 
 ### Job isolation
 
@@ -476,7 +488,7 @@ A guardian's exit does not prove its processes gone, so each run has a record in
 `~/.cache/hoorse-ci/runs/<id>/`, written under the lock before the run starts anything. Every
 guardian, step command and process a fixture launcher detaches (`spawnTestProcess`, the CLI test
 daemons) registers its PID and start time there before it runs, through `ciCommand()` in
-[ci-registry.ts](../scripts/ci-registry.ts). While jobs run, the orchestrator also registers every
+[ci-registry.ts](../packages/oc-plugin/test-utils/ci-registry.ts). While jobs run, the orchestrator also registers every
 group leader it finds under a job's registered processes, every two seconds (`adoptGroups()`):
 `bun test --parallel` runs each worker as the leader of a group of its own, which the step's
 guardian does not stop. A release-script fixture in such a group outlived its worker when a job

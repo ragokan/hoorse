@@ -48,6 +48,7 @@ export interface UserRowProps {
   images?: UserMessageImageSource[];
   attachments?: UserMessageAttachment[];
   automationLabel?: string;
+  metadata?: Record<string, unknown>;
 }
 export interface TodoRowProps {
   items: TodoEntry[];
@@ -412,6 +413,7 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
         message: message.text,
         timestamp: message.time.created,
         ...(automation ? { automationLabel: automation.label } : {}),
+        ...(message.metadata ? { metadata: message.metadata } : {}),
         ...(message.files?.length
           ? {
               images: message.files
@@ -722,6 +724,7 @@ function streamItem(row: ChatRow, created: number, turnId: string | undefined): 
         images: row.props.images,
         attachments: row.props.attachments,
         automationLabel: row.props.automationLabel,
+        metadata: row.props.metadata,
       };
     case "assistant_message":
       return { ...common, kind: row.kind, messageId: row.messageID, text: row.props.message };
@@ -790,18 +793,22 @@ function liveHeadBoundary(
     while (end > 0 && turnOf[end - 1] !== currentTurn) end--;
     let start = end;
     while (start > 0 && turnOf[start - 1] === currentTurn) start--;
-    const lastRow = rows.at(-1)?.messageID;
-    const rendered = (id: string) => lastRow === id || rows.some((row) => row.messageID === id);
+    // One pass over the rendered rows: the same set answers every message's check in this turn.
+    const rendered = new Set<string>();
+    for (const row of rows) {
+      rendered.add(row.messageID);
+      liveHeadWork.rowReads += 1;
+    }
     for (let index = end - 1; index >= start; index--) {
       const message = messages[index]!;
-      if (message.type === "assistant" && turnOf[index] === currentTurn && rendered(message.id)) {
+      if (message.type === "assistant" && turnOf[index] === currentTurn && rendered.has(message.id)) {
         lastAssistant = message.id;
         break;
       }
     }
     for (let index = start; index < end; index++) {
       const message = messages[index]!;
-      if (message.type === "assistant" && message.time.completed === undefined && turnOf[index] === currentTurn && rendered(message.id)) {
+      if (message.type === "assistant" && message.time.completed === undefined && turnOf[index] === currentTurn && rendered.has(message.id)) {
         liveAssistant = message.id;
         break;
       }
@@ -851,12 +858,13 @@ export function executionTurns(messages: readonly MessageInfo[], forkedAt: numbe
  */
 /** Test hook: full chat-stream rebuilds (a changed start, not a streamed suffix). */
 export const chatStreamWork = { fullRebuilds: 0 };
+/** Test hook: rendered-row lookups performed while placing the live head boundary. */
+export const liveHeadWork = { rowReads: 0 };
 
 export function createChatStream(sessionID: string, forkedAt?: number) {
   let messages: readonly MessageInfo[] = [];
   let snapshot: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
   let rows: ChatRow[] = [];
-  let previousProjected: StreamItem[] = [];
   let previousBoundary = -1;
   const messageRows: MessageRowCache = new WeakMap();
   const itemCache = new WeakMap<ChatRow, { turnId: string | undefined; item: StreamItem }>();
@@ -965,11 +973,9 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
       while (first < nextRows.length && !changed.has(nextRows[first]!.messageID)) first++;
       if (first < rowPrefix) rowPrefix = first;
     }
-    let projected: StreamItem[];
-    if (rowPrefix === nextRows.length && rowPrefix === rows.length && previousProjected.length === rows.length) {
-      projected = previousProjected;
-    } else {
-      projected = previousProjected.slice(0, rowPrefix);
+    // Resolve only the changed rows' items; unchanged rows keep their cached items.
+    const changedItems: StreamItem[] = [];
+    {
       let messageAt = prefix;
       for (let index = rowPrefix; index < nextRows.length; index++) {
         const row = nextRows[index]!;
@@ -987,21 +993,37 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
           cached = { turnId: turn, item: streamItem(row, created, turn) };
           itemCache.set(row, cached);
         }
-        projected.push(cached.item);
+        changedItems.push(cached.item);
       }
     }
+    const previousRowsLength = rows.length;
     rows = nextRows;
+    const itemAt = (index: number): StreamItem =>
+      index >= rowPrefix ? changedItems[index - rowPrefix]! : itemCache.get(nextRows[index]!)!.item;
     const currentTurn = turnId ?? (snapshot.running ? snapshot.turnId : undefined);
     const boundary = liveHeadBoundary(next, rows, turnOf, currentTurn);
     const same = (left: StreamItem[], right: StreamItem[]) =>
       left.length === right.length && left.every((item, index) => item === right[index]);
-    const tail = boundary === previousBoundary && rowPrefix >= boundary ? snapshot.items : projected.slice(0, boundary);
-    const head = boundary === previousBoundary && rowPrefix >= rows.length && previousProjected.length === rows.length ? snapshot.head : projected.slice(boundary);
+    let tail: StreamItem[];
+    if (boundary === previousBoundary && rowPrefix >= boundary) {
+      tail = snapshot.items;
+    } else {
+      tail = [];
+      for (let index = 0; index < boundary; index++) tail.push(itemAt(index));
+      if (same(tail, snapshot.items)) tail = snapshot.items;
+    }
+    let head: StreamItem[];
+    if (boundary === previousBoundary && rowPrefix === nextRows.length && previousRowsLength === nextRows.length) {
+      head = snapshot.head;
+    } else {
+      head = [];
+      for (let index = boundary; index < nextRows.length; index++) head.push(itemAt(index));
+      if (same(head, snapshot.head)) head = snapshot.head;
+    }
     previousBoundary = boundary;
-    previousProjected = projected;
     snapshot = {
-      items: same(tail, snapshot.items) ? snapshot.items : tail,
-      head: same(head, snapshot.head) ? snapshot.head : head,
+      items: tail,
+      head,
       running: turnId !== undefined && !failed,
       turnId: failed ? null : (turnId ?? null),
     };

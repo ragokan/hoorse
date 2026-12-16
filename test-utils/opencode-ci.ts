@@ -4,6 +4,8 @@ export const DAEMON_E2E_FILES = [
   "./src/server/retained-services.e2e.test.ts",
   "./src/server/connected-clients/connected-clients.e2e.test.ts",
   "./src/server/daemon-e2e/filesystem.e2e.test.ts",
+  "./src/server/daemon-e2e/git.e2e.test.ts",
+  "./src/server/daemon-e2e/git-repos.e2e.test.ts",
   "./src/server/daemon-e2e/daemon-shutdown.e2e.test.ts",
   "./src/server/daemon-e2e/file-download.e2e.test.ts",
   "./src/opencode/bridge.e2e.test.ts",

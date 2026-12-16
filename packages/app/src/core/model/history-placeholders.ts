@@ -8,23 +8,28 @@ import { isMessagePlaceholder } from "./fork";
 import { OVERSIZE_MESSAGE_TEXT } from "./message-index";
 import { createChatStream, type ChatStreamSnapshot } from "./rows";
 
+export const nativeHistoryWork = { projects: 0 };
+
 export function createNativeHistoryStream(sessionID: string, forkedAt?: number, sideChatCreatedAt?: number) {
   const base = createChatStream(sessionID, forkedAt);
   const placeholders = new Map<string, MessageInfo>();
   const projections = new WeakMap<MessageInfo, MessageInfo>();
   let input: readonly MessageInfo[] | undefined;
   let projected: readonly MessageInfo[] = [];
+  let projectedIdentity = true;
+  let shownThrough: number[] = [];
   let previous: ChatStreamSnapshot | undefined;
   let previousIDs: readonly string[] | undefined;
   let snapshot: ChatStreamSnapshot | undefined;
   let notices = new Map<string, StreamItem>();
 
   function project(message: MessageInfo): MessageInfo | undefined {
+    nativeHistoryWork.projects += 1;
     // OpenCode rekeys inherited fork messages, keeping their original creation times. Keep them
     // as model context, but show only messages created in the Side chat.
     if (sideChatCreatedAt !== undefined && message.time.created < sideChatCreatedAt) return undefined;
     if (!isMessagePlaceholder(message)) {
-      placeholders.delete(message.id);
+      if (placeholders.size) placeholders.delete(message.id);
       return message;
     }
     placeholders.set(message.id, message);
@@ -50,14 +55,45 @@ export function createNativeHistoryStream(sessionID: string, forkedAt?: number, 
 
   function update(messages: readonly MessageInfo[]): ChatStreamSnapshot {
     if (messages !== input) {
-      input = messages;
-      const next: MessageInfo[] = [];
-      for (const message of messages) {
-        const shown = project(message);
-        if (shown) next.push(shown);
+      const previousInput = input;
+      let prefix = 0;
+      if (previousInput) {
+        const shared = Math.min(previousInput.length, messages.length);
+        while (prefix < shared && messages[prefix] === previousInput[prefix]) prefix++;
       }
-      projected =
-        next.length === projected.length && next.every((message, index) => message === projected[index]) ? projected : next;
+      input = messages;
+      const prefixShown = prefix > 0 ? shownThrough[prefix - 1]! : 0;
+      const prefixIdentity = prefix === 0 ? true : projectedIdentity && prefixShown === prefix;
+      const suffixShown: MessageInfo[] = [];
+      let suffixIdentity = true;
+      let shownCount = prefixShown;
+      shownThrough.length = prefix;
+      for (let index = prefix; index < messages.length; index++) {
+        const message = messages[index]!;
+        const shown = project(message);
+        if (shown) {
+          suffixShown.push(shown);
+          shownCount += 1;
+          if (shown !== message) suffixIdentity = false;
+        } else {
+          suffixIdentity = false;
+        }
+        shownThrough.push(shownCount);
+      }
+      if (prefixIdentity && suffixIdentity) {
+        projected = messages;
+        projectedIdentity = true;
+      } else if (prefixIdentity) {
+        const next = messages.slice(0, prefix);
+        for (const message of suffixShown) next.push(message);
+        projected = next;
+        projectedIdentity = false;
+      } else {
+        const next = projected.slice(0, prefixShown);
+        for (const message of suffixShown) next.push(message);
+        projected = next;
+        projectedIdentity = false;
+      }
     }
     const current = base.update(projected);
     if (!placeholders.size) {

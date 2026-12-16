@@ -50,6 +50,28 @@ for (const [name, size, from] of [
   });
 }
 
+test("Android phone: the lightbox toolbar controls stay 44 pt targets with 20 pt glyphs, 4 pt apart and 8 pt in", async () => {
+  using app = await launch(ANDROID);
+  const ids = ["zoom-in", "zoom-out", "reset", "next", "close"];
+  for (const id of ids) {
+    const button = app.layout(`id:attachment-lightbox-${id}`)!;
+    expect([button.width, button.height]).toEqual([44, 44]);
+    const icon = app.layout(`id:attachment-lightbox-${id}-icon`)!;
+    expect([icon.width, icon.height]).toEqual([20, 20]);
+  }
+  const buttons = ids.map((id) => app.layout(`id:attachment-lightbox-${id}`)!);
+  for (let i = 1; i < buttons.length; i++) {
+    expect(buttons[i]!.x - (buttons[i - 1]!.x + buttons[i - 1]!.width)).toBe(4);
+  }
+  const toolbar = app.layout("id:attachment-lightbox-toolbar")!;
+  expect(ANDROID.width - (toolbar.x + toolbar.width)).toBe(8);
+  expect(toolbar.y).toBe(8);
+  expect(app.accessibility("id:attachment-lightbox-zoom-in")?.disabled).toBe(false);
+  expect(app.accessibility("id:attachment-lightbox-zoom-out")?.disabled).toBe(true);
+  expect(app.accessibility("id:attachment-lightbox-reset")?.disabled).toBe(true);
+  expect(app.count("id:attachment-lightbox-previous")).toBe(0);
+});
+
 test("swipes at the first and last images do nothing (no wrap-around)", async () => {
   const app = await launch(ANDROID);
   // At the first image a swipe right has no previous page.

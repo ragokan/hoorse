@@ -1,14 +1,9 @@
 import "@hoorse/protocol/arktype.config";
-import { readFile } from "node:fs/promises";
 import { type } from "arktype";
 import type pino from "pino";
-import { ensurePrivateFileAsync, writePrivateFileAtomicSync } from "../private-files.js";
+import { writePrivateFileAtomicSync } from "../private-files.js";
+import { Identity, loadPrivateJsonFile } from "./completion-store.js";
 
-import { codePointLength } from "@hoorse/protocol/arktype";
-
-const Identity = type("string > 0").narrow(
-  (id, ctx) => codePointLength(id) <= 256 || ctx.mustBe("at most 256 characters"),
-);
 const Record = type({ sessionID: Identity, turn: Identity, createdAt: "number" });
 const Records = Record.array().atMostLength(129);
 export type PendingCompletion = typeof Record.infer;
@@ -21,15 +16,13 @@ export class PendingCompletions {
     private readonly logger: pino.Logger,
   ) {}
   async load(): Promise<PendingCompletion[]> {
-    try {
-      const text = await readFile(this.file, "utf8");
-      await ensurePrivateFileAsync(this.file);
-      for (const record of Records.assert(JSON.parse(text)))
-        this.records.set(record.sessionID, record);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-        this.logger.warn({ err: error }, "Could not load pending completions");
-    }
+    const loaded = await loadPrivateJsonFile(
+      this.file,
+      Records,
+      this.logger,
+      "Could not load pending completions",
+    );
+    for (const record of loaded ?? []) this.records.set(record.sessionID, record);
     return [...this.records.values()];
   }
   set(record: PendingCompletion): void {

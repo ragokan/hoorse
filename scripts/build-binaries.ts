@@ -64,7 +64,7 @@ for (const target of selected) {
     conditions: ["production"],
     // The pinned plugin exports generated validators. Include it in this build's AOT scope so
     // those modules resolve against the same ArkType runtime as Hoorse.
-    plugins: [precompile.bun({ cwd: root, dependencies: { "opencode-improved": "aot" } })],
+    plugins: [precompile.bun({ cwd: root, dependencies: { "hoorse-oc-plugin": "aot" } })],
     compile: {
       target: `bun-${target}` as Bun.Build.CompileTarget,
       outfile,

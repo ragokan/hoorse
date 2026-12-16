@@ -6,7 +6,7 @@ import pino from "pino";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { startOpenCode, type OpenCodeService } from "../../../../../test-utils/opencode.js";
 import { startFakeModel } from "../../../../../test-utils/opencode-model.js";
-import { OPENCODE_IMPROVED_ROOT } from "../../../../../test-utils/opencode-plugin.js";
+import { OC_PLUGIN_ROOT } from "../../../../../test-utils/opencode-plugin.js";
 import { waitFor } from "../../../../../test-utils/bun.js";
 import { OpenCodeBridge } from "../../opencode/index.js";
 import { openCodeRpcMethods } from "@hoorse/protocol/opencode-rpc-methods";
@@ -45,7 +45,7 @@ const consumers: PushNotifications[] = [];
 beforeAll(async () => {
   service = await startOpenCode({
     config: model.config,
-    plugins: [OPENCODE_IMPROVED_ROOT],
+    plugins: [OC_PLUGIN_ROOT],
     managed: true,
   });
   serviceFile = join(service.root, "test-service.json");

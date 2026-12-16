@@ -7,6 +7,7 @@ import type { ExtDaemon } from "../../core/ext/daemon";
 import type { ConnectionStatus } from "../../core/hosts/connection";
 import type { HostStore } from "../../core/stores/host-store";
 import { pinUsageWindow, parseUsagePreferences } from "../../core/ext/usage/preferences";
+import { updateUsagePreferences, usagePreferences } from "./state";
 import {
   AZURE_COST_WINDOWS,
   azureCostWindow,
@@ -82,6 +83,19 @@ it("keeps previously saved pins and drops an Azure pin of another shape", () => 
   const read = (value: unknown) => parseUsagePreferences(value);
   expect(read({ pins: [{ sourceId: "claude", windowId: "5h" }] }).pins).toEqual([{ sourceId: "claude", windowId: "5h" }]);
   expect(read({ pins: [{ sourceId: "azure", windowId: "all" }, { sourceId: "azure" }] }).pins).toEqual([]);
+});
+
+it("reuses the parsed usage preferences until the stored settings object changes", () => {
+  const first = usagePreferences();
+  expect(usagePreferences()).toBe(first);
+  updateUsagePreferences((current) => ({
+    ...current,
+    displayAs: current.displayAs === "used" ? "remaining" : "used",
+  }));
+  const next = usagePreferences();
+  expect(next).not.toBe(first);
+  expect(usagePreferences()).toBe(next);
+  updateUsagePreferences(() => ({ displayAs: "used", pins: null, serverId: null }));
 });
 
 it("pins one Azure window per device, replacing the earlier one", () => {

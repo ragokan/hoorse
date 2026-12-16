@@ -1,4 +1,4 @@
-import { OPENCODE_IMPROVED_ROOT } from "../../../../test-utils/opencode-plugin";
+import { OC_PLUGIN_ROOT } from "../../../../test-utils/opencode-plugin";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -970,7 +970,7 @@ test("a booted daemon carries native calls through its admitted WebSocket", asyn
 
 test("the daemon UI registry exactly matches the composed plugin UI methods", async () => {
   const scoped = await isolatedOpenCode({
-    plugins: [join(OPENCODE_IMPROVED_ROOT, "src/runtime/fixtures/rpc-probe")],
+    plugins: [join(OC_PLUGIN_ROOT, "src/runtime/fixtures/rpc-probe")],
   });
   let daemon: Awaited<ReturnType<typeof createTestHoorseDaemon>> | undefined;
   let socket: Awaited<ReturnType<typeof openSessionSocket>> | undefined;
@@ -1101,7 +1101,7 @@ test("the daemon UI registry exactly matches the composed plugin UI methods", as
   }
 }, 30_000);
 
-const PLUGIN = OPENCODE_IMPROVED_ROOT;
+const PLUGIN = OC_PLUGIN_ROOT;
 
 test("UI archive admits readers and writers", async () => {
   const scoped = await isolatedOpenCode({ plugins: [PLUGIN] });
@@ -1562,7 +1562,7 @@ test("a provider read is host-wide: the Azure config read creates no project for
 });
 
 test("two Hoorse clients share OpenCode marks and recover them only on the same database", async () => {
-  const scoped = await isolatedOpenCode({ plugins: [OPENCODE_IMPROVED_ROOT] });
+  const scoped = await isolatedOpenCode({ plugins: [OC_PLUGIN_ROOT] });
   const controlFolder = join(scoped.env.XDG_DATA_HOME!, "opencode-improved/control");
   let allowNative = true;
   const daemon = await createTestHoorseDaemon({

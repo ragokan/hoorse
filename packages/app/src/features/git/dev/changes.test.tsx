@@ -1,0 +1,413 @@
+// The Changes tab over the fixture Core: the composer pill opens it, the changed-files list (NSH
+// List) shows Staged / Changes / Untracked, the diff viewer renders a file's patch (unified / split,
+// wrap, hide whitespace, collapse), stage/unstage/discard (with confirmation) work through the
+// daemon RPCs, a folder holding several repositories gets the repository switcher and the pill sums
+// their totals, and the tab has its states (offline, not a repository, no Track C fallback).
+//   nsh test src/features/git/dev/changes.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+import { FOLDERS } from "../../../core/fixtures";
+
+const ENTRY = "./Entry.tsx";
+const ROUTE_KEY = "@hoorse:app/last-route";
+const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
+const MAC = { platform: "macos" as const, width: 1440, height: 900 };
+const PANEL_KEY = "@hoorse:app/side-panel";
+/** A saved side panel left closed, so the column (wide, two-pane) presentation is the one used. */
+const CLOSED_PANEL = JSON.stringify({ version: 1, width: 780, panels: { [`local\u0000${FOLDERS.aurora}\u0000ses_fx_idle`]: { tabs: [], activeTabId: "files", previewTabId: null, open: false } } });
+const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const ALPHA = FOLDERS.aurora + "/alpha";
+
+function has(app: App, selector: string): boolean {
+  return app.count(selector) > 0;
+}
+
+async function openMac(): Promise<App> {
+  const app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  return app;
+}
+
+async function openChanges(app: App): Promise<void> {
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-list");
+}
+
+test("the composer diff pill is a button that opens the Changes tab with the file list and the diff", async () => {
+  const app = await openMac();
+  expect(app.accessibility("id:composer-diff-stat-pill")?.role).toBe("button");
+  expect(app.accessibility("id:composer-diff-stat-pill")?.label).toContain("Changes");
+  await openChanges(app);
+  // Two changed files in the fixture default: one modified (src/dispatch/backoff.ts), one untracked (test/jitter.test.ts).
+  expect(has(app, "id:git-group-unstaged")).toBe(true);
+  expect(has(app, "id:git-group-untracked")).toBe(true);
+  expect(has(app, "id:git-file-unstaged-src/dispatch/backoff.ts")).toBe(true);
+  expect(has(app, "id:git-file-untracked-test/jitter.test.ts")).toBe(true);
+  // The summary explains both parts of the pill: uncommitted changes and commits ahead of the base.
+  await app.waitFor("id:git-summary");
+  expect(has(app, "id:git-summary-uncommitted")).toBe(true);
+  expect(has(app, "id:git-summary >> text:Uncommitted changes")).toBe(true);
+  // No commits ahead: that row is hidden (a zero row says nothing); the name shows once.
+  expect(has(app, "id:git-summary-ahead-row")).toBe(false);
+  expect(has(app, "id:git-summary >> text:Commits ahead of main")).toBe(false);
+  expect(has(app, "id:git-repo-single")).toBe(true);
+  expect(has(app, "id:git-list-title")).toBe(false);
+  // A wide column shows the list and the first file's diff side by side (split available).
+  expect(has(app, "id:git-wide-layout")).toBe(true);
+  await app.waitFor("id:git-diff-list");
+  expect(has(app, "id:git-diff-row")).toBe(true);
+  app.dispose();
+});
+
+test("stage, unstage and discard (with a confirmation dialog that can be cancelled)", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  // The first file is auto-selected on wide: its diff and its actions show.
+  await app.waitFor("id:git-stage-file");
+  expect(has(app, "id:git-discard-file")).toBe(true);
+  // Stage backoff.ts: it moves from Changes to Staged.
+  await app.press("id:git-stage-file");
+  await app.waitFor("id:git-group-staged");
+  expect(has(app, "id:git-file-staged-src/dispatch/backoff.ts")).toBe(true);
+  await app.waitFor("id:git-unstage-file");
+  // Unstage it again: back in Changes.
+  await app.press("id:git-unstage-file");
+  await app.waitUntil(() => !has(app, "id:git-group-staged"));
+  expect(has(app, "id:git-file-unstaged-src/dispatch/backoff.ts")).toBe(true);
+  // Discard the untracked file: the confirm dialog names it; Cancel keeps it.
+  await app.press("id:git-file-untracked-test/jitter.test.ts");
+  await app.waitFor("id:git-discard-file");
+  await app.press("id:git-discard-file");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts().some((text) => text.includes("Discard changes to test/jitter.test.ts"))).toBe(true);
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(has(app, "id:git-file-untracked-test/jitter.test.ts")).toBe(true);
+  // Confirm: the file is removed from the list.
+  await app.press("id:git-discard-file");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !has(app, "id:git-file-untracked-test/jitter.test.ts"));
+  expect(has(app, "id:git-group-untracked")).toBe(false);
+  app.dispose();
+});
+
+test("diff controls: unified/split, wrap, hide whitespace, collapse and expand", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-diff-list");
+  // Wide: the diff defaults to split (two side cells per row).
+  expect(app.shows("id:git-diff-split-row")).toBe(true);
+  expect(has(app, "id:git-diff-hunk")).toBe(true);
+  // Unified: one line cell per row, the split pairs gone.
+  await app.press("id:git-diff-unified");
+  await app.waitFor("id:git-diff-line");
+  // The split pairs are no longer drawn.
+  expect(has(app, "id:git-diff-split-row")).toBe(false);
+  // Wrap, hide whitespace and collapse toggle without losing the file.
+  await app.press("id:git-diff-wrap");
+  await app.press("id:git-diff-hide-whitespace");
+  await app.press("id:git-diff-collapse");
+  await app.waitFor("id:git-diff-collapsed");
+  await app.press("id:git-diff-collapse");
+  await app.waitFor("id:git-diff-list");
+  // Back to split.
+  await app.press("id:git-diff-split");
+  await app.waitFor("id:git-diff-split-row");
+  app.dispose();
+});
+
+test("a folder of nested repositories: the pill sums them, the switcher lists them and picks by changes", async () => {
+  const app = await openMac();
+  await app.host.send("git.nested");
+  // The parent folder is not a repository: the pill sums the repositories' uncommitted lines, alpha +3
+  // and beta +1 (commits ahead are read only by the open Changes tab).
+  await app.waitFor("text:+4");
+  await openChanges(app);
+  // More than one repository: the repo switcher (UI Select) shows alpha, the first with changes.
+  await app.waitFor("id:git-repo-switcher");
+  expect(has(app, "id:git-repo-single")).toBe(false);
+  expect(app.texts()).toContain("Uncommitted changes");
+  await app.waitFor("text:Commits ahead of main");
+  // alpha's one commit ahead (+1 −0) is part of the summary; the pill above showed +4 = +3 (alpha)
+  // +1 (beta) uncommitted: the pill is the sum of the repositories' "Uncommitted changes" parts.
+  expect(has(app, "id:git-summary-ahead")).toBe(true);
+  expect(app.texts()).toContain("1 commit");
+  // Switch to beta: its one changed file shows and the commits-ahead part drops to 0.
+  await app.press("id:git-repo-switcher");
+  await app.waitFor("id:git-repo-option-beta");
+  await app.press("id:git-repo-option-beta");
+  await app.waitFor("id:git-file-unstaged-b.txt");
+  await app.waitUntil(() => !has(app, "id:git-summary-ahead-row"));
+  // The gamma submodule is listed in the switcher too.
+  await app.press("id:git-repo-switcher");
+  await app.waitFor("id:git-repo-option-gamma");
+  expect(app.texts().some((text) => text.includes("submodule"))).toBe(true);
+  app.dispose();
+});
+
+test("opening a repository explicitly selects it; not a repository and offline states; no Track C fallback", async () => {
+  const app = await openMac();
+  await app.host.send("git.nested");
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.host.send("git.open-repository", { repoRoot: FOLDERS.aurora + "/beta" });
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-unstaged-b.txt");
+  expect(has(app, "id:git-repo-switcher")).toBe(true);
+  // Offline: the tab says so instead of showing stale files; back online it reads again.
+  await app.host.send("git.link", { status: "offline" });
+  // While offline the tab says so (the saved repo list stays so nothing blanks on a blip; the diff
+  // and the list both read again when the host is back).
+  await app.waitFor("id:git-diff-offline");
+  await app.host.send("git.link", { status: "online" });
+  await app.waitFor("id:git-diff-list");
+  await app.waitFor("id:git-file-list");
+  // Track C's real components are mounted through the contract slots (no fallback list is shown).
+  await app.waitFor("id:git-commit-box");
+  expect(has(app, "id:git-branch-button")).toBe(true);
+  expect(has(app, "id:git-sync-actions")).toBe(true);
+  expect(has(app, "id:git-history-section")).toBe(true);
+  expect(has(app, "id:git-commits-fallback")).toBe(false);
+  app.dispose();
+});
+
+test("without Track C's components the tab falls back to its own commits-ahead list", async () => {
+  const app = await openMac();
+  await app.host.send("git.nested");
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.host.send("git.no-track-c");
+  await app.host.send("git.open-changes");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-list");
+  // The fallback lists alpha's commit (from the same git.commits read the summary uses).
+  await app.waitFor("id:git-commits-fallback");
+  await app.waitFor("id:git-commit-row-a1b2c3d");
+  expect(has(app, "id:git-history-section")).toBe(false);
+  expect(has(app, "id:git-commit-box")).toBe(false);
+  app.dispose();
+});
+
+test("a folder that is not a repository shows the not-a-repository state", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-file-list");
+  // The folder stops being a repository (as if its .git went away) and the tab re-reads.
+  await app.host.send("git.no-repo", { directory: FOLDERS.aurora });
+  await app.waitFor("id:git-not-repo");
+  expect(app.texts().some((text) => text.includes("Not a Git repository"))).toBe(true);
+  app.dispose();
+});
+
+test("phone: the sheet lists the files, a tap drills into the diff with a Back button, and the toolbar is touch-sized", async () => {
+  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-list");
+  // Compact: no list rail beside a diff; tapping a file drills into the diff pane.
+  expect(has(app, "id:git-wide-layout")).toBe(false);
+  expect(has(app, "id:git-drill-back")).toBe(false);
+  await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
+  await app.waitFor("id:git-diff-list");
+  // Compact diff: unified only (no Split), one line-number column, the path only in the back row.
+  expect(has(app, "id:git-diff-mode")).toBe(false);
+  expect(has(app, "id:git-diff-split")).toBe(false);
+  expect(has(app, "id:diff-line-number")).toBe(true);
+  expect(has(app, "id:diff-old-line")).toBe(false);
+  expect(has(app, "id:diff-new-line")).toBe(false);
+  expect(has(app, "id:git-diff-path")).toBe(false);
+  await app.waitFor("id:git-drill-back");
+  expect(has(app, "id:git-drill-header")).toBe(true);
+  expect(has(app, "id:git-file-list")).toBe(false);
+  // The Back button is a touch target (44 pt).
+  const back = app.layout("id:git-drill-back")!;
+  expect(back.width).toBe(44);
+  expect(back.height).toBe(44);
+  await app.press("id:git-drill-back");
+  await app.waitFor("id:git-file-list");
+  expect(has(app, "id:git-diff-list")).toBe(false);
+  app.dispose();
+});
+
+test("stage all / unstage all act on the section's files; tree toggle groups by folder and expands", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-file-list");
+  // Stage all in Changes (one file): it moves to Staged; Unstage all brings it back.
+  await app.press("id:git-stage-all-unstaged");
+  await app.waitFor("id:git-group-staged");
+  expect(has(app, "id:git-file-staged-src/dispatch/backoff.ts")).toBe(true);
+  expect(has(app, "id:git-group-unstaged")).toBe(false);
+  // The untracked file stays where it was: only the section's files are staged.
+  expect(has(app, "id:git-file-untracked-test/jitter.test.ts")).toBe(true);
+  await app.press("id:git-unstage-all-staged");
+  await app.waitUntil(() => !has(app, "id:git-group-staged"));
+  expect(has(app, "id:git-file-unstaged-src/dispatch/backoff.ts")).toBe(true);
+  // Tree presentation: folders collapsed first (src, test), expanding one shows its file.
+  await app.press("id:git-list-tree-toggle");
+  await app.waitFor("id:git-dir-unstaged-src");
+  expect(has(app, "id:git-dir-untracked-test")).toBe(true);
+  expect(has(app, "id:git-file-unstaged-src/dispatch/backoff.ts")).toBe(false);
+  await app.press("id:git-dir-unstaged-src");
+  await app.waitFor("id:git-dir-unstaged-src/dispatch");
+  await app.press("id:git-dir-unstaged-src/dispatch");
+  await app.waitFor("id:git-file-unstaged-src/dispatch/backoff.ts");
+  // Collapsing the parent hides the file again.
+  await app.press("id:git-dir-unstaged-src");
+  await app.waitUntil(() => !has(app, "id:git-file-unstaged-src/dispatch/backoff.ts"));
+  // Back to the flat grouped list.
+  await app.press("id:git-list-tree-toggle");
+  await app.waitFor("id:git-file-unstaged-src/dispatch/backoff.ts");
+  app.dispose();
+});
+
+test("diff states: binary, too large, no lines, clean tree and a diff error that can be retried", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-diff-list");
+  // Edit the repository: a binary file, a file over the cap and an empty-diff file; emit filesystem.changed.
+  await app.host.send("git.edit", {
+    directory: FOLDERS.aurora,
+    files: [
+      { file: "assets/logo.png", status: "modified", patch: "", binary: true },
+      { file: "big.txt", status: "modified", patch: "@@ -1,1 +1,2 @@\n a\n+b", tooLarge: true },
+      { file: "same.txt", status: "modified", patch: "" },
+    ],
+  });
+  await app.waitFor("id:git-file-unstaged-assets/logo.png");
+  await app.press("id:git-file-unstaged-assets/logo.png");
+  await app.waitFor("id:git-diff-binary");
+  await app.press("id:git-file-unstaged-big.txt");
+  await app.waitFor("id:git-diff-too-large");
+  await app.press("id:git-file-unstaged-same.txt");
+  await app.waitFor("id:git-diff-no-lines");
+  // A refused diff read shows the error and Retry reads again.
+  await app.press("id:git-file-unstaged-big.txt");
+  await app.waitFor("id:git-diff-too-large");
+  await app.host.send("git.fail", { key: "diff", message: "Could not read the diff: permission denied." });
+  await app.press("id:git-refresh");
+  await app.waitFor("id:git-diff-error");
+  expect(app.texts().some((text) => text.includes("permission denied"))).toBe(true);
+  await app.host.send("git.fail", { key: "diff", message: null });
+  await app.press("id:git-diff-error-retry");
+  await app.waitFor("id:git-diff-too-large");
+  // A clean repository: the empty state, no selected diff.
+  await app.host.send("git.edit", { directory: FOLDERS.aurora, files: [] });
+  await app.waitFor("id:git-clean-tree");
+  expect(has(app, "id:git-diff-none")).toBe(true);
+  expect(has(app, "id:git-diff-list")).toBe(false);
+  app.dispose();
+});
+
+test("repository errors and status errors show Retry; Refresh asks discovery to scan again; truncation is named", async () => {
+  const app = await openMac();
+  // Discovery fails: the tab says so and Retry reads again once the host answers.
+  await app.host.send("git.fail", { key: "repos", message: "Folder not found." });
+  await app.host.send("git.open-changes");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-repos-error");
+  expect(app.texts().some((text) => text.includes("Folder not found."))).toBe(true);
+  expect(has(app, "id:git-file-list")).toBe(false);
+  await app.host.send("git.fail", { key: "repos", message: null });
+  await app.press("id:git-repos-retry");
+  await app.waitFor("id:git-file-list");
+  // Truncated discovery shows the banner; the toolbar's Refresh calls git.repos with refresh: true.
+  await app.host.send("git.truncated", { value: true });
+  await app.host.send("git.emit", { directory: FOLDERS.aurora });
+  await app.press("id:git-refresh");
+  await app.waitFor("id:git-repos-truncated");
+  await app.host.send("git.stats");
+  await app.waitUntil(() => {
+    const raw = app.storage()["@hoorse:git-dev/stats"];
+    if (!raw) return false;
+    const stats = JSON.parse(raw) as { repos: { refresh: boolean }[] };
+    return stats.repos.some((call) => call.refresh);
+  });
+  // The status read fails: the repository's list pane shows the error and its Retry re-reads it.
+  await app.host.send("git.fail", { key: "status", message: "Not a Git repository." });
+  await app.press("id:git-refresh");
+  await app.waitFor("id:git-status-error");
+  await app.host.send("git.fail", { key: "status", message: null });
+  await app.press("id:git-status-retry");
+  await app.waitFor("id:git-file-list");
+  app.dispose();
+});
+
+test("hide whitespace refetches with ignoreWhitespace; diff Refresh reads again", async () => {
+  const app = await openMac();
+  await openChanges(app);
+  await app.waitFor("id:git-diff-list");
+  await app.host.send("git.stats");
+  await app.waitUntil(() => Boolean(app.storage()["@hoorse:git-dev/stats"]));
+  const diffCalls = () => (JSON.parse(app.storage()["@hoorse:git-dev/stats"] ?? "{}") as { diff?: { ignoreWhitespace: boolean }[] }).diff ?? [];
+  const before = diffCalls().length;
+  await app.press("id:git-diff-hide-whitespace");
+  await app.waitUntil(() => {
+    return app.storage()["@hoorse:git-dev/stats"] !== undefined;
+  });
+  // Ask for fresh stats after the refetch settles.
+  await app.wait(150);
+  await app.host.send("git.stats");
+  await app.waitUntil(() => diffCalls().some((call) => call.ignoreWhitespace));
+  expect(diffCalls()[0]?.ignoreWhitespace).toBe(false);
+  const afterHide = diffCalls().length;
+  await app.press("id:git-refresh");
+  await app.host.send("git.stats");
+  await app.waitUntil(() => {
+    try { return diffCalls().length > afterHide; } catch { return false; }
+  });
+  app.dispose();
+});
+
+test("the pill lands on the only repository with uncommitted changes; Track C's history opens a commit diff and Back returns", async () => {
+  const app = await openMac();
+  await app.host.send("git.nested");
+  await app.waitFor("text:+4");
+  // Beta becomes clean: only alpha has uncommitted changes now (the pill follows after the writes settle),
+  // so the pill opens the tab on alpha.
+  await app.host.send("git.edit", { directory: FOLDERS.aurora + "/beta", files: [] });
+  await app.waitFor("text:+3", { timeout: 8000 });
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-unstaged-a.txt");
+  expect(has(app, "id:git-repo-switcher")).toBe(true);
+  // Opening a commit from Track C's history shows its commit diff; Back goes to the changes body.
+  await app.waitFor("id:git-history-section");
+  await app.waitFor("id:git-commit-row-a1b2c3d");
+  await app.press("id:git-commit-row-a1b2c3d");
+  await app.waitFor("id:git-commit-diff");
+  await app.waitFor("id:git-commit-file-a.txt");
+  expect(has(app, "id:git-file-list")).toBe(false);
+  await app.press("id:git-commit-diff-back");
+  await app.waitFor("id:git-file-list");
+  expect(has(app, "id:git-commit-diff")).toBe(false);
+  app.dispose();
+});
+
+test("phone: stage/unstage actions are touch-sized buttons inside the drill-in; files rows are 44 pt", async () => {
+  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:changes-tab");
+  await app.waitFor("id:git-file-list");
+  const row = app.layout("id:git-file-unstaged-src/dispatch/backoff.ts")!;
+  expect(row.height).toBeGreaterThanOrEqual(43.5);
+  await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
+  await app.waitFor("id:git-diff-list");
+  // The action buttons are md-sized (44 pt) on touch.
+  const stage = app.layout("id:git-stage-file")!;
+  expect(stage.height).toBeGreaterThanOrEqual(43.5);
+  await app.press("id:git-stage-file");
+  await app.waitFor("id:git-unstage-file");
+  await app.press("id:git-unstage-file");
+  await app.waitFor("id:git-stage-file");
+  // Back to the list: the file is in Changes again.
+  await app.press("id:git-drill-back");
+  await app.waitFor("id:git-file-unstaged-src/dispatch/backoff.ts");
+  app.dispose();
+});

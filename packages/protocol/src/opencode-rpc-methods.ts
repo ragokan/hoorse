@@ -52,4 +52,6 @@ export const openCodeRpcMethods = {
   "projects.list": { permissions: ["session.read"], folder: "control" },
   "projects.hide": { permissions: ["session.manage"], folder: "control" },
   "projects.hidden.list": { permissions: ["session.read"], folder: "control" },
+  // The Work card's live state: gh and git reads, cached in the plugin.
+  "work.state": { permissions: ["session.read"], folder: "control", timeoutMs: 30_000 },
 } satisfies Readonly<Record<string, OpenCodeRpcMethod>>;

@@ -16,7 +16,6 @@ import {
 import { fakeTime, flushMicrotasks } from "./fake-time";
 import type { WebSocketFactory, WebSocketLike } from "../daemon-client-transport-types";
 import { encodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/file-transfer";
-import { TextFrameInflater } from "@hoorse/protocol/binary-frames/compressed-text-codec";
 
 const URL_ = "ws://127.0.0.1:3737/ws";
 const CLIENT_ID = "wire-client-1";
@@ -253,12 +252,13 @@ function makeClient(harness: Harness, overrides: Record<string, unknown> = {}): 
     clientType: "mobile",
     appVersion: "nsh-0.8.20",
     clientInfo: { platform: "desktop", name: "studio", osVersion: "macOS 26.1" },
-    // Mirrors src/core/hosts/text-frames.ts: one inflater per connection with a text decoder.
-    createTextFrameReader: () => {
-      const inflater = new TextFrameInflater();
-      const decoder = new TextDecoder();
-      return { read: (frame: Uint8Array) => decoder.decode(inflater.inflate(frame)) };
-    },
+    // The scripted daemon sends no compressed frames here; hosts/client-wire.test.ts reads them
+    // with the native inflater on QuickJS. The reader's presence asks the daemon for `deflate`.
+    createTextFrameReader: () => ({
+      read: () => {
+        throw new Error("No compressed frames in the wire capture");
+      },
+    }),
     // The app reads ~/.hoorse/local-credential fresh on every attempt (hosts/discovery.ts).
     localCredential: async () => TOKEN,
     connectTimeoutMs: 4000,
@@ -692,6 +692,76 @@ test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign
     { report },
   );
   expect(costs).toEqual(report);
+
+  // The daemon git RPCs: status, per-file diff, stage, commit and sync frames and results.
+  const gitStatus = await rpc(
+    harness,
+    0,
+    () => client.getGitStatus("/work/repo"),
+    { type: "git.status.request", directory: "/work/repo" },
+    "git.status.response",
+    {
+      isRepo: true,
+      branch: "main",
+      detached: false,
+      unborn: false,
+      upstream: "origin/main",
+      ahead: 1,
+      behind: 0,
+      operation: null,
+      files: [
+        {
+          path: "a.ts",
+          index: ".",
+          worktree: "M",
+          untracked: false,
+          staged: false,
+          additions: 2,
+          deletions: 1,
+          stagedAdditions: 0,
+          stagedDeletions: 0,
+        },
+      ],
+      error: null,
+    },
+  );
+  expect(gitStatus).toMatchObject({ isRepo: true, branch: "main", ahead: 1, files: [{ path: "a.ts" }] });
+  const gitDiff = await rpc(
+    harness,
+    0,
+    () => client.getGitDiff({ directory: "/work/repo", path: "a.ts", staged: false }),
+    { type: "git.diff.request", directory: "/work/repo", path: "a.ts", staged: false },
+    "git.diff.response",
+    { file: { path: "a.ts", status: "modified", patch: "+x", additions: 1, deletions: 0, tooLarge: false }, error: null },
+  );
+  expect(gitDiff.file).toMatchObject({ path: "a.ts", additions: 1 });
+  const staged = await rpc(
+    harness,
+    0,
+    () => client.stageGitPaths("/work/repo", { paths: ["a.ts"] }),
+    { type: "git.stage.request", directory: "/work/repo", paths: ["a.ts"] },
+    "git.stage.response",
+    { error: null },
+  );
+  expect(staged).toEqual({ error: null });
+  const committed = await rpc(
+    harness,
+    0,
+    () => client.commitGitChanges("/work/repo", { message: "fix a" }),
+    { type: "git.commit.request", directory: "/work/repo", message: "fix a" },
+    "git.commit.response",
+    { error: null, sha: "a".repeat(40) },
+  );
+  expect(committed).toEqual({ error: null, sha: "a".repeat(40) });
+  const synced = await rpc(
+    harness,
+    0,
+    () => client.syncGit("/work/repo", "push"),
+    { type: "git.sync.request", directory: "/work/repo", action: "push" },
+    "git.sync.response",
+    { ok: true, error: null, summary: "Pushed" },
+  );
+  expect(synced).toEqual({ ok: true, error: null, summary: "Pushed" });
 
   await closeQuietly(client);
 });

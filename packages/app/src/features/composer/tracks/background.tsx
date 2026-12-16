@@ -3,7 +3,7 @@
 // while it runs), its log path with Copy, Stop and Dismiss. Finished work is kept up to ten.
 import { cleanup, Clipboard, computed, effect, type JSX, Scroll, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
-import { appDataActive, pollWhileAppDataActive } from "../../../app";
+import { appDataActive, pollWhileAppDataActive, whileAppDataActive } from "../../../app";
 import {
   formatDuration,
   isNotFound,
@@ -436,8 +436,12 @@ function RowText(props: {
 
 function Elapsed(props: { startedAt: string }) {
   const now = signal(Date.now());
-  const timer = setInterval(() => now.set(Date.now()), 1000);
-  cleanup(() => clearInterval(timer));
+  // Tick only while the app is seen; on return the label catches up at once.
+  whileAppDataActive(() => {
+    now.set(Date.now());
+    const timer = setInterval(() => now.set(Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
   return <>{formatDuration(now() - Date.parse(props.startedAt))}</>;
 }
 

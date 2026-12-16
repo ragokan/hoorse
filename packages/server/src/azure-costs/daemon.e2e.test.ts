@@ -57,7 +57,8 @@ async function ask(
   const socket = await openSessionSocket(daemon.port);
   try {
     socket.send({ type: "azure.costs.get.request", ...request });
-    return (await socket.reply("azure.costs.get.response", request.requestId)).payload.report;
+    return (await socket.reply("azure.costs.get.response", request.requestId, { timeout: 30_000 }))
+      .payload.report;
   } finally {
     socket.close();
   }

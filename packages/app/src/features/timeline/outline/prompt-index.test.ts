@@ -2,8 +2,10 @@
 // (OpenCode 2.5.1 #68219). IDs do not sort in transcript order: a queued prompt keeps its admission
 // ID and can sort before a reply delivered ahead of it, so ID order alone would hide that reply too.
 import { describe, expect, test } from "nsh/test";
+import type { MessageInfo } from "../../../core";
+import { createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import type { ChatPromptIndex } from "./model";
-import { visiblePromptIndex } from "./prompt-index";
+import { readPromptIndex, visiblePromptIndex } from "./prompt-index";
 
 const index = (ids: string[]): ChatPromptIndex => ({
   epoch: "e",
@@ -40,5 +42,33 @@ describe("visiblePromptIndex", () => {
   test("a boundary outside the index falls back to ID order", () => {
     const value = visiblePromptIndex(index(["msg_1", "msg_2", "msg_4", "msg_3", "msg_5"]), [], { messageID: "msg_25" });
     expect(ids(value)).toEqual(["msg_1", "msg_2"]);
+  });
+});
+
+describe("readPromptIndex", () => {
+  test("a kept index continues with new prompts without repeating the page it already read", async () => {
+    const core = createFixtureCore();
+    const fake = fixtureTransport(core);
+    const host = core.host("local")!;
+    const sessionID = fixtureIds.longTimeline;
+    const epoch = () => "e";
+    const first = await readPromptIndex({ host, sessionID, epoch });
+    const timeline = fake.timelines.get(sessionID)!;
+    const nextID = "msg_ffffffffffffzzzzzzzzzzzzzz";
+    fake.timelines.set(sessionID, {
+      ...timeline,
+      messages: [
+        ...timeline.messages,
+        { id: nextID, type: "user", text: "A new prompt.", time: { created: Date.now() } } as MessageInfo,
+      ],
+    });
+    const second = await readPromptIndex({ host, sessionID, epoch, kept: first });
+    expect(second.prompts.map((prompt) => prompt.messageID)).toEqual([
+      ...first.prompts.map((prompt) => prompt.messageID),
+      nextID,
+    ]);
+    // Reading again with nothing new keeps the prompt list as it is.
+    const third = await readPromptIndex({ host, sessionID, epoch, kept: second });
+    expect(third.prompts.map((prompt) => prompt.messageID)).toEqual(second.prompts.map((prompt) => prompt.messageID));
   });
 });

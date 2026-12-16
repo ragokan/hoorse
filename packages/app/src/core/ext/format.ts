@@ -4,13 +4,32 @@ import { formatTimeOfDay } from "../time";
 
 const LOCALE = "en-US";
 
-function formatDate(date: Date, options: Intl.DateTimeFormatOptions): string {
-  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(LOCALE, options).format(date) : String(date);
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = [options.weekday, options.month, options.day, options.year, options.hour, options.minute, options.second].join("|");
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(LOCALE, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
 }
+
+function formatDate(date: Date, options: Intl.DateTimeFormatOptions): string {
+  return Number.isFinite(date.getTime()) ? dateFormatter(options).format(date) : String(date);
+}
+
+const numberFormatters = new Map<number, Intl.NumberFormat>();
 
 /** `Intl.NumberFormat("en-US", { maximumFractionDigits })`: "1,234.5", "12". */
 export function formatNumber(value: number, maximumFractionDigits = 3): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits }).format(value);
+  let formatter = numberFormatters.get(maximumFractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits });
+    numberFormatters.set(maximumFractionDigits, formatter);
+  }
+  return formatter.format(value);
 }
 
 /** A whole percentage of a 0-100 value: "42%". */
@@ -25,14 +44,9 @@ export function formatFileSize(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** "Mon". */
-export function shortWeekday(date: Date): string {
-  return formatDate(date, { weekday: "short" });
-}
-
-/** "Dec 7". */
-export function shortMonthDay(date: Date): string {
-  return formatDate(date, { month: "short", day: "numeric" });
+/** A dollar figure with cents, or four decimals under a cent: "$0.0042". */
+export function formatUsd(amount: number): string {
+  return "$" + (amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2));
 }
 
 /** "Dec 7, 2026, 3:00:05 PM" in local time (the medium date-time without a time zone). */

@@ -1,7 +1,7 @@
 // Headless mobile layout and interaction checks. Device rendering is in mobile.screens.test.tsx.
 import { type App, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
-import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf, TOOLBAR_DISC_GLYPH_SIZES, TOOLBAR_DISC_SIZES, TOOLBAR_STOP_GLYPH_SIZES, TOOLBAR_STOP_SIZES, touchFloorSlop } from "../../../ui";
+import { DEFAULT_APPEARANCE_SETTINGS, lineHeightOf, TOOLBAR_ATTACH_GLYPH_SIZES, TOOLBAR_ATTACH_SIZES, TOOLBAR_DISC_GLYPH_SIZES, TOOLBAR_DISC_SIZES, TOOLBAR_STOP_GLYPH_SIZES, TOOLBAR_STOP_SIZES, touchFloorSlop } from "../../../ui";
 import { composerToolbarGeometry } from "../logic/geometry";
 
 const ENTRY = "./Entry.tsx";
@@ -149,19 +149,29 @@ test("Android 384 dp: the empty editor is one and a half content lines tall", as
   expect([surface.x, surface.width]).toEqual([8, 384 - 16]);
 });
 
-test("Android 384 dp: the composer's touch discs are 32 pt (ring 16, stroke 2) with a 44 pt target and clear surfaces", async () => {
+test("Android 384 dp: the composer's touch controls keep 44 pt targets with the smaller Attach disc and context ring", async () => {
   const touch = composerToolbarGeometry(true, true);
   const wideTouch = composerToolbarGeometry(true, false);
   const pointer = composerToolbarGeometry(false, false);
-  expect([touch.disc, touch.ring, touch.ringStroke, touch.slop]).toEqual([32, 16, 2, 6]);
+  expect([touch.disc, touch.ring, touch.ringStroke, touch.slop]).toEqual([32, 12, 1.75, 6]);
+  expect([touch.attachDisc, touch.attachGlyph, touch.attachSlop, touch.attachGap]).toEqual([26, 12, 9, 9]);
   expect(touch.ring).toBeLessThan(touch.disc);
+  expect(touch.attachDisc).toBeLessThan(touch.disc);
   expect(touch.disc).toBe(TOOLBAR_DISC_SIZES.touch);
   expect([TOOLBAR_DISC_SIZES.touch, TOOLBAR_STOP_SIZES.touch, TOOLBAR_DISC_GLYPH_SIZES.touch, TOOLBAR_STOP_GLYPH_SIZES.touch]).toEqual([32, 32, 16, 15]);
+  expect([TOOLBAR_ATTACH_SIZES.touch, TOOLBAR_ATTACH_GLYPH_SIZES.touch]).toEqual([26, 12]);
   expect([touch.top, touch.horizontal, touch.bottom, touch.radius]).toEqual([10, 12, 4, 20]);
   expect([wideTouch.top, wideTouch.horizontal, wideTouch.bottom, wideTouch.radius]).toEqual([12, 15, 5, 24]);
-  expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 20, 2, undefined]);
+  // Touch pickers keep their glyphs (16 beside a label, 20 icon-only), caret 12 and 44 pt row, even when the
+  // New session screen asks for the content-size variant.
+  expect([touch.row, touch.glyph, touch.iconGlyph, touch.caret]).toEqual([44, 16, 20, 12]);
+  expect(composerToolbarGeometry(true, true, "content")).toEqual(touch);
+  expect(composerToolbarGeometry(true, false, "content")).toEqual(wideTouch);
+  expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
+  expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
   expect([pointer.top, pointer.horizontal, pointer.bottom, pointer.radius]).toEqual([11, 13, 7, 16]);
   const slop = 6;
+  const attachSlop = 9;
   using working = await open(SESSION, { ...PHONE, width: 384, height: 800, storage: { "@hoorse:dev/session-route": "ses_fx_working" } });
   await working.waitFor(INPUT);
   await working.waitFor("id:message-input-stop-button-disc");
@@ -169,19 +179,20 @@ test("Android 384 dp: the composer's touch discs are 32 pt (ring 16, stroke 2) w
   const chip = box(working, "combined-model-selector");
   const ring = box(working, "context-window-meter");
   const stop = box(working, "message-input-stop-button-disc");
-  expect([attach.width, attach.height]).toEqual([32, 32]);
+  expect([attach.width, attach.height]).toEqual([26, 26]);
   expect([ring.width, ring.height]).toEqual([32, 32]);
   expect([stop.width, stop.height]).toEqual([32, 32]);
   expect(chip.height).toBe(32);
-  // The touch target is 44: the frame plus touchFloorSlop (6 each side at 32), on every control.
+  // The touch target is 44: the frame plus touchFloorSlop (9 each side at Attach's 26, 6 at the 32 pt ring and Stop).
   for (const frame of [attach, ring, stop]) {
     expect(frame.height + 2 * (touchFloorSlop(frame.height) ?? 0)).toBe(44);
     expect(frame.width + 2 * (touchFloorSlop(frame.width) ?? 0)).toBe(44);
   }
+  expect(attach.width + 2 * attachSlop).toBe(44);
   expect(chip.height + 2 * slop).toBe(44);
   // Neighbours' slops do not overlap: the + and the model chip, the chip and the ring, the ring and Stop.
-  expect(chip.x - (attach.x + attach.width)).toBe(6);
-  expect(attach.x + attach.width + slop).toBeLessThanOrEqual(chip.x);
+  expect(chip.x - (attach.x + attach.width)).toBe(attachSlop);
+  expect(attach.x + attach.width + attachSlop).toBeLessThanOrEqual(chip.x);
   expect(chip.x + chip.width + slop).toBeLessThanOrEqual(ring.x);
   expect(ring.x + ring.width + slop).toBeLessThanOrEqual(stop.x - slop);
   // The send disc has the same 32 pt frame and 44 pt target, clear of the ring and inside the composer.
@@ -198,15 +209,30 @@ test("Android 384 dp: the composer's touch discs are 32 pt (ring 16, stroke 2) w
   expect(send.x + send.width + slop).toBeLessThanOrEqual(surface.x + surface.width);
 });
 
-test("iPad 834: the touch composer's discs are 32 pt too; the model chip keeps its text size", async () => {
+test("iPad 834: the touch composer's Attach disc is 26 pt and its ring and Stop frames stay 32 pt; the model chip keeps its text size", async () => {
   using app = await open(SESSION, { ...IPAD, width: 834, height: 1194, storage: { "@hoorse:dev/session-route": "ses_fx_working" } });
   await app.waitFor(INPUT);
   await app.waitFor("id:message-input-stop-button-disc");
-  for (const id of ["message-input-attach-button", "context-window-meter", "message-input-stop-button-disc"]) {
+  for (const [id, size] of [["message-input-attach-button", 26], ["context-window-meter", 32], ["message-input-stop-button-disc", 32]] as const) {
     const frame = box(app, id);
-    expect([frame.width, frame.height]).toEqual([32, 32]);
+    expect([frame.width, frame.height]).toEqual([size, size]);
   }
-  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5")!.fontSize).toBe(14);
+  // Touch picker labels take the reasoning picker's style: 14 pt, book (500), foreground-secondary. At this width the
+  // thinking picker collapses to its glyph; the model and access labels still match.
+  const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 500, letterSpacing: 0 };
+  await app.waitFor("id:agent-thinking-selector");
+  await app.waitFor("id:mode-control");
+  const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
+  expect(model).toMatchObject(expected);
+  expect(app.spanStyle("id:mode-control >> text:Full access")).toEqual(model);
+});
+
+test("Android: the model label and its inline thinking label share the reasoning picker's style", async () => {
+  using app = await newSession(PHONE);
+  const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 500, letterSpacing: 0 };
+  const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
+  expect(model).toMatchObject(expected);
+  expect(app.spanStyle("id:combined-model-selector >> text:High")).toEqual(model);
 });
 
 test("Android model settings: the chosen thinking level and mode move their fill, weight and colour", async () => {
@@ -493,4 +519,14 @@ test("the device fixture entry writes its platform to storage for the phone scre
   using app = await open("../../../../dev/MobileFixtureApp.tsx", PHONE);
   await app.waitUntil(() => app.storage()["harness.platform"] !== undefined);
   expect(app.storage()["harness.platform"]).toBe("android");
+});
+
+test("weights: the phone agent settings sheet's regular labels are 500; the toolbar model label stays 500", async () => {
+  const app = await newSession(PHONE);
+  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontWeight).toBe(500);
+  await app.press("id:combined-model-selector");
+  await app.waitFor("id:agent-settings-bottom-sheet");
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Model").fontWeight).toBe(500);
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Low").fontWeight).toBe(500);
+  app.dispose();
 });

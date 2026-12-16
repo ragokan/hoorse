@@ -1,5 +1,6 @@
 import { describe, expect, test } from "nsh/test";
-import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, sessionStatusModel, statusIconModel, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, nodeOwnQuietness, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, type StatusSources } from "./status";
+import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, sessionStatusModel, statusIconModel, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, nodeOwnQuietness, nodeOwnStatusModel, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, workNeedsUser, type StatusSources } from "./status";
+import { WORK_KEY } from "@hoorse/protocol/work";
 import { testSession, testNode } from "../fixtures/test-helpers";
 import { filterMissingFolderNodes, folderIdentityKey, folderIdentityRequests, resolvedFolderNodes } from "./tree";
 import type { FormInfo, PermissionRequest, SessionInfo } from "../types";
@@ -271,6 +272,76 @@ describe("status sources", () => {
         expect(sessionActivity({ session, status: busy, usageLimit })).toBe("running");
       });
     }
+  });
+
+  describe("needs_user attention", () => {
+    const need = { id: "need_1", title: "Pick the admin route slug", messageID: "msg_1", callID: "call_1", created: 5 };
+    const work = (sessionID: string, needs: unknown[]) => ({
+      v: 1,
+      sessionID,
+      rev: 1,
+      links: [],
+      needs,
+    });
+
+    test("an open needs_user item shows needs_input exactly like a pending question, even on a busy or failed session", () => {
+      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
+      expect(workNeedsUser(session)).toBe(true);
+      expect(sessionActivity({ session, status: idle })).toBe("needs_input");
+      expect(sessionActivity({ session, status: busy })).toBe("needs_input");
+      expect(sessionActivity({ session })).toBe("needs_input");
+      // Same bucket, model and icon as a pending permission or question.
+      expect(nodeOwnBucket(session, false, sources())).toBe("needs_input");
+      expect(nodeOwnStatusModel(session, false, sources())).toEqual(
+        nodeOwnStatusModel(testSession("asked"), false, sources({ permissions: [permission] })),
+      );
+      expect(nodeOwnStatusModel(session, false, sources())).toEqual(
+        nodeOwnStatusModel(testSession("asked"), false, sources({ forms: [parentQuestion] })),
+      );
+      expect(nodeNeedsInput({ needsUser: true })).toBe(true);
+      expect(nodeNeedsInput({ needsUser: false })).toBe(false);
+    });
+
+    test("clears when the item resolves (the record's needs list becomes empty)", () => {
+      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
+      expect(nodeOwnBucket(session, false, sources())).toBe("needs_input");
+      session.metadata = { [WORK_KEY]: work("needs", []) };
+      expect(workNeedsUser(session)).toBe(false);
+      expect(sessionActivity({ session, status: idle })).toBeNull();
+      expect(nodeOwnBucket(session, false, sources())).toBe("idle");
+      // No record, or one that does not parse, is no need either.
+      expect(nodeOwnBucket(testSession("needs", { metadata: {} }), false, sources())).toBe("idle");
+      expect(nodeOwnBucket(testSession("needs", { metadata: { [WORK_KEY]: { v: 2, sessionID: "needs", rev: 1, links: [], needs: [need] } } }), false, sources())).toBe("idle");
+    });
+
+    test("a record copied from another session (parent or fork) reads as no need", () => {
+      const copied = testSession("fork", { metadata: { [WORK_KEY]: work("parent", [need]) } });
+      expect(workNeedsUser(copied)).toBe(false);
+      expect(sessionActivity({ session: copied, status: idle })).toBeNull();
+      // A malformed need entry is dropped by readWork, leaving no open item.
+      const malformed = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [{ id: "need_1" }]) } });
+      expect(workNeedsUser(malformed)).toBe(false);
+    });
+
+    test("a child's need rolls up to its parent's row and the grouped bucket as needs_input", () => {
+      const parent = testNode("parent", [testNode("child", [], { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } })]);
+      expect(nodeOwnBucket(parent.session, false, sources())).toBe("idle");
+      const childBucket = nodeOwnBucket(parent.children[0]!.session, true, sources());
+      expect(childBucket).toBe("needs_input");
+      expect(rollupSessionStatus("idle", [childBucket])).toBe("needs_input");
+      expect(rollupSessionStatus("done", [childBucket])).toBe("needs_input");
+      // Resolving the child's need lets the parent return to its own state.
+      parent.children[0]!.session.metadata = { [WORK_KEY]: work("child", []) };
+      expect(rollupSessionStatus("idle", [nodeOwnBucket(parent.children[0]!.session, true, sources())])).toBe("idle");
+    });
+
+    test("a need makes the session not quiet, exactly like a pending question", () => {
+      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) }, time: { created: 1, updated: 1, idle: 2, viewed: 2 } });
+      expect(nodeOwnQuietness(session, false, sources())).toBe("needs_input");
+      expect(nodeOwnQuietness(session, false, sources())).toBe(nodeOwnQuietness(testSession("asked"), false, sources({ permissions: [permission] })));
+      session.metadata = { [WORK_KEY]: work("needs", []) };
+      expect(nodeOwnQuietness(session, false, sources())).toBe("idle");
+    });
   });
 
   describe("question audience", () => {

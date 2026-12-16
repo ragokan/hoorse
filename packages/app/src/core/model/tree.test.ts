@@ -42,45 +42,29 @@ describe("session tree", () => {
     test(`promotes surviving orphans and their descendants (archived: ${archived})`, () => {
       const orphan = session("orphan", { parentID: "removed", time: { created: 1, updated: 1, archived: archived ? 2 : undefined } });
       const child = session("child", { parentID: orphan.id, time: orphan.time });
-      const tree = projectSessionTree([{ serverId: "a", catalog: [orphan, child], edges: [] }], { archived });
+      const tree = projectSessionTree([{ serverId: "a", catalog: [orphan, child] }], { archived });
       expect(tree).toHaveLength(1);
       expect(tree[0]!.session).toEqual(orphan);
       expect(ids(tree[0]!.children)).toEqual([child.id]);
     });
 
-  test("uses only the current native delegation policy", () => {
-    const edge = { parentSessionID: "parent", sessionID: "child" };
-    const [root] = projectSessionTree([
-      {
-        serverId: "a",
-        catalog: [session("parent"), session("child", { parentID: "parent" })],
-        edges: [
-          { ...edge, operationID: "old", permanent: true },
-          { ...edge, operationID: "current", permanent: false },
-        ],
-        currentOperationIDs: ["current"],
-      },
-    ]);
-    expect(root!.children[0]?.permanent).toBe(false);
-  });
-
   test("omits an open Side chat and its subagent, which live in the side panel", () => {
     const catalog = [annotated("parent", ["chat"]), session("chat"), session("chat-child", { parentID: "chat" }), session("other")];
-    const tree = projectSessionTree([{ serverId: "a", catalog, edges: [] }]);
+    const tree = projectSessionTree([{ serverId: "a", catalog }]);
     expect(ids(tree).sort()).toEqual(["other", "parent"]);
     expect(tree.flatMap((node) => node.children)).toEqual([]);
   });
 
   test("keeps a Side chat and its subagent when the side panel asks for them", () => {
     const catalog = [annotated("parent", ["chat"]), session("chat"), session("chat-child", { parentID: "chat" })];
-    const tree = projectSessionTree([{ serverId: "a", catalog, edges: [] }], { keepSideChats: true });
+    const tree = projectSessionTree([{ serverId: "a", catalog }], { keepSideChats: true });
     expect(ids(tree.find((node) => node.session.id === "chat")!.children)).toEqual(["chat-child"]);
   });
 
   test("lists a fork again once its parent no longer lists it as a Side chat", () => {
     const fork = session("fork");
-    const open = projectSessionTree([{ serverId: "a", catalog: [annotated("parent", ["fork"]), fork], edges: [] }]);
-    const closed = projectSessionTree([{ serverId: "a", catalog: [annotated("parent", []), fork], edges: [] }]);
+    const open = projectSessionTree([{ serverId: "a", catalog: [annotated("parent", ["fork"]), fork] }]);
+    const closed = projectSessionTree([{ serverId: "a", catalog: [annotated("parent", []), fork] }]);
     expect(ids(open)).toEqual(["parent"]);
     expect(ids(closed).sort()).toEqual(["fork", "parent"]);
   });
@@ -90,9 +74,9 @@ describe("session tree", () => {
       metadata: { "opencode-improved": { v: 1, sessionID: "parent", rev: 1, sideChats: ["victim"] } },
     });
     const tree = projectSessionTree([
-      { serverId: "a", catalog: [copied, session("victim")], edges: [] },
-      { serverId: "b", catalog: [annotated("parent", ["same-id"])], edges: [] },
-      { serverId: "c", catalog: [session("same-id")], edges: [] },
+      { serverId: "a", catalog: [copied, session("victim")] },
+      { serverId: "b", catalog: [annotated("parent", ["same-id"])] },
+      { serverId: "c", catalog: [session("same-id")] },
     ]);
     expect(sorted(tree.map((node) => [node.serverId, node.session.id]))).toEqual([
       ["a", "copy"],
@@ -104,13 +88,13 @@ describe("session tree", () => {
 
   test("keeps an open Side chat out of the archived list too", () => {
     const time = { created: 1, updated: 2, archived: 2 };
-    const tree = archivedSessions([{ serverId: "a", catalog: [annotated("parent", ["chat"], { time }), session("chat", { time })], edges: [] }]);
+    const tree = archivedSessions([{ serverId: "a", catalog: [annotated("parent", ["chat"], { time }), session("chat", { time })] }]);
     expect(ids(tree)).toEqual(["parent"]);
   });
 
   test("lists archived branches", () => {
     const time = { created: 1, updated: 2, archived: 2 };
-    const tree = archivedSessions([{ serverId: "a", catalog: [session("root", { time }), session("child", { parentID: "root", time })], edges: [] }]);
+    const tree = archivedSessions([{ serverId: "a", catalog: [session("root", { time }), session("child", { parentID: "root", time })] }]);
     expect(ids(tree)).toEqual(["root"]);
     expect(ids(tree[0]!.children)).toEqual(["child"]);
   });
@@ -121,16 +105,15 @@ describe("session tree", () => {
       session("parent"),
       session("archived", { time: { created: 1, updated: 1, archived: 2 } }),
     ];
-    const tree = projectSessionTree([{ serverId: "a", catalog, edges: [] }]);
+    const tree = projectSessionTree([{ serverId: "a", catalog }]);
     expect(ids(tree)).toEqual(["parent"]);
     expect(ids(tree[0]!.children)).toEqual(["child"]);
   });
 
   test("never nests a root under a parent on another host, whatever an older plugin recorded", () => {
-    const edge = { parentSessionID: "parent", sessionID: "child", kind: "remote" };
     const tree = projectSessionTree([
-      { serverId: "daemon-a", catalog: [session("parent")], edges: [edge] },
-      { serverId: "daemon-b", catalog: [legacyRoot("child", "parent"), session("native", { parentID: "child" })], edges: [edge] },
+      { serverId: "daemon-a", catalog: [session("parent")] },
+      { serverId: "daemon-b", catalog: [legacyRoot("child", "parent"), session("native", { parentID: "child" })] },
     ]);
     expect(sorted(tree.map((node) => [node.serverId, node.session.id]))).toEqual([
       ["daemon-a", "parent"],
@@ -141,6 +124,37 @@ describe("session tree", () => {
     expect(ids(child.children)).toEqual(["native"]);
   });
 
+  test("memoizes hidden ancestors once per node on a deep chain", () => {
+    const count = 40;
+    const catalog: SessionInfo[] = [];
+    let idReads = 0;
+    let previous: string | undefined;
+    for (let index = 0; index < count; index++) {
+      const id = `node-${index}`;
+      const item = session(id, { parentID: previous, time: { created: index, updated: count - index } });
+      Object.defineProperty(item, "id", {
+        configurable: true,
+        get() {
+          idReads += 1;
+          return id;
+        },
+      });
+      catalog.push(item);
+      previous = id;
+    }
+    const tree = projectSessionTree([{ serverId: "a", catalog }]);
+    expect(tree).toHaveLength(1);
+    let depth = 0;
+    let node = tree[0]!;
+    while (node.children.length) {
+      node = node.children[0]!;
+      depth += 1;
+    }
+    expect(depth).toBe(count - 1);
+    // The old per-node walk read every ancestor's id; the memo reads each node's id a small constant.
+    expect(idReads).toBeLessThanOrEqual(count * 4);
+  });
+
   test("keeps orphan children visible, hides descendants of archived parents, and exposes cycles once", () => {
     const catalog = [
       session("archived", { time: { created: 1, updated: 1, archived: 2 } }),
@@ -149,7 +163,7 @@ describe("session tree", () => {
       session("cycle-a", { parentID: "cycle-b" }),
       session("cycle-b", { parentID: "cycle-a" }),
     ];
-    const tree = projectSessionTree([{ serverId: "a", catalog, edges: [] }]);
+    const tree = projectSessionTree([{ serverId: "a", catalog }]);
     expect(ids(tree)).toEqual(["orphan", "cycle-a"]);
     expect(ids(tree[1]!.children)).toEqual(["cycle-b"]);
     expect(tree[1]!.children[0]!.children).toEqual([]);
@@ -161,7 +175,7 @@ describe("session tree", () => {
       session("new", { time: { created: 1, updated: 30 } }),
       session("mid", { time: { created: 1, updated: 20 } }),
     ];
-    expect(ids(projectSessionTree([{ serverId: "a", catalog, edges: [] }]))).toEqual(["new", "mid", "old"]);
+    expect(ids(projectSessionTree([{ serverId: "a", catalog }]))).toEqual(["new", "mid", "old"]);
   });
 });
 
@@ -182,7 +196,7 @@ describe("sidebar rows", () => {
     expect(parent.children).toHaveLength(3);
     expect(sidebarRowSource(rows[0]!)).toBe(parent);
     const catalog = [parent.session, { ...node("nested").session, parentID: "parent" }];
-    expect(projectSessionTree([{ serverId: "local", catalog, edges: [] }])[0]!.children).toHaveLength(1);
+    expect(projectSessionTree([{ serverId: "local", catalog }])[0]!.children).toHaveLength(1);
   });
 
   test("keeps a row while its tree node is unchanged", () => {
@@ -190,7 +204,7 @@ describe("sidebar rows", () => {
     const parent = { ...node("parent").session, time: { created: 1, updated: 3 } };
     const child = { ...node("child", "/wt").session, parentID: "parent" };
     const other = { ...node("other").session, time: { created: 1, updated: 1 } };
-    const rows = (...catalog: SessionInfo[]) => projectSidebarRows(project([{ serverId: "local", catalog, edges: [] }]));
+    const rows = (...catalog: SessionInfo[]) => projectSidebarRows(project([{ serverId: "local", catalog }]));
     const first = rows(parent, child, other);
     const second = rows(parent, child, { ...other, title: "Renamed" });
     expect(second[0]).toBe(first[0]);
@@ -223,7 +237,7 @@ describe("sidebar rows", () => {
 });
 
 describe("the shared tree projection (tree.ts createSessionTreeProjection)", () => {
-  const host = (...catalog: SessionInfo[]) => [{ serverId: "local", catalog, edges: [] }];
+  const host = (...catalog: SessionInfo[]) => [{ serverId: "local", catalog }];
   const parent = { ...node("parent").session, time: { created: 1, updated: 3 } };
   const child = { ...node("child").session, parentID: "parent", time: { created: 1, updated: 2 } };
   const other = { ...node("other").session, time: { created: 1, updated: 1 } };

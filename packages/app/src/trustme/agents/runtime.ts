@@ -1,0 +1,50 @@
+// The Trustme runtime: what index.ts loads once a Trustme build starts (notifying the shared hooks), and what
+// Trustme tests import directly (test runs resolve #trustme to off.ts). Kept tiny: the Dashboard screen is its own
+// dynamic import (dashboard/register.tsx) on first use.
+import { SidebarSlot } from "../../app";
+import type { Core } from "../../core";
+import { registerDashboardScreen } from "../dashboard/register";
+import { registerUserMessageAuthor } from "../people/author";
+import { registerHeaderLeading } from "./header";
+import { registerShareOverlay } from "./share";
+import { TrustmeSidebar } from "./sidebar";
+import { trustmeAgents } from "./store";
+
+export interface TrustmeRuntime {
+  registerTrustme(core: Core): () => void;
+  registerTrustmeSidebar(): () => void;
+  agentTitle(hostId: string, directory: string | undefined, sessionId?: string): string | null;
+}
+
+let currentCore: Core | null = null;
+
+export function registerTrustme(core: Core): () => void {
+  currentCore = core;
+  const disposers = [
+    registerDashboardScreen(),
+    registerUserMessageAuthor(),
+    registerHeaderLeading(),
+    registerShareOverlay(),
+  ];
+  return () => {
+    if (currentCore === core) currentCore = null;
+    for (const dispose of disposers.reverse()) dispose();
+  };
+}
+
+export function registerTrustmeSidebar(): () => void {
+  return SidebarSlot.register(TrustmeSidebar);
+}
+
+/** The agent's name for its main conversation (or a session in its folder until the main id is known). */
+export function agentTitle(hostId: string, directory: string | undefined, sessionId?: string): string | null {
+  const core = currentCore;
+  if (!core || !directory) return null;
+  const host = core.host(hostId);
+  if (!host) return null;
+  const agent = trustmeAgents(host).find(directory);
+  if (!agent) return null;
+  if (sessionId && agent.mainSessionId && agent.mainSessionId !== sessionId) return null;
+  return agent.name;
+}
+

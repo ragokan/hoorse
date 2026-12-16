@@ -37,6 +37,7 @@ import {
 } from "./connected-clients/index.js";
 import type { SessionLifecycleIntent } from "./session/server-control/server-control-session.js";
 import { createPushNotifications, type PushNotifications } from "./push/index.js";
+import type { PushAudience } from "./push/index.js";
 import { type DaemonAuth } from "./auth.js";
 import {
   type AdmissionFailure,
@@ -45,7 +46,8 @@ import {
 } from "./session-admission-auth.js";
 import { normalizeClientRestartRpcReason } from "./lifecycle-reasons.js";
 import type { DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
-import { type DaemonPermission } from "./authorization/index.js";
+import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
+import type { OpenCodeScope } from "../opencode/scope.js";
 import {
   APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS,
   ApplicationSocketLease,
@@ -87,6 +89,8 @@ interface PendingConnection {
   helloTimeout: ReturnType<typeof setTimeout> | null;
   identity: WebSocketConnectionIdentity;
   admission: SessionAdmission | null;
+  // The person the daemon's extension identified at the upgrade, admitted without the password.
+  principalId?: string;
   authenticating: boolean;
   /** `performance.now()` when the socket opened, when its hello arrived and when it was admitted. */
   acceptedAt: number;
@@ -109,6 +113,10 @@ interface WebSocketServerConfig {
   helloTimeoutMs?: number;
   /** How long a dropped session waits for its client to return. Exists so tests need not wait 90 s. */
   sessionReconnectGraceMs?: number;
+  /** A principal's view of the OpenCode tunnel when the daemon serves several people; undefined sees everything. */
+  openCodeScope?: (principalId: string) => OpenCodeScope | undefined;
+  /** Who may hear about a session when the daemon serves several people; absent, every device does. */
+  pushAudience?: PushAudience;
 }
 
 function logRejectedHello(
@@ -215,6 +223,7 @@ interface SessionConnection extends SessionConnectionBase {
 
 interface SocketSessionOptions {
   clientId: string;
+  principalId: string;
   permissions: readonly DaemonPermission[];
   connectionLogger: pino.Logger;
   onMessage: (message: SessionOutboundMessage) => void;
@@ -350,6 +359,7 @@ export class HoorseWebSocketServer {
       filePath: join(hoorseHome, "push-tokens.json"),
       expo: { accessToken: wsConfig.expoPushAccessToken, baseUrl: wsConfig.expoPushBaseUrl },
       opencode: wsConfig.opencodeBridge ? { bridge: wsConfig.opencodeBridge, serverId } : undefined,
+      ...(wsConfig.pushAudience ? { audience: wsConfig.pushAudience } : {}),
     });
   }
   public readonly websocket: WebSocketHandler<PhysicalSocketData> = {
@@ -376,7 +386,7 @@ export class HoorseWebSocketServer {
   public upgrade(
     request: Request,
     server: Server<PhysicalSocketData>,
-    options: { encrypted?: boolean } = {},
+    options: { encrypted?: boolean; principalId?: string } = {},
   ): Response | undefined {
     if (options.encrypted && !this.wsConfig.e2eeKeyPair) {
       return new Response("Not found", { status: 404 });
@@ -387,6 +397,7 @@ export class HoorseWebSocketServer {
       userAgent: request.headers.get("user-agent") ?? undefined,
       remoteAddress: server.requestIP(request)?.address,
       ...(options.encrypted ? { encrypted: true } : {}),
+      ...(options.principalId ? { principalId: options.principalId } : {}),
     };
     const rejection = this.verifyWsUpgrade(
       metadata,
@@ -476,25 +487,6 @@ export class HoorseWebSocketServer {
       return new Response("Origin not allowed", { status: 403 });
     }
   }
-  public broadcast(message: WSOutboundMessage): void {
-    // Session-owned observers route broadcasts to each physical source.
-    if (message.type === "session") {
-      for (const connection of new Set(this.sessions.values())) {
-        connection.session.publish(message.message);
-      }
-      return;
-    }
-    this.sendMessageToSockets(this.sessions.keys(), message);
-  }
-  public listSessions(): Session[] {
-    return Array.from(
-      new Set(
-        [...this.sessions.values(), ...this.externalSessionsByKey.values()].map(
-          (connection) => connection.session,
-        ),
-      ),
-    );
-  }
   public prepareForShutdown(): void {
     this.connectionLifecycle = "stopping";
   }
@@ -563,7 +555,8 @@ export class HoorseWebSocketServer {
     message: WSOutboundMessage,
     reportRejection: boolean,
   ): { sockets: WebSocketLike[]; payload: string; bytes: number } | null {
-    const writableSockets = [...sockets].filter((ws) => {
+    const writableSockets: WebSocketLike[] = [];
+    for (const ws of sockets) {
       if (
         message.type === "session" &&
         this.sessions.get(ws)?.session.delivery.permits(ws, message.message) !== true
@@ -578,10 +571,10 @@ export class HoorseWebSocketServer {
             },
             "ws_application_delivery_denied",
           );
-        return false;
+        continue;
       }
-      return ws.readyState === 1;
-    });
+      if (ws.readyState === 1) writableSockets.push(ws);
+    }
     if (writableSockets.length === 0) {
       return null;
     }
@@ -717,6 +710,7 @@ export class HoorseWebSocketServer {
       helloTimeout: null,
       identity,
       admission: null,
+      ...(requestMetadata.principalId ? { principalId: requestMetadata.principalId } : {}),
       authenticating: false,
       acceptedAt: performance.now(),
     };
@@ -764,6 +758,7 @@ export class HoorseWebSocketServer {
 
     const session = this.createSocketSession({
       clientId,
+      principalId: admission.principalId,
       permissions: admission.permissions,
       connectionLogger,
       onMessage: (msg) => {
@@ -821,7 +816,11 @@ export class HoorseWebSocketServer {
       openDesignQuota: this.openDesignQuota,
       azureCosts: this.azureCosts,
       opencodeBridge: this.wsConfig.opencodeBridge,
+      ...(this.wsConfig.openCodeScope
+        ? { opencodeScope: this.wsConfig.openCodeScope(options.principalId) }
+        : {}),
       clientId: options.clientId,
+      principalId: options.principalId,
       permissions: options.permissions,
       onMessage: options.onMessage,
       onMessageToSource: options.onMessageToSource,
@@ -1006,6 +1005,11 @@ export class HoorseWebSocketServer {
     pending: PendingConnection,
   ): Promise<boolean> {
     if (pending.admission) return true;
+    if (pending.principalId) {
+      // The upgrade carried a verified identity (docs/trustme.md#access): it stands in for the password.
+      pending.admission = { principalId: pending.principalId, permissions: OWNER_PERMISSIONS };
+      return true;
+    }
     try {
       const resolved = await resolveSessionAdmission({
         credential: message.auth,
@@ -1380,18 +1384,21 @@ export class HoorseWebSocketServer {
     }
 
     try {
-      const buffer = bufferFromWsData(data);
-      const binaryHandled = this.maybeHandleBinaryFrame({
-        ws,
-        buffer,
-        activeConnection,
-        log,
-      });
-      if (binaryHandled) {
-        return;
+      let parsed: unknown;
+      if (typeof data === "string") {
+        parsed = JSON.parse(data);
+      } else {
+        const binaryHandled = this.maybeHandleBinaryFrame({
+          ws,
+          buffer: data,
+          activeConnection,
+          log,
+        });
+        if (binaryHandled) {
+          return;
+        }
+        parsed = JSON.parse(data.toString());
       }
-
-      const parsed: unknown = JSON.parse(buffer.toString());
       if (pendingConnection) {
         this.handlePendingConnectionMessage({ ws, parsed, pendingConnection });
         return;

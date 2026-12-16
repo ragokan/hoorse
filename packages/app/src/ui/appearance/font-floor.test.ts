@@ -33,7 +33,7 @@ const ROWS: Row[] = [
   { role: "folder / branch", ref: { pointer: 13, touch: 13 }, size: step("sm") },
   { role: "sidebar age", ref: { pointer: 13, touch: 13 }, size: (input, sizes) => (input === "touch" ? sizes.note : sizes.sm) },
   { role: "status pill", ref: { pointer: 13, touch: 13 }, size: step("xs") },
-  { role: "usage pin window and figure", ref: { pointer: 13, touch: 13 }, size: step("sm") },
+  { role: "usage pin window and figure", ref: { pointer: 13, touch: 13 }, size: step("xs") },
   { role: "host badge", ref: { pointer: 13, touch: 13 }, size: step("sm") },
   { role: "keycap (Kbd)", ref: { pointer: 13, touch: 13 }, size: step("2xs") },
   // Header

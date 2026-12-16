@@ -1279,6 +1279,31 @@ test("a path only the route table used to refuse gets the generic refusal, even 
   });
 });
 
+test("session.background requires session.write and forwards the native POST", async () => {
+  await withBridge(
+    async ({ native, bridge }) => {
+      const background = call({ method: "POST", path: "/api/session/ses_1/background" });
+      const viewer = await bridge.call(VIEWER, background);
+      expect(viewer.payload.error?.code).toBe("permission_denied");
+      expect(native.seen).toEqual([]);
+      const writer = await bridge.call(["session.write"], background);
+      expect(writer.payload.error).toBeNull();
+      expect(writer.payload.status).toBe(204);
+      expect(writer.payload.body).toEqual({ encoding: "empty" });
+      expect(native.seen).toHaveLength(1);
+      expect(native.seen[0]).toMatchObject({
+        method: "POST",
+        path: "/api/session/ses_1/background",
+        body: "",
+      });
+    },
+    {
+      script: (path) =>
+        path === "/api/session/ses_1/background" ? new Response(null, { status: 204 }) : undefined,
+    },
+  );
+});
+
 test("a read-only principal reads but cannot mutate, and OpenCode is never asked", async () => {
   await withBridge(async ({ native, bridge, folder }) => {
     const read = await bridge.call(VIEWER, call({ method: "GET", path: "/api/session" }));
@@ -1295,6 +1320,7 @@ test("a read-only principal reads but cannot mutate, and OpenCode is never asked
       call({ method: "POST", path: "/api/experimental/automation/aut_1/resume", body: {} }),
       call({ method: "DELETE", path: "/api/experimental/automation/aut_1" }),
       call({ method: "POST", path: "/api/session/ses_1/fork", body: {} }),
+      call({ method: "POST", path: "/api/session/ses_1/background" }),
       call({ method: "POST", path: "/api/session/ses_1/generate", body: {} }),
       call({ method: "POST", path: "/api/session/ses_1/prompt", body: { text: "hi" } }),
       call({ method: "PATCH", path: "/api/session/ses_1", body: { title: "x" } }),
@@ -2906,6 +2932,71 @@ test("an oversized event reaches live apps but ends replay coverage before it", 
       await waitFor(() => expect(eventsOf(after)).toEqual([delta("ses_a", "2")]));
     },
     { replayBytes: 1024 },
+  );
+});
+
+test("a resume replays retained events without parsing them again", async () => {
+  await withBridge(async ({ native, bridge }) => {
+    await connected(native, bridge);
+    const live: Message[] = [];
+    await subscribe(bridge, "app", { sessions: ["ses_a"] }, live);
+    native.emit(delta("ses_a", "live"));
+    await waitFor(() => expect(eventsOf(live)).toHaveLength(1));
+    const cursor = cursorOf(live);
+    bridge.detach("app");
+    const watch: Message[] = [];
+    await subscribe(bridge, "watch", { sessions: ["ses_a"] }, watch);
+    const missed = Array.from({ length: 5 }, (_, n) => delta("ses_a", "missed-" + n));
+    native.emit(...missed);
+    await waitFor(() => expect(eventsOf(watch)).toEqual(missed));
+
+    const resumed: Message[] = [];
+    const parse = spyOn(JSON, "parse");
+    let parsedReplay = 0;
+    try {
+      await subscribe(bridge, "resumed", { sessions: ["ses_a"], resume: cursor }, resumed);
+      parsedReplay = parse.mock.calls.filter(
+        ([text]) => typeof text === "string" && text.includes("ses_a") && text.includes("missed-"),
+      ).length;
+    } finally {
+      parse.mockRestore();
+    }
+    expect(parsedReplay).toBe(0);
+    expect(responseOf(resumed)).toMatchObject({ replayed: true, replayedEvents: 5 });
+    expect(eventsOf(resumed)).toEqual(missed);
+  });
+});
+
+test("a cursor at the oldest retained event replays the wrapped suffix", async () => {
+  await withBridge(
+    async ({ native, bridge }) => {
+      await connected(native, bridge);
+      const app: Message[] = [];
+      await subscribe(bridge, "app", { sessions: ["ses_a"] }, app);
+      const cursors: OpenCodeReplayCursor[] = [];
+      for (let n = 0; n < 3; n++) {
+        native.emit(delta("ses_a", "wrapped-" + n));
+        await waitFor(() => expect(eventsOf(app)).toHaveLength(n + 1));
+        cursors.push(cursorOf(app));
+      }
+      bridge.detach("app");
+      const watch: Message[] = [];
+      await subscribe(bridge, "watch", { sessions: ["ses_a"] }, watch);
+      native.emit(delta("ses_a", "wrapped-3"), delta("ses_a", "wrapped-4"));
+      await waitFor(() => expect(eventsOf(watch)).toHaveLength(2));
+      const atFloor: Message[] = [];
+      await subscribe(bridge, "floor", { sessions: ["ses_a"], resume: cursors[1] }, atFloor);
+      expect(responseOf(atFloor).replayed).toBe(true);
+      expect(eventsOf(atFloor)).toEqual([
+        delta("ses_a", "wrapped-2"),
+        delta("ses_a", "wrapped-3"),
+        delta("ses_a", "wrapped-4"),
+      ]);
+      const beforeFloor: Message[] = [];
+      await subscribe(bridge, "before", { sessions: ["ses_a"], resume: cursors[0] }, beforeFloor);
+      expect(responseOf(beforeFloor).replayed).toBe(false);
+    },
+    { replayEvents: 3 },
   );
 });
 

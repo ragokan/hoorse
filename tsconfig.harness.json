@@ -7,5 +7,9 @@
     "lib": ["ES2023", "DOM"],
     "types": ["bun", "node"]
   },
-  "include": ["test-utils/**/*.ts", "packages/protocol/src/opencode-version.test.ts"]
+  "include": [
+    "test-utils/**/*.ts",
+    "packages/protocol/src/opencode-version.test.ts",
+    "trustme/**/*.ts"
+  ]
 }

@@ -1,5 +1,5 @@
 // Source adaptation for the timeline's Markdown (source.ts), reduced to what NSH's TextView needs.
-import type { TextViewBlock, TextViewDocument } from "nsh/base";
+import type { TextViewBlock, TextViewDocument, TextViewImage, TextViewImageLink } from "nsh/base";
 
 // Schemes a Markdown link may carry. `file:` is a folder file link the file-link resolver opens.
 const LINK_SCHEMES = new Set(["http", "https", "mailto", "file"]);
@@ -99,4 +99,61 @@ function transformQuote(block: TextViewBlock): TextViewBlock {
  */
 export function withQuoteNodes(document: TextViewDocument): TextViewDocument {
   return { ...document, blocks: document.blocks.map(transformBlock) };
+}
+
+/** One standalone reply image in a thumbnail gallery, with the link around it when there is one. */
+export interface ReplyImageGalleryItem {
+  image: TextViewImage;
+  link?: TextViewImageLink | null;
+}
+
+function paragraphGalleryItems(block: Extract<TextViewBlock, { type: "paragraph" }>): ReplyImageGalleryItem[] | null {
+  const items: ReplyImageGalleryItem[] = [];
+  for (const part of block.content) {
+    if (part.type === "image") {
+      items.push({ image: part });
+    } else if (part.type === "link" && part.content.length > 0 && part.content.every((inner) => inner.type === "image")) {
+      for (const inner of part.content) items.push({ image: inner as TextViewImage, link: { url: part.url, title: part.title ?? null } });
+    } else if (part.type !== "break" && !(part.type === "text" && !part.text.trim())) {
+      return null;
+    }
+  }
+  return items.length > 0 ? items : null;
+}
+
+function groupReplyImageBlocks(blocks: readonly TextViewBlock[]): TextViewBlock[] {
+  const out: TextViewBlock[] = [];
+  let row: ReplyImageGalleryItem[] = [];
+  const flush = () => {
+    if (row.length === 0) return;
+    out.push({ type: "custom", name: "reply-image-gallery", data: row });
+    row = [];
+  };
+  for (const block of blocks) {
+    if (block.type === "paragraph") {
+      const items = paragraphGalleryItems(block);
+      if (items) row.push(...items);
+      else {
+        flush();
+        out.push(block);
+      }
+      continue;
+    }
+    flush();
+    if (block.type === "blockquote") out.push({ ...block, children: groupReplyImageBlocks(block.children) });
+    else if (block.type === "details") out.push({ ...block, children: groupReplyImageBlocks(block.children) });
+    else if (block.type === "list") out.push({ ...block, items: block.items.map((item) => ({ ...item, children: groupReplyImageBlocks(item.children) })) });
+    else if (block.type === "custom" && block.children) out.push({ ...block, children: groupReplyImageBlocks(block.children) });
+    else out.push(block);
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Consecutive paragraphs of standalone images become one thumbnail row (the tool-image strip's tiles),
+ * so a reply's tall screenshots no longer stack as full-width banners. Inline images stay in their text.
+ */
+export function withReplyImageGalleries(document: TextViewDocument): TextViewDocument {
+  return { ...document, blocks: groupReplyImageBlocks(document.blocks) };
 }

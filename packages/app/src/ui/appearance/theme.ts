@@ -15,13 +15,14 @@ import {
 import { chatWidthToken, DEFAULT_APPEARANCE_SETTINGS, type AppearanceSettings, type SizeInput } from "./settings";
 
 /** The UI steps: every size of the ladder but `base` (the setting itself), `content` and `code` (their own settings). */
-export type LadderStep = "2xs" | "xs" | "meta" | "sm" | "note" | "compact" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
+export type LadderStep = "2xs" | "xs" | "meta" | "sm" | "note" | "picker" | "compact" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
 
 /**
  * The UI ladder at each input's defaults, the mockup's desktop frame and phone frame. A step is a role, the same on both
- * frames: `2xs` keycaps; `xs` pills, section labels, hints; `meta` ages, footers, dividers, counts; `sm` meta lines, group
- * headers, usage; `note` the project line, chips, errors, notes (the phone's subtitles and chips); `compact` tool rows,
- * summaries, buttons, pickers (the phone's rows, 14); `base` (the setting) rows, titles, controls; `lg` the title and
+ * frames: `2xs` keycaps; `xs` pills, section labels, hints, the usage pin; `meta` ages, footers, dividers, counts; `sm` meta lines, group
+ * headers; `note` the project line, chips, errors, notes (the phone's subtitles and chips); `picker` the composer's
+ * model, reasoning and access picker labels (14 on the Mac and the phone); `compact` tool rows, summaries, buttons
+ * (the phone's rows, 14); `base` (the setting) rows, titles, controls; `lg` the title and
  * nav on the phone, headings on the Mac; `xl` sheet titles. The phone's frame sizes its roles on their own (a meta
   * line 13 beside a chip 12.5, a tool row 14), so each input has an explicit table, not a ratio between them, and the
   * order of the steps is the Mac's: the phone's `sm` is above its `note`. A size setting scales its input's table from
@@ -29,8 +30,8 @@ export type LadderStep = "2xs" | "xs" | "meta" | "sm" | "note" | "compact" | "lg
   * `sm` and `note` held at 13 (`font-floor.test.ts`: no role above that floor).
   */
 export const FONT_SIZE: Record<SizeInput, Record<LadderStep, number>> = {
-  pointer: { "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, compact: 14.5, lg: 16.5, xl: 18.5, "2xl": 20.5, "3xl": 24, "4xl": 28 },
-  touch: { "2xs": 12, xs: 12, meta: 12.5, sm: 13, note: 13, compact: 14, lg: 16, xl: 18, "2xl": 20, "3xl": 23, "4xl": 27 },
+  pointer: { "2xs": 12.5, xs: 12.5, meta: 13, sm: 13, note: 13, picker: 14, compact: 14.5, lg: 16.5, xl: 18.5, "2xl": 20.5, "3xl": 24, "4xl": 28 },
+  touch: { "2xs": 12, xs: 12, meta: 12.5, sm: 13, note: 13, picker: 14, compact: 14, lg: 16, xl: 18, "2xl": 20, "3xl": 23, "4xl": 27 },
 };
 
 /** Markdown heading steps: they scale with the chat text (`contentSize`), a point under content × 1.6 / 1.4 / 1.2 / 1.1. */
@@ -50,7 +51,7 @@ export const HEADING_SCALE = { h1: 1.6, h2: 1.35, h3: 1.15, h4: 1.05 } as const 
 export const LINE_HEIGHT_RATIO = { ui: 1.4, tight: 1.25, content: 1.62, bubble: 1.55, list: 1.6, code: 1.6 } as const;
 
 /** The UI steps that have line heights: every ladder step and `base`. */
-export const UI_STEPS = ["2xs", "xs", "meta", "sm", "note", "compact", "base", "lg", "xl", "2xl", "3xl", "4xl"] as const satisfies readonly FontSizeStep[];
+export const UI_STEPS = ["2xs", "xs", "meta", "sm", "note", "picker", "compact", "base", "lg", "xl", "2xl", "3xl", "4xl"] as const satisfies readonly FontSizeStep[];
 export type UiStep = (typeof UI_STEPS)[number];
 
 /** `LINE_HEIGHT_RATIO` applied to a size, in whole points. */
@@ -76,6 +77,7 @@ export function scaleFontSize(uiBaseSize: number, contentSize: number, codeSize:
     meta: at("meta"),
     sm: at("sm"),
     note: at("note"),
+    picker: at("picker"),
     compact: at("compact"),
     base: uiBaseSize,
     lg: at("lg"),

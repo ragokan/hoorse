@@ -1,0 +1,34 @@
+// Per-host Trustme people: one retained read of `trustme.people.list`.
+import type { HostStore } from "../../core";
+import { ExtResource, HostResources, perHost } from "../../core/ext";
+import { readPeopleList } from "../agents/rpc";
+import type { PeopleListPayload, PersonView } from "./types";
+
+export class TrustmePeopleStore {
+  private readonly resource: ExtResource<PeopleListPayload>;
+  private readonly binding: HostResources;
+
+  constructor(readonly host: HostStore) {
+    this.resource = new ExtResource<PeopleListPayload>("trustme-people", (signal) => readPeopleList(host.api, signal));
+    // People are edited in the daemon's host config; re-read on reconnect and reset only.
+    this.binding = new HostResources(host, [this.resource]);
+  }
+
+  readonly state = () => this.resource.state();
+  readonly data = () => this.resource.data();
+
+  retain(): () => void {
+    return this.binding.retain();
+  }
+
+  refresh(): Promise<void> {
+    return this.resource.refresh();
+  }
+}
+
+export const trustmePeople = perHost((host: HostStore) => new TrustmePeopleStore(host));
+
+export function personById(payload: PeopleListPayload | undefined, id: string | null | undefined): PersonView | undefined {
+  if (!payload || !id) return undefined;
+  return payload.people.find((person) => person.id === id);
+}

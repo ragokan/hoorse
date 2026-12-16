@@ -46,6 +46,7 @@ export function ChatFindWidget(props: { model: ChatFindModel; onClose: () => voi
       <View class="max-w-full flex-row gap-1 rounded-lg border border-border bg-surface1 p-1.5 shadow-md" style={{ width: FIND_WIDGET_WIDTH }} accessibilityLabel="Find">
         <View class="min-w-0 flex-1 flex-row items-center gap-1">
           <TextField
+            boxTestID="chat-find-box"
             size="xs"
             class="min-w-0 flex-1"
             value={state().query}

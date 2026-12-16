@@ -104,6 +104,7 @@ export {
   configureFolderOpen,
   configureHosts,
   folderOpenDeps,
+  formatConnectionStatus,
   hostExists,
   hostIdForServerId,
   registryLoaded,
@@ -181,6 +182,8 @@ export {
   registerService,
   ServiceLayer,
   WorkspaceHeaderEditorSlot,
+  WorkspaceHeaderLeadingSlot,
+  UserMessageAuthorSlot,
   type Slot,
   type WorkspaceHeaderSlotProps,
 } from "./layout/slots";
@@ -464,7 +467,6 @@ export {
 
 // Host unreachable
 export {
-  formatConnectionStatus,
   hostConnection,
   hostLabel,
   HostUnreachable,

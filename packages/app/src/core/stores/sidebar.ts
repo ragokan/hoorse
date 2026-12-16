@@ -19,9 +19,9 @@ import {
 } from "../model/projects";
 import {
   filterMissingFolderNodes,
-  folderIdentityKey,
   folderIdentityRequests,
   createSessionTreeProjection,
+  nodeFolderKey,
   nodeNested,
   projectSessionTree,
   projectSidebarRows,
@@ -45,9 +45,13 @@ import {
 
 const PREFS_KEY = "core.sidebar.v1";
 
+/** Groups that start collapsed on every launch: only Done. A tap flips the state for the rest of the run. */
+const DEFAULT_COLLAPSED: Readonly<Record<string, boolean>> = { "status:done": true };
+
 /**
- * The sidebar's memory-only state: which status groups are collapsed. It once saved the view too (grouping, sort,
- * filters, manual order, under `core.sidebar.v1`); loading clears what an older version left there.
+ * The sidebar's memory-only state: which status groups are collapsed. Done starts collapsed; every other group starts
+ * open. It once saved the view too (grouping, sort, filters, manual order, under `core.sidebar.v1`); loading clears
+ * what an older version left there.
  */
 export class SidebarPrefs {
   private readonly collapsedSignal = signal<Readonly<Record<string, boolean>>>({});
@@ -60,11 +64,12 @@ export class SidebarPrefs {
   }
 
   readonly ready: Accessor<boolean> = () => this.readySignal();
+  /** The effective state: the user's choice this run, else the key's default (Done is collapsed). */
   collapsed(key: string): boolean {
-    return this.collapsedSignal()[key] ?? false;
+    return this.collapsedSignal()[key] ?? DEFAULT_COLLAPSED[key] ?? false;
   }
   toggleCollapsed(key: string) {
-    this.collapsedSignal.update((map) => ({ ...map, [key]: !map[key] }));
+    this.collapsedSignal.update((map) => ({ ...map, [key]: !(map[key] ?? DEFAULT_COLLAPSED[key] ?? false) }));
   }
 
   private async load() {
@@ -138,6 +143,8 @@ export interface SidebarFolders {
   pending: ReadonlySet<string>;
   /** Whether a row in a missing folder still needs attention (kept visible). */
   needsAttention(node: SessionNode): boolean;
+  /** Whether any folder's identity is null (missing). */
+  hasMissing: boolean;
 }
 
 /**
@@ -155,8 +162,14 @@ export function buildSidebarProjects(
     // Rows wait for their folder's identity, then rows of confirmed-missing folders go away
     // unless they still need attention.
     if (folders.pending.size) nodes = resolvedFolderNodes(nodes, folders.pending);
-    if ([...folders.identities.values()].includes(null))
+    if (folders.hasMissing)
       nodes = filterMissingFolderNodes(nodes, folders.identities, folders.needsAttention);
+  }
+  const nodesByHost = new Map<string, SessionNode[]>();
+  for (const node of nodes) {
+    const list = nodesByHost.get(node.serverId);
+    if (list) list.push(node);
+    else nodesByHost.set(node.serverId, [node]);
   }
   // One picked presentation (colour + image) per project name across every host: newest update wins, clears included.
   const presentations = resolveHostProjectPresentations(hosts);
@@ -170,7 +183,7 @@ export function buildSidebarProjects(
     const byID = new Map(projects.map((project) => [project.id, project]));
     return groupProjectSessions({
       projects,
-      nodes: nodes.filter((node) => node.serverId === host.id),
+      nodes: nodesByHost.get(host.id) ?? [],
       hidden: host.hiddenProjectIDs(),
     }).map((group) => {
       const project = byID.get(group.id);
@@ -202,8 +215,6 @@ function treeHosts(hosts: readonly HostStore[]) {
   return hosts.map((host) => ({
     serverId: host.id,
     catalog: host.sessions() as SessionInfo[],
-    edges: host.edges().edges,
-    currentOperationIDs: host.edges().currentOperationIDs,
   }));
 }
 
@@ -303,25 +314,27 @@ export function buildSidebarFolders(
   const byId = new Map(hosts.map((host) => [host.id, host]));
   const identities = new Map<string, SidebarFolderIdentity | null>();
   const pending = new Set<string>();
+  let hasMissing = false;
   for (const [key, { serverId, directory }] of folderIdentityRequests(tree)) {
     const host = byId.get(serverId);
     if (!host) continue;
     const identity = host.folderIdentity(directory);
-    if (identity !== undefined) identities.set(key, identity);
-    else if (host.folderPending(directory)) pending.add(key);
+    if (identity !== undefined) {
+      identities.set(key, identity);
+      if (identity === null) hasMissing = true;
+    } else if (host.folderPending(directory)) pending.add(key);
   }
-  if (![...identities.values()].includes(null)) {
+  if (!hasMissing) {
     memory.clear();
-    return { identities, pending, needsAttention: () => false };
+    return { identities, pending, needsAttention: () => false, hasMissing };
   }
   const buckets = rollupBuckets(hosts, tree);
   const current = new Map<string, boolean>();
   const attention = new Map<string, boolean>();
-  const rowKey = (node: SessionNode) => JSON.stringify([node.serverId, node.session.id, node.session.location.directory]);
   const visit = (entries: readonly SessionNode[]) => {
     for (const node of entries) {
-      if (identities.get(folderIdentityKey(node.serverId, node.session.location.directory)) === null) {
-        const id = rowKey(node);
+      if (identities.get(nodeFolderKey(node)) === null) {
+        const id = nodeRowKey(node);
         const bucket = buckets.get(sidebarRowSource(node)) ?? "unknown";
         const input = byId.get(node.serverId)?.sessionNeedsInput(node.session.id) ?? false;
         const previous = memory.get(id);
@@ -340,7 +353,17 @@ export function buildSidebarFolders(
   visit(tree);
   memory.clear();
   for (const [id, value] of current) memory.set(id, value);
-  return { identities, pending, needsAttention: (node) => attention.get(rowKey(node)) ?? false };
+  return { identities, pending, needsAttention: (node) => attention.get(nodeRowKey(node)) ?? false, hasMissing };
+}
+
+const rowKeyCache = new WeakMap<SessionNode, string>();
+function nodeRowKey(node: SessionNode): string {
+  let key = rowKeyCache.get(node);
+  if (key === undefined) {
+    key = JSON.stringify([node.serverId, node.session.id, node.session.location.directory]);
+    rowKeyCache.set(node, key);
+  }
+  return key;
 }
 
 /**

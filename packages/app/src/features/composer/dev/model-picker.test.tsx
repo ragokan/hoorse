@@ -235,6 +235,18 @@ test("an OpenDesign model's rail and row show its mark", async () => {
   app.dispose();
 });
 
+test("a Bifrost model's rail and row show Bifrost's mark", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "bifrost" } });
+  await openPicker(app);
+  await app.waitFor("id:model-picker-rail-provider-bifrost");
+  // The icon's testID names the brand it draws: OpenCode before the mapping, Bifrost's mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-bifrost")).toBe(true);
+  await app.press("id:model-picker-rail-provider-bifrost");
+  await app.waitFor("id:model-row-bifrost-deepseek-v4.1-flash");
+  expect(app.shows("id:model-row-provider-icon-bifrost")).toBe(true);
+  app.dispose();
+});
+
 // The picker's projection without an app: providers, the fixture's selected model and one configured Agent.
 const model = (providerID: string, id: string): PickerModel => ({
   key: `${providerID}/${id}`,
@@ -268,9 +280,63 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
     return { id, whole: row.y >= rail.y && row.y + row.height <= rail.y + rail.height };
   });
   expect(whole).toEqual(RAIL.map((id) => ({ id, whole: true })));
+  // Short names: the rail keeps its 192 and the popover its 560.
+  expect(app.layout("id:model-picker-rail")!.width).toBe(192);
   const chip = app.layout("id:combined-model-selector")!;
   const picker = app.layout("id:model-picker")!;
   expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
+});
+
+// The user's own list ("five"): Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
+const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
+const FIVE_RAIL = ["anthropic", "architect", "openai", "opencode-api", "opencode-go", "opendesign"];
+
+test("the rail widens to its longest provider name and the popover with it; every row of both panes shows whole", async () => {
+  using app = await open(ENTRY, FIVE);
+  await openPicker(app);
+  await app.waitFor(railRow("architect"));
+  await app.wait(200);
+  const picker = app.layout("id:model-picker")!;
+  const rail = app.layout("id:model-picker-rail")!;
+  const list = app.layout("id:model-picker-list")!;
+  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): under the cap, so "Architect Inference" is whole.
+  expect(rail.width > 192 && rail.width < 256).toBe(true);
+  // The list keeps its 368; the popover grows by the rail's growth.
+  expect(list.width).toBe(368);
+  expect(picker.width).toBe(rail.width + 368);
+  const whole = (box: { y: number; height: number }, pane: { y: number; height: number }) => box.y >= pane.y && box.y + box.height <= pane.y + pane.height;
+  expect(FIVE_RAIL.filter((id) => !whole(app.layout(railRow(id))!, rail))).toEqual([]);
+  expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!, list))).toEqual([]);
+});
+
+test("Architect Inference's rail entry and model row show its own mark", async () => {
+  using app = await open(ENTRY, FIVE);
+  await openPicker(app);
+  await app.waitFor(railRow("architect"));
+  // The icon's testID names the brand it draws: OpenCode before the mapping, Architect Inference's mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-architect")).toBe(true);
+  await app.press(railRow("architect"));
+  await app.waitFor("id:model-row-architect-architect-large");
+  expect(app.shows("id:model-row-provider-icon-architect")).toBe(true);
+});
+
+test("two mounted pickers whose provider names differ keep their own rail and popover widths", async () => {
+  using app = await open("./ModelPickerPairEntry.tsx", WINDOW);
+  const picker = (id: string) => app.layout(`id:${id} >> id:model-picker`)!;
+  const rail = (id: string) => app.layout(`id:${id} >> id:model-picker-rail`)!;
+  const list = (id: string) => app.layout(`id:${id} >> id:model-picker-list`)!;
+  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-architect");
+  await app.wait(200);
+  const shortRail = rail("picker-short");
+  const wideRail = rail("picker-wide");
+  // Short names keep the rail's 192; the longest name widens the other one, under the 256 cap.
+  expect(shortRail.width).toBe(192);
+  expect(wideRail.width > 192 && wideRail.width < 256).toBe(true);
+  // Each popover is its own rail plus the list's 368, never its neighbor's measurement.
+  expect(picker("picker-short").width).toBe(shortRail.width + 368);
+  expect(list("picker-short").width).toBe(368);
+  expect(picker("picker-wide").width).toBe(wideRail.width + 368);
+  expect(list("picker-wide").width).toBe(368);
 });
 
 test("a short window caps the picker to the room above its chip: the rail scrolls, its last row in view cut through", async () => {

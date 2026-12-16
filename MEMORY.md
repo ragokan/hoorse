@@ -13,11 +13,11 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   worktrees and more) without asking.
 - Keep [project catalog reads](docs/data-model.md#plugin-storage) free of Git and native Location
   probes. Native Location reads can activate a project.
-- **Never edit, switch branches, pull, rebase, reset or stash in the plugin checkout** that OpenCode
-  loads (`~/coding/opencode-improved`). OpenCode reloads the plugin on any file change, so a
-  checkout there changes the running server's plugin. Work on the plugin in a worktree or another
-  clone. Only the [bump procedure](UPDATE.md#plugin-checkout) moves that clone, with every server
-  that loads it stopped.
+- **Never edit, switch branches, pull, rebase, reset, stash or install in the live checkout** that
+  OpenCode loads oc-plugin from (`~/coding/hoorse-live`). OpenCode reloads the plugin on any file
+  change, so a checkout there changes the running server's plugin. Work in a worktree or another
+  clone. Only the [bump procedure](UPDATE.md#plugin-checkout) moves that checkout, with every
+  server that loads it stopped.
 - Never stop, restart or probe an installed Hoorse daemon (port 3737) without the machine owner's
   authorization. Approval to install Hoorse doesn't cover quitting other apps or stopping a shared
   OpenCode; [UPDATE.md](UPDATE.md#deployment-execution) owns the execution plan.
@@ -107,6 +107,10 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - Measure a speed-up before building it: estimates from reading the code have been off by orders of
   magnitude. Ship a change only when it is faster than before or no worse, and accept a larger
   artifact when it lowers runtime CPU, memory, startup time or requests.
+- Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
+  RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
+  ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
+  the plugin can do a quiet single-session archive without repeating its inspection.
 - A `slice`/`endsWith` check on an append-built string flattens it, which makes the work O(n)
   again. Length plus resets is the design.
 - Correlate a remote Mac's `pmset -g log` with its daemon's listen and accept times before timing
@@ -116,6 +120,16 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Use its own release tag for mobile behavior and the pinned OpenCode tag for the server contract.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
+
+- NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
+  when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
+  blocks. Lists use NSH's native `List` over plain arrays with stable keys; a custom
+  `ReadonlyListSource` brought back a scroll bug (`461a23a`).
+
+- A reader that runs for every visible folder must be bounded for the user's biggest folder: `~/coding`
+  holds dozens of repositories, and the pill once read status plus 200 commits from each on every file
+  write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
+  gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
 
 ## Working with agents
 
@@ -401,6 +415,30 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - For timing-sensitive QA, prefer hardware or accessibility presses: `cua-driver` pixel clicks and
   drags through 0.73.7 can put a click-group ID in the `CGEvent` timestamp
   ([trycua/cua#7292](https://github.com/trycua/cua/issues/7292)).
+
+## Trustme
+
+- NSH's web app module cannot register a service worker (`navigator.serviceWorker.register` throws
+  `InvalidStateError`); keep registration in an external deferred script injected into `index.html`
+  (`/trustme-pwa.js`), not in the app bundle.
+- On the Trustme web shell, keep browser E2EE on `/ws/e2ee` with `nobleE2eePrimitives`; report before any
+  plaintext fallback. The bootstrap host saves the page's own origin as `ws(s)://<host>/ws`, no pairing or
+  password behind Access.
+- No `android.manifestPlaceholders` in a crate's manifest meta-data: `nsh test --target android`'s shared test host reads no
+  app's `nsh.json`, leaves them empty and `aapt2` fails every `device-test.sh android` run (2026-12-16). NSH has no
+  default for a placeholder and rejects `tools:replace`; a channel selects resources by listing an AAR of the same
+  resource names first in its manifest's `android.libraries` (an app's library wins over a crate's): Trustme's
+  `trustme-push-res.aar` over `ext/hoorse-push`'s `hoorse-push-res.aar`. `HoorsePush.java` reads the resource ids from
+  meta-data instead of hardcoding a colour. Rebuild the AARs (`build-res.sh`) and `hoorse-push-glue.jar` after changing them.
+- Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
+  mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
+  by the script.
+
+## Testing
+
+- `nsh test --target web` takes only desktop platforms, so a phone-width frame is `platform: "macos"` at
+  390 pt: the compact layout follows the width. A build host may have no Chrome; pass `--browser` a Playwright
+  `chrome-headless-shell`.
 
 ## Where else to look
 

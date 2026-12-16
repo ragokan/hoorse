@@ -1,4 +1,4 @@
-import { OPENCODE_IMPROVED_ROOT } from "../../../../test-utils/opencode-plugin";
+import { OC_PLUGIN_ROOT } from "../../../../test-utils/opencode-plugin";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,7 +20,7 @@ beforeEach(async () => {
   model = startFakeModel({ turns: [{ text: "First answer" }, { text: "Second answer" }] });
   service = await startOpenCode({
     config: model.config,
-    plugins: [OPENCODE_IMPROVED_ROOT],
+    plugins: [OC_PLUGIN_ROOT],
   });
   other = join(service.root, "other");
   await mkdir(other);

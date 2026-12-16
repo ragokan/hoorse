@@ -48,6 +48,7 @@ export interface UserRowProps {
   images?: UserMessageImageSource[];
   attachments?: UserMessageAttachment[];
   automationLabel?: string;
+  metadata?: Record<string, unknown>;
 }
 export interface TodoRowProps {
   items: TodoEntry[];
@@ -412,6 +413,7 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
         message: message.text,
         timestamp: message.time.created,
         ...(automation ? { automationLabel: automation.label } : {}),
+        ...(message.metadata ? { metadata: message.metadata } : {}),
         ...(message.files?.length
           ? {
               images: message.files
@@ -722,6 +724,7 @@ function streamItem(row: ChatRow, created: number, turnId: string | undefined): 
         images: row.props.images,
         attachments: row.props.attachments,
         automationLabel: row.props.automationLabel,
+        metadata: row.props.metadata,
       };
     case "assistant_message":
       return { ...common, kind: row.kind, messageId: row.messageID, text: row.props.message };

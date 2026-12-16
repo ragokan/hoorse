@@ -2,6 +2,7 @@
 // launches. A back stack over this app's flat route set, plus the startup restore and the
 // startup redirect.
 import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
+import { trustme } from "#trustme";
 import { shellHosts } from "../hosts";
 import { isCompact } from "../platform/form-factor";
 import { configureConfirmRoute } from "../../ui/controls/dialog";
@@ -25,6 +26,8 @@ import {
 } from "./routes";
 
 const HISTORY_LIMIT = 100;
+/** Trustme opens on its Dashboard; Hoorse's first host opens New session. */
+const TRUSTME_HOME = trustme !== null;
 
 export interface NavigateOptions {
   /** Replace the current entry instead of pushing one (redirects). */
@@ -202,6 +205,7 @@ export function isRestorableRoute(r: Route): boolean {
     r.kind === "folder" ||
     r.kind === "host-automations" ||
     r.kind === "history" ||
+    r.kind === "dashboard" ||
     r.kind === "automations" ||
     r.kind === "machine"
   );
@@ -218,6 +222,7 @@ export function resolveStartupRoute(input: { lastRoute: Route | null; hostIds: r
     if (hostId === null ? input.hostIds.length > 0 : input.hostIds.includes(hostId)) return last;
   }
   const first = input.hostIds[0];
+  if (first && TRUSTME_HOME) return { kind: "dashboard" };
   return first ? { kind: "new", hostId: first } : { kind: "welcome" };
 }
 

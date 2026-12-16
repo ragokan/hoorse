@@ -17,6 +17,8 @@
 //   and `machine.list` asks in "@hoorse:dev/machine-lists".
 // Storage "@hoorse:dev/machine-groups": a number of extra app groups (the list shows 15 at first).
 // Each `machine.snapshot` read on studio counts in Storage "@hoorse:dev/machine-reads".
+// Storage "@hoorse:dev/machine-churn": "one" (with machine-groups) changes the CPU of app "g_extra_0" on each read
+// from the third on; every other app is an equal group (a new object with the same id) on each read.
 import { effect, mount, Storage, untracked } from "nsh";
 import type { MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import type { FakeExtDaemon } from "../../../core/ext/fixtures";
@@ -32,6 +34,7 @@ export const READS_KEY = "@hoorse:dev/machine-reads";
 export const REMOTE_READS_KEY = "@hoorse:dev/machine-remote-reads";
 export const LISTS_KEY = "@hoorse:dev/machine-lists";
 export const LIST_KEY = "@hoorse:dev/machine-list";
+export const CHURN_KEY = "@hoorse:dev/machine-churn";
 /** devbox's machine ID, as both hosts list it. */
 export const DEVBOX_ID = "d".repeat(32);
 export const TIMED_OUT = "Cannot reach devbox: connection timed out";
@@ -95,9 +98,9 @@ function withExtraGroups(snapshot: MachineSnapshot, extra: number): MachineSnaps
   return { ...snapshot, groups };
 }
 
-void Promise.all([Storage.getItem(MODE_KEY), Storage.getItem(HOSTS_KEY), Storage.getItem(GROUPS_KEY), Storage.getItem(LIST_KEY)])
-  .catch(() => [null, null, null, null] as const)
-  .then(([mode, hosts, groups, list]) => {
+void Promise.all([Storage.getItem(MODE_KEY), Storage.getItem(HOSTS_KEY), Storage.getItem(GROUPS_KEY), Storage.getItem(LIST_KEY), Storage.getItem(CHURN_KEY)])
+  .catch(() => [null, null, null, null, null] as const)
+  .then(([mode, hosts, groups, list, churn]) => {
     const core = createFixtureCore();
     const fixtures = withExtFixtures(core);
     if (list === "delayed") for (const fixture of fixtures.values()) fixture.daemon.listDelayMs = 3_000;
@@ -112,8 +115,11 @@ void Promise.all([Storage.getItem(MODE_KEY), Storage.getItem(HOSTS_KEY), Storage
       if (mode === "loading") return new Promise(() => {});
       if (mode === "slow") await new Promise<void>((done) => setTimeout(done, 2_000));
       const result = await read(sort);
-      if (extra <= 0) return result;
-      return result.kind === "snapshot" && result.snapshot ? { ...result, snapshot: withExtraGroups(fixtureMachineSnapshot(sort), extra) } : result;
+      if (extra <= 0 || result.kind !== "snapshot" || !result.snapshot) return result;
+      const snapshot = withExtraGroups(fixtureMachineSnapshot(sort), extra);
+      const changed = snapshot.groups.find((group) => group.id === "g_extra_0");
+      if (churn === "one" && reads >= 3 && changed) changed.cpu = 5 + reads;
+      return { ...result, snapshot };
     };
     if (hosts === "none") setTimeout(() => fixtureLink(core).setStatus("offline"), 0);
     if (hosts === "two" || hosts === "long" || hosts === "saved-order" || REMOTE_MODES.includes(hosts ?? "")) {

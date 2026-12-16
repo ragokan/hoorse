@@ -5,7 +5,7 @@
 // confirm). Add backup address is off, with the reason beside it, until a trusted session can vouch for the key;
 // its sheet checks the address reaches this host before saving (`Checking...`).
 import { batch, signal, View } from "nsh";
-import { isNative } from "../../app";
+import { formatConnectionStatus, isNative } from "../../app";
 import {
   CoreContext,
   describeBackupRouteFailure,
@@ -23,7 +23,7 @@ import {
   routeIdAt,
 } from "../../core";
 import { Button, BUTTON_HEIGHT, confirmDialog, DropdownTrigger, FormDialog, FormField, Menu, MenuItem, SettingsCard, SettingsRow, SettingsSection, StatusBadge, TextField, UiText, verticalHitSlop } from "../../ui";
-import { formatConnectionStatus, hostAddress, hostConnectionStatus, hostLabel, passwordRequired } from "./model";
+import { hostAddress, hostConnectionStatus, hostLabel, passwordRequired } from "./model";
 import {
   activeRouteIndexOf,
   addBackupRoute,

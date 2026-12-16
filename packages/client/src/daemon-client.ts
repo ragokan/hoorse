@@ -1,5 +1,6 @@
 import type { MachineSort } from "@hoorse/protocol/machine";
 import type { AzureCostWindow } from "@hoorse/protocol/azure-costs";
+import type { GitDiffResponse, GitStatusResponse } from "@hoorse/protocol/git";
 export type { TimelineReadKind } from "./opencode/tunnel.js";
 import { BinaryFileReads, type FileReadResult } from "./file-reads.js";
 import { RetryInterruptGate } from "./connection/retry-interrupt.js";
@@ -207,12 +208,6 @@ export type ConnectionState =
   | { status: "connected" }
   | { status: "disconnected"; reason?: string; nextRetryAt?: string; failureCode?: string }
   | { status: "disposed" };
-
-export type DaemonEvent =
-  | { type: "status"; payload: { status: string } & Record<string, unknown> }
-  | { type: "error"; message: string };
-
-export type DaemonEventHandler = (event: DaemonEvent) => void;
 
 export type ConnectionAttemptReason =
   | "launch"
@@ -640,7 +635,6 @@ export class DaemonClient {
     SessionOutboundMessage["type"],
     Set<(message: SessionOutboundMessage) => void>
   > = new Map();
-  private eventListeners: Set<DaemonEventHandler> = new Set();
   private readonly waiters = new MessageWaiters({
     timeoutError: (message) =>
       new DaemonConnectionError(message, "DAEMON_REQUEST_TIMEOUT", {
@@ -1504,12 +1498,6 @@ export class DaemonClient {
   get lastCloseCode(): number | null {
     return this.lastCloseCodeValue;
   }
-  subscribe(handler: DaemonEventHandler): () => void {
-    this.eventListeners.add(handler);
-    return () => {
-      this.eventListeners.delete(handler);
-    };
-  }
   subscribeRawMessages(handler: (message: SessionOutboundMessage) => void): () => void {
     this.rawMessageListeners.add(handler);
     return () => {
@@ -1520,18 +1508,10 @@ export class DaemonClient {
     type: TType,
     handler: (message: Extract<SessionOutboundMessage, { type: TType }>) => void,
   ): () => void;
-  on(handler: DaemonEventHandler): () => void;
   on(
-    arg1: SessionOutboundMessage["type"] | DaemonEventHandler,
-    arg2?: (message: SessionOutboundMessage) => void,
+    type: SessionOutboundMessage["type"],
+    handler: (message: SessionOutboundMessage) => void,
   ): () => void {
-    if (typeof arg1 === "function") {
-      return this.subscribe(arg1);
-    }
-
-    const type = arg1;
-    const handler = arg2!;
-
     if (!this.messageHandlers.has(type)) {
       this.messageHandlers.set(type, new Set());
     }
@@ -2496,6 +2476,123 @@ export class DaemonClient {
       { requestId: input.requestId },
     );
   }
+
+  /** The repositories in or around one folder (the containing repository and nested repositories, bounded). */
+  async listGitRepos(directory: string, options: { refresh?: boolean } = {}) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.repos.request",
+      directory,
+      ...options,
+    });
+    return result;
+  }
+  /** One folder's git state: branch, upstream, ahead/behind and per-file counts (no patches). */
+  async getGitStatus(directory: string): Promise<Omit<GitStatusResponse["payload"], "requestId">> {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.status.request",
+      directory,
+    });
+    return result;
+  }
+  /** One file's bounded patch against the index (`staged`) or the working tree. */
+  async getGitDiff(input: {
+    directory: string;
+    path: string;
+    originalPath?: string;
+    staged: boolean;
+    context?: number;
+    ignoreWhitespace?: boolean;
+  }): Promise<Omit<GitDiffResponse["payload"], "requestId">> {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.diff.request",
+      ...input,
+    });
+    return result;
+  }
+  async listGitBranches(directory: string, options: { search?: string; limit?: number } = {}) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.branches.request",
+      directory,
+      ...options,
+    });
+    return result;
+  }
+  async listGitCommits(directory: string, options: { base?: string; limit?: number } = {}) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.commits.request",
+      directory,
+      ...options,
+    });
+    return result;
+  }
+  async getGitCommitDiff(directory: string, sha: string) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.commitDiff.request",
+      directory,
+      sha,
+    });
+    return result;
+  }
+  async stageGitPaths(directory: string, input: { paths?: string[]; all?: boolean }) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.stage.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  async unstageGitPaths(directory: string, input: { paths?: string[]; all?: boolean }) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.unstage.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  /** The app confirms first; paths are required and stay inside the repository. */
+  async discardGitPaths(directory: string, input: { paths: string[]; untracked?: boolean }) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.discard.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  async commitGitChanges(directory: string, input: { message: string; amend?: boolean }) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.commit.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  async checkoutGitBranch(
+    directory: string,
+    input: { branch: string; create?: boolean; startPoint?: string },
+  ) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.branch.checkout.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  async stashGitChanges(directory: string, input: { action: "push" | "pop"; message?: string }) {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.stash.request",
+      directory,
+      ...input,
+    });
+    return result;
+  }
+  async syncGit(directory: string, action: "fetch" | "pull" | "push") {
+    const { requestId: _requestId, ...result } = await this.call({
+      type: "git.sync.request",
+      directory,
+      action,
+    });
+    return result;
+  }
   private createRequestId(requestId?: string): string {
     return requestId ?? crypto.randomUUID();
   }
@@ -3309,20 +3406,10 @@ export class DaemonClient {
       }
     }
 
-    const event = this.toEvent(consumerMessage);
-    if (event) {
-      for (const handler of this.eventListeners) {
-        handler(event);
-      }
-    }
-
     const service = answeredUpstream(consumerMessage);
     if (service !== null) this.logger.debug({ service }, "Upstream answered");
     this.waiters.resolve(consumerMessage);
     this.owned.receive(consumerMessage);
-  }
-  private toEvent(msg: SessionOutboundMessage): DaemonEvent | null {
-    return msg.type === "status" ? { type: "status", payload: msg.payload } : null;
   }
 }
 

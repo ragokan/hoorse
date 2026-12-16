@@ -10,5 +10,12 @@
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,
-  "ignorePatterns": ["*.lock", "**/*.gen.ts", "**/*.gen.tsx", "packages/app/**"]
+  "ignorePatterns": [
+    "*.lock",
+    "**/*.gen.ts",
+    "**/*.gen.tsx",
+    "packages/app/**",
+    "packages/oc-plugin/aot/**",
+    "packages/oc-plugin/src/golden/data/*.json"
+  ]
 }

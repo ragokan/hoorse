@@ -3,7 +3,8 @@
 // gives up, and that is not a fault). Screen readers hear the status.
 import { View } from "nsh";
 import type { HostStore } from "../../core";
-import { formatConnectionStatus, hostConnectionStatus, type HostConnectionStatus } from "./model";
+import { formatConnectionStatus } from "../../app";
+import { hostConnectionStatus, type HostConnectionStatus } from "./model";
 
 const DOT_CLASS: Record<HostConnectionStatus, string> = {
   online: "bg-status-success",

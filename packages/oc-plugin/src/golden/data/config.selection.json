@@ -1,0 +1,41 @@
+{
+  "outcomes": [
+    "ok \"openai/gpt-5#high\"",
+    "throws ConfigError: invalid_edit",
+    "ok \"openai/gpt-5\"",
+    "ok \"a/b\"",
+    "ok \"a/b#c\"",
+    "ok \"a/b/c\""
+  ],
+  "cases": [
+    ["object",0],
+    ["object: drop providerID",1],
+    ["object: providerID wrapped",1],
+    ["object: drop model",1],
+    ["object: model wrapped",1],
+    ["object: drop variant",2],
+    ["object: variant wrapped",1],
+    ["object: root extra key",1],
+    ["id form",1],
+    ["id form: drop providerID",1],
+    ["id form: providerID wrapped",1],
+    ["id form: drop id",1],
+    ["id form: id wrapped",1],
+    ["id form: root extra key",1],
+    ["root undefined",1],
+    ["root null",1],
+    ["root 0",1],
+    ["root \"\"",1],
+    ["root \"text\"",1],
+    ["root true",1],
+    ["root []",1],
+    ["root [{}]",1],
+    ["root {}",1],
+    ["string: =\"a/b\"",3],
+    ["string: =\"a/b#c\"",4],
+    ["string: =\"a/b/c\"",5],
+    ["string: =\"a\"",1],
+    ["string: =\"a/b#\"",1],
+    ["string: =\"a/#c\"",1]
+  ]
+}

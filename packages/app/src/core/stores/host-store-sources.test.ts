@@ -159,6 +159,69 @@ describe("running jobs of any kind", () => {
     core.dispose();
   });
 
+  test("sessionRunningJobs indexes the jobs snapshot once instead of filtering it per session", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const fake = fixtureTransport(core);
+    let sessionIDReads = 0;
+    const job = {
+      id: "job_fx_index",
+      kind: "code",
+      status: "running",
+      title: "Code Mode",
+      sessionID: fixtureIds.idle,
+    };
+    Object.defineProperty(job, "sessionID", {
+      enumerable: true,
+      get() {
+        sessionIDReads += 1;
+        return fixtureIds.idle;
+      },
+    });
+    fake.addJob(job);
+    await until(() => host.runningJobs().length === 1, "the job");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    sessionIDReads = 0;
+    for (let index = 0; index < 50; index++) {
+      expect(host.sessionRunningJobs(fixtureIds.idle).map((entry) => entry.id)).toEqual(["job_fx_index"]);
+      expect(host.sessionRunningJobs(fixtureIds.working)).toEqual([]);
+    }
+    // One pass groups the snapshot; the rest look the session up without reading the jobs again.
+    expect(sessionIDReads).toBeLessThanOrEqual(1);
+    core.dispose();
+  });
+
+  test("the catalog index is built once per sessions snapshot for subtreeWorking and settledActivities", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const catalog = host.sessions();
+    const probe = catalog.find((session) => session.id === fixtureIds.notes)!;
+    // Warm both paths so the snapshot's ids and children indexes exist.
+    expect(host.subtreeWorking(fixtureIds.idle)).toBe(false);
+    expect(host.settledActivities([])).toEqual([]);
+    let parentReads = 0;
+    let idReads = 0;
+    const parentID = probe.parentID;
+    const id = probe.id;
+    Object.defineProperty(probe, "parentID", {
+      configurable: true,
+      get() {
+        parentReads += 1;
+        return parentID;
+      },
+    });
+    Object.defineProperty(probe, "id", {
+      configurable: true,
+      get() {
+        idReads += 1;
+        return id;
+      },
+    });
+    for (let index = 0; index < 50; index++) expect(host.subtreeWorking(fixtureIds.idle)).toBe(false);
+    expect(parentReads).toBe(0);
+    for (let index = 0; index < 20; index++) expect(host.settledActivities([])).toEqual([]);
+    expect(idReads).toBe(0);
+    core.dispose();
+  });
+
   test("a parent works while a descendant does, through withDescendants for a folder", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const catalog = host.sessions();
@@ -253,6 +316,35 @@ describe("folders", () => {
     await until(() => host.folderIdentity(FOLDERS.notes) !== null, "the folder to return");
     const back = buildSidebarFolders(core.hosts(), sessionTree(core.hosts()), memory);
     expect(rowIds(buildSidebarProjects(core.hosts(), sessionTree(core.hosts()), back).projects.flatMap((project) => project.nodes))).toContain(fixtureIds.notes);
+    core.dispose();
+  });
+
+  test("caches folder keys across passes and flags whether any folder is missing", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const memory = new Map<string, boolean>();
+    const first = await resolved(core, memory);
+    const tree = sessionTree(core.hosts());
+    buildSidebarFolders(core.hosts(), tree, memory);
+    const stringify = JSON.stringify;
+    let keyBuilds = 0;
+    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+      keyBuilds += 1;
+      return stringify(...args);
+    }) as typeof JSON.stringify;
+    let again: ReturnType<typeof buildSidebarFolders> | undefined;
+    try {
+      again = buildSidebarFolders(core.hosts(), tree, memory);
+    } finally {
+      JSON.stringify = stringify;
+    }
+    expect(keyBuilds).toBe(0);
+    expect(first.hasMissing).toBe(false);
+    expect(again!.hasMissing).toBe(false);
+    expect(again!.pending.size).toBe(0);
+    fixtureTransport(core).setFolderMissing(FOLDERS.notes);
+    fixtureTransport(core).frame({ type: "reset", reason: "reconnect" });
+    await until(() => host.folderIdentity(FOLDERS.notes) === null, "the missing folder");
+    expect(buildSidebarFolders(core.hosts(), tree, memory).hasMissing).toBe(true);
     core.dispose();
   });
 

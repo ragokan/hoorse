@@ -5,17 +5,19 @@ import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { HEADER_INNER_HEIGHT } from "../constants";
 import { safeInsets } from "../platform/safe-area";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
-import { cx, Tabs, textSize, type TabItem } from "../ui";
+import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../ui";
 import { activeSidePanelScope, sidePanelColumnVisible } from "./active";
 import { requestCloseSidePanelTab } from "./close";
 import {
   FILES_TAB_ID,
+  fixedTabsShown,
   isFixedTabId,
   orderedTabIds,
   selectSidePanelTab,
   sidePanel,
   sidePanelTabState,
   setSidePanelTabState,
+  WORK_TAB_ID,
   type PanelTarget,
   type SidePanelScope,
   scopeKey,
@@ -28,6 +30,7 @@ import { panelTabKind, tabIcon, tabTitle, tabTooltip } from "./tab-kinds";
 
 export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === WORK_TAB_ID) return { kind: "work" };
   return sidePanel(scope).tabs.find((t) => t.id === tabId)?.target ?? null;
 }
 
@@ -38,7 +41,7 @@ export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | nu
  */
 export function DefaultTabRow(props: { scope: SidePanelScope }) {
   const items = (): TabItem[] =>
-    orderedTabIds(sidePanel(props.scope)).map((id) => {
+    orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       return {
         id,
@@ -50,6 +53,7 @@ export function DefaultTabRow(props: { scope: SidePanelScope }) {
       };
     });
   return (
+    <BookTextProvider>
     <Tabs
       tabs={items()}
       selected={sidePanel(props.scope).activeTabId}
@@ -58,6 +62,7 @@ export function DefaultTabRow(props: { scope: SidePanelScope }) {
       accessibilityLabel="Side panel tabs"
       testID="side-panel-tab-row"
     />
+    </BookTextProvider>
   );
 }
 
@@ -122,7 +127,7 @@ export function TabBody(props: { scope: SidePanelScope; /** The sheet's bodies c
     const activeTabId = panel.activeTabId;
     // A close frees its place: the closed tab leaves the list with the write that closes it. A tab that was evicted
     // mounts again only when it is visited, not to fill the place a close freed.
-    const open = orderedTabIds(panel);
+    const open = orderedTabIds(panel, fixedTabsShown(scope));
     untracked(() => {
       const current = recent();
       const base = current.key === key ? current.tabs : [];
@@ -136,7 +141,7 @@ export function TabBody(props: { scope: SidePanelScope; /** The sheet's bodies c
     const panel = sidePanel(scope);
     // The active tab is always retained, even for the moment before the effect above records it.
     const seen = new Set([...(recent().key === key ? recent().tabs : []), panel.activeTabId]);
-    return orderedTabIds(panel)
+    return orderedTabIds(panel, fixedTabsShown(scope))
       .filter((id) => seen.has(id))
       .map((id) => {
         const target = targetOf(scope, id);

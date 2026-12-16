@@ -19,6 +19,9 @@ ndk-context = "0.1.1"
 application = [
   '<service android:name="com.ragokan.hoorse.push.HoorseMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>',
   # What FCM shows by itself in the background (Expo sends notification messages): the channel, icon and color values.
+  # Hoorse's own resources (android/libs/hoorse-push-res.aar). The shared test host reads no app's nsh.json, so a placeholder
+  # here would stay empty there: Trustme's channel manifest lists android/libs/trustme-push-res.aar, which defines the same
+  # names and wins over this crate's library (scripts/channel.mjs).
   '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default"/>',
   '<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notification_icon"/>',
   '<meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_icon_color"/>',

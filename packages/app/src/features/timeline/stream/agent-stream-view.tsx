@@ -10,7 +10,7 @@
 // Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, reduceMotion, signal, untracked, View } from "nsh";
 import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -53,9 +53,18 @@ import {
 } from "./history-start-pagination";
 import { countMarkdownMatches } from "../markdown/markdown";
 import {
+  cancelSendFollow,
+  followSentRow,
+  lastRowKey,
   nearBottomWrite,
+  NOT_FOLLOWING_SEND,
+  READING_LINE_FRACTION,
+  readingMessageIDAtLine,
   readingMessageIDAtOrBefore,
   readingMessageIDFromViewable,
+  type ReadingLineRowLike,
+  sendFollowReachedEnd,
+  sendScrollToEnd,
   type ViewableIndexLike,
 } from "./scroll-reading";
 import {
@@ -88,6 +97,8 @@ import {
 import { QuestionAnswerCard } from "../rows/question-answer";
 import { GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT, ThoughtRow, ToolCall, type ToolCallProps } from "../rows/tool-call";
 import { ToolCallSheet } from "../rows/tool-call-sheet";
+import { isNeedsUserItem, NeedsUserRow, needsUserOfItem } from "../rows/needs-user";
+import { isJumpMessage, isJumpToolCall, registerStreamEnd, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
 import { TurnStatsButton } from "../rows/turn-stats";
@@ -113,17 +124,45 @@ interface StreamModel {
   env: TimelineEnvironment;
   presentation: () => StreamPresentation;
   stats: TurnStatsSource;
+  /** The row a jump landed on (tinted surface2 until its timer clears it, or null). */
+  jumpTint: () => string | null;
+  /** A row's measured height changed (the rail's reading line walks measured heights only). */
+  onRowLayout?: (id: string, height: number) => void;
 }
+
+/** How long a jumped-to row stays tinted surface2 before its background clears. */
+export const JUMP_TINT_MS = 1200;
 
 // ---------------------------------------------------------------------------------------------
 // Tool calls
 
 function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: number; standalone?: boolean; model: StreamModel }) {
   const question = untracked(() => isQuestionCard(props.item()));
-  const source = untracked(() => props.item().payload.source);
   if (question) {
     return <QuestionAnswerCard detail={(props.item().payload.data as { detail: Parameters<typeof QuestionAnswerCard>[0]["detail"] }).detail} />;
   }
+  // Only a needs_user call can become the Needs you block (section 9.6). Every other call returns the generic row
+  // directly: a wrapping <If> re-evaluates on every streamed chunk (the row's item is handed over as a new object)
+  // and remounts the row, and an opened tool group's calls with it.
+  if (!untracked(() => isNeedsUserItem(props.item()))) {
+    return <GenericToolCall item={props.item} maxDetailHeight={props.maxDetailHeight} standalone={props.standalone} model={props.model} />;
+  }
+  // A call still streaming its JSON has no title yet and keeps its generic row until then. Reactive, so the row
+  // switches when the input completes.
+  const needs = computed(() => needsUserOfItem(props.item()));
+  return (
+    <If
+      when={needs()}
+      else={<GenericToolCall item={props.item} maxDetailHeight={props.maxDetailHeight} standalone={props.standalone} model={props.model} />}
+    >
+      {(block) => <NeedsUserRow title={block().title} detail={block().detail} tinted={() => props.model.jumpTint() === props.item().id} />}
+    </If>
+  );
+}
+
+/** A tool call's generic row: an agent call's `ToolCall`, or an orchestrator call's. */
+function GenericToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: number; standalone?: boolean; model: StreamModel }) {
+  const source = untracked(() => props.item().payload.source);
   if (source === "agent") {
     const data = () => (props.item().payload as Extract<ToolCallItem["payload"], { source: "agent" }>).data;
     return (
@@ -160,7 +199,7 @@ function sheetCallOf(item: StreamItem | undefined, cwd: string | undefined): Too
   if (item?.kind === "thought") {
     return { itemId: item.id, toolName: "thinking", args: item.text, status: item.status === "ready" ? "completed" : "executing" };
   }
-  if (item?.kind !== "tool_call" || isQuestionCard(item)) return null;
+  if (item?.kind !== "tool_call" || isQuestionCard(item) || needsUserOfItem(item)) return null;
   if (item.payload.source === "agent") {
     const data = item.payload.data;
     return {
@@ -322,6 +361,7 @@ function StreamRowContent(props: { layout: () => StreamLayoutItem; model: Stream
                   automationLabel={user().automationLabel}
                   images={user().images}
                   attachments={user().attachments}
+                  metadata={user().metadata}
                   timestamp={user().timestamp.getTime()}
                 />
               )
@@ -414,7 +454,13 @@ function StreamRow(props: { layout: () => StreamLayoutItem; model: StreamModel }
   const footer = () => props.layout().completedFooter;
   const footerFirst = () => props.layout().frameOrder === "footer-then-content";
   return (
-    <View testID="stream-row">
+    <View
+      testID="stream-row"
+      onLayout={(event) => {
+        const height = event.bounds.size.height;
+        if (height > 0) props.model.onRowLayout?.(props.layout().item.id, height);
+      }}
+    >
       <If when={footer() && footerFirst()}>
         <CompletedTurnFooterRow host={() => footer()!} model={props.model} />
       </If>
@@ -454,6 +500,11 @@ export interface AgentStreamController {
   scrollToEnd(animated?: boolean): void;
   /** Opens "Jump to earlier prompt" (the `session.prompt-jump` action). */
   openPromptJump(): void;
+  /**
+   * Scrolls to a message's first row, or to its tool call's row when `callID` is given (loading older
+   * pages until it is loaded), then tints the row surface2 for 1.2 s. False when the row cannot be found.
+   */
+  jumpToMessage(messageID: string, callID?: string): Promise<boolean>;
 }
 
 export interface AgentStreamViewProps {
@@ -523,9 +574,6 @@ function itemMatchCount(item: StreamItem, query: string): number {
 // takes it instead of reading every prompt again. The history epoch counts within one timeline, so it goes with it.
 const keptPromptIndexes = new WeakMap<SessionTimeline, { index: ChatPromptIndex & { continuation?: string }; latest: string | null }>();
 
-/** Within this of the end the List counts as at it and follows the end by itself (NSH core/list.rs `PIN_SLACK`). */
-const END_SLACK = 2;
-
 /**
  * How far the viewport's bottom is from the transcript's end, read the same past two viewports: Scroll to bottom's lift only
  * uses it while the cards docked at the end are in reach, and docked cards fit the viewport.
@@ -572,13 +620,77 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       timingByItemId: timing(),
     }),
   );
-  const rows = computed(() => [...layout().history, ...layout().liveHead]);
-  const model: StreamModel = { env, presentation, stats: createTurnStats(timeline) };
+  type RowSource = ReadonlyListSource<StreamLayoutItem>;
+  const rowParts = new WeakMap<RowSource, { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[] }>();
+  const rows = computed((previous?: RowSource): RowSource => {
+    const history = layout().history;
+    const head = layout().liveHead;
+    const prior = previous ? rowParts.get(previous) : undefined;
+    if (previous && prior && prior.history === history && sameElements(prior.head, head)) return previous;
+    const length = history.length + head.length;
+    const source: RowSource = {
+      length,
+      at: (index) => {
+        const offset = index < 0 ? index + length : index;
+        return offset < history.length ? history[offset]! : head[offset - history.length]!;
+      },
+      spliceFrom: (before) => {
+        if (!before.length) return undefined;
+        const parts = rowParts.get(before as RowSource);
+        if (!parts) return undefined;
+        // Rows are matched by key (row.item.id, the List's keyExtractor), as an array of rows would be:
+        // a row whose layout item was rebuilt is still the same row, so it keeps its cell and its
+        // measurement. Returning undefined made the List replace every row whenever history was
+        // rebuilt, clearing measurements and the end pin: a pinned transcript jumped and a sent
+        // prompt's scroll stopped short. A row at the same key ([offset, 0, 0]) only refreshes in place.
+        const oldLength = parts.history.length + parts.head.length;
+        const oldId = (index: number) =>
+          index < parts.history.length ? parts.history[index]!.item.id : parts.head[index - parts.history.length]!.item.id;
+        const newId = (index: number) => (index < history.length ? history[index]!.item.id : head[index - history.length]!.item.id);
+        const shared = Math.min(oldLength, length);
+        let prefix = 0;
+        while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
+        let suffix = 0;
+        while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
+        // A change at the start of the list (an older page loaded: the timeline drops the old top row and prepends the
+        // page) replaces the snapshot: the List's keyed splice there left the tail cell blank for a frame in the
+        // older-page flicker sweep. Changes further down (a turn's rows moving from the live head into history, a new
+        // footer) keep their cells and measurements.
+        if (prefix === 0) return undefined;
+        return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
+      },
+    };
+    rowParts.set(source, { history, head });
+    return source;
+  });
+  const rowIndex = (match: (row: StreamLayoutItem) => boolean): number => {
+    const source = rows();
+    for (let index = 0; index < source.length; index++) {
+      if (match(source.at(index)!)) return index;
+    }
+    return -1;
+  };
+  const findRow = (match: (row: StreamLayoutItem) => boolean): StreamLayoutItem | undefined => {
+    const source = rows();
+    for (let index = 0; index < source.length; index++) {
+      const row = source.at(index)!;
+      if (match(row)) return row;
+    }
+    return undefined;
+  };
+  // A jump landing: the row id tinted surface2 for JUMP_TINT_MS (cleared early by the next jump or unmount).
+  const jumpTint = signal<string | null>(null);
+  let jumpTintTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => {
+    clearTimeout(jumpTintTimer);
+    jumpTintTimer = undefined;
+  });
+  const model: StreamModel = { env, presentation, stats: createTurnStats(timeline), jumpTint };
 
   let list: ListRef | undefined;
   const nearBottom = signal(true);
   // A prompt went out and the transcript follows it to its very end (`lastRow`).
-  let followingSend = false;
+  let sendFollow = NOT_FOLLOWING_SEND;
   const paneWidth = signal(0);
   const ready = () => timeline.state() === "ready";
   const restoreKey = readingPositionKey(env.host.id, timeline.sessionID);
@@ -689,9 +801,9 @@ export function AgentStreamView(props: AgentStreamViewProps) {
 
   /** Shows a loaded item: scrolls its row into view. */
   const revealItem = (itemId: string, viewPosition = 0.3, viewOffset = 0): boolean => {
-    const index = rows().findIndex((row) => row.item.id === itemId);
+    const index = rowIndex((row) => row.item.id === itemId);
     if (index < 0) return false;
-    followingSend = false;
+    sendFollow = cancelSendFollow();
     list?.scrollToIndex({ index, animated: false, viewPosition, viewOffset });
     return true;
   };
@@ -880,26 +992,67 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     return Math.max(clear, Math.min(overCentre ? centre + 1 : lift, inList));
   };
 
-  // The prompt the reader is in: the message at the viewport's top, read as the list scrolls.
+  // The remembered reading position: the message at the viewport's top, read as the list scrolls.
   const readingMessageID = signal<string | null>(null);
+  // The rail's current prompt: the last prompt whose top sits at or above a reading line a quarter
+  // down the viewport (`READING_LINE_FRACTION`). The List's measured scroll position says which row
+  // the viewport starts in and how far it cuts into it; the reading line then walks the measured
+  // heights rows report on layout. Estimated heights above the viewport are never summed. At the
+  // list's end the newest prompt is current.
+  const readingLineMessageID = signal<string | null>(null);
+  const rowHeights = new Map<string, number>();
+  let readingPosition: { index: number; offset: number } | null = null;
+  let readingViewportHeight = 0;
+  let readingTopRow: number | null = null;
   let measuring = false;
-  // The reading position when the rail appears: measured once at the viewport's top (the effect
-  // below). While scrolling, the list's viewability report drives it instead (scroll-reading.ts), so
-  // no measure is taken per scroll frame.
+  let measureAgain = false;
+  let readingDisposed = false;
+  cleanup(() => {
+    readingDisposed = true;
+    measureAgain = false;
+  });
+  const rowHeight = (row: ReadingLineRowLike) => (row.item.id ? rowHeights.get(row.item.id) : undefined);
+  const showReadingLine = (position: { index: number; offset: number }) => {
+    if (!railShown() || readingViewportHeight <= 0) return;
+    const messageId = readingMessageIDAtLine(
+      untracked(rows),
+      rowHeight,
+      position.index,
+      position.offset,
+      readingViewportHeight * READING_LINE_FRACTION,
+    );
+    if (messageId && messageId !== untracked(readingLineMessageID)) readingLineMessageID.set(messageId);
+  };
+  // Measured when the rail appears, when a new row becomes the topmost visible one, and as the list
+  // scrolls (one measurement in flight at a time: a scroll during a measurement asks for one more
+  // once it lands). The list reports viewability only when the visible range changes, and the
+  // reading line moves inside that range as the reader scrolls.
   const measureReading = () => {
-    if (measuring || !list) return;
+    if (!list) return;
+    if (measuring) {
+      measureAgain = true;
+      return;
+    }
     measuring = true;
     void list
       .measureScrollPosition()
       .then((position) => {
-        if (!position) return;
+        if (!position || readingDisposed) return;
+        readingPosition = position;
         const messageId = readingMessageIDAtOrBefore(untracked(rows), position.index);
         if (messageId) {
-          readingMessageID.set(messageId);
+          if (messageId !== untracked(readingMessageID)) readingMessageID.set(messageId);
           noteReading(messageId);
         }
+        showReadingLine(position);
       })
-      .finally(() => (measuring = false));
+      .finally(() => {
+        measuring = false;
+        if (measureAgain && !readingDisposed) {
+          measureAgain = false;
+          measureReading();
+        }
+      });
   };
   const updateReadingFromViewable = (viewableItems: readonly ViewableIndexLike[]) => {
     // No row on screen (a footer or pending cards taller than the viewport): the report names no
@@ -912,16 +1065,40 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const messageId = readingMessageIDFromViewable(untracked(rows), viewableItems);
     if (messageId && messageId !== untracked(readingMessageID)) readingMessageID.set(messageId);
     noteReading(messageId);
+    let first: number | null = null;
+    for (const token of viewableItems) if (first === null || token.index < first) first = token.index;
+    if (first !== null && first !== readingTopRow) {
+      readingTopRow = first;
+      if (railShown()) measureReading();
+    }
   };
-  const activePromptID = computed(() => resolveActivePromptID(prompts(), readingMessageID()));
+  const onRowLayout = (id: string, height: number) => {
+    if (rowHeights.get(id) === height) return;
+    rowHeights.set(id, height);
+    if (readingPosition) showReadingLine(readingPosition);
+  };
+  const onReadingScroll = (viewportHeight: number) => {
+    readingViewportHeight = viewportHeight;
+    if (railShown()) measureReading();
+  };
+  model.onRowLayout = onRowLayout;
+  const activePromptID = computed(() => {
+    const allPrompts = prompts();
+    if (!allPrompts.length) return null;
+    return nearBottom()
+      ? allPrompts[allPrompts.length - 1]!.messageID
+      : resolveActivePromptID(allPrompts, readingLineMessageID());
+  });
   effect(() => {
     if (railShown()) untracked(measureReading);
   });
 
   // ---- Reading position ----
-  const restoreRow = computed(() => restoring() && rows().find(
-    (row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget,
-  ));
+  const restoreRow = computed(
+    () =>
+      restoring() &&
+      findRow((row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget),
+  );
   let restoreStarted = false;
   let restoreDeadline: ReturnType<typeof setTimeout> | undefined;
   const finishRestore = () => {
@@ -979,7 +1156,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   let disclosureEpoch = 0;
   let interruptDisclosure: (() => void) | undefined;
   const cancelDisclosure = () => {
-    followingSend = false;
+    sendFollow = cancelSendFollow();
     disclosureEpoch++;
     interruptDisclosure?.();
   };
@@ -1049,45 +1226,84 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   }));
   cleanup(cancelDisclosure);
 
-  const userItemOf = (messageID: string) =>
-    streamItems().find((item) => item.kind === "user_message" && (item.messageId === messageID || item.id === messageID));
-  const jumpToPrompt = async (messageID: string) => {
+  // A jump's target: the row of the tool call `callID` of `messageID` (its tool row, or the group
+  // hosting it when folded), else the first row of `messageID` itself.
+  const jumpTargetOf = (messageID: string, callID?: string) => {
+    if (callID) {
+      const direct = findRow((row) => isJumpToolCall(row.item, messageID, callID));
+      if (direct) return { row: direct, groupId: undefined as string | undefined };
+      // Folded into a tool call group: its host row opens the group holding the call.
+      const source = rows();
+      for (let index = 0; index < source.length; index++) {
+        const host = source.at(index)!;
+        const group = presentation().groupsByHostId.get(host.item.id);
+        if (group?.run.calls.some((call) => isJumpToolCall(call, messageID, callID))) return { row: host, groupId: host.item.id };
+      }
+    }
+    const first = findRow((row) => isJumpMessage(row.item, messageID));
+    return first ? { row: first, groupId: undefined as string | undefined } : undefined;
+  };
+  /** Scrolls to a message (or its tool call) and tints the row surface2 for 1.2 s unless Reduce Motion is on. */
+  const jumpToMessage = async (messageID: string, callID?: string): Promise<boolean> => {
     cancelRestore();
     try {
-      await loadOlderUntil(() => userItemOf(messageID) !== undefined);
+      await waitForInitialHistory();
+      await loadOlderUntil(() => jumpTargetOf(messageID, callID) !== undefined);
     } catch {
-      // The source drops a jump whose window failed to load (`onJumpError`).
+      // A jump whose window failed to load lands nowhere (false below).
     }
-    const item = userItemOf(messageID);
-    if (item) revealItem(item.id, 0, -PROMPT_JUMP_TOP_INSET);
+    const target = jumpTargetOf(messageID, callID);
+    if (!target) return false;
+    if (target.groupId) {
+      const group = presentation().groupsByHostId.get(target.groupId);
+      env.view.setGroupExpanded(target.groupId, true, (group?.run.calls.length ?? 0) >= INLINE_GROUP_VIRTUALIZE_CALLS);
+    }
+    if (!revealItem(target.row.item.id, 0, -PROMPT_JUMP_TOP_INSET)) return false;
+    clearTimeout(jumpTintTimer);
+    jumpTintTimer = undefined;
+    if (reduceMotion()) {
+      jumpTint.set(null);
+    } else {
+      const tintedId = target.row.item.id;
+      jumpTint.set(tintedId);
+      jumpTintTimer = setTimeout(() => {
+        jumpTintTimer = undefined;
+        if (untracked(jumpTint) === tintedId) jumpTint.set(null);
+      }, JUMP_TINT_MS);
+    }
+    return true;
   };
+  cleanup(registerStreamJumper({ hostId: env.host.id, sessionId: timeline.sessionID }, jumpToMessage));
+
+  // Follows the stream to its end: a prompt went out, or the work dock jumps here (registerStreamEnd).
+  const scrollToEnd = (animated = true) => {
+    cancelRestore();
+    sendFollow = sendScrollToEnd();
+    list?.scrollToEnd({ animated });
+  };
+  cleanup(registerStreamEnd({ hostId: env.host.id, sessionId: timeline.sessionID }, scrollToEnd));
 
   // A prompt went out: follow the transcript to its very end. The List drops an animated scrollToEnd's end target when
   // its rows change (NSH core/list.rs `ListState::splice`) and follows a growing end only from the end itself, so the
   // prompt's row or the reply's first rows arriving while the scroll still moves left it short of them. Until the list
   // is at its end, each new last row scrolls to the end again, a frame later, once the List has taken the rows. Streamed
   // text only grows the last row, which the List follows at its end by itself. A scroll of the reader's stops it.
-  const lastRow = computed(() => {
-    const all = rows();
-    return `${all.length}:${all.at(-1)?.item.id ?? ""}`;
-  });
+  const lastRow = computed(() => lastRowKey(rows()));
   effect(() => {
     lastRow();
-    if (!followingSend) return;
+    if (!sendFollow.following) return;
     requestAnimationFrame(() => {
-      if (!followingSend) return;
-      if (untracked(metrics).endDistance <= END_SLACK) followingSend = false;
-      else list?.scrollToEnd({ animated: true });
+      if (!sendFollow.following) return;
+      const step = followSentRow(sendFollow, untracked(metrics).endDistance);
+      sendFollow = step.state;
+      if (step.scroll) list?.scrollToEnd({ animated: true });
     });
   });
 
   props.controller?.({
-    scrollToEnd: (animated = true) => {
-      cancelRestore();
-      followingSend = true;
-      list?.scrollToEnd({ animated });
-    },
+    scrollToEnd,
     openPromptJump: () => pickerOpen.set(true),
+    jumpToMessage,
   });
 
   // A flick toward older messages closes the software keyboard. Native only: the desktop and the web have no
@@ -1110,6 +1326,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           if (height > 0 && height !== untracked(metrics).viewportHeight) {
             const hadHeight = untracked(metrics).viewportHeight > 0;
             metrics.set({ ...untracked(metrics), viewportHeight: height });
+            readingViewportHeight = height;
             if (hadHeight && untracked(nearBottom)) repinToTail();
           }
         }}
@@ -1175,8 +1392,9 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             const endDistance = transcriptEndDistance(event.contentSize.height, event.size.height, event.offset.y);
             if (m.offsetY !== offsetY || m.viewportHeight !== event.size.height || m.endDistance !== endDistance)
               metrics.set({ offsetY, viewportHeight: event.size.height, endDistance });
-            if (endDistance <= END_SLACK) followingSend = false;
+            sendFollow = sendFollowReachedEnd(sendFollow, endDistance);
             if (resized && wasNearBottom) repinToTail();
+            onReadingScroll(event.size.height);
             keyboardDismiss?.onScroll(event);
           }}
           header={
@@ -1245,7 +1463,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           </View>
         </If>
         <If when={railShown()}>
-          <ChatOutlineRail prompts={prompts()} activeMessageID={activePromptID()} onJumpToPrompt={(id) => void jumpToPrompt(id)} />
+          <ChatOutlineRail prompts={prompts()} activeMessageID={activePromptID()} onJumpToPrompt={(id) => void jumpToMessage(id)} />
         </If>
         <View
           class={cx(
@@ -1285,7 +1503,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             loading={promptsLoading()}
             failed={promptsFailed()}
             retry={() => void readIndex()}
-            jump={(id) => void jumpToPrompt(id)}
+            jump={(id) => void jumpToMessage(id)}
             onClose={() => pickerOpen.set(false)}
           />
         </If>

@@ -5,7 +5,7 @@ import { readyFixtureCore, until as waitForCondition } from "../fixtures/test-he
 import { describe, expect, test } from "nsh/test";
 import { fixtureIds, fixtureTransport } from "../fixtures";
 import { createMessagePageReader } from "../model/fork";
-import { createNativeHistoryStream } from "../model/history-placeholders";
+import { createNativeHistoryStream, nativeHistoryWork } from "../model/history-placeholders";
 import { MESSAGE_CHUNK_LIMIT, OVERSIZE_MESSAGE_TEXT, messageIndexOutput, messagePlaceholder, type MessageIndexOutput } from "../model/message-index";
 import type { MessageInfo } from "../types";
 
@@ -130,6 +130,35 @@ describe("history placeholders", () => {
     expect(kinds.indexOf("notice:msg_03")).toBeLessThan(kinds.indexOf("user_message:msg_04"));
     // The same input keeps the same snapshot.
     expect(stream.update([...messages]).items).toBe(snapshot.items);
+  });
+
+  test("a streamed delta projects only the changed tail, not every loaded message", () => {
+    const assistant = (id: string, created: number, text: string): MessageInfo =>
+      ({
+        id,
+        type: "assistant",
+        agent: "build",
+        model: { providerID: "p", id: "m" },
+        content: [{ type: "text", text }],
+        time: { created, completed: created + 1 },
+        finish: "stop",
+      }) as unknown as MessageInfo;
+    const messages: MessageInfo[] = [];
+    for (let index = 0; index < 100; index++) {
+      messages.push(user(`u${index}`, index * 10), assistant(`a${index}`, index * 10 + 1, `reply ${index}`));
+    }
+    const stream = createNativeHistoryStream("ses_history_perf");
+    stream.update(messages);
+    const before = nativeHistoryWork.projects;
+    const next = messages.slice();
+    const last = next[next.length - 1] as { content: { type: "text"; text: string }[] } & MessageInfo;
+    next[next.length - 1] = {
+      ...last,
+      content: [{ type: "text", text: "reply 99 grew" }],
+    } as MessageInfo;
+    const snapshot = stream.update(next);
+    expect(nativeHistoryWork.projects - before).toBe(1);
+    expect([...snapshot.items, ...snapshot.head].some((item) => item.kind === "assistant_message" && item.text === "reply 99 grew")).toBe(true);
   });
 
   test("a Side chat shows only what was said after it was made", () => {

@@ -89,9 +89,15 @@ function alias(name: string): Identity | null {
   return null;
 }
 
+const bundleIds = new Map<string, string>();
 function bundleId(bundle: string): string {
   // The wire needs a stable ID, not the executable or bundle path.
-  return "bundle:" + new Bun.CryptoHasher("sha256").update(bundle).digest("hex");
+  let id = bundleIds.get(bundle);
+  if (!id) {
+    id = "bundle:" + new Bun.CryptoHasher("sha256").update(bundle).digest("hex");
+    bundleIds.set(bundle, id);
+  }
+  return id;
 }
 
 function bundleIdentity(bundle: string): Identity {

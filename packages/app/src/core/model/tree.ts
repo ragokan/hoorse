@@ -7,14 +7,11 @@ export interface SessionEdge {
   parentSessionID: string;
   sessionID: string;
   operationID?: string;
-  permanent?: boolean;
 }
 
 export interface SessionTreeHost {
   serverId: string;
   catalog: readonly SessionInfo[];
-  edges: readonly SessionEdge[];
-  currentOperationIDs?: readonly string[];
 }
 
 export interface SessionNode {
@@ -23,7 +20,6 @@ export interface SessionNode {
   children: SessionNode[];
   /** Set when the tree nests this node under a parent, which is always on the same host. */
   parentServerId?: string;
-  permanent?: boolean;
   /** A sidebar row can omit children visually without dropping their status ancestry. */
   statusSource?: SessionNode;
 }
@@ -40,24 +36,8 @@ function sideChatsToHide(host: SessionTreeHost, keep: boolean | undefined): Read
   return new Set(keep ? [] : host.catalog.flatMap(ownedSideChats));
 }
 
-const policyKey = (serverId: string, parentID: string, sessionID: string) =>
-  `${serverId}\u0000${parentID}\u0000${sessionID}`;
-
-function projectPolicies(hosts: readonly SessionTreeHost[]) {
-  const policies = new Map<string, boolean | undefined>();
-  for (const host of hosts) {
-    const current = new Set(host.currentOperationIDs ?? []);
-    for (const edge of host.edges) {
-      if (!edge.operationID || !current.has(edge.operationID)) continue;
-      policies.set(policyKey(host.serverId, edge.parentSessionID, edge.sessionID), edge.permanent);
-    }
-  }
-  return policies;
-}
-
-function placeUnder(node: SessionNode, parent: SessionNode, policies: ReadonlyMap<string, boolean | undefined>) {
+function placeUnder(node: SessionNode, parent: SessionNode) {
   node.parentServerId = parent.serverId;
-  node.permanent = policies.get(policyKey(parent.serverId, parent.session.id, node.session.id));
 }
 
 const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId}\u0000${sessionID ?? ""}`;
@@ -65,13 +45,14 @@ const nodeKey = (serverId: string, sessionID: string | undefined) => `${serverId
 /** Every session's native parent, and whether a session is hidden (a cycle's newest member roots it). */
 function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean; keepSideChats?: boolean }) {
   const nodes = new Map<string, SessionNode>();
-  const hidden = new Set<string>();
+  const directHidden = new Set<SessionNode>();
   for (const host of hosts) {
     const sideChats = sideChatsToHide(host, options.keepSideChats);
     for (const session of host.catalog) {
       const id = nodeKey(host.serverId, session.id);
-      if (hiddenFromTree(session, options.archived, sideChats)) hidden.add(id);
-      nodes.set(id, { serverId: host.serverId, session, children: [] });
+      const node: SessionNode = { serverId: host.serverId, session, children: [] };
+      if (hiddenFromTree(session, options.archived, sideChats)) directHidden.add(node);
+      nodes.set(id, node);
     }
   }
   const parents = new Map<SessionNode, SessionNode>();
@@ -98,15 +79,31 @@ function relate(hosts: readonly SessionTreeHost[], options: { archived?: boolean
     }
     path.forEach((node) => settled.add(node));
   }
-  function isHidden(node: SessionNode) {
-    const seen = new Set<SessionNode>();
+  // Bottom-up with path compression: a parent's answer is reused by every descendant, and the
+  // cycle pass above left parents a forest.
+  const hiddenByNode = new Map<SessionNode, boolean>();
+  function isHidden(node: SessionNode): boolean {
+    const known = hiddenByNode.get(node);
+    if (known !== undefined) return known;
+    const path: SessionNode[] = [];
     let current: SessionNode | undefined = node;
-    while (current && !seen.has(current)) {
-      if (hidden.has(nodeKey(current.serverId, current.session.id))) return true;
-      seen.add(current);
+    let result = false;
+    while (current) {
+      const cached = hiddenByNode.get(current);
+      if (cached !== undefined) {
+        result = cached;
+        break;
+      }
+      if (directHidden.has(current)) {
+        result = true;
+        hiddenByNode.set(current, true);
+        break;
+      }
+      path.push(current);
       current = parents.get(current);
     }
-    return false;
+    for (const visited of path) hiddenByNode.set(visited, result);
+    return result;
   }
   return { nodes, parents, isHidden };
 }
@@ -121,8 +118,7 @@ export function projectSessionTree(
   options: { archived?: boolean; keepSideChats?: boolean } = {},
 ): SessionNode[] {
   const { nodes, parents, isHidden } = relate(hosts, options);
-  const policies = projectPolicies(hosts);
-  for (const [node, parent] of parents) placeUnder(node, parent, policies);
+  for (const [node, parent] of parents) placeUnder(node, parent);
   const visible = [...nodes.values()].filter(
     (node) => !isHidden(node) && (!options.archived || Boolean(node.session.time.archived)),
   );
@@ -160,7 +156,6 @@ function sameNode(held: SessionNode, next: SessionNode) {
     held.serverId === next.serverId &&
     held.session === next.session &&
     held.parentServerId === next.parentServerId &&
-    held.permanent === next.permanent &&
     held.statusSource === next.statusSource
   );
 }
@@ -206,6 +201,17 @@ export function folderIdentityKey(serverId: string, directory: string) {
   return JSON.stringify([serverId, directory]);
 }
 
+const folderKeyCache = new WeakMap<SessionNode, string>();
+/** `folderIdentityKey` for a tree node, kept per node object across projections. */
+export function nodeFolderKey(node: SessionNode): string {
+  let key = folderKeyCache.get(node);
+  if (key === undefined) {
+    key = folderIdentityKey(node.serverId, node.session.location.directory);
+    folderKeyCache.set(node, key);
+  }
+  return key;
+}
+
 /** One request per distinct (host, folder) of the non-archived sessions in the tree. */
 export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, { serverId: string; directory: string }][] {
   const unique = new Map<string, { serverId: string; directory: string }>();
@@ -213,7 +219,7 @@ export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, 
     for (const node of entries) {
       if (!node.session.time.archived) {
         const { directory } = node.session.location;
-        unique.set(folderIdentityKey(node.serverId, directory), { serverId: node.serverId, directory });
+        unique.set(nodeFolderKey(node), { serverId: node.serverId, directory });
       }
       visit(node.children);
     }
@@ -228,7 +234,7 @@ export function folderIdentityRequests(nodes: readonly SessionNode[]): [string, 
  */
 export function resolvedFolderNodes(nodes: readonly SessionNode[], pending: ReadonlySet<string>): SessionNode[] {
   return nodes.flatMap((node) => {
-    if (pending.has(folderIdentityKey(node.serverId, node.session.location.directory))) return [];
+    if (pending.has(nodeFolderKey(node))) return [];
     const children = resolvedFolderNodes(node.children, pending);
     return [sameElements(children, node.children) ? node : { ...node, children }];
   });
@@ -245,10 +251,9 @@ export function filterMissingFolderNodes(
   needsInput: (node: SessionNode) => boolean,
 ): SessionNode[] {
   const actionable = new Set<string>();
-  const key = (node: SessionNode) => folderIdentityKey(node.serverId, node.session.location.directory);
   const collect = (entries: readonly SessionNode[]) => {
     for (const node of entries) {
-      if (needsInput(node)) actionable.add(key(node));
+      if (needsInput(node)) actionable.add(nodeFolderKey(node));
       collect(node.children);
     }
   };
@@ -256,7 +261,8 @@ export function filterMissingFolderNodes(
   const visit = (entries: readonly SessionNode[]): SessionNode[] =>
     entries.flatMap((node) => {
       const children = visit(node.children);
-      if (identities.get(key(node)) === null && !actionable.has(key(node))) return children;
+      const key = nodeFolderKey(node);
+      if (identities.get(key) === null && !actionable.has(key)) return children;
       return [shownRows(node, children)];
     });
   return visit(nodes);

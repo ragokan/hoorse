@@ -11,9 +11,10 @@ beside OpenCode.
 - **Shared packages:** `packages/protocol` (wire schemas) and `packages/client` (the daemon client).
 
 OpenCode V2 runs the sessions. Install it separately: Hoorse neither bundles nor upgrades it.
-[opencode-improved](https://github.com/ragokan/opencode-improved), an OpenCode plugin, supplies
-delegation, account and host policy; it is a pinned git dependency of this repository, as is its
-dependency [cc-proxy](https://github.com/ragokan/cc-proxy).
+hoorse-oc-plugin ([oc-plugin](packages/oc-plugin/README.md), `packages/oc-plugin`), an OpenCode
+plugin, supplies delegation, account and host policy. It works on its own in any OpenCode and never
+imports Hoorse. Its dependency [cc-proxy](https://github.com/ragokan/cc-proxy) is a pinned private
+git dependency.
 
 ## Develop
 
@@ -45,8 +46,8 @@ The app has its own install and toolchain: `bun install --frozen-lockfile`, then
 ## CI
 
 GitHub Actions runs on GitHub-hosted runners only. A scrub guard (gitleaks and a pattern check for
-personal infrastructure) gates every push and pull request. The NSH app jobs install the private
-git dependencies (opencode-improved, cc-proxy) with read-only deploy keys over SSH
+personal infrastructure) gates every push and pull request. The oc-plugin and NSH app jobs install
+the private cc-proxy git dependency with a read-only deploy key over SSH
 (`scripts/ci-private-deps.sh`); forks and outside PRs skip them. The root workspace jobs run in the
 local gate, `bun scripts/ci-local.ts`; see [testing](docs/testing.md#ci).
 

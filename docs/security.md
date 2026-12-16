@@ -233,7 +233,7 @@ it to that one host only; nothing of it reaches the app or the log
 
 A native OpenCode password grants full service access. Same-user processes and hostile same-user
 plugins are outside this boundary; see [accounts](accounts.md) for credential storage. Only managed hosting passes the native password
-through the server environment; opencode-improved removes it at load. External hosting resolves
+through the server environment; hoorse-oc-plugin (oc-plugin) removes it at load. External hosting resolves
 the private native credential source without copying it into the dotfiles-managed daemon config; see
 [service hosting](opencode.md#service-hosting).
 

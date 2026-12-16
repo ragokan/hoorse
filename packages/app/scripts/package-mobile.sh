@@ -9,11 +9,14 @@
 #                                                           hoorse-nsh-push, Google APIs, for push), or on the physical
 #                                                           phone (phone) until the window HOORSE_PHONE_WINDOW_END sets
 #   scripts/package-mobile.sh android --beta [--beta-build N] [--no-install]   Hoorse Beta (see below)
+#   scripts/package-mobile.sh android --trustme [--beta-build N] [--no-install]   Trustme (see below)
+#   scripts/package-mobile.sh ios-simulator --trustme [--beta-build N] [--no-install]   Trustme for the simulator
 #   scripts/package-mobile.sh all [--no-install]            both of the above
 #   scripts/package-mobile.sh ios-profile                   create the development profile (ACCOUNT CHANGE, guarded)
 #   scripts/package-mobile.sh ios-device [--install] [--local]   signed .ipa for the physical iPad; --install also installs it
 #   scripts/package-mobile.sh ios-device --no-sign             an unsigned .app, for a host with no signing identity
 #   scripts/package-mobile.sh ios-device --beta [--beta-build N] [--no-sign]   Hoorse Beta for the iPad (see below)
+#   scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]   Trustme for iOS devices (never installed here)
 #
 # --local (opt-in): package the iOS targets with CARGO_PROFILE_RUNNER_LTO=off,
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1 for a much faster rebuild.
@@ -25,9 +28,18 @@
 # release key (the signing step is the host's that holds it, as for Hoorse's APK). ios-device --beta is the iPad's: bundle id
 # com.ragokan.hoorse.beta (the team's wildcard profile covers it, so no App ID is registered), the beta's icon, its .app in
 # artifacts/mobile/package/ios-device-beta/. The manifest is made from nsh.json
-# by scripts/beta-channel.mjs inside the target's mirror, so nsh.json itself never changes. N is the beta's number: 0.1.0 beta 1 is
+# by scripts/channel.mjs inside the target's mirror, so nsh.json itself never changes. N is the beta's number: 0.1.0 beta 1 is
 # build 101000001 (the default). Push: google-services.json is read for the package's own client
 # (com.ragokan.hoorse.beta has its own Android client in the Firebase project). Its APK goes to artifacts/mobile/package/android-beta/.
+#
+# --trustme: Trustme, the household's app (UPDATE.md#trustme): application/bundle id com.ragokan.trustme.nsh, label
+# "Trustme", its own icon, data folder and Keychain names, and the hoorse-trustme resolve condition; its manifest is made
+# by scripts/channel.mjs inside the target's mirror, so nsh.json itself never changes. It carries Hoorse's version and
+# build unless --beta-build N puts it on the beta train. Output goes to artifacts/mobile/package/android-trustme/,
+# ios-simulator-trustme/ and ios-device-trustme/. Android requires a google-services.json client for
+# com.ragokan.trustme.nsh (or HOORSE_NSH_ALLOW_NO_PUSH=1 for a no-push build). Before installing over an existing
+# com.ragokan.trustme.nsh, the installed app's signing certificate is compared with the APK's (apksigner); a mismatch
+# refuses without uninstalling anything. Trustme's iOS build is never installed on the iPad by this script.
 #
 # Output goes to artifacts/mobile/package/ (git-ignored); launch screenshots to
 # artifacts/mobile/package/<ios|android>-launch.png.
@@ -37,8 +49,9 @@
 #                        Not for push: the Firebase libraries and manifest entries come from
 #                        ext/hoorse-push's Cargo metadata ([package.metadata.nsh.android] libraries/application
 #                        in ext/hoorse-push/Cargo.toml), not from nsh.json or NSH_PACKAGE_ARGS.
-#   GOOGLE_SERVICES_FILE  absolute path to google-services.json for Android push (it holds an Android client
-#                        for com.ragokan.hoorse and one for com.ragokan.hoorse.beta). Default:
+#   GOOGLE_SERVICES_FILE  absolute path to google-services.json for Android push (it holds Android clients
+#                        for com.ragokan.hoorse, com.ragokan.hoorse.beta and a Trustme client for
+#                        com.ragokan.trustme.nsh). Default:
 #                        $HOME/.config/hoorse/secrets/google-services.json, outside the repo on every build host. Android packaging fails
 #                        without one (see resolve_push_config).
 #   HOORSE_NSH_ALLOW_NO_PUSH  =1 allows `android` packaging with no google-services.json (the APK then has
@@ -79,6 +92,7 @@ extra_args=${NSH_PACKAGE_ARGS:-}
 
 app_id=$(plutil -extract id raw -o - nsh.json)
 ios_out=$out/ios-device
+ios_sim_out=$out/ios-simulator
 no_sign=
 if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/Library/Java/JavaVirtualMachines/jdk-21.0.13.1+2/Contents/Home" ]; then
   export JAVA_HOME="$HOME/Library/Java/JavaVirtualMachines/jdk-21.0.13.1+2/Contents/Home"
@@ -122,16 +136,69 @@ trap cleanup EXIT INT TERM
 
 first_app() { ls -d "$1"/*.app 2>/dev/null | head -1; }
 
+# Writes the selected channel's manifest into the target's mirror. The next mirror_sync puts Hoorse's back.
+write_channel_manifest() {
+  [ -n "$channel" ] || return 0
+  if [ -n "$has_beta_build" ] || [ "$channel" = beta ]; then
+    node scripts/channel.mjs "$channel" nsh.json "$1" --beta-build "$beta_build"
+  else
+    node scripts/channel.mjs "$channel" nsh.json "$1"
+  fi
+}
+
+# Android signing-certificate guard for Trustme: installing over the old com.ragokan.trustme.nsh is safe only when the
+# signing certificate matches. Nothing is uninstalled; a mismatch (or an unreadable certificate) refuses.
+find_apksigner() {
+  if command -v apksigner > /dev/null 2>&1; then command -v apksigner; return 0; fi
+  last=
+  for candidate in "$sdk"/build-tools/*/apksigner; do
+    [ -x "$candidate" ] && last=$candidate
+  done
+  [ -n "$last" ] && { echo "$last"; return 0; }
+  return 1
+}
+apk_cert_digests() {
+  "$1" verify --print-certs "$2" 2> /dev/null \
+    | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' \
+    | tr 'A-F' 'a-f' | sort | tr '\n' ' '
+}
+verify_android_signing_cert() {
+  serial=$1; apk=$2; pkg=$3
+  installed=$("$adb" -s "$serial" shell pm path "$pkg" 2> /dev/null | tr -d '\r' | sed -n 's/^package://p' | head -1)
+  [ -n "$installed" ] || return 0
+  signer=$(find_apksigner) || { echo "error: apksigner is needed to check the signing certificate of the installed $pkg" >&2; return 1; }
+  if ! "$adb" -s "$serial" pull "$installed" "$tmp/installed.apk" > /dev/null 2>&1; then
+    echo "error: could not read the installed $pkg APK to compare its signing certificate; refusing to install" >&2
+    return 1
+  fi
+  installed_digests=$(apk_cert_digests "$signer" "$tmp/installed.apk")
+  apk_digests=$(apk_cert_digests "$signer" "$apk")
+  if [ -z "$installed_digests" ] || [ -z "$apk_digests" ]; then
+    echo "error: could not read the signing certificate of the installed $pkg or the new APK; refusing to install" >&2
+    return 1
+  fi
+  if [ "$installed_digests" != "$apk_digests" ]; then
+    echo "error: refusing to install $pkg over the existing app: its signing certificate ($installed_digests) differs from the APK's ($apk_digests)." >&2
+    echo "  The old app was left untouched; this script never uninstalls an app. Ask the manager how to replace it." >&2
+    return 1
+  fi
+}
+
 # --- iOS simulator -------------------------------------------------------------------------------------------
 ios_simulator() {
   echo "== package for the iOS simulator"
   # shellcheck disable=SC2086
   mirror_package_begin ios-simulator
-  mirror_nsh_package --target ios-simulator --out "$out/ios-simulator" $extra_args
+  write_channel_manifest "$mirror/nsh.json"
+  mirror_nsh_package --target ios-simulator --out "$ios_sim_out" $extra_args
+  if [ -n "$channel" ]; then
+    ios_channel_icon "$(first_app "$ios_sim_out")"
+    codesign --force --sign - "$(first_app "$ios_sim_out")"
+  fi
   mirror_package_end
-  node scripts/check-package-fakes.mjs "$out"/ios-simulator/*.app
+  node scripts/check-package-fakes.mjs "$ios_sim_out"/*.app
   [ "$install" = 1 ] || return 0
-  app=$(first_app "$out/ios-simulator")
+  app=$(first_app "$ios_sim_out")
   acquire_lock ios
   IOS_SIM=$(ios_simulator_udid "Hoorse NSH iPad") || IOS_SIM=
   [ -n "$IOS_SIM" ] || { echo "error: no available iOS simulator named \"Hoorse NSH iPad\" on $(hostname -s)" >&2; exit 4; }
@@ -170,10 +237,7 @@ resolve_push_config() {
 android() {
   # $google_services_file was resolved by resolve_push_config in the dispatch preflight.
   mirror_package_begin android
-  if [ -n "$beta" ]; then
-    # The beta's manifest replaces the mirror's nsh.json (the next sync puts Hoorse's back).
-    node scripts/beta-channel.mjs nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
-  fi
+  write_channel_manifest "$mirror/nsh.json"
   if [ -f "$google_services_file" ]; then
     mkdir -p "$mirror/android/res/values"
     node ext/hoorse-push/android/google-services.mjs "$google_services_file" "$mirror/android/res/values/google-services.xml" "$app_id"
@@ -205,6 +269,9 @@ android() {
     "$adb" -s "$ANDROID_EMU" wait-for-device
   fi
   until [ "$("$adb" -s "$ANDROID_EMU" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+  if [ "$channel" = trustme ]; then
+    verify_android_signing_cert "$ANDROID_EMU" "$apk" "$app_id"
+  fi
   "$adb" -s "$ANDROID_EMU" install -r "$apk"
   "$adb" -s "$ANDROID_EMU" shell am force-stop "$app_id"
   # --pct-syskeys 0: monkey refuses to start on a device with no hardware keys (the Pixel AVDs) otherwise.
@@ -345,6 +412,12 @@ PBX
   echo "profile: $profile"
 }
 
+# The channel's icon with a dark variant of its own, or the Dark icon style of iPadOS draws the tile black (scripts/app-icon.mjs).
+ios_channel_icon() {
+  [ -n "$channel" ] || return 0
+  node scripts/app-icon.mjs --ios "$1" "$mirror/nsh.json"
+}
+
 ios_device() {
   if [ -z "$no_sign" ]; then
     [ -n "$IPAD" ] || { echo "HOORSE_IPAD_UDID is not set: add the iPad's UDID to the environment or ~/.config/hoorse/devices.env" >&2; exit 2; }
@@ -363,13 +436,11 @@ ios_device() {
   fi
   rm -rf "$ios_out"
   mirror_package_begin ios-device
-  if [ -n "$beta" ]; then
-    # The beta's manifest replaces the mirror's nsh.json (the next sync puts Hoorse's back).
-    node scripts/beta-channel.mjs nsh.json "$mirror/nsh.json" --beta-build "$beta_build"
-  fi
+  write_channel_manifest "$mirror/nsh.json"
   if [ -n "$no_sign" ]; then
     # shellcheck disable=SC2086
     mirror_nsh_package --target ios --out "$ios_out" $extra_args
+    ios_channel_icon "$(first_app "$ios_out")"
     mirror_package_end
     node scripts/check-package-fakes.mjs "$ios_out"/*.app
     echo "unsigned: $(first_app "$ios_out")"
@@ -377,6 +448,12 @@ ios_device() {
   fi
   # shellcheck disable=SC2086
   mirror_nsh_package --target ios --sign "$identity" --profile "$profile" --out "$ios_out" $extra_args
+  if [ -n "$channel" ]; then
+    # The icon is in the bundle's resources, so the signature nsh made no longer covers it: sign again with the same entitlements.
+    codesign -d --entitlements - --xml "$(first_app "$ios_out")" 2> /dev/null > "$tmp/ios.entitlements"
+    ios_channel_icon "$(first_app "$ios_out")"
+    codesign --force --sign "$identity" --entitlements "$tmp/ios.entitlements" "$(first_app "$ios_out")"
+  fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_out"/*.app
   app=$(first_app "$ios_out")
@@ -402,15 +479,18 @@ cmd=$1
 shift
 install=
 local_profile=
-beta=
+channel=
 beta_build=1
+has_beta_build=
 while [ $# -gt 0 ]; do
   case "$1" in
     --local) local_profile=1 ;;
-    --beta) beta=1 ;;
+    --beta) [ -z "$channel" ] || usage; channel=beta ;;
+    --trustme) [ -z "$channel" ] || usage; channel=trustme ;;
     --beta-build)
       [ $# -ge 2 ] || usage
       beta_build=$2
+      has_beta_build=1
       shift ;;
     --no-install) install=0 ;;
     --no-sign) no_sign=1 ;;
@@ -433,6 +513,10 @@ done
 if [ -z "$install" ]; then
   if [ "$cmd" = ios-device ]; then install=0; else install=1; fi   # the physical iPad is only touched on request
 fi
+if [ "$channel" = trustme ] && [ "$cmd" = ios-device ] && [ "$install" = 1 ]; then
+  echo "Trustme's iOS build is built, not installed on the iPad: drop --install" >&2
+  exit 2
+fi
 if [ -n "$local_profile" ] && [ "$cmd" = ios-device ] && [ "$install" = 1 ]; then
   echo "--local builds are never installed on the physical iPad: drop --install or --local" >&2
   exit 2
@@ -449,15 +533,30 @@ if [ -n "$no_sign" ] && [ "$install" = 1 ]; then
   echo "an unsigned build can't be installed: drop --install or --no-sign" >&2
   exit 2
 fi
-if [ -n "$beta" ]; then
+if [ -n "$channel" ]; then
+  if [ "$channel" = beta ]; then
+    case "$cmd" in
+      android|ios-device) ;;
+      *) echo "--beta is for android and ios-device only (there is no iOS simulator beta)" >&2; exit 2 ;;
+    esac
+  fi
   case "$cmd" in
     android)
-      app_id=$(node scripts/beta-channel.mjs --get androidId)
-      apk_out=$out/android-beta ;;
+      app_id=$(node scripts/channel.mjs "$channel" --get androidId)
+      apk_out=$out/android-$channel ;;
     ios-device)
-      app_id=$(node scripts/beta-channel.mjs --get iosId)
-      ios_out=$out/ios-device-beta ;;
-    *) echo "--beta is for android and ios-device only (there is no iOS simulator beta)" >&2; exit 2 ;;
+      app_id=$(node scripts/channel.mjs "$channel" --get iosId)
+      ios_out=$out/ios-device-$channel ;;
+    ios-simulator)
+      app_id=$(node scripts/channel.mjs "$channel" --get iosId)
+      ios_sim_out=$out/ios-simulator-$channel ;;
+    all)
+      app_id=$(node scripts/channel.mjs "$channel" --get androidId)
+      apk_out=$out/android-$channel
+      ios_sim_out=$out/ios-simulator-$channel ;;
+    ios-profile)
+      app_id=$(node scripts/channel.mjs "$channel" --get iosId) ;;
+    *) usage ;;
   esac
 fi
 mkdir -p "$out"

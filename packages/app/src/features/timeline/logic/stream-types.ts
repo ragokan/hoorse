@@ -40,6 +40,8 @@ interface UserMessageItem {
   timestamp: Date;
   images?: UserMessageImageSource[];
   attachments?: UserMessageAttachment[];
+  /** The provider message's metadata (Trustme's author annotation lives at `metadata.trustme.author`). */
+  metadata?: Record<string, unknown>;
 }
 
 export type AgentMessageRowItem = UserMessageItem & {

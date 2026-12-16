@@ -14,7 +14,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
   expect(app.shows("id:sidebar-nav-rows")).toBe(true);
   expect(app.shows("id:sidebar-sessions-header")).toBe(true);
   expect(app.shows("id:sidebar-footer")).toBe(true);
-  // The remote host's row sits well below the fold (62 pt rows); the list mounts it after the first frame.
+  // The remote host's row sits well below the fold (65 pt rows); the list mounts it after the first frame.
   await app.waitUntil(() => app.texts().includes("Build box"), { timeout: 5_000 });
   const texts = app.texts();
   for (const text of ["New session", "History", "Search", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
@@ -40,10 +40,23 @@ test("a generated project icon takes the colour its project name alone derives",
   app.dispose();
 });
 
-test("a row is 10 + two lines of the base step's line height + 10: 62 at the 15 default, 60 at 14.5, 70 at 18", async () => {
-  // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for ~10 % more room between sessions, so 10: the lines follow
+test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer badge, 15.5 on the 26 pt touch one, semibold", async () => {
+  for (const [platform, width, tile, font] of [["macos", 1200, 22, 13.5], ["android", 384, 26, 15.5]] as const) {
+    const app = await open(ENTRY, { platform, width, height: 850 });
+    await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+    const selector = "id:sidebar-row-project-icon-ses_fx_idle >> id:project-icon-fallback";
+    expect(app.layout(selector)?.width).toBe(tile);
+    const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
+    expect(letter.fontSize).toBe(font);
+    expect(letter.fontWeight).toBe(600);
+    app.dispose();
+  }
+});
+
+test("a row is 11.5 + two lines of the base step's line height + 11.5: 65 at the 15 default, 63 at 14.5, 73 at 18", async () => {
+  // The mockup's `.srow` padded 7 (54 at 14.5); the user asked for more room between sessions, so 11.5: the lines follow
   // the Interface size, and rows sit edge to edge.
-  for (const [size, line, height] of [[15, 21, 62], [14.5, 20, 60], [18, 25, 70]] as const) {
+  for (const [size, line, height] of [[15, 21, 65], [14.5, 20, 63], [18, 25, 73]] as const) {
     const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: size }), "@hoorse:type-scale": "4" } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const row = app.layout("id:sidebar-session-row-ses_fx_idle");
@@ -53,19 +66,20 @@ test("a row is 10 + two lines of the base step's line height + 10: 62 at the 15 
   }
 });
 
-test("rows in a group follow each other at their own height (the 62 pitch), the lines centred in the row", async () => {
+test("rows in a group follow each other at their own height (the 65 pitch), the lines centred in the row", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_permission");
   const ids = ["ses_fx_timeline", "ses_fx_permission", "ses_fx_question"];
   const rows = ids.map((id) => app.layout(`id:sidebar-session-row-${id}`)!).sort((a, b) => a.y - b.y);
-  for (const row of rows) expect(row.height).toBe(62);
-  for (let i = 1; i < rows.length; i++) expect(rows[i]!.y - rows[i - 1]!.y).toBe(62);
-  // The title line 10 below the row's top, the meta line 10 above its bottom: the hover and selected fill is even.
+  for (const row of rows) expect(row.height).toBe(65);
+  for (let i = 1; i < rows.length; i++) expect(rows[i]!.y - rows[i - 1]!.y).toBe(65);
+  // The title line 11.5 below the row's top, the meta line 11.5 above its bottom: the hover and selected fill is even.
   const row = app.layout("id:sidebar-session-row-ses_fx_permission")!;
   const title = app.layout("id:sidebar-session-row-ses_fx_permission >> id:sidebar-session-title-ses_fx_permission")!;
   const meta = app.layout("id:sidebar-session-row-ses_fx_permission >> id:sidebar-workspace-meta-line")!;
-  expect(Math.round(title.y - row.y)).toBe(10);
-  expect(Math.round(row.y + row.height - (meta.y + meta.height))).toBe(10);
+  expect(Math.round(title.y - row.y)).toBe(12);
+  expect(Math.abs(title.y - row.y - 11.5)).toBeLessThan(1);
+  expect(Math.abs(row.y + row.height - (meta.y + meta.height) - 11.5)).toBeLessThan(1);
   app.dispose();
 });
 
@@ -137,10 +151,14 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
   expect(edge("ses_fx_idle")).toBe("#fce566ff");
+  // Done starts collapsed: open it so the row marked done stays listed.
+  await app.press("id:sidebar-status-group-done");
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
   // The status changes to done (Mark as done): the edge becomes the dim dot colour (foreground-muted).
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("text:Mark as done");
   await app.press("role:menuitem[Mark as done]");
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
   await app.waitUntil(() => edge("ses_fx_idle") === "#97949bff");
   app.dispose();
@@ -236,4 +254,114 @@ test("the resting kebab's scrim is opaque over the whole age slot: no digit ghos
   expect(stop).not.toBeNull();
   expect(Number(stop![1])).toBeLessThanOrEqual(25);
   app.dispose();
+});
+
+test("Done starts collapsed with its row count; one tap opens it, a second closes it, and only a collapsed group counts", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const done = "id:sidebar-status-group-done";
+  const count = "id:sidebar-status-group-count-done";
+  // The fixture has two done chats (ses_fx_done, ses_fx_aged); the header says so and its rows stay out of the list.
+  await app.waitFor(done);
+  expect(app.accessibility(done)).toMatchObject({ role: "button", label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  expect(app.count("id:sidebar-session-row-ses_fx_done")).toBe(0);
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
+  // Every other group starts open: a status group and the offline host's Unknown group both show their rows.
+  expect(app.accessibility("id:sidebar-status-group-idle")).toMatchObject({ label: "Idle group", expanded: true });
+  expect(app.accessibility("id:sidebar-status-group-unknown")).toMatchObject({ label: "Unknown group", expanded: true });
+  expect(app.count("id:sidebar-status-group-count-idle")).toBe(0);
+  expect(app.count("id:sidebar-status-group-count-unknown")).toBe(0);
+  // A tap opens Done: its rows appear, its count goes away and the spoken label drops the number.
+  await app.press(done);
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group", expanded: true });
+  expect(app.count(count)).toBe(0);
+  // A second tap closes it again: rows out, count and spoken label back.
+  await app.press(done);
+  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_done"));
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  expect(app.count(count)).toBe(1);
+  app.dispose();
+});
+
+test("a collapsed Done group keeps the selected chat's row in view: selecting another chat drops it, and a tap lists every row", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const done = "id:sidebar-status-group-done";
+  const count = "id:sidebar-status-group-count-done";
+  const doneRow = "id:sidebar-session-row-ses_fx_done";
+  const agedRow = "id:sidebar-session-row-ses_fx_aged";
+  // Open Done, select one of its chats, then collapse the group again.
+  await app.press(done);
+  await app.waitFor(doneRow);
+  await app.press(doneRow);
+  await app.waitUntil(() => app.accessibility(doneRow)?.selected === true);
+  await app.press(done);
+  await app.waitUntil(() => app.count(agedRow) === 0);
+  // Collapsed: the selected chat is the group's one row, the other done chat is not, and the count still counts both.
+  expect(app.shows(doneRow)).toBe(true);
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  expect(app.accessibility(count)?.name).toBe("2");
+  // Selecting another chat drops the Done row; the group stays collapsed.
+  await app.press("id:sidebar-session-row-ses_fx_idle");
+  await app.waitUntil(() => app.count(doneRow) === 0);
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  // A tap opens the group: both chats are listed and the count goes away.
+  await app.press(done);
+  await app.waitFor(agedRow);
+  expect(app.shows(doneRow)).toBe(true);
+  expect(app.count(count)).toBe(0);
+  app.dispose();
+});
+
+test("History with a Done chat remembered: the collapsed Done group keeps that chat's row", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: {
+      "@hoorse:app/last-route": JSON.stringify({ kind: "history" }),
+      "hoorse:last-session-selection": JSON.stringify({ serverId: "local", sessionID: "ses_fx_done" }),
+    },
+  });
+  await app.waitFor("id:sidebar-status-group-done");
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
+  expect(app.count("id:sidebar-session-row-ses_fx_aged")).toBe(0);
+  expect(app.accessibility("id:sidebar-status-group-done")).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
+  app.dispose();
+});
+
+test("a collapsed status group shows its row count at the right end of the header, muted, tabular, same size as the label and never under 12 pt", async () => {
+  // At the default UI size the label is sm (13 on both inputs); the count's meta step is 13 on a pointer and 12.5 on touch.
+  for (const [platform, width, height, countSize] of [["macos", 1200, 800, 13], ["android", 412, 915, 12.5]] as const) {
+    const app = await open(ENTRY, { platform, width, height, storage: { "@hoorse:dev/sidebar-scenario": "many" } });
+    await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+    const done = "id:sidebar-status-group-done";
+    const count = "id:sidebar-status-group-count-done";
+    // Wait for the label, not just the header: the group nodes (and their count) land after the header mounts, and
+    // under gate load an assertion right on waitFor(done) read the label before the count was in it.
+    await app.waitUntil(() => app.accessibility(done)?.label === "Done group, 12 sessions");
+    // "many": the fixture's two done chats plus ten added ones; all twelve are counted, not just the seven-row preview.
+    expect(app.accessibility(count)?.name).toBe("12");
+    const header = app.layout(done)!;
+    const label = app.layout(`${done} >> text:Done`)!;
+    const box = app.layout(count)!;
+    // The count sits at the header's right padding: the header's right edge less its px (10 pointer, 12 touch).
+    expect(Math.abs(box.x + box.width - (header.x + header.width - (platform === "android" ? 12 : 10)))).toBeLessThan(0.5);
+    expect(box.x).toBeGreaterThan(label.x + label.width);
+    // Muted, tabular body text, the same size as the label or one step smaller, and never under 12 pt.
+    const style = app.spanStyle(`${count} >> text:12`);
+    expect(style.color).toBe("#97949bff");
+    expect(style.fontSize).toBe(countSize);
+    expect(style.fontWeight).toBe(400);
+    const labelStyle = app.spanStyle(`${done} >> text:Done`);
+    expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
+    expect(style.fontSize).toBeGreaterThanOrEqual(12);
+    app.dispose();
+  }
+  // At a small Interface size the meta step shrinks below 12; the count stays at the 12 pt floor.
+  const small = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app-settings": JSON.stringify({ uiBaseFontSize: 10 }), "@hoorse:type-scale": "4" } });
+  await small.waitFor("id:sidebar-status-group-count-done");
+  expect(small.spanStyle("id:sidebar-status-group-count-done >> text:2").fontSize).toBe(12);
+  small.dispose();
 });

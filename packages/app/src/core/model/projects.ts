@@ -239,14 +239,6 @@ export function projectPresentationFor(
   return presentations.get(projectColorKey(projectName(project)));
 }
 
-/** A project's resolved picked colour from `resolveProjectColors` / `resolveHostProjectColors`, else undefined. */
-export function projectColorFor(
-  project: Pick<Project, "canonical" | "name">,
-  colors: ReadonlyMap<string, HostIdentityColorName>,
-): HostIdentityColorName | undefined {
-  return colors.get(projectColorKey(projectName(project)));
-}
-
 /**
  * The image a project's icon shows, in OpenCode's own precedence (getProjectAvatarSource): a picked image
  * (`icon.override`), else nothing while a picked colour is set, else a detected icon (`icon.url`, the repo's

@@ -1,0 +1,11 @@
+{
+  "name": "@hoorse/trustme-opencode-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trustme's OpenCode plugin, loaded only by the Trustme OpenCode instance",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

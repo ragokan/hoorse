@@ -1,6 +1,6 @@
-import { isOwnedPoolResume } from "opencode-improved/pool-resume";
+import { isOwnedPoolResume } from "hoorse-oc-plugin/pool-resume";
 
-export { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "opencode-improved/pool-resume";
+export { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "hoorse-oc-plugin/pool-resume";
 
 export interface PoolResumeRow {
   id: string;

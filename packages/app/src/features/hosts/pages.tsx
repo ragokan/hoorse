@@ -24,7 +24,8 @@ import { revokePushNotifications } from "../push";
 import { PlainRow } from "../host-settings/shared";
 import { OpenCodeServiceSection } from "../host-settings/opencode-section";
 import { HostStatusDot } from "./HostStatusDot";
-import { formatConnectionStatus, hostAddress, hostConnectionStatus, hostLabel, hostVersionStatus, isLocalHost, passwordRequired, sortedHosts, VERSION_MISMATCH } from "./model";
+import { formatConnectionStatus } from "../../app";
+import { hostAddress, hostConnectionStatus, hostLabel, hostVersionStatus, isLocalHost, passwordRequired, sortedHosts, VERSION_MISMATCH } from "./model";
 import { activeRouteIndexOf, routesOf } from "./routes";
 import { HostRoutesSection } from "./routes-section";
 

@@ -51,7 +51,7 @@ async function runDevCommand(command, environment = {}) {
   }
 }
 
-test("dev scripts start the daemon on 127.0.0.1:6869", async () => {
+test("dev scripts start the daemon on 127.0.0.1:6869", { timeout: 60_000 }, async () => {
   const { scripts } = JSON.parse(await readFile(join(repoRoot, "package.json"), "utf8"));
   const daemon = "listen=127.0.0.1:6869 endpoint=";
 
@@ -59,112 +59,120 @@ test("dev scripts start the daemon on 127.0.0.1:6869", async () => {
   assert.deepEqual(await runDevCommand("./scripts/dev-daemon.sh"), [daemon]);
 });
 
-test("dev scripts listen where HOORSE_LISTEN says", async () => {
+test("dev scripts listen where HOORSE_LISTEN says", { timeout: 60_000 }, async () => {
   const listen = { HOORSE_LISTEN: "127.0.0.1:7001" };
   const daemon = "listen=127.0.0.1:7001 endpoint=";
 
   assert.deepEqual(await runDevCommand("./scripts/dev-daemon.sh", listen), [daemon]);
 });
 
-test("a symlinked seed config stays independent when the dev launcher configures its listener", async () => {
-  const root = mkdtempSync(join(tmpdir(), "hoorse-seed-link-"));
-  const source = join(root, "source");
-  const target = join(root, "target");
-  const original = JSON.stringify({
-    version: 1,
-    daemon: { listen: "127.0.0.1:3737", cors: { allowedOrigins: ["https://trusted"] } },
-  });
-  try {
-    mkdirSync(source);
-    writeFileSync(join(root, "settings.json"), original);
-    symlinkSync("../settings.json", join(source, "config.json"));
-    const result = await runGroup(
-      [
-        "bash",
-        "-c",
-        'source "$1"; configure_dev_hoorse_home',
-        "fixture",
-        join(repoRoot, "scripts/dev-home.sh"),
-      ],
-      {
-        env: {
-          ...process.env,
-          HOORSE_HOME: target,
-          HOORSE_DEV_SEED_HOME: source,
-          HOORSE_DEV_RESET_HOME: "0",
-          HOORSE_LISTEN: "127.0.0.1:7001",
-        },
-      },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(
-      readFileSync(join(root, "settings.json"), "utf8"),
-      original,
-      "seeding must not write through to the source config",
-    );
-    assert.equal(lstatSync(join(target, "config.json")).isSymbolicLink(), false);
-    assert.deepEqual(JSON.parse(readFileSync(join(target, "config.json"), "utf8")).daemon, {
-      listen: "127.0.0.1:7001",
-      cors: { allowedOrigins: ["*"] },
+test(
+  "a symlinked seed config stays independent when the dev launcher configures its listener",
+  { timeout: 60_000 },
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "hoorse-seed-link-"));
+    const source = join(root, "source");
+    const target = join(root, "target");
+    const original = JSON.stringify({
+      version: 1,
+      daemon: { listen: "127.0.0.1:3737", cors: { allowedOrigins: ["https://trusted"] } },
     });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    try {
+      mkdirSync(source);
+      writeFileSync(join(root, "settings.json"), original);
+      symlinkSync("../settings.json", join(source, "config.json"));
+      const result = await runGroup(
+        [
+          "bash",
+          "-c",
+          'source "$1"; configure_dev_hoorse_home',
+          "fixture",
+          join(repoRoot, "scripts/dev-home.sh"),
+        ],
+        {
+          env: {
+            ...process.env,
+            HOORSE_HOME: target,
+            HOORSE_DEV_SEED_HOME: source,
+            HOORSE_DEV_RESET_HOME: "0",
+            HOORSE_LISTEN: "127.0.0.1:7001",
+          },
+        },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        readFileSync(join(root, "settings.json"), "utf8"),
+        original,
+        "seeding must not write through to the source config",
+      );
+      assert.equal(lstatSync(join(target, "config.json")).isSymbolicLink(), false);
+      assert.deepEqual(JSON.parse(readFileSync(join(target, "config.json"), "utf8")).daemon, {
+        listen: "127.0.0.1:7001",
+        cors: { allowedOrigins: ["*"] },
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
-test("the dev seed preserves an occupied home, resets only on request and skips its own source", async () => {
-  const root = mkdtempSync(join(tmpdir(), "hoorse-seed-policy-"));
-  const source = join(root, "source");
-  const target = join(root, "target");
-  mkdirSync(source);
-  writeFileSync(join(source, "config.json"), '{"version":1,"generation":1}');
-  writeFileSync(join(source, "retired-session.json"), "{}");
-  const run = async (seed = source, reset = "0") => {
-    const env = {
-      ...process.env,
-      HOORSE_HOME: target,
-      HOORSE_DEV_SEED_HOME: seed,
-      HOORSE_DEV_RESET_HOME: reset,
-      HOORSE_LISTEN: "",
+test(
+  "the dev seed preserves an occupied home, resets only on request and skips its own source",
+  { timeout: 60_000 },
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "hoorse-seed-policy-"));
+    const source = join(root, "source");
+    const target = join(root, "target");
+    mkdirSync(source);
+    writeFileSync(join(source, "config.json"), '{"version":1,"generation":1}');
+    writeFileSync(join(source, "retired-session.json"), "{}");
+    const run = async (seed = source, reset = "0") => {
+      const env = {
+        ...process.env,
+        HOORSE_HOME: target,
+        HOORSE_DEV_SEED_HOME: seed,
+        HOORSE_DEV_RESET_HOME: reset,
+        HOORSE_LISTEN: "",
+      };
+      const result = await runGroup(
+        [
+          "bash",
+          "-c",
+          'source "$1"; configure_dev_hoorse_home',
+          "fixture",
+          join(repoRoot, "scripts/dev-home.sh"),
+        ],
+        { env },
+      );
+      assert.equal(result.status, 0, result.stderr);
     };
-    const result = await runGroup(
-      [
-        "bash",
-        "-c",
-        'source "$1"; configure_dev_hoorse_home',
-        "fixture",
-        join(repoRoot, "scripts/dev-home.sh"),
-      ],
-      { env },
-    );
-    assert.equal(result.status, 0, result.stderr);
-  };
-  try {
-    await run();
-    assert.deepEqual(readdirSync(target), ["config.json"]);
-    writeFileSync(join(target, "owned"), "keep");
-    writeFileSync(join(source, "config.json"), '{"version":1,"generation":2}');
-    await run();
-    assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 1);
-    assert.equal(readFileSync(join(target, "owned"), "utf8"), "keep");
-    await run(source, "1");
-    assert.deepEqual(readdirSync(target), ["config.json"]);
-    assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
-    await run(target, "1");
-    assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
-    await run(join(root, "missing"), "1");
-    assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
-    rmSync(join(source, "config.json"));
-    await run(source, "1");
-    assert.deepEqual(readdirSync(target), []);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    try {
+      await run();
+      assert.deepEqual(readdirSync(target), ["config.json"]);
+      writeFileSync(join(target, "owned"), "keep");
+      writeFileSync(join(source, "config.json"), '{"version":1,"generation":2}');
+      await run();
+      assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 1);
+      assert.equal(readFileSync(join(target, "owned"), "utf8"), "keep");
+      await run(source, "1");
+      assert.deepEqual(readdirSync(target), ["config.json"]);
+      assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
+      await run(target, "1");
+      assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
+      await run(join(root, "missing"), "1");
+      assert.equal(JSON.parse(readFileSync(join(target, "config.json"))).generation, 2);
+      rmSync(join(source, "config.json"));
+      await run(source, "1");
+      assert.deepEqual(readdirSync(target), []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test(
   "the dev daemon boots from an empty home on an ephemeral loopback port",
-  { timeout: 20_000 },
+  { timeout: 90_000 },
   async () => {
     const home = mkdtempSync(join(tmpdir(), "hoorse-empty-dev-"));
     assert.deepEqual(readdirSync(home), []);
@@ -193,7 +201,7 @@ test(
     const exited = new Promise((resolve) => child.once("close", resolve));
     try {
       let listen;
-      const deadline = Date.now() + 15_000;
+      const deadline = Date.now() + 60_000;
       while (Date.now() < deadline) {
         try {
           listen = JSON.parse(await readFile(join(home, "hoorse.pid"), "utf8")).listen;

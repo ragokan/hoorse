@@ -80,6 +80,14 @@ export interface WorkspaceHeaderSlotProps {
  * actions on the session and folder headers. `activeSidePanelFile(scope)` is the file it opens at.
  */
 export const WorkspaceHeaderEditorSlot = createSlot<WorkspaceHeaderSlotProps>("workspace-header-editor");
+/** Before the workspace header's title: Trustme's agent icon (empty in Hoorse). */
+export const WorkspaceHeaderLeadingSlot = createSlot<{
+  hostId: string;
+  directory?: string;
+  scope: import("../panels/side-panel-store").SidePanelScope | null;
+}>("workspace-header-leading");
+/** Above a user message's bubble: Trustme's author line, from `metadata.trustme.author` (empty in Hoorse). */
+export const UserMessageAuthorSlot = createSlot<{ metadata?: Record<string, unknown> }>("user-message-author");
 
 // ── OverlaySlot ─────────────────────────────────────────────────────────────────────────────────
 

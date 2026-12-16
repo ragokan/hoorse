@@ -43,7 +43,6 @@ const AGENT_FIELDS = [
   "modeId",
   "notifyOnFinish",
   "group",
-  "permanent",
   "settings",
 ] as const;
 const AUTOMATION_FIELDS = [

@@ -3,7 +3,7 @@
 // tooltip. The row
 // is the ui `Tabs`; a tab kind's own presentation comes from the shell's tab-kind registry, and
 // closing goes through the shell (a kind's `beforeClose` may keep the tab).
-import { signal, View } from "nsh";
+import { signal, View, type JSX } from "nsh";
 import {
   action,
   FILES_TAB_ID,
@@ -22,18 +22,57 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem } from "../../ui";
+import { fixedTabsShown, WORK_TAB_ID } from "../../app/panels/side-panel-store";
+import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText } from "../../ui";
+import { verticalHitSlop } from "../../ui/controls/hit-slop";
+import type { Edges } from "nsh";
+import { controlSizing, type ControlSizing } from "../../ui/mobile/sizing";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
+import { useWorkSummary } from "../work";
 
 /** PanelTabIcon's size. */
 const TAB_ICON_SIZE = 14;
 /** buttonControlHeight.xs: "+" is as tall as a tab, and square. */
 const NEW_TAB_SIZE = 28;
+
+/**
+ * The "+" is a 28 pt square (its style overrides the IconButton's touch frame). On touch its top and bottom reach 44 (8 a side);
+ * sideways it stops at the Files tab's edge, 4 pt away, so the two presses never overlap. The pointer keeps 4 a side.
+ */
+export function newTabHitSlop(sizing: ControlSizing = controlSizing()): number | Partial<Edges> {
+  if (sizing !== "touch") return 4;
+  return { ...verticalHitSlop(NEW_TAB_SIZE, sizing), left: 4, right: 4 };
+}
 const MENU_ICON_SIZE = 14;
 
 function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === WORK_TAB_ID) return { kind: "work" };
   return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
+}
+
+/** The Work tab's count after its label: 12 pt bold, pill-yellow, tabular numerals. Nothing at 0. */
+function WorkTabCount(props: { scope: SidePanelScope }): JSX.Element {
+  const work = useWorkSummary(props.scope.hostId, props.scope.sessionId ?? "");
+  return (
+    <If when={work.count()}>
+      {(count) => (
+        <View class="flex-row items-center" testID="side-panel-work-count">
+          <UiText
+            control
+            size="xs"
+            leading="tight-xs"
+            weight="bold"
+            color="status-pill-idle"
+            numberOfLines={1}
+            style={{ fontVariant: ["tabular-nums" as const] }}
+          >
+            {String(count())}
+          </UiText>
+        </View>
+      )}
+    </If>
+  );
 }
 
 function filePath(target: PanelTarget | null): string | null {
@@ -46,12 +85,13 @@ function fileName(path: string): string {
 
 export function SidePanelTabRow(props: { scope: SidePanelScope }) {
   const items = (): TabItem[] =>
-    orderedTabIds(sidePanel(props.scope)).map((id) => {
+    orderedTabIds(sidePanel(props.scope), fixedTabsShown(props.scope)).map((id) => {
       const target = targetOf(props.scope, id) ?? { kind: id };
       const path = filePath(target);
       return {
         id,
         label: tabTitle(target),
+        trailing: id === WORK_TAB_ID ? <WorkTabCount scope={props.scope} /> : undefined,
         icon: path !== null ? undefined : tabIcon(target),
         leading: path !== null ? <FileIcon fileName={fileName(path)} size={TAB_ICON_SIZE} /> : undefined,
         tooltip: tabTooltip(target),
@@ -70,6 +110,7 @@ export function SidePanelTabRow(props: { scope: SidePanelScope }) {
     return path !== null ? <FileTabMenuItems scope={props.scope} path={path} /> : <></>;
   };
   return (
+    <BookTextProvider>
     <Tabs
       tabs={items()}
       selected={sidePanel(props.scope).activeTabId}
@@ -81,6 +122,7 @@ export function SidePanelTabRow(props: { scope: SidePanelScope }) {
       accessibilityLabel="Side panel tabs"
       testID="side-panel-tab-row"
     />
+    </BookTextProvider>
   );
 }
 
@@ -116,6 +158,7 @@ export function SidePanelNewTabMenu(props: { scope?: SidePanelScope }) {
             expanded={open()}
             hasPopup
             style={{ width: NEW_TAB_SIZE, height: NEW_TAB_SIZE }}
+            hitSlop={newTabHitSlop()}
             testID="side-panel-new-tab"
           />
         }

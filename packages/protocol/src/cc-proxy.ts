@@ -3,7 +3,7 @@ import {
   CcProxyCheckSchema,
   CcProxyQuotaSchema,
   CcProxyWindowSchema,
-} from "opencode-improved/ccproxy-schema";
+} from "hoorse-oc-plugin/ccproxy-schema";
 
 // cc-proxy's quota and check replies, as opencode-improved's `ccproxy.quota.get` and
 // `ccproxy.accounts.check` return them: the plugin checks its output against the same Types.

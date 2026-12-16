@@ -1,0 +1,41 @@
+{
+  "outcomes": [
+    "ok {\"projectIDs\":[\"prj_b\",\"prj_a\"],\"rev\":3}",
+    "throws ProjectsPolicyError: invalid_hidden_state",
+    "ok {\"projectIDs\":[\"prj_b\",\"prj_a\"],\"rev\":0}",
+    "ok {\"projectIDs\":[\"prj_a\"],\"rev\":3}",
+    "ok {\"projectIDs\":[\"prj_b\"],\"rev\":3}",
+    "ok {\"projectIDs\":[],\"rev\":0}",
+    "ok {\"projectIDs\":[],\"rev\":9007199254740992}"
+  ],
+  "cases": [
+    ["hidden",0],
+    ["hidden: drop rev",1],
+    ["hidden: rev=null",1],
+    ["hidden: rev=\"\"",1],
+    ["hidden: rev=0",2],
+    ["hidden: rev=true",1],
+    ["hidden: rev={}",1],
+    ["hidden: rev wrapped",1],
+    ["hidden: drop projectIDs",1],
+    ["hidden: projectIDs wrapped",1],
+    ["hidden: drop projectIDs[0]",3],
+    ["hidden: projectIDs[0] wrapped",1],
+    ["hidden: drop projectIDs[1]",4],
+    ["hidden: projectIDs[1] wrapped",1],
+    ["hidden: root extra key",0],
+    ["root undefined",5],
+    ["root null",1],
+    ["root 0",1],
+    ["root \"\"",1],
+    ["root \"text\"",1],
+    ["root true",1],
+    ["root []",1],
+    ["root [{}]",1],
+    ["root {}",1],
+    ["hidden: rev=0",5],
+    ["hidden: rev=2.5",1],
+    ["hidden: rev=-1",1],
+    ["hidden: rev=9007199254740992",6]
+  ]
+}

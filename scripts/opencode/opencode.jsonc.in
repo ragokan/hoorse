@@ -17,7 +17,7 @@
   ],
   "plugins": [
     {
-      "package": "{home}/coding/opencode-improved",
+      "package": "{home}/coding/hoorse-live/packages/oc-plugin",
       "options": {
         "ccProxyRoot": "{home}/.cc-proxy",
         "ccProxyPath": "{home}/.local/bin/cc-proxy",

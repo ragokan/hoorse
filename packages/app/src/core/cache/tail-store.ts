@@ -9,6 +9,7 @@
 // no files (tail-storage.ts). The catalog beside the pages is the replica envelope's job
 // (cache/replica-store.ts): seeded at cold start, it confirms a kept page's `time.updated` before
 // the host answers, so the page shows offline and on the first frame.
+import { isRecord } from "@hoorse/protocol/guards";
 import type { InboxItem, MessageInfo, SessionInfo } from "../types";
 
 // Bump when `CachedSession` (core's MessageInfo and InboxItem as stored) changes shape.
@@ -16,11 +17,15 @@ const TAIL_FORMAT = "2:nsh";
 // Per host. Least recently used go first, the pages the preload kept before any a chat was opened for. Sizes count characters.
 export const TAIL_ENTRIES = 20;
 export const TAIL_CHARS = 16 * 1024 * 1024;
-// A chat that opens parses its entry whole.
-export const TAIL_ENTRY_CHARS = 1024 * 1024;
+// A chat that opens parses its entry whole: the largest page size whose parse, validation and
+// projection stays under 16 ms median on the fixture runner (measured 4 ms at 1 MB, 10 ms at 2 MB,
+// 22 ms at 4 MB and 32 ms at 8 MB). Phones and the web without a data folder keep
+// PHONE_TAIL_CHARS per page (tail-storage.ts), since their NSH Storage budget is 1 MB.
+export const TAIL_ENTRY_CHARS = 2 * 1024 * 1024;
 export const TAIL_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 /** A budget in characters, or the function that gives it while the backend can change (tail-storage.ts). */
 export type Budget = number | (() => number);
+const budgetOf = (value: Budget | undefined, fallback: number): (() => number) => (typeof value === "function" ? value : () => value ?? fallback);
 /** The newest messages a page keeps. */
 export const CACHE_MESSAGES = 20;
 /**
@@ -64,40 +69,45 @@ export interface TailStorage {
 const TAIL_PREFIX = "opencode-tails:";
 
 /**
+ * Removes the entries with `prefix` of every host `saved` does not name, read after the keys so
+ * a host saved meanwhile keeps its own.
+ */
+export async function sweepStorage(storage: TailStorage, prefix: string, saved: () => readonly string[]) {
+  const keys = await storage.getAllKeys();
+  const kept = saved().map((key) => `${prefix}${key}:`);
+  const gone = keys.filter((key) => key.startsWith(prefix) && !kept.some((entry) => key.startsWith(entry)));
+  if (gone.length) await storage.removeMany(gone);
+}
+
+/**
  * Removes the pages of every host `saved` does not name, read after the keys so a host saved
  * meanwhile keeps its own (tail-store.ts `sweepTails`).
  */
 export async function sweepTails(storage: TailStorage, saved: () => readonly string[]) {
-  const keys = await storage.getAllKeys();
-  const kept = saved().map((key) => `${TAIL_PREFIX}${key}:`);
-  const gone = keys.filter((key) => key.startsWith(TAIL_PREFIX) && !kept.some((prefix) => key.startsWith(prefix)));
-  if (gone.length) await storage.removeMany(gone);
+  await sweepStorage(storage, TAIL_PREFIX, saved);
 }
 
-function object(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 function sessionInfo(value: unknown): boolean {
   return (
-    object(value) &&
+    isRecord(value) &&
     typeof value.id === "string" &&
     (value.title === undefined || typeof value.title === "string") &&
-    object(value.location) &&
+    isRecord(value.location) &&
     typeof value.location.directory === "string" &&
-    object(value.time) &&
+    isRecord(value.time) &&
     typeof value.time.updated === "number"
   );
 }
 function cachedMessage(value: unknown): boolean {
-  if (!object(value) || typeof value.id !== "string" || !object(value.time) || typeof value.time.created !== "number") return false;
+  if (!isRecord(value) || typeof value.id !== "string" || !isRecord(value.time) || typeof value.time.created !== "number") return false;
   if (["user", "system", "synthetic", "skill"].includes(String(value.type))) return typeof value.text === "string";
-  if (value.type === "assistant") return Array.isArray(value.content) && value.content.every((part) => object(part) && typeof part.type === "string");
+  if (value.type === "assistant") return Array.isArray(value.content) && value.content.every((part) => isRecord(part) && typeof part.type === "string");
   return ["idle", "agent-switched", "model-switched", "location-switched", "compaction", "shell"].includes(String(value.type));
 }
 /** A stored newest page of session `id`. */
 export function isCachedSession(value: unknown, id: string): value is CachedSession {
   return (
-    object(value) &&
+    isRecord(value) &&
     sessionInfo(value.info) &&
     (value.info as { id: string }).id === id &&
     typeof value.hasOlder === "boolean" &&
@@ -123,10 +133,10 @@ interface TailIndex {
 }
 
 function tailIndex(value: unknown): TailIndex | undefined {
-  if (!object(value) || value.format !== TAIL_FORMAT || !object(value.entries)) return undefined;
+  if (!isRecord(value) || value.format !== TAIL_FORMAT || !isRecord(value.entries)) return undefined;
   for (const entry of Object.values(value.entries)) {
     if (
-      !object(entry) ||
+      !isRecord(entry) ||
       typeof entry.updated !== "number" ||
       typeof entry.used !== "number" ||
       typeof entry.mark !== "string" ||
@@ -165,13 +175,15 @@ export type TailStore = ReturnType<typeof createTailStore>;
 
 /**
  * One host's pages under `key`. `chars` bounds what they take together (default `TAIL_CHARS`; a phone's
- * Storage fallback gives less, since NSH Storage holds 5 MB for the whole app).
+ * Storage fallback gives `PHONE_TAIL_CHARS`, since NSH Storage holds 5 MB for the whole app) and one
+ * page is at most `TAIL_ENTRY_CHARS` or that budget, whichever is smaller (so the web and phones
+ * without a data folder keep no page above `PHONE_TAIL_CHARS`).
  */
 export function createTailStore(options: { storage: TailStorage; key: string; now?: () => number; chars?: Budget }) {
   const { storage } = options;
   const now = options.now ?? Date.now;
-  const { chars: limit = TAIL_CHARS } = options;
-  const budget = typeof limit === "function" ? limit : () => limit;
+  const budget = budgetOf(options.chars, TAIL_CHARS);
+  const entryLimit = () => Math.min(TAIL_ENTRY_CHARS, budget());
   const prefix = `${TAIL_PREFIX}${options.key}:`;
   const indexKey = prefix + "index";
   const entryKey = (sessionID: string) => prefix + "tail:" + sessionID;
@@ -232,15 +244,19 @@ export function createTailStore(options: { storage: TailStorage; key: string; no
     open,
     /** The `time.updated` of the page stored for the session, once the index is read. */
     stored: (sessionID: string): number | undefined => index?.entries[sessionID]?.updated,
+    /** The characters of the page stored for the session, once the index is read. */
+    size: (sessionID: string): number | undefined => index?.entries[sessionID]?.chars,
     /** The stored page, only when it was stored at `updated`. */
     async get(sessionID: string, updated: number): Promise<CachedSession | null> {
       const current = await open();
       const entry = current.entries[sessionID];
       if (entry?.updated !== updated) return null;
-      const value = parse(await storage.getItem(entryKey(sessionID)));
+      const raw = await storage.getItem(entryKey(sessionID));
+      const value = parse(raw);
       if (!isCachedSession(value, sessionID) || value.info.time.updated !== updated) {
-        // Gone or unreadable: the index stops naming it with its next write.
-        if (current.entries[sessionID] === entry) delete current.entries[sessionID];
+        // Missing, truncated, corrupt or another chat's page: the entry is removed and the caller
+        // reads the chat fresh, as if nothing was kept.
+        if (current.entries[sessionID] === entry) await serialize((latest) => remove(latest, [sessionID]));
         return null;
       }
       entry.used = now();
@@ -271,7 +287,7 @@ export function createTailStore(options: { storage: TailStorage; key: string; no
             continue;
           }
           const raw = JSON.stringify(session);
-          if (raw.length > TAIL_ENTRY_CHARS) continue;
+          if (raw.length > entryLimit()) continue;
           writes[entryKey(id)] = raw;
           current.entries[id] = { updated, chars: raw.length, used: now(), mark, ...(preloaded && (stored?.preloaded ?? !stored) && { preloaded: true as const }) };
         }

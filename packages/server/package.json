@@ -31,7 +31,7 @@
     "@hoorse/client": "0.1.0",
     "@hoorse/protocol": "0.1.0",
     "arktype": "3.0.5",
-    "opencode-improved": "git+https://ragokan@github.com/ragokan/opencode-improved.git#7f3530d15564b7526269d224e03709e834e9970a",
+    "hoorse-oc-plugin": "workspace:*",
     "p-limit": "^7.3.3",
     "pino": "^10.4.0",
     "rotating-file-stream": "^4.0.0"

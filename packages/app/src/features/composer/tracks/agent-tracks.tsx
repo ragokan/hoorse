@@ -1,16 +1,17 @@
-// The pill row over the transcript's bottom edge: the pills in order — background command, parent, tasks, subagents,
-// MCP, background work, diff stat — and hasVisibleAgentTracks, the condition the stream's bottom
-// clearance shares.
+// The pill row over the transcript's bottom edge: the pills in order — parent, tasks, subagents, MCP,
+// background work, diff stat — with the background-command offer pinned to the right, and
+// hasVisibleAgentTracks, the condition the stream's bottom clearance shares.
 // A subagent never has a sidebar row, so it opens in the side panel (`openSessionInSidePanel`);
 // the shell opens its route until the session feature registers the "session" tab kind.
-import { computed, effect, signal, untracked } from "nsh";
-import { actionErrorMessage, appDataActive, openSessionInSidePanel } from "../../../app";
+import { computed, effect, signal, untracked, View } from "nsh";
+import { actionErrorMessage, appDataActive, openSessionInSidePanel, usePageShown } from "../../../app";
 import { composerTracks, type HostStore, type SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
 import { ensureArchived } from "../../history/archived";
 import { BackgroundWorkPill, createBackgroundWork } from "./background";
 import { BackgroundCommandPill } from "./background-command";
 import { ComposerTrackBar } from "./bar";
+import { openChangesTab } from "../../git/contracts";
 import { FolderDiffStatPill, useVisibleFolderDiffStat } from "./diff-stat";
 import { ComposerMcpControl, composerMcpFolder, mcpVisible, retainComposerMcp } from "./mcp";
 import { ParentAgentPill } from "./parent";
@@ -31,6 +32,7 @@ export function AgentTracks(props: {
   /** The row shows or hides: the transcript's bottom clearance follows it. */
   onVisibleChange?: (visible: boolean) => void;
 }) {
+  const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
   const directory = () => info()?.location.directory ?? "";
 
@@ -91,12 +93,13 @@ export function AgentTracks(props: {
   });
   effect(() => {
     const folder = mcpFolder();
-    if (folder) retainComposerMcp(folder);
+    if (folder) retainComposerMcp(folder, pageShown);
   });
 
   const work = createBackgroundWork(props.host, props.sessionId, !props.readOnly);
 
-  const diffStat = useVisibleFolderDiffStat({ host: props.host, directory });
+  const gitPill = useVisibleFolderDiffStat({ host: props.host, directory });
+  const diffStat = gitPill.stat;
 
   const visible = () =>
     props.backgroundCommandCount > 0 ||
@@ -116,15 +119,20 @@ export function AgentTracks(props: {
 
   return (
     <If when={visible()}>
-      <ComposerTrackBar>
-        <If when={props.backgroundCommandCount > 0}>
-          <BackgroundCommandPill
-            count={props.backgroundCommandCount}
-            pending={props.backgroundMovePending}
-            disabled={props.backgroundMoveDisabled}
-            onPress={props.onMoveToBackground}
-          />
-        </If>
+      <ComposerTrackBar
+        trailing={
+          <If when={props.backgroundCommandCount > 0}>
+            <View class="ml-auto shrink-0 flex-row items-center" style={{ pointerEvents: "box-none" }}>
+              <BackgroundCommandPill
+                count={props.backgroundCommandCount}
+                pending={props.backgroundMovePending}
+                disabled={props.backgroundMoveDisabled}
+                onPress={props.onMoveToBackground}
+              />
+            </View>
+          </If>
+        }
+      >
         <If when={parentId()}>
           {(parent) => (
             <If when={props.host()}>{(host) => <ParentAgentPill host={host()} hostId={props.hostId} parentId={parent()} />}</If>
@@ -151,7 +159,18 @@ export function AgentTracks(props: {
         />
         <If when={mcpFolder()}>{(folder) => <ComposerMcpControl hostId={props.hostId} folder={folder()} readOnly={props.readOnly} />}</If>
         <BackgroundWorkPill work={work} />
-        <FolderDiffStatPill stat={diffStat()} />
+        <FolderDiffStatPill
+          stat={diffStat()}
+          onPress={() => {
+            const folder = directory();
+            if (!folder) return;
+            const repoRoot = gitPill.pickRepoRoot();
+            openChangesTab({
+              scope: { hostId: props.hostId, folder, sessionId: props.sessionId },
+              ...(repoRoot ? { repoRoot } : {}),
+            });
+          }}
+        />
       </ComposerTrackBar>
     </If>
   );

@@ -2,34 +2,29 @@ name: CI
 
 # GitHub-hosted CI for Hoorse. Rules:
 # - GitHub-hosted runners only (ubuntu-latest / macos-15, arm64); never self-hosted.
-# - No pull_request_target. The only secrets are OI_DEPLOY_KEY and CC_PROXY_DEPLOY_KEY:
-#   read-only deploy keys for the two private git dependencies (created by
-#   scripts/ci-keys.sh on the maintainer's machine; values are never printed).
+# - No pull_request_target. The only secret is CC_PROXY_DEPLOY_KEY: a read-only deploy key
+#   for the private cc-proxy git dependency that packages/oc-plugin pins (created by
+#   scripts/ci-keys.sh on the maintainer's machine; never printed).
 #   Everything else runs with `contents: read`.
 # - Every action is pinned by its full commit SHA.
 #
 # `scrub-guard` is the first job and gates every other job: it runs gitleaks and the old
 # personal-infrastructure pattern check (.githooks/scrub-patterns.txt) over the pushed range.
 #
-# The heavy app jobs (NSH check/build, the headless sweep, Android/iOS device tests)
-# really need the private dependencies at install time: packages/protocol is in the
-# app's graph (@hoorse/protocol/*) and imports opencode-improved subpaths
-# (pool-resume, ccproxy-schema, settlement-schema, ...), protocol declares
-# opencode-improved as a regular dependency, and root `bun install --frozen-lockfile`
-# hard-fails without it (measured 2026-12-15). So `oi-access` probes with the deploy
-# keys when the secrets exist (scripts/ci-private-deps.sh --probe) and anonymously
-# otherwise. Forks and outside PRs get no secrets: oi-access reports unavailable,
-# the app jobs skip with a notice, and the run succeeds. In the jobs the keys arrive
-# over per-repo SSH host aliases (oi.github.com / ccproxy.github.com) through git
-# url.insteadOf rewrites - one deploy key serves exactly one repository - and stay
-# read-only, so a leaked key can only read its own repo. Same-repo PRs do receive
-# the secrets (GitHub's model); treat same-repo branches as trusted accordingly.
+# Root `bun install --frozen-lockfile` hard-fails without cc-proxy: packages/oc-plugin
+# depends on it, and packages/protocol (in the app's graph) and the daemon import
+# oc-plugin. So `deps-access` probes with the deploy key when the secret exists
+# (scripts/ci-private-deps.sh --probe) and anonymously otherwise. Forks and outside PRs
+# get no secrets: deps-access reports unavailable, the jobs that install skip with a
+# notice, and the run succeeds. In the jobs the key arrives over an SSH host alias
+# (ccproxy.github.com) through a git url.insteadOf rewrite and stays read-only, so a
+# leaked key can only read its own repo. Same-repo PRs do receive the secret (GitHub's
+# model); treat same-repo branches as trusted accordingly.
 #
-# The root workspace jobs (format, typecheck/lint/knip, scripts, protocol/client/
-# server/cli units, harness, daemon-e2e) stay in the local gate
-# (`bun scripts/ci-local.ts`): fast TypeScript next to the Rust/NSH builds above,
-# and the harness/daemon jobs are the ones that truly exercise the private repos
-# at runtime. If opencode-improved and cc-proxy ever go public, oi-access flips to
+# `plugin` runs oc-plugin's own checks and tests (typecheck, lint, units, service tests).
+# The other root workspace jobs (format, typecheck/lint/knip, scripts, protocol/client/
+# server/cli units, harness, daemon-e2e) stay in the local gate (`bun scripts/ci-local.ts`),
+# which runs the plugin's jobs too. If cc-proxy ever goes public, deps-access flips to
 # available anonymously and ci-private-deps.sh no-ops - no workflow edit needed.
 #
 # Caching (details in docs/testing.md#ci): the Bun install cache, the NSH nightly
@@ -57,9 +52,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Root `bun install --frozen-lockfile` fetches the private git dependencies. With
-  # deploy keys they arrive over SSH (scripts/ci-private-deps.sh rewrites the locked
-  # https URLs); without them git must fail fast instead of prompting for a password.
+  # Root `bun install --frozen-lockfile` fetches the private cc-proxy git dependency. With
+  # the deploy key it arrives over SSH (scripts/ci-private-deps.sh rewrites the locked
+  # https URL); without it git must fail fast instead of prompting for a password.
   GIT_TERMINAL_PROMPT: "0"
   # Kept inside the workspace so actions/cache can save and restore them.
   CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/cargo-target
@@ -101,8 +96,8 @@ jobs:
           fi
           .githooks/scrub-guard.sh --base "$base" --head "$head"
 
-  oi-access:
-    name: App dependencies access
+  deps-access:
+    name: Private dependency access
     needs: scrub-guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -113,10 +108,9 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - name: Check whether the private dependencies are reachable
+      - name: Check whether cc-proxy is reachable
         id: check
         env:
-          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
           GIT_TERMINAL_PROMPT: "0"
           GIT_CONFIG_GLOBAL: /dev/null
@@ -125,19 +119,84 @@ jobs:
           set -euo pipefail
           if scripts/ci-private-deps.sh --probe; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "The private dependencies are reachable; app jobs will run."
+            echo "cc-proxy is reachable; the plugin and app jobs will run."
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::app jobs need ragokan/opencode-improved and ragokan/cc-proxy; without deploy-key secrets (forks, outside PRs) they stay skipped on GitHub and run locally via bun scripts/ci-local.ts"
+            echo "::notice::the plugin and app jobs need ragokan/cc-proxy; without its deploy-key secret (forks, outside PRs) they stay skipped on GitHub and run locally via bun scripts/ci-local.ts"
           fi
+
+  plugin:
+    name: oc-plugin checks and tests
+    needs: deps-access
+    if: needs.deps-access.outputs.available == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      HOORSE_TEST_OPENCODE_CACHE: ${{ github.workspace }}/.cache/opencode
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - name: Cache bun packages and the tested OpenCode
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/hoorse/bun-install-cache
+            .cache/opencode
+          key: plugin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/oc-plugin/src/opencode-version.ts') }}
+          restore-keys: plugin-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install the cc-proxy deploy key (no-op without the secret)
+        env:
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies and the tested OpenCode
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun test-utils/opencode-binary.ts --env-file "$RUNNER_TEMP/opencode.env"
+          cat "$RUNNER_TEMP/opencode.env" >> "$GITHUB_ENV"
+      - name: Typecheck and lint
+        working-directory: packages/oc-plugin
+        run: |
+          set -euo pipefail
+          bun run typecheck
+          bun run lint
+      - name: Tests (scripts/test.ts gives them a private home)
+        working-directory: packages/oc-plugin
+        env:
+          CI: "true"
+        run: bun run test --parallel=2
 
   app-checks:
     name: App check + build
-    needs: oi-access
-    if: needs.oi-access.outputs.available == 'true'
+    needs: deps-access
+    if: needs.deps-access.outputs.available == 'true'
     runs-on: macos-15
     timeout-minutes: 40
+    outputs:
+      ios_sdk: ${{ steps.ios_sdk.outputs.available }}
     steps:
+      # The iOS job needs an iOS 27 SDK, which macos-15 images do not ship yet
+      # (SDK 18.5 on 2026-12-15). Check the SDK here, on a runner this job
+      # already needs, so the iOS job can skip without queueing for a macOS
+      # runner of its own (run 49537466112 waited 10m for a 6s skip).
+      - name: Check iOS simulator runtime
+        id: ios_sdk
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)
+          major=${sdk%%.*}
+          echo "iOS Simulator SDK: $sdk"
+          if [ "${major:-0}" -ge 27 ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::iOS simulator test skipped: nsh.json requires iOS 27.0, runner SDK is $sdk"
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
@@ -211,9 +270,8 @@ jobs:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
-      - name: Install private-dependency deploy keys (no-op without secrets)
+      - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
-          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
         run: scripts/ci-private-deps.sh
       - name: Install dependencies
@@ -231,6 +289,9 @@ jobs:
       - name: App build and release bundle check
         working-directory: packages/app
         run: bun scripts/check-release-bundle.mjs
+      - name: App script tests
+        working-directory: packages/app
+        run: sh scripts/test-scripts.sh
       - name: Warm the headless test runner
         working-directory: packages/app
         run: nsh test -j 1 src/app/actions/registry.test.tsx
@@ -251,14 +312,18 @@ jobs:
   app-sweep:
     name: App headless sweep (${{ matrix.shard }}/5)
     needs: app-checks
+    # Gate refs (wp/gate-<sha7>) use gate-sweep below: four shards started at once,
+    # alongside app-checks, to fill the five concurrent macOS runner slots.
+    if: ${{ !startsWith(github.ref, 'refs/heads/wp/gate-') }}
     strategy:
       fail-fast: false
       # Cap concurrent macOS runners. On run 49527504622 both macOS jobs
       # queued 15 minutes and were cancelled unacquired ("not acquired by
       # Runner of type hosted even after multiple attempts"; GitHub cited
-      # macOS arm64 capacity). Five shards landing at once, beside app-checks
-      # and the iOS job, is exactly the burst that loses that lottery.
-      max-parallel: 3
+      # macOS arm64 capacity). Three at once still lost the lottery on run
+      # 49537466112 (shard 2 was never acquired); two requests at a time leave
+      # headroom. Five shards in three waves stay well inside the 45m timeout.
+      max-parallel: 2
       matrix:
         shard: [1, 2, 3, 4, 5]
     runs-on: macos-15
@@ -334,9 +399,8 @@ jobs:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
-      - name: Install private-dependency deploy keys (no-op without secrets)
+      - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
-          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
         run: scripts/ci-private-deps.sh
       - name: Install dependencies
@@ -368,13 +432,116 @@ jobs:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
+  gate-sweep:
+    name: Gate headless sweep (${{ matrix.shard }}/4)
+    needs: deps-access
+    if: startsWith(github.ref, 'refs/heads/wp/gate-') && needs.deps-access.outputs.available == 'true'
+    strategy:
+      fail-fast: false
+      # Four shards fill macOS slots together with app-checks (five concurrent macOS jobs).
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: scripts/bun-version.txt
+          no-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.4"
+      - name: Cache bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/hoorse/bun-install-cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache NSH nightly ec27ee3
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
+      - name: Install NSH nightly ec27ee3
+        run: |
+          set -euo pipefail
+          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
+            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          fi
+          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          echo "$version"
+          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+      - name: Record the Rust toolchain version
+        id: rustc
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal --no-self-update
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          rustc --version
+          cargo --version
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
+          restore-keys: |
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
+            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore cargo target cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/cargo-target
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+      - name: Install the cc-proxy deploy key (no-op without the secret)
+        env:
+          CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
+        run: scripts/ci-private-deps.sh
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          cd packages/app
+          bun install --frozen-lockfile
+      - name: Headless sweep shard ${{ matrix.shard }}/4
+        working-directory: packages/app
+        env:
+          HOORSE_SWEEP_SHARD: ${{ matrix.shard }}/4
+          # Two files in flight on the 3-4 vCPU runner; SERIAL files stay one at a time.
+          HOORSE_SWEEP_JOBS: "2"
+          # The per-file result cache is local to each host; CI runners start with none.
+          HOORSE_SWEEP_NO_CACHE: "1"
+        run: sh scripts/test-headless.sh
+
   android-device:
     name: Android device tests (experimental)
     # Experimental until verified on GitHub-hosted runners: uses Android SDK platform
     # platforms;android-37.0, build-tools 37.0.0 and the android-37.0 emulator image.
     continue-on-error: true
-    needs: oi-access
-    if: needs.oi-access.outputs.available == 'true'
+    needs: deps-access
+    if: needs.deps-access.outputs.available == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -484,9 +651,8 @@ jobs:
           "$sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           rustup target add aarch64-linux-android x86_64-linux-android
-      - name: Install private-dependency deploy keys (no-op without secrets)
+      - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
-          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
         run: scripts/ci-private-deps.sh
       - name: Install dependencies
@@ -507,8 +673,11 @@ jobs:
           # The emulator action runs script lines one by one, each in its own
           # sh (cd does not persist, and a multi-line for loop is a syntax
           # error: run 49527504622 failed that way). Keep this a single line.
+          # The script starts the two loopback fixture servers ws-backpressure
+          # dials and forwards them with adb reverse (run 49531190390 failed on
+          # connection refused without them).
           script: |
-            set -euo pipefail; cd packages/app && mkdir -p artifacts/mobile/android && for test in src/core/cache/tail-storage.device.test.ts src/core/hosts/ws-backpressure.device.test.ts src/features/composer/draft-image.device.test.ts src/features/composer/draft-restart.device.test.ts; do nsh test --target android --device emulator-5554 "$test"; done
+            sh packages/app/scripts/ci-android-device.sh
 
       - name: Prune cargo incremental artifacts before caching
         if: github.event_name == 'push'
@@ -554,8 +723,8 @@ jobs:
     # are the Mac/iPad layout screenshots; the headless sweep excludes them
     # because device runs are their fidelity check, here and locally.
     continue-on-error: true
-    needs: oi-access
-    if: needs.oi-access.outputs.available == 'true'
+    needs: [deps-access, app-checks]
+    if: ${{ !cancelled() && needs.deps-access.outputs.available == 'true' && needs.app-checks.outputs.ios_sdk == 'true' && !startsWith(github.ref, 'refs/heads/wp/gate-') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -650,10 +819,9 @@ jobs:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
           restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-
-      - name: Install private-dependency deploy keys (no-op without secrets)
+      - name: Install the cc-proxy deploy key (no-op without the secret)
         if: steps.ios.outputs.available == 'true'
         env:
-          OI_DEPLOY_KEY: ${{ secrets.OI_DEPLOY_KEY }}
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
         run: scripts/ci-private-deps.sh
       - name: Install dependencies and iOS Rust targets

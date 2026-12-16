@@ -22,7 +22,7 @@ Read effective enabled state, source, allowed actions and connection status from
 do not reconstruct them from raw overrides. The control folder remains disabled even when a
 saved override says enabled. Toggle and Use host default require the observed policy revision.
 A conflicting edit is rejected; Retry reads the latest revision before submitting your choice again.
-See [src/mcp/register.ts](https://github.com/ragokan/opencode-improved/blob/main/src/mcp/register.ts).
+See [src/mcp/register.ts](../packages/oc-plugin/src/mcp/register.ts).
 
 New session reads policy for the selected host and physical folder before the first message.
 Until a destination is selected, there is no policy to read. Folders with no MCP servers show no pill.

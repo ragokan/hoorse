@@ -5,6 +5,8 @@
 //   nsh test src/features/timeline/text-reveal.test.ts
 import { describe, expect, test } from "nsh/test";
 import { TextView } from "nsh/base";
+import { FallbackSegmenter } from "../../core/intl";
+import { clampToSafeRevealBoundary, visibleRevealedText } from "./text-reveal";
 
 const FENCE_LINE = /^[ \t>\-+*.)0-9]*?(`{3,}|~{3,})(.*)$/;
 function withheld(text: string): string {
@@ -25,10 +27,18 @@ function withheld(text: string): string {
   }
   if (!open) return text;
   const marker = run[1]![0]!;
-  return marker === open.marker && run[1]!.length < open.length ? text.slice(0, lastBreak + 1) : text;
+  return marker === open.marker && run[1]!.length < open.length
+    ? text.slice(0, lastBreak + 1)
+    : text;
 }
 
-const STREAMING = { math: false, alerts: true, html: false, preserveLineBreaks: true, streaming: true } as const;
+const STREAMING = {
+  math: false,
+  alerts: true,
+  html: false,
+  preserveLineBreaks: true,
+  streaming: true,
+} as const;
 const plain = (text: string) => TextView.plainText(TextView.parse(text, STREAMING));
 
 const SAMPLES = [
@@ -49,4 +59,59 @@ describe("streaming repair covers the fence holdback", () => {
       expect(plain(sample)).toBe(plain(withheld(sample)));
     });
   }
+});
+describe("grapheme-safe reveal boundaries", () => {
+  const segmenter = new FallbackSegmenter(undefined, { granularity: "grapheme" });
+  const boundaryOf = (text: string, index: number) => {
+    if (index <= 0) return 0;
+    if (index >= text.length) return text.length;
+    return segmenter.segment(text).containing(index)?.index ?? 0;
+  };
+  const samples = [
+    "plain ascii text",
+    "accented e\u0301 and e\u0301\u0323",
+    "👩‍👩‍👧‍👦 family 👍🏽 flag 🇹🇷🇬🇧🇺🇸",
+    "🇹🇷🇬🇧🇺🇸🇯🇵🇺🇸",
+    "\r\nwindows\r\nline",
+    "한국어 조합 각 ᄀᄀ ᅡᆨ ᅡᅡ",
+    "a\u200db z\u200d👩‍👩‍👧‍👦 x👩‍👩\u200d",
+    "a\u200d👩 x\u200d👩‍👩 y👩‍👩\u200d\u200d EP",
+    "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+    "emoji 🧑🏽‍🚀👨‍👩‍👧‍👦",
+    "1\ufe0f\u20e3 keycap",
+    "\u0000ctl\u0301end \u0000\u{1f3fb}",
+    "ᄀ\u{1f3fb} ᄀ\u0301\u{1f3fb} x\u{1f3fb}",
+    "🇹🇷\u0301🇬🇧",
+  ];
+  for (const text of samples) {
+    test(`boundary matches grapheme segmentation: ${JSON.stringify(text.slice(0, 24))}`, () => {
+      for (let index = 0; index <= text.length; index++) {
+        expect(clampToSafeRevealBoundary(text, index)).toBe(boundaryOf(text, index));
+      }
+    });
+  }
+
+  test("visible reveal scans a local boundary instead of re-segmenting the whole text", () => {
+    const original = FallbackSegmenter.prototype.segment;
+    let segmented = 0;
+    FallbackSegmenter.prototype.segment = function (this: FallbackSegmenter, input: string) {
+      segmented += 1;
+      return original.call(this, input);
+    };
+    try {
+      const text = `${"Long streamed reply line.\n".repeat(600)}Family 👩‍👩‍👧‍👦 flags 🇹🇷🇬🇧 accented e\u0301`;
+      let shown = 0;
+      for (let step = 1; step <= 100; step++) {
+        const revealed = visibleRevealedText({
+          target: text,
+          revealed: step * Math.floor(text.length / 101),
+        });
+        if (revealed.length > 0) shown += 1;
+      }
+      expect(shown).toBe(100);
+      expect(segmented).toBe(0);
+    } finally {
+      FallbackSegmenter.prototype.segment = original;
+    }
+  });
 });

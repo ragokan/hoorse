@@ -36,6 +36,29 @@ test("a folder's attention waits as running while a session there owns a running
   await until(() => folderActivity(host, AURORA) === "attention", "Aurora back at attention");
 });
 
+test("folderActivity memoizes one settled pass per host and folder", async () => {
+  const core = createFixtureCore({ now: Date.now(), streamDelayMs: 1 });
+  const host = core.host("local")!;
+  await until(() => host.phase() === "ready", "the fixture host to sync");
+  const original = host.settledActivities;
+  let settledCalls = 0;
+  host.settledActivities = (...args) => {
+    settledCalls += 1;
+    return original.apply(host, args);
+  };
+  const aurora = folderActivity(host, AURORA);
+  const first = settledCalls;
+  expect(first).toBe(1);
+  for (let index = 0; index < 20; index++) expect(folderActivity(host, AURORA)).toBe(aurora);
+  expect(settledCalls).toBe(first);
+  const harbor = folderActivity(host, FOLDERS.harbor);
+  const second = settledCalls;
+  expect(second).toBe(first + 1);
+  for (let index = 0; index < 20; index++) expect(folderActivity(host, FOLDERS.harbor)).toBe(harbor);
+  expect(settledCalls).toBe(second);
+  core.dispose();
+});
+
 const core = createFixtureCore();
 const off = registerSidePanelScopeResolver((r) =>
   r.kind === "session" ? { hostId: r.hostId, folder: FOLDERS.aurora, sessionId: r.sessionId } : null,

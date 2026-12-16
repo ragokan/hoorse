@@ -1,0 +1,187 @@
+// Throwaway entry: the fixture app with the Changes tab and Track C's commit box, branch button,
+// sync actions, history and commit diff registered through the contract slots, for the Git
+// feature's tests and screenshots. The fixture host's repositories are seeded below and can be
+// changed from a test through host messages: git.nested (parent folder with two nested repos + a
+// submodule), git.link (connection status), git.open-changes (open the tab, optionally for one
+// repo root), git.open-repository (openRepository), git.edit (mutate a repository's working files
+// and emit filesystem.changed), git.repo (merge fields into one repository and emit), git.fail (a
+// daemon error field on repos/status/diff), git.truncated (git.repos truncated flag), git.no-track-c
+// (remove Track C's slots and dialogs to see the fallback), git.stats (write the fake's read logs to
+// Storage).
+import { host, mount, platform, Storage } from "nsh";
+import { createFixtureCore, fixtureLink, fixtureTransport, FOLDERS, fakeVcsFile } from "../../../core/fixtures";
+import { HoorseApp } from "../../../app";
+import { registerFilesFeature } from "../../files";
+import { registerPanelFeature } from "../../panel";
+import { registerSessionFeature } from "../../session";
+import { registerGitFeature } from "../register";
+import { openChangesTab, openRepository } from "../contracts";
+import { uninstallGitComponents } from "../register-c";
+
+const core = createFixtureCore();
+const transport = fixtureTransport(core);
+// The idle session's folder is a repository with two changed files (the fixture default).
+registerFilesFeature();
+registerPanelFeature();
+registerGitFeature();
+registerSessionFeature(core);
+
+host.on<{ status: "online" | "offline" | "connecting" }>("git.link", (data) => {
+  fixtureLink(core).setStatus(data.status);
+});
+
+// Make the session folder hold two nested repos (alpha with changes + a commit ahead, beta with one
+// change) and a clean submodule gamma: the folder itself is not a repository.
+host.on("git.nested", () => {
+  // A parent folder with repositories is not a git work tree: no native VCS provider, no branch.
+  const alpha = transport.git.repo(FOLDERS.aurora + "/alpha");
+  alpha.working = [
+    fakeVcsFile("a.txt", "modified", "@@ -1,1 +1,2 @@\n one\n+two"),
+    fakeVcsFile("new.txt", "added", "@@ -0,0 +1,2 @@\n+n1\n+n2"),
+  ];
+  alpha.committed = [fakeVcsFile("a.txt", "modified", "@@ -1,1 +1,2 @@\n one\n+two")];
+  // One commit ahead of main, changing a.txt by +1 line (the "commits ahead" part of the pill).
+  alpha.commits = [
+    {
+      sha: "a1b2c3d",
+      shortSha: "a1b2c3d",
+      subject: "Add two to a.txt",
+      authorName: "Fixture Author",
+      authorDate: "2026-12-15T10:00:00.000Z",
+      isOnRemote: false,
+      files: [fakeVcsFile("a.txt", "modified", "@@ -1,1 +1,2 @@\n one\n+two")],
+    },
+  ];
+  alpha.ahead = 1;
+  alpha.upstream = "origin/main";
+  transport.git.nestedRepo(FOLDERS.aurora, "alpha");
+  const beta = transport.git.nestedRepo(FOLDERS.aurora, "beta");
+  beta.working = [fakeVcsFile("b.txt", "modified", "@@ -1,1 +1,2 @@\n b\n+b2")];
+  beta.branch = { current: "feature", default: "main" };
+  const gamma = transport.git.nestedRepo(FOLDERS.aurora, "gamma", { submodule: true });
+  gamma.working = [];
+  gamma.committed = [];
+  transport.emit("plugin.updated", {}, { location: { directory: FOLDERS.aurora } });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// A folder of many repositories (like ~/coding): `count` checkouts, `dirty` of them with one modified
+// file, `ahead` commits ahead of main in each. The folder itself is not a repository.
+host.on<{ count: number; dirty?: number; ahead?: number }>("git.many", (data) => {
+  transport.git.repo(FOLDERS.aurora).provider = undefined;
+  transport.git.manyRepos(FOLDERS.aurora, data.count, { dirty: data.dirty ?? 0, ahead: data.ahead ?? 0 });
+  transport.emit("plugin.updated", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// `count` file writes in the session folder (each emits filesystem.changed, as OpenCode does).
+host.on<{ count?: number }>("git.write", (data) => {
+  for (let index = 0; index < (data.count ?? 1); index += 1) {
+    transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+  }
+});
+
+// A branch moved in the session folder (plugin / vcs events make the pill discover again).
+host.on("git.branch-moved", () => {
+  transport.emit("vcs.branch.updated", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// The reads the app made so far: counts per RPC and the replies' JSON bytes (Storage key
+// @hoorse:git-dev/reads), then `git.reads-reset` starts a new window.
+let readSeq = 0;
+host.on("git.reads", () => {
+  readSeq += 1;
+  const counts: Record<string, number> = { repos: 0, status: 0, commits: 0 };
+  const bytes: Record<string, number> = { repos: 0, status: 0, commits: 0 };
+  for (const read of transport.git.readLog) {
+    counts[read.rpc] = (counts[read.rpc] ?? 0) + 1;
+    bytes[read.rpc] = (bytes[read.rpc] ?? 0) + read.bytes;
+  }
+  void Storage.setItem("@hoorse:git-dev/reads", JSON.stringify({ seq: readSeq, counts, bytes })).catch(() => {});
+});
+host.on("git.reads-reset", () => {
+  transport.git.readLog.length = 0;
+});
+
+host.on<{ repoRoot?: string; folder?: string } | null>("git.open-changes", (payload) => {
+  const data = payload ?? {};
+  openChangesTab({ scope: { hostId: "local", folder: data.folder ?? FOLDERS.aurora, sessionId: "ses_fx_idle" }, ...(data.repoRoot ? { repoRoot: data.repoRoot } : {}) });
+});
+
+host.on<{ repoRoot: string }>("git.open-repository", (data) => {
+  openRepository({ hostId: "local", folder: FOLDERS.aurora, sessionId: "ses_fx_idle" }, data.repoRoot);
+});
+
+// A folder outside any repository: its fixture repository stops being a git repository.
+host.on<{ directory: string }>("git.no-repo", (data) => {
+  transport.git.repo(data.directory).provider = undefined;
+  transport.emit("vcs.branch.updated", {}, { location: { directory: data.directory } });
+});
+
+// A folder that is a subfolder of a repository: git.repos resolves to the containing root (the
+// session folder then shows the repository's files, read from its root).
+host.on("git.subfolder", () => {
+  transport.git.subfolder(FOLDERS.aurora, FOLDERS.aurora + "/src/deep");
+});
+
+host.on<{ directory: string }>("git.emit", (data) => {
+  transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });
+});
+
+// A test edits a repository after it is open: replaces its working files and emits filesystem.changed
+// at its root and at the session folder (as the daemon's watcher would).
+host.on<{
+  directory: string;
+  files: { file: string; status: "added" | "deleted" | "modified"; patch: string; binary?: boolean; tooLarge?: boolean }[];
+  staged?: string[];
+  untracked?: string[];
+  commit?: { file: string; status: "added" | "deleted" | "modified"; patch: string }[];
+  commits?: { sha: string; shortSha: string; subject: string; authorName: string; authorDate: string; isOnRemote: boolean; files: { file: string; status: "added" | "deleted" | "modified"; patch: string; binary?: boolean; tooLarge?: boolean }[] }[];
+  ahead?: number;
+  branch?: { current?: string; default?: string };
+  upstream?: string | null;
+}>("git.edit", (data) => {
+  const repo = transport.git.repo(data.directory);
+  if (data.files) {
+    repo.working = data.files.map((file) => ({ ...fakeVcsFile(file.file, file.status, file.patch), ...(file.binary ? { binary: true } : {}), ...(file.tooLarge ? { tooLarge: true } : {}) }));
+    repo.untracked = undefined;
+    repo.staged = undefined;
+  }
+  if (data.staged) repo.staged = data.staged;
+  if (data.untracked) repo.untracked = data.untracked;
+  if (data.commits) repo.commits = data.commits.map((commit) => ({ ...commit, files: commit.files.map((file) => ({ ...fakeVcsFile(file.file, file.status, file.patch), ...(file.binary ? { binary: true } : {}), ...(file.tooLarge ? { tooLarge: true } : {}) })) }));
+  if (data.commit !== undefined) repo.committed = data.commit.map((file) => fakeVcsFile(file.file, file.status, file.patch));
+  if (data.ahead !== undefined) repo.ahead = data.ahead;
+  if (data.branch) repo.branch = data.branch;
+  if (data.upstream !== undefined) repo.upstream = data.upstream;
+  transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+// Merge fields into one repository (branches, upstream, ahead, behind, ...) and notify readers.
+host.on<{ directory: string; patch: Record<string, unknown> }>("git.repo", (data) => {
+  Object.assign(transport.git.repo(data.directory), data.patch);
+  transport.emit("filesystem.changed", {}, { location: { directory: data.directory } });
+  transport.emit("filesystem.changed", {}, { location: { directory: FOLDERS.aurora } });
+});
+
+host.on<{ key: "repos" | "status" | "diff"; message: string | null }>("git.fail", (data) => {
+  if (data.message === null) transport.git.failures.delete(data.key);
+  else transport.git.failures.set(data.key, data.message);
+});
+
+host.on<{ value: boolean }>("git.truncated", (data) => {
+  transport.git.reposTruncated = data.value;
+});
+
+host.on("git.stats", () => {
+  void Storage.setItem("@hoorse:git-dev/stats", JSON.stringify({ repos: transport.git.reposCalls, diff: transport.git.diffCalls })).catch(() => {});
+});
+
+host.on("git.no-track-c", () => {
+  uninstallGitComponents();
+});
+
+// The screens test names its output folder after the running platform ("web", "android", "ios", "macos").
+void Storage.setItem("harness.platform", platform.os).catch(() => {});
+
+mount(() => <HoorseApp core={core} />);

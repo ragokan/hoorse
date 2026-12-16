@@ -7,6 +7,7 @@
 
 import { IDENTITY_COLOR_NAMES, type IdentityColorName } from "../core/model/identity-colors";
 import { contrastRatio, flattenColorOver, hexColorWithAlpha, opaqueStep, translucentStep } from "./color";
+import { trustme } from "#trustme";
 
 export const baseColors = {
   white: "#ffffff",
@@ -90,7 +91,7 @@ function mixColor(from: string, to: string, amount: number): string {
 }
 
 /** What a theme's colours are mixed from: its page, the darker side surface, its text tones and six signal colours. */
-interface InkPalette {
+export interface InkPalette {
   background: string;
   /** The sidebar, the phone drawer and the side panel, darker than the chat. */
   backgroundDark: string;
@@ -137,7 +138,7 @@ const TREE_GUIDE_CONTRAST = 1.35;
  * 94 % (`foreground`), 86 % (`foregroundUnselected`) and 70 % (`foregroundSecondary`), and every status and diff
  * colour one of the six signals.
  */
-function buildInkColors(ink: InkPalette) {
+export function buildInkColors(ink: InkPalette) {
   const tone = (amount: number) => mixColor(ink.background, ink.text, amount);
   const side = (amount: number) => mixColor(ink.backgroundDark, ink.text, amount);
   const alpha = hexColorWithAlpha;
@@ -151,6 +152,16 @@ function buildInkColors(ink: InkPalette) {
   // The fills (destructive, statusDanger), the dots and the syntax red stay the palette's own.
   const destructiveText = opaqueStep(surface3, ink.destructive, foreground, 4.5);
   const dangerText = opaqueStep(surface2, ink.red, foreground, 4.5);
+  // The bolder orange for usage over 85% (and under danger): the palette orange deepened and saturated
+  // toward a strong orange, #ff6600; as text it is lifted toward amber, #ffb800, just enough to keep at
+  // least the warning's contrast on surface2 (the lightest surface usage figures sit on).
+  const statusWarningStrong = mixColor(ink.orange, "#ff6600", 0.65);
+  const statusWarningStrongText = opaqueStep(
+    surface2,
+    statusWarningStrong,
+    "#ffb800",
+    contrastRatio(surface2, ink.orange),
+  );
   const border = alpha(ink.text, 0.075);
   const borderAccent = alpha(ink.text, 0.13);
   const foregroundMuted = opaqueStep(surface2, ink.dimmed, ink.text, 4.5);
@@ -220,6 +231,8 @@ function buildInkColors(ink: InkPalette) {
     statusDanger: ink.red,
     statusDangerText: dangerText,
     statusWarning: ink.orange,
+    statusWarningStrong,
+    statusWarningStrongText,
     statusMerged: ink.purple,
     statusIdle: ink.yellow,
     statusRunning: ink.cyan,
@@ -319,6 +332,7 @@ const hoorseDarkInk: InkPalette = {
 };
 
 export type ThemePreference =
+  | "trustme"
   | "dark"
   | "monokaiPro"
   | "monokaiProDark"
@@ -336,6 +350,8 @@ export interface ThemeOption {
 
 /** The theme presets, in the picker's order (`THEME_OPTIONS`); labels are shown in the appearance settings. */
 export const THEME_OPTIONS: readonly ThemeOption[] = [
+  // A Trustme build's own theme (src/trustme/): none in Hoorse's.
+  ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
   { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
   { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.proDark)) },
@@ -345,7 +361,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
 ];
 
 /** New installs and invalid saved choices. */
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = "monokaiDarker";
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = trustme ? "trustme" : "monokaiDarker";
 
 export function isThemePreference(value: unknown): value is ThemePreference {
   return typeof value === "string" && THEME_OPTIONS.some((option) => option.name === value);

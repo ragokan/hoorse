@@ -2,6 +2,7 @@
 // here (only the precompiled protocol validators), so OwnerRecordSchema is checked by hand with the same rules:
 // `DaemonLockObservationSchema.pick("pid", "startedAt")` (pid a positive safe integer) or null, and
 // undeclared keys removed (arktype.config's `onUndeclaredKey: "delete"`).
+import { isRecord } from "@hoorse/protocol/guards";
 import { join } from "path";
 import { tempPathFor, type DaemonFiles } from "./files";
 
@@ -23,21 +24,17 @@ export interface OwnerStore {
   write(record: OwnerRecord | null): Promise<void>;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isPositiveSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 /** `OwnerRecordSchema(value)`: the record with its declared keys, or null. */
 export function parseOwnerRecord(value: unknown): OwnerRecord | null {
-  if (!isObject(value)) return null;
+  if (!isRecord(value)) return null;
   const { home, spawnedAt, daemon } = value;
   if (typeof home !== "string" || typeof spawnedAt !== "string") return null;
   if (daemon === null) return { home, spawnedAt, daemon: null };
-  if (!isObject(daemon) || !isPositiveSafeInteger(daemon.pid) || typeof daemon.startedAt !== "string") return null;
+  if (!isRecord(daemon) || !isPositiveSafeInteger(daemon.pid) || typeof daemon.startedAt !== "string") return null;
   return { home, spawnedAt, daemon: { pid: daemon.pid, startedAt: daemon.startedAt } };
 }
 

@@ -8,6 +8,7 @@
 // re-exporting them for the same reason; this import keeps the entry safe regardless.
 import "./src/core/intl";
 import { mount, platform } from "nsh";
+import { trustme } from "#trustme";
 import {
   createCore,
   readAppState,
@@ -25,8 +26,10 @@ import { registerFeatures } from "./src/features";
 
 const natives = await loadNativeModules();
 // The first encrypted route checks it against the known answers; without it (the web) or when it
-// fails, encrypted routes fail with the reason.
-useNativeE2eeCrypto(natives.crypto);
+// fails, encrypted routes fail with the reason. Trustme's web shell supplies the browser's
+// pure-JS primitives (src/trustme/web/e2ee.ts) in place of the native module.
+if (platform.os === "web" && trustme?.web) await trustme.web.installE2ee();
+else useNativeE2eeCrypto(natives.crypto);
 // The same module inflates the daemon's compressed text frames (src/core/hosts/text-frames.ts); without it the hello doesn't offer them.
 useNativeTextFrames(natives.textFrames);
 // Android's Back that nothing in the app consumed moves the task to the background (src/app/platform/leave-app.ts).
@@ -51,6 +54,16 @@ const reloader = createCoreReloader({
   registerFeatures: (core) => registerFeatures(core, { localDaemon: natives.localDaemon }),
   seedAppState: (core) => core.setAppState(readAppState()),
 });
+
+// Trustme's web shell: /trustme/bootstrap.json saves the daemon that served the page as the host
+// before the first frame (no pairing). A failure leaves the shell usable and is logged.
+if (platform.os === "web" && trustme?.web) {
+  try {
+    await trustme.web.adopt(reloader.current());
+  } catch (error) {
+    console.error("[trustme] the web shell could not read its bootstrap:", error);
+  }
+}
 
 function Root() {
   // The app's lifecycle, network and wakes reach every host for as long as the app lives: the

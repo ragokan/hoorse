@@ -57,11 +57,6 @@ export const SIDE_PANEL_DEFAULT_WIDTH = 400;
 /** A main column that fits the chat and the narrowest panel shows the panel as a column. */
 export const SIDE_PANEL_COLUMN_MIN_WINDOW_WIDTH = SIDE_PANEL_CHAT_MIN_WIDTH + SIDE_PANEL_MIN_WIDTH;
 
-/** The sidebar resize handle's hover highlight waits this long. */
-export const SIDEBAR_HANDLE_HIGHLIGHT_DELAY_MS = 100;
-/** The side panel resize handle's hover highlight waits this long. */
-export const SIDE_PANEL_HANDLE_HIGHLIGHT_DELAY_MS = 150;
-
 /** The sidebar width as the dock shows it (`resolveDesktopSidebarWidth`). */
 export function resolveDesktopSidebarWidth(input: {
   requestedWidth: number;

@@ -51,6 +51,22 @@ export interface ShellHosts {
 /** A host's connection (Core's `HostLink` status). */
 export type HostConnectionStatus = "idle" | "connecting" | "online" | "offline" | "error";
 
+/** Formats a host connection status as a display label. */
+export function formatConnectionStatus(status: HostConnectionStatus): string {
+  switch (status) {
+    case "online":
+      return "Online";
+    case "connecting":
+      return "Connecting";
+    case "offline":
+      return "Offline";
+    case "error":
+      return "Error";
+    case "idle":
+      return "Idle";
+  }
+}
+
 export interface HostConnectionState {
   status: HostConnectionStatus;
   /** The last connection error's text, if any. */

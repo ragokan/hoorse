@@ -1,6 +1,6 @@
 // Motion values (design.md §10), in milliseconds. Use them in styles
 // (`transitionDuration: MOTION.menuOpen`) or as arbitrary classes (`duration-150`).
-import { Easing, type Motion, type MotionSpec } from "nsh";
+import { Easing, effect, lifecycle, type Motion, type MotionSpec, untracked } from "nsh";
 
 /**
  * How a popup comes and goes: floating surfaces move three ways on desktop:
@@ -120,6 +120,12 @@ export function indicatorPhase(nowMs: number, periodMs: number, steps: number): 
  * instant, wherever and whenever it mounted, and they share frames. It ignores Reduce Motion
  * (indicator-motion: "Hoorse ignores the system Reduce Motion setting").
  */
+let loopsRunning = 0;
+/** How many shared-clock indicators are looping now (a test seam: a headless run reads it through the dev entry). */
+export function indicatorLoopsRunning(): number {
+  return loopsRunning;
+}
+
 export function playOnSharedClock(
   motion: Pick<Motion, "play" | "stop">,
   remainingMs: number,
@@ -128,6 +134,7 @@ export function playOnSharedClock(
   firstPass?: MotionSpec,
 ): () => void {
   let active = true;
+  let looping = false;
   void (async () => {
     const holding = await motion.play({ keyframes: hold, duration: remainingMs, easing: "linear", ignoreReduceMotion: true });
     if (!active || !holding.finished) return;
@@ -135,12 +142,30 @@ export function playOnSharedClock(
       const partial = await motion.play({ ...firstPass, ignoreReduceMotion: true });
       if (!active || !partial.finished) return;
     }
+    looping = true;
+    loopsRunning += 1;
     void motion.play({ ...loop, iterations: "infinite", ignoreReduceMotion: true });
   })();
   return () => {
     active = false;
+    if (looping) {
+      looping = false;
+      loopsRunning -= 1;
+    }
     motion.stop();
   };
+}
+
+/**
+ * Runs `start` (an indicator on the shared clock; it returns its stop) while the app is not in the background. NSH draws
+ * a frame for every running loop, and a minimized or hidden window shows none of them, so the loops stop there and start
+ * again, from the clock's current step, when the app is back. Call it in a component body.
+ */
+export function whileIndicatorShown(start: () => () => void): void {
+  effect(() => {
+    if (lifecycle() === "background") return;
+    return untracked(start);
+  });
 }
 
 /** Mounts at the current clock step, finishes that sweep, then loops over the full track. */

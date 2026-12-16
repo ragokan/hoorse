@@ -154,10 +154,10 @@ describe("timeline.cards.test", () => {
     expect(card.width - details.width).toBe(2);
   });
 
-  test("the question's title is book at the role's size (15 on the Mac): 450 here, 550 in the stream (card-weights.test.tsx)", async () => {
+  test("the question's title is book at the role's size (15 on the Mac): 500 here, 550 in the stream (card-weights.test.tsx)", async () => {
     const app = await cards({ platform: "macos" });
     const title = app.spanStyle("id:question-form-current-question >> text:/\\S/ >> nth=0");
-    expect(title.fontWeight).toBe(450);
+    expect(title.fontWeight).toBe(500);
     expect(title.fontSize).toBe(15);
   });
 
@@ -266,8 +266,8 @@ describe("timeline.controls.test", () => {
     const app = await timeline();
     // The finished turn's edit (`call_fx_edit`), inside "Edited 2 files and ran 2 commands".
     await app.press("text:Edited 2 files and ran 2 commands");
-    await app.waitUntil(() => app.count("text:Edit") > 3);
-    await app.press("text:Edit >> nth=0");
+    await app.waitFor("id:tool-call-group-details");
+    await app.press("id:tool-call-group-details >> text:Edit >> nth=0");
     await app.waitFor("id:diff-viewer");
     // The native view names a gutter row by side and file line number (the patch is @@ -1,3 +1,4 @@): the
     // removed `return Math.min...` is old line 2, the first added line new line 2.

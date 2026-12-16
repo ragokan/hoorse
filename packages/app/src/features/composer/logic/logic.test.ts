@@ -50,25 +50,42 @@ describe("model-provider-brand.test", () => {
       ["anthropic", "claude"],
       ["openai", "openai"],
       ["google", "gemini"],
+      ["opencode", "opencode"],
+      ["opencode-go", "opencode"],
       ["azure", "azure"],
       ["azure-cognitive-services", "azure"],
+      ["azure-image", "azure"],
+      ["azure-mai", "azure"],
+      ["azure-westus3", "azure"],
+      ["azure-openai", "azure"],
       ["opendesign", "opendesign"],
+      ["architect", "architect"],
+      ["bifrost", "bifrost"],
     ] as const) {
       expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: ${brand}`);
     }
   });
 
   test("keeps the OpenCode mark for every other provider, matching the provider ID, not the model or a lookalike", () => {
-    for (const providerID of ["opencode", "openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "azure-openai", "Azure", "OpenDesign", "open-design"]) {
+    for (const providerID of ["openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "Azure", "azure_openai", "OpenDesign", "open-design", "Architect", "architect-inference", "Architect Inference", "inference.ai.exchange", "Bifrost", "bifrost-gateway", "maximhq/bifrost"]) {
       expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: opencode`);
     }
   });
 
   test("every brand is an icon", () => {
-    for (const brand of ["azure", "claude", "gemini", "openai", "opencode", "opendesign"] as const) expect(brand in ICON_ASSETS).toBe(true);
+    for (const brand of ["architect", "azure", "bifrost", "claude", "gemini", "openai", "opencode", "opendesign"] as const) expect(brand in ICON_ASSETS).toBe(true);
   });
 
   test("OpenDesign's mark is its own asset, not the OpenCode fallback", () => {
     expect(ICON_ASSETS.opendesign).not.toBe(ICON_ASSETS.opencode);
+  });
+
+  test("Architect Inference's mark is its own asset, not the OpenCode fallback", () => {
+    expect(ICON_ASSETS.architect).not.toBe(ICON_ASSETS.opencode);
+  });
+
+  test("the bifrost provider resolves to Bifrost's own mark, not the OpenCode fallback", () => {
+    expect(ICON_ASSETS[modelProviderBrand("bifrost")]).toBe(ICON_ASSETS.bifrost);
+    expect(ICON_ASSETS.bifrost).not.toBe(ICON_ASSETS.opencode);
   });
 });

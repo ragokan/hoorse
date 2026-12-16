@@ -140,6 +140,24 @@ test("Projects: the list and Remove; a project's pencil edits it in a popup, wit
   app.dispose();
 });
 
+test("Projects: the generated initial scales from its tile (12 on the 16 pt row, 22.5 on the 40 pt edit preview), semibold", async () => {
+  const app = await open(ENTRY, at("projects"));
+  await app.waitFor("id:project-edit-prj_harbor");
+  const row = "id:project-icon-local:prj_harbor >> id:project-icon-fallback";
+  expect(app.layout(row)?.width).toBe(16);
+  const rowLetter = app.spanStyle(`${row} >> text:/^[A-Z]$/ >> nth=0`);
+  expect(rowLetter.fontSize).toBe(12);
+  expect(rowLetter.fontWeight).toBe(600);
+  await app.press("id:project-edit-prj_harbor");
+  await app.waitFor("id:project-edit-sheet");
+  const sheet = "id:project-edit-sheet >> id:project-icon-fallback";
+  expect(app.layout(sheet)?.width).toBe(40);
+  const sheetLetter = app.spanStyle(`${sheet} >> text:/^[A-Z]$/ >> nth=0`);
+  expect(sheetLetter.fontSize).toBe(22.5);
+  expect(sheetLetter.fontWeight).toBe(600);
+  app.dispose();
+});
+
 test("Projects: the pencil's popup changes a project's icon, and the saved icon is read back from the host", async () => {
   const app = await open(ENTRY, at("projects"));
   await app.waitFor("id:project-edit-prj_harbor");
@@ -562,4 +580,12 @@ test("the host page's Edit label button keeps its 22 pt frame and reaches 44 on 
   expect(slopAtLeast(22, 8, "pointer")).toBe(8);
   expect(button.width + 2 * 8).toBeGreaterThanOrEqual(28);
   mac.dispose();
+});
+
+
+test("weights: per-host settings regular labels are 500", async () => {
+  const app = await open(ENTRY, at("hosts"));
+  await app.waitFor("text:Installed version");
+  expect(app.spanStyle("text:Installed version").fontWeight).toBe(500);
+  app.dispose();
 });

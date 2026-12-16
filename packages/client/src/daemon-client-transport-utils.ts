@@ -72,6 +72,10 @@ export function describeTransportError(event?: unknown): string {
   return "Transport error";
 }
 
+// ignoreBOM keeps a leading byte-order mark in the text, as Buffer's utf8 decode did before.
+const utf8Decoder =
+  typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { ignoreBOM: true }) : undefined;
+
 export function decodeMessageData(data: unknown): string | null {
   if (data === null || data === undefined) {
     return null;
@@ -79,17 +83,12 @@ export function decodeMessageData(data: unknown): string | null {
   if (typeof data === "string") {
     return data;
   }
-  // ignoreBOM keeps a leading byte-order mark in the text, as Buffer's utf8 decode did before.
   if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) {
-    if (typeof TextDecoder !== "undefined") {
-      return new TextDecoder("utf-8", { ignoreBOM: true }).decode(data);
-    }
+    if (utf8Decoder) return utf8Decoder.decode(data);
   }
   if (ArrayBuffer.isView(data)) {
     const view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    if (typeof TextDecoder !== "undefined") {
-      return new TextDecoder("utf-8", { ignoreBOM: true }).decode(view);
-    }
+    if (utf8Decoder) return utf8Decoder.decode(view);
   }
   if (typeof (data as { toString?: () => string }).toString === "function") {
     return (data as { toString: () => string }).toString();

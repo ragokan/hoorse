@@ -255,6 +255,8 @@ export interface CompactHeaderProps {
   loading?: boolean;
   /** The trailing island: the screen's icon actions (`IconButton`s take the island chrome from the header). */
   actions?: JSX.Element;
+  /** Before the title: Trustme's agent icon (empty slot in Hoorse). */
+  leading?: JSX.Element;
 }
 
 /**
@@ -301,12 +303,28 @@ export function CompactHeader(props: CompactHeaderProps) {
               when={!props.loading}
               else={<View class="h-[22px] w-[140px] max-w-full rounded-full bg-surface3 opacity-25" />}
             >
-              <If when={props.title}>
-                <UiText {...titleText()} class="text-left" numberOfLines={1} testID={props.titleTestID ?? "screen-title"}>
-                  {props.title}
-                </UiText>
+              <If when={props.leading} else={
+                <>
+                  <If when={props.title}>
+                    <UiText {...titleText()} class="text-left" numberOfLines={1} testID={props.titleTestID ?? "screen-title"}>
+                      {props.title}
+                    </UiText>
+                  </If>
+                  {props.subtitle}
+                </>
+              }>
+                <View class="min-w-0 flex-row items-center gap-2">
+                  {props.leading}
+                  <View class="min-w-0 flex-1">
+                    <If when={props.title}>
+                      <UiText {...titleText()} class="text-left" numberOfLines={1} testID={props.titleTestID ?? "screen-title"}>
+                        {props.title}
+                      </UiText>
+                    </If>
+                    {props.subtitle}
+                  </View>
+                </View>
               </If>
-              {props.subtitle}
             </If>
           </View>
           <If when={props.actions}>

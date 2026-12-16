@@ -1,0 +1,38 @@
+{
+  "outcomes": [
+    "ok [\"ses_2\",\"ses_3\"]",
+    "ok []",
+    "ok [\"ses_3\"]",
+    "ok [\"ses_2\"]"
+  ],
+  "cases": [
+    ["full",0],
+    ["full: drop v",1],
+    ["full: v wrapped",1],
+    ["full: drop sessionID",1],
+    ["full: sessionID wrapped",1],
+    ["full: drop rev",1],
+    ["full: rev wrapped",1],
+    ["full: drop sideChats",1],
+    ["full: sideChats wrapped",1],
+    ["full: drop sideChats[0]",2],
+    ["full: sideChats[0] wrapped",1],
+    ["full: drop sideChats[1]",3],
+    ["full: sideChats[1] wrapped",1],
+    ["full: drop unread",0],
+    ["full: unread wrapped",1],
+    ["full: drop unread.at",1],
+    ["full: unread.at wrapped",1],
+    ["full: unread extra key",0],
+    ["full: root extra key",0],
+    ["root undefined",1],
+    ["root null",1],
+    ["root 0",1],
+    ["root \"\"",1],
+    ["root \"text\"",1],
+    ["root true",1],
+    ["root []",1],
+    ["root [{}]",1],
+    ["root {}",1]
+  ]
+}

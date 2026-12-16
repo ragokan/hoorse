@@ -4,9 +4,11 @@
 //   nsh test src/features/history/model.test.ts
 import { expect, test } from "nsh/test";
 import { createFixtureCore, fixtureIds } from "../../core/fixtures";
+import { testNode } from "../../core/fixtures/test-helpers";
 import { ALL_HOSTS } from "../../ui";
 import { historyFilters, historyFiltersReady } from "./logic/filters";
 import { createHistoryModel } from "./model";
+import { historyListItems } from "./ui/rows";
 
 const ARCHIVED = [fixtureIds.archived, fixtureIds.archivedDone, fixtureIds.archivedFailed].sort();
 
@@ -25,6 +27,38 @@ function openHistory() {
   const listed = () => model.nodes().map((node) => node.session.id).sort();
   return { core, host, listed };
 }
+
+test("historyListItems buckets by section in order and reuses the items for the same agents array", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const assertOrder = (agents: ReturnType<typeof testNode>[], sections: string[], ids: string[]) => {
+    const items = historyListItems(agents);
+    expect(items.filter((item) => item.type === "header").map((item) => (item as { section: string }).section)).toEqual(sections);
+    expect(items.filter((item) => item.type === "agent").map((item) => ((item as { agent: ReturnType<typeof testNode> }).agent).session.id)).toEqual(ids);
+  };
+  const today = testNode("today", [], { time: { created: now, updated: now } });
+  const today2 = testNode("today-2", [], { time: { created: now, updated: now - 1000 } });
+  const yesterday = testNode("yesterday", [], { time: { created: now, updated: now - day } });
+  const week = testNode("week", [], { time: { created: now, updated: now - 3 * day } });
+  const older = testNode("older", [], { time: { created: now, updated: now - 40 * day } });
+  const agents = [today, yesterday, today2, older, week];
+  assertOrder(agents, ["today", "yesterday", "thisWeek", "older"], ["today", "today-2", "yesterday", "week", "older"]);
+
+  let updatedReads = 0;
+  const counted = testNode("counted", [], { time: { created: now, updated: now } });
+  Object.defineProperty(counted.session.time, "updated", {
+    get() {
+      updatedReads += 1;
+      return now;
+    },
+  });
+  const list = [counted];
+  const first = historyListItems(list);
+  expect(updatedReads).toBe(1);
+  const second = historyListItems(list);
+  expect(second).toBe(first);
+  expect(updatedReads).toBe(1);
+});
 
 test("History lists only archived sessions: nothing while loading, then the archive; one archived elsewhere appears once the host has it", async () => {
   const { core, host, listed } = openHistory();

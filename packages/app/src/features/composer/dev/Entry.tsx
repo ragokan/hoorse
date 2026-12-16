@@ -11,7 +11,8 @@
 // the model picker does not list). = "long" adds a "Bulk" provider of 300 models (the picker's long-list
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
-// (the picker's height). Core's ext fixtures answer config and MCP. Storage
+// (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
@@ -19,12 +20,14 @@
 // codeLines?, outputLines?, outputTotal? }) runs a Code Mode script in that session: the execute call that started it, `after`
 // replies after it, its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
 // the notice ends as OpenCode's does when it cuts a long output: the line that names the file the whole output went to).
-import { cleanup, effect, mount, signal, Storage, Text, View } from "nsh";
+// Storage "@hoorse:dev/composer-subagent-models" (JSON [{ title?, agent?, model: { providerID, id, variant? } }])
+// replaces the parent session's fixture subagents with those rows (each a real fixture child on that model).
+import { cleanup, effect, host, mount, signal, Storage, Text, View } from "nsh";
 import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAction, shellHosts, type ScreenProps } from "../../../app";
 import { Button } from "../../../ui";
-import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult } from "../../../core";
+import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult, SessionInfo } from "../../../core";
 import { useCore } from "../../../core";
-import { createFixtureCore, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, FakeCallError, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerAddProjectFeature } from "../../add-project";
@@ -43,10 +46,14 @@ const DIFF_KEY = "@hoorse:dev/composer-diff";
 const SUBAGENT_JOB_KEY = "@hoorse:dev/composer-subagent-job";
 // = a session id: that session has a running subagent job (not a background task; tracks.test.tsx).
 const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
+// = JSON [{ title?, agent?, model: { providerID, id, variant? } }]: replaces the parent's fixture subagents
+// with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
+const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
+const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
 const SCRIPT_JOB_KEY = "@hoorse:dev/composer-script-job";
 const SCRIPT_JOB_ID = "cm_fx_script";
 /** A line of the script: the tests look for these. */
@@ -60,8 +67,10 @@ let failCancels = 0;
 let failCreate: string | null = null;
 let failCreateDelay = 0;
 let extendedCatalog = false;
+let bifrostCatalog = false;
 let longCatalog = false;
 let manyProviders = false;
+let fiveProviders = false;
 let agentReadFixture: string | null = null;
 let missingCatalogFolder = false;
 const MODEL_CATALOG = "/api/rpc/opencode-improved/catalog.model.list";
@@ -95,6 +104,18 @@ const OPENDESIGN_MODEL = {
   limit: { context: 1_048_000, output: 393_216 },
 };
 
+/** Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`: the "bifrost" catalog only. */
+const BIFROST = { id: "bifrost", name: "Bifrost" };
+const BIFROST_MODEL = {
+  id: "deepseek-v4.1-flash",
+  providerID: "bifrost",
+  name: "DeepSeek V4.1 Flash",
+  family: "deepseek",
+  enabled: true,
+  variants: [],
+  limit: { context: 1_048_000, output: 393_216 },
+};
+
 /** "providers": five more providers, a second OpenAI and OpenDesign model (see above). */
 const MORE_PROVIDERS = [
   { id: "opencode-go", name: "OpenCode Go" },
@@ -114,6 +135,22 @@ const MORE_MODELS = [
   ["xai", "grok-5-mini", "Grok 5 Mini"],
   ["groq", "llama-5-70b", "Llama 5 70B"],
   ["together", "qwen-4-coder", "Qwen 4 Coder"],
+].map(([providerID, id, name]) => ({ id, providerID, name, family: id, enabled: true, variants: [], limit: { context: 200_000, output: 32_000 } }));
+
+/** "five": the user's providers (see above); Anthropic shows as Claude Agent. */
+const FIVE_PROVIDERS = [
+  { id: "architect", name: "Architect Inference" },
+  { id: "opencode-api", name: "OpenCode API" },
+  { id: "opencode-go", name: "OpenCode Go" },
+  OPENDESIGN,
+];
+const FIVE_MODELS = [
+  ["architect", "architect-large", "Architect Large"],
+  ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
+  ["opencode-api", "big-pickle", "Big Pickle"],
+  ["opencode-go", "kimi-k3", "Kimi K3"],
+  ["opencode-go", "glm-5.4", "GLM 5.4"],
+  ["opendesign", "glm-5.4", "GLM 5.4"],
 ].map(([providerID, id, name]) => ({ id, providerID, name, family: id, enabled: true, variants: [], limit: { context: 200_000, output: 32_000 } }));
 
 /** The long catalog's provider and its 300 models (see "long" above). */
@@ -224,10 +261,18 @@ function recordCalls(core: Core) {
       if (agentReadFixture === "offline") return json({ message: "Agent catalog unavailable." }, 503);
     }
     const result = await call(input);
+    if (fiveProviders && result.body?.encoding === "json") {
+      const data = result.body.data as { output: { data: Record<string, unknown>[] } };
+      if (input.path === MODEL_CATALOG) return json({ output: { data: [...data.output.data, OPENDESIGN_MODEL, ...FIVE_MODELS] } });
+      if (input.path === "/api/rpc/opencode-improved/catalog.provider.list") {
+        const providers = data.output.data.map((provider) => (provider.id === "anthropic" ? { ...provider, name: "Claude Agent" } : provider));
+        return json({ output: { data: [...providers, ...FIVE_PROVIDERS] } });
+      }
+    }
     if ((extendedCatalog || longCatalog) && input.path === MODEL_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
       const models = extendedCatalog ? extendModels(data.output.data) : data.output.data;
-      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : models } });
+      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : bifrostCatalog ? [...models, BIFROST_MODEL] : models } });
     }
     if (extendedCatalog && input.path === AGENT_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
@@ -235,7 +280,7 @@ function recordCalls(core: Core) {
     }
     if ((extendedCatalog || longCatalog) && input.path === "/api/rpc/opencode-improved/catalog.provider.list" && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: { id: string }[] } };
-      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN] : data.output.data;
+      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(bifrostCatalog ? [BIFROST] : [])] : data.output.data;
       return json({ output: { data: longCatalog ? [...providers, BULK_PROVIDER] : manyProviders ? [...providers, ...MORE_PROVIDERS] : providers } });
     }
     return result;
@@ -404,6 +449,13 @@ const core = createFixtureCore();
 registerNewSessionFeature(core);
 withExtFixtures(core);
 recordCalls(core);
+// A test moves a subagent's actual model as OpenCode's provider fallback does (`session.model.selected`):
+// `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
+host.on("dev.composer-subagent-model", (payload) => {
+  const { sessionID, model } = (payload ?? {}) as { sessionID?: string; model?: { providerID: string; id: string; variant?: string } };
+  if (!sessionID || !model) return;
+  fixtureTransport(core).emit("session.model.selected", { sessionID, model });
+});
 // The dev switches are read before the first screen opens.
 const flags = Promise.all([
   Storage.getItem(FAIL_CANCELS_KEY)
@@ -444,6 +496,39 @@ const flags = Promise.all([
       id: "job_fx_subagent", kind: "subagent", status: "running", sessionID, title: "Audit the retry path",
       childSessionID: "ses_fx_child_running", agent: "general", description: "Audit the retry path", time: { started: Date.now() },
     });
+  }),
+  Storage.getItem(SUBAGENT_MODELS_KEY).then(async (value) => {
+    if (!value) return;
+    const rows = JSON.parse(value) as { title?: string; agent?: string; model: { providerID: string; id: string; variant?: string } }[];
+    const fake = fixtureTransport(core);
+    const parent = fake.sessions.get(fixtureIds.parent);
+    if (!parent) return;
+    for (const id of [fixtureIds.childRunning, fixtureIds.childDone]) {
+      fake.sessions.delete(id);
+      fake.timelines.delete(id);
+      fake.active.delete(id);
+    }
+    fake.data.edges = fake.data.edges.filter((edge) => edge.parentSessionID !== fixtureIds.parent);
+    rows.forEach((row, index) => {
+      const id = `ses_fx_subagent_${index + 1}`;
+      const info: SessionInfo = {
+        id,
+        parentID: parent.id,
+        projectID: parent.projectID,
+        agent: row.agent ?? "general",
+        model: row.model,
+        cost: 0,
+        tokens: {},
+        outcome: "succeeded",
+        time: { created: parent.time.created + index + 1, updated: parent.time.updated, idle: parent.time.updated },
+        title: row.title ?? `Subagent ${index + 1}`,
+        location: parent.location,
+      };
+      fake.sessions.set(id, info);
+      fake.timelines.set(id, { messages: [], pending: [], info });
+      fake.data.edges.push({ parentSessionID: parent.id, sessionID: id, operationID: `op_fx_subagent_${index + 1}` });
+    });
+    await core.host("local")?.sync();
   }),
   Storage.getItem(SCRIPT_JOB_KEY).then((value) => {
     if (!value) return;
@@ -487,15 +572,38 @@ const flags = Promise.all([
     fake.addJob({ id: SCRIPT_JOB_ID, kind: "codemode", status: "running", sessionID, title: "Code Mode script", time: { started } });
   }),
   Storage.getItem(BLOCKING_SHELL_KEY).then((value) => {
-    if (value !== "true") return;
-    const messages = fixtureTransport(core).timelines.get(fixtureIds.working)?.messages;
+    if (!value) return;
+    // "true" is the original fixture (a shell that started 4 s ago); JSON sets the session,
+    // clock age, tool name, permission state and a delayed completion for the offer tests.
+    const config: { sessionID?: string; ageMs?: number; startedAt?: number; name?: string; shellID?: string | null; completeAfterMs?: number } =
+      value === "true" ? {} : JSON.parse(value);
+    const sessionID = config.sessionID ?? fixtureIds.working;
+    const fake = fixtureTransport(core);
+    const messages = fake.timelines.get(sessionID)?.messages;
     const reply = messages?.findLast((message): message is AssistantMessage => message.type === "assistant" && !message.time.completed);
     if (!reply) return;
-    const started = Date.now() - 4_000;
+    const started = config.startedAt ?? Date.now() - (config.ageMs ?? 4_000);
+    const shellID = config.shellID === undefined ? "shl_fx_blocking" : config.shellID;
     reply.content.push({
-      type: "tool", id: "prt_fx_blocking", name: "shell",
-      state: { status: "running", input: { command: "sleep 10" }, metadata: { shellID: "shl_fx_blocking" } },
+      type: "tool", id: "prt_fx_blocking", name: config.name ?? "shell",
+      state: { status: "running", input: { command: "sleep 10" }, metadata: shellID === null ? {} : { shellID } },
       time: { created: started, ran: started },
+    });
+    if (config.completeAfterMs !== undefined) {
+      setTimeout(() => {
+        fake.emit("session.tool.success", {
+          sessionID, assistantMessageID: reply.id, id: "prt_fx_blocking",
+          content: [{ type: "text", text: "Command finished." }], metadata: { exit: 0 }, executed: true,
+        });
+      }, config.completeAfterMs);
+    }
+  }),
+  Storage.getItem(FAIL_BACKGROUND_KEY).then((value) => {
+    if (value !== "true") return;
+    fixtureTransport(core).addRoute((call) => {
+      if (call.method === "POST" && /^\/api\/session\/[^/]+\/background$/.test(call.path))
+        throw new FakeCallError(409, { error: { code: "busy", message: "Backgrounding was refused." } });
+      return undefined;
     });
   }),
   Storage.getItem(SHELLS_KEY).then((value) => {
@@ -514,7 +622,9 @@ const flags = Promise.all([
     .catch(() => null)
     .then((value) => {
       manyProviders = value === "providers";
-      extendedCatalog = value === "extended" || manyProviders;
+      fiveProviders = value === "five";
+      extendedCatalog = value === "extended" || value === "bifrost" || manyProviders;
+      bifrostCatalog = value === "bifrost";
       longCatalog = value === "long";
     }),
   Storage.getItem(SESSION_ACTIONS_KEY)

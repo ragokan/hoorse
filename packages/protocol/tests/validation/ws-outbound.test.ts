@@ -162,7 +162,7 @@ describe("WS outbound ArkType validation", () => {
     ]);
     expect(stderr).toBe("");
     expect(code).toBe(0);
-    expect(stdout).toContain("checked 32 session message types");
+    expect(stdout).toContain("checked 45 session message types");
   }, 60_000);
 
   it("keeps nested union issue paths rooted at the envelope", () => {

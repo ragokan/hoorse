@@ -64,6 +64,29 @@ describe("automations format", () => {
     expect(formatRunTime(0, "old/unsupported")).toBe("1970-01-01T00:00:00.000Z");
   });
 
+  it("reuses a cached run-time formatter per time zone", () => {
+    const realIntl = globalThis.Intl;
+    let constructions = 0;
+    const counting = {
+      ...realIntl,
+      DateTimeFormat: new Proxy(realIntl.DateTimeFormat, {
+        construct(target, args) {
+          constructions++;
+          return Reflect.construct(target, args);
+        },
+      }),
+    };
+    let value = "";
+    (globalThis as { Intl: typeof Intl }).Intl = counting as unknown as typeof Intl;
+    try {
+      for (let index = 0; index < 20; index++) value = formatRunTime(Date.UTC(2027, 0, 1, 12), "UTC");
+    } finally {
+      (globalThis as { Intl: typeof Intl }).Intl = realIntl;
+    }
+    expect(value).toBe("Jan 1, 2027, 12:00:00 PM UTC");
+    expect(constructions).toBeLessThanOrEqual(1);
+  });
+
   it("describes a native shell action without deriving a child session", () => {
     const shell: AutomationInfo = {
       ...base,

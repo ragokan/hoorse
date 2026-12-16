@@ -1,0 +1,38 @@
+{
+  "outcomes": [
+    "ok \"throws Error: reached\"",
+    "ok \"throws ConfigError: invalid_edit\""
+  ],
+  "cases": [
+    ["request",0],
+    ["request: drop directory",0],
+    ["request: directory=null",1],
+    ["request: directory=undefined",0],
+    ["request: directory=\"\"",1],
+    ["request: directory=\" \"",1],
+    ["request: directory=0",1],
+    ["request: directory=-1",1],
+    ["request: directory=1.5",1],
+    ["request: directory=1e21",1],
+    ["request: directory=true",1],
+    ["request: directory=[]",1],
+    ["request: directory={}",1],
+    ["request: directory=\"Bad\\n\"",1],
+    ["request: directory=4k",1],
+    ["request: directory wrapped",1],
+    ["request: root extra key",0],
+    ["root undefined",1],
+    ["root null",1],
+    ["root 0",1],
+    ["root \"\"",1],
+    ["root \"text\"",1],
+    ["root true",1],
+    ["root []",1],
+    ["root [{}]",1],
+    ["root {}",0],
+    ["request: directory=\"relative/dir\"",1],
+    ["request: directory=\"/abs\"",0],
+    ["request: directory=\"\"",1],
+    ["request: directory=undefined",0]
+  ]
+}

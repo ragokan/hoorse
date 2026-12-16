@@ -5,7 +5,7 @@ import { existsSync } from "fs";
 import { join } from "path";
 import type { ChildProcess } from "child_process";
 import { readDaemonInstance } from "@hoorse/server/daemon-control";
-import { ciCommand } from "../../../../scripts/ci-registry";
+import { ciCommand } from "hoorse-oc-plugin/test-utils/ci-registry";
 import { daemonHome, spawnTestProcess, testDirectory } from "./cleanup.ts";
 import { assertSafeDaemonPort, assertSafeListenEnv } from "../../../../test-utils/ports";
 

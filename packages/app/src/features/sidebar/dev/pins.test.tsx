@@ -27,10 +27,17 @@ async function pinFromMenu(app: App, id: string) {
   await app.press("role:menuitem[Pin]");
 }
 
+/** Done starts collapsed: open it so its rows (ses_fx_done, ses_fx_aged) are listed. */
+async function openDone(app: App) {
+  await app.waitFor("id:sidebar-status-group-done");
+  await app.press("id:sidebar-status-group-done");
+  await app.waitFor(row(DONE));
+}
+
 test("Pin in the row menu pins the chat: it leads the list under a Pinned group, with the pin on its row", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor(row(IDLE));
-  await app.waitFor(row(DONE));
+  await openDone(app);
   // Before any pin, status grouping orders by status: Working above Idle above Done, and no Pinned group.
   expect(rowOrder(app)).toEqual([WORKING, IDLE, DONE]);
   expect(app.shows(GROUP)).toBe(false);
@@ -72,8 +79,13 @@ test("the Pinned group collapses like any other group", async () => {
   await app.press(GROUP);
   await app.waitUntil(() => !app.shows(row(IDLE)));
   expect(app.shows(row(WORKING))).toBe(true);
+  // Collapsed, any group shows its row count at the right; opening it brings the rows back without the count.
+  expect(app.accessibility(GROUP)).toMatchObject({ label: "Pinned group, 1 session", expanded: false });
+  expect(app.accessibility("id:sidebar-status-group-count-pinned")?.name).toBe("1");
   await app.press(GROUP);
   await app.waitFor(row(IDLE));
+  expect(app.accessibility(GROUP)).toMatchObject({ label: "Pinned group", expanded: true });
+  expect(app.count("id:sidebar-status-group-count-pinned")).toBe(0);
   app.dispose();
 });
 
@@ -180,6 +192,7 @@ const menuItem = (label: string) => `role:menuitem[${label}]`;
 test("Move above and Move below in a pinned row's menu reorder the pinned group, omitting directions past the ends", async () => {
   const app = await open(ENTRY, DAEMON("0.1.0"));
   await app.waitFor(row(IDLE));
+  await openDone(app);
   // Pins, oldest first: the newest leads.
   await pinFromMenu(app, IDLE);
   await pinFromMenu(app, WORKING);
@@ -235,4 +248,32 @@ test("a lone pinned chat has nothing to move past, and a daemon older than 0.1.0
   await older.waitFor(menuItem("Unpin"));
   expect(older.texts().some((text) => text.startsWith("Move"))).toBe(false);
   older.dispose();
+});
+
+test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned group for Done", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor(row(IDLE));
+  await pinFromMenu(app, IDLE);
+  await app.waitFor(GROUP);
+  await app.rightClick(row(IDLE));
+  await app.waitFor(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
+  await app.press(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
+  await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
+  // Done starts collapsed and this chat is not the selected one, so its row shows once Done is opened.
+  await openDone(app);
+  await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
+  app.dispose();
+});
+
+test("Cmd+Shift+D on a pinned chat marks it done and unpins it", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor(row(IDLE));
+  await pinFromMenu(app, IDLE);
+  await app.waitUntil(() => app.count(PINS) === 1);
+  await app.press(row(IDLE));
+  await app.waitUntil(() => app.accessibility(row(IDLE))?.selected === true);
+  await app.keyboard.press("mod+shift+d");
+  await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
+  await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
+  app.dispose();
 });

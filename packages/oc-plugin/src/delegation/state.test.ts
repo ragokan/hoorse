@@ -1,0 +1,177 @@
+import { expect, test } from "bun:test";
+import type { Context } from "@opencode/plugin/promise/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
+import {
+  currentEdgeFor,
+  currentEdges,
+  digest,
+  edges,
+  observationKey,
+  recordEdge,
+} from "./state.js";
+import { canonical } from "./values.js";
+import { memoryStorage } from "./fixture-state.js";
+import { captureDiagnostics, captureProblems } from "../runtime/fixtures/problems.js";
+
+function fixture() {
+  const data = new Map<string, unknown>([["delegation/host-id", "source"]]);
+  const ctx = {
+    storage: memoryStorage(data),
+    session: {
+      get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, time: {} }),
+    },
+  } as unknown as Context;
+  const context = {
+    sessionID: "parent",
+    messageID: "message",
+    id: "call",
+    signal: new AbortController().signal,
+  } as ToolContext;
+  return { ctx, data, context };
+}
+
+/** A stored edge that also carries fields no current build writes. */
+function legacyEdge(overrides: Record<string, unknown> = {}) {
+  return {
+    version: 1,
+    sourceHostID: "source",
+    destinationHostID: "destination",
+    parentSessionID: "parent",
+    messageID: "message",
+    callID: "call",
+    sessionID: "child",
+    operationID: digest("source/parent/message/call"),
+    grantID: "grant",
+    inputDigest: "input-digest",
+    inputID: "input",
+    noticeID: "notice",
+    logicalDepth: 1,
+    notifyOnFinish: true,
+    background: true,
+    keepAlive: true,
+    permanent: true,
+    group: null,
+    kind: "native",
+    createdAt: 1,
+    extension: "preserved",
+    ...overrides,
+  };
+}
+
+/** A stored edge written by a build before the retired archive flag existed. */
+function unflaggedEdge(overrides: Record<string, unknown> = {}) {
+  const { permanent: _, ...row } = legacyEdge(overrides);
+  return row;
+}
+
+test("an edge with retired fields loads without interpreting them or rewriting storage", async () => {
+  const { ctx, data } = fixture();
+  const saved = legacyEdge({ keepAlive: false, hidden: true });
+  data.set(`delegation/edge/${saved.operationID}`, saved);
+  const before = structuredClone([...data]);
+  const [edge] = await edges(ctx);
+  expect(edge).toMatchObject({ kind: "native", inputDigest: saved.inputDigest, group: null });
+  expect(edge).not.toHaveProperty("permanent");
+  expect(edge).not.toHaveProperty("keepAlive");
+  expect(edge).not.toHaveProperty("hidden");
+  expect(edge).not.toHaveProperty("notifyOnFinish");
+  expect(await currentEdges(ctx)).toEqual([edge!]);
+  expect([...data]).toEqual(before);
+});
+
+for (const [name, policy] of [
+  ["no stored policy", undefined],
+  ["old stored archive exemption", { permanent: true }],
+  ["unrecognized stored policy", { retiredField: false }],
+  ["stored exemption with other fields", { permanent: false, keepAlive: true }],
+] as const) {
+  test(`${name} is ignored when recording an edge`, async () => {
+    const { ctx, data, context } = fixture();
+    if (policy !== undefined) data.set("delegation/policy/child", policy);
+    const recorded = await recordEdge(ctx, context, "child", { group: "crew" });
+    expect(recorded).toMatchObject({ sessionID: "child", group: "crew" });
+    expect(recorded).not.toHaveProperty("permanent");
+    expect(Object.hasOwn(recorded, "keepAlive")).toBe(false);
+    expect(data.get("delegation/policy/child")).toEqual(policy);
+  });
+}
+
+test("new edge digests contain only current arguments", async () => {
+  const { ctx, context } = fixture();
+  const input = { group: "crew" };
+  const recorded = await recordEdge(ctx, context, "child", input);
+  expect(recorded.inputDigest).toBe(digest(canonical(input)));
+  expect(await recordEdge(ctx, context, "child", input)).toEqual(recorded);
+});
+
+test("replay digests in the old background/hidden/exemption shapes no longer verify", async () => {
+  for (const alternate of [
+    { background: true, notifyOnFinish: true },
+    { hidden: true },
+    { permanent: true },
+  ]) {
+    const { ctx, data, context } = fixture();
+    const input = { group: "crew" };
+    const saved = legacyEdge({
+      inputDigest: digest(canonical({ ...input, ...alternate })),
+    });
+    data.set(`delegation/edge/${saved.operationID}`, saved);
+    await expect(recordEdge(ctx, context, "child", input)).rejects.toThrow(
+      "Delegation call identity reused with different input",
+    );
+  }
+});
+
+test("stored policy rows are left untouched when an edge is recorded", async () => {
+  const { ctx, data, context } = fixture();
+  data.set("delegation/policy/child", { keepAlive: true, extension: "preserved" });
+  await recordEdge(ctx, context, "child", {});
+  expect(data.get("delegation/policy/child")).toEqual({
+    keepAlive: true,
+    extension: "preserved",
+  });
+});
+
+test("stored edges with or without the retired archive flag load on every read, quietly", async () => {
+  const { ctx, data } = fixture();
+  const problems = captureProblems();
+  const diagnostics = captureDiagnostics();
+  const flagged = legacyEdge({ sessionID: "flagged-child", operationID: "flagged-operation" });
+  const unflagged = unflaggedEdge({
+    sessionID: "unflagged-child",
+    operationID: "unflagged-operation",
+  });
+  for (const edge of [flagged, unflagged]) {
+    data.set(`delegation/edge/${edge.operationID}`, edge);
+    data.set(observationKey(edge, "source"), edge.operationID);
+  }
+  const before = structuredClone([...data]);
+  for (let read = 0; read < 3; read++) {
+    expect((await edges(ctx)).map((edge) => edge.sessionID).toSorted()).toEqual([
+      "flagged-child",
+      "unflagged-child",
+    ]);
+    expect((await currentEdges(ctx)).map((edge) => edge.sessionID).toSorted()).toEqual([
+      "flagged-child",
+      "unflagged-child",
+    ]);
+    expect(await currentEdgeFor(ctx, flagged)).toMatchObject({ sessionID: "flagged-child" });
+    expect(await currentEdgeFor(ctx, unflagged)).toMatchObject({ sessionID: "unflagged-child" });
+    for (const edge of await edges(ctx)) expect(edge).not.toHaveProperty("permanent");
+  }
+  expect([...data]).toEqual(before);
+  expect(problems()).toEqual([]);
+  expect(diagnostics()).toEqual([]);
+});
+
+test("a call replayed over an edge stored without the retired flag returns it", async () => {
+  const { ctx, data, context } = fixture();
+  const problems = captureProblems();
+  const saved = unflaggedEdge({ inputDigest: digest(canonical({})) });
+  data.set(`delegation/edge/${saved.operationID}`, saved);
+  const recorded = await recordEdge(ctx, context, "child", {});
+  expect(recorded).toMatchObject({ sessionID: "child", group: null });
+  expect(recorded).not.toHaveProperty("permanent");
+  expect(await edges(ctx)).toEqual([recorded]);
+  expect(problems()).toEqual([]);
+});

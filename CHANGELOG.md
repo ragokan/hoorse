@@ -12,23 +12,72 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Sessions:** a sidebar grouped by status, a live timeline with Markdown, reasoning and tool calls, a
   composer with `@` files, `$` skills and `/` commands, permission and question cards, subagents,
   side chats, history with bulk archive and delete, and automations.
+- **Subagents:** every finished subagent archives automatically after ten idle minutes; a follow-up
+  revives an automatically archived child. The old permanent label and flag are gone, and an older
+  plugin's permanent value is ignored.
+- **Git in the daemon:** additive `git.*` RPCs for the Changes panel: status with staged/unstaged
+  split, bounded per-file diffs (512 KiB / 4000 lines), branches, commit history and commit diffs,
+  staging, discard (explicit paths only), commit, branch switch/create, stash push/pop and
+  fetch/pull (fast-forward only)/push. Reads require `files.read`, mutations `files.write`.
+- **Changes tab:** the composer's `+N −M` pill opens a side-panel Changes tab with the changed files
+  (list or tree, grouped Changes / Staged / Untracked), a virtualized unified or split diff, stage,
+  unstage and discard (with confirmation), and a repository switcher for a folder that holds several
+  checkouts or is a subfolder of one. `git.repos` discovers them within a bounded scan.
 - **Several hosts:** connect straight to each machine's daemon, with encrypted backup routes, a
   Machine view of CPU, memory and disk, and Usage for Claude, Azure, OpenDesign and OpenCode Go limits.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.
+- **Reading weight:** Choose host, Add project, Usage, Hosts, Settings (including per-host pages),
+  Machine, Automations, History, the composer's model and agent labels, the side panel's tab labels
+  (Files, Work, Changes) and the Files panel draw their regular text at the chat's reading weight (500);
+  heavier labels, headings and buttons are unchanged, and text you type stays 400 on the Mac.
+  The sidebar's Settings tooltip now ends at
+  its gear button instead of crossing the sidebar's edge.
 - **A daemon and a CLI** (`hoorse`): the Bun daemon bridges OpenCode to the apps over an
   authenticated WebSocket, and the CLI administers it.
+- **oc-plugin** (hoorse-oc-plugin), the OpenCode plugin for subagents, the Claude pool and accounts,
+  ships in this repository as `packages/oc-plugin`; each host's OpenCode loads it from its own
+  Hoorse checkout. Subagents no longer take a `permanent` option: every finished child can be
+  archived automatically after ten idle minutes, and a follow-up revives it.
 - **Hoorse Beta** installs beside Hoorse with its own identity, data folder and daemon.
+- **Trustme:** a household build of the app with its own identity, web shell behind Access (bootstrap,
+  same-origin encrypted route, PWA manifest and service worker), `--trustme` packaging for macOS, Android and iOS,
+  and its own Android notification icon and colour. Browser Web Push subscriptions and the beta-train wiring wait on
+  pending contract and rollout work.
 - **Appearance:** on the Mac, text sizes default to Interface 15, Content 15.5 and Code 15, and line
   heights follow the Interface size. Six dark themes, including Monokai Pro Dark. Error and
   diff text meet AA contrast. Settings → Appearance → Sidebar hides any nav item, and so does a nav
   row's menu.
 - **Sidebar and chat:** a 304-point sidebar with roomier rows, and drawer rows whose title gets the
-  whole first line. Tool rows read like group summaries. A composer starts two lines tall, under a
+  whole first line. The Done group starts collapsed, with its count at the right, and keeps the selected
+  chat's row under it. Tool rows read like group summaries. A composer starts two lines tall, under a
   fading pill rail. Question tabs wrap on wide layouts, and permission cards show their saved scope
   on one line. Reloading with Cmd+R in a chat that shows a tool-call group no longer crashes the app.
   Sending a message from a chat scrolled up now always ends at the very bottom, under the reply.
+  Archive and Mark as done update the sidebar immediately from a session's menu while the host
+  request runs; a refusal restores the row and shows the existing error. The messages rail marks the
+  prompt being read, at a reading line a quarter down the chat and the newest prompt at the bottom,
+  and no longer repeats prompts as new ones stream in. Generated project icons
+  show a semibold initial sized from the tile (`size × 0.5 + 2.5` pt, never under 12: 13.5 pt
+  on the Mac sidebar, 15.5 pt on phones) on every surface.
+- **Background commands:** a shell that has blocked a turn for three seconds offers **Move to
+  background** at the right of the composer's pill row, or with Cmd+B on the Mac. The command
+  keeps running as a background job and the turn continues.
 - **Cards, picker and speed:** question and permission cards use two weights (550 for titles and
   buttons). The Mac's model picker grows to show every provider, and scrolls once it fills the room
-  above its chip. A running tool group does about half the work per call. Streaming code blocks wrap
+  above its chip. Architect Inference and Bifrost show their own marks beside Claude Agent, OpenAI and OpenDesign.
+  A running tool group does about half the work per call. Streaming code blocks wrap
   as settled ones do, so a reply no longer jumps when it ends. Switching sessions on a phone runs
   less script.
+- **Subagents:** each row names the provider with the model (`architect/deepseek-v4.1-flash-1214-cheapest`)
+  and shows that provider's mark. On a narrow row only the model ID truncates; the provider prefix stays.
+- **Work card:** a session shows what needs you, the GitHub issues and pull requests it works on, and
+  its folder's repositories, in a column beside the chat, a popover from the header's Work button, a
+  Work tab in the side panel, or a phone sheet. Agents add to it with the new `needs_user`,
+  `needs_user_done`, `work_link` and `work_unlink` tools; a `needs_user` call shows as a Needs you
+  block in the chat, and tapping a need or link jumps to its row. A session with an open need shows
+  as needing input in the sidebar and sends one "Needs you" push. The OpenCode sidebar gains the same
+  sections. Links are read through `gh` and repositories through `git`, and both are optional.
+- **Watches:** an agent can follow a linked pull request or issue (`work_link` with `watch`). The
+  plugin reads it from GitHub once a minute and tells the session when checks pass or fail, a review
+  decides, someone comments, or it merges or closes, at most one message per item every 5 minutes.
+  The link's details in the Work card show what it watches. It needs `gh`.

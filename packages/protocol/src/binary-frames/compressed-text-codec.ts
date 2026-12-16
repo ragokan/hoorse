@@ -1,12 +1,4 @@
-import { MAX_WEBSOCKET_MESSAGE_BYTES } from "../websocket-message-limit.js";
-import {
-  adler32,
-  compressedTextBlocks,
-  InflateError,
-  readCompressedTextHeader,
-  TEXT_COMPRESSION_WINDOW_BYTES,
-} from "./compressed-text.js";
-import { inflateRaw } from "./inflate-raw.js";
+import { TEXT_COMPRESSION_WINDOW_BYTES } from "./compressed-text.js";
 
 /** The last `TEXT_COMPRESSION_WINDOW_BYTES` of the text a socket compressed, oldest first. */
 export class TextFrameWindow {
@@ -35,33 +27,5 @@ export class TextFrameWindow {
     }
     this.bytes.set(text, this.length);
     this.length += text.length;
-  }
-}
-
-/**
- * Reads one socket's compressed text frames in order on the JS thread, for native apps: Hermes has
- * no inflate of its own. After a failure it refuses every frame.
- */
-export class TextFrameInflater {
-  private readonly window = new TextFrameWindow();
-  private failed = false;
-
-  /**
-   * Returns the frame's text as UTF-8; the caller decodes it, since Hermes's `TextDecoder` is a slow
-   * polyfill. Throws `InflateError` for a frame it cannot read.
-   */
-  inflate(frame: Uint8Array): Uint8Array {
-    if (this.failed) throw new InflateError("An earlier frame on this socket failed");
-    try {
-      const { length, checksum } = readCompressedTextHeader(frame, MAX_WEBSOCKET_MESSAGE_BYTES);
-      const text = inflateRaw(compressedTextBlocks(frame), this.window.dictionary(), length);
-      if (text.length !== length) throw new InflateError("Compressed text length mismatch");
-      if (adler32(text) !== checksum) throw new InflateError("Compressed text checksum mismatch");
-      this.window.append(text);
-      return text;
-    } catch (error) {
-      this.failed = true;
-      throw error instanceof InflateError ? error : new InflateError(String(error));
-    }
   }
 }

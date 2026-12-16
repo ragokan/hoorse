@@ -12,7 +12,7 @@ Preserve selection across adjacent prose. Check it on a native device across blo
 
 ## Code viewer
 
-[Files](../packages/app/src/features/files/logic/format.ts) opens Markdown over 1 MiB on Source because Preview renders the whole document unpaged. Readers can still switch to Preview. Keep front-matter parsing bounded: leave malformed or oversized YAML in the document. Preserve line jumps when paging Source, and keep downloads available when a file is too large to display.
+[Files](../packages/app/src/features/files/logic/format.ts) opens Markdown over 1 MiB on Source because Preview renders the whole document. Readers can still switch to Preview. Keep front-matter parsing bounded: leave malformed or oversized YAML in the document. Preserve line jumps in Source, and keep downloads available when a file is too large to display.
 
 [Source highlighting](../packages/app/src/features/files/logic/code-fence.ts) maps file extensions to the app’s `codeHighlightLanguages`. Use a fence longer than any backtick run in the file. TextView provides **Copy code** for code blocks. Keep touch controls from intercepting selection, and apply the same hidden-character policy to displayed and copied code without rewriting prose.
 

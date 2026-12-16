@@ -1,7 +1,7 @@
 // The Claude pool in Usage: a notice card while the pool's read failed or it has no enabled account, the pool average when it has
 // several accounts, then one card per cc-proxy account (padding 16, gap 12): the header with the mark,
 // "Claude", the plan badge and Refresh (the account check, `daemon.manage` only); the identity; the status
-// badge and reason; Session / Weekly rows (pinnable, `status-success` while healthy and fresh); active
+// badge and reason; Session / Weekly rows (pinnable, coloured by usage tone); active
 // sessions; the freshness when stale; the check's error (`sm` `status-danger-text`).
 import { signal, View } from "nsh";
 import { isCompact, isNative } from "../../app";
@@ -158,7 +158,6 @@ export function ClaudeAccountCard(props: {
             <UsageWindowRow
               label={window().label}
               used={claudeWindowUsed(window().reading, now())}
-              healthyTone={freshness().stale ? "default" : "ok"}
               resetsAt={window().reading?.resetAt ? Date.parse(window().reading!.resetAt!) : undefined}
               retained={props.retained || window().reading?.fresh === false}
               displayAs={usagePreferences().displayAs}

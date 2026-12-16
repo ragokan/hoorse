@@ -1,7 +1,7 @@
 // Each former test file keeps its tests under its own describe.
 // Run: nsh test src/features/timeline/markdown/markdown.test.ts
 import { expect, test, describe } from "nsh/test";
-import { parseMarkdownDocument } from "./markdown";
+import { markdownWork, parseMarkdownDocument, parseSettledMarkdown, standaloneImagesOf } from "./markdown";
 import { TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { skillMentionPattern } from "../../composer/logic/skill-mention";
 import { matchCommandLink } from "./command-links";
@@ -1002,5 +1002,53 @@ describe("tilde-oracle.test", () => {
         expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
       });
     }
+  });
+});
+
+describe("standalone image parse reuse", () => {
+  test("a settled text with images derives them from its single parse", () => {
+    const text = "Here is the chart:\n\n![Retries](test/fixtures/logo.png)\n\nInline ![logo](test/fixtures/logo.png) text.";
+    const before = markdownWork.parses;
+    const parsed = parseSettledMarkdown(text);
+    expect(markdownWork.parses - before).toBe(1);
+    expect([...parsed.standaloneImages]).toEqual(["test/fixtures/logo.png"]);
+  });
+
+  test("a linked document hands over its standalone images without parsing again", () => {
+    const before = markdownWork.parses;
+    const linked = { standaloneImages: new Set(["chart.png"]) };
+    expect(standaloneImagesOf("![chart](chart.png)", linked)).toBe(linked.standaloneImages);
+    expect(markdownWork.parses).toBe(before);
+    expect([...standaloneImagesOf("![chart](chart.png)", null)]).toEqual(["chart.png"]);
+    expect(markdownWork.parses).toBe(before + 1);
+  });
+});
+
+describe("settled document reuse", () => {
+  test("a settled text parsed again reuses its document instead of parsing twice", () => {
+    const text = "Reused paragraph with `code` and a quote:\n\n> quoted line\n\n```ts\nconst x = 1;\n```\n";
+    const before = markdownWork.parses;
+    const first = parseSettledMarkdown(text);
+    expect(markdownWork.parses - before).toBe(1);
+    const again = parseSettledMarkdown(text);
+    expect(again).toBe(first);
+    expect(markdownWork.parses - before).toBe(1);
+  });
+
+  test("the settled document cache evicts past 64 entries and 512k characters", () => {
+    // 65 distinct texts: the first falls out of a 64-entry cache.
+    const first = "bounded entry 0";
+    parseSettledMarkdown(first);
+    for (let i = 1; i <= 64; i++) parseSettledMarkdown(`bounded entry ${i}`);
+    let before = markdownWork.parses;
+    parseSettledMarkdown(first);
+    expect(markdownWork.parses - before).toBe(1);
+    // Six 120k-character texts cannot all stay in 512k characters: the first is evicted.
+    const big = `big entry 0 ${"x".repeat(120_000)}`;
+    parseSettledMarkdown(big);
+    for (let i = 1; i <= 5; i++) parseSettledMarkdown(`big entry ${i} ${"y".repeat(120_000)}`);
+    before = markdownWork.parses;
+    parseSettledMarkdown(big);
+    expect(markdownWork.parses - before).toBe(1);
   });
 });

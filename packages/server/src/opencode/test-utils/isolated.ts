@@ -14,6 +14,7 @@ import {
   spawnTestProcess,
   type TestProcess,
 } from "../../../../../test-utils/opencode-process.js";
+import { isProcessRunning } from "../../../../../test-utils/process-liveness";
 
 // The harness's version seam: the harness installs that release and checks the binary against
 // `HOORSE_TEST_OPENCODE_VERSION`. CI pins the tested binary in `HOORSE_TEST_OPENCODE_BIN`, so
@@ -184,7 +185,7 @@ export async function isolatedOpenCode(
       } catch (error) {
         registration = faultCause("discovery", error).kind;
       }
-      return { health, registration, processAlive: alive(pid) };
+      return { health, registration, processAlive: isProcessRunning(pid) };
     },
     async close() {
       await Promise.all(
@@ -229,23 +230,11 @@ export async function isolatedOpenCode(
     },
   };
 }
-function alive(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 async function stopGroup(pid: number) {
   signalGroup(pid, "SIGTERM");
   const deadline = Date.now() + 2000;
   while (Date.now() < deadline) {
-    try {
-      process.kill(pid, 0);
-    } catch {
-      return;
-    }
+    if (!isProcessRunning(pid)) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   signalGroup(pid, "SIGKILL");

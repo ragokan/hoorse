@@ -24,16 +24,19 @@ An nshm crate, FCM as `nsh-extra`'s push provider (`nsh_extra::push::PushProvide
   (`FirebaseOptions.fromResource`), the `"default"` channel (importance DEFAULT), the token,
   and Expo's Android payload shown as expo-notifications shows it (`title`, `message`, `body` JSON,
   `channelId`, `tag`, `threadIdentifier`, `subtitle`, `color`, `badge`, `sticky`, `autoDismiss`); in front,
-  list only with no banner or sound. Icon: drawable
-  `notification_icon`, color `#20744A`. A press opens the launch activity with
-  extras `id` and `body`, which NSH hands to nsh-extra, which reports `Push.on("press")`.
+  list only with no banner or sound. Icon and color are the channel's manifest resources
+  (`notification_icon` / `#20744A` for Hoorse and the beta; Trustme's AAR defines the same names as `#1A73E8`), read from the `default_notification_icon` / `default_notification_color` meta-data. A press opens
+  the launch activity with extras `id` and `body`, which NSH hands to nsh-extra, which reports `Push.on("press")`.
 - `android/java/…/HoorseMessagingService.java`: the `FirebaseMessagingService` (`onNewToken`, `onMessageReceived`).
 - Expo sends Android pushes as FCM *notification* messages: in front `onMessageReceived` shows them (above);
-  in the background FCM shows them itself, from the manifest meta-data the crate declares (channel `default`, icon
-  `notification_icon`, color `notification_icon_color` #20744A), and a press
-  opens the app with the message's data (`body`, `title`, `message`, `google.message_id`) as extras.
-- `android/build-res.sh` → `android/libs/hoorse-push-res.aar`: those two resources (the icon is
-  `assets/images/notification-icon.png`).
+  in the background FCM shows them itself, from the manifest meta-data the crate declares (channel `default`,
+  icon `@drawable/notification_icon`, color `@color/notification_icon_color`), and a press opens the app with the
+  message's data (`body`, `title`, `message`, `google.message_id`) as extras. There are no manifest placeholders
+  (the shared test host reads no `nsh.json` and leaves them empty); `scripts/channel.mjs trustme` lists
+  `trustme-push-res.aar` first in `android.libraries`, which wins over the crate's Hoorse AAR for those names.
+- `android/build-res.sh` → `android/libs/hoorse-push-res.aar` and `trustme-push-res.aar`: each channel's resources (icons
+  `assets/images/notification-icon.png` and `assets/images/trustme/notification-icon.png`, colors `#20744A` and
+  `#1A73E8`).
 - `android/build-glue.sh` → `android/libs/hoorse-push-glue.jar`; `android/maven/` is firebase-messaging 26.0.2 and
   its closure, from `nsh-native-deps android --crate add` (successor of nsh-maven).
 - `android/google-services.mjs`: writes the google-services resource values (the Gradle plugin's) from the
@@ -56,8 +59,8 @@ An nshm crate, FCM as `nsh-extra`'s push provider (`nsh_extra::push::PushProvide
 1. `GOOGLE_SERVICES_FILE` (an absolute path), else
 2. `~/.config/hoorse/secrets/google-services.json`, outside the repo.
 
-The file holds an Android client for `com.ragokan.hoorse` and one for `com.ragokan.hoorse.beta`; a build whose
-package has no client in it fails.
+The file holds an Android client for `com.ragokan.hoorse`, one for `com.ragokan.hoorse.beta` and one for
+`com.ragokan.trustme.nsh`; a build whose package has no client in it fails.
 
 It runs `google-services.mjs` on the resolved file into the mirror's
 `android/res/values/google-services.xml` (0600, git-ignored, no values printed). If neither exists it

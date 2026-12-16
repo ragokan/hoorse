@@ -9,17 +9,42 @@ history keeps earlier states.
 Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 ([changelog](CHANGELOG.md)). Nothing is published or released from this repository.
 
-| Part                 | State                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version              | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                      |
-| NSH                  | Nightly `ec27ee3`, pinned in `packages/app/nsh.lock` ([app guide](packages/app/AGENTS.md#nsh-version))                                                              |
-| OpenCode             | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                |
-| Bun                  | `scripts/bun-version.txt`                                                                                                                                           |
-| CI                   | GitHub-hosted: scrub guard, then the app jobs once opencode-improved and cc-proxy are readable; the root jobs run in the local gate ([testing](docs/testing.md#ci)) |
-| NSH issues in flight | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                          |
+| Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version               | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                                                                                                                                                                                                                                                                                                                      |
+| Work card             | The [Work card](docs/work-card.md) is built: the plugin's record, tools, `work.state` and TUI section; the app's card, Work tab, header button and Needs you block; the needs push and sidebar attention. Watches are built                                                                                                                                                                                                                                         |
+| Git (wp/git-features) | Daemon `git.*` RPCs, client, HostTransport and fixtures landed (commit `Daemon git RPCs`): status/diff/branches/commits/commitDiff/stage/unstage/discard/commit/checkout/stash/sync, with e2e + wire tests, plus `git.repos` discovery for nested repos; the Changes panel (pressable composer pill, file list/tree, virtualized unified/split diff, stage/unstage/discard, repo switcher) is built in `features/git`; commit, branch, sync and history are Track C |
+| NSH                   | Nightly `ec27ee3`, pinned in `packages/app/nsh.lock` ([app guide](packages/app/AGENTS.md#nsh-version))                                                                                                                                                                                                                                                                                                                                                              |
+| OpenCode              | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                                                                                                                                                                                                                                                                                                                |
+| Bun                   | `scripts/bun-version.txt`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| CI                    | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci))                                                                                                                                                                                                                                                                                                          |
+| NSH issues in flight  | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+## Trustme
+
+Trustme is the household's build of the app, built from the same commit as Hoorse with its own identity
+([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-web`, not yet merged
+or released:
+
+- **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
+  `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
+  headless test against a fake daemon passes. The early deploy ships Hoorse's projects-as-agents UI.
+- **Packaging:** `--trustme` works for macOS, Android, iOS device and iOS simulator, with optional `--beta-build N`;
+  Android install-over checks the signing certificate first and never uninstalls, and the iOS script never installs on
+  the iPad. Android notification icon and colour for both channels are in `ext/hoorse-push`.
+- **Open:** Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
+  subscription register/unregister RPC; the Expo token RPCs do not fit). The shell awaits the daemon static route and
+  CSP from the daemon track; the Dashboard/agents UI and `/genui/frame` widgets come from their tracks. The
+  beta-train wiring for Trustme is proposed but not applied to the Hoorse Beta train scripts.
 
 ## Open decisions
 
+- **Quiet single-session archive RPC:** a new additive oc-plugin method could inspect and
+  commit a quiet single session under the same archive/admission locks, removing one round trip and
+  the duplicate inspection when no confirmation is needed; the app would use it only when the
+  inspection requires no confirmation and keep `sessions.archive` for confirmed paths. Not
+  implemented: it needs a coordinated plugin, protocol allowlist and app change across the pinned
+  dependency.
 - **Predictive back (Android):** opting in alone did not show back-to-home. Verify on NSH before
   deciding whether to add a native toggle.
 - **Keyboard dismissal on touch:** verify the intended behavior on NSH (a fast flick dismisses the

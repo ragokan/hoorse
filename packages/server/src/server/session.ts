@@ -24,9 +24,11 @@ import type { PushNotifications } from "./push/index.js";
 import type pino from "pino";
 import { SessionAuthorization, type DaemonPermission } from "./authorization/index.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
+import type { OpenCodeScope } from "../opencode/scope.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import type { AzureCosts } from "../azure-costs/index.js";
+import { handleGitRequest } from "../git/service.js";
 
 /** The daemon's live client sessions, for the Devices page. */
 export interface ConnectedClientsSource {
@@ -40,6 +42,10 @@ export interface SessionOptions {
   remoteMachines?: RemoteMachines;
   openDesignQuota?: OpenDesignQuotaService;
   opencodeBridge?: OpenCodeBridge;
+  // What this client may see through the tunnel when the daemon serves several people; absent sees everything.
+  opencodeScope?: OpenCodeScope;
+  // The admitted person, which owns the client's push token and presence when the daemon serves several.
+  principalId?: string;
   clientId: string;
   permissions?: readonly DaemonPermission[];
   onMessage: (msg: SessionOutboundMessage) => void;
@@ -182,9 +188,8 @@ export class Session {
       const err = error instanceof Error ? error : new Error(String(error));
       this.sessionLogger.error({ err }, "Error handling message");
 
-      const requestId =
-        "requestId" in msg && typeof msg.requestId === "string" ? msg.requestId : undefined;
-      if (typeof requestId === "string") {
+      const requestId = sessionRequestId(msg);
+      if (requestId !== null) {
         try {
           this.emit({
             type: "rpc_error",
@@ -232,9 +237,6 @@ export class Session {
   }
   public getPermissions(): DaemonPermission[] {
     return this.authorization.listPermissions();
-  }
-  public publish(message: SessionOutboundMessage): void {
-    this.emit(message);
   }
   private dispatchControlMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     switch (msg.type) {
@@ -344,16 +346,21 @@ export class Session {
     const source = this.delivery.currentSource;
     if (source && this.authorization.allowsPermission("session.read")) {
       this.pushSources.add(source);
-      this.options.pushNotifications.heartbeat(source, msg, async (message) => {
-        if (!this.pushSources.has(source) || !this.authorization.allowsOutbound(message))
-          return false;
-        if (this.onMessageToSource) await this.onMessageToSource(source, message);
-        else this.onMessage(message);
-        return true;
-      });
+      this.options.pushNotifications.heartbeat(
+        source,
+        msg,
+        async (message) => {
+          if (!this.pushSources.has(source) || !this.authorization.allowsOutbound(message))
+            return false;
+          if (this.onMessageToSource) await this.onMessageToSource(source, message);
+          else this.onMessage(message);
+          return true;
+        },
+        this.options.principalId,
+      );
     }
     const token = source ? this.pushTokens.get(source) : undefined;
-    if (token) this.options.pushNotifications.renew(token);
+    if (token) this.options.pushNotifications.renew(token, this.options.principalId);
   }
   private emit(msg: SessionOutboundMessage): void {
     if (!this.authorization.allowsOutbound(msg)) return;
@@ -361,6 +368,11 @@ export class Session {
     this.onMessage(msg);
   }
   private dispatchDaemonMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    if (msg.type.startsWith("git.") && msg.type.endsWith(".request")) {
+      return this.handleGit(
+        msg as Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
+      );
+    }
     switch (msg.type) {
       case "machine.snapshot.request":
       case "machine.icon.request":
@@ -433,6 +445,13 @@ export class Session {
       type: "usage.opendesign.get.response",
       payload: { requestId: msg.requestId, quota },
     });
+  }
+  private async handleGit(
+    msg: Extract<SessionInboundMessage, { type: `git.${string}.request` }>,
+  ): Promise<void> {
+    // Expected git refusals come back as the reply's error field, never as an rpc_error.
+    const reply = await handleGitRequest(msg);
+    this.emit(reply);
   }
   private async handleAzureCosts(
     msg: Extract<SessionInboundMessage, { type: "azure.costs.get.request" }>,
@@ -514,7 +533,7 @@ export class Session {
       case "register_push_token": {
         const current = this.delivery.currentSource;
         if (current) this.pushTokens.set(current, msg.token);
-        this.options.pushNotifications.renew(msg.token);
+        this.options.pushNotifications.renew(msg.token, this.options.principalId);
         return;
       }
       case "push.unregister.request":
@@ -574,6 +593,7 @@ export class Session {
         await bridge.handle({
           connectionID: subscriptionConnectionID,
           permissions: this.getPermissions(),
+          ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
           message,
           send: async (response) => {
             if (this.openCodeConnections.get(source) !== id || owner.signal.aborted) {
@@ -613,6 +633,7 @@ export class Session {
       connectionID,
       clientId: this.options.clientId,
       permissions: this.getPermissions(),
+      ...(this.options.opencodeScope ? { scope: this.options.opencodeScope } : {}),
       message,
       send: (response) => {
         if (

@@ -18,7 +18,7 @@ and delegated Agent policy.
 A release touches up to four hosts: a build host, the machines that run OpenCode and Hoorse, the
 host that serves the Claude pool (if any), and the devices. Do not assume a path or credential from
 one host exists on another. A host that serves the [Claude pool](docs/accounts.md#remote-pool-host)
-serves every other host, so every plugin pin and cc-proxy build reaches it too, its OpenCode
+serves every other host, so every plugin move and cc-proxy build reaches it too, its OpenCode
 restarts first, and restarting it interrupts Claude turns everywhere: include their activity in its
 window.
 
@@ -26,12 +26,12 @@ window.
    [`result-full`](docs/testing.md#reading-a-result) from `bun scripts/ci-local.ts --full <sha>` on that
    exact commit. [QA](docs/qa.md) owns required evidence and platform coverage. Once frozen, queue
    later reviewed branches for the next release. A source change creates a new candidate: repeat
-   exact-head CI and the artifact builds. Advance the plugin pin only to its exact green commit.
+   exact-head CI and the artifact builds. Move a live checkout only to an exact green commit.
 2. Build the selected artifacts from that tree using the [shared-machine priority](docs/testing.md#shared-machine).
-   Each host loads the plugin source from its own checkout at the root pin
+   Each host loads oc-plugin from its own live checkout at the release commit
    ([plugin checkout](#plugin-checkout)); build [cc-proxy](#build-cc-proxy) from a separate clone.
    Keep hashes, signatures, logs, the previous release set and manager/config backups, and record
-   each host's plugin checkout SHA.
+   each host's live checkout SHA.
 3. Install the release on one machine first, note its version in the release evidence and let the maintainer try
    it there as [Hoorse Beta](#hoorse-beta). The other machines and the devices follow only after the
    maintainer accepts it.
@@ -40,7 +40,8 @@ window.
    before refreshing Hoorse; check mixed-version compatibility before staggering the rollout.
 5. Check [daemon/native readiness](#deploy-a-daemon) and the packaged clients in each phase. For
    [peer-message](docs/agent-lifecycle.md#peer-messages) changes, open both sender and receiver from
-   compact rows across two projects on one host with the pinned plugin (it owns receipts and wakes).
+   compact rows across two projects on one host with the live checkout's plugin (it owns receipts and
+   wakes).
    For catalog changes, check the picker and old sessions with [historical project IDs](docs/data-model.md#plugin-storage),
    edit a displayed name and clear an inherited name. Check Open project on a native-fallback host
    with an empty hidden list. For replay changes, cold-open a cached chat while a tool is running;
@@ -86,14 +87,16 @@ notification permission itself.
 Packaging, from `packages/app`: `scripts/package-macos.sh --beta [--beta-build N]`,
 `scripts/package-mobile.sh android --beta [--beta-build N]` and
 `scripts/package-mobile.sh ios-device --beta [--beta-build N] [--no-sign]`.
-`scripts/beta-channel.mjs` makes the beta's manifest from `nsh.json` at package time (the identity keys
+`scripts/channel.mjs beta` makes the beta's manifest from `nsh.json` at package time (the identity keys
 above; nothing else differs and no second manifest is kept). The beta's channel at run time is its
 data folder's name (`src/core/native/app-channel.ts`), which names the Keychain services too. Bump
-`BETA.version` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
+`BETA_TRAIN_VERSION` there with each `beta/<version>` branch. Mac and iOS icons: `assets/images/beta/`; Android
 keeps Hoorse's foreground on an azure (`#3B82F6`) adaptive background. The vector masters of every icon are in
-`assets/images/source/`. `package-macos.sh --beta` also compiles the Mac beta's azure icon into `Assets.car`
-(`scripts/mac-app-icon.mjs`, needs Xcode on the packaging host): with the `.icns` alone, a Mac whose icon style is
-Dark (`defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black.
+`assets/images/source/`. `package-macos.sh --beta` and `package-mobile.sh ios-device --beta` also give the beta's icon a dark variant of its
+own (`scripts/app-icon.mjs`; the Mac's is an Icon Composer icon compiled with Xcode's `actool`, so the packaging host
+needs Xcode): with the `.icns`, or iOS's single image, alone, a Mac or iPad whose icon style is Dark (on the Mac
+`defaults read -g AppleIconAppearanceTheme` = `RegularDark`) draws the azure tile black. The beta's icon stays blue in
+light and dark; Tinted and Clear are the system's.
 
 A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
 iPad's `.app` is unsigned with `ios-device --beta --no-sign`) and a host that holds the keys finishes:
@@ -104,6 +107,82 @@ access group only, then `xcrun devicectl device install app` (the iPad must be u
 installs beside Hoorse and never replaces it). The Firebase config file holds an Android client for
 `com.ragokan.hoorse.beta` beside Hoorse's, and the beta's APK takes its own; a file without it fails the
 build. Beta push is unverified until tested on a device.
+
+## Trustme
+
+Trustme is the household's app: a third build of Hoorse's code, with its own identity, against its own daemon and
+OpenCode on one host ([Trustme](docs/trustme.md)). It is built from the same commit as Hoorse and the beta, with Hoorse's
+version and build, or the beta train's (`--beta-build N`) while the household runs it from the beta.
+
+|                            | Trustme                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| App ID (Mac, iOS, Android) | `com.ragokan.trustme.nsh`, the earlier Trustme app's: Android installs over it only when the signing certificate matches |
+| Name, window title, icon   | Trustme, the white looped "t" on blue `#1A73E8`                                                                          |
+| Mac data folder            | `~/Library/Application Support/Trustme`                                                                                  |
+| Keychain service           | `hoorse-trustme`                                                                                                         |
+| URL scheme                 | `trustme`                                                                                                                |
+| Daemon home and port       | `~/.trustme/daemon`, `3739`                                                                                              |
+
+`scripts/channel.mjs trustme` makes its manifest from `nsh.json`, including the `hoorse-trustme` resolve condition that
+puts `src/trustme/` in the bundle. `node scripts/channel-icons.mjs trustme` renders its PNGs into `assets/images/trustme/`
+from `assets/images/source/trustme-mark.svg` (macOS: it uses `sips`). Android notification resources also have a
+Trustme pair, `ext/hoorse-push/android/libs/trustme-push-res.aar` (white looped t, `#1A73E8`): it defines the same
+`notification_icon` / `notification_icon_color` as Hoorse's `hoorse-push-res.aar` (`#20744A`, kept by Hoorse and the beta), the
+crate's manifest meta-data names those, and Trustme's manifest lists its AAR first, which wins. Rebuild the resources and Java glue with `ext/hoorse-push/android/build-res.sh` and `build-glue.sh` after
+changing them.
+
+Packaging, from `packages/app`:
+
+- **Mac:** `scripts/package-macos.sh --trustme [--beta-build N]` writes `artifacts/packages/macos-trustme/Trustme.app`,
+  signed with the same Developer ID and given its own dark icon (`scripts/app-icon.mjs`). It carries no bundled
+  `hoorse-beta` CLI. Replacing an old `Trustme.app` in place archives the old app and its data folder first, keeps the
+  same bundle ID and data folder, and leaves the app quit unless it was open. `--sign-only` finishes an unsigned build
+  on the host that holds the identity.
+- **Android:** `scripts/package-mobile.sh android --trustme [--beta-build N] [--no-install]` writes
+  `artifacts/mobile/package/android-trustme/*.apk`. `google-services.json` must hold an Android client for
+  `com.ragokan.trustme.nsh`; `HOORSE_NSH_ALLOW_NO_PUSH=1` builds without push for benches only. Before installing over an
+  existing `com.ragokan.trustme.nsh`, the script compares the installed APK's signing certificate with the new APK's
+  (`apksigner`); a mismatch or unreadable certificate refuses, uninstalls nothing and leaves the old app untouched (ask the
+  manager before replacing a differently signed install). Never uninstall the app.
+- **iOS:** `scripts/package-mobile.sh ios-device --trustme [--beta-build N] [--no-sign]` writes
+  `artifacts/mobile/package/ios-device-trustme/`; `--install` is refused and the script never installs on the iPad. The
+  simulator build is `ios-simulator --trustme`. Build iOS in CI like Hoorse and do not unlock the iPad for an install.
+- `--trustme --beta-build N` puts Trustme on the beta train (version `0.1.0` beta `N`, build `1010000NN`). `--beta`
+  and `--trustme` are mutually exclusive, and `all --trustme` builds the simulator app and the Android APK.
+
+The web shell is the Trustme build of the app served same-origin by the Trustme daemon behind Access. Build the static
+site from the repo root with:
+
+```sh
+node trustme/web/build.mjs --out ~/.trustme/web
+```
+
+The builder runs `nsh package App.tsx --target web` with the Trustme manifest and needs `nsh` (the pinned nightly) and
+the app's dependencies; on a build host run it through `rb.sh`. It writes the site to `~/.trustme/web` (or `--out`):
+`index.html`, hashed assets, `manifest.webmanifest`, Trustme icons, `trustme-pwa.js` and `sw.js`. The manifest uses
+the Trustme identity, `start_url`/`scope` `/`, Ink background `#1b1c1e` and theme colour `#1a73e8`. The daemon's
+static route must serve every file there, fall back to `index.html` for app routes, send `Cache-Control: no-cache` on
+`index.html` and `sw.js` and immutable caching for hashed assets, and allow the shell's CSP:
+`script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:` (plus `connect-src 'self'` and `worker-src 'self'`
+when a CSP is sent).
+
+The shell reads `/trustme/bootstrap.json` instead of pairing: it saves the same-origin host (`ws://`/`wss://<page
+host>/ws`, the daemon key and server id, label "Trustme") and dials the encrypted route `/ws/e2ee` with the pure-JS
+noble primitives. It never falls back to plaintext `/ws` on the tunnel host and needs no daemon password behind Access.
+The early deploy ships Hoorse's own UI (projects are agents); the Dashboard/agents home, the builder Agent UI and the
+`/genui/frame` widget page come from their own tracks.
+
+PWA pieces are in place: the manifest, icons and an external `/trustme-pwa.js` register `/sw.js` (registration from the
+NSH app module fails in the web runtime); `sw.js` displays `{ title, body, data: { serverId, sessionID } }` push payloads
+with the 512/192 icons and opens `/h/<serverId>/s/<sessionID>` on a tap, without caching the shell. Browser Web Push
+subscription is not wired yet: the contract still lacks a bootstrap VAPID public key and a Web Push subscription
+register/unregister RPC (the existing push token RPCs carry Expo tokens). The old VAPID keys must be preserved when the
+contract lands and never committed. Trustme's beta train is a separate set of scripts under `trustme/web/beta-train/` (see
+[its README](trustme/web/beta-train/README.md)): `trustme-train.sh [--dry-run|--guards-only] <sha> [<n>]` builds,
+signs, verifies and installs Trustme only, with Mac in-place replacement (data folder archived first, quit app left
+quit), Android `adb install -r` after a signing-certificate check (never uninstalls; mismatch refuses), and iOS
+built and verified but never installed on the iPad. Host-specific values come from `TRUSTME_TRAIN_ENV` outside the
+repo; the Hoorse Beta train scripts are unchanged.
 
 ## Deployment execution
 
@@ -270,7 +349,7 @@ a parent process. Keep the smoke deadlines unchanged.
 | Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                             |
 | ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission |
 | Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                              |
-| opencode-improved source     | Each host loads its own checkout at the root pin ([plugin checkout](#plugin-checkout))                                                                                                                           |
+| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                     |
 | `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                              |
 
 The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
@@ -281,14 +360,14 @@ The Mac packaging verifies the signature and designated requirement (`codesign -
 Before shipping a release that raises the [tested OpenCode version](docs/opencode.md#version-rule),
 confirm each host runs at least that version; older hosts lose writes.
 
-The plugin loads source. Its root pin ([config and plugin](docs/opencode.md#config-and-plugin)) feeds
-fixtures, CI, the cc-proxy pin and each host's [checkout](#plugin-checkout).
-`bun install --frozen-lockfile` needs read access to both git dependencies, opencode-improved and
-cc-proxy, through your GitHub HTTPS credential helper. Do not put a token in a dependency URL or
-lockfile.
+The plugin loads source: hoorse-oc-plugin (oc-plugin) is the workspace package `packages/oc-plugin`
+([config and plugin](docs/opencode.md#config-and-plugin)), and each host runs it from its own
+[live checkout](#plugin-checkout). `bun install --frozen-lockfile` needs read access to its private
+git dependency, cc-proxy, through your GitHub HTTPS credential helper. Do not put a token in a
+dependency URL or lockfile.
 
 Neither the binary nor the Mac app bundles OpenCode or the plugin. Each host needs its own OpenCode,
-cc-proxy and a plugin checkout. The service resolves the installed binary on each launch; never
+cc-proxy and a live checkout. The service resolves the installed binary on each launch; never
 substitute a CI-cache binary for production.
 
 In an SSH build shell put the CI-pinned Bun (`scripts/bun-version.txt`) on PATH and set
@@ -305,9 +384,9 @@ artifacts and build logs.
 
 ### Build cc-proxy
 
-Build from a separate clone before downtime, at the cc-proxy pin in the root plugin pin's lockfile.
-Use the [Mac GUI Git context](#plugin-checkout) for private repository access. Never build in the
-loaded plugin checkout.
+Build from a separate clone before downtime, at the cc-proxy pin in the release commit's root
+lockfile. Use the [Mac GUI Git context](#plugin-checkout) for private repository access. Never build
+in the live checkout.
 
 ```bash
 git clone --no-checkout https://<github-user>@github.com/ragokan/cc-proxy.git <cc-proxy-build>
@@ -369,7 +448,7 @@ external mode; where the Mac app owns the daemon, it is the desktop-owned daemon
 Configure each host's global OpenCode JSONC with the plugin checkout, native todos and the
 ten-minute Location idle timeout. Generate the snippet with `bun scripts/opencode/config.ts` on the
 destination host and merge it into the existing config. It sets `package` to the absolute path of
-`~/coding/opencode-improved` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
+`~/coding/hoorse-live/packages/oc-plugin` and refuses unless that checkout is [ready](#plugin-checkout). It resolves
 `ccProxyRoot` to `~/.cc-proxy`, `ccProxyPath` to `~/.local/bin/cc-proxy`, `ccProxyHelperHome` to
 `~/.cc-proxy/helper`, and sets `ccProxyUrl` to `http://127.0.0.1:7474`. The snippet also supplies the
 todo/idle timeout, MCP startup/catalog timeouts and the
@@ -399,7 +478,7 @@ Readiness on each machine:
 - The registered loopback URL answers authenticated `/api/info` with the native PID, and returns 401
   without authentication. Repeat after a native replacement.
 - `opencode service status` reports the PID shown by `launchctl print gui/<uid>/<label>`.
-- opencode-improved is active from the [pinned checkout](#plugin-checkout). CLI/TUI discovery reuses
+- oc-plugin (plugin ID `opencode-improved`) is active from the [live checkout](#plugin-checkout). CLI/TUI discovery reuses
   that PID; Desktop reaches This computer.
 - A TUI-originated turn shows live in Hoorse. A Hoorse restart or quit leaves the native PID and turn
   running.
@@ -460,11 +539,14 @@ whole environment. Allow ordinary launchd additions (`XPC_*`, `OSLogRateLimit`, 
 
 ### Plugin checkout
 
-Each host's OpenCode loads the plugin from `~/coding/opencode-improved`, that host's own clone, by
-absolute path. The config names a directory, not a SHA, so a pin-only bump edits neither config nor
-dotfiles. The generator (`bun scripts/opencode/config.ts`) prints the entry and exits non-zero unless
-the directory is a clone of ragokan/opencode-improved, has a clean tree and `node_modules`, and has
-HEAD equal to the root pin. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
+Each host's OpenCode loads oc-plugin from `~/coding/hoorse-live/packages/oc-plugin`, in that host's
+own clone of ragokan/hoorse (the live checkout), by absolute path. The config names a directory, not
+a SHA, so moving the checkout edits neither config nor dotfiles. The generator
+(`bun scripts/opencode/config.ts [<commit>]`) prints the entry and exits non-zero unless the live
+checkout is a clone of ragokan/hoorse with a clean tree, cc-proxy installed at the root lockfile's
+pin and oc-plugin's generated validators (`packages/oc-plugin/aot/`), and, when a commit is given,
+HEAD at that commit. Commits from before oc-plugin moved into this repository have no
+`packages/oc-plugin`: never move the live checkout back past it. [Config and plugin](docs/opencode.md#config-and-plugin) owns what OpenCode
 does with that directory, including that it reloads the plugin when its files change.
 
 **Bump, per host.** The checkout is live code for every OpenCode server that loads it, and a loaded
@@ -473,27 +555,28 @@ server activates new or half-written source against the old `node_modules`. Keep
 stopped from the first change until the checkout is installed and validated. Begin with no subagent,
 automation or turn running.
 
-1. **Preflight, servers still running.** `git -C ~/coding/opencode-improved fetch` changes only `.git`
-   and needs the GitHub credential. `gh` keeps its token in the login Keychain, which an SSH shell
-   cannot use. Run the fetch from a terminal in the logged-in GUI session on that Mac, or as a
-   one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute `ProgramArguments` are
-   `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`, `GIT_TERMINAL_PROMPT=0`,
-   `GIT_ASKPASS=echo`, `/usr/bin/git`, `-C`, the checkout, `fetch`, with output files in a temp
+1. **Preflight, servers still running.** `git -C ~/coding/hoorse-live fetch` changes only `.git`.
+   ragokan/hoorse is public, so the fetch needs no credential and runs from any shell. Installs need
+   the GitHub credential for the private git dependency, cc-proxy (the rehearsal below, step 3, a
+   rollback and the [cc-proxy build](#build-cc-proxy)). `gh` keeps its token in the login Keychain,
+   which an SSH shell cannot use. Run those from a terminal in the logged-in GUI session on that Mac
+   (the GUI Git context), or as a one-shot LaunchAgent bootstrapped into `gui/<uid>` whose absolute
+   `ProgramArguments` are `/usr/bin/env`, `-i`, `HOME=<home>`, `PATH=<server PATH>`,
+   `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=echo` and the command, with output files in a temp
    directory. Read them, then `launchctl bootout` the job and delete the plist and directory. The Mac
    must be awake with its keychain unlocked. A prompt needs the maintainer's Keychain "Always Allow"
    for the helper; stop and report it, never change ACLs. Never use SSH-protocol Git to GitHub, and
    never print a token. Then, without touching the working tree, check that `git status --porcelain`
-   prints nothing (stop on a dirty tree) and `git cat-file -e <pin>^{commit}` succeeds. Choose the
-   move: if `main` is an ancestor of the pin (`git merge-base --is-ancestor main <pin>`), fast-forward
-   main to the pin; if the pin is an ancestor of `origin/main`, check out the pin. Otherwise stop;
-   never reset, stash or discard here. Record the move, the current checkout HEAD, the previous
-   matched Hoorse release and plugin pin, and private backups of the live config, its dotfiles source
-   and the cc-proxy binary. A checkout-only rollback uses that previous release's pin.
+   prints nothing (stop on a dirty tree) and `git cat-file -e <commit>^{commit}` succeeds for the
+   release commit. The move is `git checkout --detach <commit>`; never reset, stash or discard here.
+   Record the current checkout HEAD, the previous matched Hoorse release and private backups of the
+   live config, its dotfiles source and the cc-proxy binary. A checkout-only rollback uses that
+   previous release's commit.
 
-   On **each machine**, rehearse the exact plugin pin in a disposable checkout with a fresh Bun cache
+   On **each machine**, rehearse the exact commit in a disposable checkout with a fresh Bun cache
    and the same GUI Git credential helper. Run the CI-pinned Bun's `bun install --frozen-lockfile`,
-   check `node_modules/cc-proxy/.bun-tag` against the plugin lockfile, and check the cc-proxy
-   artifact's SHA-256 against the build record. A warm cache or a plugin-only fetch does not prove
+   check `node_modules/cc-proxy/.bun-tag` against the root lockfile, and check the cc-proxy
+   artifact's SHA-256 against the build record. A warm cache or a Hoorse-only fetch does not prove
    access to cc-proxy. Stop before downtime if any rehearsal fails; never put credentials in URLs or
    logs.
 
@@ -512,8 +595,8 @@ automation or turn running.
    3. Run the CI-pinned Bun's `bun install --frozen-lockfile` in the checkout using the rehearsed GUI
       Git context.
    4. Install the matching [cc-proxy build](#build-cc-proxy).
-   5. `bun scripts/opencode/config.ts`, from a Hoorse checkout at the release commit, passes. On a
-      pin-only bump its snippet equals the config's entry. Merge it on first provisioning or if the
+   5. `bun scripts/opencode/config.ts <commit>`, run in the live checkout, passes. On a move
+      that changes no option its snippet equals the config's entry. Merge it on first provisioning or if the
       release changes an option such as `ccProxyPath`.
 
    If any of these fails, stay stopped and roll back (step 5) before any restart.
@@ -521,9 +604,9 @@ automation or turn running.
 4. **Restart and accept.** `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist` starts
    the service. A laptop must be awake with its lid open. Then:
    - Poll `GET /api/plugin` with a normal folder's `location[directory]` on the server URL,
-     authenticated as for `/api/info`, until `opencode-improved` is `active`. Require `source` of type
-     `local` and the checkout's path. A local source reports no version; check that `rev-parse HEAD`
-     in the checkout equals the root pin. A `failed` entry for the checkout's path has no ID. A plugin
+     authenticated as for `/api/info`, until `opencode-improved` (oc-plugin's plugin ID) is `active`.
+     Require `source` of type `local` and the path of `packages/oc-plugin` in the checkout. A local
+     source reports no version; check that `rev-parse HEAD` in the checkout equals the release commit. A `failed` entry for the checkout's path has no ID. A plugin
      that is not `active` never removed the server password from the environment: stop the server
      again and fix it or roll back before it runs agents.
    - During [Location activation](packages/server/src/opencode/activation.ts), retry a read-only
@@ -542,19 +625,19 @@ automation or turn running.
      `opencode-pty` child, its extracted binary and socket. Archive acceptance sessions through
      OpenCode on every exit path; leave a seed open only until its continuation check.
 5. **Roll back the matched previous release with every server still stopped.** Restore the previous
-   Hoorse release, live OpenCode config, managed dotfiles source, the cc-proxy binary and plugin pin
-   together: `git -C ~/coding/opencode-improved checkout --detach <previous release pin>` and
+   Hoorse release, live OpenCode config, managed dotfiles source, the cc-proxy binary and live checkout
+   together: `git -C ~/coding/hoorse-live checkout --detach <previous release commit>` and
    `bun install --frozen-lockfile` using the same GUI Git context, then run the previous Hoorse
    release's generator and acceptance checks. Restart only after restoring and validating the matched
    set, then recheck host connectivity and Claude readiness. A rollback after acceptance begins with
    step 2 again.
 
-Agents change the plugin in a worktree or another clone, never in this checkout
+Agents change oc-plugin in a worktree or another clone, never in the live checkout
 ([the rule](docs/opencode.md#config-and-plugin)).
 
 ## Deploy a daemon
 
-Updating the Hoorse binary does not require restarting OpenCode. A plugin pin bump follows
+Updating the Hoorse binary does not require restarting OpenCode. Moving the live plugin follows
 [plugin checkout](#plugin-checkout). If the deploying agent runs on the host, use the
 [detached/other-host execution plan](#deployment-execution).
 

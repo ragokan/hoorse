@@ -1,5 +1,5 @@
 // The app's weights: a text without one at the platform's regular weight, in the
-// page and in its overlays, the four `UiText` weights, and code.
+// page and in its overlays, the `UiText` weights (book is 500), and code.
 //   nsh test src/ui/appearance/dev/font-weight.test.tsx
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -8,7 +8,8 @@ import { Button } from "../../controls/button";
 import { Dialog } from "../../controls/dialog";
 import { Menu, MenuItem } from "../../controls/menu";
 import { Popover } from "../../controls/popover";
-import { textRole, UiText } from "../../text";
+import { BookTextProvider, COMPOSER_TEXT_WEIGHT_CLASS, scopedInputWeightClass, textRole, UiText } from "../../text";
+import { TextField } from "../../controls/fields";
 
 function Page() {
   const dialog = signal(false);
@@ -16,6 +17,12 @@ function Page() {
     <View class="flex-1 gap-2 bg-surface0 p-6">
       <Text class="text-foreground">Plain page text</Text>
       <UiText>Normal text</UiText>
+      <UiText weight="book">Book text</UiText>
+      <Text class={`text-foreground ${COMPOSER_TEXT_WEIGHT_CLASS}`}>Composer text</Text>
+      <BookTextProvider>
+        <Text class={`text-foreground ${scopedInputWeightClass()}`}>Scoped input text</Text>
+        <TextField testID="scoped-input" defaultValue="Scoped field text" placeholder="Scoped field" />
+      </BookTextProvider>
       <UiText weight="medium">Medium text</UiText>
       <UiText weight="semibold">Semibold text</UiText>
       <UiText weight="bold">Bold text</UiText>

@@ -49,13 +49,23 @@ test("right click opens the same menu; Mark as read clears Ready to review", asy
   app.dispose();
 });
 
-test("Mark as done marks an idle session done", async () => {
+test("Mark as done moves an idle session into the collapsed Done group, which counts it", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const done = "id:sidebar-status-group-done";
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group, 2 sessions", expanded: false });
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("text:Copy session ID");
   await app.press("role:menuitem[Mark as done]");
+  // Done starts collapsed: the row leaves Idle for the Done group's header, whose count and label grow by one.
+  await app.waitUntil(() => app.accessibility(done)?.label === "Done group, 3 sessions");
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(false);
+  expect(app.accessibility("id:sidebar-status-group-count-done")?.name).toBe("3");
+  // Opened, the moved row is listed under Done with its Done label.
+  await app.press(done);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
+  expect(app.accessibility(done)).toMatchObject({ label: "Done group", expanded: true });
   app.dispose();
 });
 
@@ -142,7 +152,8 @@ test("archiving a session with subagents asks first; Cancel keeps it, Archive re
   await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");
   await app.press("role:button[Cancel]");
   await app.waitUntil(() => !app.texts().includes("Archive \"Audit dependencies for license issues\"?"));
-  expect(app.shows("id:sidebar-session-row-ses_fx_parent")).toBe(true);
+  // The optimistic archive hid the row at once; a declined confirmation restores it on the next render.
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_parent"));
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
   await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");
@@ -214,4 +225,67 @@ test("a left click elsewhere closes an open kebab menu", async () => {
   await app.press("id:sidebar-history");
   await app.waitUntil(() => !app.shows("id:sidebar-workspace-menu-mark-as-done-ses_fx_idle"));
   app.dispose();
+});
+
+test("Mark as done shows Done before the host answers, and a refusal restores Idle", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  const DONE = "id:sidebar-status-group-done";
+  await app.host.send("dev.sidebar.hold-rpc", { method: "marks.apply" });
+  // Open Done first so the row can be seen moving into it.
+  await app.press(DONE);
+  await app.waitFor("id:sidebar-session-row-ses_fx_done");
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("role:menuitem[Mark as done]");
+  await app.press("role:menuitem[Mark as done]");
+  // The host has not answered yet: the row already says Done (at the top of Done) and no slow pending label shows.
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
+  await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
+  expect(app.texts()).not.toContain("Marking as done...");
+  await app.host.send("dev.sidebar.release-rpc", { method: "marks.apply" });
+  await app.wait(100);
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(true);
+  expect((app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done")).toBe(true);
+  app.dispose();
+
+  const failing = await open(ENTRY, WINDOW);
+  await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await failing.host.send("dev.sidebar.hold-rpc", { method: "marks.apply", fail: "The session changed; try again when it is Idle" });
+  await failing.press(DONE);
+  await failing.waitFor("id:sidebar-session-row-ses_fx_done");
+  await failing.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await failing.waitFor("role:menuitem[Mark as done]");
+  await failing.press("role:menuitem[Mark as done]");
+  // Done is open: the optimistic row reports Done before the host answers.
+  await failing.waitUntil(() => failing.shows("id:sidebar-session-row-ses_fx_idle"));
+  await failing.waitUntil(() => (failing.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
+  await failing.host.send("dev.sidebar.release-rpc", { method: "marks.apply" });
+  // Refused: the row goes back to Idle, in the Idle group.
+  await failing.waitUntil(() => (failing.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Idle"));
+  failing.dispose();
+});
+
+test("Archive drops the row before the inspection answers, and a refusal brings it back", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await app.host.send("dev.sidebar.hold-rpc", { method: "sessions.inspect_archive" });
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("role:menuitem[Archive]");
+  await app.press("role:menuitem[Archive]");
+  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_idle"));
+  await app.host.send("dev.sidebar.release-rpc", { method: "sessions.inspect_archive" });
+  await app.wait(100);
+  expect(app.shows("id:sidebar-session-row-ses_fx_idle")).toBe(false);
+  app.dispose();
+
+  const failing = await open(ENTRY, WINDOW);
+  await failing.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await failing.host.send("dev.sidebar.hold-rpc", { method: "sessions.archive", fail: "The sessions changed. Inspect them again before archiving." });
+  await failing.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await failing.waitFor("role:menuitem[Archive]");
+  await failing.press("role:menuitem[Archive]");
+  await failing.waitUntil(() => !failing.shows("id:sidebar-session-row-ses_fx_idle"));
+  await failing.host.send("dev.sidebar.release-rpc", { method: "sessions.archive" });
+  await failing.waitUntil(() => failing.shows("id:sidebar-session-row-ses_fx_idle"));
+  failing.dispose();
 });

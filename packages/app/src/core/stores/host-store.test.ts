@@ -3,7 +3,7 @@
 // rename, archive) and message paging. Runs the real HostStore on the in-memory FakeTransport.
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
-import { effect } from "nsh";
+import { computed, effect } from "nsh";
 import { createFixtureCore, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, FIXTURE_CONTROL } from "../fixtures";
 import { buildSidebarProjects, buildStatusGroups, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
@@ -32,16 +32,46 @@ describe("fixture host", () => {
     core.dispose();
   });
 
-  test("syncs sessions, projects, the control folder and edges", async () => {
+  test("syncs sessions, projects and the control folder; retained edges read on demand", async () => {
     const { core, host } = await ready();
     expect(host.sessions().length).toBe(16);
     expect(host.controlFolder()).toBe(FIXTURE_CONTROL);
     expect(host.projects().map((project) => project.id)).toContain("prj_aurora");
-    expect(host.edges().edges).toHaveLength(2);
+    const release = host.retainEdges();
+    try {
+      await until(() => host.edges().edges.length === 2, "the retained edges");
+    } finally {
+      release();
+    }
     expect(host.sessions().map((session) => session.time.updated)).toEqual(
       [...host.sessions()].map((session) => session.time.updated).sort((a, b) => b - a),
     );
     core.dispose();
+  });
+
+  test("an older plugin's edges carrying the retired archive flag load and are ignored", async () => {
+    const core = createFixtureCore({ now: NOW, streamDelayMs: 1 });
+    const host = core.host("local")!;
+    const fake = fixtureTransport(core);
+    const legacy = {
+      edges: [
+        { parentSessionID: fixtureIds.parent, sessionID: fixtureIds.childDone, operationID: "op_legacy", permanent: true },
+      ],
+      currentOperationIDs: ["op_legacy"],
+    };
+    fake.addRpcHandler((method) => (method === "edges.list" ? { output: legacy } : undefined));
+    const release = host.retainEdges();
+    try {
+      await host.sync();
+      await until(() => host.edges().edges.length === legacy.edges.length, "the retained legacy edges");
+      expect(host.edges().edges).toEqual(legacy.edges);
+      const parent = sessionTree([host]).find((node) => node.session.id === fixtureIds.parent)!;
+      expect(parent.children.map((child) => child.session.id)).toContain(fixtureIds.childDone);
+      expect(JSON.stringify(parent)).not.toContain("permanent");
+    } finally {
+      release();
+      core.dispose();
+    }
   });
 
   test("a stalled pending-inputs read does not block the session catalog", async () => {
@@ -55,12 +85,13 @@ describe("fixture host", () => {
     fake.addRpcHandler(async (method) => {
       if (method === "sessions.pending.list") await gate;
     });
+    const retained = host.retainEdges();
     const syncing = host.sync();
     // The catalog publishes and the phase settles ready while the pending read is still held
     // (app-lifecycle-offline: a stalled plugin read must not block another session).
     await until(() => host.phase() === "ready" && host.sessions().length === 16, "the catalog while pending stalls");
     expect(host.session(fixtureIds.idle)?.title).toBe("Explain the event bus");
-    // Projects and edges publish with the catalog, and sync() itself settles, all ungated.
+    // Projects and the retained edges publish with the catalog, and sync() itself settles, all ungated.
     await until(() => host.projects().length > 0 && host.edges().edges.length === 2, "projects and edges while pending stalls");
     let settled = false;
     void syncing.then(() => {
@@ -69,6 +100,7 @@ describe("fixture host", () => {
     await until(() => settled, "sync to settle while pending stalls");
     release();
     await syncing;
+    retained();
     await until(() => host.sessionPermissions(fixtureIds.needsPermission).length > 0, "pending inputs after the read lands");
     await until(() => host.sessionForms(fixtureIds.needsAnswer).length > 0, "the discovered form after the read lands");
     core.dispose();
@@ -646,6 +678,35 @@ describe("actions", () => {
     core.dispose();
   });
 
+  test("catalog events refresh only folders still in projects or sessions", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    const known = host.catalog(FOLDERS.harbor);
+    await until(() => known.state() === "ready", "the known catalog");
+    const abandonedDirectory = "/tmp/hoorse-abandoned-folder";
+    const abandoned = host.catalog(abandonedDirectory);
+    await until(() => abandoned.state() === "ready", "the abandoned catalog");
+    const catalogReads = (directory: string) =>
+      fake.calls.filter(
+        (call) =>
+          call.path === "/api/rpc/opencode-improved/catalog.model.list" &&
+          call.query?.["location[directory]"] === directory,
+      ).length;
+    const knownBefore = catalogReads(FOLDERS.harbor);
+    const abandonedBefore = catalogReads(abandonedDirectory);
+    fake.emit("model.updated", {});
+    await until(() => catalogReads(FOLDERS.harbor) > knownBefore, "the known folder's refresh");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(catalogReads(abandonedDirectory)).toBe(abandonedBefore);
+    const link = fixtureLink(core);
+    link.setStatus("offline");
+    link.setStatus("online");
+    await until(() => catalogReads(FOLDERS.harbor) > knownBefore + 1, "the known folder's reconnect refresh");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(catalogReads(abandonedDirectory)).toBe(abandonedBefore);
+    core.dispose();
+  });
+
   // An external model/agent switch patches the session from the event payload at once,
   // then re-reads it; a malformed payload cannot stick.
   test("an external model/agent switch patches at once and re-reads; malformed payloads are ignored", async () => {
@@ -663,6 +724,32 @@ describe("actions", () => {
     const before = reads();
     fake.emit("session.model.selected", { sessionID: fixtureIds.idle, model: { providerID: "q", id: "gamma" } });
     await until(() => reads() > before, "the re-read after an external switch");
+    core.dispose();
+  });
+
+  test("a session's status does not recompute when another session's timeline opens", async () => {
+    const { core, host } = await ready({ offlineHost: false });
+    const other = fixtureIds.longTimeline;
+    let evaluations = 0;
+    const status = computed(() => {
+      evaluations += 1;
+      return host.sessionStatus(other)?.type;
+    });
+    expect(status()).toBe("busy");
+    const before = evaluations;
+    const timeline = host.openSession(fixtureIds.working);
+    await until(() => timeline.state() === "ready", "the other session's timeline");
+    expect(status()).toBe("busy");
+    expect(evaluations).toBe(before);
+    timeline.release();
+    expect(status()).toBe("busy");
+    expect(evaluations).toBe(before);
+    // Its own timeline's creation is the session's concern and recomputes it once.
+    const own = host.openSession(other);
+    await until(() => own.state() === "ready", "its own timeline");
+    expect(status()).not.toBeUndefined();
+    expect(evaluations).toBe(before + 1);
+    own.release();
     core.dispose();
   });
 

@@ -10,7 +10,7 @@
 import { computed, signal, untracked } from "nsh";
 import { isCompact, isNative } from "../../app";
 import { useCore, type Core, type HostStore } from "../../core";
-import { ComboboxPopover, type ComboboxOption } from "../../ui";
+import { BookTextProvider, ComboboxPopover, type ComboboxOption } from "../../ui";
 import { HostStatusDot, hostLabel, openAddHost, sortedHosts } from "../hosts";
 
 export type HostFilter = (host: HostStore) => boolean;
@@ -87,7 +87,8 @@ export function HostChooserHost() {
     });
   });
   return (
-    <ComboboxPopover
+    <BookTextProvider>
+      <ComboboxPopover
       open={request() !== null}
       onOpenChange={(open) => {
         if (open) return;
@@ -111,7 +112,8 @@ export function HostChooserHost() {
       emptyText="No matching hosts"
       emptyTestID="host-chooser-empty"
       optionTestID={(value) => `host-chooser-row-${value}`}
-      testID="host-chooser"
-    />
+        testID="host-chooser"
+      />
+    </BookTextProvider>
   );
 }

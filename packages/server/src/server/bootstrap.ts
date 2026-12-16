@@ -36,7 +36,7 @@ import {
   parseListenString,
   type ListenTarget,
 } from "@hoorse/protocol/listen-address";
-import { E2EE_WS_PATH, type E2eeKeyPair } from "@hoorse/client/e2ee";
+import { E2EE_WS_PATH, encodeDaemonPublicKey, type E2eeKeyPair } from "@hoorse/client/e2ee";
 import { loadOrCreateE2eeKey } from "./e2ee-key.js";
 import { formatAttachmentContentDisposition } from "./file-download/content-disposition.js";
 import { fileIdentity } from "./file-explorer/service.js";
@@ -57,6 +57,7 @@ import {
   type DaemonAuthConfig,
 } from "./auth.js";
 import { deleteLocalCredential, writeLocalCredential } from "./local-credential.js";
+import type { DaemonExtension } from "./extension.js";
 import type { SessionLifecycleIntent as DaemonLifecycleIntent } from "./session/server-control/server-control-session.js";
 
 const DOWNLOAD_OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
@@ -120,6 +121,21 @@ export interface HoorseDaemonDependencies {
    * executable; an in-process test passes the one it plays.
    */
   identity?: CliIdentity;
+  /** What a multi-person build adds (extension.ts); the daemon process passes the installed one. */
+  extension?: DaemonExtension;
+}
+
+function publicKeyOf(keyPair: E2eeKeyPair | null): string | null {
+  return keyPair ? encodeDaemonPublicKey(keyPair.publicKey) : null;
+}
+
+function scopeOption(extension: DaemonExtension | undefined) {
+  const scope = extension?.openCodeScope?.bind(extension);
+  const audience = extension?.pushAudience?.bind(extension);
+  return {
+    ...(scope ? { openCodeScope: scope } : {}),
+    ...(audience ? { pushAudience: audience } : {}),
+  };
 }
 
 function resolveReloadEnv(config: HoorseDaemonConfig): NodeJS.ProcessEnv {
@@ -166,6 +182,7 @@ export async function createHoorseDaemon(
     );
   }
   const logger = rootLogger.child({ module: "bootstrap" });
+  const extension = dependencies.extension;
   const daemonVersion = config.daemonVersion ?? resolveDaemonVersion(import.meta.url);
   const problemLog =
     dependencies.problemLog ?? new DaemonProblemStore({ hoorseHome: config.hoorseHome });
@@ -287,6 +304,23 @@ export async function createHoorseDaemon(
     }
   };
 
+  // An extension may name who an upgrade comes from (extension.ts); that person needs no password.
+  async function upgradeSocket(
+    request: Request,
+    server: Server<PhysicalSocketData>,
+    route: { encrypted: boolean; encryptedHost: boolean },
+  ): Promise<Response | undefined> {
+    if (!wsServer) return new Response("Server not ready", { status: 503 });
+    const who = (await extension?.identify?.(request, route.encryptedHost)) ?? {};
+    if (who instanceof Response) return who;
+    return wsServer.upgrade(request, server, route.encrypted ? { encrypted: true, ...who } : who);
+  }
+
+  async function extensionAnswer(request: Request, upgrade: boolean, encryptedHost: boolean) {
+    if (upgrade || !extension?.http) return undefined;
+    return extension.http(request, encryptedHost);
+  }
+
   async function handleHttpRequest(
     request: Request,
     server: Server<PhysicalSocketData>,
@@ -303,12 +337,13 @@ export async function createHoorseDaemon(
       return Response.json({ error: "Invalid Host header" }, { status: 403 });
     }
     const websocketUpgrade = request.headers.get("upgrade")?.toLowerCase() === "websocket";
-    if (url.pathname === E2EE_WS_PATH && websocketUpgrade) {
-      if (!wsServer) return new Response("Server not ready", { status: 503 });
-      return wsServer.upgrade(request, server, { encrypted: true });
-    }
+    const encryptedHost = isEncryptedOnlyHost(host, encryptedHostnames);
+    if (url.pathname === E2EE_WS_PATH && websocketUpgrade)
+      return upgradeSocket(request, server, { encrypted: true, encryptedHost });
+    const answered = await extensionAnswer(request, websocketUpgrade, encryptedHost);
+    if (answered) return answered;
     // A client that lost its encrypted route config must not fall back to plaintext here.
-    if (isEncryptedOnlyHost(host, encryptedHostnames)) {
+    if (encryptedHost) {
       logger.info(
         { path: url.pathname, upgrade: websocketUpgrade },
         "Refused a plain request for an encrypted hostname",
@@ -318,10 +353,8 @@ export async function createHoorseDaemon(
         { status: 403 },
       );
     }
-    if (url.pathname === "/ws" && websocketUpgrade) {
-      if (!wsServer) return new Response("Server not ready", { status: 503 });
-      return wsServer.upgrade(request, server);
-    }
+    if (url.pathname === "/ws" && websocketUpgrade)
+      return upgradeSocket(request, server, { encrypted: false, encryptedHost: false });
     const headers = new Headers();
     const origin = request.headers.get("origin");
     if (origin && (allowedOrigins.has("*") || allowedOrigins.has(origin))) {
@@ -495,6 +528,14 @@ export async function createHoorseDaemon(
         rpcMethods: openCodeRpcMethods,
         protectedPaths: [config.hoorseHome, ...(dependencies.opencodeBridge?.protectedPaths ?? [])],
       });
+      await extension?.start?.({
+        hoorseHome: config.hoorseHome,
+        serverId,
+        daemonVersion,
+        e2eePublicKey: publicKeyOf(e2eeKeyPair),
+        bridge: openCodeBridge,
+        logger: rootLogger.child({ module: "extension" }),
+      });
       wsServer = new HoorseWebSocketServer(
         logger,
         serverId,
@@ -510,6 +551,7 @@ export async function createHoorseDaemon(
           expoPushBaseUrl: config.expoPushBaseUrl,
           helloTimeoutMs: config.helloTimeoutMs,
           sessionReconnectGraceMs: config.sessionReconnectGraceMs,
+          ...scopeOption(extension),
         },
         daemonAuth,
         daemonVersion,
@@ -524,6 +566,7 @@ export async function createHoorseDaemon(
     } catch (error) {
       localCredential = null;
       await deleteLocalCredential(config.hoorseHome);
+      await extension?.stop?.();
       await wsServer?.close();
       await openCodeBridge?.close();
       await httpServer?.stop(true);
@@ -536,6 +579,7 @@ export async function createHoorseDaemon(
     wsServer?.prepareForShutdown();
     localCredential = null;
     await deleteLocalCredential(config.hoorseHome);
+    await extension?.stop?.();
     await wsServer?.close();
     await openCodeBridge?.close();
     await httpServer?.stop(true);
