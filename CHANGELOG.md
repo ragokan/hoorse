@@ -31,8 +31,12 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Hoorse Beta** installs beside Hoorse with its own identity, data folder and daemon.
 - **Trustme:** a household build of the app with its own identity, web shell behind Access (bootstrap,
   same-origin encrypted route, PWA manifest and service worker), `--trustme` packaging for macOS, Android and iOS,
-  and its own Android notification icon and colour. Browser Web Push subscriptions and the beta-train wiring wait on
-  pending contract and rollout work.
+  and its own Android notification icon and colour. Each agent has one owner and is seen only by them and the people
+  they share it with; the daemon enforces it. The sidebar groups agents by state with their last message and unread
+  count; owners edit an agent's name, picture, model, instructions and sharing, and archive it. The Dashboard has an
+  Inbox (approvals and questions answered in place, unread replies), Schedules (create, edit, pause, run now) and
+  Today. Native apps sign in with a one-time code from the web. Browser Web Push subscriptions and the beta-train
+  wiring wait on pending contract and rollout work.
 - **Appearance:** on the Mac, text sizes default to Interface 15, Content 15.5 and Code 15, and line
   heights follow the Interface size. Six dark themes, including Monokai Pro Dark. Error and
   diff text meet AA contrast. Settings → Appearance → Sidebar hides any nav item, and so does a nav

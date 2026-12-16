@@ -22,8 +22,16 @@ Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 ## Trustme
 
 Trustme is the household's build of the app, built from the same commit as Hoorse with its own identity
-([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-web`, not yet merged
-or released:
+([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-daemon` (the
+integration branch), not yet merged into main or released:
+
+- **Daemon:** per-person agents (one owner, explicit shares, archived agents hidden from everyone), activity per agent
+  (last message, running, waiting requests, the person's unread count) with `trustme.agent.read`, agent settings and
+  creation, and device sign-in (one-time code, redeem on loopback or tailnet only, hashed device tokens, a device-only
+  E2EE path, sign-out closes the device's sockets). Deployed to the household host.
+- **App:** the sidebar with state groups (track A), agent settings and archive with owner-only edits (track B), and
+  the Dashboard with Inbox, Schedules and Today (track C) are merged. The Trustme OpenCode plugin re-reads the agents
+  when `trustme-agents.json` changes. Tracks D, E and F (conversation, settings pages, native sign-in) are open.
 
 - **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
   `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
@@ -31,7 +39,8 @@ or released:
 - **Packaging:** `--trustme` works for macOS, Android, iOS device and iOS simulator, with optional `--beta-build N`;
   Android install-over checks the signing certificate first and never uninstalls, and the iOS script never installs on
   the iPad. Android notification icon and colour for both channels are in `ext/hoorse-push`.
-- **Open:** Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
+- **Open:** the device path through the tunnel waits for an Access bypass on `/trustme/device/*`; until then native
+  apps sign in over the tailnet only. Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
   subscription register/unregister RPC; the Expo token RPCs do not fit). The shell awaits the daemon static route and
   CSP from the daemon track; the Dashboard/agents UI and `/genui/frame` widgets come from their tracks. The
   beta-train wiring for Trustme is proposed but not applied to the Hoorse Beta train scripts.

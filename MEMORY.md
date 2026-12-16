@@ -421,6 +421,15 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.
+- `packages/app/src/trustme/index.ts` is imported by `ui/tokens.ts`: nothing it imports statically may import
+  `../../ui` (load UI with `import()`), or the app crashes at start with "Cannot access … before initialization".
+  `trustme/web/web.test.ts` catches it; run it after every Trustme merge.
+- Trustme screens read agents through one store, `trustmeAgents(host)`, typed `AgentView` (`agents/types.ts`); don't
+  add a second `trustme.agents.list` reader.
+- OpenCode has no automation update route: a schedule edit creates a replacement and removes the old one, and
+  removes the replacement again if that fails (`schedules/rpc.ts`). Keep that order.
+- The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
+  app tests are its only gate. Format app files at 120 columns like their neighbours.
 
 ## Where else to look
 
