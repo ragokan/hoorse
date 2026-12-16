@@ -31,11 +31,8 @@ export const COMPOSER_PADDING = { top: 11, horizontal: 13, bottom: 7 } as const;
 const TOUCH_PADDING = { top: 10, horizontal: 12, bottom: 4 } as const;
 /** Wide touch (iPad/tablet): unchanged from the earlier mockup: 12 over the text, 15 at its side, 5 under the row. */
 const WIDE_TOUCH_PADDING = { top: 12, horizontal: 15, bottom: 5 } as const;
-/** COMPOSER_CORNER_RADIUS (pointer). */
-export const COMPOSER_CORNER_RADIUS = 16;
-/** Compact touch corner radius: 20 pt (tighter with the shorter one-line field); wide touch keeps the earlier 24. */
-const TOUCH_CORNER_RADIUS = 20;
-const WIDE_TOUCH_CORNER_RADIUS = 24;
+/** The composer's corner radius on every layout and input: 12 pt. */
+export const COMPOSER_CORNER_RADIUS = 12;
 /** Pointer-sized the toolbar row hangs a flat 4 px into the padding at each end (the mockup's `.tb` margin). */
 export const TOOLBAR_OVERHANG = 4;
 /** DEFAULT_MAX_INPUT_HEIGHT and MAX_INPUT_VIEWPORT_RATIO. */
@@ -61,7 +58,7 @@ const ATTACH_RING_OVERHANG = 4;
 const ATTACH_TOUCH_GAP = 6;
 
 /**
- * `compact`: the phone's compact layout; a wide touch screen (iPad, tablet) keeps the earlier touch padding/radius.
+ * `compact`: the phone's compact layout; a wide touch screen (iPad, tablet) keeps the earlier touch padding.
  * `labelSize`: the picker labels' type step; touch layouts always keep the touch picker metrics, while the pointer
  * `content` variant (New session) sizes its glyphs, caret and Attach disc with the composer input's content text.
  */
@@ -105,7 +102,7 @@ export function composerToolbarGeometry(touch: boolean, compact: boolean, labelS
     top: padding.top,
     horizontal: padding.horizontal,
     bottom: padding.bottom,
-    radius: touch ? (compact ? TOUCH_CORNER_RADIUS : WIDE_TOUCH_CORNER_RADIUS) : COMPOSER_CORNER_RADIUS,
+    radius: COMPOSER_CORNER_RADIUS,
   };
 }
 

@@ -16,7 +16,7 @@ const THINKING: readonly SelectOption[] = [
 
 function ToolbarPill(props: { label: string }) {
   return (
-    <View class="h-7 flex-row items-center gap-1 rounded-2xl px-2 hover:bg-surface2 active:bg-surface0">
+    <View class="h-7 flex-row items-center gap-1 rounded-xl px-2 hover:bg-surface2 active:bg-surface0">
       <Icon name="brain" size={16} color="foreground-muted" />
       <UiText color="foreground-muted">{props.label}</UiText>
       <Icon name="chevron-down" size={14} color="foreground-muted" />

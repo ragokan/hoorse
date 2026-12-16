@@ -228,7 +228,7 @@ function SidebarGroup(props: { label?: string; children?: JSX.Element }) {
           {props.label ?? ""}
         </UiText>
       </If>
-      <View class="gap-0.5 overflow-hidden max-md:gap-[2px] max-md:rounded-2xl">{props.children}</View>
+      <View class="gap-0.5 overflow-hidden max-md:gap-[2px] max-md:rounded-xl">{props.children}</View>
     </View>
   );
 }
