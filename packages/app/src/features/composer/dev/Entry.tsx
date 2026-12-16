@@ -14,6 +14,9 @@
 // (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
 // OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
+// "@hoorse:dev/composer-btw" (JSON array of "empty" | { "error": string }) scripts that many session.generate
+// answers ("empty": OpenCode's 200 with no text; { "error" }: its 503 ServiceUnavailableError message) before
+// the fixture's own answer: ["empty"] empties the first /btw answer and lets a Retry answer.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
@@ -50,6 +53,7 @@ const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
 // with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
+const BTW_KEY = "@hoorse:dev/composer-btw";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
@@ -227,7 +231,8 @@ function devFailure(input: OpenCodeCall): OpenCodeCallResult | null {
 }
 
 function cut(value: unknown): unknown {
-  if (typeof value === "string") return value.length > 160 ? `${value.slice(0, 160)}…` : value;
+  // 320 keeps a framed /btw prompt (the no-tools side-question instruction and its question) whole.
+  if (typeof value === "string") return value.length > 320 ? `${value.slice(0, 320)}…` : value;
   if (Array.isArray(value)) return value.map(cut);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cut(entry)]));
   return value;
@@ -484,6 +489,11 @@ const flags = Promise.all([
     } });
   }),
   Storage.getItem(FAIL_CREATE_KEY).then((value) => (failCreate = value)),
+  Storage.getItem(BTW_KEY)
+    .catch(() => null)
+    .then((value) => {
+      if (value) fixtureTransport(core).generateScript.push(...(JSON.parse(value) as Array<"empty" | { error: string }>));
+    }),
   Storage.getItem(FAIL_CREATE_DELAY_KEY).then((value) => (failCreateDelay = Number(value ?? 0))),
   Storage.getItem(SUBAGENT_JOB_KEY).then((sessionID) => {
     if (!sessionID) return;
