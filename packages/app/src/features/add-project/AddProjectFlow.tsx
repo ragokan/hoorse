@@ -596,6 +596,19 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
   });
   const pageError = computed(() => page().error);
   const showRows = () => !isSubmitting() && !loading() && !queryError() && !hostOffline();
+  // The result set the list shows. While a new query loads, the set it replaces stays until the new one lands (the
+  // loading line still shows), so the list is never given an empty `each` between two sets and its height never
+  // falls to 0 in between. Submitting, an error, a host away and other pages show nothing, as before.
+  const results = computed<{ page: string; rows: FlowRowOption[] } | null>((previous) => {
+    const page = pageKind();
+    if (showRows()) return { page, rows: rows() };
+    const keeps = hostReads() === "online" && loading() && !isSubmitting() && !queryError() && previous?.page === page;
+    return keeps && previous ? previous : null;
+  });
+  const listHeight = () => {
+    const shown = results();
+    return Math.min(shown ? shown.rows.length * ROW_ESTIMATE + 16 : 0, LIST_MAX_HEIGHT);
+  };
 
   // The page's content: the panel on a wide window, the sheet's own content on a compact layout (no panel chrome).
   const body = () => (
@@ -681,14 +694,14 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
         ref={(node: ListRef | undefined) => {
           list = node;
         }}
-        each={showRows() ? rows() : []}
+        each={results()?.rows ?? []}
         keyExtractor={(row: FlowRowOption) => row.id}
         estimatedItemSize={ROW_ESTIMATE}
         keyboardShouldPersistTaps="handled"
         class="min-h-0 shrink"
         contentStyle={{ paddingTop: 8, paddingBottom: 8 + hiddenBottom() }}
         scrollbar={false}
-        style={{ height: Math.min(showRows() ? rows().length * ROW_ESTIMATE + 16 : 0, LIST_MAX_HEIGHT) }}
+        style={{ height: listHeight() }}
         viewabilityConfig={{ itemVisibleThreshold: 1 }}
         onViewableItemsChange={(info) => {
           visibleKeys = new Set(info.viewableItems.map((token) => token.key));
