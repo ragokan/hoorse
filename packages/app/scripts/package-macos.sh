@@ -21,7 +21,9 @@
 # condition. Its nsh.json is made by scripts/channel.mjs from nsh.json for the build only, as the beta's is. It carries
 # Hoorse's version and build unless --beta-build N puts it on the beta train. Trustme has no bundled hoorse-beta CLI.
 #
-# A host with no Developer ID builds with --no-sign (an ad hoc signature) and the app is signed where the identity is:
+# A host with no Developer ID builds with --no-sign and the app is signed where the identity is. NSH 0.9 signs the app
+# ad hoc without --sign; NSH 0.10 leaves it unsigned (the channel builds below still sign ad hoc themselves), and
+# --sign-only adds the Developer ID signature:
 #   scripts/package-macos.sh --sign-only "Hoorse Beta.app"
 #   scripts/package-macos.sh --sign-only "Trustme.app"
 #
