@@ -4,6 +4,12 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Faster first host-wide reads after connecting:** the daemon starts the control folder's plugin
+  activation when a socket opens, so it runs beside the encrypted handshake instead of after the app's
+  first read, and it checks the inventory every 50 ms (it was every 250 ms) for the first two seconds.
+  On a scratch daemon with a cold control folder, the first host-wide read after connecting answers in
+  0.6 s instead of 1.2 s at a 115 ms round trip, and in 0.56 s instead of 0.78 s with no network delay.
+  The daemon and the plugin carry it; the app is unchanged.
 - **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
   or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
   the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place

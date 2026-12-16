@@ -86,7 +86,8 @@ test("a wait that runs out throws a named error and the RPC is never sent", asyn
       name: "LocationActivationTimeoutError",
       message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
     });
-    expect(fixture.seen).toEqual(["GET /api/plugin"]);
+    // Polled while the wait lasted, never the RPC.
+    expect(new Set(fixture.seen)).toEqual(new Set(["GET /api/plugin"]));
   } finally {
     await fixture.server.stop(true);
   }
@@ -113,7 +114,7 @@ test("an anonymous import failure is terminal only for the known plugin source",
     await expect(call(unrelated.server.url.href)).rejects.toMatchObject({
       name: "LocationActivationTimeoutError",
     });
-    expect(unrelated.seen).toEqual(["GET /api/plugin"]);
+    expect(new Set(unrelated.seen)).toEqual(new Set(["GET /api/plugin"]));
     for (const fixture of requested) {
       await expect(call(fixture.server.url.href)).resolves.toEqual({ output: { sent: true } });
       expect(fixture.seen).toEqual(["GET /api/plugin", "POST /api/rpc/opencode-improved/probe"]);
@@ -205,7 +206,7 @@ test("readiness polls for one Location are paced and concurrent waiters share th
     asked.set(folder, times);
     const round = times.length;
     const response = responses.get(folder)?.[round - 1];
-    if (!response || round > allowedRound || clock.now() !== (round - 1) * 250) {
+    if (!response || round > allowedRound || clock.now() !== (round - 1) * 50) {
       unexpected.reject(
         new Error(`Unexpected readiness ask: ${folder}, round ${round}, at ${clock.now()}`),
       );
@@ -259,32 +260,32 @@ test("readiness polls for one Location are paced and concurrent waiters share th
     expect(asked.get("/project")).toEqual([0]);
     expect(asked.has("default")).toBe(false);
     release("/project", 1);
-    await sleeping(250, 1, 0, 1);
+    await sleeping(50, 1, 0, 1);
 
     // Force the original stagger: the other Location starts only once project is sleeping.
     track("default", wait());
     expect(await next()).toEqual({ kind: "request", folder: "default", round: 1 });
     expect(asked.get("default")).toEqual([0]);
     expect(clock.now()).toBe(0);
-    expect(clock.pending()).toEqual([250]);
+    expect(clock.pending()).toEqual([50]);
     expect(fixture.seen).toHaveLength(2);
     release("default", 1);
-    await sleeping(250, 2, 0, 2);
+    await sleeping(50, 2, 0, 2);
 
     allowedRound = 2;
-    clock.advance(250);
+    clock.advance(50);
     await arrivals(2);
-    expect(asked.get("/project")).toEqual([0, 250]);
-    expect(asked.get("default")).toEqual([0, 250]);
+    expect(asked.get("/project")).toEqual([0, 50]);
+    expect(asked.get("default")).toEqual([0, 50]);
 
     // Reverse response order to exercise each Location progressing while the other is held.
     release("default", 2);
-    await sleeping(500, 1, 250, 4);
+    await sleeping(100, 1, 50, 4);
     release("/project", 2);
-    await sleeping(500, 2, 250, 4);
+    await sleeping(100, 2, 50, 4);
 
     allowedRound = 3;
-    clock.advance(500);
+    clock.advance(100);
     await arrivals(3);
     release("/project", 3, true);
     release("default", 3, true);
@@ -292,8 +293,8 @@ test("readiness polls for one Location are paced and concurrent waiters share th
     expect(finished).toHaveLength(9);
     expect(new Set(finished).size).toBe(9);
     // Eight waiters for one folder share its asks; the default Location paces its own.
-    expect(asked.get("/project")).toEqual([0, 250, 500]);
-    expect(asked.get("default")).toEqual([0, 250, 500]);
+    expect(asked.get("/project")).toEqual([0, 50, 100]);
+    expect(asked.get("default")).toEqual([0, 50, 100]);
     expect(fixture.seen).toHaveLength(6);
   } finally {
     for (const gates of responses.values())

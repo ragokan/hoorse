@@ -6,7 +6,12 @@ import { DeclaredPlugin, FailedImport, PluginStatuses } from "#aot/src/runtime/r
 // names a plugin after its setup has finished, so poll for that plugin, not for a nonempty list.
 // Concurrent callers for one Location/plugin share the wait but keep their own cancel and bound.
 const WAIT_MS = 20_000;
-const POLL_MS = 250;
+// An activation takes 0.4 to 1.4 s, so the inventory is read often at first (each read is a local
+// request) and slowly once a wait has run past that. The cadence is a cost, not a contract: a poll
+// every 250 ms found a finished activation up to 250 ms late.
+const FAST_POLL_MS = 50;
+const FAST_POLL_WINDOW_MS = 2_000;
+const SLOW_POLL_MS = 250;
 const PLUGIN_ID = "opencode-improved";
 const checkout = resolve(import.meta.dir, "../..");
 /** Where hosts load the plugin from: the live Hoorse checkout, and the clone it replaced. */
@@ -126,7 +131,7 @@ async function waitForLocation(
     // A failed plugin is also a terminal inventory result. Let the requested
     // RPC report the failure, as with an unavailable or invalid inventory read.
     if (!pending(body, pluginID)) return;
-    const next = asked + POLL_MS;
+    const next = asked + (asked - started < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS);
     if (next - started >= waitMs) throw new LocationActivationTimeoutError();
     if (next > clock.now())
       await clock.sleep(next - clock.now(), deadline).catch(() => {

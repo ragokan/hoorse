@@ -358,6 +358,8 @@ export class HoorseWebSocketServer {
     open: (raw) => {
       const socket = new BunPhysicalSocket(raw);
       raw.data.socket = socket;
+      // The app's first reads wait for the control folder's plugins; let them activate during the handshake.
+      this.wsConfig.opencodeBridge?.warmControlFolder();
       if (raw.data.metadata.encrypted) this.acceptEncrypted(socket, raw.data.metadata);
       else void this.attachSocket(socket, raw.data.metadata);
     },
