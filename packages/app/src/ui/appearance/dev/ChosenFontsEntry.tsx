@@ -8,9 +8,10 @@ import { selectedBundledFontIds } from "../store";
 await prepareBundledFonts();
 
 function Page() {
+  // Sorted by id: the registry's key order is the order the registrations finished in (a race).
   const registry = Object.entries(bundledFontRegistry())
-    .map(([id, family]) => `${id}=${family}`)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([id, family]) => `${id}=${family}`)
     .join(",");
   return (
     <View class="flex-1 gap-2 bg-surface0 p-6">
