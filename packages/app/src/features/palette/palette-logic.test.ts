@@ -4,6 +4,7 @@
 // context's focused tab.
 //   nsh test src/features/palette/palette-logic.test.ts
 import { expect, test } from "nsh/test";
+import { computed, effect, mount, signal } from "nsh";
 import { openInSidePanel, registerSidePanelScopeResolver, setSidePanelFocus, type SidePanelScope } from "../../app";
 import { resetNavigation } from "../../app";
 import { createFixtureCore, FOLDERS, fixtureTransport } from "../../core/fixtures";
@@ -36,26 +37,86 @@ test("a folder's attention waits as running while a session there owns a running
   await until(() => folderActivity(host, AURORA) === "attention", "Aurora back at attention");
 });
 
-test("folderActivity memoizes one settled pass per host and folder", async () => {
+// A folder's activity is read by whichever palette row draws it, and rows come and go: what it reads must not
+// belong to the first row that asked (a computed is disposed with its owner and then answers its last value forever).
+async function settledAurora() {
   const core = createFixtureCore({ now: Date.now(), streamDelayMs: 1 });
   const host = core.host("local")!;
   await until(() => host.phase() === "ready", "the fixture host to sync");
+  return { core, host, fake: fixtureTransport(core) };
+}
+const finishAurora = (fake: ReturnType<typeof fixtureTransport>) => {
+  for (const sessionID of ["ses_fx_working", "ses_fx_retry"]) fake.emit("session.execution.succeeded", { sessionID });
+};
+
+test("a folder's activity keeps following the host after the effect that first read it runs again", async () => {
+  const { core, host, fake } = await settledAurora();
+  const again = signal(0);
+  const stop = mount(() => {
+    effect(() => {
+      again();
+      folderActivity(host, AURORA);
+    });
+    return null;
+  });
+  expect(folderActivity(host, AURORA)).toBe("running");
+  again.set(1); // the row's binding runs again (the query or the sort changed)
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  finishAurora(fake);
+  await until(() => folderActivity(host, AURORA) === "attention", "Aurora to settle at attention");
+  stop();
+  core.dispose();
+});
+
+test("a folder's activity keeps following the host after the row that first read it is gone", async () => {
+  const { core, host, fake } = await settledAurora();
+  const row = mount(() => {
+    effect(() => void folderActivity(host, AURORA));
+    return null;
+  });
+  expect(folderActivity(host, AURORA)).toBe("running");
+  row(); // the palette closed: its rows are disposed
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  finishAurora(fake);
+  let seen: string | null | undefined;
+  const reopened = mount(() => {
+    const bucket = computed(() => folderActivity(host, AURORA));
+    effect(() => {
+      seen = bucket();
+    });
+    return null;
+  });
+  await until(() => seen === "attention", "the reopened palette to show Aurora at attention");
+  reopened();
+  core.dispose();
+});
+
+test("a row's own computed settles once per change, however often the row reads it", async () => {
+  const { core, host } = await settledAurora();
   const original = host.settledActivities;
   let settledCalls = 0;
   host.settledActivities = (...args) => {
     settledCalls += 1;
     return original.apply(host, args);
   };
-  const aurora = folderActivity(host, AURORA);
-  const first = settledCalls;
-  expect(first).toBe(1);
-  for (let index = 0; index < 20; index++) expect(folderActivity(host, AURORA)).toBe(aurora);
-  expect(settledCalls).toBe(first);
-  const harbor = folderActivity(host, FOLDERS.harbor);
-  const second = settledCalls;
-  expect(second).toBe(first + 1);
-  for (let index = 0; index < 20; index++) expect(folderActivity(host, FOLDERS.harbor)).toBe(harbor);
-  expect(settledCalls).toBe(second);
+  let aurora: string | null | undefined;
+  let harbor: string | null | undefined;
+  const stop = mount(() => {
+    const auroraBucket = computed(() => folderActivity(host, AURORA));
+    const harborBucket = computed(() => folderActivity(host, FOLDERS.harbor));
+    effect(() => {
+      aurora = auroraBucket();
+      for (let index = 0; index < 20; index++) expect(auroraBucket()).toBe(aurora);
+    });
+    effect(() => {
+      harbor = harborBucket();
+      for (let index = 0; index < 20; index++) expect(harborBucket()).toBe(harbor);
+    });
+    return null;
+  });
+  await until(() => aurora !== undefined && harbor !== undefined, "both rows to read");
+  expect(settledCalls).toBe(2);
+  stop();
   core.dispose();
 });
 

@@ -1,6 +1,6 @@
 // The Command Center's rows: result content, session result content, folder result icon, subtitle with
 // timestamp, and query-highlighted text. Heights come from list-metrics; content centers in them.
-import { Text, View, type JSX } from "nsh";
+import { computed, Text, View, type JSX } from "nsh";
 import { describeTimeAgo, nowMinute, projectColorName, projectIdentityKey, type ActivityState, type Core } from "../../../core";
 import {
   FileIcon,
@@ -231,7 +231,8 @@ function SessionIdContent(props: { result: CommandCenterSessionIdResult }) {
 
 function FolderContent(props: { core: Core; result: CommandCenterFolderResult; query: string }) {
   const project = () => props.result.project;
-  const bucket = () => folderActivity(props.core.host(props.result.serverId), props.result.directory);
+  // The row's own memo (owned by the row): one settled pass per change, however often the row reads it.
+  const bucket = computed(() => folderActivity(props.core.host(props.result.serverId), props.result.directory));
   return (
     <View
       class="flex-row items-center justify-between gap-3"
