@@ -202,6 +202,15 @@ test("a", () => ${record});
     expect(three.stderr).toContain(
       "t: 1 of 3 passed; failed: scripts/b.test.ts scripts/c.test.ts\n",
     );
+    writeFileSync(
+      join(root, "files.txt"),
+      "scripts/a.test.ts\n\nscripts/b.test.ts\r\nscripts/c.test.ts\n",
+    );
+    const listed = await t("--files-from", "files.txt");
+    expect(listed.code).toBe(1);
+    expect(listed.stderr).toContain(
+      "t: 1 of 3 passed; failed: scripts/b.test.ts scripts/c.test.ts\n",
+    );
   }, 60_000);
 });
 

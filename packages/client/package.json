@@ -69,7 +69,7 @@
     "clean": "bun --no-env-file ../../scripts/clean-package-dist.mjs",
     "build": "bun run --cwd ../protocol build && bun --no-env-file --bun tsc -p tsconfig.json --incremental false",
     "build:clean": "bun run clean && bun run build",
-    "typecheck": "bun check --customConditions bun",
+    "typecheck": "bun check -i --customConditions bun",
     "test": "bun test --isolate"
   },
   "dependencies": {

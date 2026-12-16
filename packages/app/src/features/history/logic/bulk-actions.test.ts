@@ -59,7 +59,7 @@ test("the walk refuses a page that repeats a cursor", async () => {
       activeSessions: async () => ({}),
     },
   } as unknown as BulkStore;
-  expect(inspectNativeDelete(repeating, parent.id)).rejects.toThrow("repeated a session page");
+  await expect(inspectNativeDelete(repeating, parent.id)).rejects.toThrow("repeated a session page");
 });
 
 const nodeOf = (info: SessionInfo) => ({ serverId: "local", session: { ...info, title: info.id }, children: [] }) as unknown as SessionNode;
