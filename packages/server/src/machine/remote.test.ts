@@ -219,7 +219,12 @@ class FakeSsh {
 
 function machines(
   answer: (command: string) => Answer,
-  options: { destinations?: string[]; idleMs?: number; now?: () => number } = {},
+  options: {
+    destinations?: string[];
+    idleMs?: number;
+    timeoutMs?: number;
+    now?: () => number;
+  } = {},
 ) {
   const spawned: FakeSsh[] = [];
   const remote = new RemoteMachines({
@@ -230,7 +235,7 @@ function machines(
       return child as unknown as SshChild;
     },
     idleMs: options.idleMs ?? 60_000,
-    timeoutMs: 40,
+    timeoutMs: options.timeoutMs ?? 40,
     retryMs: 1000,
     ...(options.now ? { now: options.now } : {}),
   });
@@ -319,6 +324,21 @@ test("a read that times out closes its session and reconnects next time", async 
   hang = false;
   expect((await remote.snapshot("buildbox", watcher, "memory")).snapshot).not.toBeNull();
   expect(spawned).toHaveLength(2);
+});
+
+test("a slow sample isn't cut off as idle while it is in flight", async () => {
+  const { remote, spawned } = machines(
+    (command) => (command === "sample" ? "hang" : answers(command)),
+    { idleMs: 20, timeoutMs: 400 },
+  );
+  const reading = remote.snapshot("buildbox", {}, "memory");
+  await Bun.sleep(80);
+  expect(spawned[0].ended).toBe(false);
+  spawned[0].send(sample() + "@@end\n");
+  const result = await reading;
+  expect(result.reason).toBeNull();
+  expect(result.snapshot?.model).toBe("Mac mini (M6)");
+  remote.close();
 });
 
 test("an unreachable machine reports why and backs off without blocking", async () => {

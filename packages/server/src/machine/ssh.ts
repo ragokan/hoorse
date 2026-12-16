@@ -16,8 +16,9 @@ export type SshSpawn = (destination: string) => SshChild;
 // top, which alone reports the footprint Activity Monitor shows; -F and -R skip its framework and
 // memory-map walks. On a loaded Mac top can wait ten seconds or more on the kernel (it walks
 // every process's memory regions, which swap slows), so it runs in the background for at most
-// four seconds of the shell's clock (three to four, whole seconds). When it doesn't finish it is stopped, its section stays empty (the daemon then
-// reads each process's resident size from ps and says so) and the next ten samples skip it.
+// four seconds of the shell's clock (three to four, whole seconds). When it doesn't finish it
+// is stopped, its section stays empty (the daemon then reads each process's resident size from
+// ps and says so) and the next twenty samples skip it, about a minute at the app's pace.
 // Its output goes to a file that is removed as soon as it is read, and on exit.
 export const REMOTE_SCRIPT = `exec 2>/dev/null
 export LC_ALL=C
@@ -28,7 +29,7 @@ tmp=$(/usr/bin/mktemp -t hoorse) || return 1
 /usr/bin/top -l 1 -F -R -n 4096 -stats pid,mem >"$tmp" </dev/null &
 job=$!; began=$SECONDS
 while kill -0 "$job"; do
-if [ $((SECONDS-began)) -ge 4 ]; then kill "$job"; job=; /bin/rm -f "$tmp"; tmp=; skip=10; return 1; fi
+if [ $((SECONDS-began)) -ge 4 ]; then kill "$job"; job=; /bin/rm -f "$tmp"; tmp=; skip=20; return 1; fi
 /bin/sleep 0.1
 done
 job=; /bin/cat "$tmp"; /bin/rm -f "$tmp"; tmp=

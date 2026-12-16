@@ -351,8 +351,12 @@ export class RemoteMachines {
     const timeout = setTimeout(() => {
       machine.idle = undefined;
       const idleFor = this.options.now() - machine.seenAt;
-      if (idleFor < this.options.idleMs) {
-        this.armIdleTimer(machine, this.options.idleMs - idleFor);
+      // A read in flight isn't idle: closing under it answered "Idle" for a slow sample.
+      if (machine.sampling || idleFor < this.options.idleMs) {
+        this.armIdleTimer(
+          machine,
+          machine.sampling ? this.options.idleMs : this.options.idleMs - idleFor,
+        );
         return;
       }
       this.closeSession(machine, "Idle");
