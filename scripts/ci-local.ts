@@ -18,11 +18,9 @@
 // --force ignores job-level passes only. A red on an identical key deletes that key's green and appends to
 // ~/.cache/hoorse/test-results/flakes.log.
 
-import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import { DAEMON_E2E_FILES } from "../test-utils/opencode-ci";
 import { CI_CACHE, cacheRoot } from "./cache-root";
 import {
@@ -65,7 +63,7 @@ const RUNS = join(CACHE, "runs");
 const runTime = (now: Date) => now.toISOString().replace(/[-:.]/g, "");
 
 export function reserveRunDirectory(dir: string, now = new Date()) {
-  const runId = `${runTime(now)}-${process.pid}-${randomBytes(8).toString("hex")}`;
+  const runId = `${runTime(now)}-${process.pid}-${Buffer.from(crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const out = join(dir, runId);
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(out);
@@ -117,7 +115,7 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
     const stage = fs.mkdtempSync(join(root, ".stage-"));
     try {
       const bytes = new Uint8Array(await (await fetch(tool.url)).arrayBuffer());
-      if (createHash("sha256").update(bytes).digest("hex") !== tool.sha256)
+      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== tool.sha256)
         throw new Error(`${tool.url} fails its SHA-256`);
       fs.writeFileSync(join(stage, "download"), bytes);
       const argv = tool.unpack.map((arg) => (arg === "FILE" ? join(stage, "download") : arg));
@@ -361,7 +359,7 @@ export function cargoTargetKey(tree: string, nshVersion: string | undefined) {
     }
   };
   walk(app, "", 0);
-  const hash = createHash("sha256");
+  const hash = new Bun.CryptoHasher("sha256");
   for (const rel of files.sort()) {
     hash.update(`== ./${rel}\n`);
     try {
@@ -437,7 +435,7 @@ function hashEntries(
   entries: readonly string[],
   include: (path: string) => boolean,
 ) {
-  const hash = createHash("sha256").update(definition);
+  const hash = new Bun.CryptoHasher("sha256").update(definition);
   for (const entry of entries) if (include(pathOf(entry))) hash.update(`\0${entry}`);
   return hash.digest("hex").slice(0, 32);
 }
@@ -585,7 +583,7 @@ const isBunSuite = (command: string) => command.startsWith("bun test ") || comma
  * file the run counted. Undefined reruns the whole step: a crashed worker's file has no suite.
  */
 export function bunRetry(xml: string, log: string) {
-  const ran = /^Ran \d+ tests? across (\d+) files?\./m.exec(stripVTControlCharacters(log))?.[1];
+  const ran = /^Ran \d+ tests? across (\d+) files?\./m.exec(Bun.stripANSI(log))?.[1];
   const failures = junitFailures(xml);
   return ran && Number(ran) === junitFiles(xml).length && failures.length ? failures : undefined;
 }

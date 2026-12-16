@@ -1,6 +1,5 @@
 import path from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
 
 import type { LoggerLike } from "./persisted-config.js";
 import { ensurePrivateFile, writePrivateFileAtomicSync } from "./private-files.js";
@@ -17,7 +16,7 @@ function getServerIdPath(hoorseHome: string): string {
 
 function generateServerId(): string {
   // 9 bytes -> 12 base64url chars; keep it short + URL-safe.
-  const rand = randomBytes(9).toString("base64url");
+  const rand = Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("base64url");
   return `srv_${rand}`;
 }
 

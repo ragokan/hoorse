@@ -12,7 +12,6 @@ import {
 } from "./session/server-control/server-control-session.js";
 
 import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
-import { randomUUID } from "node:crypto";
 
 import { type SessionInboundMessage, type SessionOutboundMessage } from "@hoorse/protocol/messages";
 
@@ -74,7 +73,7 @@ function sessionRequestId(message: SessionInboundMessage): string | null {
 }
 
 export class Session {
-  private readonly sessionId = randomUUID();
+  private readonly sessionId = crypto.randomUUID();
   private readonly authorization: SessionAuthorization;
   private readonly sessionLogger: pino.Logger;
   private readonly onMessage: SessionOptions["onMessage"];
@@ -222,7 +221,11 @@ export class Session {
       for (const owner of this.openCodeSubscriptions.values())
         owner.emit({
           type: "opencode.events.gap",
-          payload: { subscriptionId: owner.id, epoch: randomUUID(), reason: "permissions_changed" },
+          payload: {
+            subscriptionId: owner.id,
+            epoch: crypto.randomUUID(),
+            reason: "permissions_changed",
+          },
         });
       this.revokeOpenCode();
       void this.delivery
@@ -564,7 +567,7 @@ export class Session {
     if (!bridge || !source) throw new Error("OpenCode bridge is unavailable");
     let connectionID = this.openCodeConnections.get(source);
     if (!connectionID) {
-      connectionID = randomUUID();
+      connectionID = crypto.randomUUID();
       this.openCodeConnections.set(source, connectionID);
     }
     const id = connectionID;
@@ -572,7 +575,7 @@ export class Session {
       for (const previous of this.delivery.subscriptionIds(source, "opencode.events"))
         await this.delivery.release(previous);
       // A subscription has its own bridge lifetime, separate from this source's calls.
-      const subscriptionConnectionID = randomUUID();
+      const subscriptionConnectionID = crypto.randomUUID();
       const owner = this.delivery.begin("opencode.events", undefined, () => {
         if (this.openCodeSubscriptions.get(source) === owner)
           this.openCodeSubscriptions.delete(source);

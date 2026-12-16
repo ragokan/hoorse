@@ -1,6 +1,5 @@
 import { isReply } from "@hoorse/protocol/replies";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID } from "node:crypto";
 import type { SessionInboundMessage, SessionOutboundMessage } from "@hoorse/protocol/messages";
 
 interface Source {
@@ -223,7 +222,7 @@ export class SessionDelivery {
     if (!("requestId" in request.request) || !request.request.requestId)
       throw new Error("Owned subscriptions require a requestId");
     if (requestedId !== undefined) throw new Error("Subscription IDs are assigned by the host");
-    const id = randomUUID();
+    const id = crypto.randomUUID();
     const responseId = id;
     const owner: SubscriptionOwner = {
       id,

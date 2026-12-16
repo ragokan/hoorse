@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { OpenCodeReadQueue } from "@hoorse/client/opencode/read-queue";
 
 /** `busy`: the password was not checked because too many checks already wait. */
@@ -51,7 +51,7 @@ export function createPasswordCheck(options: {
 }): PasswordCheck {
   const { verify } = options;
   const clock = options.clock ?? realClock;
-  const key = randomBytes(32);
+  const key = crypto.getRandomValues(new Uint8Array(32));
   const peers = new Map<string, PeerState>();
   // The queue's waiters are bounded by WAITING_TOTAL; a check is never cancelled in the queue.
   const checkLimit = new OpenCodeReadQueue(CONCURRENT_CHECKS, Number.POSITIVE_INFINITY);
@@ -60,7 +60,7 @@ export function createPasswordCheck(options: {
   let waitingTotal = 0;
 
   function digest(password: string): Buffer {
-    return createHmac("sha256", key).update(password).digest();
+    return new Bun.CryptoHasher("sha256", key).update(password).digest();
   }
 
   function isAccepted(passwordDigest: Buffer): boolean {

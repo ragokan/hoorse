@@ -14,7 +14,6 @@ import {
   type DirectorySuggestionEntry,
 } from "../../../utils/directory-suggestions.js";
 import type pino from "pino";
-import { randomUUID } from "node:crypto";
 import { NativeListSchema } from "../../file-explorer/native-list.js";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
@@ -249,7 +248,7 @@ export function nativeFolderFind(
     if (type) search.type = type;
     const { payload } = await bridge.call(permissions(), {
       type: "opencode.call.request",
-      requestId: randomUUID(),
+      requestId: crypto.randomUUID(),
       method: "GET",
       path: "/api/fs/find",
       query: search,

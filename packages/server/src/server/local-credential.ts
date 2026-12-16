@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import {
 import { writePrivateFileAtomic } from "./private-files.js";
 
 export async function writeLocalCredential(home: string): Promise<string> {
-  const token = randomBytes(32).toString("base64url");
+  const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   await writePrivateFileAtomic(join(home, LOCAL_CREDENTIAL_FILE), `${token}\n`);
   return token;
 }
