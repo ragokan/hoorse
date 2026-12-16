@@ -432,6 +432,11 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   `BottomSheetScroll` does: without it, on Android the first tap while the keyboard is up only closes the keyboard.
 - A Trustme build's built-in host is the only row for its server: `HostRegistry` drops any other saved row with that
   serverId (with its password) and loads the built-in row first.
+- Trustme never says Hoorse: a text a Trustme build can show takes `APP_NAME` (`core/native/app-channel.ts`), and
+  `scripts/check-release-bundle.mjs` fails a Trustme bundle with the word (`scripts/trustme-words.mjs` lists the strings
+  no Trustme screen shows). Tests resolve `#trustme` to off.ts, so only the built bundle can check this.
+- The Trustme Dashboard badge, the cards and the sidebar rows count "needs you" from the daemon's per-agent
+  `activity.needsYou` (`needsYouTotal`), not from the Inbox's live items, so they agree.
 - The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
   app tests are its only gate. Format app files at 120 columns like their neighbours.
 
