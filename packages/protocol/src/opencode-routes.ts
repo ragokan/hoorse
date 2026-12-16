@@ -262,6 +262,14 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     ["automation.manage"],
     "host",
   ),
+  // Runs the automation now (OpenCode's `automation.run`); it fires like a due trigger.
+  allow(
+    "POST",
+    "/api/experimental/automation/{automationID}/run",
+    "experimental.automation.run",
+    ["automation.manage"],
+    "host",
+  ),
 
   allow("GET", "/api/shell/{id}", "shell.get", sr, "location"),
   allow("DELETE", "/api/shell/{id}", "shell.remove", sw, "location"),

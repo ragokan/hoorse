@@ -159,6 +159,6 @@ test("the UI reflects the daemon's list: Robin sees only the agents shared with 
   expect(app.shows("id:trustme-dashboard-agent-signal-lab")).toBe(true);
   expect(app.shows("id:trustme-dashboard-agent-harbor-api")).toBe(false);
   expect(app.shows("id:trustme-dashboard-agent-notes")).toBe(false);
-  await app.waitFor("id:trustme-dashboard-needs-empty");
+  await app.waitFor("id:trustme-inbox-empty");
   app.dispose();
 });

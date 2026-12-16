@@ -1,44 +1,27 @@
-// Plain derivations for the Dashboard: who needs you, what runs next, what ran today, and the due label.
-import type { HostStore } from "../../core";
-import type { AutomationInfo } from "../../core/ext";
-import { isNeedsYou } from "../agents/status";
-import type { AgentView } from "../agents/types";
-import { agentBucket } from "../agents/status";
+// Plain derivations for the Dashboard's agents: each agent's state (the status bucket its row shows) and the grid's order.
+import { compareText } from "../../core/collate";
+import type { StatusBucket } from "../../ui";
+import type { DashboardAgent } from "./agents";
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
+/** Needs you, Ready to review, In progress, Available: the order the sidebar groups agents in. */
+const STATE_ORDER: readonly StatusBucket[] = ["needs_input", "attention", "running", "idle"];
 
-/** Agents whose main conversation is waiting on a person, failed, needs review, or hit a usage limit. */
-export function needsYouAgents(host: HostStore, agents: readonly AgentView[]): AgentView[] {
-  return agents.filter((agent) => !!agent.mainSessionId && isNeedsYou(agentBucket(host, agent)));
+/** The state an agent's row shows: an open approval or question first, then a finished reply, then a running turn. */
+export function agentState(agent: DashboardAgent): StatusBucket {
+  if (agent.activity.needsYou > 0) return "needs_input";
+  if (agent.activity.unread > 0) return "attention";
+  if (agent.activity.running) return "running";
+  return "idle";
 }
 
-/** Active automations with a next run, soonest first. */
-export function comingUp(automations: readonly AutomationInfo[]): AutomationInfo[] {
-  return automations
-    .filter((automation) => automation.status === "active" && typeof automation.nextDueAt === "number")
-    .sort((a, b) => (a.nextDueAt ?? 0) - (b.nextDueAt ?? 0));
+/** Agents by state (Needs you first), then by name. */
+export function sortAgents(agents: readonly DashboardAgent[]): DashboardAgent[] {
+  const rank = (agent: DashboardAgent) => STATE_ORDER.indexOf(agentState(agent));
+  return [...agents].sort((a, b) => rank(a) - rank(b) || compareText(a.name, b.name));
 }
 
-function sameLocalDay(a: number, b: number): boolean {
-  const left = new Date(a);
-  const right = new Date(b);
-  return left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
-}
-
-/** Automations that ran today (local time), most recent first. */
-export function todayRuns(automations: readonly AutomationInfo[], now: number): AutomationInfo[] {
-  return automations
-    .filter((automation) => typeof automation.lastRunAt === "number" && sameLocalDay(automation.lastRunAt, now))
-    .sort((a, b) => (b.lastRunAt ?? 0) - (a.lastRunAt ?? 0));
-}
-
-/** "Due now", "in 5m", "in 5h" or "in 3d" for a next-run time. */
-export function dueLabel(at: number, now: number): string {
-  const diff = at - now;
-  if (diff <= 0) return "Due now";
-  if (diff < HOUR_MS) return `in ${Math.max(1, Math.round(diff / MINUTE_MS))}m`;
-  if (diff < DAY_MS) return `in ${Math.max(1, Math.round(diff / HOUR_MS))}h`;
-  return `in ${Math.max(1, Math.round(diff / DAY_MS))}d`;
+/** The last message's text as the card shows it: one line of plain text. */
+export function previewText(agent: DashboardAgent): string | undefined {
+  const text = agent.activity.lastMessage?.text.replace(/\s+/g, " ").trim();
+  return text ? text : undefined;
 }
