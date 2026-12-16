@@ -1,5 +1,5 @@
 // A Links row (issue or pull request, nested ones indented and dropping their parent's shared title
-// prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, and the
+// prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, watching, and the
 // "Show in chat" / "GitHub" actions. Memory-only unfold state lives in WorkCard.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.3
 import { createMotion, Easing, reduceMotion, View, type JSX } from "nsh";
@@ -13,7 +13,7 @@ import {
 } from "@hoorse/protocol/work";
 import { Icon, Pressable, UiText, cx } from "../../ui";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
-import { linkStatus, linkedLabel, type LinkRowStatus, type StatusPart } from "./format";
+import { linkStatus, linkedLabel, watchLabel, type LinkRowStatus, type StatusPart } from "./format";
 import { actionHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
@@ -254,6 +254,13 @@ function LinkDetails(props: {
       <DetailRow label="Linked">
         <DetailValue text={linkedLabel(props.link)} />
       </DetailRow>
+      <If when={watchLabel(props.link.watch)}>
+        {(value) => (
+          <DetailRow label="Watching">
+            <DetailValue text={value()} />
+          </DetailRow>
+        )}
+      </If>
       <View class="mt-[4px] flex-row items-center gap-[14px]">
         <If when={props.link.messageID}>
           <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>

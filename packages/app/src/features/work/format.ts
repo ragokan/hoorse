@@ -1,12 +1,14 @@
 // Pure display helpers for the Work card: branch truncation, the Linked clock, check status,
-// link and repository status parts, and the "N uncommitted files" copy.
+// link and repository status parts, the "N uncommitted files" copy and the Watching value.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
 import {
   checksLabel,
+  WATCH_EVENTS,
   type BranchPr,
   type ChecksSummary,
   type LinkState,
   type RepoState,
+  type WatchEvent,
   type WorkLink,
 } from "@hoorse/protocol/work";
 
@@ -116,4 +118,11 @@ export function repositoryHeading(repo: RepoState): { title: string; note: strin
 export function linkedLabel(link: WorkLink): string {
   const time = clockTime(link.added);
   return link.agent ? `${link.agent} · ${time}` : time;
+}
+
+/** The Watching row's value: the link's watch in WATCH_EVENTS order, lower case, "comment" as "comments"; null when nothing is watched. */
+export function watchLabel(watch: readonly WatchEvent[] | undefined): string | null {
+  const events = WATCH_EVENTS.filter((event) => watch?.includes(event) === true);
+  if (events.length === 0) return null;
+  return events.map((event) => (event === "comment" ? "comments" : event)).join(", ");
 }

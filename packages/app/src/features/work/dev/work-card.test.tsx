@@ -78,3 +78,25 @@ test("the tab and sheet variants show the same sections", async () => {
   using sheet = await start("card", "sheet", 390, 844);
   await sheet.waitFor("id:work-link-rendair/rendair#680");
 });
+
+test("the link details name what a link watches; an unwatched link has no Watching row", async () => {
+  using app = await start("watch", "column");
+  const pullRequest = "rendair/rendair#677";
+  await app.press("id:work-link-" + pullRequest);
+  await app.waitFor("id:work-link-details-" + pullRequest);
+  expect(app.shows("text:Watching")).toBe(true);
+  expect(app.shows("text:checks, review, merge")).toBe(true);
+  await app.press("id:work-link-" + pullRequest);
+  await app.waitFor("id:work-link-details-" + pullRequest, { state: "gone" });
+  const issue = "rendair/rendair#675";
+  await app.press("id:work-link-" + issue);
+  await app.waitFor("id:work-link-details-" + issue);
+  expect(app.shows("text:comments, close")).toBe(true);
+  await app.press("id:work-link-" + issue);
+  await app.waitFor("id:work-link-details-" + issue, { state: "gone" });
+  const unwatched = "rendair/rendair#679";
+  await app.press("id:work-link-" + unwatched);
+  await app.waitFor("id:work-link-details-" + unwatched);
+  expect(app.shows("text:Linked")).toBe(true);
+  expect(app.shows("text:Watching")).toBe(false);
+});
