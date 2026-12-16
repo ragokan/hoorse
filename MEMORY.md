@@ -428,6 +428,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   add a second `trustme.agents.list` reader.
 - OpenCode has no automation update route: a schedule edit creates a replacement and removes the old one, and
   removes the replacement again if that fails (`schedules/rpc.ts`). Keep that order.
+- A `Scroll` that holds a text field and the control that acts on it sets `keyboardShouldPersistTaps="handled"`, as
+  `BottomSheetScroll` does: without it, on Android the first tap while the keyboard is up only closes the keyboard.
+- A Trustme build's built-in host is the only row for its server: `HostRegistry` drops any other saved row with that
+  serverId (with its password) and loads the built-in row first.
 - The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
   app tests are its only gate. Format app files at 120 columns like their neighbours.
 
