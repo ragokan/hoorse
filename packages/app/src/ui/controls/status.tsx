@@ -2,7 +2,7 @@ import { createMotion, Easing, type JSX, View } from "nsh";
 import { touchPrimaryPointer } from "../../app/platform/form-factor";
 import { Icon, type IconName } from "../icons/Icon";
 import { fontSizes } from "../appearance/store";
-import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../motion";
+import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
 import { type ColorToken, UiText } from "../text";
 import { cx } from "./shared";
 
@@ -102,13 +102,15 @@ export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToke
   const color = () => props.color ?? "status-dot-running";
   const g = STATUS_GEOMETRY;
   const turn = createMotion();
-  const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.statusRingPeriod, STATUS_RING_STEPS);
   const angle = (at: number) => (at / STATUS_RING_STEPS) * 360;
-  playOnSharedClock(turn, remainingMs, { rotate: [angle(step), angle(step)] }, {
-    keyframes: { rotate: [angle(step + 1), angle(step + 1) + 360] },
-    duration: MOTION.statusRingPeriod,
-    easing: Easing.steps(STATUS_RING_STEPS),
-    frameRate: 30,
+  whileIndicatorShown(() => {
+    const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.statusRingPeriod, STATUS_RING_STEPS);
+    return playOnSharedClock(turn, remainingMs, { rotate: [angle(step), angle(step)] }, {
+      keyframes: { rotate: [angle(step + 1), angle(step + 1) + 360] },
+      duration: MOTION.statusRingPeriod,
+      easing: Easing.steps(STATUS_RING_STEPS),
+      frameRate: 30,
+    });
   });
   return (
     <View

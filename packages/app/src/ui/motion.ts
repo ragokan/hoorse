@@ -1,6 +1,6 @@
 // Motion values (design.md §10), in milliseconds. Use them in styles
 // (`transitionDuration: MOTION.menuOpen`) or as arbitrary classes (`duration-150`).
-import { Easing, type Motion, type MotionSpec } from "nsh";
+import { Easing, effect, lifecycle, type Motion, type MotionSpec, untracked } from "nsh";
 
 /**
  * How a popup comes and goes: floating surfaces move three ways on desktop:
@@ -154,6 +154,18 @@ export function playOnSharedClock(
     }
     motion.stop();
   };
+}
+
+/**
+ * Runs `start` (an indicator on the shared clock; it returns its stop) while the app is not in the background. NSH draws
+ * a frame for every running loop, and a minimized or hidden window shows none of them, so the loops stop there and start
+ * again, from the clock's current step, when the app is back. Call it in a component body.
+ */
+export function whileIndicatorShown(start: () => () => void): void {
+  effect(() => {
+    if (lifecycle() === "background") return;
+    return untracked(start);
+  });
 }
 
 /** Mounts at the current clock step, finishes that sweep, then loops over the full track. */
