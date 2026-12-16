@@ -37,6 +37,11 @@ import { applyWorkOps } from "./writer";
 
 /** Consecutive polls an item may be answered with null before the watch ends. */
 export const MAX_MISSES = 10;
+/**
+ * An index entry this young may be ahead of its record: the writer sets the entry before it writes the
+ * record, so the poller leaves it alone until the record holds it or the window is over.
+ */
+export const ENTRY_GRACE_MS = 30_000;
 /** The longest the loop waits after a failure. */
 export const MAX_BACKOFF_MS = 5 * 60_000;
 /** A claim older than this belongs to a sender that died. */
@@ -119,6 +124,14 @@ function sameEvents(a: readonly WatchEvent[], b: readonly WatchEvent[]): boolean
   return a.length === b.length && a.every((event) => b.includes(event));
 }
 
+/** Whether the record's link carries the watch the entry describes. */
+function holds(
+  link: { kind: string; watch?: readonly WatchEvent[] } | undefined,
+  entry: WatchEntry,
+) {
+  return !!link?.watch?.length && link.kind === entry.kind && sameEvents(link.watch, entry.events);
+}
+
 function messageId(sessionID: string, ref: string, at: number): string {
   const hash = createHash("sha256").update(`watch/${sessionID}/${ref.toLowerCase()}/${at}`);
   return `msg_${hash.digest("hex").slice(0, 26)}`;
@@ -178,11 +191,18 @@ export function createWatchPoller(deps: WatchPollerDeps) {
     await dropSession(sessionID);
   }
 
+  /** Whether the entry was set so recently that its record write may not have landed. */
+  function isYoung(entry: WatchEntry): boolean {
+    const age = deps.now() - entry.since;
+    return age < ENTRY_GRACE_MS && age > -ENTRY_GRACE_MS;
+  }
+
   /**
    * The entries whose session still holds the watch. A session that is gone or archived loses all of
    * its entries; an entry the record no longer holds, or holds with other events, is repaired from the
-   * record (the record is the truth). A session that cannot be read this tick keeps its entries but
-   * is left alone.
+   * record (the record is the truth), unless the entry is younger than ENTRY_GRACE_MS: then it is left
+   * alone, neither polled nor touched. A session that cannot be read this tick keeps its entries but is
+   * left alone.
    */
   async function reconcile(
     entries: readonly WatchEntry[],
@@ -215,6 +235,11 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       const record = readWork(session);
       for (const entry of group) {
         const link = record?.links.find((candidate) => sameRef(candidate.ref, entry.ref));
+        // The record does not hold this entry (yet), and the entry is new: its write may be on its way.
+        if (!holds(link, entry) && isYoung(entry)) {
+          kept.add(entryKey(entry));
+          continue;
+        }
         if (!link?.watch?.length) {
           await drop(entry);
           continue;

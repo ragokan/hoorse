@@ -7,7 +7,13 @@ import { WATCH, WORK_KEY, type GhStatus, type LinkKind, type WatchEvent } from "
 import type { WatchSnapshot } from "./watch-diff";
 import type { WatchedRead, WatchReading } from "./watch-graphql";
 import { watchIndex } from "./watch-index";
-import { createWatchPoller, MAX_BACKOFF_MS, MAX_MISSES, type WatchClient } from "./watch-poller";
+import {
+  createWatchPoller,
+  ENTRY_GRACE_MS,
+  MAX_BACKOFF_MS,
+  MAX_MISSES,
+  type WatchClient,
+} from "./watch-poller";
 import { watchStateStore, type WatchState } from "./watch-state";
 
 const NOTICE =
@@ -611,6 +617,78 @@ test("an entry the record no longer holds is removed; one whose events changed i
   await poller.tick();
   expect(await h.index().list()).toEqual([]);
   expect(await h.states().list()).toEqual([]);
+});
+
+/** An index entry set now, before its record: the session exists but holds no watch yet. */
+async function reserve(h: Harness, events: WatchEvent[] = ALL) {
+  h.world.sessions.set("ses_1", { id: "ses_1", metadata: {}, time: {} });
+  await h.index().set({ sessionID: "ses_1", ref: REF, kind: "pr", events, since: h.world.now });
+  h.see(REF, snap());
+}
+
+test("an entry younger than the grace window that its record does not hold yet is left alone", async () => {
+  expect(ENTRY_GRACE_MS).toBe(30_000);
+  const h = harness();
+  await reserve(h);
+  const poller = h.poller();
+  const since = h.world.now;
+  await poller.tick();
+  h.world.now = since + ENTRY_GRACE_MS - 1;
+  await poller.tick();
+  // Neither dropped, nor read, nor given a state; nothing cleared in the record.
+  expect(await h.index().list()).toHaveLength(1);
+  expect(h.world.reads).toEqual([]);
+  expect(await h.states().list()).toEqual([]);
+  expect(h.world.cleared).toEqual([]);
+  // The record's write lands inside the window: the entry is polled from then on.
+  h.link("ses_1", REF, "pr", ALL);
+  await poller.tick();
+  expect(h.world.reads).toHaveLength(1);
+  expect((await h.states().get("ses_1", REF))?.snapshot).not.toBeNull();
+  expect(await h.index().list()).toHaveLength(1);
+});
+
+test("an entry the record still does not hold when the grace window is over is removed", async () => {
+  const h = harness();
+  await reserve(h);
+  const poller = h.poller();
+  h.world.now += ENTRY_GRACE_MS - 1;
+  await poller.tick();
+  expect(await h.index().list()).toHaveLength(1);
+  h.world.now += 1;
+  await poller.tick();
+  expect(await h.index().list()).toEqual([]);
+  expect(h.world.reads).toEqual([]);
+  expect(h.world.cleared).toEqual([]);
+});
+
+test("a young entry the record holds with other events is not repaired inside the window, and is after it", async () => {
+  const h = harness();
+  await reserve(h, ["checks", "review"]);
+  h.link("ses_1", REF, "pr", ["checks"]);
+  const poller = h.poller();
+  h.world.now += ENTRY_GRACE_MS - 1;
+  await poller.tick();
+  expect((await h.index().list())[0]?.events).toEqual(["checks", "review"]);
+  expect(h.world.reads).toEqual([]);
+  h.world.now += 1;
+  await poller.tick();
+  expect((await h.index().list())[0]?.events).toEqual(["checks"]);
+  expect(h.world.reads).toHaveLength(1);
+});
+
+test("the grace window protects only the entry: a gone or archived session loses a young entry at once", async () => {
+  const h = harness();
+  await reserve(h);
+  const poller = h.poller();
+  h.world.sessions.get("ses_1")!.time.archived = h.world.now;
+  await poller.tick();
+  expect(await h.index().list()).toEqual([]);
+  const gone = harness();
+  await reserve(gone);
+  gone.world.sessions.delete("ses_1");
+  await gone.poller().tick();
+  expect(await gone.index().list()).toEqual([]);
 });
 
 test("a staged rewind holds the send; the next tick without one sends once", async () => {
