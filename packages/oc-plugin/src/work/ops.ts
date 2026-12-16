@@ -235,6 +235,9 @@ export function applyOps(
       case "needs.resolve":
         applyNeedResolve(needs, op);
         break;
+      case "work.watch":
+        // The contract commit only declares the op; the watch track implements it.
+        throw new WorkError("work_invalid", "Watching isn't available yet");
       default: {
         const unknown: never = op;
         throw new WorkError("work_invalid", `Unknown work op: ${String(unknown)}`);

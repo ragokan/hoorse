@@ -4,6 +4,7 @@ import {
   readWork,
   shortRef,
   trimSharedPrefix,
+  watchEventsFor,
   WORK_KEY,
   type WorkRecord,
 } from "./shared.js";
@@ -153,4 +154,22 @@ test("checksLabel formats passed over total and hides absent or empty checks", (
   expect(checksLabel({ passed: 0, total: 3, state: "fail", failed: ["e2e"] })).toBe("0/3");
   expect(checksLabel({ passed: 0, total: 0, state: "pass" })).toBeNull();
   expect(checksLabel(undefined)).toBeNull();
+});
+
+test("a link's watch keeps the valid events once each, in order, and only the ones its kind can watch", () => {
+  const read = (link: object) =>
+    readWork(session("ses_1", { v: 1, sessionID: "ses_1", rev: 1, links: [link], needs: [] }))!
+      .links[0]!;
+  expect(read({ ...goodLink, watch: ["merge", "checks", "checks", "bogus", 7] }).watch).toEqual([
+    "checks",
+    "merge",
+  ]);
+  expect(
+    read({ ...goodLink, kind: "issue", watch: ["checks", "comment", "close", "merge"] }).watch,
+  ).toEqual(["comment", "close"]);
+  expect(read({ ...goodLink, watch: [] }).watch).toBeUndefined();
+  expect(read({ ...goodLink, watch: "checks" }).watch).toBeUndefined();
+  expect("watch" in read(goodLink)).toBe(false);
+  expect(watchEventsFor("pr")).toEqual(["checks", "review", "comment", "merge", "close"]);
+  expect(watchEventsFor("issue")).toEqual(["comment", "close"]);
 });

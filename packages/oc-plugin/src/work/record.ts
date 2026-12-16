@@ -17,6 +17,11 @@ export const workLinkSchema = {
     messageID: text,
     callID: text,
     agent: text,
+    watch: {
+      type: "array",
+      uniqueItems: true,
+      items: { enum: ["checks", "review", "comment", "merge", "close"] },
+    },
   },
 } as const;
 
