@@ -193,9 +193,8 @@ files. Trial-merge, verify the combined tree, then land.
 Use an ephemeral daemon and private home for Machine measurements. Sampling needs macOS, not the
 installed Hoorse or OpenCode services. Match Activity Monitor totals within one refresh; its Memory
 Used is independent of App Memory, Wired and Compressed, and % CPU for a process scales to one core.
-The Darwin SDK uses the same modern statfs layout on both supported architectures but binds a
-different symbol on Intel. A local SDK cross-compile checks the layout; it does not replace a native
-or Rosetta runtime check.
+Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
+`machine/darwin.ts`); Hoorse supports Apple silicon only, so there is no Intel symbol branch.
 
 - Before building release artifacts, and after restoring or deleting shared source, delete the
   generated `packages/*/dist`, then run `bun run build:shared` and `bun run typecheck`: ordinary
