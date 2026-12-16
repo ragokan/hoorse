@@ -17,7 +17,8 @@ export async function copyText(text: string): Promise<void> {
 /**
  * Files' Delete: asks first (the name, and for a folder everything in it), then deletes through
  * `host.files.delete`. On success the tree drops the row and a toast confirms; a refusal shows the
- * daemon's message. The dialog says the deletion cannot be undone: the daemon removes it for good.
+ * daemon's message. A daemon whose `server_info.deleteMovesToTrash` says so moves the entry to the
+ * Trash (the dialog and toast say so); otherwise the deletion is permanent and cannot be undone.
  */
 export async function deleteExplorerEntry(input: {
   scope: SidePanelScope;
@@ -27,13 +28,19 @@ export async function deleteExplorerEntry(input: {
   kind: "file" | "directory";
 }): Promise<boolean> {
   const name = showHiddenCharacters(input.path.split("/").filter(Boolean).pop() ?? input.path);
+  const movesToTrash = input.host.link.serverInfo()?.deleteMovesToTrash === true;
+  const folder = input.kind === "directory";
+  const title = movesToTrash
+    ? folder
+      ? `Move the folder ${name} and everything in it to the Trash?`
+      : `Move ${name} to the Trash?`
+    : folder
+      ? `Delete the folder ${name} and everything in it?`
+      : `Delete ${name}?`;
   const confirmed = await confirmDialog({
-    title:
-      input.kind === "directory"
-        ? `Delete the folder ${name} and everything in it?`
-        : `Delete ${name}?`,
-    message: "This can't be undone.",
-    confirmLabel: "Delete",
+    title,
+    message: movesToTrash ? "You can restore it from the Trash." : "This can't be undone.",
+    confirmLabel: movesToTrash ? "Move to Trash" : "Delete",
     cancelLabel: "Cancel",
     destructive: true,
   });
@@ -41,11 +48,19 @@ export async function deleteExplorerEntry(input: {
   try {
     await input.host.files.delete(input.scope.folder.trim(), escapeExplorerPath(input.path));
   } catch (error) {
-    toast.error(error instanceof Error && error.message ? error.message : "Could not delete the item");
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : movesToTrash
+          ? "Could not move the item to the Trash"
+          : "Could not delete the item",
+    );
     return false;
   }
   dropExplorerEntry(input.scope, input.path);
-  toast.show(`Deleted ${name}`, { variant: "success" });
+  toast.show(movesToTrash ? `Moved ${name} to the Trash` : `Deleted ${name}`, {
+    variant: "success",
+  });
   return true;
 }
 

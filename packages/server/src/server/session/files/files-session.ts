@@ -38,6 +38,7 @@ import {
 
 import { folderFileObserver, type FileObserver } from "../../file-explorer/observer.js";
 import { listFolderDirectory, type ListFolder } from "../../file-explorer/native-list.js";
+import type { FileDeleteEnvironment } from "../../file-explorer/trash.js";
 
 export interface FilesSessionHost {
   emit(msg: SessionOutboundMessage, source?: object): void;
@@ -51,6 +52,8 @@ export interface FilesSessionOptions {
   hoorseHome: string;
   logger: pino.Logger;
   fileObserver?: FileObserver;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
   /** The tree's listings are OpenCode's; without a bridge the daemon cannot list. */
   listFolder?: ListFolder;
 }
@@ -61,6 +64,7 @@ export class FilesSession {
   private readonly logger: pino.Logger;
   private readonly fileUploads: FileUploadStore;
   private readonly fileObserver: FileObserver;
+  private readonly fileDelete: FileDeleteEnvironment | undefined;
   private readonly listFolder: ListFolder | undefined;
 
   constructor(options: FilesSessionOptions) {
@@ -69,6 +73,7 @@ export class FilesSession {
     this.logger = options.logger;
     this.fileUploads = new FileUploadStore({ hoorseHome: options.hoorseHome });
     this.fileObserver = options.fileObserver ?? folderFileObserver;
+    this.fileDelete = options.fileDelete;
     this.listFolder = options.listFolder;
   }
 
@@ -175,7 +180,10 @@ export class FilesSession {
       fail("cwd is required");
       return;
     }
-    const result = await deleteExplorerEntry({ root: cwd, relativePath: request.path });
+    const result = await deleteExplorerEntry(
+      { root: cwd, relativePath: request.path },
+      this.fileDelete,
+    );
     if (result.status === "ok") this.fileObserver.recheckRemoved(result.absolutePath);
     this.host.emit({
       type: "fs.entry.delete.response",

@@ -236,7 +236,7 @@ function DialogHeader(p: { dialog: DialogProps }) {
     <View class="border-b border-border">
       <View class="flex-row items-center gap-2 px-6 py-4">
         <View class={props.actionsYieldToTitle ? "shrink-0 grow gap-1" : "min-w-0 flex-1 gap-1"}>
-          <UiText size="base" weight="medium" numberOfLines={1}>
+          <UiText size="base" weight="medium" numberOfLines={2}>
             {props.title}
           </UiText>
           <If when={subtitle()}>

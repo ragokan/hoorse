@@ -53,7 +53,7 @@ component body is `createSidebarModel`.
 | `hosts/registry.ts` | `HostRegistry`: local host + saved remotes (probe/upsert by serverId, remove incl. local; `HostIdentityClaimRefusedError`) (Storage `core.hosts.v1`), per-host clientIds (`core.clientIds.v1`), per-host color/badge/local name on this device (`core.hostAppearance.v1`) |
 | `hosts/probe.ts` | Add host's probe: `probeHost`, `HostProbeError`, `HostProber`, `ProbeClient`, `describeAuthFailure`, `pickProbeReason` (the app's `test-daemon-connection.ts`) |
 | `hosts/appearance.ts` | `HostAppearance`, `HostColor`, `HostBadgeDisplay`, `HOST_COLORS`, `HOST_BADGE_DISPLAYS`, `HOST_COLOR_LABELS`, `HOST_BADGE_DISPLAY_LABELS`, `defaultHostAppearance`, `parseHostAppearance`, `resolveHostBadgeDisplay`, `selectHostBadges`, `HostBadgeModel` (the app's `hosts/appearance.ts`) |
-| `hosts/connection.ts` | `HostLink` (interface), `HostConnection` (one DaemonClient per host over its routes: `activeRoute()`, `activeRouteIndex()`, `routeKeyFaults()`, `addBackupRoute`, `setVisible`, `appOpened`, `resume`, `retryOffline`, `onServerInfo`), `HostConnectionOptions` (`connectingWindowMs`), `ConnectionStatus` |
+| `hosts/connection.ts` | `HostLink` (interface), `HostConnection` (one DaemonClient per host over its routes: `activeRoute()`, `activeRouteIndex()`, `routeKeyFaults()`, `addBackupRoute`, `setVisible`, `appOpened`, `resume`, `retryOffline`, `onServerInfo`), `toServerInfo` (normalizes `server_info`, including `deleteMovesToTrash`), `HostConnectionOptions` (`connectingWindowMs`), `ConnectionStatus` |
 | `hosts/routes.ts` | Backup addresses: the route model (`entryRoutes`, `planHostRoutes`, `routedClientOptions`, `LAN_ROUTE_STAGGER_MS`), encrypted/LAN routes (`createEncryptedRoute`, `isEncryptedRoute`, `isLanConnection`), the Addresses rows (`formatRouteAddress`, `formatRouteKind`, `withBackupRoute`, `withoutBackupRoute`, `withRouteMovedUp`, `moveRouteUpIssue`), adding one (`parseBackupAddress`, `backupAddressIssue`, `backupTokenIssue`, `backupRouteFor`, `BackupRouteError`, `BackupRouteMismatchError`, `describeBackupRouteFailure`), key changes (`RouteKeyFault`, `noteRouteAttempt`, `confirmRouteKeys`) |
 | `hosts/client-info.ts` | The hello's `clientInfo` (the Mac: `platform: "desktop"`, its name, macOS version; iOS: "iPad"/"iPhone", `ios`, the OS version; Android: `android`, the release): `clientInfoOf`, `helloClientInfo`, `platformLabel`, `setMachineNameReader` |
 | `hosts/text-frames.ts` | `textFrameReaders()`: a connection's compressed text frame reader, inflated one frame at a time by `hoorse-crypto` (`useNativeTextFrames`; no `DecompressionStream`), or undefined without the module |
@@ -1067,9 +1067,10 @@ File API notes:
   other text as `text/plain`.
 - **Paths starting with `~`** are escaped (`./~x`), as the app does: the daemon reserves `~` for home.
 - **Read-only apart from Delete.** Files have no write, create, rename or duplicate (Add project's New
-  directory is `host.createProjectDirectory`, the daemon's `createDirectory`); `delete` removes a file or
-  folder permanently (`fs.entry.delete`; the daemon refuses the folder root, paths outside it and symlink
-  escapes). Every transport provides them: the daemon always serves file search, download tokens, file
+  directory is `host.createProjectDirectory`, the daemon's `createDirectory`); `delete` moves a file or
+  folder to the daemon's Trash when it has a Trash command and deletes permanently otherwise (`fs.entry.delete`;
+  the daemon advertises the choice in `server_info.deleteMovesToTrash`; it refuses the folder root, paths
+  outside it and symlink escapes). Every transport provides them: the daemon always serves file search, download tokens, file
   subscriptions, folder creation, deletion and uploads, so their errors reach the caller as they are.
 - **There is no directory watch.** `onTreeChange` reports watched files that appear, change or
   disappear (each carries `directories` to re-list, the way the app re-lists the parent). `watch` survives reconnects: it re-subscribes and delivers

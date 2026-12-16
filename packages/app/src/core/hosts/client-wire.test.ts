@@ -32,6 +32,7 @@ describe("client wire", () => {
         serverId: "  srv-fixture ",
         version: " 0.9.1 ",
         permissions: ["daemon.read"],
+        deleteMovesToTrash: true,
       };
       expect(parseServerInfoStatusPayload(payload)).toEqual({
         ...payload,
@@ -40,6 +41,21 @@ describe("client wire", () => {
         version: "0.9.1",
       });
       expect(parseServerInfoStatusPayload({ ...payload, serverId: " " })).toBeNull();
+      expect(parseServerInfoStatusPayload({ ...payload, deleteMovesToTrash: "yes" })).toBeNull();
+      // An older daemon omits the optional capability: it is not added and the payload still parses.
+      expect(
+        parseServerInfoStatusPayload({
+          status: "server_info",
+          serverId: "srv-old",
+          permissions: ["files.read"],
+        }),
+      ).toEqual({
+        status: "server_info",
+        serverId: "srv-old",
+        permissions: ["files.read"],
+        hostname: null,
+        version: null,
+      });
     });
 
     test("session messages keep native data and report invalid fields as ArkErrors", () => {

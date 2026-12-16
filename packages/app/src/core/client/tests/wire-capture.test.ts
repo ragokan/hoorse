@@ -35,6 +35,7 @@ function serverInfoPayload(overrides: Record<string, unknown> = {}) {
     hostname: "wirehost",
     version: "0.8.19",
     permissions: ["daemon.read", "daemon.manage", "session.read", "files.read"],
+    deleteMovesToTrash: true,
     completionNotifications: true,
     features: { connectedClients: true, sessionPins: true },
     ...overrides,
@@ -424,6 +425,7 @@ test("hello: dial, frame, server_info, connection states, getters, on('status') 
   expect(client.incompatibleProtocol).toBe(false);
   expect(client.lastError).toBe(null);
   expect(client.getLastServerInfoMessage()).toEqual(serverInfoPayload());
+  expect(client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
   expect(statusPayloads).toEqual([serverInfoPayload()]);
   expect(states).toEqual([
     { status: "idle" },

@@ -47,6 +47,7 @@ export async function createTestHoorseDaemon(
     hoorseHomeRoot: _root,
     staticDir: _static,
     cleanup: removeHome,
+    fileDelete,
     ...settings
   } = options;
   // No password and no opt-in, as a daemon starts by default: a test that needs another Host or a
@@ -69,6 +70,7 @@ export async function createTestHoorseDaemon(
       httpIdleTimeoutSeconds,
       problemLog,
       opencodeBridge,
+      fileDelete,
       opencodeDiscovery: opencodeDiscovery ?? {
         environment: {
           NODE_ENV: "test",

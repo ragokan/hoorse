@@ -65,24 +65,33 @@ file tabs this way.
 ## Delete (`fs.entry.delete`)
 
 The menu's last item, after a separator: destructive text and the trash glyph, on a file (tree row, filter
-result, file tab, the sheet's file actions) and on a folder row; never on the project root. It always asks
-first through `confirmDialog` (`state/host-actions.ts` `deleteExplorerEntry`): "Delete <name>?" or "Delete
-the folder <name> and everything in it?", message "This can't be undone.", Cancel and a destructive Delete.
-The dialog says it cannot be undone because the daemon deletes permanently: Bun/Node have no Trash API, the
-macOS Trash needs Finder/NSFileManager (and TCC access to `~/.Trash`), and Linux's freedesktop trash needs a
-`.trashinfo` implementation or an external `trash`/`gio` CLI; adding a dependency needs the maintainer's
-approval.
+result, file tab, the sheet's file actions) and on a folder row; never on the project root. The menu item is
+always "Delete". It always asks first through `confirmDialog` (`state/host-actions.ts`
+`deleteExplorerEntry`), with the wording for what the daemon will do, read from the host's
+`server_info.deleteMovesToTrash` before asking:
+
+- **Trash** (`deleteMovesToTrash: true`): "Move <name> to the Trash?" or "Move the folder <name> and
+  everything in it to the Trash?", message "You can restore it from the Trash.", Cancel and a destructive
+  "Move to Trash"; success toasts "Moved <name> to the Trash".
+- **Permanent** (the capability is absent or false): "Delete <name>?" or "Delete the folder <name> and
+  everything in it?", message "This can't be undone.", Cancel and a destructive Delete; success toasts
+  "Deleted <name>".
 
 `FilesApi.delete` calls `HostTransport.deleteEntry` (`fs.entry.delete.request` / `.response`, permission
 `files.write`). The daemon's `deleteExplorerEntry` resolves the path inside the canonical project folder
 (lexically and after `realpath` of the parent), refuses the root itself ("Cannot delete the project root"),
 paths outside it and symlinks whose target escapes the folder ("Access outside of the folder is not allowed");
-a link that stays inside is removed as a link. `fs.rm(path, { recursive: true })` removes a folder with
-everything in it. `FileObserver.recheckRemoved` re-checks watched files under the removed path so their tabs
-report the deleted state even when the directory watcher misses a parent folder's removal.
+a link that stays inside is removed as a link. Every guard runs before any command. With the guards passed,
+the daemon moves the entry to the Trash when the platform has its command (`file-explorer/trash.ts`): on
+macOS `/usr/bin/trash` when it exists, run with the resolved path as one argument, no shell and an absolute
+executable path; on Linux `gio trash` when `gio` is on PATH. Otherwise it deletes permanently with
+`fs.rm(path, { recursive: true })` (a folder with everything in it). A failing Trash command reports its
+stderr (or exit code) and never falls back to permanent deletion. `server_info.deleteMovesToTrash` reports the
+same platform check. `FileObserver.recheckRemoved` re-checks watched files under the removed path so their
+tabs report the deleted state even when the directory watcher misses a parent folder's removal.
 
-After success `dropExplorerEntry` removes the row (with cached listings and expanded paths under it) and
-`toast.show("Deleted <name>")` confirms; a failed call shows the daemon's message with `toast.error`.
+After success `dropExplorerEntry` removes the row (with cached listings and expanded paths under it) and the
+toast confirms; a failed call shows the daemon's message with `toast.error` and keeps the row.
 
 ## iPad and Android
 
@@ -127,14 +136,15 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
   - `markdown-images.test.ts`, `markdown-document.test.ts`
     (4: front matter table, the 64 KiB cap), `tree.test.ts` (3: folders first, then by name), `paths.test.ts` (3:
     filesystem roots).
-  - `files.test.tsx` (26): tree and its saved state, toolbar without sort or new-entry controls, source with
+  - `files.test.tsx` (27): tree and its saved state, toolbar without sort or new-entry controls, source with
     its toolbar, following disk changes and deletion, the Preview | Source control and each view's scroll
     position, HTML as source, a 2,500-line file in one Editor, a line target, Markdown over 1 MiB on Source, front
     matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with Delete
     last and no create / rename / duplicate, Files as the only fixed tab with New Side chat the only "+" item,
-    and Delete: the confirm dialog with the file and folder wording, Cancel keeps the file, Delete removes it
-    through the fixture transport and toasts, the tree drops the row and its subtree, an open tab shows "The
-    file was deleted.", and a failed delete shows the daemon's message and keeps the row.
+    and Delete: the permanent confirm dialog with the file and folder wording, the Trash wording from a host that
+    advertises `deleteMovesToTrash`, Cancel keeps the file, confirming removes it through the fixture transport
+    and toasts, the tree drops the row and its subtree, an open tab shows "The file was deleted.", and a failed
+    delete (including a failed Trash command) shows the daemon's message and keeps the row.
   - `files-links.test.tsx` (6): `files.reveal` (from another tab, a folder with `expand`, a path outside the
     folder refused), the image panel, a Markdown web link and relative link, a link to a line, and a relative
     image read from the host and drawn by the preview, with a missing one reading "Old diagram (unavailable)"
@@ -146,7 +156,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
     kept and read again (it fails with the refresh off), the "Reconnecting…" mark, a file tab waiting, the filter.
 - `nsh test --target web` screenshots, saved under `artifacts/files/` and inspected: `files.screenshots.test.tsx`
   (01 to 08: tree, context menu, filter, source, Markdown preview and source, "+" menu, tab menu),
-- Daemon delete: `packages/server/src/server/file-explorer/service.test.ts` (deletes a file and a folder; refuses the root, outside paths and symlink escapes), `observer.test.ts` (`recheckRemoved`), `session/files/files-session.test.ts` (the response and refusals) and `daemon-e2e/filesystem.e2e.test.ts` (delete over the socket; a watched file under a deleted folder reports `missing`).
+- Daemon delete: `packages/server/src/server/file-explorer/service.test.ts` (permanent fallback; refuses the root, outside paths and symlink escapes; moves entries with injected macOS `/usr/bin/trash` and Linux `gio trash` runners, including a stand-in `gio` script without a shell; guards run before the command; a failed Trash command is reported and deletes nothing), `observer.test.ts` (`recheckRemoved`), `session/files/files-session.test.ts` (the response, refusals and Trash command through the handler) and `daemon-e2e/filesystem.e2e.test.ts` (delete over the socket, `server_info.deleteMovesToTrash`, Trash command failure and success; a watched file under a deleted folder reports `missing`).
 - `logic/filter-keyboard.test.ts` (4): `releaseFilterKeyboard` blurs a focused filter on native only, leaves an unfocused one
   alone, and tolerates no field yet.
 - `dev/mobile.test.tsx` (13, headless): Android 412 × 915, iPad 834 × 1194 and 1194 × 834, Split View 375 × 1194 and
@@ -168,7 +178,8 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
 - Not checked by a test through `press`: the headless `press` delivers a press to the view it names wherever the position falls (the same result with the slop taken out), and no ancestor of the toolbar hears presses to aim at it from beside the button. The resolved `hitSlop` values are checked in `src/ui/controls/icon-button.test.ts`; it is NSH's documented `Button` `hitSlop`, passed through; typed and built.
 - Dev entries: `dev/Entry.tsx` runs the fixture app with extra files from `dev/fixture-files.ts`. Open a session
   route, then press ⌘L. A test plays the host app: `app.host.send("files.touch", { path, content })` (`content:
-  null` deletes), `"files.link", { status }` (the fixture host's connection), `"files.openLine", { path,
+  null` deletes), `"files.fail-delete", { error }`, `"files.delete-moves-to-trash", { enabled }`,
+  `"files.link", { status }` (the fixture host's connection), `"files.openLine", { path,
   lineStart? }`, `"files.reveal", { path, expand }`. Each file the host reads is recorded in Storage
   (`@hoorse:files-dev/reads`); Add to chat has no composer there, so a stand-in handler records each request
   (`@hoorse:files-dev/add-to-chat`).

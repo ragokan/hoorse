@@ -1,5 +1,6 @@
 // Frames for the Files Delete action on the web target (desktop 1200 x 800 and phone width 390 x 844):
-// the file menu, the folder menu, the confirm dialog for a file and for a folder, and the phone sheet.
+// the file menu, the folder menu, the Trash confirm dialog for a file and for a folder, the phone
+// sheet, and one permanent-delete dialog for a daemon without a Trash command.
 //   nsh test --target web src/features/files/dev/delete.screens.test.tsx
 // Saved to artifacts/files-delete/.
 import { type App, open, test } from "nsh/test";
@@ -30,6 +31,7 @@ async function closeMenu(app: App) {
 
 test("desktop: file menu and folder menu", async () => {
   const app = await openFiles();
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
   await app.rightClick("label:package.json");
   await app.waitFor("role:menu");
   await shot(app, "file-menu");
@@ -41,8 +43,18 @@ test("desktop: file menu and folder menu", async () => {
   app.dispose();
 });
 
-test("desktop: the confirm dialog for a file and for a folder", async () => {
+test("desktop: the confirm dialog for a file and for a folder, and the permanent wording", async () => {
   const app = await openFiles();
+  // A daemon without a Trash command keeps the permanent wording.
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await shot(app, "confirm-permanent");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
   await app.rightClick("label:package.json");
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
@@ -63,6 +75,7 @@ test("desktop: the confirm dialog for a file and for a folder", async () => {
 
 test("phone 390x844: row menu and the confirm sheet", async () => {
   const app = await openFiles({ ...WINDOW, width: 390, height: 844 });
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
   await app.rightClick("id:file-explorer-row-4");
   await app.waitFor("role:menu");
   await shot(app, "phone-file-menu");

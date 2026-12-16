@@ -488,6 +488,53 @@ test("delete: a folder asks with its name and everything in it, drops its subtre
   app.dispose();
 });
 
+test("delete to Trash: file and folder ask with the Trash wording, button and toast", async () => {
+  const app = await openFiles();
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  // The menu item stays Delete even when it moves to the Trash.
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Move package.json to the Trash?");
+  expect(app.texts()).toContain("You can restore it from the Trash.");
+  expect(app.texts()).not.toContain("This can't be undone.");
+  expect(app.texts()).toContain("Move to Trash");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(rowNames(app)).toContain("package.json");
+
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await app.waitFor("text:Moved package.json to the Trash");
+  await app.waitUntil(() => !rowNames(app).includes("package.json"));
+
+  await app.rightClick("label:docs");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Move the folder docs and everything in it to the Trash?");
+  expect(app.texts()).toContain("You can restore it from the Trash.");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !rowNames(app).includes("docs"));
+  await app.waitFor("text:Moved docs to the Trash");
+
+  // A failed Trash command shows the daemon's error and deletes nothing.
+  await app.host.send("files.fail-delete", { error: "trash: Permission denied" });
+  await app.rightClick("label:README.md");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitFor("text:trash: Permission denied");
+  expect(rowNames(app)).toContain("README.md");
+  app.dispose();
+});
+
 test("delete: a failure shows the daemon's message and keeps the row", async () => {
   const app = await openFiles();
   await app.host.send("files.fail-delete", { error: "Permission denied" });

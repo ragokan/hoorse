@@ -25,6 +25,7 @@ import {
 } from "./listen/network-addresses.js";
 import type { Logger } from "pino";
 import { HoorseWebSocketServer } from "./websocket-server.js";
+import type { FileDeleteEnvironment } from "./file-explorer/trash.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";
 import {
   daemonHostnamesProblem,
@@ -123,6 +124,8 @@ export interface HoorseDaemonDependencies {
   identity?: CliIdentity;
   /** What a multi-person build adds (extension.ts); the daemon process passes the installed one. */
   extension?: DaemonExtension;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
 }
 
 function publicKeyOf(keyPair: E2eeKeyPair | null): string | null {
@@ -551,6 +554,7 @@ export async function createHoorseDaemon(
           expoPushBaseUrl: config.expoPushBaseUrl,
           helloTimeoutMs: config.helloTimeoutMs,
           sessionReconnectGraceMs: config.sessionReconnectGraceMs,
+          fileDelete: dependencies.fileDelete,
           ...scopeOption(extension),
         },
         daemonAuth,

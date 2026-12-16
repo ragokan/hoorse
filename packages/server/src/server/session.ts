@@ -1,4 +1,5 @@
 import { nativeFolderList } from "./file-explorer/native-list.js";
+import type { FileDeleteEnvironment } from "./file-explorer/trash.js";
 import { MachineIconCache, MACHINE_ICON_RETRY } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
 import type { OpenDesignQuotaService } from "../opendesign/service.js";
@@ -61,6 +62,8 @@ export interface SessionOptions {
   daemonVersion?: string;
   daemonRuntimeConfig?: DaemonRuntimeConfig;
   connectedClients?: ConnectedClientsSource;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
 }
 
 function sessionRequestId(message: SessionInboundMessage): string | null {
@@ -133,6 +136,7 @@ export class Session {
       downloadTokenStore: options.downloadTokenStore,
       hoorseHome: options.hoorseHome,
       logger: this.sessionLogger,
+      fileDelete: options.fileDelete,
       listFolder:
         options.opencodeBridge &&
         nativeFolderList(options.opencodeBridge, () => this.getPermissions()),

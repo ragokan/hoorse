@@ -28,7 +28,8 @@ function tmpCwd(): string {
 let ctx: DaemonTestContext;
 
 beforeEach(async () => {
-  ctx = await createDaemonTestContext();
+  // No platform Trash command: this file's deletes run permanently and never touch the real Trash.
+  ctx = await createDaemonTestContext({ fileDelete: { platform: "win32" } });
 });
 
 afterEach(async () => {
@@ -251,6 +252,70 @@ describe("file explorer", () => {
       expect(readdirSync(cwd).sort()).toEqual(["outside-dir", "outside-file.txt"]);
       expect(readdirSync(outside)).toEqual(["secret.txt"]);
     } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test("server_info reports whether Files Delete moves entries to the Trash", async () => {
+    expect(ctx.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(false);
+    const withTrash = await createDaemonTestContext({
+      fileDelete: {
+        platform: "darwin",
+        isExecutable: (candidate) => candidate === "/usr/bin/trash",
+      },
+    });
+    try {
+      expect(withTrash.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
+    } finally {
+      await withTrash.cleanup();
+    }
+  });
+
+  test("moves entries through the daemon's Trash command over the socket and reports its failure", async () => {
+    const directory = tmpCwd();
+    const cwd = path.join(directory, "workspace");
+    const fakeTrash = path.join(directory, "trash");
+    mkdirSync(cwd);
+    mkdirSync(fakeTrash);
+    writeFileSync(path.join(cwd, "notes.txt"), "notes\n");
+    const target = path.join(await fs.realpath(cwd), "notes.txt");
+    const calls: Array<{ executable: string; args: string[] }> = [];
+    let fail = true;
+    const withTrash = await createDaemonTestContext({
+      fileDelete: {
+        platform: "darwin",
+        isExecutable: (candidate) => candidate === "/usr/bin/trash",
+        runCommand: async (executable, args) => {
+          calls.push({ executable, args });
+          if (fail) return { exitCode: 1, stdout: "", stderr: "trash: Permission denied" };
+          const moved = args[0]!;
+          await fs.rename(moved, path.join(fakeTrash, path.basename(moved)));
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      },
+    });
+    try {
+      expect(withTrash.client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
+      const failed = await withTrash.client.deleteEntry({ cwd, path: "notes.txt" });
+      expect(failed).toMatchObject({
+        cwd,
+        path: "notes.txt",
+        success: false,
+        error: "trash: Permission denied",
+      });
+      expect(readdirSync(cwd)).toEqual(["notes.txt"]);
+
+      fail = false;
+      const moved = await withTrash.client.deleteEntry({ cwd, path: "notes.txt" });
+      expect(moved).toMatchObject({ cwd, path: "notes.txt", success: true, error: null });
+      expect(readdirSync(cwd)).toEqual([]);
+      expect(readdirSync(fakeTrash)).toEqual(["notes.txt"]);
+      expect(calls).toEqual([
+        { executable: "/usr/bin/trash", args: [target] },
+        { executable: "/usr/bin/trash", args: [target] },
+      ]);
+    } finally {
+      await withTrash.cleanup();
       rmSync(directory, { recursive: true, force: true });
     }
   });

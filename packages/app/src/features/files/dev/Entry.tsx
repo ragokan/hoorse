@@ -37,6 +37,9 @@ host.on<{ path: string; content: string | null }>("files.touch", (data) => {
 host.on<{ error: string | null }>("files.fail-delete", (data) => {
   fixtureTransport(core).deleteError = data.error;
 });
+host.on<{ enabled: boolean }>("files.delete-moves-to-trash", (data) => {
+  fixtureLink(core).setDeleteMovesToTrash(data.enabled);
+});
 host.on<{ status: "online" | "offline" | "connecting" }>("files.link", (data) => {
   fixtureLink(core).setStatus(data.status);
 });
