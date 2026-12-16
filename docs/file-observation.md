@@ -8,7 +8,7 @@ Booting a Location can start its MCP servers; do not read every session folder e
 
 For the visible folder, the composer and sidebar share the native Git reads: `vcs.get` supplies
 branch and provider information, and branch-mode `vcs.diff` supplies the totals shown in the pill
-and sidebar. The Changes panel reads and acts through the daemon's own `git.*` RPCs
+and sidebar. The Git tab reads and acts through the daemon's own `git.*` RPCs
 (`packages/protocol/src/git.ts`, `packages/server/src/git/`): `git.status` gives the exact
 staged/unstaged/untracked split, `git.diff` one bounded per-file patch (512 KiB / 4000 lines, else
 `tooLarge`), `git.branches` / `git.commits` / `git.commitDiff` history, and the mutations

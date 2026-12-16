@@ -51,11 +51,11 @@ button also hides and shows the column, and that choice is kept per device.
 | Otherwise                    | The popover under the header's Work button                               |
 
 The Work button carries the count of needs while the card is not on screen. On the phone the
-side-panel toggle carries it. Work is a fixed tab of session panels after Files; it is not
+side-panel toggle carries it. Work is a fixed tab of session panels after Files and Git; it is not
 persisted, and a Work tab that disappears while selected falls back to Files. See
 [side panel](side-panel.md#tabs).
 
-A Repository row opens the Changes tab on that checkout through `openRepository`
+A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
 back to the branch's pull request.
 

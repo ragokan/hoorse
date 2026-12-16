@@ -140,7 +140,7 @@ find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) recor
     its toolbar, following disk changes and deletion, the Preview | Source control and each view's scroll
     position, HTML as source, a 2,500-line file in one Editor, a line target, Markdown over 1 MiB on Source, front
     matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with Delete
-    last and no create / rename / duplicate, Files as the only fixed tab with New Side chat the only "+" item,
+    last and no create / rename / duplicate, Files and Git as the fixed tabs with New Side chat the only "+" item,
     and Delete: the permanent confirm dialog with the file and folder wording, the Trash wording from a host that
     advertises `deleteMovesToTrash`, Cancel keeps the file, confirming removes it through the fixture transport
     and toasts, the tree drops the row and its subtree, an open tab shows "The file was deleted.", and a failed

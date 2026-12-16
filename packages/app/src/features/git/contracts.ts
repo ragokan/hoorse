@@ -1,6 +1,6 @@
 // Git changes panel contract (Track B owns this file; Track C builds against it).
 //
-// The Changes tab (features/git/changes-tab.tsx) is the single owner of the selected repository:
+// The Git tab's body (features/git/changes-tab.tsx) is the single owner of the selected repository:
 // it discovers the repositories in the session folder, renders the file list and the diff, and
 // mounts Track C's components through the slots below. Every Track C component receives the
 // selected repository root as a reactive accessor and must act only on that repository (commit,
@@ -21,44 +21,46 @@ import type { HostStore } from "../../core";
 import { openInSidePanel, type PanelTarget, type SidePanelScope } from "../../app";
 import { createSlot } from "../../app/layout/slots";
 import { confirmDialog } from "../../ui";
+import { setSelectedRepoRoot } from "./state";
 
-/** The side-panel target kind of the Changes tab. */
+/** The side-panel target kind of the Git tab's body (mapped to the fixed Git tab by the shell). */
 export const CHANGES_TAB_KIND = "changes";
 
-/** The Changes tab's resource key: one Changes tab per side panel, whatever repository it shows. */
+/** The Git tab's resource key (kept for the kind's registration; the fixed tab is one per side panel). */
 export const CHANGES_RESOURCE_KEY = "changes";
 
-/** The Changes tab's target: `repoRoot` asks the tab to select that repository (validated against discovery). */
+/** The Git tab's target: `repoRoot` asks the tab to select that repository (validated against discovery). */
 export interface GitChangesTarget extends PanelTarget {
   kind: "changes";
   repoRoot?: string;
 }
 
-/** The target that opens the Changes tab, optionally with a repository root selected. */
+/** The target that opens the Git tab, optionally with a repository root selected. */
 export function changesTarget(repoRoot?: string): GitChangesTarget {
   const root = repoRoot?.trim();
   return root ? { kind: CHANGES_TAB_KIND, repoRoot: root } : { kind: CHANGES_TAB_KIND };
 }
 
 /**
- * Opens (or selects) the Changes tab in a session's or folder's side panel, optionally with
- * `repoRoot` (the absolute root of a discovered repository) selected. The tab reveals the panel as
- * the shell presents it: a column on wide screens, a sheet below 720 pt. Returns the tab id.
+ * Focuses the fixed Git tab in a session's or folder's side panel, optionally with `repoRoot` (the
+ * absolute root of a discovered repository) selected. The tab reveals the panel as the shell
+ * presents it: a column on wide screens, a sheet below 720 pt. Returns the tab id.
  */
 export function openChangesTab(input: { scope: SidePanelScope; repoRoot?: string }): string {
-  return openInSidePanel({ scope: input.scope, target: changesTarget(input.repoRoot) });
+  if (input.repoRoot) setSelectedRepoRoot(input.scope, input.repoRoot);
+  return openInSidePanel({ scope: input.scope, target: { kind: CHANGES_TAB_KIND } });
 }
 
 /**
- * Opens the Changes tab for one repository checkout (the Work card's Repository row): the same as
- * `openChangesTab` with `repoRoot` set. `scope` is the session's side-panel scope
+ * Focuses the fixed Git tab for one repository checkout (the Work card's Repository row): the same
+ * as `openChangesTab` with `repoRoot` set. `scope` is the session's side-panel scope
  * (`{ hostId, folder: sessionDirectory, sessionId }`).
  */
 export function openRepository(scope: SidePanelScope, repoRoot: string): string {
-  return openInSidePanel({ scope, target: changesTarget(repoRoot) });
+  return openChangesTab({ scope, repoRoot });
 }
 
-/** Everything a Track C component may do inside the Changes tab. */
+/** Everything a Track C component may do inside the Git tab. */
 export interface GitChangesContext {
   /** The panel scope (`hostId`, `folder`, `sessionId`) the tab belongs to. */
   scope: SidePanelScope;
@@ -77,7 +79,7 @@ export interface GitChangesContext {
    * Also used by the pill opener to land on the only repo with changes.
    */
   selectRepoRoot: (root: string) => void;
-  /** Reactive: the Changes tab is the one showing. Gate polling and reads on this. */
+  /** Reactive: the Git tab is the one showing. Gate polling and reads on this. */
   active: () => boolean;
   /**
    * Call after a mutation changed the repository (commit, stage all, stash, pop...): the tab
@@ -109,7 +111,7 @@ export interface CommitDiffProps {
   onBack: () => void;
 }
 
-/** Track C components, mounted by the Changes tab. None means the tab shows its compact fallback. */
+/** Track C components, mounted by the Git tab. None means the tab shows its compact fallback. */
 export const CommitBoxSlot = createSlot<CommitBoxProps>("git-commit-box");
 export const SyncActionsSlot = createSlot<SyncActionsProps>("git-sync-actions");
 export const BranchButtonSlot = createSlot<BranchButtonProps>("git-branch-button");
