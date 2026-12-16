@@ -108,6 +108,49 @@ test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work butt
   expect(app.shows("id:header-work-badge")).toBe(false);
 }, 60_000);
 
+const STATE_KEY = "@hoorse:work-card/session-state";
+const CARD_KEY = "local\u0000" + WORK_IDS.card;
+
+test("1280 pt: a hidden column stays hidden after a relaunch, from the first frame, and shows again when shown", async () => {
+  let saved: Record<string, string>;
+  {
+    using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+    await app.waitFor("id:work-column");
+    await app.press("id:header-work-button");
+    await app.waitUntil(() => app.count("id:work-column") === 0);
+    await app.waitUntil(() => (app.storage()[STATE_KEY] ?? "").includes('"hidden":true'));
+    saved = { [STATE_KEY]: app.storage()[STATE_KEY]! };
+  }
+  // Relaunch over the same storage. The Work button only draws once the saved state is in, and the column never drew before it.
+  using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  expect(app.count("id:work-column")).toBe(0);
+  await app.waitFor("id:header-work-badge >> text:2");
+  expect(app.count("id:work-column")).toBe(0);
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-column");
+  await app.waitUntil(() => (app.storage()[STATE_KEY] ?? "").includes('"hidden":false'));
+  using shown = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, [STATE_KEY]: app.storage()[STATE_KEY]! } });
+  await shown.waitFor("id:work-column");
+}, 90_000);
+
+test("1280 pt: a column hidden for one session leaves another session's column showing", async () => {
+  // The device default is not set: only the card session has a saved choice.
+  const saved = { [STATE_KEY]: JSON.stringify({ version: 1, entries: [[CARD_KEY, { hidden: true }]] }) };
+  using hiddenCard = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  await hiddenCard.waitFor("id:header-work-badge");
+  expect(hiddenCard.count("id:work-column")).toBe(0);
+  using other = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.noGh, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  await other.waitFor("id:work-column");
+  // A session that has no saved choice follows the per-device one.
+  using device = await openWork(
+    { ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.noGh, ...SIDEBAR_220, ...saved, "@hoorse:work-card/card-hidden": "true" } },
+    "id:header-work-button",
+  );
+  // This session has no needs, so no count; the button is unpressed because the column is hidden.
+  expect(device.viewStyle("id:header-work-button")?.backgroundColor ?? null).toBe(null);
+  expect(device.count("id:work-column")).toBe(0);
+}, 90_000);
+
 test("side panel open: the Work column yields to the Work tab, and the Work button selects it", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column");

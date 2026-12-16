@@ -74,6 +74,7 @@ import {
   workButtonAction,
   workPlacement,
   WorkCard,
+  workCardStateReady,
   WORK_CARD_GAP,
   WORK_CARD_RIGHT,
   WORK_CARD_TOP,
@@ -552,10 +553,11 @@ export function SessionView(props: SessionViewProps) {
       compact: isCompact(),
       panelShowing: current ? sidePanelShowing(current) : false,
       contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
-      cardHidden: cardHidden(),
+      cardHidden: cardHidden(props.hostId, props.sessionId),
     };
   };
-  const workPlace = () => (props.panel ? "none" : workPlacement(workInput()));
+  // No card, column or button until the saved per-session card state has landed: the first one drawn is in its saved state.
+  const workPlace = () => (props.panel || !workCardStateReady() ? "none" : workPlacement(workInput()));
   const workCardVisible = () => {
     const place = workPlace();
     if (place === "column") return !fullscreen();
@@ -588,7 +590,7 @@ export function SessionView(props: SessionViewProps) {
           if (action === "select-tab") {
             const current = scope();
             if (current) selectSidePanelTab(current, WORK_TAB_ID);
-          } else if (action === "toggle-column") setCardHidden(!cardHidden());
+          } else if (action === "toggle-column") setCardHidden(props.hostId, props.sessionId, !cardHidden(props.hostId, props.sessionId));
           else if (action === "open-popover") popoverOpen.set(!popoverOpen());
         },
         openTab: () => {

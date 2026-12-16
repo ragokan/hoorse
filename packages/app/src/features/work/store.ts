@@ -2,7 +2,15 @@
 // from the session family, the links, and the live `work.state` polled only while a placement shows
 // it. Optimistic needs.resolve through `annotations.apply`, restored with a toast on failure.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
-import { computed, signal, untracked, type Accessor } from "nsh";
+//
+// The model is cached per host and session for the life of the app, but whichever component or effect
+// first asks for it is the owner of everything the model creates with `computed()`, and NSH disposes
+// that when the owner re-runs or unmounts: a disposed computed answers its last value for good, so the
+// card (and its button) would stay hidden, or stay shown, for that chat until the app restarted. The
+// model therefore keeps state in signals (they live as long as they are referenced) and derives it in
+// plain accessors; a component that wants a memo of one makes it in its own body (`useWorkSummary`,
+// `WorkBody`).
+import { signal, untracked, type Accessor } from "nsh";
 import { GH_NOTE, readWork, type WorkLink, type WorkRecord, type WorkStateResponse } from "@hoorse/protocol/work";
 import { errorMessage, isParentQuestion, type FormInfo, type HostStore, type MessageInfo, type SessionInfo } from "../../core";
 import { toast } from "../../ui";
@@ -10,6 +18,14 @@ import { collectNeeds, isDismissible, needKey, type FailedRun, type Need, type N
 
 /** How often `work.state` polls while a placement shows the card. */
 export const WORK_STATE_POLL_MS = 30_000;
+/**
+ * The first wait before a failed `work.state` read is tried again (it doubles up to the poll interval).
+ * The plugin answers `rpc.unavailable` while OpenCode restarts, and a repository-only session has nothing
+ * else to read it again.
+ */
+export const WORK_STATE_RETRY_MS = 2_000;
+/** Reads tried again on their own after a failure; a later observation or poll starts over. */
+const WORK_STATE_RETRIES = 5;
 
 export interface WorkModel {
   /** The session's Work record (readWork on its metadata), or null. */
@@ -20,6 +36,8 @@ export interface WorkModel {
   links: Accessor<WorkLink[]>;
   /** The last `work.state` answer (kept through failures), or null before the first. */
   state: Accessor<WorkStateResponse | null>;
+  /** The last `work.state` read failed and an older good answer is what the card shows; it is read again shortly. */
+  stale: Accessor<boolean>;
   /** GH_NOTE[gh] when gh is missing or signed out. */
   ghNote: Accessor<string | null>;
   /** needs.length. */
@@ -36,8 +54,9 @@ export interface WorkModel {
   visible: Accessor<boolean>;
   /**
    * The body of an effect (call inside `effect()`): reads the session family and the record's links,
-   * refetches `work.state` when the links change, and makes sure a failed run's idle message is read
-   * once per execution. Returns no cleanup of its own (the effect owns its reruns).
+   * reads `work.state` when the links change, when it was never read, and when the last read is older than
+   * a poll interval, and makes sure a failed run's idle message is read once per execution. Returns no
+   * cleanup of its own (the effect owns its reruns).
    */
   observe(): void;
 }
@@ -102,6 +121,23 @@ function idleFailure(page: { data: readonly MessageInfo[] } | undefined): Failed
 export interface WorkModelOptions {
   /** Poll interval while shown (default WORK_STATE_POLL_MS; tests shorten it). */
   pollMs?: number;
+  /** First wait before a failed read is tried again (default WORK_STATE_RETRY_MS; tests shorten it). */
+  retryMs?: number;
+}
+
+/** `fn` of its last input: runs again only when the input is a different one. A plain function, so no owner can dispose it. */
+function lastOf<In, Out>(fn: (input: In) => Out): (input: In) => Out {
+  let seen = false;
+  let last: In;
+  let out: Out;
+  return (input) => {
+    if (!seen || input !== last) {
+      out = fn(input);
+      last = input;
+      seen = true;
+    }
+    return out;
+  };
 }
 
 const models = new WeakMap<HostStore, Map<string, WorkModel>>();
@@ -121,22 +157,31 @@ export function workModel(host: HostStore, sessionId: string, options: WorkModel
 }
 function createWorkModel(host: HostStore, sessionId: string, options: WorkModelOptions): WorkModel {
   const pollMs = options.pollMs ?? WORK_STATE_POLL_MS;
+  const retryMs = options.retryMs ?? WORK_STATE_RETRY_MS;
   /** needs_user keys resolved optimistically, awaiting the metadata event or read. */
   const resolved = signal<ReadonlySet<string>>(new Set());
   /** Failed-run reads of descendants (and of sessions without a loaded timeline), by session id and execution boundary. */
   const failedReads = signal<ReadonlyMap<string, { boundary: string; run: FailedRun | null }>>(new Map());
+  /** The last good `work.state` answer of this session: only an answer replaces it. */
   const state = signal<WorkStateResponse | null>(null);
+  /** The last read failed (an answer is stale only when there is an older one to show: `stale`). */
+  const failedRead = signal(false);
   const shows = signal(0);
   let inFlight: Promise<void> | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the last good answer came and when a read last started (ms), and the reads that failed in a row. */
+  let readAt = 0;
+  let attemptAt = 0;
+  let failures = 0;
   let disposed = false;
 
+  // Derived by plain functions, not `computed()`: see the note at the top of this file.
   const session = () => host.session(sessionId);
-  const record = computed<WorkRecord | null>(() => {
-    const info = session();
-    return info ? readWork(info) : null;
-  });
-  const members = computed<NeedSession[]>(() => {
+  const recordOf = lastOf((info: SessionInfo | undefined) => (info ? readWork(info) : null));
+  const linksOf = lastOf((work: WorkRecord | null) => orderLinks(work?.links ?? []));
+  const record = (): WorkRecord | null => recordOf(session());
+  const members = (): NeedSession[] => {
     const info = session();
     if (!info) return [];
     const family = host.descendants([info]);
@@ -156,34 +201,51 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
         ...(isFailedIdle(host, member) ? { error } : {}),
       };
     });
-  });
-  const rawNeeds = computed(() => collectNeeds({ sessionID: sessionId, members: members() }));
-  const needs = computed<Need[]>(() => {
+  };
+  const needs = (): Need[] => {
     const skip = resolved();
-    return skip.size === 0 ? rawNeeds() : rawNeeds().filter((need) => !skip.has(needKey(need)));
-  });
-  const links = computed(() => orderLinks(record()?.links ?? []));
-  const count = computed(() => needs().length);
-  const stateRepo = computed(() => state()?.repo ?? null);
-  const hasContent = computed(() => count() > 0 || links().length > 0 || stateRepo() !== null);
-  const gh = computed(() => state()?.gh);
-  const ghNote = computed<string | null>(() => {
+    const raw = collectNeeds({ sessionID: sessionId, members: members() });
+    return skip.size === 0 ? raw : raw.filter((need) => !skip.has(needKey(need)));
+  };
+  const links = (): WorkLink[] => linksOf(record());
+  const count = (): number => needs().length;
+  // The cheap answers first: with links or a repository the rows of the family are not read at all.
+  const hasContent = (): boolean => links().length > 0 || (state()?.repo ?? null) !== null || count() > 0;
+  const gh = () => state()?.gh;
+  const ghNote = (): string | null => {
     const status = gh();
     return status && status !== "ok" ? GH_NOTE[status] : null;
-  });
-  const visible = computed(() => shows() > 0);
+  };
+  const visible = () => shows() > 0;
+  const stale = (): boolean => failedRead() && state() !== null;
+
+  const answered = (answer: unknown): void => {
+    if (disposed || !answer || typeof answer !== "object") return failed();
+    state.set(answer as WorkStateResponse);
+    failedRead.set(false);
+    readAt = Date.now();
+    failures = 0;
+  };
+  /** A failed read keeps the last good answer, marks it stale and tries again, a few times with growing waits. */
+  const failed = (): void => {
+    failedRead.set(true);
+    if (disposed || retryTimer !== undefined || failures >= WORK_STATE_RETRIES) return;
+    const wait = Math.min(retryMs * 2 ** failures, pollMs);
+    failures += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void refresh();
+    }, wait);
+  };
 
   const refresh = (): Promise<void> => {
     if (inFlight) return inFlight;
     if (!host.connected()) return Promise.resolve();
+    attemptAt = Date.now();
     const request = host.api
       .workState(sessionId)
-      .then((answer) => {
-        if (!disposed && answer && typeof answer === "object") state.set(answer);
-      })
-      .catch(() => {
-        // Keep the last answer on failure.
-      })
+      .then(answered)
+      .catch(failed)
       .finally(() => {
         if (inFlight === request) inFlight = null;
       });
@@ -228,19 +290,21 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   };
 
   /**
-   * Reads `work.state` once when first observed (so a repository-only session knows it has content)
-   * and again whenever the record's links change; polls only while some placement shows the card.
+   * Reads `work.state` when first observed (so a repository-only session knows it has content), whenever
+   * the record's links change, and when the last good answer is older than a poll interval (a chat opened
+   * again later); a session that was never read is asked again after each failure, not once for the app's
+   * life. Polls on its own only while some placement shows the card.
    */
   let lastLinks = "";
-  let loaded = false;
+  const due = (): boolean => {
+    const now = Date.now();
+    return readAt === 0 ? now - attemptAt >= retryMs : now - readAt >= pollMs;
+  };
   const observe = (): void => {
     const key = linkKey(links());
     const online = host.connected();
     watchFailures();
-    if (online && (!loaded || key !== lastLinks)) {
-      loaded = true;
-      void refresh();
-    }
+    if (online && (key !== lastLinks || due())) void refresh();
     lastLinks = key;
   };
 
@@ -284,7 +348,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     }
   };
 
-  return { record, needs, links, state, ghNote, count, hasContent, resolve, refresh, show, visible, observe };
+  return { record, needs, links, state, stale, ghNote, count, hasContent, resolve, refresh, show, visible, observe };
 }
 
 function executionBoundary(session: SessionInfo): string {
@@ -305,6 +369,7 @@ const EMPTY_WORK_MODEL: WorkModel = {
   needs: () => [],
   links: () => [],
   state: () => null,
+  stale: () => false,
   ghNote: () => null,
   count: () => 0,
   hasContent: () => false,

@@ -3,13 +3,15 @@
 import { type App, expect, open, test } from "nsh/test";
 
 const KEY = "@hoorse:dev/work-card";
+const STATE_KEY = "@hoorse:work-card/session-state";
+const LINK = "rendair/rendair#680";
 
-async function start(session: string, variant: string, width = 1280, height = 720): Promise<App> {
+async function start(session: string, variant: string, width = 1280, height = 720, saved: Record<string, string> = {}): Promise<App> {
   const app = await open("./Entry.tsx", {
     platform: "macos",
     width,
     height,
-    storage: { [KEY]: JSON.stringify({ session, variant }) },
+    storage: { [KEY]: JSON.stringify({ session, variant }), ...saved },
   });
   await app.waitFor("id:work-card", { timeout: 20_000 });
   return app;
@@ -183,4 +185,40 @@ test("a long watch set wraps to two lines on the desktop card and stays on one l
   const narrow = phone.layout("id:work-link-watching-" + pullRequest);
   expect(narrow).not.toBeNull();
   expect(narrow!.height).toBeLessThan(25);
+});
+
+test("an unfolded link is still unfolded after a refresh, in any placement, and a folded one stays folded", async () => {
+  let saved: Record<string, string>;
+  {
+    using app = await start("card", "column");
+    await app.press("id:work-link-" + LINK);
+    await app.waitFor("id:work-link-details-" + LINK);
+    await app.waitUntil(() => Boolean(app.storage()[STATE_KEY]));
+    saved = { [STATE_KEY]: app.storage()[STATE_KEY]! };
+  }
+  // A refresh: a new app over the same storage draws the card with the link already unfolded, from its first frame.
+  using column = await start("card", "column", 1280, 720, saved);
+  expect(column.shows("id:work-link-details-" + LINK)).toBe(true);
+  expect(column.shows("id:work-link-details-rendair/rendair#677")).toBe(false);
+  // The popover and the phone sheet are other placements of the same session's card.
+  using popover = await start("card", "popover", 1280, 720, saved);
+  expect(popover.shows("id:work-link-details-" + LINK)).toBe(true);
+  using sheet = await start("card", "sheet", 390, 844, saved);
+  expect(sheet.shows("id:work-link-details-" + LINK)).toBe(true);
+  // Folding it is kept too.
+  await column.press("id:work-link-" + LINK);
+  await column.waitFor("id:work-link-details-" + LINK, { state: "gone" });
+  await column.waitUntil(() => !(column.storage()[STATE_KEY] ?? "").includes(LINK));
+  using again = await start("card", "column", 1280, 720, { [STATE_KEY]: column.storage()[STATE_KEY] ?? "" });
+  expect(again.shows("id:work-link-details-" + LINK)).toBe(false);
+});
+
+test("a session's unfolded links belong to that session", async () => {
+  const saved = { [STATE_KEY]: JSON.stringify({ version: 1, entries: [["local\u0000ses_fx_work_card", { open: [LINK] }]] }) };
+  using other = await start("watch", "column", 1280, 720, saved);
+  await other.waitFor("id:work-link-rendair/rendair#677");
+  expect(other.count("id:work-link-details-" + LINK)).toBe(0);
+  expect(other.count("id:work-link-details-rendair/rendair#677")).toBe(0);
+  using own = await start("card", "column", 1280, 720, saved);
+  expect(own.shows("id:work-link-details-" + LINK)).toBe(true);
 });
