@@ -4,6 +4,10 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
+  or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
+  the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place
+  in the transcript.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

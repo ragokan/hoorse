@@ -73,11 +73,31 @@ export function promptTickMagnification(slotDistance: number): number {
 }
 
 /**
- * The prompt whose turn the reader is inside: the last indexed prompt at or before the message under
- * the top of the viewport (message ids are time-ordered).
+ * The prompt whose turn the reader is inside: the last indexed prompt at or before the anchor message
+ * (the one at the rail's reading line), in transcript order. IDs do not sort in transcript order
+ * (automation prompts are `msg_aut_*`, which sort after every `msg_2…` id, and a queued prompt keeps its
+ * admission id), so the walk runs over `transcriptIDs`, the loaded messages oldest first. A turn whose
+ * prompt is not loaded yet belongs to the newest prompt before the first loaded one: loaded history is
+ * the transcript's tail, so the unloaded prompts sit before it. An anchor outside `transcriptIDs` falls back to id order.
  */
-export function resolveActivePromptID(prompts: readonly ChatPrompt[], anchorMessageID: string | null): string | null {
+export function resolveActivePromptID(
+  prompts: readonly ChatPrompt[],
+  anchorMessageID: string | null,
+  transcriptIDs: readonly string[] = [],
+): string | null {
   if (anchorMessageID === null) return null;
+  const position = transcriptIDs.indexOf(anchorMessageID);
+  if (position >= 0) {
+    const promptIDs = new Set(prompts.map((prompt) => prompt.messageID));
+    for (let at = position; at >= 0; at--) if (promptIDs.has(transcriptIDs[at]!)) return transcriptIDs[at]!;
+    const loaded = new Set(transcriptIDs);
+    let unloaded: string | null = null;
+    for (const prompt of prompts) {
+      if (loaded.has(prompt.messageID)) break;
+      unloaded = prompt.messageID;
+    }
+    return unloaded;
+  }
   let active: string | null = null;
   for (const prompt of prompts) {
     if (prompt.messageID > anchorMessageID) break;
