@@ -150,9 +150,27 @@ describe("redeeming a code", () => {
     expect(none?.reason).toBe("unreachable");
   });
 
-  test("an answer without a token, or an unexpected status, is not a sign-in", async () => {
+  test("an answer without a token is not a sign-in", async () => {
     expect((await failureOf(redeemDeviceCode(SERVER, INPUT, fakeDaemon([json(200, {})]).request)))?.reason).toBe("unexpected");
-    expect((await failureOf(redeemDeviceCode(SERVER, INPUT, fakeDaemon([json(500, {})]).request)))?.reason).toBe("unexpected");
+  });
+
+  test("something answering in the daemon's place moves on to the next address", async () => {
+    // The tunnel's sign-in redirect (the device path without its bypass), the sign-in page it leads to, a proxy's error and a
+    // refused address are not the daemon: the tailnet address still signs in.
+    const notDaemon = [
+      new Response(null, { status: 302, headers: { location: "https://login.example.test/" } }),
+      new Response("<html>Sign in</html>", { status: 200, headers: { "content-type": "text/html" } }),
+      new Response("<html>Bad gateway</html>", { status: 502, headers: { "content-type": "text/html" } }),
+      json(403, { error: "Not here" }),
+      json(500, {}),
+    ];
+    for (const reply of notDaemon) {
+      const daemon = fakeDaemon([reply, json(200, { token: "tok_3" })]);
+      expect(await redeemDeviceCode(SERVER, INPUT, daemon.request)).toBe("tok_3");
+      expect(daemon.calls).toHaveLength(2);
+    }
+    const nowhere = fakeDaemon([new Response(null, { status: 302, headers: { location: "https://login.example.test/" } }), new Error("offline")]);
+    expect((await failureOf(redeemDeviceCode(SERVER, INPUT, nowhere.request)))?.reason).toBe("unreachable");
   });
 
   test("no message names Hoorse", () => {

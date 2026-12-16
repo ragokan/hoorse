@@ -1,6 +1,8 @@
 // Sign-in: the code the person typed becomes this device's credential. `POST /trustme/device/redeem { code, name, platform }`
 // answers `{ token }` (the daemon keeps only its hash). The call uses the platform's fetch, on the server's addresses in order:
-// one that can't be reached moves on to the next; any answer from the daemon is final.
+// one that can't be reached, or where something else answers in the daemon's place (the tunnel's sign-in redirect while the
+// device path has no bypass, a proxy's error page, a refusal of an address the daemon doesn't redeem on), moves on to the next;
+// the daemon's own answer (a token, a refused code, a rate limit) is final.
 import { redeemUrls } from "./host";
 import type { TrustmeServer } from "./types";
 
@@ -39,6 +41,7 @@ async function post(url: string, body: string, request: typeof fetch): Promise<R
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body,
+      redirect: "manual",
       signal: abort.signal,
     });
   } finally {
@@ -67,6 +70,14 @@ async function refusalOf(response: Response): Promise<RedeemError> {
   return new RedeemError("wrong", typeof text === "string" && text ? text : undefined);
 }
 
+/** The redeem endpoint's own reply: JSON, not redirected, and a token, a refused code or a rate limit. */
+function fromDaemon(response: Response): boolean {
+  // A redirect, followed or not (`redirect: "manual"` where the platform honours it), leads away from the daemon.
+  if (response.redirected) return false;
+  if (response.status !== 200 && response.status !== 400 && response.status !== 429) return false;
+  return (response.headers.get("content-type") ?? "").includes("application/json");
+}
+
 /** Redeems `input.code` into a device token, or throws a `RedeemError` whose message is for the person. */
 export async function redeemDeviceCode(server: TrustmeServer, input: RedeemInput, request: typeof fetch = fetch): Promise<string> {
   const body = JSON.stringify({ code: input.code, name: input.name, platform: input.platform });
@@ -77,6 +88,7 @@ export async function redeemDeviceCode(server: TrustmeServer, input: RedeemInput
     } catch {
       continue;
     }
+    if (!fromDaemon(response)) continue;
     if (response.ok) return tokenOf(response);
     throw await refusalOf(response);
   }
