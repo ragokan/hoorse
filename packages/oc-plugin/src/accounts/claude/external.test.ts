@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { fakePool } from "cc-proxy/testing";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { externalPool, ExternalPoolError } from "./external";
 
@@ -10,8 +11,8 @@ let cleanups: (() => void | Promise<void>)[] = [];
 const token = (value: string) => writeFileSync(join(root, "secrets/api-token"), value + "\n");
 
 beforeEach(() => {
-  // The runner's private home: cc-proxy refuses a root, a URL or a fixture outside it.
-  root = mkdtempSync(join(process.env.OPENCODE_TEST_HOME!, "oi-external-pool-"));
+  // Under `bun run test` TMPDIR is inside OPENCODE_TEST_HOME, which is where cc-proxy wants a root; the gate sets neither.
+  root = mkdtempSync(join(tmpdir(), "oi-external-pool-"));
   mkdirSync(join(root, "secrets"), { mode: 0o700 });
   token("secret");
 });
