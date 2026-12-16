@@ -1,5 +1,6 @@
 // The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a split-cost widget, a permission card pending)
-// and two extra chats, one with a reply. Pure data over the fixture core; the dev entry and the screens tests share it.
+// and two extra chats, one with a reply; the folder's other core fixture sessions get household titles. Pure data over the
+// fixture core; the dev entry and the screens tests share it.
 import type { SessionInfo } from "../../../core";
 import { FOLDERS, fixtureIds, type FakeTransport } from "../../../core/fixtures";
 import type { MessageInfo } from "../../../core/types";
@@ -40,6 +41,7 @@ export function mainMessages(now: number): MessageInfo[] {
   return [
     textMessage("msg_fx_main_1", at, "user", "What is on for the weekend? Keep it short.", "sam"),
     textMessage("msg_fx_main_2", at + MIN, "assistant", "Two errands and one trip. Tick what is done."),
+    { id: "msg_fx_main_2_idle", type: "idle", outcome: "succeeded", time: { created: at + 2 * MIN } } as MessageInfo,
     textMessage("msg_fx_main_3", at + 4 * MIN, "user", "Can you split the dinner bill three ways?"),
     {
       id: "msg_fx_main_4",
@@ -87,6 +89,18 @@ export function installAgentFixture(transport: FakeTransport, now: number): void
     transport.sessions.set(session.id, session);
     transport.data.sessions.push(session);
   }
+  // The folder's other chats are the core fixture's coding sessions: household titles, so the tabs read as this agent's.
+  const titles = ["Birthday gift ideas", "Fix the garden tap", "Book the dentist", "School run rota"];
+  const own = new Set([MAIN_SESSION_ID, GROCERIES_SESSION_ID, PACKING_SESSION_ID]);
+  let next = 0;
+  for (const [index, session] of transport.data.sessions.entries()) {
+    if (session.location?.directory !== AGENT_DIRECTORY || session.parentID || own.has(session.id)) continue;
+    const renamed = { ...session, title: titles[next++ % titles.length]! };
+    transport.data.sessions[index] = renamed;
+    transport.sessions.set(session.id, renamed);
+    const timeline = transport.timelines.get(session.id);
+    if (timeline) transport.timelines.set(session.id, { ...timeline, info: renamed });
+  }
   const base = transport.timelines.get(fixtureIds.idle);
   if (!base) throw new Error("The fixture has no timeline to copy.");
   transport.timelines.set(GROCERIES_SESSION_ID, {
@@ -99,7 +113,8 @@ export function installAgentFixture(transport: FakeTransport, now: number): void
   });
   transport.timelines.set(PACKING_SESSION_ID, { ...base, messages: [], pending: [] });
   // The permission fixture has no timeline of its own (data.messages lacks it), so the main chat's timeline is made here.
-  // The chat waits on its permission, so it is not running.
+  // The chat waits on its permission inside its last turn: that turn has no idle message yet, so the timeline shows the
+  // loader under it, as a live chat does. Earlier turns end with their idle message.
   const main = transport.timelines.get(MAIN_SESSION_ID);
   transport.timelines.set(MAIN_SESSION_ID, { messages: mainMessages(now), pending: main?.pending ?? [], info: transport.sessions.get(MAIN_SESSION_ID) });
   transport.active.delete(MAIN_SESSION_ID);
