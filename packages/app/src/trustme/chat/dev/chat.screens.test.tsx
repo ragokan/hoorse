@@ -95,6 +95,9 @@ test("phone width: a widget card in the timeline", async () => {
   await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 15_000 });
   // The card takes the page's own height (a title and a line), not its first 150 pt.
   await app.waitUntil(() => (app.layout("id:genui-widget-page-" + SPLIT_WIDGET_PART_ID)?.height ?? 150) < 150, { timeout: 10_000 });
+  // The approval under it is tall at this width and pins the timeline's end: scroll back so the widget shows whole.
+  await app.scroll("id:agent-stream-list", -240);
   await app.wait(1000);
+  expect(app.layout("id:genui-widget-" + SPLIT_WIDGET_PART_ID)!.clipped).toBe(false);
   await shot(app, "phone-widget");
 });

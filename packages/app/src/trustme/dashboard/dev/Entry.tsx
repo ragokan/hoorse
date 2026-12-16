@@ -12,6 +12,7 @@ import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
 import type { PersonView } from "../../people/types";
 import type { AgentView } from "../../agents/types";
+import { installHouseholdApproval } from "../../chat/dev/fixture";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-dashboard-scenario";
 export const ROUTE_KEY = "@hoorse:dev/trustme-route-now";
@@ -73,7 +74,7 @@ function fixtureAgents(): AgentView[] {
         running: true,
         needsYou: 1,
         unread: 0,
-        lastMessage: { text: "Run the billing migration?", time: minutesAgo(4), role: "user", author: "sam" },
+        lastMessage: { text: "Can you email me my share of dinner?", time: minutesAgo(4), role: "user", author: "sam" },
       },
     },
     {
@@ -133,6 +134,7 @@ function start(scenario: string): void {
   retitle(fixtureIds.idle, "Aurora Helper");
   retitle(fixtureIds.needsPermission, "Harbor Assistant");
   retitle(fixtureIds.working, "Signal Lab");
+  installHouseholdApproval(transport);
 
   const people: PersonView[] = [
     { id: "alex", name: "Alex" },

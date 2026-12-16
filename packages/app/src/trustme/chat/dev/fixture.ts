@@ -1,4 +1,5 @@
-// The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a split-cost widget, a permission card pending)
+// The agent page's fixture: Harbor Assistant's folder with its main chat (a short exchange, a split-cost widget, an email to send
+// waiting on the person's approval)
 // and two extra chats, one with a reply; the folder's other core fixture sessions get household titles. Pure data over the
 // fixture core; the dev entry and the screens tests share it.
 import type { SessionInfo } from "../../../core";
@@ -32,6 +33,9 @@ function textMessage(id: string, at: number, type: "user" | "assistant", body: s
 
 /** The split-cost widget's part id: its timeline card is `genui-widget-<id>`. */
 export const SPLIT_WIDGET_PART_ID = "w_fx_split";
+export const SEND_MESSAGE_ID = "msg_fx_main_5";
+export const SEND_PART_ID = "call_fx_send";
+const SEND_TO = "sam@example.test";
 const SPLIT_WIDGET_HTML = "<h3>Dinner split</h3><p>Bill <b>$42</b> with the tip in, three ways: <b>$14</b> each.</p>";
 
 /** The main chat's conversation: a household question and its answers (Sam asked the first), a split-cost widget, then the open permission. */
@@ -42,7 +46,7 @@ export function mainMessages(now: number): MessageInfo[] {
     textMessage("msg_fx_main_1", at, "user", "What is on for the weekend? Keep it short.", "sam"),
     textMessage("msg_fx_main_2", at + MIN, "assistant", "Two errands and one trip. Tick what is done."),
     { id: "msg_fx_main_2_idle", type: "idle", outcome: "succeeded", time: { created: at + 2 * MIN } } as MessageInfo,
-    textMessage("msg_fx_main_3", at + 4 * MIN, "user", "Can you split the dinner bill three ways?"),
+    textMessage("msg_fx_main_3", at + 4 * MIN, "user", "Can you split the dinner bill three ways and email Sam his share?"),
     {
       id: "msg_fx_main_4",
       type: "assistant",
@@ -61,7 +65,30 @@ export function mainMessages(now: number): MessageInfo[] {
       cost: 0.02,
       tokens: { input: 1200, output: 180 },
       time: { created: answer, firstToken: answer + 400, completed: answer + 3000 },
-      finish: "stop",
+      finish: "tool-calls",
+    } as MessageInfo,
+    // The send waits on the person's approval (installHouseholdApproval), so this step and its turn are still open.
+    {
+      id: SEND_MESSAGE_ID,
+      type: "assistant",
+      agent: "build",
+      model: { providerID: "claude-agent", id: "claude-sonnet-5-5" },
+      content: [
+        {
+          type: "tool",
+          id: SEND_PART_ID,
+          name: "gmail_send_message",
+          state: {
+            status: "running",
+            input: { to: [SEND_TO], subject: "Dinner split", body: "Hi Sam, dinner came to $42 with the tip in, so your share is $14." },
+            metadata: {},
+          },
+          time: { created: answer + 3500, ran: answer + 3700 },
+        },
+      ],
+      cost: 0.01,
+      tokens: { input: 1400, output: 90 },
+      time: { created: answer + 3500, firstToken: answer + 3600 },
     } as MessageInfo,
   ];
 }
@@ -82,7 +109,25 @@ export function chatSession(id: string, title: string, created: number, updated:
 }
 
 /** Installs the agent's folder into a fake transport: the two extra chats, the main chat's conversation and the shopping list. */
+/**
+ * Swaps the core fixture's coding approval on the main chat for the one a household agent raises: the Gmail send tool's
+ * request (trustme/opencode-plugin/src/google/tools.ts) as OpenCode builds it, with the action, the recipients and the
+ * tool call, and no save pattern or message (the tool passes none and no hook adds one), so the card offers Deny and Accept.
+ */
+export function installHouseholdApproval(transport: FakeTransport): void {
+  const index = transport.permissions.findIndex((entry) => entry.sessionID === MAIN_SESSION_ID);
+  if (index < 0) throw new Error("The fixture has no approval on the main chat.");
+  transport.permissions[index] = {
+    id: transport.permissions[index]!.id,
+    sessionID: MAIN_SESSION_ID,
+    action: "gmail_send_message",
+    resources: [SEND_TO],
+    source: { type: "tool", messageID: SEND_MESSAGE_ID, id: SEND_PART_ID },
+  };
+}
+
 export function installAgentFixture(transport: FakeTransport, now: number): void {
+  installHouseholdApproval(transport);
   const groceries = chatSession(GROCERIES_SESSION_ID, "Weekend groceries", now - 3 * HOUR, now - 20 * MIN);
   const packing = chatSession(PACKING_SESSION_ID, "Packing list", now - 26 * HOUR, now - 5 * HOUR);
   for (const session of [groceries, packing]) {

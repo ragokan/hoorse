@@ -22,6 +22,7 @@ import { agentKey } from "../types";
 import { Pressable, UiText } from "../../../ui";
 import type { AgentView } from "../types";
 import type { PersonView } from "../../people/types";
+import { installHouseholdApproval } from "../../chat/dev/fixture";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-scenario";
 export const ROUTE_KEY = "@hoorse:dev/trustme-route-now";
@@ -105,6 +106,7 @@ function start(scenario: string, probe: boolean): void {
   retitle(fixtureIds.needsPermission, "Harbor Assistant");
   retitle(fixtureIds.working, "Signal Lab");
   retitle(fixtureIds.notes, "Notes Keeper");
+  installHouseholdApproval(transport);
 
   const people: PersonView[] = [
     { id: "alex", name: "Alex" },
