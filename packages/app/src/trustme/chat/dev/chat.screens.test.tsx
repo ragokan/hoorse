@@ -76,10 +76,17 @@ test("phone width: the main chat with the chats switcher open", async () => {
   using app = await start({ width: 390, height: 844 });
   if (app.storage()["harness.platform"] !== "web") return;
   await app.waitFor("id:trustme-chat-switch");
-  await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 30_000 });
-  await app.wait(2000);
   await shot(app, "phone-main");
   await app.press("id:trustme-chat-switch");
   await app.waitFor("id:trustme-chats-dialog");
   await shot(app, "phone-chats");
+});
+
+// A widget card at phone width: the frame shows whether the card fits the 390 pt column.
+test("phone width: a widget card in the timeline", async () => {
+  using app = await start({ width: 390, height: 844 });
+  if (app.storage()["harness.platform"] !== "web") return;
+  await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 15_000 });
+  await app.wait(2000);
+  await shot(app, "phone-widget");
 });
