@@ -21,12 +21,12 @@ test("references keep a model ID's slashes and an optional variant", () => {
     id: "anthropic/claude",
     variant: "high",
   });
-  expect(formatReference(parseReference("azure/gpt-6.2-sol"))).toBe("azure/gpt-6.2-sol");
+  expect(formatReference(parseReference("openai/gpt-6.2-sol"))).toBe("openai/gpt-6.2-sol");
 });
 
 test("a chain is found by its model under any variant; other models have none", () => {
   expect(chainOf([chain], parseReference("opendesign/deepseek-v4.1-flash#max"))).toBe(chain);
-  expect(chainOf([chain], parseReference("azure/gpt-6.2-sol"))).toBeUndefined();
+  expect(chainOf([chain], parseReference("openai/gpt-6.2-sol"))).toBeUndefined();
 });
 
 test("the next model is the first other chain entry the catalog offers and no cooldown holds", () => {

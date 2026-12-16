@@ -1,9 +1,9 @@
 // The `usage.sidebar.get` method, shared by the server part that answers it and the TUI that asks.
-/** One line of the TUI's Usage section: a source and its windows, each a percent used or dollars. */
+/** One line of the TUI's Usage section: a source and its windows, each a percent used. */
 export interface UsageSource {
-  id: "claude" | "opendesign" | "azure";
+  id: "claude" | "opendesign";
   label: string;
-  unit: "percent" | "usd";
+  unit: "percent";
   /** The Claude pool's enabled accounts and how many of them are eligible now. Only Claude has it. */
   pool?: { accounts: number; eligible: number };
   windows: { label: string; value: number | null }[];
@@ -15,9 +15,9 @@ const source = {
   additionalProperties: false,
   required: ["id", "label", "unit", "windows"],
   properties: {
-    id: { enum: ["claude", "opendesign", "azure"] },
+    id: { enum: ["claude", "opendesign"] },
     label: { type: "string" },
-    unit: { enum: ["percent", "usd"] },
+    unit: { enum: ["percent"] },
     pool: {
       type: "object",
       additionalProperties: false,

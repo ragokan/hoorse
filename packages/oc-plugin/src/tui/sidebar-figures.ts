@@ -80,7 +80,7 @@ export interface UsageRow {
 export type SidebarSource = Omit<UsageSource, "id"> & { id: UsageSource["id"] | "opencode" };
 
 /** The sidebar's order of sources; one it does not know goes last. */
-export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign", "azure"];
+export const SOURCE_ORDER: readonly string[] = ["claude", "opencode", "opendesign"];
 export function orderSources(sources: readonly SidebarSource[]): SidebarSource[] {
   const rank = (source: SidebarSource) => {
     const index = SOURCE_ORDER.indexOf(source.id);
@@ -147,15 +147,7 @@ export function poolTone(used: number | null, pool: { accounts: number; eligible
   return pool.eligible < pool.accounts && tone === "default" ? "warning" : tone;
 }
 
-/** Hoorse's strip figure: cents under ten dollars, whole dollars from ten, grouped from a thousand. */
-export function formatUsd(value: number) {
-  const dollars = Math.round(value);
-  return dollars < 10 ? `$${value.toFixed(2)}` : `$${dollars.toLocaleString("en-US")}`;
-}
-
 function figure(source: SidebarSource, value: number | null): { text: string; tone: Tone } {
-  if (source.unit === "usd")
-    return { text: value === null ? "$–" : formatUsd(value), tone: "default" };
   // The sign leads the figure: %17. The figure shows the percent used, so the tone reads that too.
   const tone = source.pool ? poolTone(value, source.pool) : usageTone(value);
   return { text: value === null ? "%–" : `%${Math.round(value)}`, tone };

@@ -139,10 +139,9 @@ one column, and the `/` dividers line up after the widest figure. A percent's si
 
 ```
 Usage
-Claude     5h %28   / 7d %73
-OpenCode   5h %0    / 7d %0
-OpenDesign 5h %34   / 7d %16
-Azure      1d $0.14 / 7d $134
+Claude     5h %28 / 7d %73
+OpenCode   5h %0  / 7d %0
+OpenDesign 5h %34 / 7d %16
 ```
 
 - **Claude**: the cc-proxy pool's mean percent used over its enabled accounts, as Hoorse computes
@@ -152,16 +151,12 @@ Azure      1d $0.14 / 7d $134
   out, since a third window does not fit the sidebar's 42 columns.
 - **OpenDesign**: the coding plan's 5-hour and 7-day credits, read with the control key of
   `~/.amr/config.json`, which is sent only to `amr-api.open-design.ai`.
-- **Azure**: azure-usage-proxy's dollar estimate for the last 24 hours (`1d`) and 7 days, found from
-  the base URLs of the `azure` and `azure-*` providers. Proxies are summed once each, as the Hoorse
-  daemon does.
 
 A source the host lacks has no line, and a section without lines is hidden. From 70% used a figure
 shows in the theme's warning color, and above 90% in its error color. The server part answers
-`usage.sidebar.get` on the `opencode-improved` RPC. Azure is cached for 5 minutes and OpenDesign for
-a minute, and both keep their last figure through a failed read. The TUI asks for both
-`usage.sidebar.get` and the Go meters once a minute, and keeps each one's last answer while the
-server does not reply.
+`usage.sidebar.get` on the `opencode-improved` RPC. OpenDesign is cached for a minute and keeps its last
+figure through a failed read. The TUI asks for both `usage.sidebar.get` and the Go meters once a
+minute, and keeps each one's last answer while the server does not reply.
 
 OpenCode draws plugin claims after its own sidebar sections (Context, Limit, MCP, Todo), so Usage
 lands under them. To put it right under Context, turn off the built-in Context section in `cli.json`:
