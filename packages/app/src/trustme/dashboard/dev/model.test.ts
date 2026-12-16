@@ -1,7 +1,7 @@
 // The agents' state, order and preview on the Dashboard.
 import { expect, test } from "nsh/test";
 import type { AgentView } from "../../agents/types";
-import { agentState, previewText, sortAgents } from "../model";
+import { agentState, needsYouTotal, previewText, sortAgents } from "../model";
 
 const agent = (name: string, activity: Partial<AgentView["activity"]> = {}): AgentView => ({
   directory: "/a/" + name.toLowerCase().replace(/\s+/g, "-"),
@@ -27,6 +27,22 @@ test("the grid lists Needs you first, then Ready to review, In progress and Avai
     agent("Alpha"),
   ]).map((entry) => entry.name);
   expect(sorted).toEqual(["Harbor", "Notes", "Lab", "Alpha", "Zeta"]);
+});
+
+test("the Dashboard badge is what the cards count: only an agent whose card says Needs you adds to it", () => {
+  const agents = [
+    agent("Harbor", { needsYou: 2 }),
+    agent("Notes", { unread: 3 }),
+    agent("Lab", { running: true }),
+    agent("Mail", { needsYou: 1, unread: 1 }),
+    agent("Alpha"),
+  ];
+  expect(needsYouTotal(agents)).toBe(3);
+  const fromCards = agents
+    .filter((entry) => agentState(entry) === "needs_input")
+    .reduce((sum, entry) => sum + entry.activity.needsYou, 0);
+  expect(needsYouTotal(agents)).toBe(fromCards);
+  expect(needsYouTotal([agent("Notes", { unread: 3 }), agent("Lab", { running: true })])).toBe(0);
 });
 
 test("the preview is the last message on one line", () => {

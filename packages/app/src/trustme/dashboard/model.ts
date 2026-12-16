@@ -14,6 +14,11 @@ export function agentState(agent: AgentView): StatusBucket {
   return "idle";
 }
 
+/** What waits on the person across their agents: the sum of what each card counts as needing them (the badge). */
+export function needsYouTotal(agents: readonly AgentView[]): number {
+  return agents.reduce((sum, agent) => sum + agent.activity.needsYou, 0);
+}
+
 /** Agents by state (Needs you first), then by name. */
 export function sortAgents(agents: readonly AgentView[]): AgentView[] {
   const rank = (agent: AgentView) => STATE_ORDER.indexOf(agentState(agent));

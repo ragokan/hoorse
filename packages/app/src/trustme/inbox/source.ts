@@ -1,6 +1,7 @@
 // The Inbox's inputs from one host: the daemon's visible agents and the host's pending permissions and questions.
 import type { HostStore } from "../../core";
 import { trustmeAgents } from "../agents/store";
+import { needsYouTotal } from "../dashboard/model";
 import { inboxItems, type InboxItem, type InboxSource } from "./model";
 
 export function inboxSource(host: HostStore): InboxSource {
@@ -18,9 +19,10 @@ export function hostInboxItems(host: HostStore): InboxItem[] {
 }
 
 /**
- * The Dashboard badge: the open items in the Inbox. Read it inside JSX or an effect so it tracks the host's changes;
- * the agents come from `trustmeAgents(host)`, which the caller keeps retained while the badge shows.
+ * The Dashboard badge: the questions and approvals waiting on the person, as the daemon counts them per agent, the count
+ * the Dashboard's cards show (dashboard/model.ts), so the two never disagree. Read it inside JSX or an effect so it
+ * tracks the host's changes; the agents come from `trustmeAgents(host)`, which the caller keeps retained.
  */
 export function needsYouCount(host: HostStore): number {
-  return hostInboxItems(host).length;
+  return needsYouTotal(trustmeAgents(host).data() ?? []);
 }
