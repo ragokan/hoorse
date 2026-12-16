@@ -1,7 +1,7 @@
 // The `@` file, `/` command and `$` skill completion state: what the caret sits in (`activeTrigger`), the
 // options (commands and skills from the folder, one catalog each; files from the folder search, debounced 180 ms),
 // the highlighted row and what a selection writes into the draft. Reads are signals.
-import { batch, computed, effect, signal, untracked } from "nsh";
+import { batch, computed, effect, linkedSignal, signal, untracked } from "nsh";
 import type { HostStore } from "../../core";
 import { listCommandEntries, listSkillEntries, type SkillEntry } from "./host-adapters";
 import {
@@ -66,7 +66,6 @@ export function createCompletions(input: {
 }) {
   const needsProject = computed(() => input.launcher === true && !input.directory());
   const dismissedAt = signal<string | null>(null);
-  const activeIndex = signal(0);
   const commandEntries = signal<Catalog<CommandEntry> | null>(null);
   const skillEntries = signal<Catalog<SkillEntry> | null>(null);
   const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
@@ -186,10 +185,9 @@ export function createCompletions(input: {
   });
 
   // The list is drawn above the input with its best match last: the cursor starts there.
-  effect(() => {
-    const count = options().length;
+  const activeIndex = linkedSignal(() => {
     targetKey();
-    activeIndex.set(Math.max(0, count - 1));
+    return Math.max(0, options().length - 1);
   });
 
   /**
