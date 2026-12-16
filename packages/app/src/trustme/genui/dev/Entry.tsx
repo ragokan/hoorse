@@ -3,9 +3,12 @@
 // so this entry mounts the slot directly, as the timeline row does in a Trustme build).
 // Storage "@hoorse:dev/genui-scenario" names a scenario of scenarios.ts (default "all").
 // Storage "@hoorse:dev/genui-ticks" holds the tick RPCs the fixture host received (JSON array of inputs);
-// "@hoorse:dev/genui-prompts" the prompts the app sent (JSON array of texts).
+// "@hoorse:dev/genui-prompts" the prompts the app sent (JSON array of texts); "@hoorse:dev/genui-draft" the composer
+// draft's text (what a widget's sendPrompt fills). "@hoorse:dev/genui-frame-url": where a browser's widget frames load
+// from (the dev frame server, trustme/daemon/genui/dev-frame-server.ts).
 // The host sends "ticked" ({ partId, key, checked }) to play the daemon's trustme.genui.ticked broadcast.
-import { cleanup, host, mount, platform, Scroll, signal, Storage, View } from "nsh";
+import { cleanup, effect, host, mount, platform, Scroll, signal, Storage, View } from "nsh";
+import { draftForAttachment } from "../../../features/composer/draft";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { ConfirmDialogHost } from "../../../ui/controls/dialog";
 import { ToastHost } from "../../../ui/controls/toast";
@@ -14,11 +17,15 @@ import { FakeCallError, createFixtureCore, fixtureTransport } from "../../../cor
 import type { MessageInfo } from "../../../core/types";
 import type { GenuiSlotStatus } from "../contract";
 import { genuiBuild } from "../slot";
+import { setWidgetFrameUrl } from "../WidgetCard";
 import { SCENARIOS, SESSION_ID } from "./scenarios";
 
 export const SCENARIO_KEY = "@hoorse:dev/genui-scenario";
 export const TICKS_KEY = "@hoorse:dev/genui-ticks";
 export const PROMPTS_KEY = "@hoorse:dev/genui-prompts";
+export const DRAFT_KEY = "@hoorse:dev/genui-draft";
+export const FRAME_URL_KEY = "@hoorse:dev/genui-frame-url";
+
 
 const core = createFixtureCore({ autoReply: false, streamDelayMs: 1, offlineHost: false });
 const fake = fixtureTransport(core);
@@ -67,7 +74,11 @@ function seed(scenario: string): { id: string; partId: string; name: string; inp
 }
 
 const scenario = signal<string | null>(null);
-void Storage.getItem(SCENARIO_KEY).then((value) => scenario.set(value || "all"));
+// No daemon serves /genui/frame here: in a browser the widget frames load from the dev frame server the tests name.
+void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(FRAME_URL_KEY)]).then(([value, frame]) => {
+  if (frame) setWidgetFrameUrl(frame);
+  scenario.set(value || "all");
+});
 
 fake.addRpcHandler(async (method, input) => {
   if (method !== "trustme.genui.tick") return undefined;
@@ -82,6 +93,10 @@ hostStore.sendPrompt = async (sessionId, input) => {
   void Storage.setItem(PROMPTS_KEY, JSON.stringify(prompts));
   return sendPrompt(sessionId, input);
 };
+
+effect(() => {
+  void Storage.setItem(DRAFT_KEY, draftForAttachment(hostStore.id, SESSION_ID).text());
+});
 
 host.on("ticked", (data) => {
   fake.emit("trustme.genui.ticked", { sessionId: SESSION_ID, ...(data as object) });

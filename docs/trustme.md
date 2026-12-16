@@ -83,7 +83,13 @@ sibling endpoint) and a Web Push subscription register/unregister RPC carrying `
 separate from the Expo push token messages. The notification permission prompt, subscription refresh and unregister
 hook in `trustme/daemon`'s push storage follow those additions. Existing VAPID keys must be preserved outside the repo;
 none live in this repository. The early deploy's UI is Hoorse's own projects-as-agents shell; the Trustme Dashboard and
-builder Agent screens are separate tracks, and the sealed `/genui/frame` widget page is not part of this shell yet.
+builder Agent screens are separate tracks.
+
+In a browser a GenUI widget card loads the daemon's sealed `/genui/frame` by URL, on the page's own origin. A page
+given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge when the frame writes the widget in
+([MEMORY.md](../MEMORY.md)). The card names that origin through `allowOrigin`, which needs `webview.runtimeOrigin` in
+`nsh.json`; the frame's messages reach the player's page tagged with the card's own tag. The web frames tests load the
+frame from `trustme/daemon/genui/dev-frame-server.ts` instead, as NSH's dev server has no `/genui/frame`.
 
 ## Packaging and notification resources
 

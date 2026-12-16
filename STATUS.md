@@ -36,7 +36,8 @@ integration branch), not yet merged into main or released:
   Google, Archived agents, Devices on every platform, no Host group) is merged with its daemon RPCs; Google sign-in waits
   for the host's OAuth client file. Track D's agent page (header with Files, Settings and chat tabs; the phone chats
   sheet; GenUI from a runtime registry; no Open in Zed, MCP or diff chips, or Ctrl E hint in Trustme's chats) is
-  merged. Open: widget cards on the web report no height (they stay 150 pt) and need the daemon's `/genui/frame` there.
+  merged. On the web, widget cards load the daemon's `/genui/frame` by URL (size, prompts and links reach the app);
+  the live web shell needs a rebuild to get it.
 
 - **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
   `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
@@ -47,7 +48,7 @@ integration branch), not yet merged into main or released:
 - **Open:** the device path through the tunnel waits for an Access bypass on `/trustme/device/*`; until then native
   apps sign in over the tailnet only. Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
   subscription register/unregister RPC; the Expo token RPCs do not fit). The shell awaits the daemon static route and
-  CSP from the daemon track; the Dashboard/agents UI and `/genui/frame` widgets come from their tracks. The
+  CSP from the daemon track; the Dashboard/agents UI comes from its track. The
   beta-train wiring for Trustme is proposed but not applied to the Hoorse Beta train scripts.
 
 ## Open decisions

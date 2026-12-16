@@ -1,7 +1,8 @@
 // Dev entry for Trustme's agent page (src/trustme/chat) over the fixture core. Test runs resolve #trustme to off.ts, so
 // this entry registers the Trustme runtime directly (as index.ts does in a Trustme build). Harbor Assistant's main chat
 // (a split-cost widget, a permission card) and two extra chats are in its folder (fixture.ts).
-// Storage "@hoorse:dev/chat-attach": "1" attaches the folder's shopping list to the main chat's composer.
+// Storage "@hoorse:dev/chat-attach": "1" attaches the folder's shopping list to the main chat's composer;
+// "@hoorse:dev/genui-frame-url": where a browser's widget frames load from (trustme/daemon/genui/dev-frame-server.ts).
 import { effect, mount, platform, signal, Storage } from "nsh";
 import { HoorseApp } from "../../../app";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
@@ -9,12 +10,15 @@ import { registerFeatures } from "../../../features";
 import { addToChat } from "../../../features/composer/add-to-chat";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
 import { genuiBuild } from "../../genui/slot";
+import { setWidgetFrameUrl } from "../../genui/WidgetCard";
 import { registerGenui } from "../../../features/timeline/logic/genui-registry";
 import type { AgentView } from "../../agents/types";
 import type { PersonView } from "../../people/types";
 import { AGENT_DIRECTORY, installAgentFixture, MAIN_SESSION_ID } from "./fixture";
 
 export const ATTACH_KEY = "@hoorse:dev/chat-attach";
+
+export const FRAME_URL_KEY = "@hoorse:dev/genui-frame-url";
 
 void Storage.setItem("harness.platform", platform.os);
 const now = Date.now();
@@ -71,8 +75,12 @@ function AttachShoppingList() {
   return null;
 }
 
-mount(() => (
-  <HoorseApp core={core}>
-    <AttachShoppingList />
-  </HoorseApp>
-));
+// No daemon serves /genui/frame here: in a browser the widget frames load from the dev frame server the tests name.
+void Storage.getItem(FRAME_URL_KEY).then((url) => {
+  if (url) setWidgetFrameUrl(url);
+  mount(() => (
+    <HoorseApp core={core}>
+      <AttachShoppingList />
+    </HoorseApp>
+  ));
+});

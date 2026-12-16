@@ -2,18 +2,24 @@
 // target is not theirs). Web (Mac desktop layout, headless Chrome on the GUI build host):
 //   mkdir -p artifacts/genui/web && cd packages/app && nsh test --target web --browser <chrome-headless-shell> src/trustme/genui/dev/genui.screens.test.tsx
 //   → artifacts/genui/web/*.png
+//   with `bun trustme/daemon/genui/dev-frame-server.ts` started first: in a browser the widget frames load from it (the
+//   dev server has no /genui/frame)
 // Android emulator (phone):
 //   mkdir -p artifacts/mobile/android && scripts/device-test.sh android src/trustme/genui/dev/genui.screens.test.tsx
 //   → artifacts/mobile/android/genui-*.png
 import { type App, expect, open, test } from "nsh/test";
 
 const SCENARIO_KEY = "@hoorse:dev/genui-scenario";
+const DRAFT_KEY = "@hoorse:dev/genui-draft";
+const FRAME_URL_KEY = "@hoorse:dev/genui-frame-url";
+// trustme/daemon/genui/dev-frame-server.ts's address.
+const FRAME_URL = "http://127.0.0.1:47390/genui/frame";
 type Target = "web" | "android";
 
 async function start(target: Target, scenario: string, selector: string): Promise<App | null> {
   let app: App;
   try {
-    const storage = { [SCENARIO_KEY]: scenario };
+    const storage = { [SCENARIO_KEY]: scenario, [FRAME_URL_KEY]: FRAME_URL };
     app =
       target === "web"
         ? await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900, storage, colorScheme: "dark" })
@@ -79,6 +85,21 @@ for (const target of ["web", "android"] as const) {
       await refused.waitFor("text:Could not save that tick.", { timeout: 10_000 });
       await shot(refused, target, "05-tick-refused");
     }
+  });
+
+  test(`${target}: a widget's height, prompt and link reach the app`, async () => {
+    const app = await start(target, "bridge", "id:genui-widget-w_bridge");
+    if (!app) return;
+    using _app = app;
+    await app.waitUntil(() => {
+      const page = app.layout("id:genui-widget-page-w_bridge");
+      return page !== null && page !== undefined && page.height > 0 && page.height < 150;
+    }, { timeout: 10_000 });
+    await app.waitUntil(() => app.storage()[DRAFT_KEY] === "Split it three ways", { timeout: 10_000 });
+    await app.waitFor("id:confirm-dialog", { timeout: 10_000 });
+    await shot(app, target, "08-widget-bridge");
+    await app.press("id:confirm-dialog-cancel");
+    await app.waitFor("id:confirm-dialog", { state: "gone" });
   });
 
   test(`${target}: widgets`, async () => {

@@ -21,6 +21,7 @@ import {
   widgetAfter,
   widgetBefore,
   widgetFramePage,
+  widgetFrameTagged,
   widgetHeight,
   widgetSuperseded,
   withGenuiTick,
@@ -264,6 +265,35 @@ describe("widget replay and frame", () => {
     expect(WIDGET_FRAME_POLICY).toContain("connect-src 'none'");
   });
 
+  test("loaded by URL with a tag, the frame posts tagged messages, also from the widget's own page", () => {
+    const tag = "t".repeat(32);
+    const frame = runFramePage("#" + tag);
+    expect(widgetFrameTagged(frame.posted[0], tag)).toBe(
+      JSON.stringify({ type: WIDGET_FRAME_HELLO }),
+    );
+    expect(widgetFrameTagged(frame.posted[0], "u".repeat(32))).toBeUndefined();
+    frame.deliver({ type: WIDGET_FRAME_HTML, html: "<p>Dinner</p>" });
+    expect(frame.written).toEqual(["<p>Dinner</p>"]);
+    // The widget's page posts through window.nsh, which document.write leaves in place.
+    const resize = JSON.stringify({ type: "resize", height: 40 });
+    const send = frame.window.nsh!.postMessage;
+    send(resize);
+    expect(widgetFrameTagged(frame.posted[1], tag)).toBe(resize);
+    expect(widgetFrameTagged({ tag, data: 1 }, tag)).toBeUndefined();
+  });
+
+  test("without a tag, or with the player's own bridge, the frame posts as before", () => {
+    const untagged = runFramePage("#short");
+    expect(untagged.window.nsh).toBeUndefined();
+    expect(untagged.posted).toEqual([JSON.stringify({ type: WIDGET_FRAME_HELLO })]);
+    const sent: string[] = [];
+    const bridged = runFramePage("#" + "t".repeat(32), {
+      postMessage: (data: string) => sent.push(data),
+    });
+    expect(sent).toEqual([JSON.stringify({ type: WIDGET_FRAME_HELLO })]);
+    expect(bridged.posted).toEqual([]);
+  });
+
   test("widget messages parse and height clamps 150..720", () => {
     expect(parseWidgetMessage(JSON.stringify({ type: "sendPrompt", text: "hi" }))).toEqual({
       type: "sendPrompt",
@@ -335,3 +365,28 @@ describe("checklist ticks", () => {
     ).toBeInstanceOf(type.errors);
   });
 });
+
+/** Runs the frame page's script against a stand-in window, location and document. */
+function runFramePage(hash: string, nsh?: { postMessage(data: string): void }) {
+  const script = /<script>([\s\S]*)<\/script>/.exec(widgetFramePage())![1]!;
+  const posted: unknown[] = [];
+  const written: string[] = [];
+  const listeners: ((event: { data: unknown }) => void)[] = [];
+  const window: { nsh?: { postMessage(data: string): void }; [key: string]: unknown } = {
+    nsh,
+    parent: { postMessage: (message: unknown) => posted.push(message) },
+    addEventListener: (_type: string, listener: (event: { data: unknown }) => void) =>
+      listeners.push(listener),
+    removeEventListener: () => {},
+  };
+  const document = { open() {}, write: (html: string) => written.push(html), close() {} };
+  new Function("window", "location", "document", script)(window, { hash }, document);
+  return {
+    window,
+    posted,
+    written,
+    deliver: (data: unknown) => {
+      for (const listener of listeners) listener({ data: JSON.stringify(data) });
+    },
+  };
+}

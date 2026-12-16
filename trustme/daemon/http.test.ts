@@ -6,6 +6,7 @@ import type { AccessResult } from "./access";
 import { Agents } from "./agents";
 import { serveTunnelHttp } from "./http";
 import { People } from "./people";
+import { WIDGET_FRAME_HELLO } from "../../packages/protocol/src/trustme/genui-core";
 
 async function site() {
   const root = await mkdtemp(join(tmpdir(), "trustme-http-"));
@@ -76,7 +77,16 @@ test("the tunnel host serves the web shell, its bootstrap and avatars to a house
     });
     expect((await s.serve("/trustme/avatars/sam"))!.headers.get("content-type")).toBe("image/png");
     expect((await s.serve("/trustme/avatars/nobody"))!.status).toBe(404);
-    expect((await s.serve("/genui/frame"))!.status).toBe(404);
+    // The widget frame, sealed by its own policy and embeddable by the shell's origin only (frame-src 'self').
+    const frame = (await s.serve("/genui/frame"))!;
+    expect(frame.status).toBe(200);
+    const framePolicy = frame.headers.get("content-security-policy");
+    expect(framePolicy).toContain("sandbox allow-scripts");
+    expect(framePolicy).toContain("frame-ancestors 'self'");
+    expect(framePolicy).toContain("connect-src 'none'");
+    expect(await frame.text()).toContain(WIDGET_FRAME_HELLO);
+    expect(await (await s.serve("/genui/frame", "HEAD"))!.text()).toBe("");
+    expect(index.headers.get("content-security-policy")).toContain("frame-src 'self'");
   } finally {
     await rm(s.root, { recursive: true, force: true });
   }
@@ -91,6 +101,7 @@ test("without a household identity the tunnel host refuses; the API, sockets and
     s.signOut();
     expect((await s.serve("/"))!.status).toBe(403);
     expect((await s.serve("/trustme/bootstrap.json"))!.status).toBe(403);
+    expect((await s.serve("/genui/frame"))!.status).toBe(403);
   } finally {
     await rm(s.root, { recursive: true, force: true });
   }

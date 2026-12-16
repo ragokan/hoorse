@@ -722,12 +722,28 @@ export function widgetHeight(reported: number | undefined): number {
   return Number.isFinite(reported) ? Math.min(Math.max(reported, 0), WIDGET_MAX_HEIGHT) : 0;
 }
 
-/** The frame shell page: says hello, takes the widget's HTML once, then gets out of its way. */
+/**
+ * A message of a widget frame loaded by URL (`/genui/frame#<tag>`, the web build): such a frame has no
+ * `window.nsh` of the player's, so the page posts `{ tag, data }` to the player's page, and a card takes the
+ * messages carrying its own tag.
+ */
+export function widgetFrameTagged(value: unknown, tag: string): string | undefined {
+  if (!isRecord(value) || value.tag !== tag || typeof value.data !== "string") return undefined;
+  return value.data;
+}
+
+/**
+ * The frame shell page: says hello, takes the widget's HTML once, then gets out of its way. Loaded by URL with a
+ * tag (`#<16..64 of A-Za-z0-9_->`) and no `window.nsh`, it makes one that posts tagged messages to its parent; a
+ * window's properties outlive `document.open`, so the widget's own page posts through it too.
+ */
 export function widgetFramePage(): string {
   const hello = JSON.stringify({ type: WIDGET_FRAME_HELLO });
   const htmlType = JSON.stringify(WIDGET_FRAME_HTML);
   const script = [
     "(function(){",
+    "var tag=/^#([A-Za-z0-9_-]{16,64})$/.exec(location.hash);if(!window.nsh&&tag&&window.parent&&window.parent!==window)",
+    'window.nsh={postMessage:function(data){window.parent.postMessage({tag:tag[1],data:String(data)},"*");}};',
     'var sent=false;function post(message){var text=typeof message==="string"?message:JSON.stringify(message);',
     "if(window.nsh&&window.nsh.postMessage)window.nsh.postMessage(text);",
     'else if(window.parent&&window.parent!==window)window.parent.postMessage(message,"*");}',

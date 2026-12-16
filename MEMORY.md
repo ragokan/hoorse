@@ -437,7 +437,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   no Trustme screen shows). Tests resolve `#trustme` to off.ts, so only the built bundle can check this.
 - On NSH's web target a WebView page that calls `document.open/write` loads again, and the player hands it a new
   bridge port and closes the old one; the page's `window.nsh.postMessage` then reaches nothing. The GenUI widget frame
-  does this, so on the web only its hello arrives (no resize, prompt or link). Native bridges survive it.
+  does this, so on the web it loads by URL instead and posts tagged messages to the player's page itself (WidgetCard).
+  Native bridges survive it. A URL web view needs an http(s) host its grant allows (no data: or blob: page), and a test
+  reads only the environment variables `capabilities.process.env` grants.
 - The Trustme Dashboard badge, the cards and the sidebar rows count "needs you" from the daemon's per-agent
   `activity.needsYou` (`needsYouTotal`), not from the Inbox's live items, so they agree.
 - The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the

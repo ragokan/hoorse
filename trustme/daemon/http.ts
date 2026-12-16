@@ -5,6 +5,7 @@ import { existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import type { AccessResult } from "./access";
 import type { Agents } from "./agents";
+import { GENUI_FRAME_PATH, genuiFrameResponse } from "./genui/frame";
 import type { Person } from "./people";
 
 const SHELL_CSP = [
@@ -21,8 +22,6 @@ const SHELL_CSP = [
   "base-uri 'none'",
   "frame-ancestors 'none'",
 ].join("; ");
-const FRAME_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:";
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -77,14 +76,7 @@ export async function serveTunnelHttp(
   const avatar = /^\/trustme\/avatars\/([a-z0-9-]{1,32})$/.exec(pathname);
   if (avatar) return serveAvatar(request, options, avatar[1]!);
   const web = join(options.root, "web");
-  if (pathname === "/genui/frame") {
-    const frame = join(web, "genui", "frame.html");
-    if (!existsSync(frame)) return new Response("Not found", { status: 404 });
-    return file(frame, request, {
-      "Cache-Control": "no-cache, no-transform",
-      "Content-Security-Policy": FRAME_CSP,
-    });
-  }
+  if (pathname === GENUI_FRAME_PATH) return genuiFrameResponse(request.method);
   return serveShell(request, web, pathname);
 }
 

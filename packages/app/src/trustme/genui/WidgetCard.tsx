@@ -2,10 +2,15 @@
 // origin of its own, incognito), 150 pt tall until its page reports its height, up to 720. The frame
 // says hello first; the widget's HTML goes to it once. Links ask before opening; sendPrompt fills
 // the composer only, bounded by the widget prompt gate.
-import { cleanup, openUrl, signal, token, View, WebView, type WebViewRef, type JSX } from "nsh";
+// In a browser the frame loads by URL from the daemon (/genui/frame on the page's own origin, with its own sealed
+// policy): a page given as HTML would inherit the shell's script-src, and NSH's bridge to it does not outlive the
+// frame's document.write. Its messages come to the player's page tagged with the card's own tag.
+import { cleanup, openUrl, platform, signal, token, View, WebView, type WebViewRef, type JSX } from "nsh";
 import {
+  GENUI_FRAME_PATH,
   WIDGET_FRAME_HELLO,
   WIDGET_FRAME_HTML,
+  widgetFrameTagged,
   widgetFramePage,
 } from "@hoorse/protocol/trustme/genui";
 import { draftForAttachment } from "../../features/composer/draft";
@@ -22,6 +27,39 @@ import { buildSealedWidgetHtml, widgetTheme, type WidgetColors } from "./widget-
 
 /** Reported heights, by call, for the session on screen (LRU 200). */
 export const widgetSizes = createWidgetSizes();
+
+interface PlayerPage {
+  location: { href: string };
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  removeEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+}
+
+/** In a browser, the player's page: the app's realm is a frame of it. */
+const player = platform.os === "web" ? (globalThis as { parent?: PlayerPage }).parent : undefined;
+let frameUrl: string = GENUI_FRAME_PATH;
+
+/** Dev frames only: where a browser's widget frames load from when no daemon serves /genui/frame. */
+export function setWidgetFrameUrl(url: string): void {
+  frameUrl = url;
+}
+
+/** In a browser, the frame's address with the card's tag, and the origin and host its web view is granted. */
+function frameSource(tag: string): { src: string; origin: string; host: string } | undefined {
+  if (!player || !URL.canParse(frameUrl, player.location.href)) return undefined;
+  const url = new URL(frameUrl, player.location.href);
+  url.hash = tag;
+  return { src: url.href, origin: url.origin, host: url.hostname };
+}
+
+/** The messages of the frame tagged `tag`, posted to the player's page. */
+function listenToFrame(page: PlayerPage, tag: string, listener: (data: string) => void): void {
+  const take = (event: { data: unknown }) => {
+    const data = widgetFrameTagged(event.data, tag);
+    if (data !== undefined) listener(data);
+  };
+  page.addEventListener("message", take);
+  cleanup(() => page.removeEventListener("message", take));
+}
 
 function isLight(hex: string): boolean {
   const rgb = parseHexColor(hex);
@@ -126,6 +164,10 @@ export function WidgetCard(props: WidgetCardProps): JSX.Element {
     dispatchWidgetMessage(typeof event.data === "string" ? event.data : JSON.stringify(value), widgetHost);
   };
 
+  const tag = player ? crypto.randomUUID().replaceAll("-", "") : "";
+  if (player) listenToFrame(player, tag, (data) => onMessage({ data }));
+  const source = frameSource(tag);
+
   const noCode = () => props.kind === "edit" && props.html.trim() === "";
   return (
     <View class="my-2 w-full" testID={`genui-widget-${props.partId}`}>
@@ -141,9 +183,11 @@ export function WidgetCard(props: WidgetCardProps): JSX.Element {
         }
       >
         <WebView
-          html={widgetFramePage()}
+          src={source?.src}
+          html={player ? undefined : widgetFramePage()}
+          allowOrigin={source?.origin}
           incognito
-          allowNavigation={[]}
+          allowNavigation={source ? [source.host] : []}
           scrollable={false}
           accessibilityLabel={title() || "Widget"}
           testID={`genui-widget-page-${props.partId}`}

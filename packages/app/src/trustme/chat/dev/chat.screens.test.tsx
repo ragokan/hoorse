@@ -3,12 +3,17 @@
 // walk the screens); on the desktop host, from packages/app (the frames land in artifacts/agent-page/<platform>/):
 //   nsh test --target macos src/trustme/chat/dev/chat.screens.test.tsx   → artifacts/agent-page/macos/*.png
 //   nsh test --target web src/trustme/chat/dev/chat.screens.test.tsx     → artifacts/agent-page/web/*.png
+// In a browser the widget frames load from `bun trustme/daemon/genui/dev-frame-server.ts`, started first (the dev server
+// has no /genui/frame).
 import { type App, expect, open, test } from "nsh/test";
 import { GROCERIES_SESSION_ID, MAIN_SESSION_ID, SPLIT_WIDGET_PART_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
 const ATTACH_KEY = "@hoorse:dev/chat-attach";
+const FRAME_URL_KEY = "@hoorse:dev/genui-frame-url";
+// trustme/daemon/genui/dev-frame-server.ts's address.
+const FRAME_URL = "http://127.0.0.1:47390/genui/frame";
 
 async function start(options: { width: number; height: number; sessionId?: string }): Promise<App> {
   const app = await open(ENTRY, {
@@ -18,6 +23,7 @@ async function start(options: { width: number; height: number; sessionId?: strin
     storage: {
       [ROUTE_KEY]: JSON.stringify({ kind: "session", hostId: "local", sessionId: options.sessionId ?? MAIN_SESSION_ID }),
       [ATTACH_KEY]: "1",
+      [FRAME_URL_KEY]: FRAME_URL,
     },
     colorScheme: "dark",
   });
@@ -87,6 +93,8 @@ test("phone width: a widget card in the timeline", async () => {
   using app = await start({ width: 390, height: 844 });
   if (app.storage()["harness.platform"] !== "web") return;
   await app.waitFor("id:genui-widget-" + SPLIT_WIDGET_PART_ID, { timeout: 15_000 });
-  await app.wait(2000);
+  // The card takes the page's own height (a title and a line), not its first 150 pt.
+  await app.waitUntil(() => (app.layout("id:genui-widget-page-" + SPLIT_WIDGET_PART_ID)?.height ?? 150) < 150, { timeout: 10_000 });
+  await app.wait(1000);
   await shot(app, "phone-widget");
 });

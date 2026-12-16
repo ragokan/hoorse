@@ -94,7 +94,8 @@
       "env": ["HOORSE_HOME"]
     },
     "webview": {
-      "hosts": []
+      "hosts": [],
+      "runtimeOrigin": true
     }
   },
   "dependencies": {

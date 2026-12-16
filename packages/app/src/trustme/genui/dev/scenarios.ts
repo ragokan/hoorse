@@ -153,6 +153,9 @@ const spec = (id: string, title: string, value: GenuiSpec): ScenarioPart => ({ i
 const widget = (id: string, title: string, html: string): ScenarioPart => ({ id, name: "show_widget", input: { title, html } });
 
 const WIDGET_HTML = "<h3>Tip calculator</h3><p>Bill: <b>$40</b></p><button onclick=\"sendPrompt('Split it three ways')\">Split</button>";
+// Shorter than a card's first 150 pt, and once loaded it fills the composer and asks to open a link: its size, the prompt
+// and the link all have to cross the frame's bridge.
+const BRIDGE_WIDGET_HTML = "<p>Dinner for three: <b>$14</b> each.</p><script>sendPrompt('Split it three ways');openLink('https://example.test/menu')</script>";
 
 export const SCENARIOS: Record<string, ScenarioMessage[]> = {
   all: [{ parts: [spec("p_all", "Trip", SPEC_ALL)] }],
@@ -180,6 +183,7 @@ export const SCENARIOS: Record<string, ScenarioMessage[]> = {
       ],
     },
   ],
+  bridge: [{ parts: [widget("w_bridge", "Dinner split", BRIDGE_WIDGET_HTML)] }],
   widgets: [
     {
       parts: [
