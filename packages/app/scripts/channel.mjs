@@ -27,7 +27,8 @@
 //                        Composer icon on `iconFill` and the iOS app a dark icon of its own (scripts/app-icon.mjs, run by
 //                        the package scripts): the .icns, or iOS's single image, alone is drawn black in the Dark icon
 //                        style of macOS and iPadOS. Trustme's PNGs are made by scripts/channel-icons.mjs
-//   launch screen, theme, resolve.conditions, the local network text, Android notification resources: Trustme only
+//   launch screen, theme, resolve.conditions, the local network text, Android notification resources, the web view hosts of the
+//   sign-in (Cloudflare Access's and Google's sign-in pages, src/trustme/connect/access.ts SIGN_IN_HOSTS): Trustme only
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -78,6 +79,8 @@ export const CHANNELS = {
     /** The Trustme pair in ext/hoorse-push's notification resources (android/libs/hoorse-push-res.aar): white looped t, blue. */
     manifestPlaceholders: { push_icon: "trustme_notification_icon", push_icon_color: "trustme_notification_icon_color" },
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
+    /** The sign-in web view's pages besides the server (whose origin the app allows at run time): src/trustme/connect/access.ts. */
+    webviewHosts: ["*.cloudflareaccess.com", "accounts.google.com", "*.google.com", "*.gstatic.com", "accounts.youtube.com"],
     /** The web shell (trustme/web/build.mjs): its own icon source and a site at the host's root, for index.html fallback at app routes. */
     web: {
       icon: "assets/images/trustme/icon.png",
@@ -161,6 +164,10 @@ export function channelManifest(base, name, n) {
   if (channel.theme) manifest.theme = channel.theme;
   if (channel.conditions) manifest.resolve.conditions = [...manifest.resolve.conditions, ...channel.conditions];
   if (channel.localNetworkUsage) manifest.ios.infoPlist.NSLocalNetworkUsageDescription = channel.localNetworkUsage;
+  if (channel.webviewHosts) {
+    const webview = manifest.capabilities.webview;
+    manifest.capabilities.webview = { ...webview, hosts: [...(webview?.hosts ?? []), ...channel.webviewHosts] };
+  }
   if (channel.manifestPlaceholders) {
     manifest.android = {
       ...manifest.android,

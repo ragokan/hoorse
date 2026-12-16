@@ -279,14 +279,17 @@ export class HostRegistry {
 
   /**
    * Saves the build's host with `password` (a device credential the daemon issued) and connects it. The host's
-   * addresses are the build's, whatever a saved row said; a host saved already keeps its name and age.
+   * addresses are the build's, whatever a saved row said; a host saved already keeps its name and age. `routeHeaders`
+   * (such as an Access token for its TLS addresses) replace the saved ones.
    */
-  async signInBuiltIn(password: string): Promise<HostEntry> {
+  async signInBuiltIn(password: string, routeHeaders?: RouteHeaders): Promise<HostEntry> {
     await this.ready;
     const spec = this.builtIn;
     if (!spec) throw new Error("This build has no server.");
     const previous = this.remotes().find((entry) => entry.id === spec.id);
-    const entry: HostEntry = { ...this.fromBuiltIn(spec, previous), password };
+    const base = this.fromBuiltIn(spec, previous);
+    const routed = routeHeaders ? withEntryRoutes(base, { routes: spec.routes, routeHeaders }) : base;
+    const entry: HostEntry = { ...routed, password };
     this.remotes.set(previous ? this.remotes().map((row) => (row === previous ? entry : row)) : [...this.remotes(), entry]);
     await this.save();
     if (previous) this.connectionChanged(previous);

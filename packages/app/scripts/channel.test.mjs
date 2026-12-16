@@ -24,6 +24,7 @@ function restore(manifest) {
   restored.ios.launchScreen = base.ios.launchScreen;
   restored.android.launchScreen = base.android.launchScreen;
   restored.ios.infoPlist = base.ios.infoPlist;
+  restored.capabilities.webview = base.capabilities.webview;
   return restored;
 }
 
@@ -95,6 +96,12 @@ test("Trustme's manifest: its identity, icons, theme and the hoorse-trustme cond
     push_icon_color: "trustme_notification_icon_color",
   });
   assert.equal(manifest.android.targetSdk, base.android.targetSdk);
+  // The sign-in web view may show Cloudflare Access's and Google's sign-in pages (src/trustme/connect/access.ts SIGN_IN_HOSTS).
+  assert.deepEqual(manifest.capabilities.webview, {
+    ...base.capabilities.webview,
+    hosts: [...base.capabilities.webview.hosts, "*.cloudflareaccess.com", "accounts.google.com", "*.google.com", "*.gstatic.com", "accounts.youtube.com"],
+  });
+  assert.deepEqual(base.capabilities.webview.hosts, []);
   assert.deepEqual(restore(manifest), base);
 });
 

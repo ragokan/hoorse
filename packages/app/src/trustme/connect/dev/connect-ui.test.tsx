@@ -8,8 +8,9 @@ const ENTRY = "./Entry.tsx";
 const SCENARIO_KEY = "@hoorse:dev/trustme-connect-scenario";
 const CALLS_KEY = "@hoorse:dev/trustme-connect-calls";
 const ROUTE_NOW_KEY = "@hoorse:dev/trustme-connect-route";
+const WEBVIEW_KEY = "@hoorse:dev/trustme-connect-webview";
 interface Window {
-  platform: "android" | "macos";
+  platform: "android" | "macos" | "web";
   width: number;
   height: number;
 }
@@ -25,62 +26,87 @@ const routeNow = (app: App) => JSON.parse(app.storage()[ROUTE_NOW_KEY] ?? "null"
 
 await warmUp(ENTRY, at("sign-in"));
 
-test("a Trustme first run is the sign-in and nothing else: no Hoorse, no server, no password, no Direct connection", async () => {
+const webView = (app: App) =>
+  JSON.parse(app.storage()[WEBVIEW_KEY] ?? "null") as { src: string; userAgent?: string; allowOrigin: string; allowNavigation: string[] } | null;
+const stateOf = (src: string) => /[?&]state=([^&]+)/.exec(src)?.[1] ?? "";
+
+test("a signed-out Trustme app shows Cloudflare's sign-in page, not a code field: no Hoorse, no server, no password", async () => {
   for (const window of [PHONE, DESKTOP]) {
     using app = await open(ENTRY, at("sign-in", window));
     await app.waitFor("id:sign-in-screen", { timeout: 20_000 });
-    await app.waitFor("id:sign-in-code");
+    await app.waitFor("id:sign-in-cloudflare-page");
+    expect(app.count("id:sign-in-code")).toBe(0);
+    expect(app.count("id:sign-in-submit")).toBe(0);
     const text = app.texts().join("\n");
     expect(text).toContain("Sign in to Trustme");
-    expect(text).not.toMatch(/hoorse|github|direct connection|welcome|connect your computer|server|password|address|host/i);
+    expect(text).not.toMatch(/hoorse|github|direct connection|welcome|connect your computer|server|password|address|host|code/i);
     for (const id of ["welcome-screen", "welcome-direct-connection", "welcome-open-settings", "welcome-version"]) expect([id, app.count(`id:${id}`)]).toEqual([id, 0]);
-    // Nothing to press but the code field and Sign in, which waits for ten characters.
-    expect(app.accessibility("id:sign-in-submit")?.disabled).toBe(true);
+    // The page is the server's sign-in path behind Access, with a fresh state, as this device; Access's and Google's pages may show.
+    await app.waitUntil(() => webView(app) !== null);
+    const props = webView(app)!;
+    const os = window.platform;
+    const name = os === "android" ? "Android" : "Mac";
+    expect(props.src).toMatch(new RegExp(`^https://trustme\\.example\\.test/trustme/device/access\\?state=[0-9a-f]{64}&name=${name}&platform=${os}$`));
+    expect(props.allowOrigin).toBe("https://trustme.example.test");
+    expect(props.allowNavigation).toEqual(["trustme.example.test", "*.cloudflareaccess.com", "accounts.google.com", "*.google.com", "*.gstatic.com", "accounts.youtube.com"]);
+    // The platform's own browser, not an embedded web view, as Google sees it.
+    expect(props.userAgent).toMatch(os === "android" ? /Chrome\/\d+.* Mobile Safari/ : /Version\/\d+.* Safari/);
+    expect(props.userAgent).not.toMatch(/; wv\)/);
     expect(calls(app)).toEqual([]);
+    expect(routeNow(app)?.kind).toBe("welcome");
   }
 });
 
-test("a wrong or expired code says so and nothing else; the screen stays", async () => {
-  using app = await open(ENTRY, at("sign-in"));
-  await app.waitFor("id:sign-in-code", { timeout: 20_000 });
-  await app.type("id:sign-in-code", "zzzzz-zzzzz");
-  await app.waitUntil(() => app.accessibility("id:sign-in-submit")?.disabled !== true);
-  await app.press("id:sign-in-submit");
-  await app.waitFor("id:sign-in-error", { timeout: 10_000 });
-  expect(app.texts()).toContain("That code is wrong or has expired");
-  expect(calls(app)).toEqual([{ redeem: { code: "ZZZZZZZZZZ", name: "Android", platform: "android" } }]);
-  expect(app.count("id:sign-in-screen")).toBe(1);
-  expect(routeNow(app)?.kind).toBe("welcome");
-});
-
-test("a code from a sign-in link fills the field", async () => {
-  using app = await open(ENTRY, at("linked"));
-  await app.waitFor("id:sign-in-code", { timeout: 20_000 });
-  await app.waitUntil(() => app.accessibility("id:sign-in-submit")?.disabled !== true);
-  expect(app.value("id:sign-in-code")).toBe("ABCDE-FGHJK");
-});
-
-test("the right code signs in and lands on the Dashboard; a relaunch lands there with no sign-in", async () => {
-  const first = await open(ENTRY, at("sign-in"));
-  await first.waitFor("id:sign-in-code", { timeout: 20_000 });
-  // Any case, dash or none, as the person reads it.
-  await first.type("id:sign-in-code", "abcdefghjk");
-  await first.waitUntil(() => first.accessibility("id:sign-in-submit")?.disabled !== true);
-  await first.press("id:sign-in-submit");
+test("the identity Cloudflare's page hands back signs in: the Dashboard, the device token, the Access token on the TLS address only; a relaunch stays in", async () => {
+  const first = await open(ENTRY, at("returns"));
   await first.waitFor("id:trustme-dashboard", { timeout: 20_000 });
-  expect(calls(first)).toEqual([{ redeem: { code: "ABCDEFGHJK", name: "Android", platform: "android" } }]);
+  expect(calls(first)).toEqual([{ page: "answered" }]);
   expect(routeNow(first)?.kind).toBe("dashboard");
   expect(first.count("id:sign-in-screen")).toBe(0);
   const kept = first.storage();
-  const redeemed = calls(first);
+  const saved = Object.values(kept).join("\n");
+  expect(saved).toContain("tok_example");
+  // The Access token goes on the tunnel's address, never the tailnet's plain one.
+  const headers = Object.values(kept).find((value) => value.includes("cf-access-token")) ?? "";
+  expect(headers).toContain("jwt_example");
+  expect(headers).toContain("e2ee:trustme.example.test:443");
+  expect(headers).not.toContain("100.64.0.9");
   first.dispose();
-  // The relaunch: the same storage, the app opens in Trustme without asking for anything.
   using second = await open(ENTRY, at("sign-in", PHONE, kept));
   await second.waitFor("id:trustme-dashboard", { timeout: 20_000 });
   expect(second.count("id:sign-in-screen")).toBe(0);
-  expect(calls(second)).toEqual(redeemed);
+  expect(second.count("id:sign-in-cloudflare-page")).toBe(0);
 });
 
+test("a reply for another sign-in, or from a page that isn't the server's, signs nothing in", async () => {
+  using app = await open(ENTRY, at("stale"));
+  await app.waitFor("id:sign-in-cloudflare-page", { timeout: 20_000 });
+  await app.waitUntil(() => calls(app).length > 0, { timeout: 10_000 });
+  await app.wait(500);
+  expect(calls(app)).toEqual([{ page: "posted twice" }]);
+  expect(app.count("id:sign-in-cloudflare-page")).toBe(1);
+  expect(app.count("id:trustme-dashboard")).toBe(0);
+  expect(routeNow(app)?.kind).toBe("welcome");
+  expect(Object.values(app.storage()).join("\n")).not.toContain("tok_example");
+});
+
+test("the page's refusal shows with Try again, which opens a new sign-in", async () => {
+  using app = await open(ENTRY, at("refused"));
+  await app.waitFor("id:sign-in-error", { timeout: 20_000 });
+  expect(app.texts()).toContain("This account is not part of this Trustme");
+  const before = stateOf(webView(app)!.src);
+  await app.press("id:sign-in-retry");
+  await app.waitUntil(() => stateOf(webView(app)?.src ?? "") !== before, { timeout: 10_000 });
+  expect(stateOf(webView(app)!.src)).toMatch(/^[0-9a-f]{64}$/);
+  expect(routeNow(app)?.kind).toBe("welcome");
+});
+
+test("the web page never shows a sign-in: Access signed the browser in, so it only says when the server can't be reached", async () => {
+  using app = await open(ENTRY, { ...at("first-run", DESKTOP), platform: "web" as const });
+  await app.waitFor("id:web-unreachable-title", { timeout: 20_000 });
+  expect(app.count("id:sign-in-code")).toBe(0);
+  expect(app.count("id:sign-in-cloudflare-page")).toBe(0);
+});
 test("Settings → Devices lists this person's devices, adds a device with a code and a QR, and removes another", async () => {
   using app = await open(ENTRY, at("devices", DESKTOP));
   await app.waitFor("id:devices-page", { timeout: 20_000 });

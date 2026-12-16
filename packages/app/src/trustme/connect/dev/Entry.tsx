@@ -2,15 +2,20 @@
 // daemon and the fixture host. Test runs resolve #trustme to off.ts, so this entry registers Trustme's screens itself (as index.ts does in
 // a build): the sign-in on the welcome route, Settings → Devices, and the Dashboard. The Core shows no host until the person
 // has signed in (a registry with the built-in host, as in a build), then the fixture host stands for the Trustme server.
+// Cloudflare's sign-in page is a stand-in web view (no network): it records what the screen gave it and, by scenario, answers as
+// the server's page does once the person has signed in.
 // Storage "@hoorse:dev/trustme-connect-scenario":
-//   "sign-in"     signed out: the first run opens on "Sign in to Trustme"
-//   "linked"      signed out, and a sign-in link already brought the code ABCDEFGHJK
+//   "sign-in"     signed out: the first run opens on "Sign in to Trustme" with Cloudflare's page, and the person does nothing yet
+//   "returns"     signed out, then Cloudflare's page signs Alex in: the page hands over a device token and an Access token
+//   "stale"       signed out; the page posts a reply for another sign-in, then the right one from a page that isn't the server's
+//   "refused"     signed out; the server's page says the account isn't part of this Trustme
+//   "first-run"   the welcome route as a build shows it (TrustmeFirstRun), for the web page
 //   "signed-in"   signed in: the app opens, and lands on the Dashboard
 //   "devices"     signed in, on Settings → Devices
 // Storage "@hoorse:dev/trustme-connect-calls": what the fake daemon was asked, as JSON. "@hoorse:dev/trustme-connect-route": the
-// route showing now. The registry keeps its host in Storage, so a run opened with a previous run's storage is a relaunch.
-// The fake daemon takes the code ABCDE-FGHJK; any other code is wrong or expired.
-import { effect, mount, platform, Storage, untracked } from "nsh";
+// route showing now. "@hoorse:dev/trustme-connect-webview": the props the sign-in gave the web view. The registry keeps its host
+// in Storage, so a run opened with a previous run's storage is a relaunch.
+import { effect, mount, platform, Storage, untracked, View } from "nsh";
 import { HoorseApp, navigate, registerScreen, route, type Route } from "../../../app";
 import type { Core } from "../../../core";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
@@ -19,22 +24,26 @@ import { HostRegistry } from "../../../core/hosts/registry";
 import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
 import { builtInHostOf } from "../host";
-import { offerSignInCode } from "../link";
 import { registerTrustmeConnect } from "../register";
-import { SignInScreen } from "../sign-in";
+import { SignInScreen, TrustmeFirstRun, type AccessWebViewProps } from "../sign-in";
 import type { TrustmeServer } from "../types";
+import { UiText } from "../../../ui";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-connect-scenario";
 export const CALLS_KEY = "@hoorse:dev/trustme-connect-calls";
 export const ROUTE_NOW_KEY = "@hoorse:dev/trustme-connect-route";
+export const WEBVIEW_KEY = "@hoorse:dev/trustme-connect-webview";
 
 const SERVER: TrustmeServer = {
   serverId: "srv_example",
   e2eePublicKey: "A".repeat(43),
-  routes: [{ endpoint: "trustme.example.test:443", useTls: true }],
+  routes: [
+    { endpoint: "trustme.example.test:443", useTls: true },
+    { endpoint: "100.64.0.9:3739", useTls: false },
+  ],
 };
-const GOOD_CODE = "ABCDEFGHJK";
 const PAIR_CODE = "7K3QMX9P2V";
+const SIGN_IN_PAGE = "https://household.cloudflareaccess.com/cdn-cgi/access/login/trustme.example.test";
 
 const calls: unknown[] = [];
 function record(call: unknown): void {
@@ -42,16 +51,57 @@ function record(call: unknown): void {
   void Storage.setItem(CALLS_KEY, JSON.stringify(calls));
 }
 
-/** The daemon's redeem endpoint: the one good code answers a token, anything else is "wrong or expired". */
-const fakeRedeem = (async (_url: string, init?: RequestInit) => {
-  const body = JSON.parse(String(init?.body)) as { code: string; name: string; platform: string };
-  record({ redeem: { code: body.code, name: body.name, platform: body.platform } });
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  if (body.code !== GOOD_CODE) {
-    return new Response(JSON.stringify({ error: "That code is wrong or has expired" }), { status: 400, headers: { "content-type": "application/json" } });
+/**
+ * Cloudflare's sign-in page in a stand-in web view: it records the props it was given and, by scenario, plays what the real
+ * page does: Access's login first, then the server's page posting its answer.
+ */
+function standInWebView(scenario: string) {
+  return (props: AccessWebViewProps) => {
+    effect(() => {
+      const src = props.src;
+      void Storage.setItem(
+        WEBVIEW_KEY,
+        JSON.stringify({ src, userAgent: props.userAgent, allowOrigin: props.allowOrigin, allowNavigation: props.allowNavigation }),
+      );
+      untracked(() => {
+        props.onNavigationStateChange({ url: SIGN_IN_PAGE, loading: false });
+        setTimeout(() => answer(scenario, src, props), 300);
+      });
+    });
+    return (
+      <View class="flex-1 items-center justify-center p-6" testID="sign-in-cloudflare-page">
+        <UiText color="foreground-muted" class="text-center">
+          Cloudflare Access sign-in (a stand-in page in this test)
+        </UiText>
+      </View>
+    );
+  };
+}
+
+function answer(scenario: string, src: string, props: AccessWebViewProps) {
+  const state = new URL(src).searchParams.get("state") ?? "";
+  const post = (message: Record<string, unknown>) => props.onMessage({ data: JSON.stringify({ type: "trustme.access", ...message }) });
+  const signedIn = { token: "tok_example", accessToken: "jwt_example", person: "alex" };
+  switch (scenario) {
+    case "returns":
+      props.onNavigationStateChange({ url: src, loading: false });
+      record({ page: "answered" });
+      post({ state, ...signedIn });
+      return;
+    case "stale":
+      props.onNavigationStateChange({ url: src, loading: false });
+      post({ state: "another-sign-in", ...signedIn });
+      props.onNavigationStateChange({ url: "https://accounts.google.com/signin", loading: false });
+      post({ state, ...signedIn });
+      record({ page: "posted twice" });
+      return;
+    case "refused":
+      props.onNavigationStateChange({ url: src, loading: false });
+      post({ state, error: "This account is not part of this Trustme" });
+      return;
+    default:
   }
-  return new Response(JSON.stringify({ token: "tok_example" }), { status: 200, headers: { "content-type": "application/json" } });
-}) as unknown as typeof fetch;
+}
 
 function devicesDaemon(now: number) {
   let devices = [
@@ -121,12 +171,11 @@ async function start(scenario: string): Promise<void> {
   });
   await registry.ready;
   if (scenario === "signed-in" || scenario === "devices") await registry.signInBuiltIn("tok_example");
-  if (scenario === "linked") offerSignInCode(GOOD_CODE);
   registerFeatures(core);
   registerTrustme(core);
   registerTrustmeSidebar();
   registerTrustmeConnect(core, "trustme");
-  registerScreen("welcome", () => <SignInScreen server={SERVER} fetch={fakeRedeem} />);
+  registerScreen("welcome", () => (scenario === "first-run" ? <TrustmeFirstRun /> : <SignInScreen server={SERVER} webView={standInWebView(scenario)} />));
   const target: Route | null = scenario === "signed-in" ? { kind: "dashboard" } : scenario === "devices" ? { kind: "settings", page: "devices" } : null;
   mount(() => (
     <HoorseApp core={core}>
