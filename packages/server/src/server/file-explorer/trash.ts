@@ -3,17 +3,14 @@ import { access, constants, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** What a Trash command wrote; `exitCode` is null when a signal ended it. */
-export interface TrashCommandResult {
+interface TrashCommandResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
 }
 
 /** Runs `executable` with `args` directly (no shell). */
-export type TrashCommandRunner = (
-  executable: string,
-  args: string[],
-) => Promise<TrashCommandResult>;
+type TrashCommandRunner = (executable: string, args: string[]) => Promise<TrashCommandResult>;
 
 /**
  * How Files' Delete finds and runs the platform's Trash command. The defaults use this machine;
