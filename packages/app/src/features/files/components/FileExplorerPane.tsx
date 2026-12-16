@@ -332,13 +332,13 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
       </UiText>
       <View class="flex-row items-center gap-2">
         <If when={showBackFromError()}>
-          <Pressable class="rounded-full border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
+          <Pressable class="rounded-xl border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
             <UiText color="foreground-muted" weight="semibold">
               {"Back"}
             </UiText>
           </Pressable>
         </If>
-        <Pressable class="rounded-full border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
+        <Pressable class="rounded-xl border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
           <UiText color="foreground-muted" weight="semibold">
             {"Retry"}
           </UiText>

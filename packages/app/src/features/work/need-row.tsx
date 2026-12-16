@@ -38,7 +38,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
       onPress={() => props.onJump()}
     >
       <View class="w-[14px] shrink-0 items-center justify-center">
-        <View class="size-[6px] rounded-full bg-accent" />
+        <View class="size-[6px] rounded-xl bg-accent" />
       </View>
       <View class="min-w-0 flex-1 flex-col">
         <UiText

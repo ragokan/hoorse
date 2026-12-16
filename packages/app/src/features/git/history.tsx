@@ -129,7 +129,7 @@ function CommitRow(props: { commit: GitCommit; onPress: () => void }) {
       onPress={props.onPress}
     >
       <View class="w-[10px] items-center pt-1.5">
-        <View class="h-[10px] w-[10px] rounded-full border-2 border-accent bg-surface0" />
+        <View class="h-[10px] w-[10px] rounded-xl border-2 border-accent bg-surface0" />
       </View>
       <View class="min-w-0 flex-1 gap-0.5">
         <UiText size="base" numberOfLines={1} testID={`git-commit-subject-${props.commit.sha}`}>

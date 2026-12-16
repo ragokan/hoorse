@@ -39,7 +39,7 @@ function SkeletonSection(props: { opacity: number; rows: number; pulse: Animated
           <Each of={Array.from({ length: props.rows }, (_, index) => index)}>
             {() => (
               <View class="flex-row items-center gap-2 py-2 px-3 ml-1">
-                <Bone class="rounded-full" style={{ width: 8, height: 8 }} />
+                <Bone class="rounded-xl" style={{ width: 8, height: 8 }} />
                 <Bone class="flex-1 rounded-sm" style={{ height: 12 }} />
                 <Bone class="rounded-md" style={{ width: 40, height: 20 }} />
               </View>

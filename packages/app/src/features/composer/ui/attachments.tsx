@@ -28,7 +28,7 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
     return (
     <View
       class={cx(
-        "group shrink-0 items-center justify-center rounded-full border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
+        "group shrink-0 items-center justify-center rounded-xl border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
         props.disabled && "opacity-50",
       )}
       style={{ width: geometry().attachDisc, height: geometry().attachDisc, marginRight: geometry().attachGap }}
@@ -163,7 +163,7 @@ function AttachmentPill(props: { file: ComposerFile; disabled: boolean; onOpen: 
       </View>
       <View
         role="button"
-        class={cx("absolute -left-2 -top-2 z-10 size-6 items-center justify-center rounded-full border border-border bg-surface2",
+        class={cx("absolute -left-2 -top-2 z-10 size-6 items-center justify-center rounded-xl border border-border bg-surface2",
           !isNative && "md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:hover:opacity-100 md:hover:pointer-events-auto md:focus-visible:opacity-100 md:focus-visible:pointer-events-auto")}
         disabled={props.disabled}
         hitSlop={8}

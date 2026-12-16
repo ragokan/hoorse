@@ -43,8 +43,8 @@ export interface WorkHeaderChrome {
 /** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, a 2 pt surface0 ring. */
 function WorkCountBadge(props: { count: () => number }): JSX.Element {
   return (
-    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-full bg-surface0 p-0.5" testID="header-work-badge-ring">
-      <View class="h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1" testID="header-work-badge">
+    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-xl bg-surface0 p-0.5" testID="header-work-badge-ring">
+      <View class="h-4 min-w-4 items-center justify-center rounded-xl bg-accent px-1" testID="header-work-badge">
         <UiText
           control
           size="xs"
@@ -429,7 +429,7 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
               when={!props.loading}
               else={
                 <View class="min-w-0 shrink overflow-hidden">
-                  <View class="h-[22px] w-[220px] max-w-full rounded-full bg-surface3 opacity-25" testID="workspace-header-skeleton" />
+                  <View class="h-[22px] w-[220px] max-w-full rounded-xl bg-surface3 opacity-25" testID="workspace-header-skeleton" />
                 </View>
               }
             >

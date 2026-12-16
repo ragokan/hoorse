@@ -31,7 +31,7 @@ export function refNumber(ref: string): string {
 
 /** The status dot colors of checks: pass green, fail red. */
 function ChecksDot(props: { state: "pass" | "fail" }) {
-  return <View class={cx("size-[6px] shrink-0 rounded-full", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
+  return <View class={cx("size-[6px] shrink-0 rounded-xl", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
 }
 
 const RING_STEPS = indicatorSteps(MOTION.statusRingPeriod);
@@ -41,7 +41,7 @@ const RING_STROKE = 1.5;
 /** The pending checks spinner: a 9 pt ring, 1.5 pt stroke, cyan head turning once per 900 ms in 27 steps; static with Reduce Motion. */
 function ChecksRing() {
   if (reduceMotion()) {
-    return <View class="shrink-0 rounded-full border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
+    return <View class="shrink-0 rounded-xl border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
   }
   const turn = createMotion();
   const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.statusRingPeriod, RING_STEPS);
@@ -54,9 +54,9 @@ function ChecksRing() {
   });
   return (
     <View class="relative shrink-0 items-center justify-center" style={{ width: RING_SIZE, height: RING_SIZE }}>
-      <View class="absolute rounded-full border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
+      <View class="absolute rounded-xl border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
       <View style={{ position: "absolute", width: RING_SIZE, height: RING_SIZE, transform: turn.transform }}>
-        <View class="rounded-full border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
+        <View class="rounded-xl border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
       </View>
     </View>
   );

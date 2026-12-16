@@ -108,7 +108,7 @@ export function Tabs(props: TabsProps) {
                     </StatusIcon>
                     <If when={!active() && tab().unread}>
                       <View
-                        class={cx("absolute -right-0.5 -top-0.5 size-1.5 rounded-full border bg-status-dot-success", active() ? "border-surface2" : "border-surface-sidebar")}
+                        class={cx("absolute -right-0.5 -top-0.5 size-1.5 rounded-xl border bg-status-dot-success", active() ? "border-surface2" : "border-surface-sidebar")}
                         testID={tab().testID ? `${tab().testID}-unread` : undefined}
                       />
                     </If>

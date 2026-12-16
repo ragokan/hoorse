@@ -80,7 +80,7 @@ export function UsageMeter(props: { percent: number; tone: UsageTone; label: str
       value={props.percent}
       accessibilityLabel={props.label}
       trackClass="h-1.5 overflow-hidden rounded-[3px] bg-surface3"
-      indicatorClass={cx("h-full rounded-full", FILL[props.tone])}
+      indicatorClass={cx("h-full rounded-xl", FILL[props.tone])}
     />
   );
 }
