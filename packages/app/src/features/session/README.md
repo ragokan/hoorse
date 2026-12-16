@@ -179,12 +179,13 @@ are branches in the same components. The timeline's own branches are in [its REA
   it. The composer's capacity keeps the room under it (`ComposerViewport`). On the Mac's compact layout the header stays
   stacked, as on the web. On native the header stays first in tree order but layers over the transcript.
 - **Cards and notices.** The pending permission and question cards end the transcript (`AgentStreamView`'s
-  `pendingRequests`) on every platform, at the chat column's width, and scroll with it. A question's Dismiss and Submit
+  `pendingRequests`) on every platform, at the chat column's width, and scroll with it, keeping the track pills'
+  clearance (`COMPOSER_PILL_CLEARANCE`, 8) above the pills or the composer. A question's Dismiss and Submit
   / Next sit at the bottom of its card, under the options and its own field: a row wide, stacked on compact, so nothing
   is docked above the composer. The route's chat shows the folder's forms too; a side panel's chat doesn't,
-  and on compact says "Close the side panel to answer folder input in the main conversation." The notices sit right on
-  the composer's input, and they give up their height before the input does (`DOCK_SHRINK_WEIGHT`), so the input keeps
-  its size.
+  and on compact says "Close the side panel to answer folder input in the main conversation." The notices sit in the
+  composer's dock slot, the track pills' clearance above the input; they give up their height before the input does
+  (`DOCK_SHRINK_WEIGHT`), so the input keeps its size.
 - **Completions over the transcript.** The composer's input column stacks over its pill rail (`Composer.tsx`, `z-20`),
   so the list rising out of the input covers the pills and the transcript. The dock stacks over the header, so the list
   covers a floating header too. Its height stops at the room above the input, measured at rest less the keyboard's lift

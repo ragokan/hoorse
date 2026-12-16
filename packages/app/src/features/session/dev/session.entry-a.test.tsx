@@ -375,9 +375,9 @@ describe("session.test", () => {
     const card = app.layout("id:permission-request-card")!;
     const composer = app.layout("id:session-composer")!;
     expect(card.y + card.height).toBeLessThanOrEqual(composer.y);
-    // Docked as in the mockup (`.dock`): 10 over the pills, or over the composer without them.
+    // Docked as in the mockup (`.dock`): 8 over the pills, or over the composer without them (the pills' clearance).
     const bar = app.count("id:composer-track-bar") > 0 ? app.layout("id:composer-track-bar")! : null;
-    expect((bar ? bar.y : composer.y) - (card.y + card.height)).toBe(10);
+    expect((bar ? bar.y : composer.y) - (card.y + card.height)).toBe(8);
   });
 
   test("the header menu copies the session ID, folder path and git branch", async () => {

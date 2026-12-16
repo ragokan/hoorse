@@ -27,9 +27,8 @@ import {
   UiText,
 } from "../../../ui";
 import { ComposerMenuSheet } from "../ui/composer-sheet";
+import { COMPOSER_PILL_CLEARANCE } from "../logic/geometry";
 
-/** Gap between the pill row and the composer: 8 (`.chips` margin-bottom), on every width. */
-const COMPOSER_PILL_CLEARANCE = 8;
 /** How far the pill rail's fade runs past the pills' top, dissolving the transcript text behind it. */
 export const COMPOSER_PILL_FADE_OVERHANG = 24;
 /** A pill's height: 29.4 pt in both sizings (`PILL_CLASS`), 5% over 28. */
