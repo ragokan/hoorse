@@ -28,7 +28,7 @@ export function Segments<T extends string>(props: {
               accessibilityState={{ selected: selected() }}
               testID={option().testID}
               class={cx(
-                "items-center justify-center rounded-2xl px-3",
+                "items-center justify-center rounded-lg px-3",
                 sizingClass("min-h", { touch: 44, pointer: 32 }),
                 selected() ? "bg-surface3" : "hover:bg-surface2 active:bg-surface3",
               )}

@@ -3,7 +3,7 @@
 // the renderer's catalog wiring.
 //   nsh test src/trustme/genui/dev/unit.test.ts
 import { describe, expect, test } from "nsh/test";
-import { GENUI_COMPONENT_NAMES } from "../components";
+import { boxRadius, GENUI_COMPONENT_NAMES } from "../components";
 import { chartModel, chartRows } from "../chart";
 import {
   actionText,
@@ -468,5 +468,13 @@ describe("catalog wiring", () => {
     expect(genuiToolName("mcp__trustme__render_spec")).toBe("render_spec");
     expect(genuiToolName("read_me")).toBe("read_me");
     expect(genuiToolName("trustme_render_spec")).toBeUndefined();
+  });
+});
+
+describe("a Box's corners", () => {
+  test("follow the app's radii: a number up to 12, and \"full\" (once a pill) at 8", () => {
+    expect([boxRadius(4), boxRadius(12), boxRadius(16), boxRadius(9999), boxRadius(-2)]).toEqual([4, 12, 12, 12, 0]);
+    expect(boxRadius("full")).toBe(8);
+    expect([boxRadius(undefined), boxRadius("large"), boxRadius(Number.NaN)]).toEqual([undefined, undefined, undefined]);
   });
 });

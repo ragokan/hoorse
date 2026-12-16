@@ -204,7 +204,7 @@ export function renderChart(p: Readonly<Record<string, unknown>>, options?: Rend
             <Each of={chart.pie} key={(_entry: unknown, index: number) => String(index)}>
               {(slice, index) => (
                 <View class="flex-row items-center gap-2">
-                  <View class={"size-2 rounded-full " + (PIE_DOTS[index() % PIE_DOTS.length] ?? PIE_DOTS[0])} />
+                  <View class={"size-2 rounded-lg " + (PIE_DOTS[index() % PIE_DOTS.length] ?? PIE_DOTS[0])} />
                   <UiText size="sm" color="foreground-muted" class="min-w-0 flex-1" numberOfLines={1}>
                     {slice().label}
                   </UiText>
@@ -272,7 +272,7 @@ export function renderChart(p: Readonly<Record<string, unknown>>, options?: Rend
           <Each of={chart.series} key="index">
             {(s: () => ChartSeries, k: () => number) => (
               <View class="flex-row items-center gap-1" testID={`genui-chart-legend-${k()}`}>
-                <View class={"size-2 rounded-full " + (TONES[s().tone] ?? TONES["chart-1"]!).dot} />
+                <View class={"size-2 rounded-lg " + (TONES[s().tone] ?? TONES["chart-1"]!).dot} />
                 <UiText size="sm" color="foreground-muted">
                   {s().label ?? `Series ${k() + 1}`}
                 </UiText>

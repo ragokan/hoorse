@@ -23,7 +23,7 @@ const ROW_GAP_CLASS = sizingClass("pb", { touch: 3, pointer: 3 });
 const ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 64, pointer: 52 }),
-  sizingClass("rounded", { touch: 14, pointer: 10 }),
+  sizingClass("rounded", { touch: 12, pointer: 10 }),
   PRESSABLE_FOCUS_RING.inside,
 );
 
@@ -84,7 +84,7 @@ export function TrustmeAgentRow(props: {
         onPress={() => props.onOpen()}
       >
         <If when={selected()}>
-          <View class="absolute bottom-3 left-0 top-3 w-[3px] rounded-full bg-accent" testID={"trustme-agent-selected-" + key()} />
+          <View class="absolute bottom-3 left-0 top-3 w-[3px] rounded-lg bg-accent" testID={"trustme-agent-selected-" + key()} />
         </If>
         <View class={cx("min-w-0 flex-1 flex-row items-center", sizingClass("gap", { touch: 12, pointer: 10 }), sizingClass("px", { touch: 12, pointer: 10 }))}>
           <AgentIcon agent={props.agent} size={isCompact() ? 40 : 34} />

@@ -659,7 +659,7 @@ export const GENUI_CATALOG = {
             type: ["string", "number"],
           },
           radius: {
-            description: 'Corner radius; "full" is a pill/circle, a number is pixels.',
+            description: 'Corner radius in pixels, at most 12 (a larger number shows as 12); "full" shows as 8.',
             anyOf: [
               {
                 type: "string",

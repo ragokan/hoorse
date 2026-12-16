@@ -45,6 +45,12 @@ import {
 } from "./state";
 import { actionWinner, claimAction, releaseAction, partTicks } from "./ticks";
 
+/** A Box's corner radius: pixels up to 12, the app's container radius; "full", once a pill or circle, is the app's 8. */
+export function boxRadius(value: unknown): number | undefined {
+  if (value === "full") return 8;
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(12, Math.max(0, value)) : undefined;
+}
+
 export const GENUI_COMPONENT_NAMES = [
   "Header",
   "Text",
@@ -344,7 +350,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
       return <View style={{ height: numberOr(p.size, 8), width: numberOr(p.size, 8) }} />;
     case "Badge":
       return (
-        <View class="min-h-6 justify-center self-start rounded-full bg-surface2 px-2 py-0.5" testID={`genui-badge-${id}`}>
+        <View class="min-h-6 justify-center self-start rounded-lg bg-surface2 px-2 py-0.5" testID={`genui-badge-${id}`}>
           <UiText size="sm" weight="medium" color="foreground-muted">
             {str(p.value ?? p.label ?? p.text)}
           </UiText>
@@ -506,7 +512,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
     case "Box": {
       const width = typeof p.width === "number" || typeof p.width === "string" ? p.width : undefined;
       const height = typeof p.height === "number" || typeof p.height === "string" ? p.height : undefined;
-      const radius = p.radius === "full" ? 9999 : typeof p.radius === "number" ? p.radius : undefined;
+      const radius = boxRadius(p.radius);
       const background = backgroundStyle(p.background);
       const gap = Math.min(8, Math.max(0, numberOr(p.gap, 3))) * 4;
       const style = {
@@ -808,9 +814,9 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
               <UiText size="sm" color="foreground-muted" testID={`genui-checkgroup-progress-${id}`}>
                 {`${count()} of ${options.length}`}
               </UiText>
-              <View class="h-1.5 w-full overflow-hidden rounded-full bg-surface3">
+              <View class="h-1.5 w-full overflow-hidden rounded-lg bg-surface3">
                 <View
-                  class="h-full rounded-full bg-accent"
+                  class="h-full rounded-lg bg-accent"
                   style={{ width: `${options.length ? Math.round((count() / options.length) * 100) : 0}%` }}
                 />
               </View>
@@ -975,7 +981,7 @@ function renderElement(ctx: RenderCtx, id: string): JSX.Element {
           <Each of={steps} key={(_step, index) => String(index)}>
             {(step, index) => (
               <View class="flex-row items-start gap-2">
-                <View class="size-6 items-center justify-center rounded-full bg-surface2">
+                <View class="size-6 items-center justify-center rounded-lg bg-surface2">
                   <UiText size="sm" weight="semibold" color="foreground-muted">
                     {String(index() + 1)}
                   </UiText>

@@ -88,7 +88,7 @@ export function PicturePicker(props: {
               onPress={() => props.onChange({ kind: "glyph", glyph: glyph(), color: swatch() })}
             >
               <View
-                class={cx("items-center justify-center rounded-full border", props.value?.kind === "glyph" && color() === swatch() ? "border-2 border-foreground" : "border-border")}
+                class={cx("items-center justify-center rounded-lg border", props.value?.kind === "glyph" && color() === swatch() ? "border-2 border-foreground" : "border-border")}
                 style={{ width: sizedValue({ touch: 32, pointer: 24 }), height: sizedValue({ touch: 32, pointer: 24 }), backgroundColor: swatch() }}
               >
                 <If when={props.value?.kind === "glyph" && color() === swatch()}>

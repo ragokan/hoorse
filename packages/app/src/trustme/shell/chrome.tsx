@@ -47,7 +47,7 @@ function NavRow(props: {
             {props.label}
           </UiText>
           <If when={(props.badge?.() ?? 0) > 0}>
-            <View class="h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5" testID={props.testID + "-badge"}>
+            <View class="h-5 min-w-5 items-center justify-center rounded-lg bg-accent px-1.5" testID={props.testID + "-badge"}>
               <UiText control size="xs" weight="semibold" color="accent-foreground">
                 {String(Math.min(99, props.badge?.() ?? 0))}
               </UiText>
