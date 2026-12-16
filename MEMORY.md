@@ -132,6 +132,12 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
   gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
 
+- Message IDs do not sort in transcript order: automation prompts are `msg_aut_*` (after every `msg_2…`)
+  and a queued prompt keeps its admission ID. Order messages by their place in `timeline.messageIDs()`
+  or the index, never by comparing IDs. The chat outline rail did, and its marked tick stuck on the
+  prompt before the first automation prompt for the rest of the chat
+  (`features/timeline/outline/model.ts`, `MessagesRailEntry.tsx` holds one).
+
 ## Working with agents
 
 - Start each implementer in its own worktree, from the base named in its brief, with explicit file

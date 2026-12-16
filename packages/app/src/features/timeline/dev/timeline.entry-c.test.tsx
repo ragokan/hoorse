@@ -500,6 +500,33 @@ describe("timeline.outline.test", () => {
     });
   }, 60_000);
 
+  // The tenth prompt is an automation prompt (`msg_aut_*`), whose id sorts after every other prompt's: an id-order
+  // scan for the current prompt stopped at it, so every reading position after it marked the ninth tick.
+  test("a prompt that sorts out of order does not hold the tick back: the prompts after it mark their own", async () => {
+    await withRailFixture(async (app) => {
+      // The prompt before the automation prompt, the automation prompt itself and the ones below it: long turns, so
+      // the reading line (a quarter down the list) is still inside the prompt that was jumped to.
+      for (const index of [8, 9, 10, 14, 19, 24]) {
+        await app.press(`id:chat-outline-pill >> nth=${index}`);
+        try {
+          await waitRailActive(app, index);
+        } catch {
+          throw new Error(`pressed tick ${index}: the rail marks ${JSON.stringify(railActive(app).active)}`);
+        }
+      }
+      // Reading up from there moves the tick up through the prompts, not back to the ninth.
+      await app.scroll("id:agent-stream-list", -150);
+      await app.wait(200);
+      expect([23, 24]).toContain(railActive(app).active[0]);
+      await app.scroll("id:agent-stream-list", -450);
+      await app.wait(200);
+      const state = railActive(app);
+      expect(state.active.length).toBe(1);
+      expect(state.active[0]).toBeGreaterThanOrEqual(19);
+      expect(state.active[0]).toBeLessThanOrEqual(24);
+    });
+  }, 60_000);
+
   test("streaming prompts at the pinned end keeps the newest tick current and adds one tick each", async () => {
     await withRailFixture(async (app) => {
       await waitRailActive(app, 39, 40);

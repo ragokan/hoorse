@@ -1,6 +1,6 @@
 // Test entry: one transcript of 40 prompts with mixed row heights (short one-line turns and long
-// Markdown replies), mounted in a wide desktop window so the messages rail shows. The host command
-// `stream-turn` streams a new turn into it.
+// Markdown replies; the tenth prompt an automation prompt, whose id sorts after the others'), mounted in a
+// wide desktop window so the messages rail shows. The host command `stream-turn` streams a new turn into it.
 import { cleanup, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
@@ -65,6 +65,13 @@ const MEDIUM_REPLY = [
   "Order is preserved per endpoint: one in-flight delivery per endpoint at a time. A 410 disables the endpoint and drops its pending deliveries.",
 ].join("\n");
 
+// Turn 10's prompt is an automation prompt. OpenCode's are `msg_aut_*`, which sort after every `msg_2…` id as
+// strings, so it sorts after every other prompt in the chat though it sits at 10. The other ids lead with a hex
+// digit that moves with the date; this one leads with `z` to sort last on any day.
+const AUTOMATION_TURN = 9;
+const automationPrompt = (at: number, text: string): MessageInfo =>
+  ({ ...user(at, text), id: `msg_zz_aut_${String(++sequence).padStart(12, "0")}_1` }) as MessageInfo;
+
 const messages: MessageInfo[] = [];
 for (let turn = 0; turn < 40; turn++) {
   const at = start + turn * 4 * MIN;
@@ -76,7 +83,8 @@ for (let turn = 0; turn < 40; turn++) {
         : turn % 5 === 2
           ? `Prompt ${turn + 1}: add jitter to the fallback path and check the tests.`
           : `Turn ${turn + 1}: what happens on a 410?`;
-  messages.push(user(at, `[#${String(turn + 1).padStart(2, "0")}] ${prompt}`));
+  const text = `[#${String(turn + 1).padStart(2, "0")}] ${prompt}`;
+  messages.push(turn === AUTOMATION_TURN ? automationPrompt(at, text) : user(at, text));
   const reply = turn % 4 === 0 ? LONG_REPLY : turn % 4 === 1 ? SHORT_REPLY : turn % 4 === 2 ? MEDIUM_REPLY : SHORT_REPLY;
   messages.push(assistant(at + 2000, reply));
   messages.push(idle(at + 70_000));

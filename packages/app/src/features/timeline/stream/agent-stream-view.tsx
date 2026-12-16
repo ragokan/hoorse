@@ -1088,7 +1088,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     if (!allPrompts.length) return null;
     return nearBottom()
       ? allPrompts[allPrompts.length - 1]!.messageID
-      : resolveActivePromptID(allPrompts, readingLineMessageID());
+      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs());
   });
   effect(() => {
     if (railShown()) untracked(measureReading);
