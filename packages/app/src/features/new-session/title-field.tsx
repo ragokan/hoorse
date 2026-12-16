@@ -19,7 +19,7 @@ export function NewSessionTitleField(props: {
         testID="new-session-title-input"
         class={cx(
           "min-w-0 max-md:min-h-11 max-md:rounded-xl max-md:bg-surface1 max-md:px-3 max-md:focus:bg-surface2",
-          "md:min-h-7 md:rounded-2xl md:px-2 md:focus:bg-surface1",
+          "md:min-h-7 md:rounded-xl md:px-2 md:focus:bg-surface1",
           lineHeight.base,
           props.disabled && "opacity-60",
         )}

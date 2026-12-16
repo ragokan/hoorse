@@ -142,6 +142,7 @@ test("Android 384 dp: the empty editor is one and a half content lines tall", as
   expect(input.height).toBeGreaterThanOrEqual(1.5 * line - 1);
   expect(input.height).toBeLessThan(2 * line);
   const surface = box(app, "message-input-surface");
+  expect(app.viewStyle("id:message-input-surface")?.cornerRadii).toEqual([12, 12, 12, 12]);
   expect(surface.height).toBe(input.height + 10 + 44 + 4 + 2);
   // Touch keeps no editor-to-toolbar gap: its discs already sit 6 pt into the 44 pt row.
   expect(box(app, "message-input-toolbar").y - (input.y + input.height)).toBe(0);
@@ -160,8 +161,8 @@ test("Android 384 dp: the composer's touch controls keep 44 pt targets with the 
   expect(touch.disc).toBe(TOOLBAR_DISC_SIZES.touch);
   expect([TOOLBAR_DISC_SIZES.touch, TOOLBAR_STOP_SIZES.touch, TOOLBAR_DISC_GLYPH_SIZES.touch, TOOLBAR_STOP_GLYPH_SIZES.touch]).toEqual([32, 32, 16, 15]);
   expect([TOOLBAR_ATTACH_SIZES.touch, TOOLBAR_ATTACH_GLYPH_SIZES.touch]).toEqual([26, 12]);
-  expect([touch.top, touch.horizontal, touch.bottom, touch.radius]).toEqual([10, 12, 4, 20]);
-  expect([wideTouch.top, wideTouch.horizontal, wideTouch.bottom, wideTouch.radius]).toEqual([12, 15, 5, 24]);
+  expect([touch.top, touch.horizontal, touch.bottom, touch.radius]).toEqual([10, 12, 4, 12]);
+  expect([wideTouch.top, wideTouch.horizontal, wideTouch.bottom, wideTouch.radius]).toEqual([12, 15, 5, 12]);
   // Touch pickers keep their glyphs (16 beside a label, 20 icon-only), caret 12 and 44 pt row, even when the
   // New session screen asks for the content-size variant.
   expect([touch.row, touch.glyph, touch.iconGlyph, touch.caret]).toEqual([44, 16, 20, 12]);
@@ -169,7 +170,7 @@ test("Android 384 dp: the composer's touch controls keep 44 pt targets with the 
   expect(composerToolbarGeometry(true, false, "content")).toEqual(wideTouch);
   expect([pointer.disc, pointer.ring, pointer.ringStroke, pointer.slop]).toEqual([28, 16, 1.75, undefined]);
   expect([pointer.attachDisc, pointer.attachGlyph, pointer.attachSlop, pointer.attachGap]).toEqual([24, 12, 2, 4]);
-  expect([pointer.top, pointer.horizontal, pointer.bottom, pointer.radius]).toEqual([11, 13, 7, 16]);
+  expect([pointer.top, pointer.horizontal, pointer.bottom, pointer.radius]).toEqual([11, 13, 7, 12]);
   const slop = 6;
   const attachSlop = 9;
   using working = await open(SESSION, { ...PHONE, width: 384, height: 800, storage: { "@hoorse:dev/session-route": "ses_fx_working" } });

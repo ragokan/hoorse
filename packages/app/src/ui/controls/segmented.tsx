@@ -17,11 +17,11 @@ export interface SegmentedOption<T extends string> {
 }
 
 const CONTAINER: Record<SegmentedSize, string> = { xs: "min-h-[30px]", sm: "min-h-8", md: "min-h-11" };
-/** Segment: min height 26 / 28 / 38, padding-x 8 / 8 / 12, radius 12 / 12 / 16 (`segmentedSegment*`). */
+/** Segment: min height 26 / 28 / 38, padding-x 8 / 8 / 12, radius 12 (`segmentedSegment*`). */
 const SEGMENT: Record<SegmentedSize, string> = {
   xs: "min-h-[26px] px-2 rounded-xl",
   sm: "min-h-7 px-2 rounded-xl",
-  md: "min-h-[38px] px-3 rounded-2xl",
+  md: "min-h-[38px] px-3 rounded-xl",
 };
 const ICON: Record<SegmentedSize, number> = { xs: 12, sm: 14, md: 16 };
 /** The segment's frame height, as `SEGMENT` sets it. */

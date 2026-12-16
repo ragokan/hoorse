@@ -56,6 +56,13 @@ test("the bar floats 8 above the composer, the pills 29.4 tall on the Mac and 6 
   app.dispose();
 });
 
+test("the composer and its track pills share the 12 pt radius", async () => {
+  using app = await session("ses_fx_timeline", ["ses_fx_timeline"]);
+  await app.waitFor("id:composer-mcp-pill");
+  expect(app.viewStyle("id:message-input-surface")?.cornerRadii).toEqual([12, 12, 12, 12]);
+  expect(app.viewStyle("id:composer-mcp-pill")?.cornerRadii).toEqual([12, 12, 12, 12]);
+});
+
 test("every track pill takes the composer pill's press slop to 28 on the Mac and 44 on touch", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
