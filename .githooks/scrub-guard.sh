@@ -7,6 +7,9 @@
 #   scrub-guard.sh --pre-push <remote> <url>      (reads Git's pre-push update lines on stdin)
 #   scrub-guard.sh --patterns                     (print the pattern file path)
 #
+# A private pattern file outside the repo (HOORSE_SCRUB_PRIVATE, default
+# ~/.config/hoorse/scrub-private.txt) adds names that must not be listed publicly.
+#
 # Requires gitleaks 8.30+ (on PATH, in /opt/homebrew/bin or /usr/local/bin, or $GITLEAKS).
 set -eu
 
@@ -97,6 +100,18 @@ check_range() {
     esac
   done < "$patterns_file"
   [ -s "$tmp_patterns" ] || die "no patterns found in $patterns_file"
+  # Names of people and machines can't go in the public file, so a private file outside the
+  # repo adds them, in the same format. CI has none; local pushes through the pre-push hook do.
+  private_file=${HOORSE_SCRUB_PRIVATE:-$HOME/.config/hoorse/scrub-private.txt}
+  if [ -f "$private_file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        ''|'#'*) continue ;;
+        '!'*) printf '%s\n' "${line#!}" >> "$tmp_allowed" ;;
+        *) printf '%s\n' "$line" >> "$tmp_patterns" ;;
+      esac
+    done < "$private_file"
+  fi
 
   # Added lines of every commit in the range, including merge diffs against the first parent.
   git log -p -m --first-parent --format='commit %H' "$revspec" |
