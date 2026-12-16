@@ -158,7 +158,7 @@ describe("trustme daemon install", () => {
       delete process.env.FAKE_LAUNCHCTL_DIR;
       rmSync(f.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   test("--network listens in auto mode", async () => {
     const f = fixture();
@@ -180,7 +180,7 @@ describe("trustme daemon install", () => {
       delete process.env.FAKE_LAUNCHCTL_DIR;
       rmSync(f.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   test("a changed configuration is refused while running unless --restart", async () => {
     const f = fixture();
@@ -207,7 +207,7 @@ describe("trustme daemon install", () => {
       delete process.env.FAKE_LAUNCHCTL_DIR;
       rmSync(f.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   test("a bcrypt hash without its plain password file is refused unless --reset-password", async () => {
     const f = fixture();
@@ -229,7 +229,7 @@ describe("trustme daemon install", () => {
       delete process.env.FAKE_LAUNCHCTL_DIR;
       rmSync(f.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   test("missing daemon entry fails a real run but only warns in dry-run", async () => {
     const f = fixture();

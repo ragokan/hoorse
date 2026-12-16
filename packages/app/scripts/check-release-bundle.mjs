@@ -76,14 +76,14 @@ if (path) {
   // same app folder and swaps nsh.json to the Trustme manifest too. Hold the folder's manifest lock for
   // both builds, so neither build reads the other's manifest; the Trustme build swaps the manifest and
   // puts the original back before the lock is released.
+  const manifest = join(app, "nsh.json");
   const lock = await acquireManifestLock(app);
   try {
+    const original = readFileSync(manifest);
+    const restore = () => writeFileSync(manifest, original);
     await buildAndCheck(app);
     // Trustme's build: the manifest scripts/channel.mjs makes, in place of nsh.json for the build and put back on every way
     // out, as package-macos.sh --beta does (NSH reads the manifest of the app's real folder, so a folder of links won't do).
-    const manifest = join(app, "nsh.json");
-    const original = readFileSync(manifest);
-    const restore = () => writeFileSync(manifest, original);
     const onSignal = (signal) => {
       restore();
       process.exit(signal === "SIGINT" ? 130 : 143);

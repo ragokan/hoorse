@@ -148,14 +148,15 @@ export async function buildTrustmeWeb(options = {}) {
   const out = resolve(expandHome(options.out ?? join(appDir, "artifacts/web/trustme")));
   const env = options.env ?? process.env;
   const manifestPath = join(appDir, "nsh.json");
-  const original = readFileSync(manifestPath);
   const swap = options.manifest !== "ready";
   const stage = mkdtempSync(join(tmpdir(), "trustme-web-"));
   // The release-bundle check swaps the same folder's manifest for its own Trustme build in the gate.
+  // Read the original only while holding the lock: the other build may hold the Trustme manifest now.
   const lock = swap ? await acquireManifestLock(appDir) : null;
   let restore = null;
   try {
     if (swap) {
+      const original = readFileSync(manifestPath);
       const channel = await import(pathToFileURL(join(appDir, "scripts/channel.mjs")).href);
       const manifest = channel.channelManifest(JSON.parse(original.toString("utf8")), "trustme");
       writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
