@@ -7,6 +7,7 @@ import { landingRoute, navigate, toggleSettings } from "../navigation/router";
 import { isNative } from "../platform/form-factor";
 import { safeInset } from "../platform/safe-area";
 import { Button, cx, Icon, Pressable, textSize, UiText } from "../ui";
+import { weightClass } from "../../ui/design/weights";
 
 function openDirectConnection() {
   if (!runAction("hosts.add.direct", { source: "button" })) navigate({ kind: "settings", page: "hosts" });
@@ -28,7 +29,7 @@ export function WelcomeScreen() {
         <View class="w-full grow items-center justify-center">
           <Icon name="hoorse-logo" size={96} color="foreground" />
           <View class="mb-12 items-center gap-2">
-            <Text class={cx("text-center font-medium text-foreground", textSize.base)}>Welcome to Hoorse</Text>
+            <Text class={cx("text-center text-foreground", weightClass("medium"), textSize.base)}>Welcome to Hoorse</Text>
             <Text class={cx("text-center text-foreground-muted", textSize.base)}>Connect your computer to get started</Text>
             <If when={isNative}>
               <Pressable

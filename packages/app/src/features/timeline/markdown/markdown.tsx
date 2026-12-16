@@ -16,7 +16,8 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { CHAT_BODY_WEIGHT_CLASS, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
+import { weightClass } from "../../../ui/design/weights";
+import { chatBodyWeightClass, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
 import { hasDesktopOpenBridge, isNative } from "../../../app";
@@ -245,7 +246,7 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
-    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : CHAT_BODY_WEIGHT_CLASS) : heavier ? CHAT_BODY_WEIGHT_CLASS : undefined,
+    weightClass: role?.weight === "book" ? (heavier ? weightClass("medium") : chatBodyWeightClass()) : heavier ? chatBodyWeightClass() : weightClass("regular"),
     heavier,
     colorClass: muted === "secondary" ? "text-foreground-secondary" : muted ? "text-foreground-muted" : "text-foreground",
   };
@@ -313,7 +314,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     root: cx(text, t.colorClass, t.weightClass, BLOCK_GAP_CLASS, "selection:bg-terminal-selection-background"),
     paragraph: text,
     // 6 over the block gap puts a heading 14 under what precedes it.
-    heading: cx("mt-[6px]", t.heavier ? "font-extrabold" : "font-bold"),
+    heading: cx("mt-[6px]", weightClass(t.heavier ? "extrabold" : "bold")),
     heading6: "text-foreground-muted",
     list: cx(text, "gap-[2px]"),
     unorderedList: bullet,
@@ -321,7 +322,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     // The markers are muted on every platform, as the mockup's are (the browser's own `<ol>`/`<ul>` markers take the text's).
     // The marker keeps the regular weight `BULLET_GLYPH` was measured at: the stream's book `•` drew a 4 pt disc at 16 px,
     // under Chromium's 5. TextView has no bullet-only marker class, so the stream's numbers keep it too.
-    listMarker: cx("text-foreground-muted", bullet && t.heavier && "font-normal"),
+    listMarker: cx("text-foreground-muted", bullet && t.heavier && weightClass("normal")),
     taskMarker: "h-[14px] w-[14px] rounded-(--radius-legacy-3) border border-foreground/30",
     taskMarkerChecked: "border-accent bg-accent text-accent-foreground",
     // A paragraph in an item is a span on the web (no block margin): an item's blocks sit together.
@@ -335,7 +336,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     code,
     // Inline code in a heading, bold text or a table header (code-weight.ts): the same, at that bolder weight.
     keyboard: code,
-    strong: t.heavier ? "font-extrabold" : "font-bold",
+    strong: weightClass(t.heavier ? "extrabold" : "bold"),
     // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in).
     highlight: FIND_MARK_CLASS,
     link: "text-accent-bright no-underline hover:underline",
@@ -347,7 +348,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     tableRow: "bg-surface0",
     tableHead: "bg-surface2",
     tableCell: cx(text, "border-table-grid px-3 py-2"),
-    tableHeaderCell: cx(t.sizeClass, t.heavier ? "font-extrabold" : "font-bold", "text-foreground"),
+    tableHeaderCell: cx(t.sizeClass, weightClass(t.heavier ? "extrabold" : "bold"), "text-foreground"),
     rule: "my-0 border-t border-border",
     image: "rounded-(--radius-legacy-8)",
     // GitHub alerts: NSH draws the box, glyph and title. The box takes the app's surface, and each kind its theme tint.

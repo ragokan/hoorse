@@ -3,7 +3,7 @@
 // method sheet are gone.
 import { batch, cleanup, platform, signal, untracked, View } from "nsh";
 import { CoreContext, type Core } from "../../core";
-import { cx, FormDialog, Icon, TextField, UiText } from "../../ui";
+import { cx, FormDialog, Icon, TextField, UiText, weightClass } from "../../ui";
 import {
   currentHostProber,
   DEFAULT_DAEMON_PORT,
@@ -50,11 +50,10 @@ export function closeAddHost(): void {
   stage.set("closed");
 }
 
-const LABEL_CLASS = "font-medium";
 
 function FieldLabel(props: { children: string }) {
   return (
-    <UiText size="base" color="foreground-muted" class={LABEL_CLASS}>
+    <UiText size="base" color="foreground-muted" class={weightClass("medium")}>
       {props.children}
     </UiText>
   );
@@ -275,7 +274,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
           }}
         >
           <Icon name={advancedOpen() ? "chevron-down" : "chevron-right"} size={16} color="foreground-muted" />
-          <UiText size="base" class="font-medium">
+          <UiText size="base" class={weightClass("medium")}>
             Advanced
           </UiText>
         </View>

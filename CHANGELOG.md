@@ -4,6 +4,7 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Font weight:** Settings › Appearance › Fonts has a Font weight setting (−100, −50, 0, +50, +100; 0 is the default and changes nothing) that makes all text lighter or heavier: the interface, chat and Markdown (body, bold, headings), code, the file Editor and the diff view. Every weight now comes from one module, and a check fails the build on a weight set anywhere else.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

@@ -48,7 +48,7 @@ import {
 } from "../../core";
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
-import { Alert, AnchoredPopup, cx, FileIcon, HeavierTextProvider, Icon, UiText } from "../../ui";
+import { Alert, AnchoredPopup, cx, FileIcon, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
 import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { cancelTreeDrag, registerTreeDragDrop, resolveFolderFileDrop, treeDrag, type FolderFileDragPayload } from "../composer/folder-drag";
@@ -920,7 +920,7 @@ export function SessionView(props: SessionViewProps) {
           <View class="absolute inset-0 bg-surface0 opacity-70" />
           <View class="items-center gap-2">
             <Icon name="upload" size={32} color="foreground" />
-            <UiText size="base" class="font-medium text-foreground">Drop files here</UiText>
+            <UiText size="base" class={cx(weightClass("medium"), "text-foreground")}>Drop files here</UiText>
           </View>
         </View>
       </If>

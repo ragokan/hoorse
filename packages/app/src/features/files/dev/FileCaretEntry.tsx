@@ -4,6 +4,7 @@ import { mount, signal, Text, View } from "nsh";
 import { Button } from "../../../ui/controls/button";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
+import { weightClass } from "../../../ui/design/weights";
 import { TextFilePanel } from "../components/text-file";
 import type { PanelFile } from "../logic/file-handle";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
@@ -45,7 +46,7 @@ function Page() {
   return (
     <View class="flex-1 gap-6 bg-surface0 px-4 py-4">
       <View class="gap-2" testID="file-view-section">
-        <Text class="text-foreground font-semibold">File Source view (80 lines, target line 60)</Text>
+        <Text class={`text-foreground ${weightClass("semibold")}`}>File Source view (80 lines, target line 60)</Text>
         <View style={{ height: 340 }}>
           <TextFilePanel
             scope={{ hostId: "local", folder: "/Users/demo/code/aurora", sessionId: null }}
@@ -62,7 +63,7 @@ function Page() {
       </Button>
       <If when={showTool()}>
         <View class="gap-2" testID="tool-read-section">
-          <Text class="text-foreground font-semibold">Read tool details, 200px host</Text>
+          <Text class={`text-foreground ${weightClass("semibold")}`}>Read tool details, 200px host</Text>
           <ToolCallDetailsContent detail={{ type: "read", filePath: "src/caret.ts", content: READ_CODE, offset: 1 }} maxHeight={200} />
         </View>
       </If>

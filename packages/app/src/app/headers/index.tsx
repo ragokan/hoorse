@@ -19,6 +19,7 @@ import {
   TOOLTIP_DELAY,
   UiText,
 } from "../ui";
+import { weightClass } from "../../ui/design/weights";
 import { contentOwnsTopLeft, hasTopLeftWindowControls, headerLeadingInset } from "../window/chrome";
 import { ownsWindowChromeCorner, WindowChromeRegion, type WindowChromeCorners } from "../window/region";
 
@@ -484,7 +485,7 @@ export function PageLayout(props: PageLayoutProps) {
   const titleRow = () =>
     !isCompact() && props.title !== undefined ? (
       <View class="mb-6 flex-row items-center justify-between gap-4" testID={props.titleTestID}>
-        <Text class={cx("ml-1 font-medium text-foreground", textSize["4xl"])} testID="page-title">
+        <Text class={cx("ml-1 text-foreground", weightClass("medium"), textSize["4xl"])} testID="page-title">
           {props.title}
         </Text>
         {props.actions}

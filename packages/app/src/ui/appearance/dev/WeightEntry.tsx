@@ -8,7 +8,7 @@ import { Button } from "../../controls/button";
 import { Dialog } from "../../controls/dialog";
 import { Menu, MenuItem } from "../../controls/menu";
 import { Popover } from "../../controls/popover";
-import { BookTextProvider, COMPOSER_TEXT_WEIGHT_CLASS, scopedInputWeightClass, textRole, UiText } from "../../text";
+import { BookTextProvider, composerTextWeightClass, scopedInputWeightClass, textRole, UiText } from "../../text";
 import { TextField } from "../../controls/fields";
 
 function Page() {
@@ -18,7 +18,7 @@ function Page() {
       <Text class="text-foreground">Plain page text</Text>
       <UiText>Normal text</UiText>
       <UiText weight="book">Book text</UiText>
-      <Text class={`text-foreground ${COMPOSER_TEXT_WEIGHT_CLASS}`}>Composer text</Text>
+      <Text class={`text-foreground ${composerTextWeightClass()}`}>Composer text</Text>
       <BookTextProvider>
         <Text class={`text-foreground ${scopedInputWeightClass()}`}>Scoped input text</Text>
         <TextField testID="scoped-input" defaultValue="Scoped field text" placeholder="Scoped field" />

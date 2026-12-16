@@ -9,6 +9,7 @@ import { cx } from "../../../ui/controls/shared";
 import { controlSizing, type ControlSizing, POINTER_TARGET, sizedValue, sizingClass, TOUCH_TARGET } from "../../../ui/mobile/sizing";
 import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
 import { indicatorSteps, playShimmerSweep, shimmerDurationMs, shimmerTrack } from "../../../ui/motion";
+import { weightClass } from "../../../ui/design/weights";
 import { heavierText, textSize, UiText } from "../../../ui/text";
 import { Pressable } from "../../../ui/controls/pressable";
 import { useOptionalTimeline } from "../view-state";
@@ -25,8 +26,8 @@ const SHIMMER_MASK =
  * A row's text: the `compact` step, regular; in the stream (`heavierText`) one step heavier. A group's summary and a
  * tool call's verb and target all take it (the user: a tool row reads like the summary, no bold verb, no code face).
  */
-const LABEL = `${textSize.compact} font-normal`;
-const LABEL_HEAVY = `${textSize.compact} font-book`;
+const label = () => `${textSize.compact} ${weightClass("normal")}`;
+const labelHeavy = () => `${textSize.compact} ${weightClass("book")}`;
 /** Row glyphs keep the summary row's sizes: the glyph 14 and the chevron 12. */
 const GLYPH_SIZE = 14;
 const CHEVRON_SIZE = 12;
@@ -235,7 +236,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
   // A group's summary and a tool call (verb then target) read alike: muted, the row's face and weight; a task's row is
   // a muted verb then its text in foreground.
   const heavier = heavierText();
-  const labelFont = () => (heavier ? LABEL_HEAVY : LABEL);
+  const labelFont = () => (heavier ? labelHeavy() : label());
   const secondaryFont = labelFont;
   const secondaryStyle = () => [ELLIPSIS];
   const summaryLike = () => props.summary || props.tool;

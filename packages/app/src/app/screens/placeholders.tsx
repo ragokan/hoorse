@@ -8,13 +8,14 @@ import { setFallbackScreen, type ScreenProps } from "../navigation/screens";
 import { routePath } from "../navigation/routes";
 import { settingsPage } from "../settings/pages";
 import { cx, Icon, textSize } from "../ui";
+import { weightClass } from "../../ui/design/weights";
 import { WelcomeScreen } from "./welcome";
 import { holdLaunch } from "../platform/launch";
 
 function Body(props: { title: string; detail: string }) {
   return (
     <View class="flex-1 items-center justify-center gap-2 bg-surface0 p-6" testID="placeholder-body">
-      <Text class={cx("text-center font-medium text-foreground", textSize.base)}>{props.title}</Text>
+      <Text class={cx("text-center text-foreground", weightClass("medium"), textSize.base)}>{props.title}</Text>
       <Text class={cx("text-center text-foreground-muted", textSize.sm)}>{props.detail}</Text>
     </View>
   );
