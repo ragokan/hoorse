@@ -5,7 +5,7 @@ import { ghStatus, resolveRef, type GhFailure } from "./gh.js";
 import { githubRemote } from "./git.js";
 import { WorkError } from "./ops.js";
 import { formatRef, parseRef, sameRef } from "./refs.js";
-import { WORK_LIMITS, type WorkOp } from "./shared.js";
+import { WATCH_EVENTS, WORK_LIMITS, type WatchEvent, type WorkOp } from "./shared.js";
 import { applyWorkOpsTracked } from "./writer.js";
 
 const NEEDS_USER_DESCRIPTION =
@@ -28,6 +28,14 @@ function optionalField(input: unknown, name: string): string | undefined {
   return typeof value === "string" ? value : refuse(`Expected ${name} to be text`);
 }
 
+function watchField(input: unknown): WatchEvent[] | undefined {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
+  const value = (input as Record<string, unknown>).watch;
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) refuse("watch must be a list of events");
+  return value as WatchEvent[];
+}
+
 function tooLong(value: string, limit: number): boolean {
   return Array.from(value).length > limit;
 }
@@ -47,11 +55,12 @@ async function workWrite<T>(
   sessionID: string,
   ops: WorkOp[],
   signal: AbortSignal,
+  storage: Context["storage"],
   run: (written: Awaited<ReturnType<typeof applyWorkOpsTracked>>) => T,
 ): Promise<T> {
   let written: Awaited<ReturnType<typeof applyWorkOpsTracked>>;
   try {
-    written = await applyWorkOpsTracked(sessionID, ops, signal);
+    written = await applyWorkOpsTracked(sessionID, ops, signal, storage);
   } catch (error) {
     if (error instanceof WorkError) refuse(error.message);
     if (
@@ -139,7 +148,7 @@ export function createWorkTools(ctx: Context): Info[] {
           },
         };
         const signal = toolSignal(context);
-        await workWrite(context.sessionID, [op], signal, () => undefined);
+        await workWrite(context.sessionID, [op], signal, ctx.storage, () => undefined);
         return { content: JSON.stringify({ id }), metadata: { id } };
       },
     },
@@ -164,6 +173,7 @@ export function createWorkTools(ctx: Context): Info[] {
           context.sessionID,
           [{ op: "needs.resolve", id }],
           signal,
+          ctx.storage,
           (written) =>
             written.before.needs.some((need) => need.id === id) &&
             !written.after.needs.some((need) => need.id === id),
@@ -174,7 +184,7 @@ export function createWorkTools(ctx: Context): Info[] {
     {
       name: "work_link",
       description:
-        "Link a GitHub issue or pull request to this session's Work card. Accepts #123 (the folder's GitHub remote), owner/repo#123, or a GitHub issue or pull request URL. Resolves kind and title with gh; linking an existing ref updates its title and parent. Pass parent to nest the link under another linked item.",
+        "Link a GitHub issue or pull request to this session's Work card. Accepts #123 (the folder's GitHub remote), owner/repo#123, or a GitHub issue or pull request URL. Resolves kind and title with gh; linking an existing ref updates its title and parent. Pass parent to nest the link under another linked item. Pass watch to have the plugin report changes into this session, at most every 5 minutes: checks, review, comment, merge and close for a pull request; issues take comment and close. Omitting watch keeps an existing link's watch; [] stops watching.",
       options: { codemode: false },
       input: {
         type: "object",
@@ -189,6 +199,13 @@ export function createWorkTools(ctx: Context): Info[] {
             description: "Optional ref of an already linked parent item.",
             minLength: 1,
           },
+          watch: {
+            type: "array",
+            description:
+              "Events to report into this session, at most every 5 minutes. Issues take comment and close; [] stops watching.",
+            items: { enum: [...WATCH_EVENTS] },
+            uniqueItems: true,
+          },
         },
         required: ["ref"],
         additionalProperties: false,
@@ -199,6 +216,7 @@ export function createWorkTools(ctx: Context): Info[] {
         const rawParent = optionalField(input, "parent")?.trim();
         if (rawParent !== undefined && !rawParent)
           refuse("That isn't a valid parent issue or pull request reference");
+        const watch = watchField(input);
         const signal = toolSignal(context);
         const folder = ctx.location.directory;
         const defaultRepo = await defaultRepoFor(rawRef, folder, signal);
@@ -228,12 +246,13 @@ export function createWorkTools(ctx: Context): Info[] {
             kind: resolved.value.kind,
             title: linkTitle(resolved.value.title),
             ...(parentRef ? { parent: parentRef } : {}),
+            ...(watch === undefined ? {} : { watch }),
             messageID: context.messageID,
             callID: context.id,
             ...(context.agent ? { agent: context.agent } : {}),
           },
         };
-        return workWrite(context.sessionID, [op], signal, (written) => {
+        return workWrite(context.sessionID, [op], signal, ctx.storage, (written) => {
           const link =
             written.after.links.find((entry) => sameRef(entry.ref, canonical)) ??
             written.after.links.at(-1);
@@ -244,6 +263,7 @@ export function createWorkTools(ctx: Context): Info[] {
             title: link.title,
             url: resolved.value.url,
             ...(link.parent ? { parent: link.parent } : {}),
+            ...(link.watch && link.watch.length > 0 ? { watch: link.watch } : {}),
           };
           return {
             content: JSON.stringify(result),
@@ -290,6 +310,7 @@ export function createWorkTools(ctx: Context): Info[] {
           context.sessionID,
           [{ op: "work.unlink", ref: canonical }],
           signal,
+          ctx.storage,
           (written) => {
             const removed = written.before.links
               .filter(

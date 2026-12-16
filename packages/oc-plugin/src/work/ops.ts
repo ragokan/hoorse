@@ -1,6 +1,11 @@
 import { formatRef, parseRef, sameRef } from "./refs.js";
 import {
+  WATCH,
+  WATCH_EVENTS,
+  watchEventsFor,
   WORK_LIMITS,
+  type LinkKind,
+  type WatchEvent,
   type WorkLink,
   type WorkNeed,
   type WorkOp,
@@ -58,6 +63,26 @@ function findLink(links: readonly WorkLink[], ref: string): WorkLink | undefined
   return links.find((link) => sameRef(link.ref, ref));
 }
 
+/** The watch events of an op, validated against the link's kind, unique and in WATCH_EVENTS order. */
+function normalizedWatch(raw: unknown, kind: LinkKind): WatchEvent[] {
+  if (!Array.isArray(raw)) throw new WorkError("work_invalid", "watch must be a list of events");
+  const allowed = watchEventsFor(kind);
+  for (const event of raw) {
+    if (typeof event !== "string" || !(WATCH_EVENTS as readonly string[]).includes(event))
+      throw new WorkError("work_invalid", `Unknown watch event; use ${WATCH_EVENTS.join(", ")}`);
+    if (!allowed.includes(event as WatchEvent))
+      throw new WorkError("work_invalid", `An ${kind} can only watch ${allowed.join(" and ")}`);
+  }
+  return WATCH_EVENTS.filter((event) => allowed.includes(event) && raw.includes(event));
+}
+
+/** The per-session watch limit counts links with a non-empty watch. */
+function assertWatchLimit(links: readonly WorkLink[]) {
+  const watched = links.filter((link) => link.watch && link.watch.length > 0).length;
+  if (watched > WATCH.perSession)
+    throw new WorkError("work_limit", `A session can watch at most ${WATCH.perSession} items`);
+}
+
 function linkRef(input: unknown): string | null {
   if (typeof input !== "string") return null;
   const parsed = parseRef(input);
@@ -98,17 +123,21 @@ function mergeLink(
   op: Extract<WorkOp, { op: "work.link" }>,
   title: string,
   parent: string | undefined,
+  watch: WatchEvent[] | "keep",
 ): WorkLink {
   const messageID = optionalText(op.link.messageID);
   const callID = optionalText(op.link.callID);
   const agent = optionalText(op.link.agent);
+  const resolvedWatch = watch === "keep" ? existing.watch : watch;
   // Re-linking updates the title and parent: omitting parent makes the link top-level again.
-  const { parent: _previous, ...rest } = existing;
+  // Omitting watch keeps the existing watch; a list replaces it and [] clears it.
+  const { parent: _previous, watch: _previousWatch, ...rest } = existing;
   return {
     ...rest,
     kind: op.link.kind,
     title,
     ...(parent === undefined ? {} : { parent }),
+    ...(resolvedWatch && resolvedWatch.length > 0 ? { watch: resolvedWatch } : {}),
     ...(existing.messageID || !messageID ? {} : { messageID }),
     ...(existing.callID || !callID ? {} : { callID }),
     ...(existing.agent || !agent ? {} : { agent }),
@@ -125,10 +154,20 @@ function applyLink(links: WorkLink[], op: Extract<WorkOp, { op: "work.link" }>, 
       "That isn't a valid GitHub issue or pull request reference",
     );
   const title = trimmedTitle(op.link.title, "link");
+  const watch =
+    op.link.watch === undefined ? undefined : normalizedWatch(op.link.watch, op.link.kind);
   const parent = resolveParent(links, op.link.parent, ref);
   const existingIndex = links.findIndex((link) => sameRef(link.ref, ref));
   if (existingIndex >= 0) {
-    links[existingIndex] = mergeLink(links[existingIndex]!, op, title, parent);
+    const existing = links[existingIndex]!;
+    // An omitted watch keeps the existing one, narrowed to what the (possibly changed) kind allows.
+    let mergedWatch: WatchEvent[] | "keep";
+    if (watch !== undefined) mergedWatch = watch;
+    else if (existing.kind === op.link.kind || !existing.watch) mergedWatch = "keep";
+    else
+      mergedWatch = existing.watch.filter((event) => watchEventsFor(op.link.kind).includes(event));
+    links[existingIndex] = mergeLink(existing, op, title, parent, mergedWatch);
+    if (watch !== undefined && watch.length > 0) assertWatchLimit(links);
     return;
   }
   if (links.length >= WORK_LIMITS.links)
@@ -142,10 +181,32 @@ function applyLink(links: WorkLink[], op: Extract<WorkOp, { op: "work.link" }>, 
     ...(parent === undefined ? {} : { parent }),
     title,
     added: now,
+    ...(watch && watch.length > 0 ? { watch } : {}),
     ...(messageID ? { messageID } : {}),
     ...(callID ? { callID } : {}),
     ...(agent ? { agent } : {}),
   });
+  if (watch && watch.length > 0) assertWatchLimit(links);
+}
+
+function applyWatch(links: WorkLink[], op: Extract<WorkOp, { op: "work.watch" }>) {
+  if (typeof op.ref !== "string") throw new WorkError("work_invalid", "The ref must be text");
+  const ref = linkRef(op.ref);
+  if (!ref)
+    throw new WorkError(
+      "work_invalid",
+      "That isn't a valid GitHub issue or pull request reference",
+    );
+  const link = findLink(links, ref);
+  if (!link)
+    throw new WorkError("work_invalid", "That issue or pull request isn't linked to this session");
+  const events = normalizedWatch(op.watch, link.kind);
+  if (events.length === 0) {
+    delete link.watch;
+    return;
+  }
+  link.watch = events;
+  assertWatchLimit(links);
 }
 
 function applyUnlink(links: WorkLink[], op: Extract<WorkOp, { op: "work.unlink" }>) {
@@ -219,7 +280,10 @@ export function applyOps(
   ops: readonly WorkOp[],
   now: number = Date.now(),
 ): WorkRecord {
-  const links = record.links.map((link) => ({ ...link }));
+  const links = record.links.map((link) => ({
+    ...link,
+    ...(link.watch ? { watch: [...link.watch] } : {}),
+  }));
   const needs = record.needs.map((need) => ({ ...need }));
   for (const op of ops) {
     switch (op.op) {
@@ -228,6 +292,9 @@ export function applyOps(
         break;
       case "work.unlink":
         applyUnlink(links, op);
+        break;
+      case "work.watch":
+        applyWatch(links, op);
         break;
       case "needs.add":
         applyNeedAdd(needs, op, now);

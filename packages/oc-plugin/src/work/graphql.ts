@@ -38,7 +38,7 @@ export interface RepoReading {
   branchPr: BranchPr | null;
 }
 
-const REF_FIELDS = [
+export const REF_FIELDS = [
   "__typename",
   "... on Issue { title url state }",
   "... on PullRequest {",

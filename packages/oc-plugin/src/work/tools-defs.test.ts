@@ -15,6 +15,7 @@ const schema = (tool: (typeof TOOLS)[number]) =>
     type: string;
     additionalProperties: boolean;
     required: string[];
+    properties: Record<string, Record<string, unknown>>;
   };
 
 test("createWorkTools exposes the four direct tools with their descriptions", () => {
@@ -37,6 +38,23 @@ test("createWorkTools exposes the four direct tools with their descriptions", ()
   expect(schema(byName("needs_user_done")).required).toEqual(["id"]);
   expect(schema(byName("work_link")).required).toEqual(["ref"]);
   expect(schema(byName("work_unlink")).required).toEqual(["ref"]);
+});
+
+test("work_link describes and declares the watch input", () => {
+  const description = byName("work_link").description;
+  expect(description).toContain("issues take comment and close");
+  expect(description).toContain("[] stops watching");
+  expect(description).toContain("at most every 5 minutes");
+  const watch = schema(byName("work_link")).properties.watch;
+  expect(watch).toMatchObject({
+    type: "array",
+    items: { enum: ["checks", "review", "comment", "merge", "close"] },
+    uniqueItems: true,
+  });
+  expect(typeof watch!.description).toBe("string");
+  expect((watch!.description as string).length).toBeGreaterThan(0);
+  // work_unlink's input is unchanged.
+  expect(Object.keys(schema(byName("work_unlink")).properties)).toEqual(["ref"]);
 });
 
 test("createWorkTools is wired into the plugin next to createPeerTools", () => {

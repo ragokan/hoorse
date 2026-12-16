@@ -16,6 +16,8 @@ export const WORK_IDS = {
   tree: "ses_fx_work_tree",
   /** A session whose work links exist but gh is missing. */
   noGh: "ses_fx_work_nogh",
+  /** A session whose links carry watches (an issue with comment and close, a pull request with checks, review and merge, an unwatched pull request). Seeded only with `watched`. */
+  watched: "ses_fx_work_watch",
 } as const;
 
 const MIN = 60_000;
@@ -49,6 +51,13 @@ export const WORK_FIXTURE = {
     projectID: "prj_aurora",
     parentID: undefined as string | undefined,
   },
+  watched: {
+    sessionID: WORK_IDS.watched,
+    title: "Sign-in watch (#677)",
+    directory: "/Users/demo/code/rendair",
+    projectID: "prj_rendair",
+    parentID: undefined as string | undefined,
+  },
 };
 
 /** The links fixture: #675 issue, three nested PRs; all in one repository. */
@@ -59,6 +68,48 @@ export function workFixtureLinks(now: number) {
     { ref: "rendair/rendair#679", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads - common kinds", added: now - 12 * MIN, agent: "Build" },
     { ref: "rendair/rendair#680", kind: "pr" as const, parent: "rendair/rendair#675", title: "Better Auth reads - sign-in and admin search", added: now - 11 * MIN, messageID: "msg_fx_work_680", callID: "call_fx_work_680", agent: "Build" },
   ];
+}
+
+/** The watched session's links: the issue (comment and close watched), its pull request #677 (checks, review and merge), #679 unwatched. */
+export function workWatchLinks(now: number): WorkRecord["links"] {
+  return [
+    { ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads", added: now - 14 * MIN, messageID: "msg_fx_watch_675", callID: "call_fx_watch_675", agent: "Build", watch: ["comment", "close"] },
+    { ref: "rendair/rendair#677", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads - shared checks", added: now - 13 * MIN, messageID: "msg_fx_watch_677", callID: "call_fx_watch_677", agent: "Build", watch: ["checks", "review", "merge"] },
+    { ref: "rendair/rendair#679", kind: "pr", parent: "rendair/rendair#675", title: "Better Auth reads - common kinds", added: now - 12 * MIN, agent: "Build" },
+  ];
+}
+
+/** The watched session's work.state: gh ok and no repository, so the card shows its links only. */
+export function workWatchState(now: number): WorkStateResponse {
+  return {
+    links: {
+      "rendair/rendair#675": { title: "Better Auth reads", state: "open", url: "https://github.com/rendair/rendair/issues/675", fetched: now - 30_000, stale: false },
+      "rendair/rendair#677": {
+        title: "The shared checks",
+        state: "open",
+        url: "https://github.com/rendair/rendair/pull/677",
+        checks: { passed: 9, total: 9, state: "pass" },
+        review: "approved",
+        merge: "ready",
+        base: "rendair/rendair#675",
+        fetched: now - 30_000,
+        stale: false,
+      },
+      "rendair/rendair#679": {
+        title: "The common kinds",
+        state: "open",
+        url: "https://github.com/rendair/rendair/pull/679",
+        checks: { passed: 6, total: 9, state: "pending" },
+        review: "required",
+        merge: "review",
+        base: "rendair/rendair#677",
+        fetched: now - 30_000,
+        stale: false,
+      },
+    },
+    repo: null,
+    gh: "ok",
+  };
 }
 
 function baseSession(id: string, title: string, directory: string, projectID: string, now: number, extra: Partial<SessionInfo>): SessionInfo {
@@ -204,12 +255,14 @@ export interface WorkFixtureOptions {
   permission?: boolean;
   /** What `work.state` says about gh (a non-ok value draws the footer). Default "signed-out". */
   gh?: WorkStateResponse["gh"];
+  /** Seeds the watched session (its links carry watches: the Watching row). Default false: the other sessions stay as they are. */
+  watched?: boolean;
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -235,6 +288,11 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
   setMetadata(card, record(card.id, 3, links, [needOwn]));
   setMetadata(child, record(child.id, 1, [], [needChild]));
   setMetadata(noGh, record(noGh.id, 1, links.slice(0, 1), []));
+  if (options.watched) {
+    const watched = transport.sessions.get(WORK_IDS.watched)!;
+    setMetadata(watched, record(watched.id, 1, workWatchLinks(now), []));
+    transport.workStates.set(WORK_IDS.watched, workWatchState(now));
+  }
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).
   if (options.permission !== false && !transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {
     transport.permissions = [

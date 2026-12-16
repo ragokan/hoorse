@@ -481,12 +481,12 @@ the live state.
 Four direct tools, not Code Mode ones, work without a terminal and refuse with a plain reason
 instead of throwing:
 
-| Tool              | Does                                                                                            |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `needs_user`      | Files something only the user can do or decide (`title`, optional `detail`); returns its id.    |
-| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                          |
-| `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`. |
-| `work_unlink`     | Removes a link and every link nested under it.                                                  |
+| Tool              | Does                                                                                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs_user`      | Files something only the user can do or decide (`title`, optional `detail`); returns its id.                                                                            |
+| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                                                                                                  |
+| `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`; an optional `watch` has the plugin report its changes into the session. |
+| `work_unlink`     | Removes a link and every link nested under it.                                                                                                                          |
 
 `work_link` resolves the ref through `gh` and says `gh` is missing or signed out when it is. A
 record holds 50 links and 20 open needs, a title is at most 120 characters and a detail 1,000.
@@ -504,7 +504,17 @@ checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders a
 skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
-The guidance on when to call `needs_user` and `work_link` lives in the system prompt
+A `watch` names events: a pull request takes `checks`, `review`, `comment`, `merge` and `close`, an issue
+`comment` and `close`. Leaving it out on a relink keeps the set, a list replaces it and `[]` stops
+watching. A poller (`work/watch-poller.ts`) on the service that owns the process reads each watched
+repository with one `gh api graphql` a minute and queues at most one message per item every 5 minutes
+into the session that linked it; `work/watch-message.ts` is the fixed text. The record is the truth.
+`work/watch/v1/` in plugin storage indexes the watched items: the writer sets an entry before the
+record write, which is where the 10 per session and 100 per host limits refuse, and removes it after;
+the poller only trims. A merge, a close, ten readings that find nothing, or an archived session end a
+watch. A plugin older than this one rewrites the record without `watch`.
+
+The guidance on when to call `needs_user` and `work_link`, and when to watch, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Compaction, generate and title requests
 get none.

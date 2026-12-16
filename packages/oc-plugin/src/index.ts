@@ -23,6 +23,7 @@ import { createDelegation } from "./delegation/tools";
 import { createPeerTools } from "./peers/tools";
 import { registerWorkGuidance } from "./work/guidance";
 import { createWorkTools } from "./work/tools";
+import { startWatchPoller } from "./work/watch-poller";
 import { startPeerCleanup } from "./peers/cleanup";
 import { createCleanup } from "./runtime/cleanup";
 import { fiberFailureProblems, setFiberFailureReporter } from "./runtime/fiber-failures";
@@ -99,6 +100,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     await registerImageBudget(ctx);
     await registerModelFallback(ctx);
     startPeerCleanup(ctx);
+    cleanup.add(startWatchPoller(ctx));
     // Native registration replaces an ID's entire map, so every domain shares this registration.
     const registration = await ctx.rpc.register(definition, handlers);
     for (const area of areas) await area.onRegistered?.(registration);

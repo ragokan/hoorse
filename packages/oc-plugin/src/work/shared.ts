@@ -23,6 +23,31 @@ export const REPO_SCAN = {
 /** How long `work.state` serves a link or pull request from its cache. */
 export const LINK_CACHE_MS = 60_000;
 
+// ---- watches ----
+
+/** What a watch reports on. A pull request takes all five; an issue only `comment` and `close`. */
+export const WATCH_EVENTS = ["checks", "review", "comment", "merge", "close"] as const;
+export type WatchEvent = (typeof WATCH_EVENTS)[number];
+
+export const ISSUE_WATCH_EVENTS: readonly WatchEvent[] = ["comment", "close"];
+
+/** The events a link of this kind can watch. */
+export function watchEventsFor(kind: LinkKind): readonly WatchEvent[] {
+  return kind === "issue" ? ISSUE_WATCH_EVENTS : WATCH_EVENTS;
+}
+
+export const WATCH = {
+  /** How often the poller reads every watched ref of the process. */
+  pollMs: 60_000,
+  /** At most one message per watched ref in this window; events inside it are held and sent as one. */
+  minGapMs: 5 * 60_000,
+  /** Watched refs one session can hold, and all sessions of a host (one plugin storage) can hold together. */
+  perSession: 10,
+  total: 100,
+  /** `metadata.source` of the message a watch sends into a session. */
+  source: "opencode-improved.watch",
+} as const;
+
 // ---- the record ----
 
 export type LinkKind = "issue" | "pr";
@@ -42,6 +67,8 @@ export interface WorkLink {
   callID?: string;
   /** The agent that linked it (`Build`). */
   agent?: string;
+  /** Events the plugin watches this ref for and reports into the session; absent or empty when unwatched. */
+  watch?: WatchEvent[];
 }
 
 export interface WorkNeed {
@@ -68,8 +95,11 @@ export interface WorkRecord {
 
 /** The ops the plugin's writer applies. Only `needs.resolve` is admitted over `annotations.apply`. */
 export type WorkOp =
+  /** `link.watch` absent leaves an existing link's watch as it is; `[]` clears it. */
   | { op: "work.link"; link: Omit<WorkLink, "added"> }
   | { op: "work.unlink"; ref: string }
+  /** Sets a linked ref's exact watch set; the poller clears it with `[]` when the ref merges or closes. */
+  | { op: "work.watch"; ref: string; watch: WatchEvent[] }
   | { op: "needs.add"; need: Omit<WorkNeed, "created"> }
   | { op: "needs.resolve"; id: string };
 
@@ -83,10 +113,19 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 const str = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
+/** The valid, unique events of a stored watch, in WATCH_EVENTS order; undefined when none remain. */
+function watchOf(value: unknown, kind: LinkKind): WatchEvent[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const allowed = watchEventsFor(kind);
+  const events = WATCH_EVENTS.filter((event) => allowed.includes(event) && value.includes(event));
+  return events.length ? events : undefined;
+}
+
 function link(value: unknown): WorkLink | undefined {
   if (!isObject(value) || !str(value.ref) || !str(value.title)) return undefined;
   if (value.kind !== "issue" && value.kind !== "pr") return undefined;
   if (typeof value.added !== "number") return undefined;
+  const watch = watchOf(value.watch, value.kind);
   return {
     ref: value.ref,
     kind: value.kind,
@@ -96,6 +135,7 @@ function link(value: unknown): WorkLink | undefined {
     ...(str(value.messageID) ? { messageID: value.messageID } : {}),
     ...(str(value.callID) ? { callID: value.callID } : {}),
     ...(str(value.agent) ? { agent: value.agent } : {}),
+    ...(watch ? { watch } : {}),
   };
 }
 

@@ -32,6 +32,33 @@ test("runGh returns stdout on success and records its arguments", async () => {
   expect(fake.calls()).toEqual([["api", "repos/x/y"]]);
 });
 
+test("runGh keeps the body gh printed before a non-zero exit, and only then", async () => {
+  const body = JSON.stringify({
+    data: { repository: { r0: null } },
+    errors: [{ message: "nope" }],
+  });
+  useFake({
+    "api graphql": {
+      stdout: body,
+      stderr: "gh: Could not resolve to an issue or pull request with the number 9.\n",
+      code: 1,
+    },
+  });
+  expect(await runGh(["api", "graphql"])).toEqual({
+    ok: false,
+    reason: "not-found",
+    message: "That GitHub issue or pull request was not found",
+    stdout: body,
+  });
+  useFake({ "api graphql": { stdout: body, stderr: "HTTP 502: Bad Gateway\n", code: 1 } });
+  expect(await runGh(["api", "graphql"])).toMatchObject({ reason: "failed", stdout: body });
+  // No body, no field: a failure reads as it did before.
+  useFake({ "api graphql": { stderr: "HTTP 502: Bad Gateway\n", code: 1 } });
+  const bare = await runGh(["api", "graphql"]);
+  expect(bare).toEqual({ ok: false, reason: "failed", message: "HTTP 502: Bad Gateway" });
+  expect("stdout" in bare).toBe(false);
+});
+
 test("runGh maps a missing gh binary to missing", async () => {
   process.env.PATH = join(dir, "empty");
   const result = await runGh(["auth", "status"]);

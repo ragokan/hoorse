@@ -17,15 +17,19 @@ test("explicit parent prompts start new child work generations", () => {
   expect(isNewWorkInput(parentWorkInput("delegation-start"))).toBe(true);
 });
 
-test.each(["completion", "attention", "child-input", "quota-recovery", "future-automatic-input"])(
-  "%s cannot replenish a spent automatic-resume budget",
-  (kind) => {
-    expect(automaticInput(kind)).toEqual({
-      opencodeImprovedInput: { type: "automatic", kind },
-    });
-    expect(isNewWorkInput(automaticInput(kind))).toBe(false);
-  },
-);
+test.each([
+  "completion",
+  "attention",
+  "child-input",
+  "quota-recovery",
+  "watch",
+  "future-automatic-input",
+])("%s cannot replenish a spent automatic-resume budget", (kind) => {
+  expect(automaticInput(kind)).toEqual({
+    opencodeImprovedInput: { type: "automatic", kind },
+  });
+  expect(isNewWorkInput(automaticInput(kind))).toBe(false);
+});
 
 test("native automation and legacy schedule provenance win over explicit parent work", () => {
   for (const key of ["automation", "schedule"])

@@ -120,6 +120,11 @@ time. Only the plugin writes it; the app and the TUI dismiss a need through `ann
 [`work/shared.ts`](../packages/oc-plugin/src/work/shared.ts), which `@hoorse/protocol/work`
 re-exports.
 
+A link can carry `watch`, the events the plugin reports into the session. The poller's index of
+watched items and its per-item state live in the plugin's own storage (`work/watch/v1/`,
+`work/watch-state/v1/`), never in the record; the index is trimmed against the record. A plugin
+older than watches rewrites the record without `watch`.
+
 ## Unread
 
 Read state is OpenCode's, shared by every client: a session is unread while its idle time is past

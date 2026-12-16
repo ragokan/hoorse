@@ -65,13 +65,34 @@ A session with an open `needs_user` item shows as `needs_input` in the sidebar, 
 question (`workNeedsUser` in `core/model/status.ts`). The daemon also pushes once per new item; see
 [notifications](notifications.md#needs-you).
 
+## Watches
+
+`work_link` takes a `watch`: the events the plugin reports into the session while it runs. A pull
+request takes `checks`, `review`, `comment`, `merge` and `close`, an issue `comment` and `close`. The
+set sits on the link in the record. One poller per process, on the service that owns it, reads every
+watched item with one `gh api graphql` per repository a minute and says nothing about what was already
+true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
+details show its set as a Watching row.
+
+A change reaches the session as one synthetic message, at most one per item every 5 minutes. It
+queues behind a running turn, wakes an idle session and never interrupts one. The text is fixed and
+holds only what GitHub reported (logins and check names are sanitised; titles, comment bodies and
+branch names never appear). It says it is not from the user and approves nothing, and it is an
+automatic input, so it never renews Claude's auto-resume budget.
+
+A merge, a close, or ten readings that never find the item end the watch and clear it from the
+record. A session that is archived or gone loses its watches, and unarchiving does not resume them:
+the agent calls `work_link` again. At most 10 items per session and 100 per host are watched; the
+plugin's storage keeps an index of them, which the writer sets before it writes the record and the
+poller trims against it.
+
 ## Agent guidance
 
 A tool's description says what it does, and an agent reads it only when it already means to call the
-tool. When to call `needs_user` and `work_link` is in the system prompt (`work/guidance.ts`), added
-only for sessions that have the tools, and never for compaction, title or generate requests. The text
-is one constant so the prompt cache keeps hitting. `claude-agent` builds its instructions from
-`system` before plugin hooks run, so for it the plugin prepends the text to
+tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt
+(`work/guidance.ts`), added only for sessions that have the tools, and never for compaction, title or
+generate requests. The text is one constant so the prompt cache keeps hitting. `claude-agent` builds
+its instructions from `system` before plugin hooks run, so for it the plugin prepends the text to
 `claudeCodeInstructions`.
 
 ## TUI

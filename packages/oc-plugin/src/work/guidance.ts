@@ -16,6 +16,8 @@ In a subagent, ask your parent with the question tool for decisions it can make;
 Call needs_user_done with its id once the user has answered or done it, or once it no longer applies.
 
 Call work_link when this session starts working on a GitHub issue or pull request: one the user names as the task, one you open, or the pull request for a branch you push. Pass parent when a pull request belongs to an issue you linked. Don't link items you only read for reference. Call work_unlink when the session stops working on one.
+
+Pass work_link a watch only when the user asked to follow an item, or when handing a pull request to CI or review and the session will go on. Pick the smallest set that covers what you are waiting for. Stop watching with [] when you are done, and never watch what you aren't acting on.
 </work-card>`;
 
 function failed(error: unknown) {

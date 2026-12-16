@@ -1,9 +1,14 @@
 import type { SessionInfo } from "@opencode/client";
+import type { Context } from "@opencode/plugin/promise/plugin";
+import { Effect } from "effect";
 import { isDeepStrictEqual } from "node:util";
 import { locked } from "../runtime/locks.js";
 import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
+import { diagnosticReason } from "../runtime/problems";
 import { applyOps, WorkError } from "./ops.js";
+import { sameRef } from "./refs.js";
 import { readWork, WORK_KEY, type WorkOp, type WorkRecord } from "./shared.js";
+import { watchIndex } from "./watch-index.js";
 
 export type WorkSession = Pick<SessionInfo, "id" | "metadata">;
 
@@ -14,6 +19,70 @@ export interface WorkWrite {
   after: WorkRecord;
   /** The session as read under the shared lock, before the update. */
   session: SessionInfo;
+}
+
+export type WorkStorage = Context["storage"];
+
+function failedWatchIndex(error: unknown) {
+  Effect.runSync(
+    Effect.logWarning({ code: "work.watch_index_failed", reason: diagnosticReason(error) }),
+  );
+}
+
+/**
+ * Sets the index entries for every link whose watch is added or changed by this write. Runs BEFORE
+ * the metadata write and deliberately throws: a failed set (including the host limit) fails the
+ * tool with nothing written. The index never holds less than the records ask for; the poller only
+ * trims entries, it never adds a missing one.
+ */
+export async function reserveWatchEntries(
+  storage: WorkStorage,
+  sessionID: string,
+  before: WorkRecord,
+  after: WorkRecord,
+): Promise<void> {
+  const index = watchIndex({ storage });
+  for (const current of after.links) {
+    if (!current.watch || current.watch.length === 0) continue;
+    const previous = before.links.find((link) => sameRef(link.ref, current.ref));
+    if (
+      previous &&
+      previous.kind === current.kind &&
+      isDeepStrictEqual(previous.watch ?? [], current.watch)
+    )
+      continue;
+    await index.set({
+      sessionID,
+      ref: current.ref,
+      kind: current.kind,
+      events: [...current.watch],
+      since: Date.now(),
+    });
+  }
+}
+
+/**
+ * Removes the index entries for every watched link removed or cleared by this write, including the
+ * nested links an unlink removed. Runs AFTER the metadata write; a failed removal is logged and left
+ * for the poller's next reconcile, which trims a stale entry.
+ */
+export async function removeWatchEntries(
+  storage: WorkStorage,
+  sessionID: string,
+  before: WorkRecord,
+  after: WorkRecord,
+): Promise<void> {
+  const index = watchIndex({ storage });
+  for (const previous of before.links) {
+    if (!previous.watch || previous.watch.length === 0) continue;
+    const current = after.links.find((link) => sameRef(link.ref, previous.ref));
+    if (current?.watch && current.watch.length > 0) continue;
+    try {
+      await index.remove(sessionID, previous.ref);
+    } catch (error) {
+      failedWatchIndex(error);
+    }
+  }
 }
 
 export { WorkError };
@@ -40,21 +109,31 @@ export function workMetadata(
   };
 }
 
-async function writeSessionWork(
+export async function writeSessionWork(
   client: OwnServiceClient,
   session: SessionInfo,
   ops: readonly WorkOp[],
   signal: AbortSignal,
+  storage?: WorkStorage,
 ): Promise<WorkWrite> {
   const before = currentWork(session);
   const after = applyOps(before, ops);
   // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
   if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
     return { before, after: before, session };
+  // Sets go first: a refusal (work_limit) or other failure propagates with no record written.
+  if (storage) await reserveWatchEntries(storage, session.id, before, after);
   await client.session.update(
     { sessionID: session.id, metadata: workMetadata(session, after) },
     { signal },
   );
+  if (storage) {
+    try {
+      await removeWatchEntries(storage, session.id, before, after);
+    } catch (error) {
+      failedWatchIndex(error);
+    }
+  }
   return { before, after, session };
 }
 
@@ -67,6 +146,7 @@ export async function applyWorkOpsTracked(
   sessionID: string,
   ops: WorkOp[],
   signal?: AbortSignal,
+  storage?: WorkStorage,
 ): Promise<WorkWrite> {
   return locked(
     `annotations:${sessionID}`,
@@ -74,7 +154,7 @@ export async function applyWorkOpsTracked(
       const client = await ownService();
       const active = signal ?? current;
       const session = await client.session.get({ sessionID }, { signal: active });
-      return writeSessionWork(client, session, ops, active);
+      return writeSessionWork(client, session, ops, active, storage);
     },
     signal,
   );
@@ -85,6 +165,7 @@ export async function applyWorkOps(
   sessionID: string,
   ops: WorkOp[],
   signal?: AbortSignal,
+  storage?: WorkStorage,
 ): Promise<WorkRecord> {
-  return (await applyWorkOpsTracked(sessionID, ops, signal)).after;
+  return (await applyWorkOpsTracked(sessionID, ops, signal, storage)).after;
 }
