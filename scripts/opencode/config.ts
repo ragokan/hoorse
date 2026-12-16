@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -17,7 +17,7 @@ const CC_PROXY_PIN =
 /** cc-proxy installed at the root lock's pin where oc-plugin resolves it, and the plugin's validators generated. */
 async function verifyInstall(checkout: string): Promise<void> {
   try {
-    const lock: unknown = Bun.JSONC.parse(await readFile(join(checkout, "bun.lock"), "utf8"));
+    const lock: unknown = Bun.JSONC.parse(await Bun.file(join(checkout, "bun.lock")).text());
     const packages = lock && typeof lock === "object" && "packages" in lock ? lock.packages : null;
     const entry =
       packages && typeof packages === "object" && "cc-proxy" in packages
@@ -34,7 +34,7 @@ async function verifyInstall(checkout: string): Promise<void> {
     if (
       !pin ||
       root !== installed ||
-      (await readFile(join(root, ".bun-tag"), "utf8")).trim() !== pin
+      (await Bun.file(join(root, ".bun-tag")).text()).trim() !== pin
     )
       throw new Error("cc-proxy does not match the lock pin");
     for (const name of ["cc-proxy", "cc-proxy/control"]) {
@@ -104,7 +104,7 @@ export async function pluginCheckout(home: string, sha?: string): Promise<string
 export async function openCodeConfig(home: string, sha?: string) {
   if (!isAbsolute(home)) throw new Error("Home must be an absolute path");
   const template = JSON.parse(
-    (await readFile(new URL("./opencode.jsonc.in", import.meta.url), "utf8")).replaceAll(
+    (await Bun.file(new URL("./opencode.jsonc.in", import.meta.url)).text()).replaceAll(
       "{home}",
       JSON.stringify(home).slice(1, -1),
     ),

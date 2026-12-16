@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { open, readFile, stat, unlink } from "node:fs/promises";
+import { open, stat, unlink } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { ensurePrivateDirectory } from "./private-files.js";
 import { uptime } from "node:os";
@@ -71,7 +71,7 @@ async function readPidLock(pidPath: string): Promise<PidLockInfo | null> {
   let empty = false;
   for (let attempt = 0; attempt < PID_LOCK_READ_RETRY_ATTEMPTS; attempt++) {
     try {
-      const content = await readFile(pidPath, "utf-8");
+      const content = await Bun.file(pidPath).text();
       empty = content === "";
       if (!empty) {
         const lock = parsePidLockInfo(JSON.parse(content));
@@ -295,7 +295,7 @@ export async function releasePidLock(
   const pidPath = getPidFilePath(hoorseHome);
   const lockOwnerPid = resolveOwnerPid(options?.ownerPid);
   try {
-    const content = await readFile(pidPath, "utf-8");
+    const content = await Bun.file(pidPath).text();
     const lock = parsePidLockInfo(JSON.parse(content));
     if (
       lock?.pid === lockOwnerPid &&

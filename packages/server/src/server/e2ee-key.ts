@@ -1,6 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import path from "node:path";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import type { Logger } from "pino";
 import { type } from "arktype";
 import {
@@ -60,7 +60,7 @@ async function readE2eeKey(
 ): Promise<E2eeKeyPair | null> {
   let text: string;
   try {
-    text = await readFile(filePath, "utf8");
+    text = await Bun.file(filePath).text();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw new E2eeKeyFileError(`unreadable (${(error as NodeJS.ErrnoException).code ?? "error"})`);

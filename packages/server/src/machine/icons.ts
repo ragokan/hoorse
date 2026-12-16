@@ -1,5 +1,5 @@
 import { DiskLru } from "../utils/disk-lru.js";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 import type { MachineIconResult } from "@hoorse/protocol/machine";
 
@@ -160,10 +160,12 @@ export class MachineIconCache {
     if (saved !== undefined) {
       // Touch only the in-memory order, leaving an unchanged cached file untouched.
       index.delete(name);
-      const png = await readFile(path).catch(() => null);
+      const png = await Bun.file(path)
+        .bytes()
+        .catch(() => null);
       if (png?.length === saved.size) {
         index.set(name, saved);
-        return { png: png.toString("base64") };
+        return { png: Buffer.from(png).toString("base64") };
       }
       await rm(path, { force: true });
     }
@@ -178,7 +180,7 @@ export class MachineIconCache {
         return MACHINE_ICON_RETRY;
       const after = await resource(source.bundle, source.path, source.kind);
       if (after?.revision !== source.revision) return MACHINE_ICON_RETRY;
-      const png = (await readFile(temp)).toString("base64");
+      const png = Buffer.from(await Bun.file(temp).bytes()).toString("base64");
       await index.prune("", size, 1);
       await rename(temp, path);
       index.set(name, { size });

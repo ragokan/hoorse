@@ -1,5 +1,4 @@
 import "@hoorse/protocol/arktype.config";
-import { readFile } from "node:fs/promises";
 import { type } from "arktype";
 import type pino from "pino";
 import { ensurePrivateFileAsync } from "../private-files.js";
@@ -18,7 +17,7 @@ export async function loadPrivateJsonFile<T>(
   warning: string,
 ): Promise<T | undefined> {
   try {
-    const text = await readFile(file, "utf8");
+    const text = await Bun.file(file).text();
     await ensurePrivateFileAsync(file);
     return schema.assert(JSON.parse(text));
   } catch (error) {

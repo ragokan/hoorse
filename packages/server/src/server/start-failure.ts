@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { readFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { type } from "arktype";
 import { redactText } from "@hoorse/protocol/problem-log";
@@ -37,7 +37,7 @@ export async function clearStartFailure(hoorseHome: string): Promise<void> {
 export async function readStartFailure(hoorseHome: string): Promise<StartFailure | null> {
   try {
     const record = StartFailureFile.assert(
-      JSON.parse(await readFile(path.join(hoorseHome, FILE), "utf8")),
+      JSON.parse(await Bun.file(path.join(hoorseHome, FILE)).text()),
     );
     return { at: record.at, reason: record.message };
   } catch {
