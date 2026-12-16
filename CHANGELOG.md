@@ -13,6 +13,11 @@ What each version changed, newest first.
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
   composer's diff pill and Repository rows focus it, and saved panels holding the old closable
   Changes tab migrate to it.
+- **Neutral idle and selection colors on the Monokai Pro themes:** on Monokai Pro Dark, Monokai Pro Darker (the
+  default), Monokai Pro, Monokai Pro Even Darker and Monokai Pro Darkest, the idle status dot and pill and the
+  selected option and chosen setting rows use greys tinted from each theme's own text, not the accent yellow.
+  Yellow stays the accent: primary buttons, active toggles, focus, links and the brand tick. Backgrounds, surfaces
+  and text colors are unchanged.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
