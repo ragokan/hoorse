@@ -10,7 +10,6 @@
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the daemon is running, or a
 // password hash exists without its plain file).
-import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -317,7 +316,7 @@ function passwordState(options: DaemonOptions, paths: DaemonPaths): PasswordStat
         : hashPassword(plain);
     return { password: plain, hash };
   }
-  const password = randomBytes(32).toString("base64url");
+  const password = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   return { password, newPassword: password, hash: hashPassword(password) };
 }
 

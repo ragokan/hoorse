@@ -1,4 +1,4 @@
-import pLimit from "p-limit";
+import { createLimit } from "../utils/limit.js";
 import { MutableDaemonConfigSchema, type MutableDaemonConfig } from "@hoorse/protocol/messages";
 import {
   loadPersistedConfigAsync,
@@ -52,7 +52,7 @@ export class DaemonConfigStore {
   private current: MutableDaemonConfig;
   private readonly startupPersisted: PersistedConfig;
   private readonly fields = new Map<string, Set<(value: unknown) => void>>();
-  private readonly serialize = pLimit(1);
+  private readonly serialize = createLimit(1);
   constructor(
     private readonly hoorseHome: string,
     initial: MutableDaemonConfig,

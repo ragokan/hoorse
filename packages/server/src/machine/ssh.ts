@@ -1,4 +1,4 @@
-import pLimit from "p-limit";
+import { createLimit } from "../utils/limit.js";
 // One SSH session to a Mac the daemon reads remotely. The remote side runs REMOTE_SCRIPT, a
 // fixed loop that answers two fixed words; nothing a client sends reaches a shell.
 
@@ -74,7 +74,7 @@ export class SshSession {
   private output = "";
   private errors = "";
   private waiting: ((answer: string | Error) => void) | undefined;
-  private readonly queue = pLimit(1);
+  private readonly queue = createLimit(1);
   private failure: Error | undefined;
 
   constructor(

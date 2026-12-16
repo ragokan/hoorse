@@ -1,4 +1,4 @@
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import {
   acceptE2eeHandshake,
   E2EE_DAEMON_HANDSHAKE_CLOSE_CODE,
@@ -42,7 +42,7 @@ export class EncryptedSocket {
     private readonly physical: EncryptablePhysicalSocket,
     private readonly channel: E2eeChannel,
     private readonly options: {
-      logger: pino.Logger;
+      logger: Logger;
       /** Largest record this socket opens now; a bigger one closes with 1009 before decryption. */
       maxRecordBytes: (socket: EncryptedSocket) => number;
     },
@@ -128,7 +128,7 @@ export function acceptEncryptedSocket(
   options: {
     keyPair: E2eeKeyPair;
     timeoutMs: number;
-    logger: pino.Logger;
+    logger: Logger;
     maxRecordBytes: (socket: EncryptedSocket) => number;
     onOpen: (socket: EncryptedSocket) => void;
   },

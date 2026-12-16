@@ -14,7 +14,6 @@
 // makes the name ambiguous to codesign, so the choice is a SHA-1: the certificate that expires
 // last. Two different names of the chosen type stop the build, since switching between them would
 // reset the grants; set the variable then.
-import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -95,11 +94,19 @@ export function pickMacSignIdentity(identities, override) {
 }
 
 function security(args) {
-  return execFileSync("/usr/bin/security", args, {
-    encoding: "utf8",
+  const result = Bun.spawnSync(["/usr/bin/security", ...args], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
     maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
   });
+  if (result.exitCode !== 0) {
+    const stderr = result.stderr.toString().trim();
+    throw new Error(
+      `Command failed: /usr/bin/security ${args.join(" ")}${stderr ? `\n${stderr}` : ""}`,
+    );
+  }
+  return result.stdout.toString();
 }
 
 /** Resolves the identity from the login keychain. Returns `{ hash, name, notAfter }`. */

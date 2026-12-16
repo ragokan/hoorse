@@ -5,7 +5,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 export interface ManifestAgent {
   slug: string;
@@ -138,7 +137,7 @@ class InstanceClient {
         throw new Error(
           `opencode-improved did not activate for ${directory} within ${timeoutMs} ms`,
         );
-      await sleep(250);
+      await Bun.sleep(250);
     }
   }
   async locationProject(directory: string): Promise<string> {

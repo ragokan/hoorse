@@ -1,5 +1,4 @@
 import { realpath, stat } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -23,8 +22,9 @@ async function verifyInstall(checkout: string): Promise<void> {
       Array.isArray(entry) && typeof entry[0] === "string"
         ? CC_PROXY_PIN.exec(entry[0])?.[1]
         : undefined;
-    const { resolve } = createRequire(join(checkout, PLUGIN, "package.json"));
-    const manifest = await realpath(resolve("cc-proxy/package.json"));
+    const resolveFromPlugin = (id: string) =>
+      Bun.resolveSync(id, join(checkout, PLUGIN, "package.json"));
+    const manifest = await realpath(resolveFromPlugin("cc-proxy/package.json"));
     const root = dirname(manifest);
     const installed = await realpath(join(checkout, "node_modules/cc-proxy"));
     if (
@@ -34,7 +34,7 @@ async function verifyInstall(checkout: string): Promise<void> {
     )
       throw new Error("cc-proxy does not match the lock pin");
     for (const name of ["cc-proxy", "cc-proxy/control"]) {
-      const entryPath = await realpath(resolve(name));
+      const entryPath = await realpath(resolveFromPlugin(name));
       const path = relative(root, entryPath);
       if (
         !path ||

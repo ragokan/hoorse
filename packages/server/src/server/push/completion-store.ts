@@ -1,6 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { ensurePrivateFileAsync } from "../private-files.js";
 
 import { codePointLength } from "@hoorse/protocol/arktype";
@@ -13,7 +13,7 @@ export const Identity = type("string > 0").narrow(
 export async function loadPrivateJsonFile<T>(
   file: string,
   schema: { assert(value: unknown): T },
-  logger: pino.Logger,
+  logger: Logger,
   warning: string,
 ): Promise<T | undefined> {
   try {

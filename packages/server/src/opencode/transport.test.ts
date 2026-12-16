@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type } from "arktype";
-import pino from "pino";
+import { createLogger } from "../server/logger.js";
 import { OpenCodeBridge, type OpenCodeBridgeOptions, type OpenCodePermission } from "./index.js";
 import { OpenCodeConnection, OpenCodeFault, type OpenCodeLogger } from "./connection.js";
 import { awaitLocationReady } from "./activation.js";
@@ -967,7 +967,15 @@ test("an unavailable call keeps only a fixed cause category, for diagnostics", a
     });
     expect(Object.keys(fault)).not.toContain("cause");
     expect(fault.cause).toEqual({ stage: "call", kind: "reset" });
-    const logged = JSON.stringify(pino.stdSerializers.err(fault));
+    let logged = "";
+    createLogger(
+      { level: "error" },
+      {
+        write: (line) => {
+          logged = line;
+        },
+      },
+    ).error({ err: fault }, "x");
     expect(logged).toContain("opencode_unavailable");
     expect(logged).not.toContain("kind");
   } finally {

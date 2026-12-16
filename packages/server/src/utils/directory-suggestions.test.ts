@@ -1,4 +1,6 @@
 import { runNodeFixture } from "../test-utils/node-fixture.js";
+
+const loggerModuleUrl = new URL("../server/logger.ts", import.meta.url).href;
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   existsSync,
@@ -572,7 +574,7 @@ describe("home search with excluded discovery paths", () => {
     const output = await runNodeFixture(`
       import fs from "node:fs/promises";
       import { syncBuiltinESMExports } from "node:module";
-      import pino from "pino";
+      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
       const root = ${JSON.stringify(homeDir)};
       process.env.HOME = root;
       const nativeRealpath = fs.realpath;
@@ -588,7 +590,7 @@ describe("home search with excluded discovery paths", () => {
         const messages = [];
         const session = new ServerControlSession({
           host: { emit: message => messages.push(message) }, clientId: "directory-test",
-          onLifecycleIntent: null, sessionLogger: pino({ level: "silent" }),
+          onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
         });
         const request = session.handleDirectorySuggestionsRequest({ query: "needle", requestId: "stalled", limit: 30 });
         let watchdog;
@@ -613,14 +615,14 @@ describe("home search with excluded discovery paths", () => {
       import.meta.url,
     ).href;
     const output = await runNodeFixture(`
-      import pino from "pino";
+      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
       process.env.HOME = ${JSON.stringify(homeDir)};
       Object.defineProperty(process, "platform", { value: "darwin" });
       const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
       const messages = [];
       const session = new ServerControlSession({
         host: { emit: message => messages.push(message) }, clientId: "directory-test",
-        onLifecycleIntent: null, sessionLogger: pino({ level: "silent" }),
+        onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
       });
       for (const query of ["needle", "~/Desktop/private-needle"])
         await session.handleDirectorySuggestionsRequest({ query, requestId: query, limit: 30 });
@@ -776,7 +778,7 @@ describe("typed path search reads only the typed parent", () => {
     const output = await runNodeFixture(`
       import fs from "node:fs/promises";
       import { syncBuiltinESMExports } from "node:module";
-      import pino from "pino";
+      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
       const home = ${JSON.stringify(homeDir)};
       const parent = ${JSON.stringify(parentDir)};
       process.env.HOME = home;
@@ -789,7 +791,7 @@ describe("typed path search reads only the typed parent", () => {
         const messages = [];
         const session = new ServerControlSession({
           host: { emit: message => messages.push(message) }, clientId: "typed-path-test",
-          onLifecycleIntent: null, sessionLogger: pino({ level: "silent" }),
+          onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
         });
         const searches = [];
         for (const request of [

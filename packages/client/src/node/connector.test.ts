@@ -1,46 +1,58 @@
-import { once } from "node:events";
-import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { WebSocketServer, WebSocket } from "ws";
 import { createHostTransportFactory } from "./index.js";
-const cleanup: (() => Promise<unknown>)[] = [];
+
+const cleanup: (() => Promise<unknown> | unknown)[] = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).toReversed()) await close();
 });
+
 async function endpoint(socketPath?: string) {
-  const server = createServer();
-  const wss = new WebSocketServer({ server });
-  if (socketPath) server.listen(socketPath);
-  else server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  cleanup.push(async () => {
-    for (const socket of wss.clients) socket.terminate();
-    await new Promise<void>((resolve) => wss.close(() => server.close(() => resolve())));
+  const requests: Request[] = [];
+  let resolveOpened: (socket: Bun.ServerWebSocket<undefined>) => void = () => {};
+  const opened = new Promise<Bun.ServerWebSocket<undefined>>((resolve) => {
+    resolveOpened = resolve;
   });
-  if (socketPath) return { wss, url: `unix://${socketPath}` };
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Missing port");
-  return { wss, url: `127.0.0.1:${address.port}` };
+  const server = Bun.serve({
+    ...(socketPath ? { unix: socketPath } : { hostname: "127.0.0.1", port: 0 }),
+    fetch(request, srv) {
+      requests.push(request);
+      if (srv.upgrade(request)) return;
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    },
+    websocket: {
+      maxPayloadLength: 64 * 1024 * 1024,
+      backpressureLimit: 64 * 1024 * 1024,
+      open(socket) {
+        resolveOpened(socket);
+      },
+      message(socket, message) {
+        socket.send(message);
+      },
+    },
+  });
+  cleanup.push(() => server.stop(true));
+  if (socketPath) return { opened, requests, url: `unix://${socketPath}` };
+  return { opened, requests, url: `127.0.0.1:${server.port}` };
 }
+
 test("connector retains per-attempt headers and WebSocket subprotocols", async () => {
   const server = await endpoint();
-  const connected = once(server.wss, "connection");
   const transport = createHostTransportFactory(server.url)({
     url: server.url,
     headers: { Authorization: "Bearer example" },
     protocols: ["hoorse-test"],
   });
   cleanup.push(async () => transport.close());
-  const [socket, request] = (await connected) as [WebSocket, import("node:http").IncomingMessage];
-  expect(request.headers.authorization).toBe("Bearer example");
-  expect(socket.protocol).toBe("hoorse-test");
+  await server.opened;
+  expect(server.requests[0]?.headers.get("authorization")).toBe("Bearer example");
+  expect(server.requests[0]?.headers.get("sec-websocket-protocol")).toBe("hoorse-test");
 });
+
 test("direct connector preserves 25 MiB binary frames in both directions", async () => {
   const server = await endpoint();
-  const connected = once(server.wss, "connection");
   const transport = createHostTransportFactory(server.url)({ url: server.url });
   cleanup.push(async () => transport.close());
   const ready = new Promise<void>((resolve) => transport.onOpen(resolve));
@@ -50,16 +62,12 @@ test("direct connector preserves 25 MiB binary frames in both directions", async
     });
     transport.onError(reject);
   });
-  const [socket] = (await connected) as [WebSocket];
+  await server.opened;
   await ready;
   const bytes = new Uint8Array(25 * 1024 * 1024).fill(173);
-  const echoed = once(socket, "message");
   const sending = transport.send(bytes);
-  const [sent, binary] = await echoed;
-  expect(binary).toBe(true);
-  expect(Buffer.from(sent as Uint8Array).equals(bytes)).toBe(true);
-  socket.send(bytes);
-  expect(Buffer.from(await received).equals(bytes)).toBe(true);
+  const echoed = await received;
+  expect(Buffer.from(echoed).equals(bytes)).toBe(true);
   await sending;
 });
 
@@ -67,20 +75,18 @@ test("the global WebSocket connects to Unix sockets with headers and closes clea
   const root = await mkdtemp(path.join(tmpdir(), "host-unix-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   const server = await endpoint(path.join(root, "daemon.sock"));
-  const connected = once(server.wss, "connection");
   const transport = createHostTransportFactory(server.url)({
     url: server.url,
     headers: { Authorization: "Bearer unix-example" },
   });
   cleanup.push(async () => transport.close());
   const ready = new Promise<void>((resolve) => transport.onOpen(resolve));
-  const [socket, request] = await connected;
+  await server.opened;
   await ready;
-  expect(request.headers.authorization).toBe("Bearer unix-example");
-  const message = once(socket, "message");
+  expect(server.requests[0]?.headers.get("authorization")).toBe("Bearer unix-example");
+  const message = new Promise<unknown>((resolve) => transport.onMessage((bytes) => resolve(bytes)));
   transport.send("unix-ok");
-  const [bytes] = await message;
-  expect(bytes.toString()).toBe("unix-ok");
+  expect(String(await message)).toBe("unix-ok");
   const closed = new Promise<void>((resolve) => transport.onClose(() => resolve()));
   transport.close();
   await closed;
@@ -96,11 +102,10 @@ test("a socket the runtime refuses to construct throws out of the factory", () =
 
 test("closing the transport reports the socket's own close, with its code", async () => {
   const server = await endpoint();
-  const connected = once(server.wss, "connection");
   const transport = createHostTransportFactory(server.url)({ url: server.url });
   cleanup.push(async () => transport.close());
   const ready = new Promise<void>((resolve) => transport.onOpen(resolve));
-  await connected;
+  await server.opened;
   await ready;
   const closed = new Promise<{ code?: number }>((resolve) =>
     transport.onClose((event) => resolve(event as { code?: number })),

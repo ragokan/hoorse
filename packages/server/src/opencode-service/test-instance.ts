@@ -2,7 +2,6 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { installTestOpenCode, testOpenCodeVersion } from "../../../../test-utils/opencode-binary";
 import { ccProxyStandIn, openCodeEnvironment } from "../../../../test-utils/opencode";
 import { waitFor } from "../../../../test-utils/bun";
@@ -41,7 +40,7 @@ export async function createIsolatedService(options: IsolatedOptions = {}) {
     (await installTestOpenCode({ version: testOpenCodeVersion() })).binary;
   const root = await mkdtemp(path.join(tmpdir(), "hoorse-s6-"));
   const port = await getAvailablePort();
-  const password = randomBytes(32).toString("base64url");
+  const password = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const environment: NodeJS.ProcessEnv = {
     ...openCodeEnvironment(root),
     PATH: `${ccProxyStandIn(root)}:${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`,

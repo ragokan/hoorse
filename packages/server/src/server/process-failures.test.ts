@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -21,6 +21,7 @@ function makeHome(): string {
 const storeModule = new URL("./problem-log/store.ts", import.meta.url).href;
 const loggerModule = new URL("./logger.ts", import.meta.url).href;
 const captureModule = new URL("./process-failures.ts", import.meta.url).href;
+const daemonLogModule = new URL("./daemon-log.ts", import.meta.url).href;
 
 // A real daemon-shaped process: the real problem store behind the real logger, the real handlers
 // and the failure thrown through the channel under test. The parent reads what reached the store.
@@ -136,5 +137,64 @@ describe("daemon process failure capture", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(exits).toEqual([1]);
     expect(written.join("")).toContain("original failure");
+  });
+
+  test("a crash drains the fatal daemon.log line before the process exits", () => {
+    const home = makeHome();
+    const runner = path.join(home, "crash-runner.ts");
+    writeFileSync(
+      runner,
+      `
+      import path from "node:path";
+      import { createDurableLog } from ${JSON.stringify(daemonLogModule)};
+      import { createRootLogger } from ${JSON.stringify(loggerModule)};
+      import { installProcessFailureCapture } from ${JSON.stringify(captureModule)};
+      const home = process.argv[2]!;
+      const durableLog = createDurableLog(
+        { path: path.join(home, "daemon.log"), rotate: { maxSize: "10m", maxFiles: 3 } },
+        (message) => process.stderr.write(message + "\\n"),
+      );
+      const logger = createRootLogger(undefined, {
+        destination: {
+          write(line) {
+            durableLog.write(line);
+          },
+          flush(callback) {
+            void durableLog.flush().then(() => callback?.());
+          },
+        },
+      });
+      const closeLog = () =>
+        Promise.race([
+          durableLog.close(),
+          new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+        ]);
+      installProcessFailureCapture({
+        logger,
+        exit: (code) => {
+          void closeLog().then(() => process.exit(code));
+        },
+      });
+      setInterval(() => {}, 1000);
+      setTimeout(() => {
+        throw new Error("daemon crash flush fixture");
+      }, 0);
+      `,
+    );
+    const child = spawnSync(process.execPath, [runner, home], {
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    expect(child.status, child.stderr).toBe(1);
+    const records = readFileSync(path.join(home, "daemon.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const fatal = records.find((record) => record.level === 60);
+    expect(fatal).toMatchObject({
+      level: 60,
+      msg: "Uncaught exception — daemon crashing",
+      err: { type: "Error", message: "daemon crash flush fixture" },
+    });
   });
 });

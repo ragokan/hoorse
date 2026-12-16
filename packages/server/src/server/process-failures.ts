@@ -1,6 +1,6 @@
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 
-type FailureLogger = Pick<pino.Logger, "fatal" | "warn">;
+type FailureLogger = Pick<Logger, "fatal" | "warn">;
 
 type ProcessFailureEvent = "uncaughtException" | "unhandledRejection" | "warning";
 
@@ -32,9 +32,8 @@ export interface ProcessFailureCapture {
 
 const DEFAULT_GRACE_MS = 200;
 
-// Pino's multistream output has no async flush acknowledgement, so a logger.flush callback can
-// run before daemon.log drains. Keep this bounded grace and the direct stderr diagnostics before
-// the hard exit.
+// The daemon log drains asynchronously, so keep this bounded grace and the direct stderr
+// diagnostics before the hard exit.
 //
 // Install this before the daemon starts: the handlers must also see a failure thrown while the
 // daemon is still opening its listener, which is when a missing file or a taken port surfaces.

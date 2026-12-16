@@ -1,4 +1,4 @@
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { dirname, join } from "node:path";
 import type { CompletionNotificationMessage } from "@hoorse/protocol/messages";
 
@@ -31,7 +31,7 @@ export interface PushNotifications {
 }
 
 export function createPushNotifications(options: {
-  logger: pino.Logger;
+  logger: Logger;
   filePath: string;
   now?: () => number;
   deliver?: (tokens: string[], payload: PushPayload, signal?: AbortSignal) => Promise<void>;
