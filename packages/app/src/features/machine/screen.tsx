@@ -36,6 +36,9 @@ import { hostLabel } from "../hosts";
 import { MachineApps } from "./apps";
 import { MachineRings } from "./rings";
 
+// The selector's top side takes the whole 4 pt gap under the header's Open menu (C4): 42 on touch.
+export const MACHINE_SELECTOR_HIT_SLOP = { top: 4, bottom: 6 } as const;
+
 export function MachineScreen() {
   const core = useCore();
   const selected = signal<string | null>(null);
@@ -241,6 +244,9 @@ function MachineChooser(props: {
           options={options()}
           onChange={props.onSelect}
           placeholder="Machine"
+          // The header's Open menu ends 4 pt above the selector and has no slop there: the selector's top side reaches the
+          // gap's full 4 pt (C4), so the selector is 42 on touch.
+          hitSlop={MACHINE_SELECTOR_HIT_SLOP}
           emptyText="No machines"
           testID="machine-selector"
         />
