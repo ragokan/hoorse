@@ -50,7 +50,7 @@ function start(scenario: string, target: Route): void {
   registerFeatures(core);
   registerTrustme(core);
   // Settings → Devices, as index.ts registers it in a Trustme build.
-  registerTrustmeConnect(core, "trustme");
+  registerTrustmeConnect(core);
   mount(() => (
     <HoorseApp core={core}>
       <DevRouter target={target} />

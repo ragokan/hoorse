@@ -7,7 +7,6 @@ import { TRUSTME_DAEMON_PORT } from "@hoorse/protocol/daemon-endpoints";
 import type { Core } from "../core";
 import type { TrustmeRuntime } from "./agents/runtime";
 import { builtInHostOf, usableServer } from "./connect/host";
-import { watchSignInLinks } from "./connect/link";
 import { buildServer } from "./connect/server";
 import { TrustmeFirstRunSlot } from "./connect/slot";
 import { genuiBuild } from "./genui/slot";
@@ -61,7 +60,7 @@ function registerConnect(core: Core): () => void {
   connectLoading ??= import("./connect/register");
   void connectLoading
     .then((module) => {
-      if (!cancelled) dispose = module.registerTrustmeConnect(core, SCHEME);
+      if (!cancelled) dispose = module.registerTrustmeConnect(core);
     })
     .catch((error) => console.warn("Trustme's connection features could not register", error));
   return () => {
@@ -72,13 +71,11 @@ function registerConnect(core: Core): () => void {
 }
 
 function registerFeatures(core: Core): () => void {
-  const stopLinks = watchSignInLinks(SCHEME);
   const stopAgents = whenLoaded((module) => module.registerTrustme(core));
   const stopConnect = registerConnect(core);
   return () => {
     stopConnect();
     stopAgents();
-    stopLinks();
   };
 }
 

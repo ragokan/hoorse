@@ -107,25 +107,20 @@ test("the web page never shows a sign-in: Access signed the browser in, so it on
   expect(app.count("id:sign-in-code")).toBe(0);
   expect(app.count("id:sign-in-cloudflare-page")).toBe(0);
 });
-test("Settings → Devices lists this person's devices, adds a device with a code and a QR, and removes another", async () => {
+test("Settings → Devices lists this person's devices and removes another; no code to add one", async () => {
   using app = await open(ENTRY, at("devices", DESKTOP));
   await app.waitFor("id:devices-page", { timeout: 20_000 });
   await app.waitFor("id:device-row-dev_phone", { timeout: 20_000 });
   for (const id of ["dev_phone", "dev_mac", "dev_tablet"]) expect([id, app.count(`id:device-row-${id}`)]).toEqual([id, 1]);
   expect(app.count("id:device-this")).toBe(1);
   expect(app.texts().some((text) => /^Android · added [23]d ago · last seen (just now|1m ago)$/.test(text))).toBe(true);
-  // Add a device: a code, its QR and the time left.
-  expect(app.count("id:devices-pairing")).toBe(0);
-  await app.press("id:devices-add");
-  await app.waitFor("id:devices-pairing-code", { timeout: 10_000 });
-  expect(app.texts()).toContain("7K3QM-X9P2V");
-  expect(app.count("id:devices-pairing-qr")).toBe(1);
-  expect(app.texts().some((text) => /^Valid for \d+:\d\d$/.test(text))).toBe(true);
+  // A new device signs in itself through Cloudflare's page: nothing here makes a code.
+  for (const id of ["devices-add", "devices-add-section", "devices-pairing"]) expect([id, app.count(`id:${id}`)]).toEqual([id, 0]);
   // Remove the Mac: asked first, then its row is gone.
   await app.press("id:device-remove-dev_mac");
   await app.waitFor("id:confirm-dialog");
   await app.press("id:confirm-dialog-confirm");
   await app.waitUntil(() => app.count("id:device-row-dev_mac") === 0, { timeout: 10_000 });
-  expect(calls(app)).toEqual([{ pair: true }, { revoke: "dev_mac" }]);
+  expect(calls(app)).toEqual([{ revoke: "dev_mac" }]);
   expect(app.count("id:device-row-dev_phone")).toBe(1);
 });

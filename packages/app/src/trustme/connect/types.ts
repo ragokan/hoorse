@@ -27,8 +27,3 @@ export interface TrustmeDevice {
   current: boolean;
 }
 
-/** `trustme.devices.pair`: a code another device types or scans, until `expiresAt` (ms). */
-export interface DevicePairing {
-  code: string;
-  expiresAt: number;
-}

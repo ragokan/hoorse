@@ -42,7 +42,6 @@ const SERVER: TrustmeServer = {
     { endpoint: "100.64.0.9:3739", useTls: false },
   ],
 };
-const PAIR_CODE = "7K3QMX9P2V";
 const SIGN_IN_PAGE = "https://household.cloudflareaccess.com/cdn-cgi/access/login/trustme.example.test";
 
 const calls: unknown[] = [];
@@ -113,9 +112,6 @@ function devicesDaemon(now: number) {
     switch (method) {
       case "trustme.devices.list":
         return { devices };
-      case "trustme.devices.pair":
-        record({ pair: true });
-        return { code: PAIR_CODE, expiresAt: Date.now() + 9 * 60_000 + 41_000 };
       case "trustme.devices.revoke":
         record({ revoke: input?.id });
         devices = devices.filter((device) => device.id !== input?.id);
@@ -174,7 +170,7 @@ async function start(scenario: string): Promise<void> {
   registerFeatures(core);
   registerTrustme(core);
   registerTrustmeSidebar();
-  registerTrustmeConnect(core, "trustme");
+  registerTrustmeConnect(core);
   registerScreen("welcome", () => (scenario === "first-run" ? <TrustmeFirstRun /> : <SignInScreen server={SERVER} webView={standInWebView(scenario)} />));
   const target: Route | null = scenario === "signed-in" ? { kind: "dashboard" } : scenario === "devices" ? { kind: "settings", page: "devices" } : null;
   mount(() => (

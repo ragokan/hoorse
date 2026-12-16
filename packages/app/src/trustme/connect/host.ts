@@ -1,16 +1,15 @@
 // The built-in host: the Trustme server described by the build, as core's registry keeps a host (hosts/registry.ts
-// `BuiltInHost`), and the redeem addresses on the same server.
+// `BuiltInHost`).
 import { createEncryptedRoute, isRoutePath, type HostRoutes } from "../../core/hosts/routes";
 import type { BuiltInHost } from "../../core/hosts/registry";
 import type { TrustmeServer } from "./types";
 
 export const TRUSTME_HOST_ID = "trustme";
 export const TRUSTME_HOST_LABEL = "Trustme";
-/** The daemon's encrypted device socket (the only path the tunnel lets a device reach without an Access sign-in). */
+/** The daemon's encrypted device socket: a device token admits it; on the tunnel, Access wants the person's Access token too. */
 export const DEVICE_WS_PATH = "/trustme/device/ws";
-export const DEVICE_REDEEM_PATH = "/trustme/device/redeem";
 
-if (!isRoutePath(DEVICE_WS_PATH) || !isRoutePath(DEVICE_REDEEM_PATH)) throw new Error("The device paths must be plain absolute paths.");
+if (!isRoutePath(DEVICE_WS_PATH)) throw new Error("The device path must be a plain absolute path.");
 
 /** The build's server when it names one the app can dial, else null. */
 export function usableServer(server: TrustmeServer): TrustmeServer | null {
@@ -32,7 +31,3 @@ export function builtInHostOf(server: TrustmeServer): BuiltInHost | null {
   }
 }
 
-/** The redeem endpoint on each of the server's addresses, in dial order. */
-export function redeemUrls(server: TrustmeServer): string[] {
-  return server.routes.map((route) => `${route.useTls ? "https" : "http"}://${route.endpoint}${DEVICE_REDEEM_PATH}`);
-}

@@ -18,7 +18,7 @@ function loadDevices(): void {
   );
 }
 
-function DevicesPageSlot(props: { scheme: string }): JSX.Element {
+function DevicesPageSlot(): JSX.Element {
   loadDevices();
   return (
     <If
@@ -29,7 +29,7 @@ function DevicesPageSlot(props: { scheme: string }): JSX.Element {
         </View>
       }
     >
-      {(module) => untracked(() => module().TrustmeDevicesPage({ scheme: props.scheme }))}
+      {(module) => untracked(() => module().TrustmeDevicesPage())}
     </If>
   );
 }
@@ -50,15 +50,15 @@ export function RefusedCredentialWatcher(props: { core: Core }): JSX.Element {
   return null;
 }
 
-export function registerTrustmeConnect(core: Core, scheme: string): () => void {
+export function registerTrustmeConnect(core: Core): () => void {
   const removers = [
     registerSettingsPage({
       id: "devices",
       label: "Devices",
       icon: "monitor-smartphone",
       scope: "device",
-      keywords: ["add a device", "sign in", "code", "qr", "remove"],
-      render: () => <DevicesPageSlot scheme={scheme} />,
+      keywords: ["sign in", "sign out", "remove"],
+      render: () => <DevicesPageSlot />,
     }),
     registerService(() => <RefusedCredentialWatcher core={core} />),
   ];

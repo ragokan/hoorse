@@ -1,7 +1,7 @@
 // The device RPCs (PLAN §14.2) over the app's plugin RPC tunnel, as the other Trustme stores call theirs: the result is under
 // `payload`, or is the payload itself.
 import type { OpenCodeApi } from "../../core";
-import type { DevicePairing, TrustmeDevice } from "./types";
+import type { TrustmeDevice } from "./types";
 
 function unwrap(value: unknown): unknown {
   return value && typeof value === "object" && !Array.isArray(value) && "payload" in value ? (value as { payload: unknown }).payload : value;
@@ -31,14 +31,6 @@ export async function listDevices(api: OpenCodeApi, signal?: AbortSignal): Promi
   const rows = reply && typeof reply === "object" ? Reflect.get(reply, "devices") : undefined;
   if (!Array.isArray(rows)) throw new Error("Trustme returned an unexpected device list.");
   return rows.flatMap((row) => parseDevice(row) ?? []);
-}
-
-export async function pairDevice(api: OpenCodeApi): Promise<DevicePairing> {
-  const reply = await call(api, "trustme.devices.pair", {});
-  const code = reply && typeof reply === "object" ? Reflect.get(reply, "code") : undefined;
-  const expiresAt = reply && typeof reply === "object" ? Reflect.get(reply, "expiresAt") : undefined;
-  if (typeof code !== "string" || !code || typeof expiresAt !== "number") throw new Error("Trustme returned an unexpected code.");
-  return { code, expiresAt };
 }
 
 export async function revokeDevice(api: OpenCodeApi, id: string): Promise<void> {
