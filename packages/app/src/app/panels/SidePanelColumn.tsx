@@ -5,7 +5,7 @@ import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { HEADER_INNER_HEIGHT } from "../constants";
 import { safeInsets } from "../platform/safe-area";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
-import { cx, Tabs, textSize, type TabItem } from "../ui";
+import { BookTextProvider, cx, Tabs, textSize, type TabItem } from "../ui";
 import { activeSidePanelScope, sidePanelColumnVisible } from "./active";
 import { requestCloseSidePanelTab } from "./close";
 import {
@@ -50,6 +50,7 @@ export function DefaultTabRow(props: { scope: SidePanelScope }) {
       };
     });
   return (
+    <BookTextProvider>
     <Tabs
       tabs={items()}
       selected={sidePanel(props.scope).activeTabId}
@@ -58,6 +59,7 @@ export function DefaultTabRow(props: { scope: SidePanelScope }) {
       accessibilityLabel="Side panel tabs"
       testID="side-panel-tab-row"
     />
+    </BookTextProvider>
   );
 }
 

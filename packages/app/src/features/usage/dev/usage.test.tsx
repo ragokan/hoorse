@@ -440,3 +440,14 @@ test("touch: the OpenCode, OpenDesign and Azure cards' Refresh buttons are 44 pt
     app.dispose();
   }
 });
+
+
+test("weights: modal regular text and reset lines are 500; the sidebar strip stays 400", async () => {
+  const app = await open(ENTRY, at(MODAL));
+  await app.waitFor("id:usage-modal-body");
+  await app.waitFor("text:Weekly · average of 2 accounts");
+  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(500);
+  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(500);
+  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(400);
+  app.dispose();
+});

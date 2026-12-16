@@ -4,7 +4,7 @@
 import { effect, untracked, View } from "nsh";
 import { isCompact, MenuHeader, setSidebarOpen } from "../../app";
 import { useCore, type HostStore } from "../../core";
-import { Icon, Pressable, ScrollArea, UiText, type ColorToken, type IconName } from "../../ui";
+import { BookTextProvider, Icon, Pressable, ScrollArea, UiText, type ColorToken, type IconName } from "../../ui";
 import { hostLabel } from "../hosts";
 import { openAddProject } from "./flow-store";
 
@@ -16,6 +16,7 @@ export function OpenProjectScreen() {
   });
 
   return (
+    <BookTextProvider>
     <View class="flex-1 select-none bg-surface0" testID="open-project-screen">
       <MenuHeader borderless />
       <ScrollArea class="flex-1" contentClass="grow">
@@ -39,6 +40,7 @@ export function OpenProjectScreen() {
         </View>
       </ScrollArea>
     </View>
+    </BookTextProvider>
   );
 }
 

@@ -1,7 +1,7 @@
 import { type AutoCapitalize, effect, keymap, signal, split, View } from "nsh";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
-import { lineHeight, textSize, type TextSize } from "../text";
+import { lineHeight, scopedInputWeightClass, textSize, type TextSize } from "../text";
 import { cx } from "./shared";
 
 export interface BareInputProps extends Omit<InputProps, "class"> {
@@ -52,6 +52,7 @@ export function BareInput(props: BareInputProps) {
         "m-0 border-0 bg-transparent p-0 text-foreground",
         "placeholder:text-foreground-muted",
         textSize[own.size ?? "base"],
+        scopedInputWeightClass(),
         own.class,
       )}
       style={own.style}

@@ -752,3 +752,13 @@ test("the Mac's host picker menu keeps its 36 pt rows on a 36 pitch, 116 tall, f
   expect(local.x).toBe(menu.x);
   app.dispose();
 });
+
+
+test("weights: appearance labels and hints are 500, section labels stay 600", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-theme-row");
+  expect(app.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(500);
+  expect(app.spanStyle("text:Used for navigation, controls, and labels").fontWeight).toBe(500);
+  expect(app.spanStyle("text:THEME").fontWeight).toBe(600);
+  app.dispose();
+});

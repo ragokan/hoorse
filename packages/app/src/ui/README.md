@@ -124,7 +124,13 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 
 **Weights** are `nsh.json` `tailwind.fontWeight`: normal 400, book 500, medium 550, semibold 600, bold 650, extrabold 700. The sidebar rows,
 chat and Markdown body, the cards' labels and the composer's text and toolbar labels draw at book (500); in the stream the
-cards' titles and buttons keep medium (550) and headings and strong text go to extrabold (700). The mockup's weights take the
+cards' titles and buttons keep medium (550) and headings and strong text go to extrabold (700). The settings-like views (Choose host,
+Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
+side panel's tab rows (the shared tab label carries no `control` flag, so only wrapped rows lift) and the Files panel
+wrap in `BookTextProvider`, which draws their regular text
+(no weight, or 400) at book (500) and leaves set weights and control labels (buttons, menus, segmented controls) alone;
+inputs inside take `scopedInputWeightClass()` (400 on the native
+Mac, book elsewhere). The mockup's weights take the
 nearest token (`MOCKUP_WEIGHT`): 450 → normal, 500 → medium, 550 → medium, 620 → semibold, 650 → bold. Code is the regular
 weight (the default stack is `SFMono-Regular`): a role asks for bold with `weight="bold"`.
 

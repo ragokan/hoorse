@@ -520,3 +520,15 @@ test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer
     app.dispose();
   }
 });
+
+
+test("weights: regular text in Open project and the flow is 500", async () => {
+  const app = await openScreen();
+  await app.waitFor("text:Add a project");
+  expect(app.spanStyle("text:Add a project").fontWeight).toBe(500);
+  expect(app.spanStyle("text:Open a folder on your machine").fontWeight).toBe(500);
+  await app.press("id:open-project-submit");
+  await app.waitFor("id:add-project-flow-page-method");
+  expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(500);
+  app.dispose();
+});

@@ -107,6 +107,34 @@ export function heavierText(): boolean {
   return HeavierTextContext();
 }
 
+const BookTextContext = context<boolean>(false);
+
+/**
+ * Asks the texts inside to draw regular text (400) at the book reading weight (500), and nothing else: a weight a text
+ * set itself (550 labels, 600 headings, 650 strong text) stays, and so does every control label (buttons, menus,
+ * segmented controls), set or not. The settings-like views (Choose host,
+ * Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
+ * side panel's tab labels and the Files panel ask, so their reading text matches the chat's
+ * 500 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
+ * wrappers can lift it, and unwrapped `Tabs` keep 400. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
+ */
+export function BookTextProvider(props: { children?: JSX.Element }) {
+  return <BookTextContext.Provider value>{props.children}</BookTextContext.Provider>;
+}
+
+/** Whether the surrounding container asks for regular text at the book weight (`BookTextProvider`). Read it in a component's body. */
+export function bookText(): boolean {
+  return BookTextContext();
+}
+
+/**
+ * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), 400 on
+ * the native Mac (NSH #6252) and book (500) elsewhere; empty outside, so the input keeps its own weight.
+ */
+export function scopedInputWeightClass(): string {
+  return bookText() ? COMPOSER_TEXT_WEIGHT_CLASS : "";
+}
+
 /**
  * The code look as a text style with its weight always set: the code face's own weight, else regular (400), so a lifted
  * weight around it (the stream's `HeavierTextProvider`, a bold paragraph) never reaches the code. Tracked: read it in JSX.
@@ -190,11 +218,13 @@ export function textRole(role: TextRole, input: "pointer" | "touch" = touchPrima
   return TEXT_ROLES[role][input];
 }
 
-/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's. */
+/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's; under `BookTextProvider` regular text (no weight, or 400) draws at the book weight (500) and set weights stay. */
 export function textClass(
   props: Omit<UiTextProps, "children" | "style" | "numberOfLines" | "ellipsizeMode" | "role" | "selectable" | "testID" | "tracking">,
 ): string {
-  const weight = heavierText() && !props.mono && !props.control ? NEXT_WEIGHT[props.weight ?? "normal"] : props.weight;
+  let weight = props.weight;
+  if (heavierText() && !props.mono && !props.control) weight = NEXT_WEIGHT[weight ?? "normal"];
+  else if (bookText() && !props.mono && !props.control && (weight === undefined || weight === "normal")) weight = "book";
   const parts = [textSize[props.size ?? "base"], `text-${props.color ?? "foreground"}`, WEIGHT_CLASS[weight ?? "normal"]];
   if (props.mono) parts.push("font-mono");
   if (props.leading) parts.push(lineHeight[props.leading]);

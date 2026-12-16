@@ -22,7 +22,7 @@ import {
   type PanelTarget,
   type SidePanelScope,
 } from "../../app";
-import { FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem } from "../../ui";
+import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem } from "../../ui";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
 
 /** PanelTabIcon's size. */
@@ -70,6 +70,7 @@ export function SidePanelTabRow(props: { scope: SidePanelScope }) {
     return path !== null ? <FileTabMenuItems scope={props.scope} path={path} /> : <></>;
   };
   return (
+    <BookTextProvider>
     <Tabs
       tabs={items()}
       selected={sidePanel(props.scope).activeTabId}
@@ -81,6 +82,7 @@ export function SidePanelTabRow(props: { scope: SidePanelScope }) {
       accessibilityLabel="Side panel tabs"
       testID="side-panel-tab-row"
     />
+    </BookTextProvider>
   );
 }
 

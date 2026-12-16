@@ -7,7 +7,7 @@
 // has listed stays.
 import { cleanup, computed, effect, List, untracked, View, signal, type ListRef } from "nsh";
 import { hostReadState, useCore } from "../../../core";
-import { ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
+import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
 import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
@@ -472,6 +472,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   );
 
   return (
+    <BookTextProvider>
     <View class="flex-1" testID="file-explorer-pane">
       <If
         when={hostNotConnected()}
@@ -484,6 +485,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
         {offlineView()}
       </If>
     </View>
+    </BookTextProvider>
   );
 }
 

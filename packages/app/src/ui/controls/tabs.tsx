@@ -93,7 +93,8 @@ export function Tabs(props: TabsProps) {
                       />
                     </If>
                   </View>
-                  <UiText control size="base" color={active() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
+                  {/* No `control`: a BookTextProvider wrapper (the side panel's tab rows) lifts this label to 500; unwrapped Tabs keep 400. */}
+                  <UiText size="base" color={active() ? "foreground" : "foreground-muted"} numberOfLines={1} class="min-w-0 shrink">
                     {tab().label}
                   </UiText>
                   <If when={tab().closable}>

@@ -2,7 +2,7 @@ import { type AutoCapitalize, type Edges, effect, type InputRef, type JSX, keyma
 import { codeFontWeight } from "../appearance/store";
 import { Input, type InputProps } from "nsh/base";
 import { Icon } from "../icons/Icon";
-import { lineHeight, textSize, UiText } from "../text";
+import { lineHeight, scopedInputWeightClass, textSize, UiText } from "../text";
 import { CONTROL_HEIGHTS, cx } from "./shared";
 import { clearButtonHitSlop, floorSlop } from "./hit-slop";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
@@ -143,7 +143,7 @@ export function TextField(props: TextFieldProps) {
   const textClasses = () => {
     if (props.mono === true) return cx(textSize.code, lineHeight.code, "font-mono");
     // The plain boxes are RN TextInputs at `base` with the input's own line.
-    return plain() ? textSize.base : cx(textSize[text()], lineHeight[text()]);
+    return plain() ? cx(textSize.base, scopedInputWeightClass()) : cx(textSize[text()], lineHeight[text()], scopedInputWeightClass());
   };
   return (
     <View
@@ -280,7 +280,7 @@ export function SearchField(props: SearchFieldProps) {
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
-        class={cx("min-h-5 min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted", textSize.base)}
+        class={cx("min-h-5 min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted", textSize.base, scopedInputWeightClass())}
         ref={(node) => {
           input = node;
         }}

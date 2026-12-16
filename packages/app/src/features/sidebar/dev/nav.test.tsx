@@ -517,3 +517,21 @@ test("a nav row's context menu hides it and saves the preference", async () => {
   expect(stored.sidebarNavItems?.find((item) => item.key === "history")?.visible).toBe(false);
   app.dispose();
 });
+
+
+test("the Settings footer tooltip ends at the button, inside the sidebar", async () => {
+  const app = await open(ENTRY, { platform: "web" as const, width: 1200, height: 800 });
+  await app.waitFor("id:sidebar-settings");
+  await app.hover("id:sidebar-settings");
+  await app.waitFor("text:Settings");
+  await app.wait(400);
+  const btn = app.layout("id:sidebar-settings")!;
+  const kbd = app.layout("text:Ctrl+,")!;
+  expect(kbd.x + kbd.width).toBeLessThanOrEqual(btn.x + btn.width + 1);
+  // The footer's middle is the spacer between Hosts and Settings: hovering it moves off the gear.
+  await app.hover("id:sidebar-footer-bottom-line");
+  await app.wait(400);
+  await app.hover("id:sidebar-add-project");
+  await app.waitFor("text:Add project");
+  app.dispose();
+});

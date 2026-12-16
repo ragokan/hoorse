@@ -3,7 +3,7 @@
 // Draft sizes apply while typing (`overrides`).
 import { Text, View } from "nsh";
 import { DiffView } from "nsh/base";
-import { appearanceSettings, codeFontStyle, cx, lineHeight, lineHeightOf, SettingsCard, textSize } from "../../../ui";
+import { appearanceSettings, bookText, codeFontStyle, cx, lineHeight, lineHeightOf, SettingsCard, textSize } from "../../../ui";
 
 export interface PreviewOverrides {
   contentFontSize?: number;
@@ -55,7 +55,7 @@ export function AppearancePreview(props: { overrides?: PreviewOverrides }) {
       class="py-2"
       testID="appearance-preview"
     >
-      <Text class={cx("px-3 pb-2 text-foreground", textSize.content, lineHeight.content)} style={contentStyle()} testID="appearance-preview-content">
+      <Text class={cx("px-3 pb-2 text-foreground", textSize.content, lineHeight.content, bookText() && "font-book")} style={contentStyle()} testID="appearance-preview-content">
         Readable content and code preview
       </Text>
       <View class="bg-surface-well">
