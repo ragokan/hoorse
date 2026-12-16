@@ -14,7 +14,7 @@ export function PersonAvatar(props: { name: string; avatar?: string; size?: numb
       when={source()}
       else={
         <View
-          class={`items-center justify-center rounded-lg bg-identity-fg-${deriveIdentityColorName(projectIdentityKey(props.name))}`}
+          class={`items-center justify-center rounded-(--radius-control) bg-identity-fg-${deriveIdentityColorName(projectIdentityKey(props.name))}`}
           style={{ width: size(), height: size() }}
           testID="person-avatar-fallback"
         >
@@ -25,7 +25,7 @@ export function PersonAvatar(props: { name: string; avatar?: string; size?: numb
       }
     >
       {(src) => (
-        <View class="overflow-hidden rounded-lg" style={{ width: size(), height: size() }} testID="person-avatar-image">
+        <View class="overflow-hidden rounded-(--radius-control)" style={{ width: size(), height: size() }} testID="person-avatar-image">
           <Image src={src()} style={{ width: size(), height: size(), objectFit: "cover" }} accessibilityLabel={props.name} />
         </View>
       )}

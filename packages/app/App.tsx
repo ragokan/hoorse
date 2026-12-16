@@ -21,7 +21,9 @@ import { loadNativeModules } from "./src/core/native";
 import { configureLeaveApp } from "./src/app/platform/leave-app";
 import { configureLocalNetworkPermissionModule } from "./src/core/hosts/local-network-permission";
 import { createCoreReloader, HoorseApp, registerReloadFlush } from "./src/app";
+import { prepareBundledFonts } from "./src/ui/appearance";
 import { flushComposerDrafts } from "./src/features/composer";
+import { flushReadingPositions } from "./src/features/timeline";
 import { registerFeatures } from "./src/features";
 
 const natives = await loadNativeModules();
@@ -49,6 +51,7 @@ function makeCore(): Core {
 // here, the route there), then the reloader swaps in a fresh Core and HoorseApp remounts the
 // window's content over it. The route, panel state and drafts carry over.
 registerReloadFlush(flushComposerDrafts);
+registerReloadFlush(flushReadingPositions);
 const reloader = createCoreReloader({
   makeCore,
   registerFeatures: (core) => registerFeatures(core, { localDaemon: natives.localDaemon }),
@@ -72,4 +75,6 @@ function Root() {
   return <HoorseApp core={reloader.current()} recreateCore={() => reloader.recreate()} />;
 }
 
+// Only the bundled fonts the saved settings choose are registered before the root mounts; System registers none.
+await prepareBundledFonts();
 mount(() => <Root />);

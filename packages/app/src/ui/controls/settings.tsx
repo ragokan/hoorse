@@ -44,7 +44,7 @@ export function SectionHeader(props: { title: string; info?: JSX.Element; traili
 export function SettingsCard(props: { testID?: string; class?: string; role?: "radiogroup" | "image"; accessibilityLabel?: string; children?: JSX.Element }) {
   return (
     <View
-      class={cx("overflow-hidden rounded-xl border border-border-over-page bg-surface1", props.class)}
+      class={cx("overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1", props.class)}
       testID={props.testID}
       role={props.role}
       accessibilityLabel={props.accessibilityLabel}

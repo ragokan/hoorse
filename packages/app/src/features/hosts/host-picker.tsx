@@ -137,7 +137,7 @@ function NavigationHostRow(props: { host: HostStore }) {
   return (
     <Pressable
       onPress={() => openHostSettings(props.host.id)}
-      class="flex-row items-center gap-3 rounded-md p-3"
+      class="flex-row items-center gap-3 rounded-(--radius-small) p-3"
       testID={`navigation-host-${props.host.id}`}
     >
       <HostDot host={props.host} />

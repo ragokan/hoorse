@@ -66,7 +66,7 @@ function SectionHeader(props: {
               highlight="interaction"
               accessibilityLabel="Stage all changes"
               disabled={props.busy}
-              class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-md px-1.5")}
+              class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
               onPress={() => props.onStageAll()}
               testID={"git-stage-all-" + props.section}
             >
@@ -80,7 +80,7 @@ function SectionHeader(props: {
             highlight="interaction"
             accessibilityLabel="Unstage all changes"
             disabled={props.busy}
-            class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-md px-1.5")}
+            class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
             onPress={() => props.onUnstageAll()}
             testID={"git-unstage-all-" + props.section}
           >

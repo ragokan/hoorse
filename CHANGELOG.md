@@ -22,6 +22,19 @@ What each version changed, newest first.
   out to three outputs, in the model picker, the subagents track and the Command Center, instead of OpenCode's mark.
   A provider whose name is "AI Gateway" gets it too. The Bifrost logo is gone.
 - **Status pills on touch:** every sidebar row shows its status pill on phones and iPads, rows under a status group included, as on the Mac. Before, those rows showed only their age.
+- **Font weight:** Settings › Appearance › Fonts has a Font weight setting (−100, −50, 0, +50, +100; 0 is the default and changes nothing) that makes all text lighter or heavier: the interface, chat and Markdown (body, bold, headings), code, the file Editor and the diff view. Every weight now comes from one module, and a check fails the build on a weight set anywhere else.
+- **Chats reopen where you stopped reading:** a chat left scrolled up keeps its row and how far into it you
+  were, across a refresh (Cmd+R), a relaunch and a chat switch, and reopens on the same lines. A chat left at
+  its end still opens at its end, and a row that is gone opens at the end.
+- **Subagent needs stay on the subagent:** a subagent's open `needs_user` item no longer adds to the Dock
+  badge, the Command Center's folder status, or its parent's row and the sidebar's Needs input group, as its push
+  already does not. It still shows on the subagent's own row and in its Work card. A root's needs, and a
+  subagent's permission or question, count as before.
+- **Pill row aligned with the composer:** on phones, the pill row above the composer starts on the composer's
+  left edge and its trailing pill ends on the right one, instead of sitting a few points inside both.
+- **Chat background matches the sidebar:** the chat page now uses the sidebar's darker colour in every theme, and
+  the composer, cards, popovers and text tones follow it. Code blocks, diffs and command output keep a step
+  below the page. The sidebar's colour is unchanged and keeps its right border.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
@@ -35,11 +48,26 @@ What each version changed, newest first.
 - **Read and Write tool details on phones:** the code draws in the same read-only code view as on the Mac,
   with a read's own line numbers beside it and long lines scrolling sideways, instead of a wrapped block
   with a Copy button. A long press selects and copies. NSH 0.10 no longer raises the keyboard on a tap.
+- **Bundled fonts:** Geist, Inter and Geist Mono ship as WOFF2 variable fonts (SIL OFL 1.1; sources,
+  versions and SHA-256 in `packages/app/assets/fonts/SOURCES.md`). At launch only the saved bundled
+  choice(s) register before the root mounts; System registers none, and other choices register on demand
+  in Settings. Mac only (and the desktop web app): the iOS and Android apps bundle no font, their packages
+  hold no font file, and they draw the system font; their Settings › Appearance has no font rows, and a saved
+  Geist, Inter or Geist Mono reads as System there. On the Mac, Settings › Appearance offers all three without
+  an installed-font check and draws weights 350/450/550/650 at their exact variable weights; Inter 4.1
+  registers as "Inter Variable". The Default entry stays the system font ("Default (SF Pro)" / "Default (SF Mono)").
+  Saved font ids (`default`, `geist`, `inter`, `geist-mono`) keep working; older ones read as Default.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
   still sends the request gets an unsupported refusal and keeps working; a usage pin saved for Azure is
   dropped when the preferences load. Azure image models are reached through the AI Gateway, which has its own mark.
+  dropped when the preferences load. Azure image models are reached through Bifrost, which has its own mark.
+- **Dragging a file from Files** uses NSH's own drag and drop. The "Drop files here" backdrop now shows only
+  while the pointer is over the session (it showed from the start of the drag), the drag preview follows
+  the pointer over the Files pane as well as the chat, a drag starts after 4 points (6 before), and holding
+  a drag at the tree's edge scrolls it. Closing Files with the keyboard mid-drag ends the drag and attaches
+  nothing.
 - **Architect provider mark removed:** the Architect Inference mark and its provider mapping are gone, as the
   `architect` provider no longer exists on a host (it is one of the AI Gateway's upstreams). A model that still reports
   that provider, like any provider the app has no mark for, shows OpenCode's mark.

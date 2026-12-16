@@ -82,7 +82,7 @@ function RootErrorFallback(props: { error: string; onReload: () => void }) {
           <UiText size="sm" weight="medium" color="foreground-muted">
             Details
           </UiText>
-          <View class="overflow-hidden rounded-lg border border-border-over-page bg-surface1" testID={`${id}-details`}>
+          <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1" testID={`${id}-details`}>
             <ScrollArea class={isCompact() ? "shrink" : "max-h-[300px] shrink"} contentClass="px-4 py-3">
               <ScrollArea horizontal>
                 <UiText size="code" mono selectable leading="code">

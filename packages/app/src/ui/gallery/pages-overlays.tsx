@@ -54,7 +54,7 @@ export function MenusPage() {
             </>
           }
         >
-          <View class="h-24 w-[360px] items-center justify-center rounded-lg border border-dashed border-border" testID="ctx-area">
+          <View class="h-24 w-[360px] items-center justify-center rounded-(--radius-legacy-8) border border-dashed border-border" testID="ctx-area">
             <UiText size="sm" color="foreground-muted">Right-click here</UiText>
           </View>
         </ContextMenu>
@@ -68,7 +68,7 @@ export function MenusPage() {
             </>
           }
         >
-          <View class="h-12 w-[360px] items-center justify-center rounded-lg border border-dashed border-border" testID="ctx-area-wide">
+          <View class="h-12 w-[360px] items-center justify-center rounded-(--radius-legacy-8) border border-dashed border-border" testID="ctx-area-wide">
             <UiText size="sm" color="foreground-muted">Right-click: width 240</UiText>
           </View>
         </ContextMenu>
@@ -88,7 +88,7 @@ export function OverlaysPage() {
             <UiText size="base" weight="medium">Branch details</UiText>
             <UiText size="sm" color="foreground-muted">3 commits ahead of origin/main.</UiText>
           </Popover>
-          <HoverCard trigger={<View class="rounded-md border border-border px-2 py-1" testID="hovercard-trigger"><UiText size="sm">Hover card</UiText></View>} class="w-[240px] p-3">
+          <HoverCard trigger={<View class="rounded-(--radius-small) border border-border px-2 py-1" testID="hovercard-trigger"><UiText size="sm">Hover card</UiText></View>} class="w-[240px] p-3">
             <UiText size="sm" color="foreground-muted">Shown on hover; closes after 100 ms.</UiText>
           </HoverCard>
         </Row>

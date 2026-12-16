@@ -70,7 +70,7 @@ const PIN_CLASS = cx(
   pinSize("min-h", USAGE_PIN.height),
   pinSize("px", USAGE_PIN.paddingX),
   pinSize("py", USAGE_PIN.paddingY),
-  pinSize("rounded", USAGE_PIN.radius),
+  "rounded-(--radius-legacy-9)",
 );
 
 /** The bar's fill by tone, as the figure's colour: high usage warns, over 85% more strongly, at 100% danger. */
@@ -195,8 +195,8 @@ function HostUsageItem(props: { host: HostStore }) {
                         value={Math.min(entry().percent ?? 0, 100)}
                         accessibilityElementsHidden
                         class="h-full w-full"
-                        trackClass="h-full w-full overflow-hidden rounded-sm bg-foreground/9"
-                        indicatorClass={cx("h-full rounded-sm", FILL[entry().tone])}
+                        trackClass="h-full w-full overflow-hidden rounded-(--radius-legacy-2) bg-foreground/9"
+                        indicatorClass={cx("h-full rounded-(--radius-legacy-2)", FILL[entry().tone])}
                       />
                     </View>
                   </If>

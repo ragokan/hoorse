@@ -4,6 +4,7 @@
 // lands 8 pt below the top, and tints the row surface2 for 1.2 s (never with Reduce Motion).
 //   nsh test src/features/timeline/dev/needs-user.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { RADIUS } from "../../../ui";
 import { inView } from "./test-support";
 import {
   DEEP_LINK_CALL_ID,
@@ -51,7 +52,7 @@ test("needs_user renders a Needs you block for running, completed and no-detail 
     const label = app.spanStyle("id:needs-user-row >> nth=0 >> text:/^Needs you$/");
     expect(label.fontWeight).toBe(550);
     expect(label.fontSize).toBe(12.5);
-    expect(label.color).toBe("#a6a6a6ff");
+    expect(label.color).toBe("#9e9e9eff");
     expect(app.count("text:/^Needs you$/")).toBe(3);
 
     // Line 2: the title at base 15, weight 500, foreground; 4 pt below the label.
@@ -69,16 +70,16 @@ test("needs_user renders a Needs you block for running, completed and no-detail 
     expect(detailText).toBeTruthy();
     const detail = app.spanStyle("id:needs-user-row >> nth=0 >> id:needs-user-detail-0");
     expect(detail.fontSize).toBe(13);
-    expect(detail.color).toBe("#b4b4b4ff");
+    expect(detail.color).toBe("#b2b2b2ff");
     expect(Math.abs((detail.lineHeight ?? 0) - 19.5)).toBeLessThanOrEqual(0.75);
     // The first detail (the running call's) is "Run " then the code span "bun run release" then prose.
     const code = app.spanStyle("id:needs-user-row >> nth=0 >> id:needs-user-detail-1");
     expect(code.fontWeight).toBe(400);
-    expect(code.backgroundColor).toBe("#2e2e2eff");
+    expect(code.backgroundColor).toBe("#282828ff");
     expect(code.fontFamily).toContain("mono");
     // The detail in the deep reply has both /admin/search and /admin/find as code chips.
     const deepDetail = app.spanStyle("id:needs-user-row >> nth=1 >> id:needs-user-detail-1");
-    expect(deepDetail.backgroundColor).toBe("#2e2e2eff");
+    expect(deepDetail.backgroundColor).toBe("#282828ff");
     expect(deepDetail.fontFamily).toContain("mono");
 
     // A no-detail block has no detail line at all.
@@ -97,7 +98,7 @@ test("the block's frame: 2 pt accent left border, right-only radius 10, padding 
     const box = app.layout("id:needs-user-row >> nth=0")!;
     const style = app.viewStyle("id:needs-user-row >> nth=0")!;
     expect(style.borderWidths).toEqual([0, 0, 0, 2]);
-    expect(style.cornerRadii).toEqual([0, 10, 10, 0]);
+    expect(style.cornerRadii).toEqual([0, RADIUS["legacy-10"], RADIUS["legacy-10"], 0]);
     expect(style.borderColors?.[3]).toBeTruthy();
     expect(style.backgroundColor ?? null).toBeNull();
     // Padding: the title sits 2 (border) + 14 (padding) in from the block's left edge.

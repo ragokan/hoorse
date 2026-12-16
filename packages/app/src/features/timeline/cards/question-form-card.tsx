@@ -311,7 +311,7 @@ function FieldInput(props: {
       accessibilityLabel={fieldQuestion(props.field)}
       // The mockup's `.other`: 44 tall, radius 8, 14 in (13 inside the hairline), `surface2`; the accent hairline once it
       // holds text (it adds to the chosen option).
-      class={cx("h-11 rounded-lg border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
+      class={cx("h-11 rounded-(--radius-control) border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
       accessibilityState={{ selected: props.text.length > 0 }}
       testID="question-form-input"
       ref={(node) => props.ref?.(node)}
@@ -512,8 +512,8 @@ function statusLineHeight() {
  * wrapping onto further rows. The slop brings a press to the target.
  */
 function navTabClass(): string {
-  if (isCompact()) return "min-h-[26px] w-[44px] justify-center rounded-lg";
-  return cx("min-h-7 min-w-[72px] max-w-[320px] shrink rounded-lg", sizingClass("px", { touch: 10, pointer: 9 }));
+  if (isCompact()) return "min-h-[26px] w-[44px] justify-center rounded-(--radius-control)";
+  return cx("min-h-7 min-w-[72px] max-w-[320px] shrink rounded-(--radius-control)", sizingClass("px", { touch: 10, pointer: 9 }));
 }
 /** The tabs' gap (`gap-x-1.5`): a tab's press area takes at most half of it toward a neighbour, so two never overlap. */
 const NAV_TAB_GAP = 6;
@@ -662,7 +662,7 @@ export function QuestionFormCard(props: QuestionFormCardProps) {
     // The mockup's `.qcard`: 14 above, 16 at the sides and 12 under (13, 15 and 11 inside its 1 pt ring), sections 8 apart.
     <View
       class={cx(
-        "gap-2 rounded-xl border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[11px] md:rounded-xl",
+        "gap-2 rounded-(--radius-container) border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[11px] md:rounded-(--radius-container)",
         SHADOW_CLASS.lg,
       )}
       android={{ elevation: SHADOW_ELEVATION.lg }}

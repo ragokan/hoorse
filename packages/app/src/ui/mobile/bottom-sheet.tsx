@@ -21,11 +21,11 @@ export const SHEET_BACKDROP_OPACITY = 0.52;
 /** A content-sized sheet's cap: 80 % of the window (`maxDynamicContentSize={windowHeight * 0.8}`). */
 export const FIT_CONTENT_MAX_HEIGHT = 0.8;
 /** The handle bar: 40 × 5 pt, radius 3, `foreground` at 22 % (the mockup's handle). A menu's pinned grabber and the tool sheet's bar take it too (presentation.tsx). */
-export const SHEET_HANDLE_BAR_CLASS = "h-[5px] w-[40px] self-center rounded-[3px] bg-foreground/22";
+export const SHEET_HANDLE_BAR_CLASS = "h-[5px] w-[40px] self-center rounded-(--radius-legacy-3) bg-foreground/22";
 /** The grabber: 10 pt above and below the 5 pt bar, a 25 pt band. */
 export const SHEET_GRABBER_CLASS = `my-[10px] ${SHEET_HANDLE_BAR_CLASS}`;
 /** The sheet's panel: `surface0` under 12 pt top corners and a 1 pt top hairline (`border-accent`, the mockup's ring). Menus and pickers take it too (presentation.tsx). */
-export const SHEET_SURFACE_CLASS = "rounded-t-xl border-t border-border-accent bg-surface0";
+export const SHEET_SURFACE_CLASS = "rounded-t-(--radius-container) border-t border-border-accent bg-surface0";
 
 /** A snap point's height on a window `windowHeight` tall (gorhom measures shares against its container, the window). */
 export function snapPointHeight(point: SnapPoint, windowHeight: number): number {

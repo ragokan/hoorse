@@ -5,6 +5,7 @@ import { type AccessibilityRole, context, Text as NshText, type JSX, type StyleP
 import { touchPrimaryPointer } from "../app/platform/form-factor";
 import { codeFontStyle, codeFontWeight, fontSizes } from "./appearance/store";
 import { UI_STEPS, type UiStep } from "./appearance/theme";
+import { weightClass } from "./design/weights";
 
 /** The UI ramp steps plus `content` (chat text) and `code`. */
 export type TextSize = "2xs" | "xs" | "meta" | "sm" | "note" | "picker" | "compact" | "base" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "content" | "code";
@@ -45,36 +46,25 @@ export type ColorToken = {
 export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold" | "extrabold";
 
 /**
- * The mockup's weights as the nearest weight token: 400 and its 450 (a done to-do's verb) are `normal`; 500 (a tool
- * row's verb) and 550 (labels, buttons, pills, the selected row) are `medium`, which draws 500; 600 and 620 (the
- * phone's title) are `semibold`, which draws 550; 650 (strong text, headings, a primary button) and 700 are `bold`, which draws 600.
- */
-export const MOCKUP_WEIGHT = { 400: "normal", 450: "normal", 500: "medium", 550: "medium", 600: "semibold", 620: "semibold", 650: "bold" } as const satisfies Record<number, TextWeight>;
-
-/**
  * Letter spacing, in em of the text's size: `snug` −0.005em (the Mac's header title), `tight` −0.01em (titles and
  * headings), `wide` 0.08em (uppercase section labels). The style takes points: `size × em`.
  */
 export const TRACKING = { snug: -0.005, tight: -0.01, wide: 0.08 } as const;
 export type TextTracking = keyof typeof TRACKING;
 
-const WEIGHT_CLASS: Record<TextWeight, string> = {
-  normal: "font-normal",
-  book: "font-book",
-  medium: "font-medium",
-  semibold: "font-semibold",
-  bold: "font-bold",
-  extrabold: "font-extrabold",
-};
-
-/** The stream's chat body weight class (`book`, 450): the Markdown paragraphs' root weight. */
-export const CHAT_BODY_WEIGHT_CLASS = WEIGHT_CLASS.book;
+/** The stream's chat body weight class (`book`, 450 at offset 0): the Markdown paragraphs' root weight. Tracked: read it in JSX. */
+export function chatBodyWeightClass(): string {
+  return weightClass("book");
+}
 
 /**
- * The composer's text, placeholder and layout-copy weight class: the chat body's (`CHAT_BODY_WEIGHT_CLASS`) on every
+ * The composer's text, placeholder and layout-copy weight class: the chat body's (`chatBodyWeightClass`) on every
  * platform. The app and its Inputs both draw with the platform's font smoothing (`auto`), so they match at one weight.
+ * Tracked: read it in JSX.
  */
-export const COMPOSER_TEXT_WEIGHT_CLASS = CHAT_BODY_WEIGHT_CLASS;
+export function composerTextWeightClass(): string {
+  return chatBodyWeightClass();
+}
 
 /** The stream's lift per weight: regular text to the book (450) reading weight, then a step (50) up. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
@@ -124,11 +114,11 @@ export function bookText(): boolean {
 }
 
 /**
- * The weight class an input inside `BookTextProvider` takes: the composer's (`COMPOSER_TEXT_WEIGHT_CLASS`), book (450)
- * on every platform; empty outside, so the input keeps its own weight.
+ * The weight class an input inside `BookTextProvider` takes: the composer's (`composerTextWeightClass`), book (450)
+ * on every platform; outside it the regular weight (400 at offset 0, NSH's own default) at the user's offset. Tracked.
  */
 export function scopedInputWeightClass(): string {
-  return bookText() ? COMPOSER_TEXT_WEIGHT_CLASS : "";
+  return bookText() ? composerTextWeightClass() : weightClass("regular");
 }
 
 /**
@@ -220,7 +210,7 @@ export function textClass(
   let weight = props.weight;
   if (heavierText() && !props.mono && !props.control) weight = NEXT_WEIGHT[weight ?? "normal"];
   else if (bookText() && !props.mono && !props.control && (weight === undefined || weight === "normal")) weight = "book";
-  const parts = [textSize[props.size ?? "base"], `text-${props.color ?? "foreground"}`, WEIGHT_CLASS[weight ?? "normal"]];
+  const parts = [textSize[props.size ?? "base"], `text-${props.color ?? "foreground"}`, weightClass(weight ?? "normal")];
   if (props.mono) parts.push("font-mono");
   if (props.leading) parts.push(lineHeight[props.leading]);
   if (props.class) parts.push(props.class);
@@ -229,7 +219,7 @@ export function textClass(
 
 /** A mono text's weight: the code face's own, the one asked for when heavier, else regular (400). */
 function monoWeight(weight: TextWeight | undefined): TextStyle {
-  return { fontWeight: codeFontWeight(weight) ?? "400" };
+  return { fontWeight: codeFontWeight(weight) ?? codeFontStyle().fontWeight };
 }
 
 /** A text in the UI face, sized by the appearance ramp. */

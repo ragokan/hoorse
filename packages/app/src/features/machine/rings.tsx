@@ -9,7 +9,7 @@ import { Canvas, type JSX, Text, token, View } from "nsh";
 import type { MachineSnapshot } from "@hoorse/protocol/machine";
 import { isCompact } from "../../app";
 import { machineBytes, machineCpu, machineUsage } from "../../core/ext";
-import { cx, textSize, UiText } from "../../ui";
+import { cx, textSize, UiText, weightClass } from "../../ui";
 
 type Metric = "CPU" | "Memory" | "Disk" | "Swap";
 const METRIC_COLORS = {
@@ -68,7 +68,7 @@ function Ring(props: { label: Metric; value: number | null }) {
 function Card(props: { label: Metric; value: number | null; children?: JSX.Element }) {
   return (
     <View
-      class="min-w-0 flex-1 items-center gap-[10px] rounded-xl border border-border-over-page bg-surface1 px-2 py-3 md:gap-[14px] md:py-[18px]"
+      class="min-w-0 flex-1 items-center gap-[10px] rounded-(--radius-container) border border-border-over-page bg-surface1 px-2 py-3 md:gap-[14px] md:py-[18px]"
       testID={`machine-card-${props.label.toLowerCase()}`}
     >
       <Ring label={props.label} value={props.value} />
@@ -87,7 +87,7 @@ function Detail(props: { children?: JSX.Element }) {
 }
 
 function Strong(props: { children?: JSX.Element }) {
-  return <Text class={cx("font-semibold text-foreground", textSize.sm)}>{props.children}</Text>;
+  return <Text class={cx(weightClass("semibold"), "text-foreground", textSize.sm)}>{props.children}</Text>;
 }
 
 function MetricLine(props: { used: number; total: number; precision?: number; base?: number }) {

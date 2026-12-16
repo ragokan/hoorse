@@ -103,9 +103,10 @@ export async function readPromptIndex(input: {
  * Whether a prompt survives a staged revert (promptBeforeRevert). IDs do not sort in
  * transcript order (queued prompts keep admission IDs, automation prompts are msg_aut_*), so
  * cut at the boundary's place: in the prompt index when it is a prompt there, else in the
- * loaded transcript (an assistant or part boundary), else by ID order when the boundary is not
- * loaded. A prompt the transcript has not loaded sits before the loaded window, hence before a
- * boundary loaded in it.
+ * loaded transcript (an assistant or part boundary). A prompt the transcript has not loaded sits
+ * before the loaded window, hence before a boundary loaded in it. The loaded messages are the
+ * newest ones, so a boundary they lack is older than each of them: a loaded prompt follows it.
+ * Only a prompt and a boundary that are both unloaded are left to ID order.
  */
 function promptBeforeRevert(input: {
   messageID: string;
@@ -118,7 +119,7 @@ function promptBeforeRevert(input: {
   if (!revertMessageID) return true;
   if (promptBoundary >= 0) return promptPosition < promptBoundary;
   const boundaryPosition = transcriptIDs.indexOf(revertMessageID);
-  if (boundaryPosition < 0) return messageID < revertMessageID;
+  if (boundaryPosition < 0) return !transcriptIDs.includes(messageID) && messageID < revertMessageID;
   const position = transcriptIDs.indexOf(messageID);
   return position < 0 || position < boundaryPosition;
 }

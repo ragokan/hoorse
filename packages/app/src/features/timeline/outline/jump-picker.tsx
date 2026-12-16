@@ -68,7 +68,7 @@ function PromptJumpCommand(props: {
       testID="prompt-jump-results"
       class="min-h-0 flex-1"
       listClass="min-h-0 flex-1"
-      itemClass="justify-center rounded-md px-3 focus:bg-surface2"
+      itemClass="justify-center rounded-(--radius-small) px-3 focus:bg-surface2"
       empty={<Note>No matching prompts</Note>}
       renderItem={(entry) =>
         entry.id === JUMP_PAD_ID ? (
@@ -143,7 +143,7 @@ export function PromptJumpPicker(props: PromptJumpPickerProps) {
           autoFocus
           accessibilityLabel="Search session prompts"
           placeholder="Search prompts…"
-          class="rounded-lg border border-border p-3"
+          class="rounded-(--radius-legacy-8) border border-border p-3"
           testID="prompt-jump-input"
           onChange={(event) => query.set(event.value)}
           onEscape={props.onClose}

@@ -1,6 +1,6 @@
 // Settings › Appearance: Theme, Fonts (sizes that commit on blur or Return), and a live preview in NSH's built-in
 // code colors.
-import { effect, type JSX, signal, untracked, View } from "nsh";
+import { type JSX, linkedSignal, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import {
   appearanceSettings,
@@ -21,13 +21,15 @@ import {
   MIN_UI_BASE_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
-  probeFontChoices,
+  parseFontWeightOffset,
+  SegmentedControl,
   SettingsCard,
   SettingsRow,
   SettingsSection,
   TextField,
   THEME_OPTIONS,
   type ThemePreference,
+  WEIGHT_OFFSETS,
   UiText,
   uiFontChoice,
   uiFontOptions,
@@ -55,11 +57,11 @@ function ThemeLeading(props: { theme: ThemePreference }) {
   const colors = () => THEME_OPTIONS.find((o) => o.name === props.theme)?.colors;
   return (
     <View
-      class="size-4 items-center justify-center rounded-lg border border-border-accent"
+      class="size-4 items-center justify-center rounded-(--radius-round) border border-border-accent"
       style={{ backgroundColor: colors()?.surface0 ?? "transparent" }}
       testID={`theme-swatch-${props.theme}`}
     >
-      <View class="size-1.5 rounded-lg" style={{ backgroundColor: colors()?.accentBright ?? "transparent" }} testID={`theme-swatch-dot-${props.theme}`} />
+      <View class="size-1.5 rounded-(--radius-round)" style={{ backgroundColor: colors()?.accentBright ?? "transparent" }} testID={`theme-swatch-dot-${props.theme}`} />
     </View>
   );
 }
@@ -99,7 +101,7 @@ function ThemeRow() {
   );
 }
 
-/** A font dropdown: Default and the listed fonts installed here; the trigger names the one in effect. */
+/** A font dropdown: Default and the bundled fonts; the trigger names the one in effect. */
 function FontChoiceRow(props: {
   title: string;
   hint: string;
@@ -171,15 +173,12 @@ function FontSizeRow(props: {
   );
 }
 
-/** A draft that follows the committed value when it changes elsewhere (another window, a reset). */
-function syncedDraft(read: () => string) {
-  const draft = signal(untracked(read));
-  effect(() => {
-    const value = read();
-    untracked(() => draft.set(value));
-  });
-  return draft;
-}
+/** The Font weight steps, as the segmented control's options (`WEIGHT_OFFSETS`: the saved offset is one of these). */
+const WEIGHT_OFFSET_OPTIONS = WEIGHT_OFFSETS.map((offset) => ({
+  value: String(offset),
+  label: offset > 0 ? `+${offset}` : offset < 0 ? `−${-offset}` : "0",
+  testID: offset === 0 ? "appearance-weight-zero" : `appearance-weight-${offset < 0 ? "minus" : "plus"}${Math.abs(offset)}`,
+}));
 
 type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize";
 const SIZE_BOUNDS: Record<SizeKey, { min: number; max: number }> = {
@@ -198,11 +197,10 @@ export function commitSize(key: SizeKey, draft: string): number {
 
 export function AppearancePage(): JSX.Element {
   const settings = () => appearanceSettings();
-  // The menus list the listed fonts installed here: the probe measures them once this page shows.
-  effect(() => untracked(() => probeFontChoices()));
-  const uiSize = syncedDraft(() => String(settings().uiBaseFontSize));
-  const contentSize = syncedDraft(() => String(settings().contentFontSize));
-  const codeSize = syncedDraft(() => String(settings().codeFontSize));
+  // Each size draft follows the committed value when it changes elsewhere (another window, a reset).
+  const uiSize = linkedSignal(() => String(settings().uiBaseFontSize));
+  const contentSize = linkedSignal(() => String(settings().contentFontSize));
+  const codeSize = linkedSignal(() => String(settings().codeFontSize));
 
   const overrides = (): PreviewOverrides => ({
     contentFontSize: sizeDraftToOverride(contentSize()),
@@ -266,6 +264,15 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => codeSize.set(String(commitSize("codeFontSize", codeSize())))}
             testID="appearance-code-size"
           />
+          <SettingsRow label="Font weight" hint="Lighter or heavier text everywhere; 0 is the default" stackOnCompact testID="appearance-weight-row">
+            <SegmentedControl
+              size="sm"
+              testID="appearance-weight"
+              options={WEIGHT_OFFSET_OPTIONS}
+              value={String(settings().fontWeightOffset)}
+              onChange={(value) => updateAppearance({ fontWeightOffset: parseFontWeightOffset(value) ?? 0 })}
+            />
+          </SettingsRow>
         </SettingsCard>
       </SettingsSection>
       {/* Phones are compact: the chat column is the screen width, so the width choice only matters on wide layouts. */}

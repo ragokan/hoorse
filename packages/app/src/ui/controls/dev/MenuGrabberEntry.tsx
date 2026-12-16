@@ -66,7 +66,7 @@ function Demo() {
           </>
         }
       >
-        <View class="h-12 w-[240px] items-center justify-center rounded-lg border border-dashed border-border" testID="ctx-area">
+        <View class="h-12 w-[240px] items-center justify-center rounded-(--radius-legacy-8) border border-dashed border-border" testID="ctx-area">
           <UiText size="sm" color="foreground-muted">
             Hold here
           </UiText>

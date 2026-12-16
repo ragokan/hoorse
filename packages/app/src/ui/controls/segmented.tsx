@@ -19,9 +19,9 @@ export interface SegmentedOption<T extends string> {
 const CONTAINER: Record<SegmentedSize, string> = { xs: "min-h-[30px]", sm: "min-h-8", md: "min-h-11" };
 /** Segment: min height 26 / 28 / 38, padding-x 8 / 8 / 12, radius 8 (`segmentedSegment*`). */
 const SEGMENT: Record<SegmentedSize, string> = {
-  xs: "min-h-[26px] px-2 rounded-lg",
-  sm: "min-h-7 px-2 rounded-lg",
-  md: "min-h-[38px] px-3 rounded-lg",
+  xs: "min-h-[26px] px-2 rounded-(--radius-control)",
+  sm: "min-h-7 px-2 rounded-(--radius-control)",
+  md: "min-h-[38px] px-3 rounded-(--radius-control)",
 };
 const ICON: Record<SegmentedSize, number> = { xs: 12, sm: 14, md: 16 };
 /** The segment's frame height, as `SEGMENT` sets it. */

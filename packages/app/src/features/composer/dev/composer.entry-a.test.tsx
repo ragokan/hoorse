@@ -176,7 +176,7 @@ describe("composer.test", () => {
     expect(app.spanStyle("text:Could not rewind to that message.")).toMatchObject({ color: "#ef4444ff", fontSize: 13, fontWeight: 350 });
     const alert = app.layout(error)!;
     const surface = app.layout("id:message-input-surface")!;
-    expect(app.viewStyle("id:message-input-surface")?.backgroundColor).toBe("#272727ff");
+    expect(app.viewStyle("id:message-input-surface")?.backgroundColor).toBe("#202020ff");
     expect(alert.x).toBe(surface.x);
     expect(surface.y - (alert.y + alert.height)).toBe(12);
     await app.type("id:message-input", "Continue");

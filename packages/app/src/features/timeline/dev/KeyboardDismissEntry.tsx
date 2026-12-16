@@ -46,10 +46,10 @@ mount(() => (
     <ScrollKeyboardDismissContext.Provider value={keyboard}>
       <View class="flex-1 bg-surface0">
         <View class="h-9 flex-row items-center gap-2 px-3">
-          <View testID="dev-speed-drag" class="rounded-md bg-surface2 px-2 py-1" onPress={() => speed.set(1)}>
+          <View testID="dev-speed-drag" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => speed.set(1)}>
             <Text class="text-foreground">drag</Text>
           </View>
-          <View testID="dev-speed-flick" class="rounded-md bg-surface2 px-2 py-1" onPress={() => speed.set(4)}>
+          <View testID="dev-speed-flick" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => speed.set(4)}>
             <Text class="text-foreground">flick</Text>
           </View>
           <Text testID="dev-dismissals" class="text-foreground">{`dismissals: ${dismissals()}`}</Text>

@@ -49,7 +49,7 @@ export function ContextWindowMeter(props: { usage: SessionContextUsage; cost?: n
   const sessionCost = () => formatSessionCost(props.cost ?? 0);
   const trigger = () => (
     <View
-      class="shrink-0 items-center justify-center rounded-lg active:bg-surface2"
+      class="shrink-0 items-center justify-center rounded-(--radius-control) active:bg-surface2"
       style={{ width: geometry().disc, height: geometry().disc }}
       hitSlop={slop() === undefined ? undefined : { top: slop(), bottom: slop(), left: slop(), right: slop() }}
       focusable

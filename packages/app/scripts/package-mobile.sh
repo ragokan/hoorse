@@ -135,14 +135,18 @@ trap cleanup EXIT INT TERM
 
 first_app() { ls -d "$1"/*.app 2>/dev/null | head -1; }
 
-# Writes the selected channel's manifest into the target's mirror. The next mirror_sync puts Hoorse's back.
+# Writes the target's manifest into its mirror: the selected channel's, when there is one, and always the
+# hoorse-no-bundled-fonts resolve condition (iOS and Android bundle no font: the app draws the system font and the
+# package holds no font file). The next mirror_sync puts Hoorse's manifest back.
 write_channel_manifest() {
-  [ -n "$channel" ] || return 0
-  if [ -n "$has_beta_build" ] || [ "$channel" = beta ]; then
+  if [ -z "$channel" ]; then
+    :
+  elif [ -n "$has_beta_build" ] || [ "$channel" = beta ]; then
     node scripts/channel.mjs "$channel" nsh.json "$1" --beta-build "$beta_build"
   else
     node scripts/channel.mjs "$channel" nsh.json "$1"
   fi
+  node scripts/no-bundled-fonts.mjs "$1"
 }
 
 # Android signing-certificate guard for Trustme: installing over the old com.ragokan.trustme.nsh is safe only when the
@@ -196,6 +200,7 @@ ios_simulator() {
   fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_sim_out"/*.app
+  node scripts/check-bundled-fonts.mjs --none "$ios_sim_out"/*.app
   [ "$install" = 1 ] || return 0
   app=$(first_app "$ios_sim_out")
   acquire_lock ios
@@ -248,6 +253,7 @@ android() {
   (cd "$mirror" && nsh package --target android --abi "${ABI:-arm64-v8a}" --out "$apk_out" $extra_args)
   mirror_package_end
   node scripts/check-package-fakes.mjs "$apk_out"/*.apk
+  node scripts/check-bundled-fonts.mjs --none "$apk_out"/*.apk
   [ "$install" = 1 ] || return 0
   lock_name=android
   case "$ANDROID_EMU" in
@@ -442,6 +448,7 @@ ios_device() {
     ios_channel_icon "$(first_app "$ios_out")"
     mirror_package_end
     node scripts/check-package-fakes.mjs "$ios_out"/*.app
+    node scripts/check-bundled-fonts.mjs --none "$ios_out"/*.app
     echo "unsigned: $(first_app "$ios_out")"
     return 0
   fi
@@ -455,6 +462,7 @@ ios_device() {
   fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_out"/*.app
+  node scripts/check-bundled-fonts.mjs --none "$ios_out"/*.app
   app=$(first_app "$ios_out")
   # nsh takes the entitlements from the profile. From a wildcard profile the application identifier must still come
   # out as TEAM.<id>, never the literal TEAM.*.

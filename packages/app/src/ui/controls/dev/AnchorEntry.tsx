@@ -28,7 +28,7 @@ function Demo() {
           anchor = node;
         }}
         onPress={() => keep.set(!keep())}
-        class="absolute rounded-md border border-border bg-surface1 px-3 py-1.5"
+        class="absolute rounded-(--radius-small) border border-border bg-surface1 px-3 py-1.5"
         style={{ left: 40, top: 200, width: 120, height: 24 }}
         accessibilityLabel="Hosts"
         testID="anchor-a"

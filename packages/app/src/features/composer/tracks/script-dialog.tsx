@@ -3,9 +3,9 @@
 // neither, so both come from the session's messages (core/model/script-job.ts); a script older than the loaded
 // messages is found by paging back (core/stores/script-job.ts). A running script has no output to show: OpenCode
 // reports it when the script ends.
-import { cleanup, computed, effect, signal, untracked, View } from "nsh";
+import { computed, resource, untracked, View } from "nsh";
 import type { ToolCallDetail } from "../../../core";
-import { scriptJob, type ScriptJob } from "../../../core/model/script-job";
+import { scriptJob } from "../../../core/model/script-job";
 import { readScriptJob } from "../../../core/stores/script-job";
 import { Dialog, UiText } from "../../../ui";
 import { ToolCallDetailsContent } from "../../timeline";
@@ -81,33 +81,22 @@ function createScriptJob(work: BackgroundWork, jobID: string) {
   // The loaded messages are the newest; the call that started a long run may be older than them.
   const loaded = computed(() => scriptJob(timeline()?.messages() ?? [], jobID));
   const loadedCode = computed(() => loaded().code);
-  const older = signal<ScriptJob | undefined>(undefined);
-  const reading = signal(false);
-  const readError = signal<string | undefined>(undefined);
-  effect(() => {
-    const host = work.host();
-    if (!host?.connected() || loadedCode() !== undefined) return;
-    const controller = new AbortController();
-    cleanup(() => controller.abort());
-    untracked(() => {
-      reading.set(true);
-      readError.set(undefined);
-      readScriptJob(host, work.sessionId, jobID, controller.signal)
-        .then((read) => older.set(read))
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) readError.set(error instanceof Error ? error.message : String(error));
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) reading.set(false);
-        });
-    });
-  });
+  const older = resource(
+    () => {
+      const host = work.host();
+      return host?.connected() && loadedCode() === undefined ? host : null;
+    },
+    (host, { signal }) => readScriptJob(host, work.sessionId, jobID, signal),
+  );
   return {
     code: computed(() => loadedCode() ?? older()?.code),
     // The notice arrives after the call, so a result in the loaded messages is the newer.
     output: computed(() => loaded().result?.output ?? older()?.result?.output),
     end: computed(() => loaded().result?.end ?? older()?.result?.end),
-    reading,
-    readError,
+    reading: older.loading,
+    readError: computed(() => {
+      const failure = older.error();
+      return failure === undefined ? undefined : failure instanceof Error ? failure.message : String(failure);
+    }),
   };
 }

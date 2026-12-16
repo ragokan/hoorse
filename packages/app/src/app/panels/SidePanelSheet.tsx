@@ -6,6 +6,7 @@ import { Text, View } from "nsh";
 import { BottomSheet, FULL_SHEET_SNAP_POINTS, SHEET_BACKDROP_OPACITY } from "../../ui/mobile/bottom-sheet";
 import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots";
 import { cx, Icon, IconButton, textSize } from "../ui";
+import { weightClass } from "../../ui/design/weights";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
 import { TabBody, targetOf } from "./SidePanelColumn";
 import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
@@ -21,7 +22,7 @@ function ActiveTabHeader(props: { scope: SidePanelScope; onClose: () => void }) 
           <>
             <If when={tabIcon(t())}>{(icon) => <Icon name={icon()} size={16} color="foreground-muted" />}</If>
             <Text
-              class={cx("min-w-0 flex-1 font-medium text-foreground", textSize.base)}
+              class={cx("min-w-0 flex-1 text-foreground", weightClass("medium"), textSize.base)}
               style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
             >
               {tabTitle(t())}

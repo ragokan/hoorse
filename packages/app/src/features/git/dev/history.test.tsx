@@ -132,7 +132,7 @@ test("the commit diff draws the file header and the patch lines with the diff co
     // The theme's diff-addition / diff-deletion and muted hunk colors (not raw hex in the source).
     expect(add.color).toBe("#7bd88fff");
     expect(del.color).toBe("#fc618dff");
-    expect(hunk.color).toBe("#b4b4b4ff");
+    expect(hunk.color).toBe("#b2b2b2ff");
     expect(context.color).toBe("#e7e7e7ff");
     // Code face at the code size, on every patch line.
     expect(add.fontFamily).toContain("mono");
@@ -143,7 +143,7 @@ test("the commit diff draws the file header and the patch lines with the diff co
     expect(app.viewStyle("id:git-commit-patch-line-row >> nth=3")?.backgroundColor).toBe("#7bd88f1c");
     expect(app.viewStyle("id:git-commit-patch-line-row >> nth=4")?.backgroundColor).toBe("#7bd88f1c");
     // The hunk header sits on surface2 (from theme.json).
-    expect(app.viewStyle("id:git-commit-patch-line-row >> nth=0")?.backgroundColor).toBe("#2e2e2eff");
+    expect(app.viewStyle("id:git-commit-patch-line-row >> nth=0")?.backgroundColor).toBe("#282828ff");
   } finally {
     app.dispose();
   }

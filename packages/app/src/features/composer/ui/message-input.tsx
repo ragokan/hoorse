@@ -5,7 +5,7 @@
 import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
 import { BackHandler, Haptics } from "nsh/mobile";
 import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
-import { BareInput, cx, COMPOSER_TEXT_WEIGHT_CLASS, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
+import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
 import { PROMPT_FILES_MAX_BYTES } from "../logic/files";
@@ -389,12 +389,11 @@ export function MessageInput(props: MessageInputProps) {
           fullscreen() ? "min-h-0 flex-1 gap-3" : cx(
             // The mockup's `.box` / `.pbox` ring, focused or not. Raised over the transcript on wide windows; phones draw it
             // flat, with its hairline alone.
-            "shrink border border-border-accent-over-page ios:overflow-hidden",
+            "shrink rounded-(--radius-control) border border-border-accent-over-page ios:overflow-hidden",
             !isCompact() && SHADOW_CLASS.lg,
           ),
         )}
         style={fullscreen() ? undefined : {
-          borderRadius: geometry().radius,
           paddingTop: geometry().top,
           paddingBottom: geometry().bottom,
           paddingHorizontal: geometry().horizontal,
@@ -416,7 +415,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={showFocusHint()}>
             <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
               <Text
-                class={cx(textSize.content, lineHeight.content, "invisible self-start", COMPOSER_TEXT_WEIGHT_CLASS)}
+                class={cx(textSize.content, lineHeight.content, "invisible self-start", composerTextWeightClass())}
                 onTextLayout={(e) => placeholderLine.set({ lines: e.lines.length, width: e.lines[0]?.bounds.size.width ?? 0 })}
               >
                 {props.placeholder}
@@ -426,7 +425,7 @@ export function MessageInput(props: MessageInputProps) {
           <If when={!fullscreen() && ((isCompact() && !!props.setFullscreen) || (isNative && !text()))}>
             <View class="pointer-events-none absolute inset-x-0 top-0 max-md:pr-9" accessibilityElementsHidden>
               <Text
-                class={cx("invisible", COMPOSER_TEXT_WEIGHT_CLASS, textSize.content, !isNative && lineHeight.content)}
+                class={cx("invisible", composerTextWeightClass(), textSize.content, !isNative && lineHeight.content)}
                 onTextLayout={(e) => {
                   if (untracked(text)) renderedLines.set(e.lines.length);
                   else renderedLines.set(0);
@@ -477,7 +476,7 @@ export function MessageInput(props: MessageInputProps) {
             accessibilityLabel="Message input"
             testID="message-input"
             size="content"
-            class={cx("w-full shrink", COMPOSER_TEXT_WEIGHT_CLASS, !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
+            class={cx("w-full shrink", composerTextWeightClass(), !isNative && lineHeight.content, !fullscreen() && "max-md:pr-9", fullscreen() && "flex-1")}
             style={fullscreen() ? { minHeight: 0, textAlignVertical: "top" } : { height: inlineHeight(), textAlignVertical: isNative ? "top" : undefined }}
           />
           <If when={canExpand()}>
@@ -579,7 +578,7 @@ function FullscreenButton(props: { exiting?: boolean; onPress: () => void }) {
   return (
     <View
       role="button"
-      class="shrink-0 items-center justify-center rounded-lg active:bg-surface2"
+      class="shrink-0 items-center justify-center rounded-(--radius-control) active:bg-surface2"
       style={{ width: geometry().row, height: geometry().row, marginRight: props.exiting ? (geometry().row - geometry().iconGlyph) / -2 : 0 }}
       accessibilityLabel={props.exiting ? "Exit fullscreen" : "Fullscreen"}
       focusable={false}

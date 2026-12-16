@@ -50,7 +50,7 @@ function SectionHeader(props: { label: string; note?: string }): JSX.Element {
 function GhFooter(props: { note: string; testID?: string }): JSX.Element {
   return (
     <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID={props.testID ?? "work-gh-note"}>
-      <View class="size-[6px] shrink-0 rounded-lg bg-foreground-muted" />
+      <View class="size-[6px] shrink-0 rounded-(--radius-round) bg-foreground-muted" />
       <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.note}
       </UiText>
@@ -106,7 +106,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     if (props.variant === "tab" || props.variant === "sheet") return "grow";
     // The column sits on the page: no fill of its own, only the hairline. The popover floats over the transcript, so it
     // keeps the lowest surface that still separates it from the page, inside the same hairline, and no shadow.
-    return cx("min-h-0 w-[240px] shrink rounded-[10px] border border-border-over-page", props.variant === "popover" ? "bg-surface1" : "bg-surface0");
+    return cx("min-h-0 w-[240px] shrink rounded-(--radius-legacy-10) border border-border-over-page", props.variant === "popover" ? "bg-surface1" : "bg-surface0");
   };
   const padding = () => (props.variant === "tab" || props.variant === "sheet" ? "px-[10px] py-[6px]" : "p-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {

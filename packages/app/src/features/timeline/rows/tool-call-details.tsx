@@ -1,5 +1,5 @@
 // The body of an expanded tool call (inline in the timeline, at most `maxHeight` tall, scrolling inside).
-import { cleanup, computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
+import { computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
 import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
@@ -29,7 +29,7 @@ const SCROLL_TEXT = `${CODE_TEXT} text-foreground`;
 /** A command's text: secondary, under its green prompt. */
 const SHELL_TEXT = `${CODE_TEXT} text-foreground-secondary`;
 /** The frame of every boxed section: the line as it lands on the page, radius 11 (the code block's, the answered question's). */
-const BOX = "rounded-[11px] border border-border-over-page";
+const BOX = "rounded-(--radius-legacy-11) border border-border-over-page";
 /** A box of prose (plain text, reasoning): `surface2`. */
 const SCROLL_AREA = `${BOX} bg-surface2`;
 /** A box of code (a file's text, a search's lines, JSON): the well. */
@@ -423,17 +423,13 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const stored = file.uri.startsWith("media:");
   const image = file.mime.startsWith("image/") && (file.uri.startsWith("data:image/") || (stored && !!env));
   // A stored image's preview, read from the host (its original again when opened).
-  const preview = signal<string | "failed" | undefined>(undefined);
-  effect(() => {
-    if (!image || !stored || !env) return;
-    let active = true;
-    void loadStoredOriginal(env.host.api, file.uri, file.mime).then((original) => {
-      if (active) preview.set(original.type === "uri" ? original.uri : "failed");
-    });
-    cleanup(() => (active = false));
+  const preview = computed(async (): Promise<string | undefined> => {
+    if (!image || !stored || !env) return undefined;
+    const original = await loadStoredOriginal(env.host.api, file.uri, file.mime);
+    return original.type === "uri" ? original.uri : "failed";
   });
   const pill = (
-    <View class="rounded-lg border border-border-over-page bg-surface1 px-3 py-2">
+    <View class="rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 px-3 py-2">
       <UiText size="sm" numberOfLines={1}>
         {file.name || file.mime}
       </UiText>
@@ -447,7 +443,7 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const picture = (
     <If when={shown()} else={pill}>
       {(url) => (
-        <Image src={url() as string} class="rounded-lg" style={{ maxWidth: 320, maxHeight: 320 }} accessibilityLabel={file.name || file.mime} />
+        <Image src={url() as string} class="rounded-(--radius-legacy-8)" style={{ maxWidth: 320, maxHeight: 320 }} accessibilityLabel={file.name || file.mime} />
       )}
     </If>
   );
@@ -505,7 +501,7 @@ function ErrorSection(props: { errorText: string }) {
       <UiText {...textRole("section")} color="status-danger-text" class="uppercase">
         Error
       </UiText>
-      <View class="rounded-[10px] border border-status-danger/22 bg-status-danger/8 px-[11px] py-2">
+      <View class="rounded-(--radius-legacy-10) border border-status-danger/22 bg-status-danger/8 px-[11px] py-2">
         <Text class={`${CODE_TEXT} text-status-danger-text`} style={codeFontStyle()}>{showHiddenCharacters(props.errorText)}</Text>
       </View>
     </View>
@@ -515,9 +511,9 @@ function ErrorSection(props: { errorText: string }) {
 function LoadingSkeleton() {
   return (
     <View class="gap-2 p-3" testID="tool-call-loading-skeleton">
-      <View class="h-3 w-full rounded-lg bg-surface3" />
-      <View class="h-3 rounded-lg bg-surface3" style={{ width: "72%" }} />
-      <View class="h-3 rounded-lg bg-surface3" style={{ width: "48%" }} />
+      <View class="h-3 w-full rounded-(--radius-round) bg-surface3" />
+      <View class="h-3 rounded-(--radius-round) bg-surface3" style={{ width: "72%" }} />
+      <View class="h-3 rounded-(--radius-round) bg-surface3" style={{ width: "48%" }} />
     </View>
   );
 }

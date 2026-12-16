@@ -30,7 +30,7 @@ export function RadioGroup(props: RadioGroupProps) {
  * inside its 1 pt ring), `surface2` hovered, 0.9 opacity pressed; chosen (a radio's `checked`, a checkbox Pressable's
  * `selected`) a `selection-tint` fill (the accent at 8 %, neutral in Pro Dark) inside a 35 % `selection-border` ring.
  */
-export const RADIO_OPTION_CLASS = `flex-row items-center rounded-lg border border-transparent px-[9px] py-2 hover:bg-surface2 active:opacity-90 checked:border-selection-border checked:bg-selection-tint selected:border-selection-border selected:bg-selection-tint ${sizingClass("min-h", { touch: 46, pointer: 32 })}`;
+export const RADIO_OPTION_CLASS = `flex-row items-center rounded-(--radius-control) border border-transparent px-[9px] py-2 hover:bg-surface2 active:opacity-90 checked:border-selection-border checked:bg-selection-tint selected:border-selection-border selected:bg-selection-tint ${sizingClass("min-h", { touch: 46, pointer: 32 })}`;
 
 export interface RadioOptionProps extends Omit<BaseRadioProps, "class" | "onChange"> {
   /** The caller's look and layout (`RADIO_OPTION_CLASS`); `hover:`, `active:`, `checked:`, `disabled:` and `focus-visible:` classes follow. */
@@ -58,7 +58,7 @@ export function RadioOption(props: RadioOptionProps) {
 }
 
 const INDICATOR_BOX = "mt-px size-5 items-center justify-center";
-const INDICATOR_SHAPE = { radio: "rounded-lg", checkbox: "rounded-base" } as const;
+const INDICATOR_SHAPE = { radio: "rounded-(--radius-control)", checkbox: "rounded-(--radius-legacy-4)" } as const;
 const INDICATOR_STATE = {
   // The mockup's `.opt .rd`: a 1.6 pt ring, the text colour at 30 %.
   off: "border-[1.6px] border-foreground/30 bg-transparent",

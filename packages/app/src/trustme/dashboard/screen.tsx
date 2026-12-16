@@ -264,7 +264,7 @@ function AutomationRows(props: { kind: "coming" | "today"; rules: AutomationInfo
         </UiText>
       }
     >
-      <View class="overflow-hidden rounded-xl border border-border bg-surface1">
+      <View class="overflow-hidden rounded-(--radius-container) border border-border bg-surface1">
         <Each of={props.rules} key={(automation) => automation.id}>
           {(automation) => (
             <AutomationRow
@@ -318,7 +318,7 @@ function NeedsCard(props: { host: HostStore; agent: AgentView; onOpen: () => voi
       testID={"trustme-dashboard-needs-" + agentKey(props.agent)}
       highlight="surface1"
       class={cx(
-        "flex-row items-center gap-2 rounded-xl border border-border bg-surface1 px-3 active:bg-surface2",
+        "flex-row items-center gap-2 rounded-(--radius-container) border border-border bg-surface1 px-3 active:bg-surface2",
         sizingClass("min-h", { touch: 44, pointer: 40 }),
       )}
       onPress={() => props.onOpen()}
@@ -346,7 +346,7 @@ function AgentCard(props: { host: HostStore; agent: AgentView; onOpen: () => voi
       accessibilityLabel={props.agent.name + ", " + label()}
       testID={"trustme-dashboard-agent-" + agentKey(props.agent)}
       highlight="surface1"
-      class="gap-3 rounded-xl border border-border bg-surface1 p-4 active:bg-surface2"
+      class="gap-3 rounded-(--radius-container) border border-border bg-surface1 p-4 active:bg-surface2"
       style={{ flexGrow: 1, flexBasis: 220, minWidth: 180 }}
       onPress={() => props.onOpen()}
     >

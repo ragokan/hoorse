@@ -71,7 +71,7 @@ function TileImage(props: { host: HostStore; image: ImageAttachment }) {
  * `styles.tile`: 132 × 88, radius `md`, a hairline `borderOverPage` (the line as it lands on the page), `surface1`, clipped. The
  * hairline is `StyleSheet.hairlineWidth`, 1 on the web (react-native-web and unistyles both set it so).
  */
-const TILE = "shrink-0 items-center justify-center overflow-hidden rounded-md border border-border-over-page bg-surface1";
+const TILE = "shrink-0 items-center justify-center overflow-hidden rounded-(--radius-small) border border-border-over-page bg-surface1";
 const TILE_SIZE = { width: TOOL_IMAGE_TILE.width, height: TOOL_IMAGE_TILE.height };
 type TileSize = { width: number; height: number };
 

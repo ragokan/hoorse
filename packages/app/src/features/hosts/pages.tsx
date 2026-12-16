@@ -199,7 +199,7 @@ function activeConnectionBadge(connection: ActiveConnection | null, viaBackup = 
 
 function BadgePill(props: { text: string; icon?: IconName }) {
   return (
-    <View class="max-w-[200px] flex-row items-center gap-1.5 rounded-lg border border-transparent bg-surface3 px-2 py-1">
+    <View class="max-w-[200px] flex-row items-center gap-1.5 rounded-(--radius-control) border border-transparent bg-surface3 px-2 py-1">
       <If when={props.icon}>
         <Icon name={props.icon!} size="sm" color="foreground-secondary" />
       </If>
@@ -322,7 +322,7 @@ function HostAppearanceSection(props: { host: HostStore; core: Core }) {
             <UiText size="base" color="foreground-muted" class="shrink" numberOfLines={1} testID="host-page-label">
               {hostLabel(props.host)}
             </UiText>
-            <Pressable accessibilityLabel="Edit label" hitSlop={slopAtLeast(22, 8)} testID="host-page-label-edit-button" class="rounded-md p-1" onPress={() => editing.set(true)}>
+            <Pressable accessibilityLabel="Edit label" hitSlop={slopAtLeast(22, 8)} testID="host-page-label-edit-button" class="rounded-(--radius-small) p-1" onPress={() => editing.set(true)}>
               <Icon name="pencil" size="sm" color="foreground-muted" />
             </Pressable>
           </View>

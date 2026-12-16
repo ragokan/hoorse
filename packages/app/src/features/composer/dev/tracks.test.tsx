@@ -4,7 +4,7 @@
 // settings), background work (details, output, stop, dismiss), the diff stat pill, and the bar's
 // geometry.
 import { type App, expect, open, test } from "nsh/test";
-import { BUTTON_HEIGHT, verticalHitSlop } from "../../../ui";
+import { BUTTON_HEIGHT, RADIUS, verticalHitSlop } from "../../../ui";
 import { PILL_HIT_SLOP } from "../tracks/bar";
 import { callLog } from "./call-log";
 
@@ -61,8 +61,8 @@ test("the composer and its track pills share the 8 pt radius", async () => {
   await app.waitFor("id:composer-mcp-pill");
   const composer = app.viewStyle("id:message-input-surface")?.cornerRadii;
   const mcpPill = app.viewStyle("id:composer-mcp-pill")?.cornerRadii;
-  expect(composer).toEqual([8, 8, 8, 8]);
-  expect(mcpPill).toEqual([8, 8, 8, 8]);
+  expect(composer).toEqual(Array(4).fill(RADIUS.control));
+  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
   expect(composer).toEqual(mcpPill);
 });
 
@@ -104,7 +104,7 @@ test("the mcp pill and the new-session host chip share the 8 pt radius", async (
   const launcher = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
   await launcher.waitFor("id:host-picker-trigger");
   const hostChip = launcher.viewStyle("id:host-picker-trigger")?.cornerRadii;
-  expect(mcpPill).toEqual([8, 8, 8, 8]);
+  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
   expect(hostChip).toEqual(mcpPill);
   launcher.dispose();
 });
@@ -145,6 +145,13 @@ test("every track pill takes the composer pill's press slop to 28 on the Mac and
   const phoneFade = phone.layout("id:composer-track-fade")!;
   expect(phoneFade.y + phoneFade.height).toBe(phoneBar.y + phoneBar.height);
   expect(Math.abs(phoneFade.height - (phoneBar.height + 24)) < 0.6).toBe(true);
+  // The rail runs between the composer box's edges: a phone's side padding is 8 on both sides. With no trailing offer,
+  // the first pill starts on the left edge and the row's scroll ends on the right one.
+  await phone.waitFor("id:agent-task-list-header");
+  const phoneComposer = phone.layout("id:message-input-surface")!;
+  expect(phone.layout("id:agent-task-list-header")!.x).toBe(phoneComposer.x);
+  const phoneScroll = phone.layout("id:composer-track-scroll")!;
+  expect(phoneScroll.x + phoneScroll.width).toBe(phoneComposer.x + phoneComposer.width);
   phone.dispose();
 });
 
@@ -423,7 +430,7 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "@hoorse:dev/composer-diff": "events" } });
   await app.waitFor("id:composer-diff-stat-pill");
   expect(Math.abs((app.layout("id:composer-diff-stat-pill")?.height ?? 0) - 29.4) < 0.6).toBe(true);
-  expect(app.viewStyle("id:composer-diff-stat-pill")?.backgroundColor).toBe("#272727ff");
+  expect(app.viewStyle("id:composer-diff-stat-pill")?.backgroundColor).toBe("#202020ff");
   // The mockup's `.chip .dn`: the code face at the sm step (13 on the Mac), regular.
   expect(app.spanStyle("text:+7")).toMatchObject({ color: "#7bd88fff", fontSize: 13, fontWeight: 400 });
   expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });
@@ -534,11 +541,11 @@ test("move to background: on a phone the offer sits at the right, outside the sc
   await app.waitFor("id:composer-track-scroll");
   const pill = app.layout("id:move-to-background")!;
   const scroll = app.layout("id:composer-track-scroll")!;
-  const bar = app.layout("id:composer-track-bar")!;
-  // Right-aligned in the row's content (the bar's px-4), outside the scrolling chips and 6 from them.
+  const composer = app.layout("id:message-input-surface")!;
+  // Right-aligned on the composer box's right edge (the phone's side padding is 8), outside the scrolling chips and 6 from them.
   expect(pill.x).toBeGreaterThanOrEqual(scroll.x + scroll.width - 1);
   expect(Math.abs(pill.x - (scroll.x + scroll.width) - 6)).toBeLessThan(1.5);
-  expect(Math.abs(pill.x + pill.width - (bar.x + bar.width - 16))).toBeLessThan(1.5);
+  expect(Math.abs(pill.x + pill.width - (composer.x + composer.width))).toBeLessThan(1.5);
   expect(has(app, "text:⌘B")).toBe(false);
   expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
   app.dispose();
@@ -709,6 +716,18 @@ test("script dialog: a script that began before the loaded messages is found by 
   await app.waitUntil(() => shown(app, scriptLine(1)));
   expect(pagedReads(app).length).toBe(1);
   expect(has(app, "id:script-job-notice")).toBe(true);
+  app.dispose();
+});
+
+test("script dialog: a history read that fails says so instead of reading on", async () => {
+  const app = await scriptSession({ after: 30, readFails: true });
+  await app.waitFor("text:1 background task");
+  await app.press("id:background-work-pill");
+  await app.press(OPEN);
+  await app.waitFor(DIALOG);
+  await app.waitUntil(() => shown(app, "Could not read the script"));
+  expect(shown(app, "Reading the session's messages")).toBe(false);
+  expect(shown(app, scriptLine(1))).toBe(false);
   app.dispose();
 });
 

@@ -11,7 +11,7 @@
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
-import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
+import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
 import { CHROMIUM_WHEEL_LINE, SCROLLBAR_THEME } from "../../../ui/controls/layout";
@@ -69,9 +69,14 @@ import {
   type ViewableIndexLike,
 } from "./scroll-reading";
 import {
+  flushReadingPositions,
+  readingPositionsLoaded,
   recallReadingPosition,
+  type ReadingPosition,
+  registerReadingSource,
   rememberReadingPosition,
   readingPositionKey,
+  whenReadingPositionsLoaded,
 } from "./reading-memory";
 import {
   CHAT_OUTLINE_MIN_PANEL_WIDTH,
@@ -559,6 +564,8 @@ export interface AgentStreamViewProps {
 /** `PROMPT_JUMP_TOP_INSET_PX`: a jumped-to prompt lands this far below the viewport's top. */
 const PROMPT_JUMP_TOP_INSET = 8;
 const READING_RESTORE_MS = 1500;
+/** How often a scrolling reader's place is committed. */
+const READING_CAPTURE_MS = 250;
 const READING_RESTORE_PAGES = 8;
 
 function delay(ms: number) {
@@ -676,14 +683,15 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const paneWidth = signal(0);
   const ready = () => timeline.state() === "ready";
   const restoreKey = readingPositionKey(env.host.id, timeline.sessionID);
-  const restoreTarget = recallReadingPosition(restoreKey);
+  // The stored places are read when the app starts: a chat that mounts before that waits for them (below).
+  const restoreTarget = signal(recallReadingPosition(restoreKey));
   // The timeline keeps the range from the reading place down while no screen shows it (SessionTimeline.trim).
-  const remember = (messageID: string | null) => {
-    rememberReadingPosition(restoreKey, messageID);
-    timeline.keepReadingFrom(messageID);
+  const remember = (position: ReadingPosition | null) => {
+    rememberReadingPosition(restoreKey, position);
+    timeline.keepReadingFrom(position?.message ?? null);
   };
-  timeline.keepReadingFrom(restoreTarget);
-  const restoring = signal(restoreTarget !== null);
+  timeline.keepReadingFrom(restoreTarget()?.message ?? null);
+  const restoring = signal(restoreTarget() !== null || !readingPositionsLoaded());
   const requestsShown = () => props.pendingRequests?.shown() ?? false;
   const footerShown = () => props.footer?.shown() ?? false;
   // Empty only when there is nothing at the tail either (no turn footer, no pending card).
@@ -1062,6 +1070,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const onReadingScroll = (viewportHeight: number) => {
     readingViewportHeight = viewportHeight;
     if (railShown()) measureReading();
+    scheduleCapture();
   };
   model.onRowLayout = onRowLayout;
   const activePromptID = computed(() => {
@@ -1076,11 +1085,12 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   });
 
   // ---- Reading position ----
-  const restoreRow = computed(
-    () =>
-      restoring() &&
-      findRow((row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget),
-  );
+  // The stored row, else (its id changed: a run of calls that grew) the first row of its message, placed as a jump is.
+  const restoreRow = computed(() => {
+    const target = restoreTarget();
+    if (!restoring() || !target) return false;
+    return findRow((row) => row.item.id === target.row) ?? (target.message ? findRow((row) => row.item.messageId === target.message) : undefined);
+  });
   let restoreStarted = false;
   let restoreDeadline: ReturnType<typeof setTimeout> | undefined;
   const finishRestore = () => {
@@ -1092,10 +1102,68 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     finishRestore();
     remember(null);
   };
-  if (restoreTarget) restoreDeadline = setTimeout(cancelRestore, READING_RESTORE_MS);
+  const armRestoreDeadline = () => {
+    clearTimeout(restoreDeadline);
+    restoreDeadline = setTimeout(cancelRestore, READING_RESTORE_MS);
+  };
+  if (restoreTarget()) armRestoreDeadline();
+  else if (!readingPositionsLoaded())
+    void whenReadingPositionsLoaded().then(() => {
+      if (readingDisposed || !untracked(restoring)) return;
+      const target = recallReadingPosition(restoreKey);
+      if (!target) {
+        finishRestore();
+        return;
+      }
+      timeline.keepReadingFrom(target.message);
+      restoreTarget.set(target);
+      armRestoreDeadline();
+    });
+  // The place as the reader leaves it is committed from the list's own measure, not per scroll event: while the reader
+  // scrolls, one sample every READING_CAPTURE_MS (the timer runs from a scroll event to the first quiet tick); at rest, none.
+  let captureTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrolledSinceCapture = false;
+  let committed: ReadingPosition | null = null;
+  const capture = async () => {
+    if (!list || readingDisposed || untracked(restoring)) return;
+    const position = await list.measureScrollPosition();
+    if (!position || readingDisposed || untracked(restoring)) return;
+    const source = untracked(rows);
+    const row = source.at(position.index);
+    committed =
+      untracked(nearBottom) || !row?.item.id
+        ? null
+        : {
+            row: row.item.id,
+            message: row.item.messageId ?? readingMessageIDAtOrBefore(source, position.index),
+            // Before the first row (a header, padding) the viewport's top is at that row's start.
+            offset: Math.max(0, position.offset),
+          };
+    remember(committed);
+  };
+  const removeReadingSource = registerReadingSource(capture);
+  const captureTick = () => {
+    captureTimer = undefined;
+    if (!scrolledSinceCapture || readingDisposed) return;
+    scrolledSinceCapture = false;
+    void capture();
+    captureTimer = setTimeout(captureTick, READING_CAPTURE_MS);
+  };
+  const scheduleCapture = () => {
+    scrolledSinceCapture = true;
+    if (captureTimer === undefined) captureTimer = setTimeout(captureTick, READING_CAPTURE_MS);
+  };
+  // Leaving: the last committed place while it still names the reading message, else that message's first row.
+  const leavingPosition = (): ReadingPosition | null => {
+    if (untracked(nearBottom)) return null;
+    const message = untracked(readingMessageID);
+    if (committed && committed.message === message) return committed;
+    return message ? { row: message, message, offset: PROMPT_JUMP_TOP_INSET } : null;
+  };
   const noteReading = (messageId: string | null) => {
     if (!messageId || untracked(restoring)) return;
-    remember(untracked(nearBottom) ? null : messageId);
+    timeline.keepReadingFrom(untracked(nearBottom) ? null : messageId);
+    scheduleCapture();
   };
   const placeReadingPosition = async () => {
     for (let pages = 0; untracked(restoring) && !restoreRow() && timeline.hasOlder();) {
@@ -1106,6 +1174,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       }
       pages++;
       await timeline.loadOlder();
+      // A page that landed is progress: the wait is READING_RESTORE_MS for the next one, not for all of them.
+      if (untracked(restoring)) armRestoreDeadline();
     }
     // A jump starts from estimated heights: the target is placed once, after a frame, and a frame after that lets it paint.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -1113,9 +1183,18 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const row = restoreRow();
     if (row) revealItem(row.item.id, 0, -PROMPT_JUMP_TOP_INSET);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    // The jump went by estimated heights, and the row is measured now: the viewport's top goes the stored distance past
+    // its start, as the reader left it (a view offset moves the row the other way). A row of the message that is not the
+    // stored one stays placed as a jump is.
+    const target = restoreTarget();
+    const placed = untracked(restoring) ? restoreRow() : false;
+    if (placed && target && placed.item.id === target.row && target.offset > 0) {
+      revealItem(placed.item.id, 0, -target.offset);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
   };
   effect(() => {
-    if (!restoring() || restoreStarted) return;
+    if (!restoring() || restoreStarted || !restoreTarget()) return;
     if (!restoreRow() && timeline.state() === "error") {
       cancelRestore();
       return;
@@ -1127,10 +1206,15 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     });
   });
   cleanup(() => {
-    if (!untracked(restoring)) {
-      remember(untracked(nearBottom) ? null : untracked(readingMessageID));
-    }
+    clearTimeout(captureTimer);
+    removeReadingSource();
+    if (!untracked(restoring)) remember(leavingPosition());
     finishRestore();
+  });
+  // The app leaves the foreground (a phone's task switch, a quit that follows): the place goes to Storage now, not 500 ms on.
+  effect(() => {
+    if (appLifecycle() === "active") return;
+    untracked(() => void flushReadingPositions());
   });
 
   // ---- Disclosure hold (agent-stream-disclosure.md) ----
@@ -1471,7 +1555,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           testID="scroll-to-bottom-container"
         >
           <Pressable
-            class={cx("items-center justify-center rounded-lg border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
+            class={cx("items-center justify-center rounded-(--radius-control) border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
             hitSlop={rowIconHitSlop(jumpButtonSize())}
             accessibilityLabel="Scroll to bottom"
             testID="scroll-to-bottom-button"

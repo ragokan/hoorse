@@ -44,8 +44,10 @@ test("Settings on the device: the list or the split view, a page, Saved hosts an
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   await app.wait(300);
-  // A font row shows only when its menu lists a font installed here: no phone or iPad ships Geist or Inter.
+  // No bundled fonts on the phone and iPad: they draw the system font, so there is no font choice to show.
   expect(app.count("id:appearance-ui-font-row")).toBe(0);
+  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  expect(app.count("id:appearance-ui-size-row")).toBe(1);
   await shot("appearance");
   if (compact) {
     await app.press("id:header-back-button");

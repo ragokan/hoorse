@@ -157,6 +157,11 @@ test("Appearance: the Interface and Code font dropdowns sit above the sizes, on 
   expect(app.shows("id:appearance-ui-font-option-geist")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitFor("id:appearance-ui-font-option-inter", { state: "gone" });
+  await app.press("id:appearance-code-font-trigger");
+  await app.waitFor("id:appearance-code-font-option-geist-mono");
+  expect(app.shows("id:appearance-code-font-option-default")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:appearance-code-font-option-geist-mono", { state: "gone" });
   expect(settings(app)).toEqual({});
   app.dispose();
 });
@@ -220,6 +225,43 @@ test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference 
   again.dispose();
 });
 
+test("Appearance: Font weight sits under the sizes with 0 chosen, saves its step and survives a reload", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, base);
+  await app.waitFor("id:appearance-weight");
+  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
+  expect(top("appearance-code-size-row") < top("appearance-weight-row")).toBe(true);
+  expect(app.texts()).toContain("Font weight");
+  for (const id of ["minus100", "minus50", "zero", "plus50", "plus100"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(1);
+  expect(settings(app).fontWeightOffset).toBeUndefined();
+  await app.press("id:appearance-weight-plus50");
+  await app.waitUntil(() => settings(app).fontWeightOffset === 50);
+  await app.press("id:appearance-weight-minus100");
+  await app.waitUntil(() => settings(app).fontWeightOffset === -100);
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:appearance-weight");
+  expect(JSON.parse(stored!).fontWeightOffset).toBe(-100);
+  expect(again.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(350);
+  await again.press("id:appearance-weight-zero");
+  await again.waitUntil(() => settings(again).fontWeightOffset === 0);
+  again.dispose();
+});
+
+test("Appearance: a saved weight off a step rounds to one, and junk reads as 0", async () => {
+  const base = at("appearance");
+  const open1 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ fontWeightOffset: 30 }) } });
+  await open1.waitFor("id:appearance-weight");
+  expect(open1.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(500);
+  open1.dispose();
+  const open2 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ fontWeightOffset: "heavy" }) } });
+  await open2.waitFor("id:appearance-weight");
+  expect(open2.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(450);
+  open2.dispose();
+});
+
 test("Appearance: an unknown saved chat width reads as Standard", async () => {
   const base = at("appearance");
   const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ chatWidth: "enormous" }) } });
@@ -228,21 +270,32 @@ test("Appearance: an unknown saved chat width reads as Standard", async () => {
   app.dispose();
 });
 
-test("Appearance: Inter and Geist Mono change the interface face and the code preview, and the choice survives a reload", async () => {
+test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family, and the choice survives a reload", async () => {
   const base = at("appearance");
   const app = await open(ENTRY, base);
   await app.waitFor("id:appearance-preview-diff");
-  expect(app.spanStyle("text:Readable content and code preview").fontFamily).not.toBe("Inter");
+  const preview = () => app.spanStyle("text:Readable content and code preview").fontFamily;
+  expect(app.texts()).toContain("fonts:none");
+  expect(preview()).not.toBe("Geist");
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-geist");
+  await app.press("id:appearance-ui-font-option-geist");
+  await app.waitUntil(() => settings(app).uiFont === "geist");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist"));
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Geist");
+  expect(preview()).toBe("Geist");
   await app.press("id:appearance-ui-font-trigger");
   await app.waitFor("id:appearance-ui-font-option-inter");
   await app.press("id:appearance-ui-font-option-inter");
   await app.waitUntil(() => settings(app).uiFont === "inter");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist,inter=Inter Variable"));
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
-  expect(app.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter");
+  expect(preview()).toBe("Inter Variable");
   await app.press("id:appearance-code-font-trigger");
   await app.waitFor("id:appearance-code-font-option-geist-mono");
   await app.press("id:appearance-code-font-option-geist-mono");
   await app.waitUntil(() => settings(app).codeFont === "geist-mono");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist,geist-mono=Geist Mono,inter=Inter Variable"));
   expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
   expect(app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontFamily).toBe("Geist Mono");
   const stored = app.storage()["@hoorse:app-settings"];
@@ -250,9 +303,24 @@ test("Appearance: Inter and Geist Mono change the interface face and the code pr
 
   const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
   await again.waitFor("id:appearance-ui-font-trigger");
+  expect(again.texts()).toContain("fonts:geist-mono=Geist Mono,inter=Inter Variable");
   expect(again.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
   expect(again.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
+  expect(again.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
   again.dispose();
+});
+
+test("Appearance: picking Inter in Settings registers Inter Variable and applies it", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-ui-font-trigger");
+  expect(app.texts()).toContain("fonts:none");
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-inter");
+  await app.press("id:appearance-ui-font-option-inter");
+  await app.waitUntil(() => app.texts().includes("fonts:inter=Inter Variable"));
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
+  expect(app.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
+  app.dispose();
 });
 
 test("Appearance: an unknown saved font id reads as Default, and the other settings load as saved", async () => {
@@ -266,34 +334,23 @@ test("Appearance: an unknown saved font id reads as Default, and the other setti
   app.dispose();
 });
 
-test("Appearance: a font row shows only when its menu lists a font installed here", async () => {
+test("Appearance: the font rows and every bundled font are offered even when no font is installed here", async () => {
   const base = at("appearance");
-  const none = await open(ENTRY, { ...base, storage: { ...base.storage, ...NO_FONTS } });
-  await none.waitFor("id:appearance-theme-trigger");
-  expect(none.count("id:appearance-ui-font-row")).toBe(0);
-  expect(none.count("id:appearance-code-font-row")).toBe(0);
-  expect(none.shows("id:appearance-ui-size-row")).toBe(true);
-  none.dispose();
-
-  // Each row on its own: Inter alone shows the Interface row (Default and Inter), and no Code row.
-  const inter = await open(ENTRY, { ...base, storage: { ...base.storage, ...fontsInstalled("Inter") } });
-  await inter.waitFor("id:appearance-ui-font-trigger");
-  expect(inter.count("id:appearance-code-font-row")).toBe(0);
-  await inter.press("id:appearance-ui-font-trigger");
-  await inter.waitFor("id:appearance-ui-font-option-inter");
-  expect(inter.shows("id:appearance-ui-font-option-default")).toBe(true);
-  expect(inter.shows("id:appearance-ui-font-option-geist")).toBe(false);
-  await inter.keyboard.press("escape");
-  await inter.waitFor("id:appearance-ui-font-option-inter", { state: "gone" });
-  inter.dispose();
-
-  const mono = await open(ENTRY, { ...base, storage: { ...base.storage, ...fontsInstalled("Geist Mono") } });
-  await mono.waitFor("id:appearance-code-font-trigger");
-  expect(mono.count("id:appearance-ui-font-row")).toBe(0);
-  await mono.press("id:appearance-code-font-trigger");
-  await mono.waitFor("id:appearance-code-font-option-geist-mono");
-  expect(mono.shows("id:appearance-code-font-option-default")).toBe(true);
-  mono.dispose();
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, ...NO_FONTS } });
+  await app.waitFor("id:appearance-ui-font-trigger");
+  expect(app.count("id:appearance-ui-font-row")).toBe(1);
+  expect(app.count("id:appearance-code-font-row")).toBe(1);
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-inter");
+  for (const id of ["default", "geist", "inter"]) expect(app.shows(`id:appearance-ui-font-option-${id}`)).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:appearance-ui-font-option-inter", { state: "gone" });
+  await app.press("id:appearance-code-font-trigger");
+  await app.waitFor("id:appearance-code-font-option-geist-mono");
+  for (const id of ["default", "geist-mono"]) expect(app.shows(`id:appearance-code-font-option-${id}`)).toBe(true);
+  app.dispose();
 });
 
 test("Appearance: sizes commit on Return, clamped; junk goes back", async () => {
@@ -577,9 +634,8 @@ const SPLIT_VIEW = { ...IPAD, width: 375 };
 const ROOT = { kind: "settings", page: "" };
 
 const FONTS_KEY = "@hoorse:dev/settings-fonts";
-/** No listed font installed: a phone's (and a fresh iPad's) font rows stay hidden. */
+/** The probe reports no listed font installed; the bundled fonts are still offered. */
 const NO_FONTS = { [FONTS_KEY]: "[]" };
-const fontsInstalled = (...families: string[]) => ({ [FONTS_KEY]: JSON.stringify(families) });
 
 /** Opens headless at `size`; on a device (`--target`) the app fills the screen instead. */
 async function launch(size: Record<string, unknown>, route: object, extra: Record<string, string> = {}): Promise<App> {
@@ -617,7 +673,7 @@ test("phone: the root is the list of islands; a page pushes over it and Back ret
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   expect(app.count("id:settings-section-general")).toBe(0);
-  // Nothing listed is installed: no font row, so the Fonts card leads with Interface size.
+  // No bundled fonts on the phone: it draws the system font, so there is no font choice to show.
   expect(app.count("id:appearance-ui-font-row")).toBe(0);
   expect(app.count("id:appearance-code-font-row")).toBe(0);
   expect(app.shows("id:appearance-ui-size-row")).toBe(true);
@@ -662,7 +718,9 @@ test("iPad: the split view with 44 pt touch rows, in both orientations", async (
     // The sidebar's Back row sits below the status bar, as the detail's header does.
     expect((app.layout("id:settings-back-to-workspace")?.y ?? 0) >= IPAD.safeArea.top).toBe(true);
     expect(app.count("id:settings-section-shortcuts")).toBe(0);
+    // No bundled fonts on the iPad either: no font choice to show.
     expect(app.count("id:appearance-ui-font-row")).toBe(0);
+    expect(app.count("id:appearance-code-font-row")).toBe(0);
     // Wide layouts (the Mac, the iPad at 834 / 1194) show the Chat width row.
     expect(app.shows("id:appearance-chat-width-trigger")).toBe(true);
     app.dispose();

@@ -75,7 +75,7 @@ function HomeTile(props: {
     <Pressable
       onPress={() => props.onPress()}
       accessibilityLabel={props.title}
-      class="min-h-0 w-full gap-3 rounded-xl border border-border-over-page bg-surface1 p-4 hover:bg-surface2 active:opacity-[0.85] md:min-h-[132px] md:w-[220px]"
+      class="min-h-0 w-full gap-3 rounded-(--radius-container) border border-border-over-page bg-surface1 p-4 hover:bg-surface2 active:opacity-[0.85] md:min-h-[132px] md:w-[220px]"
       testID={props.testID}
     >
       <Icon name={props.icon} size={20} color={props.iconColor} />

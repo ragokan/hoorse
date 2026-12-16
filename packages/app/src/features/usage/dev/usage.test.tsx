@@ -83,7 +83,7 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   // The quota indicator is about 10% smaller: a 32 pt pin (from 36), a 12 pt mark and 3.5 pt bar; its window
   // and figure stay readable at xs (12.5 or 12, never below 12). The bar's bottom alignment is checked on the
   // sidebar's full-width pin (nav.test.tsx), where the bar takes its slack.
-  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.radius, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 9, 8]);
+  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 8]);
   expect(app.layout("id:sidebar-usage")?.height).toBe(32);
   expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontSize).toBe(12.5);
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12.5);

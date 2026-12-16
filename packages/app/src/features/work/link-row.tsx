@@ -31,7 +31,7 @@ export function refNumber(ref: string): string {
 
 /** The status dot colors of checks: pass green, fail red. */
 function ChecksDot(props: { state: "pass" | "fail" }) {
-  return <View class={cx("size-[6px] shrink-0 rounded-lg", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
+  return <View class={cx("size-[6px] shrink-0 rounded-(--radius-round)", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
 }
 
 const RING_STEPS = indicatorSteps(MOTION.statusRingPeriod);
@@ -41,7 +41,7 @@ const RING_STROKE = 1.5;
 /** The pending checks spinner: a 9 pt ring, 1.5 pt stroke, cyan head turning once per 900 ms in 27 steps; static with Reduce Motion. */
 function ChecksRing() {
   if (reduceMotion()) {
-    return <View class="shrink-0 rounded-lg border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
+    return <View class="shrink-0 rounded-(--radius-round) border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
   }
   const turn = createMotion();
   const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.statusRingPeriod, RING_STEPS);
@@ -54,9 +54,9 @@ function ChecksRing() {
   });
   return (
     <View class="relative shrink-0 items-center justify-center" style={{ width: RING_SIZE, height: RING_SIZE }}>
-      <View class="absolute rounded-lg border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
+      <View class="absolute rounded-(--radius-round) border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
       <View style={{ position: "absolute", width: RING_SIZE, height: RING_SIZE, transform: turn.transform }}>
-        <View class="rounded-lg border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
+        <View class="rounded-(--radius-round) border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
       </View>
     </View>
   );
@@ -132,7 +132,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   const title = () => (nested() && props.parentTitle ? trimSharedPrefix(props.parentTitle, link().title) : link().title);
   const rowClass = () =>
     cx(
-      "flex-row items-center gap-[8px] rounded-[7px] pr-[8px]",
+      "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) pr-[8px]",
       nested() ? (touch() ? "pl-[34px]" : "pl-[30px]") : "pl-[8px]",
       touch() ? "min-h-[44px]" : "min-h-[28px]",
       props.open ? "bg-interaction-highlight" : "hover:bg-interaction-highlight active:bg-interaction-highlight",

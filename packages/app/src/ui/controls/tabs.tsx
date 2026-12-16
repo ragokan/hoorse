@@ -92,7 +92,7 @@ export function Tabs(props: TabsProps) {
                   accessibilityLabel={!active() && tab().unread ? `${tab().label}, unread` : tab().label}
                   tooltip={<TooltipContent label={tab().tooltip ?? tab().label} placement="bottom" offset={8} delay={400} maxWidth={720} />}
                   class={cx(
-                    "group relative h-7 max-w-[220px] flex-row items-center gap-1 rounded-md px-2 selected:bg-surface2",
+                    "group relative h-7 max-w-[220px] flex-row items-center gap-1 rounded-(--radius-small) px-2 selected:bg-surface2",
                     tab().closable && "pr-6",
                   )}
                   hitSlop={tabHitSlop()}
@@ -108,7 +108,7 @@ export function Tabs(props: TabsProps) {
                     </StatusIcon>
                     <If when={!active() && tab().unread}>
                       <View
-                        class={cx("absolute -right-0.5 -top-0.5 size-1.5 rounded-lg border bg-status-dot-success", active() ? "border-surface2" : "border-surface-sidebar")}
+                        class={cx("absolute -right-0.5 -top-0.5 size-1.5 rounded-(--radius-round) border bg-status-dot-success", active() ? "border-surface2" : "border-surface-sidebar")}
                         testID={tab().testID ? `${tab().testID}-unread` : undefined}
                       />
                     </If>
@@ -124,7 +124,7 @@ export function Tabs(props: TabsProps) {
                         role="button"
                         accessibilityLabel={`Close ${tab().label}`}
                         testID={tab().testID ? `${tab().testID}-close` : undefined}
-                        class="absolute size-5 items-center justify-center rounded-sm opacity-0 group-hover:opacity-100 max-md:opacity-100 ios:opacity-100 android:opacity-100 hover:bg-interaction-highlight"
+                        class="absolute size-5 items-center justify-center rounded-(--radius-legacy-2) opacity-0 group-hover:opacity-100 max-md:opacity-100 ios:opacity-100 android:opacity-100 hover:bg-interaction-highlight"
                         hitSlop={tabCloseHitSlop()}
                         onPress={() => props.onClose?.(tab().id)}
                       >

@@ -23,7 +23,7 @@ function RenameDemo() {
   const outcome = signal("none");
   return (
     <View class="gap-2">
-      <View class="h-9 w-[320px] flex-row items-center gap-2 rounded-lg bg-surface-sidebar px-3">
+      <View class="h-9 w-[320px] flex-row items-center gap-2 rounded-(--radius-control) bg-surface-sidebar px-3">
         <Icon name="message-square" size={14} color="foreground-muted" />
         <View class="h-5 min-w-0 flex-1 justify-center">
           <If
@@ -96,7 +96,7 @@ export function SidebarKitPage() {
         </Row>
       </Section>
       <Section title="ScrollArea scrollbar={false}">
-        <View class="h-24 w-[320px] overflow-hidden rounded-lg border border-border">
+        <View class="h-24 w-[320px] overflow-hidden rounded-(--radius-legacy-8) border border-border">
           <ScrollArea scrollbar={false} class="flex-1" contentClass="gap-1 p-2" testID="scroll-no-bar">
             {Array.from({ length: 12 }, (_, i) => (
               <UiText size="sm" color="foreground-muted">{`Row ${i + 1}`}</UiText>

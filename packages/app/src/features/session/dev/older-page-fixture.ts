@@ -2,13 +2,19 @@
 // unique text markers, mixed heights, tool cards and groups, code blocks and screenshots, so a test can name the
 // row it is watching across an older-page prepend.
 import type { AssistantContent, AssistantMessage, MessageInfo, ToolState } from "../../../core";
-import { createMessageID } from "../../../core/ids";
 import { gradientPng } from "../../timeline/dev/png";
 
 const MIN = 60_000;
 const MODEL = { providerID: "anthropic", id: "claude-sonnet-5-5" };
 const WIDE = gradientPng(180, 100, [52, 84, 160], [140, 70, 170]);
 const TALL = gradientPng(90, 160, [30, 120, 110], [200, 170, 60]);
+
+// The ids a chat gets are the same for the same `now`: a relaunch of the app opens the same chat, and a kept reading place names its rows by id.
+let idSeq = 0;
+function messageID(at: number): string {
+  const time = (BigInt(at) * 0x1000n + BigInt(++idSeq)).toString(16).padStart(12, "0");
+  return `msg_${time}${String(idSeq).padStart(14, "0")}`;
+}
 
 /** The unique marker of turn `turn`'s row `kind` (U: prompt, A: reply, T<call>: tool call). */
 export function olderPageMarker(turn: number, kind: string): string {
@@ -44,7 +50,7 @@ function completed(input: Record<string, unknown>, output: string, content?: unk
 
 function user(at: number, body: string, files?: unknown[]): MessageInfo {
   return {
-    id: createMessageID(at),
+    id: messageID(at),
     type: "user",
     text: body,
     time: { created: at },
@@ -54,7 +60,7 @@ function user(at: number, body: string, files?: unknown[]): MessageInfo {
 
 function assistant(at: number, content: AssistantContent[]): AssistantMessage {
   return {
-    id: createMessageID(at),
+    id: messageID(at),
     type: "assistant",
     agent: "build",
     model: MODEL,
@@ -67,7 +73,7 @@ function assistant(at: number, content: AssistantContent[]): AssistantMessage {
 }
 
 function idle(at: number): MessageInfo {
-  return { id: createMessageID(at), type: "idle", outcome: "succeeded", time: { created: at } } as MessageInfo;
+  return { id: messageID(at), type: "idle", outcome: "succeeded", time: { created: at } } as MessageInfo;
 }
 
 /** The chat's shape: plain turns, with runs of thinking and calls after each reply, or with a task list write after each run too. */
@@ -109,6 +115,7 @@ function longReply(marker: string): string {
  * loaded one changes (one "created" row becomes the changes since the older list) when the older page lands.
  */
 export function olderPageMessages(now: number, turns: number, shape: OlderPageShape = "plain"): MessageInfo[] {
+  idSeq = 0;
   const start = now - 600 * MIN;
   const list: MessageInfo[] = [];
   let seq = 0;

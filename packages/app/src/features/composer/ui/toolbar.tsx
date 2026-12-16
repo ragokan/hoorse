@@ -58,7 +58,7 @@ export function ToolbarPill(props: {
     <View
       ref={props.ref}
       class={cx(
-        "group min-w-0 shrink flex-row items-center rounded-lg px-2",
+        "group min-w-0 shrink flex-row items-center rounded-(--radius-control) px-2",
         "hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2 disabled:opacity-50",
         props.open && "bg-surface2",
         props.disabled && "opacity-50",

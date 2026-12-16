@@ -30,7 +30,7 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
   return (
     <Pressable
-      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", touch() ? "min-h-[52px] py-[6px]" : "min-h-[40px] py-[4px]")}
+      class={cx("flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", touch() ? "min-h-[52px] py-[6px]" : "min-h-[40px] py-[4px]")}
       focusRing="inside"
       accessibilityLabel={checkout().name}
       testID={`work-checkout-${checkout().name}`}
@@ -116,7 +116,7 @@ function WorktreeRows(props: { checkout: CheckoutState; touch: boolean; open: bo
 /** One of the "N more checkouts": a one-line row with the name and its branch in muted text. */
 function OtherCheckoutRow(props: { name: string; branch: string | null; worktrees?: number }): JSX.Element {
   return (
-    <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-[7px] px-[8px]" testID={`work-checkout-other-${props.name}`}>
+    <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px]" testID={`work-checkout-other-${props.name}`}>
       <View class="w-[14px] shrink-0 items-center justify-center">
         <Icon name="git-branch" size={14} color="foreground-muted" />
       </View>
@@ -134,7 +134,7 @@ function OtherCheckoutRow(props: { name: string; branch: string | null; worktree
 function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: string; indent?: boolean; onPress: () => void }): JSX.Element {
   return (
     <Pressable
-      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", props.indent && "pl-[30px]", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
+      class={cx("flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", props.indent && "pl-[30px]", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
       focusRing="inside"
       accessibilityLabel={props.label}
       testID={props.testID}
@@ -158,7 +158,7 @@ function Glyph(props: { name: "git-branch" | "git-pull-request" | "git-commit-ho
   );
 }
 
-const ROW = "flex-row items-center gap-[8px] rounded-[7px] px-[8px]";
+const ROW = "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px]";
 
 /** The work tree's PR row: muted "No pull request yet", or "#681 title" with its checks status. */
 function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; onPress: () => void }): JSX.Element {

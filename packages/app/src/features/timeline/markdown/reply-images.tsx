@@ -239,7 +239,7 @@ export function createReplyImages(input: {
 
 /** A reply's standalone image is a thumbnail, the tool-image strip's tile size, with the whole image contained. */
 function imageBox(inline: boolean) {
-  return inline ? "" : "rounded-md border border-border-over-page bg-surface1";
+  return inline ? "" : "rounded-(--radius-small) border border-border-over-page bg-surface1";
 }
 function imageSize(context: { inline: boolean; lineHeight: number }, size?: ThumbnailSize) {
   if (context.inline) return { width: context.lineHeight, height: context.lineHeight };

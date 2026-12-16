@@ -31,8 +31,6 @@ export const COMPOSER_PADDING = { top: 11, horizontal: 13, bottom: 7 } as const;
 const TOUCH_PADDING = { top: 10, horizontal: 12, bottom: 4 } as const;
 /** Wide touch (iPad/tablet): unchanged from the earlier mockup: 12 over the text, 15 at its side, 5 under the row. */
 const WIDE_TOUCH_PADDING = { top: 12, horizontal: 15, bottom: 5 } as const;
-/** The composer's corner radius on every layout and input: 8 pt, the track pills' radius. */
-export const COMPOSER_CORNER_RADIUS = 8;
 /** Gap between the pill row and the composer: 8 (`.chips` margin-bottom), on every width. The dock slot and the stream's docked pending cards keep the same clearance. */
 export const COMPOSER_PILL_CLEARANCE = 8;
 /** Pointer-sized the toolbar row hangs a flat 4 px into the padding at each end (the mockup's `.tb` margin). */
@@ -104,7 +102,6 @@ export function composerToolbarGeometry(touch: boolean, compact: boolean, labelS
     top: padding.top,
     horizontal: padding.horizontal,
     bottom: padding.bottom,
-    radius: COMPOSER_CORNER_RADIUS,
   };
 }
 

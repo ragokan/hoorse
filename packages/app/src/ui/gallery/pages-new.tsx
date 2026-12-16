@@ -25,7 +25,7 @@ export function PressablesPage() {
   return (
     <View class="gap-6">
       <Section title="Pressable: tree rows (highlight sidebar, selected, group-hover)">
-        <View class="w-[320px] rounded-lg border border-border bg-surface-sidebar py-1">
+        <View class="w-[320px] rounded-(--radius-legacy-8) border border-border bg-surface-sidebar py-1">
           <Each of={TREE as unknown as { id: string; name: string; depth: number; folder: boolean }[]}>
             {(row) => (
               <Pressable
@@ -50,11 +50,11 @@ export function PressablesPage() {
           </Each>
         </View>
         <Row>
-          <Pressable highlight="surface2" class="flex-row items-center gap-2 rounded-lg border border-border px-3 py-2" testID="pressable-card" onPress={() => last.set("card")}>
+          <Pressable highlight="surface2" class="flex-row items-center gap-2 rounded-(--radius-control) border border-border px-3 py-2" testID="pressable-card" onPress={() => last.set("card")}>
             <Icon name="circle-check" size={16} color="foreground" />
             <UiText>Allow once</UiText>
           </Pressable>
-          <Pressable highlight="interaction" class="rounded-md px-2 py-1" expanded={expanded()} testID="pressable-sort" onPress={() => expanded.set(!expanded())}>
+          <Pressable highlight="interaction" class="rounded-(--radius-small) px-2 py-1" expanded={expanded()} testID="pressable-sort" onPress={() => expanded.set(!expanded())}>
             <UiText size="sm" color="foreground-muted">{`Sort: name ${expanded() ? "▴" : "▾"}`}</UiText>
           </Pressable>
           <Caption testID="pressable-last">{`last: ${last()} · sort open: ${expanded() ? "yes" : "no"}`}</Caption>
@@ -103,7 +103,7 @@ export function CodeMediaPage() {
     <View class="gap-6">
       <Section title="ZoomableImage (hover for the toolbar)">
         <Row class="items-start">
-          <View class="h-[220px] w-[320px] overflow-hidden rounded-lg border border-border bg-surface0">
+          <View class="h-[220px] w-[320px] overflow-hidden rounded-(--radius-legacy-8) border border-border bg-surface0">
             <ZoomableImage uri={SAMPLE_IMAGE} accessibilityLabel="Sample image" testID="zoom-image" />
           </View>
         </Row>

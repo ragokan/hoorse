@@ -29,7 +29,7 @@ function branchOptions(): ComboboxOption[] {
 function BranchTrigger(props: { label: string; open: boolean }) {
   return (
     <Pressable
-      class="h-7 flex-row items-center gap-1 rounded-md px-2 hover:bg-surface2 aria-expanded:bg-surface2"
+      class="h-7 flex-row items-center gap-1 rounded-(--radius-small) px-2 hover:bg-surface2 aria-expanded:bg-surface2"
       accessibilityLabel={`Current branch: ${props.label}. Press to switch branch.`}
       tooltip={<TooltipContent label="Switch folder branch" placement="bottom" delay={TOOLTIP_DELAY.toolbar} />}
       testID="branch-trigger"
@@ -170,7 +170,7 @@ export function PickerKitPage() {
             onChange={model.set}
             accessibilityLabel="Model"
             trigger={
-              <View class="h-7 flex-row items-center gap-1 rounded-md px-2" tooltip={<TooltipContent label="Choose model" />} testID="tip-select-trigger">
+              <View class="h-7 flex-row items-center gap-1 rounded-(--radius-small) px-2" tooltip={<TooltipContent label="Choose model" />} testID="tip-select-trigger">
                 <UiText size="sm">{model()}</UiText>
                 <Icon name="chevron-down" size={14} color="foreground-muted" />
               </View>

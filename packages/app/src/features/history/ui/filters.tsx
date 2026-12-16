@@ -95,7 +95,7 @@ export function HistoryAgeFilter() {
             value={String(filters().ageDays)}
             keyboardType="number-pad"
             maxLength={String(MAX_CUSTOM_AGE_DAYS).length}
-            class="w-14 rounded-md border border-border-over-page bg-surface1 px-2 py-1 text-center"
+            class="w-14 rounded-(--radius-small) border border-border-over-page bg-surface1 px-2 py-1 text-center"
             onChange={(event) => {
               // Only a whole number of days applies; anything else leaves the last good value.
               const text = event.value.trim();

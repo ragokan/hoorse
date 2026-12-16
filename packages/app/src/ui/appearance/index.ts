@@ -9,7 +9,7 @@ export {
   codeFontWeight,
   fontSizes,
   monoFont,
-  probeFontChoices,
+  prepareBundledFonts,
   scaleDeviceFontSize as scaleFontSize,
   startAppearance,
   stepLineHeight,

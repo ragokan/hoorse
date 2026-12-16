@@ -152,7 +152,7 @@ function AgentSettingsPages(props: Parameters<typeof CompactAgentSettings>[0] & 
   return (
     <If when={isCompact()} else={
       <PanelDialog open={m.modelPickerOpen()} onClose={props.close} accessibilityLabel="Select model" placement="center" width={520} height={640}>
-        <View class="min-h-0 shrink grow overflow-hidden rounded-xl border border-border-accent-over-page bg-surface1" testID={id()}>
+        <View class="min-h-0 shrink grow overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1" testID={id()}>
           {pages()}
           <If when={modelPage()}>{search()}</If>
         </View>
@@ -182,7 +182,7 @@ function DialogButton(props: { icon: IconName; label: string; testID: string; on
     <Pressable
       highlight="surface3"
       focusRing="inside"
-      class="group size-[34px] items-center justify-center rounded-lg bg-surface2"
+      class="group size-[34px] items-center justify-center rounded-(--radius-control) bg-surface2"
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={touchFloorSlop(34)}

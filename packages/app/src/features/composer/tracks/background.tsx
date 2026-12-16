@@ -490,7 +490,7 @@ function BackgroundWorkOutput(props: { work: BackgroundWork; itemId: string; liv
     <>
       <Scroll
         ref={(ref: ScrollRef) => (scroller = ref)}
-        class="mx-3 my-1 rounded-md bg-surface0 px-2"
+        class="mx-3 my-1 rounded-(--radius-small) bg-surface0 px-2"
         style={{ maxHeight: 120 }}
         testID={`background-work-output-${props.itemId}`}
         onLayout={(event) => {

@@ -18,6 +18,7 @@ import {
   type IconName,
   PRESSABLE_FOCUS_RING,
   sizingClass,
+  sizingRadius,
   touchFloorSlop,
 } from "../../../ui";
 import { newSessionFromRoute } from "../actions";
@@ -151,7 +152,7 @@ const NAV_ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 44, pointer: 30 }),
   "max-md:min-h-[40px]",
-  sizingClass("rounded", { touch: 12, pointer: 8 }),
+  sizingRadius({ touch: "container", pointer: "control" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 const NAV_ROW_CONTENT_CLASS = cx(
@@ -237,7 +238,7 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       accessibilityState={{ selected: active() }}
       testID={NAV_TEST_IDS[props.id]}
       class={cx(
-        "group size-7 shrink-0 items-center justify-center rounded-lg hover:bg-surface-sidebar-hover active:bg-surface2",
+        "group size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-surface-sidebar-hover active:bg-surface2",
         PRESSABLE_FOCUS_RING.inside,
         active() && "bg-surface-sidebar-hover",
       )}

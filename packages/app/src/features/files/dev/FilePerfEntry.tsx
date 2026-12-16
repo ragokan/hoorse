@@ -66,13 +66,13 @@ function PerfPage() {
   return (
     <View class="flex-1 bg-surface0" testID="fileperf-page">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="fileperf-open-5000" class="rounded-md bg-surface2 px-2 py-1" onPress={() => large.set("5000")}>
+        <View testID="fileperf-open-5000" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => large.set("5000")}>
           <Text class="text-foreground">Open the 5,000-line file</Text>
         </View>
-        <View testID="fileperf-open-20000" class="rounded-md bg-surface2 px-2 py-1" onPress={() => large.set("20000")}>
+        <View testID="fileperf-open-20000" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => large.set("20000")}>
           <Text class="text-foreground">Open the 20,000-line file</Text>
         </View>
-        <View testID="fileperf-open-50000" class="rounded-md bg-surface2 px-2 py-1" onPress={() => large.set("50000")}>
+        <View testID="fileperf-open-50000" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => large.set("50000")}>
           <Text class="text-foreground">Open the 50,000-line file</Text>
         </View>
       </View>

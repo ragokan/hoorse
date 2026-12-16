@@ -79,8 +79,8 @@ export function UsageMeter(props: { percent: number; tone: UsageTone; label: str
     <Progress
       value={props.percent}
       accessibilityLabel={props.label}
-      trackClass="h-1.5 overflow-hidden rounded-[3px] bg-surface3"
-      indicatorClass={cx("h-full rounded-lg", FILL[props.tone])}
+      trackClass="h-1.5 overflow-hidden rounded-(--radius-legacy-3) bg-surface3"
+      indicatorClass={cx("h-full rounded-(--radius-round)", FILL[props.tone])}
     />
   );
 }
@@ -183,7 +183,7 @@ function caption(average: SourceUsageAverage): string {
 /** Averages for sources with several accounts (padding 16, gap 16; a row's gap 8). */
 export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage[] }) {
   return (
-    <View class="gap-4 overflow-hidden rounded-lg border border-border-over-page bg-surface1 p-4" testID="usage-averages">
+    <View class="gap-4 overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID="usage-averages">
       <Each of={props.averages as SourceUsageAverage[]} key={(average) => average.sourceId}>
         {(average) => (
           <View class="gap-2" testID={`usage-average-${average().sourceId}`}>
@@ -213,7 +213,7 @@ export function UsageAveragesCard(props: { averages: readonly SourceUsageAverage
 /** A centered muted message in a card (padding 16). */
 export function UsageMessage(props: { text: string; testID?: string; children?: JSX.Element }) {
   return (
-    <View class="items-center overflow-hidden rounded-lg border border-border-over-page bg-surface1 p-4" testID={props.testID ?? "usage-message"}>
+    <View class="items-center overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID={props.testID ?? "usage-message"}>
       <UiText size="base" color="foreground-muted">
         {props.text}
       </UiText>
