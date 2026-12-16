@@ -20,6 +20,7 @@ import {
   bootstrap,
   bootout,
   ciBun,
+  ciBunId,
   emitResult,
   ensurePrivateDir,
   expandHome,
@@ -211,8 +212,13 @@ function refuseWhileRunning(
 
 function ciBunFor(options: RefreshOptions, state: RefreshState): { bun?: string; version: string } {
   const file = join(options.checkout, "scripts/bun-version.txt");
-  const version = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  return { bun: ciBun(version, { ...state.env, HOME: state.home }), version };
+  const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  const env = { ...state.env, HOME: state.home };
+  // The canary channel is named by its pinned revision (scripts/bun-canary.json).
+  return {
+    bun: ciBun(pinned, env, options.checkout),
+    version: ciBunId(pinned, options.checkout) ?? pinned,
+  };
 }
 
 function missingBunResult(state: RefreshState, version: string): RefreshResult {

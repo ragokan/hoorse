@@ -83,11 +83,11 @@ export function recordRunInputs(out: string, sha: string) {
 /** The pinned tools: CI's job PATH, and `bun run t`'s (scripts/cached.ts). */
 const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();
 // The canary release tag is mutable, so the canary channel pins the build it resolved to on
-// 2026-12-16: `bun --revision` and the SHA-256 of .../releases/download/canary/bun-darwin-aarch64.zip.
-const BUN_CANARY = {
-  revision: "1.5.0-canary.1+bec752229",
-  sha256: "c8313c260b46338aa1ba9fe60673d546dfbb85d31dd1a7837e3a8753ef343cd8",
-};
+// 2026-12-16 (scripts/bun-canary.json, which Trustme's refresh reads too): `bun --revision` and the
+// SHA-256 of .../releases/download/canary/bun-darwin-aarch64.zip.
+const BUN_CANARY: { revision: string; sha256: string } = JSON.parse(
+  fs.readFileSync(new URL("./bun-canary.json", import.meta.url), "utf8"),
+);
 // From the releases' SHASUMS256.txt (github.com/oven-sh/bun/releases/tag/bun-v1.4.4 and
 // nodejs.org/dist/v22.23.4/): bun-darwin-aarch64.zip and node-v22.23.4-darwin-arm64.tar.gz.
 const BUN_SHA256 =

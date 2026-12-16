@@ -216,6 +216,12 @@ export async function closureHashOf(
   return sha256(parts.join("\n"));
 }
 
+/**
+ * The running Bun build for cache keys. Bun.version alone is "1.5.0" for every canary, so a canary
+ * bump would keep serving results from the old build; Bun.revision (the commit) tells them apart.
+ */
+export const BUN_BUILD = `${Bun.version}+${Bun.revision}`;
+
 export interface GlobalsOptions {
   nshVersion: string;
   nshSha?: string;
@@ -290,7 +296,7 @@ async function globalsHash(repoRoot: string, o: GlobalsOptions): Promise<string>
     ["version", CACHE_VERSION],
     ["nshVersion", o.nshVersion],
     ["nshSha", o.nshSha ?? ""],
-    ["bun", o.bunVersion ?? Bun.version],
+    ["bun", o.bunVersion ?? BUN_BUILD],
     ["node", o.nodeVersion ?? DEFAULT_NODE],
     ["platform", o.platform ?? process.platform],
     ["arch", o.arch ?? process.arch],
@@ -423,7 +429,7 @@ export function resultKey(o: ResultKeyOptions) {
       o.nshVersion,
       o.nshSha ?? "",
       "bun",
-      o.bunVersion ?? Bun.version,
+      o.bunVersion ?? BUN_BUILD,
       "node",
       o.nodeVersion ?? DEFAULT_NODE,
       "host",
