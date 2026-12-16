@@ -8,6 +8,8 @@ import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { registerFeatures } from "../../../features";
 import { addToChat } from "../../../features/composer/add-to-chat";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
+import { genuiBuild } from "../../genui/slot";
+import { registerGenui } from "../../../features/timeline/logic/genui-registry";
 import type { AgentView } from "../../agents/types";
 import type { PersonView } from "../../people/types";
 import { AGENT_DIRECTORY, installAgentFixture, MAIN_SESSION_ID } from "./fixture";
@@ -43,6 +45,7 @@ transport.addRpcHandler(async (method) => {
 registerFeatures(core);
 registerTrustme(core);
 registerTrustmeSidebar();
+registerGenui(genuiBuild);
 
 const hostStore = core.host("local")!;
 
