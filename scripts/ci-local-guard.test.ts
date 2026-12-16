@@ -449,10 +449,12 @@ test("processes found late get SIGTERM, then SIGKILL; a survivor keeps its recor
     fs.writeFileSync(join(dir, name), text);
     return join(dir, name);
   };
-  // Each child, in a session of its own, ignores SIGTERM and notes it.
+  // Each child, in a session of its own, ignores SIGTERM and notes it. It sleeps in the background and
+  // waits: a foreground sleep would delay the TERM trap by up to 0.1 s, as long as the scaled grace this
+  // test gives the reaper (2 s at 0.05), so on a loaded host the SIGKILL could land before the note.
   const child = script(
     "child.sh",
-    `trap 'echo $$ >> ${dir}/term' TERM; echo $$ >> ${dir}/children; while :; do sleep 0.1; done`,
+    `trap 'echo $$ >> ${dir}/term' TERM; echo $$ >> ${dir}/children; while :; do sleep 0.1 & wait $!; done`,
   );
   // The parent survives SIGTERM and starts a child once it has it, so the reaper finds that one in
   // the wait for SIGKILL; it starts another once its SIGKILL went out (\`go\`), found only then. It
