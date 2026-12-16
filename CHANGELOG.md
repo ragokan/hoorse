@@ -4,7 +4,13 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
-- **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
+- **Phone side panel is compact and opens on Work:** the sheet has no title row (the tab row names the panel and
+  carries the close X), opens at 65 % of the window and expands to 92 % by dragging its top, instead of always
+  covering 92 %. The Git tab's toolbar buttons are 32 pt (press area still 44), a clean tree is one line, the
+  commit message starts at two lines and the secondary commit buttons are 32 pt on one row; Files puts its filter
+  and buttons on one row. The header's side-panel button on the phone now opens the sheet on Work, whichever tab
+  you used last; a file link or the Git pill still opens its own tab, and the desktop and iPad column are
+  unchanged.- **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
   or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
   the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place
   in the transcript.
