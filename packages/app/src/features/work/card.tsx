@@ -1,6 +1,6 @@
 // The Work card: Needs you, Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
-// surface (the popover adds the accent ring and the floating shadow).
+// surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
 import { effect, List, signal, View, type JSX } from "nsh";
 
@@ -9,7 +9,6 @@ import { useCore } from "../../core";
 import { useRetainedPanelActive } from "../../app";
 import { ScrollArea, UiText, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
-import { SHADOW_CLASS } from "../../ui/tokens";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage } from "../timeline";
 import { workModel, type WorkModel } from "./store";
@@ -108,10 +107,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const hasRepo = () => repo() !== null;
   const surface = () => {
     if (props.variant === "tab" || props.variant === "sheet") return "grow";
-    return cx(
-      "min-h-0 w-[240px] shrink rounded-[10px] border bg-surface1",
-      props.variant === "popover" ? cx("border-border-accent-over-page", SHADOW_CLASS.lg) : "border-border-over-page",
-    );
+    // The column sits on the page: no fill of its own, only the hairline. The popover floats over the transcript, so it
+    // keeps the lowest surface that still separates it from the page, inside the same hairline, and no shadow.
+    return cx("min-h-0 w-[240px] shrink rounded-[10px] border border-border-over-page", props.variant === "popover" ? "bg-surface1" : "bg-surface0");
   };
   const padding = () => (props.variant === "tab" || props.variant === "sheet" ? "px-[10px] py-[6px]" : "p-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {

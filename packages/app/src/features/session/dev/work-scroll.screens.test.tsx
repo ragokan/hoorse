@@ -1,6 +1,6 @@
 // Frames for the Work card's scroll and look: the desktop column (1280 x 720 beside a 220 pt sidebar), the popover
 // (1200 x 640) and the phone sheet (390 x 844) over the "many" session, each at the top and scrolled to its end, and
-// the column and sheet at rest in three themes. Saved to artifacts/work-card/scroll/.
+// the column, popover and sheet at rest in three themes. Saved to artifacts/work-card/scroll/.
 //   nsh test --target web --browser <chrome-headless-shell> src/features/session/dev/work-scroll.screens.test.tsx
 import { type App, open, test } from "nsh/test";
 import { WORK_IDS } from "../../../core/fixtures";
@@ -62,13 +62,16 @@ for (const theme of THEMES) {
   }, 120_000);
 }
 
-test("popover: top, then scrolled to the end", async () => {
-  using app = await openWork({ ...POPOVER, storage: { ...MANY, ...settings("monokaiDarker") } });
-  await app.press("id:header-work-button");
-  await app.waitFor("id:work-popover >> id:work-card");
-  await app.waitFor("id:work-popover >> text:Repositories");
-  await app.hover("id:workspace-header-title");
-  await shot(app, "monokaiDarker-popover-top");
-  await toEnd(app, "id:work-popover >> id:work-card");
-  await shot(app, "monokaiDarker-popover-end");
-}, 120_000);
+for (const theme of THEMES) {
+  test(`popover, ${theme}: top, then scrolled to the end`, async () => {
+    using app = await openWork({ ...POPOVER, storage: { ...MANY, ...settings(theme) } });
+    await app.press("id:header-work-button");
+    await app.waitFor("id:work-popover >> id:work-card");
+    await app.waitFor("id:work-popover >> text:Repositories");
+    await app.hover("id:workspace-header-title");
+    await shot(app, `${theme}-popover-top`);
+    if (theme !== "monokaiDarker") return;
+    await toEnd(app, "id:work-popover >> id:work-card");
+    await shot(app, `${theme}-popover-end`);
+  }, 120_000);
+}
