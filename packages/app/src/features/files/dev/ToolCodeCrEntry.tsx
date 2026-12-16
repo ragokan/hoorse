@@ -4,6 +4,7 @@
 import { mount, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
+import { weightClass } from "../../../ui/design/weights";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
 
 const READ_CODE = "export const alpha = 1;\rexport const beta = 2;\nexport const gamma = 3;";
@@ -14,7 +15,7 @@ function Page() {
       <Scroll class="flex-1" testID="tool-code-cr-page">
         <View class="w-full self-center gap-6 px-4 py-4" style={{ maxWidth: 820 }}>
           <View class="gap-2" testID="cr-read-section">
-            <Text class="text-foreground font-semibold">Read tool details, offset 128, a lone CR</Text>
+            <Text class={`text-foreground ${weightClass("semibold")}`}>Read tool details, offset 128, a lone CR</Text>
             <ToolCallDetailsContent detail={{ type: "read", filePath: "src/retry/backoff.ts", content: READ_CODE, offset: 128 }} maxHeight={400} />
           </View>
         </View>

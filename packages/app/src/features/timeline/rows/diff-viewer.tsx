@@ -4,7 +4,7 @@
 // the details' scroll around it stays the one vertical scroller.
 import { computed, signal, Text, View } from "nsh";
 import { DiffView } from "nsh/base";
-import { appearanceSettings, codeFontStyle, Icon, lineHeight, textSize, UiText } from "../../../ui";
+import { appearanceSettings, codeFontStyle, Icon, lineHeight, resolvedWeightClass, textSize, UiText } from "../../../ui";
 import { lineHeightOf } from "../../../ui/appearance";
 import { isDiffPreviewTooLarge, type DiffLine } from "../logic/diff";
 
@@ -15,24 +15,26 @@ function rowPitch(codeFontSize: number): number {
   return lineHeightOf(codeFontSize, "code");
 }
 
-/** The Tailwind weight class for the code face's weight (none by default: the stack's regular 400). */
-function weightClass(weight: string | undefined): string {
-  switch (weight) {
-    case "500":
-      return "font-semibold";
-    case "600":
-      return "font-bold";
-    case "700":
-      return "font-extrabold";
-    default:
-      return "font-regular";
-  }
-}
-
 /** Rows the native view will make for these lines (a patch's @@ lines are its hunk separators and a
  * multi-file patch's file headers are rows; a "No newline" marker is not a row). */
 function rowCount(lines: readonly DiffLine[]): number {
   return lines.reduce((count, line) => count + (line.type === "header" && line.content.startsWith("\\") ? 0 : 1), 0);
+}
+
+/** The DiffView's parts: the weight of the code face at the user's offset, the well, the theme's own green and red for the rows, their changed words and the gutter's signs. Tracked. */
+export function diffViewClasses() {
+  return {
+    content: resolvedWeightClass(codeFontStyle().fontWeight),
+    gutter: "bg-surface-well",
+    separator: "bg-surface-well",
+    fileHeader: "bg-surface-well",
+    lineAdded: "bg-diff-add-line",
+    lineDeleted: "bg-diff-remove-line",
+    wordAdded: "bg-diff-add-highlight",
+    wordDeleted: "bg-diff-remove-highlight",
+    indicatorAdded: "text-diff-addition",
+    indicatorDeleted: "text-diff-deletion",
+  };
 }
 
 export function DiffTooLargeState(props: { description?: string }) {
@@ -104,18 +106,7 @@ export function DiffViewer(props: DiffViewerProps) {
       </Text>
     ));
   // The well, the theme's own green and red for the rows, their changed words and the gutter's signs.
-  const classes = computed(() => ({
-    content: weightClass(codeFontStyle().fontWeight),
-    gutter: "bg-surface-well",
-    separator: "bg-surface-well",
-    fileHeader: "bg-surface-well",
-    lineAdded: "bg-diff-add-line",
-    lineDeleted: "bg-diff-remove-line",
-    wordAdded: "bg-diff-add-highlight",
-    wordDeleted: "bg-diff-remove-highlight",
-    indicatorAdded: "text-diff-addition",
-    indicatorDeleted: "text-diff-deletion",
-  }));
+  const classes = computed(diffViewClasses);
   const onScroll = (event: { contentSize: { height: number } }) => {
     const measured = Math.round(event.contentSize.height);
     if (measured > 0 && measured !== contentHeight()) contentHeight.set(measured);

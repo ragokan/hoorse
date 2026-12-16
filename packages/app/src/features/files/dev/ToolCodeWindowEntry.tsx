@@ -5,6 +5,7 @@
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
+import { weightClass } from "../../../ui/design/weights";
 import { Button } from "../../../ui/controls/button";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
 
@@ -22,7 +23,7 @@ function Page() {
   return (
     <View class="flex-1 gap-6 bg-surface0 px-4 py-4">
       <View class="gap-2" testID="window-read-section">
-        <Text class="text-foreground font-semibold">Read tool details, offset 1, 2,000 lines</Text>
+        <Text class={`text-foreground ${weightClass("semibold")}`}>Read tool details, offset 1, 2,000 lines</Text>
         <Button testID="tool-code-window-read-toggle" onPress={() => showRead.set(!showRead())}>
           Toggle the 2,000-row read
         </Button>
@@ -31,7 +32,7 @@ function Page() {
         </If>
       </View>
       <View class="gap-2" testID="window-write-section">
-        <Text class="text-foreground font-semibold">Write tool details, 2,000 lines</Text>
+        <Text class={`text-foreground ${weightClass("semibold")}`}>Write tool details, 2,000 lines</Text>
         <Button testID="tool-code-window-write-toggle" onPress={() => showWrite.set(!showWrite())}>
           Toggle the 2,000-row write
         </Button>

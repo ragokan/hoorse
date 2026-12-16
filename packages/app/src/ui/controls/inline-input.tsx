@@ -1,5 +1,6 @@
 import { type AutoCapitalize, effect, keymap, signal, split, View } from "nsh";
 import { Input, type InputProps } from "nsh/base";
+import { weightClass } from "../design/weights";
 import { Icon } from "../icons/Icon";
 import { lineHeight, scopedInputWeightClass, textSize, type TextSize } from "../text";
 import { cx } from "./shared";
@@ -116,7 +117,7 @@ export function InlineTextField(props: InlineTextFieldProps) {
       submitBehavior="submit"
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
-      class="h-full w-full rounded-sm font-normal outline outline-1 outline-offset-2 outline-accent"
+      class={cx("h-full w-full rounded-sm outline outline-1 outline-offset-2 outline-accent", weightClass("normal"))}
       onFocus={() => {
         sawFocus = true;
       }}

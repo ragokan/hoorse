@@ -3,6 +3,7 @@
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
 import { touchPrimaryPointer } from "../../app/platform/form-factor";
+import { applyWeightOffset, bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, fontWeightOffset, WEIGHT_BASE } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -41,6 +42,8 @@ const SIZE_INPUT: SizeInput = touchPrimaryPointer ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
+// The weights module reads the saved offset through the settings signal, so a change re-runs what reads a weight.
+bindWeightOffset(() => settings().fontWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */
@@ -111,25 +114,19 @@ export const monoFont = computed<ResolvedFont>(() =>
  */
 export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}` } {
   const font = monoFont();
-  return { fontFamily: font.family, fontWeight: `${font.weight ?? 400}` };
+  return { fontFamily: font.family, fontWeight: `${applyWeightOffset(font.weight ?? WEIGHT_BASE.regular, fontWeightOffset())}` };
 }
-
-/**
- * The code face's numbers for the weight tokens. Not `nsh.json`'s, which are 50 lighter now: the code face is a static family
- * (on the build Mac the code stack drew Menlo, where 350 and 450 snap to a neighbouring face), so its weights keep the former numbers.
- */
-const WEIGHT_NUMBER = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 650, extrabold: 700 } as const;
 
 /**
  * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one
  * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (550, 650); NSH needs
  * the weight as a style. `undefined` when the face has none and nothing is asked. Tracked: read it in JSX.
  */
-export function codeFontWeight(requested?: keyof typeof WEIGHT_NUMBER): `${number}` | undefined {
+export function codeFontWeight(requested?: CodeWeightName): `${number}` | undefined {
   const face = monoFont().weight;
-  const asked = requested === undefined ? undefined : WEIGHT_NUMBER[requested];
+  const asked = requested === undefined ? undefined : CODE_WEIGHT_BASE[requested];
   const weight = face === undefined ? asked : asked === undefined ? face : Math.max(face, asked);
-  return weight === undefined ? undefined : `${weight}`;
+  return weight === undefined ? undefined : `${applyWeightOffset(weight, fontWeightOffset())}`;
 }
 
 /** Whether the stack's choice is settled: some family is installed or a generic entry is reached. */

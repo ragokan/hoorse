@@ -17,6 +17,7 @@
 import { mount, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
+import { weightClass } from "../../../ui/design/weights";
 import { TextFilePanel } from "../components/text-file";
 import type { PanelFile } from "../logic/file-handle";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
@@ -96,7 +97,7 @@ const FILE_PANEL = fixtureFile("/Users/demo/code/aurora/src/retry/backoff.ts", F
 function Section(props: { title: string; testID: string; height?: number; children?: unknown }) {
   return (
     <View class="gap-2" testID={props.testID}>
-      <Text class="text-foreground font-semibold">{props.title}</Text>
+      <Text class={`text-foreground ${weightClass("semibold")}`}>{props.title}</Text>
       <View style={props.height ? { height: props.height } : undefined}>{props.children as never}</View>
     </View>
   );

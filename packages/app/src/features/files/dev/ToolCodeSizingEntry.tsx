@@ -9,6 +9,7 @@
 import { mount, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
+import { weightClass } from "../../../ui/design/weights";
 import { ToolCallDetailsContent } from "../../timeline/rows/tool-call-details";
 
 /** `count` numbered lines of the same shape, for long fixtures. */
@@ -24,7 +25,7 @@ function numberedLines(name: string, count: number): string {
 function Section(props: { title: string; testID: string; children?: unknown }) {
   return (
     <View class="gap-2" testID={props.testID}>
-      <Text class="text-foreground font-semibold">{props.title}</Text>
+      <Text class={`text-foreground ${weightClass("semibold")}`}>{props.title}</Text>
       <View>{props.children as never}</View>
     </View>
   );

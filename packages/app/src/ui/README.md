@@ -84,7 +84,7 @@ mount(() => (
   Mono falls to Menlo. `SFMono-*`, `SF Mono` and `SFMono` all resolve this way.
 - Code weight: the default stack is `SFMono-Regular`, so every code surface draws the regular 400 (the mockup's). `UiText mono` and `TextField mono` take
   `codeFontWeight(requested?)`: the face's weight if the stack names one, or the asked one (`weight="bold"` is 650); `undefined` otherwise. Code `Text` with
-  the raw `font-mono` class takes the face with `style={codeFontStyle()}` (a class can't carry a weight: NSH has no weight tokens).
+  the raw `font-mono` class takes the face with `style={codeFontStyle()}` (its weight includes the user's Font weight offset).
 - Pure helpers: `scaleFontSize(ui, content, code, input)`, `FONT_SIZE` (the ladder per input), `LINE_HEIGHT_RATIO` / `lineHeightOf(size, ratio)` (every computed line height), `buildNshTheme(...)`.
 - Colour maths: `src/ui/color.ts` (`parseHexColor`, `hexColorWithAlpha`, `flattenColorOver`, `oklabLightness`,
   `translucentStep`), used by the theme builder (`tokens.ts` `buildInkColors`, Ink & Signal: every theme's surfaces,
@@ -122,8 +122,9 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 `round(base × 1.4)`), `content` 1.62 (prose), `bubble` 1.55, `code` 1.6 (a code block's 22 px lines at 13.5 px). `leading` on a
 `UiText` takes `sm`, `base`, `content`, `bubble` or `code`.
 
-**Weights** are `nsh.json` `tailwind.fontWeight`: regular 400 (the code face's, which keeps its old numbers), normal 350, book 450, medium 500, semibold 550, bold 600, extrabold 650 (each 50 under
-the former 400 / 500 / 550 / 600 / 650 / 700: `auto` smoothing draws text heavier than `antialiased` did). The sidebar rows,
+**Weights** live in `ui/design/weights.ts`, the only file with a weight number: `WEIGHT_BASE` (equal to `nsh.json` `tailwind.fontWeight`, which `weights.test.ts` and `scripts/weights.test.mjs` check): regular 400 (the code face's, which keeps its old numbers), normal 350, book 450, medium 500, semibold 550, bold 600, extrabold 650 (each 50 under
+the former 400 / 500 / 550 / 600 / 650 / 700: `auto` smoothing draws text heavier than `antialiased` did).
+Settings › Appearance › Fonts › **Font weight** (`fontWeightOffset`: −100, −50, 0, +50, +100; default 0) adds its step to every weight, held to 300–800. `weightClass(name)` (a `font-[NNN]` class) and `weightValue(name)` read it, tracked: use them in JSX or a closure, never a `font-<name>` class or a numeric `fontWeight` (`scripts/weights.test.mjs` fails on both, outside the module; test files are skipped). NSH's `font-<name>` classes are build-time constants and `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, which is why the weight is a number resolved in JS. `AppearanceProvider`'s root carries the regular weight at the offset, which every `Text` with no weight of its own inherits; code (`codeFontStyle`, `codeFontWeight`), the Editor and the DiffView take the offset through the code face's weight. What the offset does not reach: native menus and pickers, notifications and window titles, TextView's task-list check and the syntax colours' own weights. The sidebar rows,
 chat and Markdown body, the cards' labels and the composer's text and toolbar labels draw at book (450); in the stream the
 cards' titles and buttons keep medium (500) and headings and strong text go to extrabold (650). The settings-like views (Choose host,
 Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
@@ -131,7 +132,7 @@ side panel's tab rows (the shared tab label carries no `control` flag, so only w
 wrap in `BookTextProvider`, which draws their regular text
 (no weight, or normal) at book (450) and leaves set weights and control labels (buttons, menus, segmented controls) alone;
 inputs inside take `scopedInputWeightClass()` (book, like the composer). The mockup's weights take the
-nearest token (`MOCKUP_WEIGHT`): 450 → normal, 500 → medium, 550 → medium, 620 → semibold, 650 → bold. Code is the regular
+nearest token (`MOCKUP_WEIGHT`, in `ui/design/weights.ts`): 450 → normal, 500 → medium, 550 → medium, 620 → semibold, 650 → bold. Code is the regular
 weight (the default stack is `SFMono-Regular`): a role asks for bold with `weight="bold"`.
 
 **Tracking** is the `tracking` prop of `UiText` (`TRACKING`, em of the size, drawn as points): `snug` −0.005em (the Mac's header title), `tight`
