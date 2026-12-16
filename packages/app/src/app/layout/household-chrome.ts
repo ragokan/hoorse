@@ -4,7 +4,10 @@
 import { signal } from "nsh";
 
 export interface HouseholdChrome {
-  /** False: no Open in Zed button, side panel or Side chats, no agent mode picker, no @file, $skill or /command completions. */
+  /**
+   * False: no Open in Zed button, side panel or Side chats, no agent mode picker, no @file, $skill or /command completions,
+   * no Ctrl E focus hint in the composer.
+   */
   readonly codingTools: boolean;
   /** The composer's placeholder. */
   readonly composerPlaceholder: string;

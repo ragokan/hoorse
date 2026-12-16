@@ -5,6 +5,7 @@
 import { computed, effect, inputModality, type InputRef, type JSX, keymap, type PasteEvent, type PointerType, signal, Text, untracked, View, windowSize } from "nsh";
 import { BackHandler, Haptics } from "nsh/mobile";
 import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { BareInput, cx, COMPOSER_TEXT_WEIGHT_CLASS, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
@@ -358,9 +359,9 @@ export function MessageInput(props: MessageInputProps) {
   // the border and the hint show the input at rest meanwhile.
   const shownFocused = () => props.focused.get() && (isNative || (appActive() && focusedAppWindow() !== null));
   // The focus hint shows when the composer is active (the pane takes the keys), the app is not fullscreen, runs on
-  // the web or desktop, the input is unfocused and the text is empty; whether it fits beside the placeholder decides
-  // the rest, at any width.
-  const showFocusHint = () => isDesktop && pane.interactive() && !fullscreen() && !shownFocused() && !text();
+  // the web or desktop with the coding chrome (a Trustme chat, often a phone's browser, shows no keyboard hints), the
+  // input is unfocused and the text is empty; whether it fits beside the placeholder decides the rest, at any width.
+  const showFocusHint = () => isDesktop && householdChrome().codingTools && pane.interactive() && !fullscreen() && !shownFocused() && !text();
   // The hint sits over the editor's top right, so it shows only while the
   // placeholder, on one line, ends 8 before it. The placeholder's width comes from a hidden copy laid out with the
   // editor's fonts, the hint's from the hint itself (laid out invisible while it does not fit); a narrow window or a

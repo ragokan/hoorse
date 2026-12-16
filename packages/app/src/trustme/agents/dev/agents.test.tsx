@@ -13,7 +13,8 @@ const SHARES_KEY = "@hoorse:dev/trustme-shares";
 const MAINS_KEY = "@hoorse:dev/trustme-mains";
 const SHARE_PROBE_KEY = "@hoorse:dev/trustme-share-probe";
 
-const at = (storage: Record<string, string> = {}, window: { platform: "macos" | "android"; width: number; height: number } = WINDOW) => ({
+const BROWSER_PHONE = { platform: "web" as const, width: 390, height: 844 };
+const at = (storage: Record<string, string> = {}, window: { platform: "macos" | "android" | "web"; width: number; height: number } = WINDOW) => ({
   ...window,
   storage: { [ROUTE_KEY]: JSON.stringify({ kind: "dashboard" }), ...storage },
 });
@@ -168,4 +169,13 @@ test("the UI reflects the daemon's list: Robin sees only the agents shared with 
   expect(app.shows("id:trustme-dashboard-agent-notes")).toBe(false);
   await app.waitFor("id:trustme-inbox-empty");
   app.dispose();
+});
+
+test("a chat in a phone's browser shows no Ctrl E hint: Trustme's composer has no keyboard hints", async () => {
+  const app = await open(ENTRY, at({ [ROUTE_KEY]: JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_working" }) }, BROWSER_PHONE));
+  await app.waitFor("id:message-input");
+  await app.waitFor("id:trustme-chat-switch");
+  await app.wait(300);
+  expect(app.texts()).not.toContain("to focus");
+  expect(app.shows("id:message-input-focus-hint")).toBe(false);
 });
