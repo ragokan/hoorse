@@ -28,7 +28,7 @@ export function SessionServiceNotice(props: { host: HostStore }) {
           Checking OpenCode service…
         </UiText>
       </If>
-      <HostOfflineNote host={props.host} suffix=" · Send is off until the host is back." testID="session-service-disconnected" />
+      <HostOfflineNote host={props.host} suffix=" · Send is off" testID="session-service-disconnected" />
       <If when={failure()}>
         {(text) => (
           <View class="items-start gap-1" testID="session-service-failure">

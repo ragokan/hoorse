@@ -87,6 +87,7 @@ component body is `createSidebarModel`.
 | `model/sync-status.ts` | The chat's sync toast: `resolveTimelineSyncState`, `TimelineSyncState`, `SyncCause`, `TIMELINE_SYNC_LABELS`, `UPDATING_TOAST_DELAY_MS`, `QUIET_TOAST_CEILING_MS` (read it as `SessionTimeline.syncState()`) |
 | `stores/session-timeline.ts` | `SessionTimeline`: one open session's messages, rows, paging, live events |
 | `cache/tail-store.ts` | The chat cache's kept pages: `createTailStore`, `sweepTails`, `CachedSession`, `TailStorage`, `TAIL_*`, `CACHE_MESSAGES`, `CACHE_SAVE_INTERVAL_MS` (Chat cache) |
+| `cache/kept-store.ts` | The small values of a host kept beside the pages: `createKeptStore`, `sweepKept`, `KEPT_*`; `HostStore.keep` / `kept` / `setPerson`; `ExtResource`'s `kept` argument (Chat cache) |
 | `cache/tail-storage.ts` | Where they live: `deviceTailStorage` (one file per entry under the data folder, NSH Storage on the web and on phones without one), `fileTails` (files with NSH Storage as the fallback), `storageTailStorage`, `memoryTailStorage`, `PHONE_TAIL_CHARS` |
 | `cache/preload.ts` | The phone preload: `createRootPreload`, `PreloadHost`, `PreloadEnvironment`, `PRELOAD_*` |
 | `cache/interaction.ts` | `noteInteraction` (the app shell's touches and scrolls), `lastInteraction`, `onInteraction` |
@@ -669,6 +670,16 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
   and the files fall back to it with that budget when a file call is refused. Pages Storage kept move
   to the files on first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
   takes another store (`memoryTailStorage()` in tests); null, or `persist: false`, keeps none.
+- **Kept values** (`cache/kept-store.ts`): Trustme's agents, people and automations and a session's last
+  `work.state`, one entry each under `opencode-kept:<host>:<name>` in the same files, stamped with the person
+  they were read for (`HostStore.setPerson`; the replica carries it too). `ExtResource(label, read, hostKept(host, name))`
+  shows its kept value (`showKept`) until a read answers and saves each changed answer; `HostStore.onCacheDropped`
+  takes an unanswered kept value off screen when another person's cache is dropped. 64 entries and 4 MiB per host.
+- **The device budget** (`cache/tail-storage.ts` `CACHE_BUDGET_CHARS`, `hostShare`): 100 MiB for every host's
+  pages, replica and kept values. `createCore` gives each host 70% / 15% / 15% of its share (the budget over the
+  number of hosts), held to the usual caps (`TAIL_CHARS`, `REPLICA_CHARS`, `KEPT_TOTAL_CHARS`). The data folder is
+  created 0700. `features/hosts/offline-note.tsx` shows `HostStore.updatedAt()` as "Offline · last updated" (the
+  replica's `at`, then the moment the host went away); [offline](../../../../docs/connected-hosts.md#offline-the-last-data).
 - **Idle preload** (`cache/preload.ts`; `HostStore.startPreload`, started by `createCore` on iOS
   and Android for every host, and on macOS, Windows and Linux for remote hosts only: `preloadsHost`
   skips the local daemon, which opens in about 10 ms; never on the web, and the `preload` option

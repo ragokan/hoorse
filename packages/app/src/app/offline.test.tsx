@@ -64,7 +64,7 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     const app = await open(ENTRY, { ...window, storage: { ...saved, [START_KEY]: "offline" } });
     await app.waitFor("id:user-message", { timeout: 20_000 });
     await app.waitFor("id:session-service-disconnected");
-    const note = app.texts().find((text) => text.includes("Send is off until the host is back."));
+    const note = app.texts().find((text) => text.includes("· Send is off"));
     expect(note).toMatch(NOTE);
     // The stamp is the replica's save time, not "now" (a launch with no network has nothing newer).
     expect(note).toMatch(/last updated \d{1,2}:\d{2}/);

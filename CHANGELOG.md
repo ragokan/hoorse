@@ -4,6 +4,16 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Works offline with the last data:** with no connection, a cold start and a connection lost in the middle of
+  use show what the device kept instead of empty states: the session list (every status Unknown), the open
+  chat's newest page, Trustme's Dashboard (agents, Coming up, Today and who you are) and the Work card's last
+  answer, with one muted line, "Offline · last updated 18:46". Send is off with that reason and your draft stays;
+  rename, pin and archive wait for the host, and an agent opens its known conversation. A warm start shows the
+  same data at once and updates when the host answers. All hosts share a 100 MiB cache (least recently opened
+  chats go first), kept in a folder only you can enter, and it is deleted with the host. What was kept for
+  another person on the same device is deleted before it shows. Not included: sending while offline (no
+  queue), History's archive and the Automations screen offline.
+
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

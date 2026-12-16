@@ -110,7 +110,7 @@ function SidebarList() {
         <View class="min-h-0 flex-1" testID="sidebar-status-list">
           <Each of={hosts()} key={(host) => host.id}>
             {(host) => (
-              <HostOfflineNote host={host()} named={hosts().length > 1} class={cx("shrink-0 pb-1", sizingClass("px", { touch: 12, pointer: 10 }))} testID="sidebar-offline-note" />
+              <HostOfflineNote host={host()} named={hosts().length > 1} class={cx("shrink-0 pb-0.5 pt-2", sizingClass("px", { touch: 22, pointer: 18 }))} testID="sidebar-offline-note" />
             )}
           </Each>
           <SessionList

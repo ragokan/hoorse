@@ -189,6 +189,11 @@ test("the last work.state is kept on the device: a cold, offline host shows it w
   await live.refresh();
   expect(Object.values(live.state()!.links).every((link) => link.stale === false)).toBe(true);
   await until(() => storage.values.has(`opencode-kept:local:work:${WORK_IDS.card}`), "the kept answer");
+  // A session whose answer has nothing in it keeps nothing.
+  const plain = workModel(online, fixtureIds.idle);
+  await plain.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(storage.values.has(`opencode-kept:local:work:${fixtureIds.idle}`)).toBe(false);
   online.dispose();
 
   const cold = host("offline");

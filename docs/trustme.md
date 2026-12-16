@@ -47,6 +47,15 @@ that root's `secrets/` at install; the generator never copies secrets.
 imports only types, so OpenCode loads it from Trustme's checkout with no install. A test keeps it out of
 `scripts/opencode/`'s coding config. Its tests and the generator's run in the local gate's OpenCode harness job.
 
+## Offline
+
+The Dashboard keeps its three reads on the device, the agents, the people (and so who "me" is) and the host-wide
+automations, and shows them while the host is away or a read runs ([connected hosts](connected-hosts.md#offline-the-last-data)).
+Needs you says it cannot tell offline, agent statuses read Unknown, and an agent opens the conversation the device
+already knows (`openAgentSession`), read-only. The cache belongs to a person: `HostStore.setPerson` is called with
+the web bootstrap's `me` before the first frame and with each `trustme.people.list` answer, and what was saved for
+another person is deleted before it shows ([security](security.md#cached-data)).
+
 ## Web shell and PWA
 
 Trustme's web shell is the same app built for NSH's web target with `scripts/channel.mjs trustme`; it is served

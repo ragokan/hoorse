@@ -186,7 +186,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
       .then((answer) => {
         if (!disposed && answer && typeof answer === "object") {
           state.set(answer);
-          host.keep(keptName, answer);
+          // A session with nothing to show (most of them) keeps nothing.
+          if (Object.keys(answer.links).length > 0 || answer.repo) host.keep(keptName, answer);
         }
       })
       .catch(() => {
