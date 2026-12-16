@@ -10,7 +10,7 @@
 // Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, reduceMotion, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
 import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
@@ -23,6 +23,7 @@ import { Icon } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import type { GroupableItem } from "../logic/grouping";
 import { layoutStream, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
+import type { ReadingRowReplacements } from "../logic/reading-anchor";
 import { isQuestionCard } from "../logic/question-model";
 import { createStreamPresentation, type StreamPresentation } from "../logic/stream-presentation";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
@@ -621,49 +622,29 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       timingByItemId: timing(),
     }),
   );
-  type RowSource = ReadonlyListSource<StreamLayoutItem>;
-  const rowParts = new WeakMap<RowSource, { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[] }>();
-  const rows = computed((previous?: RowSource): RowSource => {
+  // The List's rows, as an array: the List matches the rows of an array by key (`keyExtractor` below), so rows that were
+  // rebuilt keep their cells and measurements, and the row the reader is on keeps its place when rows come in above it.
+  let shown: { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[]; rows: readonly StreamLayoutItem[] } | undefined;
+  const rows = computed((): readonly StreamLayoutItem[] => {
     const history = layout().history;
     const head = layout().liveHead;
-    const prior = previous ? rowParts.get(previous) : undefined;
-    if (previous && prior && prior.history === history && sameElements(prior.head, head)) return previous;
-    const length = history.length + head.length;
-    const source: RowSource = {
-      length,
-      at: (index) => {
-        const offset = index < 0 ? index + length : index;
-        return offset < history.length ? history[offset]! : head[offset - history.length]!;
-      },
-      spliceFrom: (before) => {
-        if (!before.length) return undefined;
-        const parts = rowParts.get(before as RowSource);
-        if (!parts) return undefined;
-        // Rows are matched by key (row.item.id, the List's keyExtractor), as an array of rows would be:
-        // a row whose layout item was rebuilt is still the same row, so it keeps its cell and its
-        // measurement. Returning undefined made the List replace every row whenever history was
-        // rebuilt, clearing measurements and the end pin: a pinned transcript jumped and a sent
-        // prompt's scroll stopped short. A row at the same key ([offset, 0, 0]) only refreshes in place.
-        const oldLength = parts.history.length + parts.head.length;
-        const oldId = (index: number) =>
-          index < parts.history.length ? parts.history[index]!.item.id : parts.head[index - parts.history.length]!.item.id;
-        const newId = (index: number) => (index < history.length ? history[index]!.item.id : head[index - history.length]!.item.id);
-        const shared = Math.min(oldLength, length);
-        let prefix = 0;
-        while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
-        let suffix = 0;
-        while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
-        // A change at the start of the list (an older page loaded: the timeline drops the old top row and prepends the
-        // page) replaces the snapshot: the List's keyed splice there left the tail cell blank for a frame in the
-        // older-page flicker sweep. Changes further down (a turn's rows moving from the live head into history, a new
-        // footer) keep their cells and measurements.
-        if (prefix === 0) return undefined;
-        return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
-      },
-    };
-    rowParts.set(source, { history, head });
-    return source;
+    if (shown && shown.history === history && sameElements(shown.head, head)) return shown.rows;
+    const next = head.length === 0 ? history : [...history, ...head];
+    if (shown && shown.rows[0]?.item.id !== next[0]?.item.id) keepRunKeys(shown.rows, presentation().readingRowReplacements);
+    shown = { history, head, rows: next };
+    return next;
   });
+  // The row of a run of calls takes the id of its first call. An older page that extends the run at the start of the loaded
+  // history gives it an older first call, so the row at the start would be a new row to the List (and the reader's row
+  // gone). It keeps the key it had instead: the replaced id is the run's row now (`readingRowReplacements`).
+  const runKeys = new Map<string, string>();
+  const rowKey = (row: StreamLayoutItem) => runKeys.get(row.item.id) ?? row.item.id;
+  function keepRunKeys(before: readonly StreamLayoutItem[], replacements: ReadingRowReplacements) {
+    for (const row of before) {
+      const run = replacements.get(row.item.id);
+      if (run) runKeys.set(run, rowKey(row));
+    }
+  }
   const rowIndex = (match: (row: StreamLayoutItem) => boolean): number => {
     const source = rows();
     for (let index = 0; index < source.length; index++) {
@@ -1335,7 +1316,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
         <List
           ref={(node) => (list = node)}
           each={rows()}
-          keyExtractor={(row) => row.item.id}
+          keyExtractor={rowKey}
           alignment="bottom"
           estimatedItemSize={72}
           // The desktop's forward list pads 18 above and below; the native list pads none but the floating
