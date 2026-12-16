@@ -23,11 +23,20 @@ const transport = fixtureTransport(core);
 installAgentFixture(transport, now);
 
 const people: PersonView[] = [
-  { id: "alex", name: "Alex", seesAll: true },
-  { id: "sam", name: "Sam", seesAll: false },
+  { id: "alex", name: "Alex" },
+  { id: "sam", name: "Sam" },
 ];
 const agents: AgentView[] = [
-  { directory: AGENT_DIRECTORY, name: "Harbor Assistant", icon: { color: "teal" }, private: true, sharedWith: ["alex", "sam"], mainSessionId: MAIN_SESSION_ID },
+  {
+    directory: AGENT_DIRECTORY,
+    name: "Harbor Assistant",
+    icon: { color: "teal" },
+    owner: "alex",
+    sharedWith: ["sam"],
+    mainSessionId: MAIN_SESSION_ID,
+    // The main chat's permission card is pending.
+    activity: { lastMessage: { text: "Three ways it is 14 each, with the tip in.", time: now - 60_000, role: "assistant" }, running: false, needsYou: 1, unread: 0 },
+  },
 ];
 transport.addRpcHandler(async (method) => {
   switch (method) {
