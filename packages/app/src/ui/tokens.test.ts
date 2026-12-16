@@ -60,6 +60,41 @@ function paintOver(surface: string, rgba: string): string {
     .join("")}`;
 }
 
+/** Chrome tokens that must stay neutral grey (chroma <= 2) in the neutralised themes. */
+const NEUTRAL_TOKENS = [
+  "surface0",
+  "surface1",
+  "surface2",
+  "surface3",
+  "surface4",
+  "surfaceSidebar",
+  "surfaceSidebarHover",
+  "surfaceSidebarSelected",
+  "surfaceFolder",
+  "surfaceWell",
+  "treeGuide",
+  "interactionHighlight",
+  "foreground",
+  "foregroundUnselected",
+  "foregroundSecondary",
+  "foregroundMuted",
+  "border",
+  "borderAccent",
+  "borderOverPage",
+  "borderAccentOverPage",
+  "borderOverSidebar",
+  "tableGrid",
+  "selectionTint",
+  "selectionBorder",
+  "choiceTint",
+  "statusIdle",
+  "statusPillIdle",
+  "statusPillIdleTint",
+  "statusPillMutedTint",
+] as const;
+
+const NEUTRAL_SURFACES = ["surface0", "surface1", "surface2", "surface3", "surfaceWell"] as const;
+
 test("the six dark theme choices, in their order, with their labels", () => {
   expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
     "dark",
@@ -82,20 +117,21 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, t
   const darker = byName("monokaiDarker");
   const even = byName("monokaiEvenDarker");
   const darkest = byName("monokaiDarkest");
-  // Monokai Pro Darker (the default): Spectrum on #1e1e1e, mixed 4 / 7.5 / 11 / 20 % toward #f7f1ff.
+  // Monokai Pro Darker (the default): Spectrum on #1e1e1e, mixed 4 / 7.5 / 11 / 20 % toward neutral #f4f4f4
+  // (the same OKLab lightness as Spectrum's #f7f1ff, so the surfaces stay at the same lightness and turn neutral).
   expect(darker.surface0).toBe("#1e1e1e");
-  expect(darker.surface1).toBe("#272627");
-  expect(darker.surface2).toBe("#2e2e2f");
-  expect(darker.surface3).toBe("#363537");
-  expect(darker.surface4).toBe("#49484b");
+  expect(darker.surface1).toBe("#272727");
+  expect(darker.surface2).toBe("#2e2e2e");
+  expect(darker.surface3).toBe("#363636");
+  expect(darker.surface4).toBe("#494949");
   expect(darker.surfaceSidebar).toBe("#171717");
   expect(darker.surfaceSidebarHover).toBe("#202020");
-  expect(darker.surfaceSidebarSelected).toBe("#272627");
+  expect(darker.surfaceSidebarSelected).toBe("#262626");
   expect(darker.surfaceWell).toBe("#191919");
-  expect(darker.foreground).toBe("#eae4f2");
-  expect(darker.foregroundSecondary).toBe("#b6b2bc");
-  // The palette's dimmed2 (#8b888f) lifted to AA on surface2.
-  expect(darker.foregroundMuted).toBe("#97949b");
+  expect(darker.foreground).toBe("#e7e7e7");
+  expect(darker.foregroundSecondary).toBe("#b4b4b4");
+  // The neutral #8a8a8a (Spectrum's dimmed2 #8b888f at the same OKLab lightness, kept as the syntax comment) lifted to AA on surface2.
+  expect(darker.foregroundMuted).toBe("#959595");
   expect(darker.accent).toBe("#fce566");
   expect(darker.accentForeground).toBe("#171717");
   // Pro's side surface is its own darker background.
@@ -194,55 +230,25 @@ test("Monokai Pro Dark's neutral chrome: neutral text, lines, idle and selected-
     attribute: { color: "#fc9867", font_style: "italic" },
     type: { color: "#78dce8" },
   });
-  // Every other theme keeps the accent-tinted selection tokens (byte-identical to the old bg-accent/8 etc.):
-  // Monokai Pro's yellow, Darker's Spectrum yellow, and Hoorse Dark's green.
+  // The other themes keep their accent-tinted selection tokens (byte-identical to the old bg-accent/8 etc.):
+  // Monokai Pro's yellow, Even Darker/Darkest's Spectrum yellow, and Hoorse Dark's green. Darker is neutralised below.
   expect(byName("monokaiPro").selectionTint).toBe("rgba(255, 216, 102, 0.08)");
-  expect(byName("monokaiDarker").selectionTint).toBe("rgba(252, 229, 102, 0.08)");
-  expect(byName("monokaiDarker").selectionBorder).toBe("rgba(252, 229, 102, 0.35)");
-  expect(byName("monokaiDarker").choiceTint).toBe("rgba(252, 229, 102, 0.06)");
+  expect(byName("monokaiEvenDarker").selectionTint).toBe("rgba(252, 229, 102, 0.08)");
+  expect(byName("monokaiEvenDarker").selectionBorder).toBe("rgba(252, 229, 102, 0.35)");
+  expect(byName("monokaiEvenDarker").choiceTint).toBe("rgba(252, 229, 102, 0.06)");
+  expect(byName("monokaiDarkest").selectionTint).toBe("rgba(252, 229, 102, 0.08)");
   expect(byName("dark").selectionTint).toBe("rgba(32, 116, 74, 0.08)");
   expect(byName("dark").choiceTint).toBe("rgba(32, 116, 74, 0.06)");
 });
 
 test("Monokai Pro Dark has no warm neutral fill, text or border (chroma <= 2)", () => {
   const c = byName("monokaiProDark");
-  const neutralTokens = [
-    "surface0",
-    "surface1",
-    "surface2",
-    "surface3",
-    "surface4",
-    "surfaceSidebar",
-    "surfaceSidebarHover",
-    "surfaceSidebarSelected",
-    "surfaceFolder",
-    "surfaceWell",
-    "treeGuide",
-    "interactionHighlight",
-    "foreground",
-    "foregroundUnselected",
-    "foregroundSecondary",
-    "foregroundMuted",
-    "border",
-    "borderAccent",
-    "borderOverPage",
-    "borderAccentOverPage",
-    "borderOverSidebar",
-    "tableGrid",
-    "selectionTint",
-    "selectionBorder",
-    "choiceTint",
-    "statusIdle",
-    "statusPillIdle",
-    "statusPillIdleTint",
-    "statusPillMutedTint",
-  ] as const;
-  for (const token of neutralTokens) {
+  for (const token of NEUTRAL_TOKENS) {
     const spread = chroma(c[token]!);
     expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
   }
   // Neutral option and idle fills stay neutral once painted on every surface they sit on.
-  for (const surface of ["surface0", "surface1", "surface2", "surface3", "surfaceWell"]) {
+  for (const surface of NEUTRAL_SURFACES) {
     for (const token of ["selectionTint", "selectionBorder", "choiceTint", "statusPillIdleTint"]) {
       const spread = chroma(paintOver(c[surface]!, c[token]!));
       expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
@@ -254,6 +260,99 @@ test("Monokai Pro Dark has no warm neutral fill, text or border (chroma <= 2)", 
 
 test("Monokai Pro Dark's neutral chrome keeps body, muted and idle-pill text at WCAG AA", () => {
   const c = byName("monokaiProDark");
+  for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
+    expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
+    expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
+    const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
+    expect([surface, "idle pill neutral", chroma(pill) <= 2]).toEqual([surface, "idle pill neutral", true]);
+    expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
+  }
+  expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
+  expect(contrastRatio(c.foregroundMuted!, c.surface2!)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
+});
+
+test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines, idle and selected-option tokens; yellow stays only the accent", () => {
+  const option = THEME_OPTIONS.find((o) => o.name === "monokaiDarker")!;
+  const c = option.colors as unknown as Record<string, string>;
+  // Near-white text is neutral #f4f4f4 (the same OKLab lightness as Spectrum's #f7f1ff), so every tone, ring,
+  // guide and surface mixed from it is a pure grey.
+  expect(c.surface0).toBe("#1e1e1e");
+  expect(c.surface1).toBe("#272727");
+  expect(c.surface2).toBe("#2e2e2e");
+  expect(c.surface3).toBe("#363636");
+  expect(c.surface4).toBe("#494949");
+  expect(c.surfaceSidebar).toBe("#171717");
+  expect(c.surfaceSidebarHover).toBe("#202020");
+  expect(c.surfaceSidebarSelected).toBe("#262626");
+  expect(c.surfaceFolder).toBe("#272727");
+  expect(c.surfaceWell).toBe("#191919");
+  expect(c.foreground).toBe("#e7e7e7");
+  expect(c.foregroundUnselected).toBe("#d6d6d6");
+  expect(c.foregroundSecondary).toBe("#b4b4b4");
+  expect(c.foregroundMuted).toBe("#959595");
+  expect(c.treeGuide).toBe("rgba(244, 244, 244, 0.111)");
+  expect(c.interactionHighlight).toBe("rgba(244, 244, 244, 0.04)");
+  expect(c.border).toBe("rgba(244, 244, 244, 0.075)");
+  expect(c.borderAccent).toBe("rgba(244, 244, 244, 0.13)");
+  expect(c.borderOverPage).toBe("#2e2e2e");
+  expect(c.borderAccentOverPage).toBe("#3a3a3a");
+  expect(c.borderOverSidebar).toBe("#282828");
+  expect(c.tableGrid).toBe("#3d3d3d");
+  // Idle is a neutral grey status and pill on a neutral text tint, not the yellow accent.
+  expect(c.statusIdle).toBe("#b4b4b4");
+  expect(c.statusPillIdle).toBe("#a6a6a6");
+  expect(c.statusPillIdleTint).toBe("rgba(244, 244, 244, 0.07)");
+  expect(c.statusPillMutedTint).toBe("rgba(244, 244, 244, 0.07)");
+  // Selected option rows and chosen settings rows use neutral fills/rings.
+  expect(c.selectionTint).toBe("rgba(244, 244, 244, 0.08)");
+  expect(c.selectionBorder).toBe("rgba(244, 244, 244, 0.35)");
+  expect(c.choiceTint).toBe("rgba(244, 244, 244, 0.06)");
+  // Yellow stays where it is the accent: primary fills, active toggles, focus, links, brand tick.
+  expect(c.accent).toBe("#fce566");
+  expect(c.accentBright).toBe("#fce566");
+  expect(c.accentForeground).toBe("#171717");
+  // Status signals (success / warning / danger) and syntax keep their hues; the syntax comment stays Spectrum's #8b888f.
+  expect(c.statusSuccess).toBe("#7bd88f");
+  expect(c.statusWarning).toBe("#fd9353");
+  expect(c.statusDanger).toBe("#fc618d");
+  expect(option.colors.syntax).toEqual({
+    comment: { color: "#8b888f", font_style: "italic" },
+    keyword: { color: "#fc618d" },
+    string: { color: "#fce566" },
+    number: { color: "#948ae3" },
+    title: { color: "#7bd88f" },
+    attribute: { color: "#fd9353", font_style: "italic" },
+    type: { color: "#5ad4e6" },
+  });
+  // Other Monokai variants stay as they were (Even Darker/Darkest keep Spectrum's lavender text and yellow idle signal).
+  expect(byName("monokaiEvenDarker").foreground).toBe("#eae4f1");
+  expect(byName("monokaiEvenDarker").statusIdle).toBe("#fce566");
+  expect(byName("monokaiEvenDarker").selectionTint).toBe("rgba(252, 229, 102, 0.08)");
+  expect(byName("monokaiDarkest").foreground).toBe("#eae4f1");
+  expect(byName("monokaiDarkest").statusIdle).toBe("#fce566");
+  expect(byName("monokaiDarkest").selectionTint).toBe("rgba(252, 229, 102, 0.08)");
+});
+
+test("Monokai Pro Darker has no warm neutral fill, text or border (chroma <= 2)", () => {
+  const c = byName("monokaiDarker");
+  for (const token of NEUTRAL_TOKENS) {
+    const spread = chroma(c[token]!);
+    expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
+  }
+  // Neutral option and idle fills stay neutral once painted on every surface they sit on.
+  for (const surface of NEUTRAL_SURFACES) {
+    for (const token of ["selectionTint", "selectionBorder", "choiceTint", "statusPillIdleTint"]) {
+      const spread = chroma(paintOver(c[surface]!, c[token]!));
+      expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
+    }
+  }
+  // The accent itself stays the warm Monokai yellow (150 is #fce566's channel spread).
+  expect(chroma(c.accent!)).toBe(150);
+});
+
+test("Monokai Pro Darker's neutral chrome keeps body, muted and idle-pill text at WCAG AA", () => {
+  const c = byName("monokaiDarker");
   for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
     expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
     expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
@@ -283,7 +382,7 @@ test("every theme's lines are its text at 7.5 % (border) and 13 % (borderAccent)
     expect(colors.border).toMatch(/^rgba\(\d+, \d+, \d+, 0\.075\)$/);
     expect(colors.borderAccent).toMatch(/^rgba\(\d+, \d+, \d+, 0\.13\)$/);
   }
-  expect(byName("monokaiDarker").border).toBe("rgba(247, 241, 255, 0.075)");
+  expect(byName("monokaiDarker").border).toBe("rgba(244, 244, 244, 0.075)");
 });
 
 test("a filled box's ring is the line flattened over what the box sits on, where mockup 01's outside ring lands", () => {
@@ -295,7 +394,7 @@ test("a filled box's ring is the line flattened over what the box sits on, where
     // Over a surface1 fill the translucent ring would read a step brighter than the mockup's.
     expect(oklabLightness(flattenColorOver(colors.surface1!, colors.borderAccent!))).toBeGreaterThan(oklabLightness(colors.borderAccentOverPage!));
   }
-  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#3a393b");
+  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#3a3a3a");
 });
 
 test("status, pill and diff colours come from the theme's own signals", () => {
@@ -335,7 +434,7 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
     dark: ["#53b674", "#f67f74", "#db942f", "#71a7da", "#71a7da", "#d9a725"],
     monokaiPro: ["#a1c77a", "#fa94ac", "#fba377", "#7cc7d0", "#7cc7d0", "#e0bf60"],
     monokaiProDark: ["#96c16b", "#fb82a0", "#e09e7d", "#6dc1cb", "#6dc1cb", "#ababab"],
-    monokaiDarker: ["#6fbd80", "#f87ca1", "#e0976e", "#53bac9", "#53bac9", "#dbc85d"],
+    monokaiDarker: ["#6fbd80", "#f87c9f", "#df986d", "#53bac9", "#53bac9", "#a6a6a6"],
     monokaiEvenDarker: ["#6ebd7f", "#f9759c", "#de9469", "#53b9c8", "#53b9c8", "#dbc75d"],
     monokaiDarkest: ["#6ebc7f", "#fa6f98", "#de9065", "#52b9c8", "#52b9c8", "#dac75c"],
   };
@@ -456,7 +555,7 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
     dark: "#d3877f",
     monokaiPro: "#de9e96",
     monokaiProDark: "#da9087",
-    monokaiDarker: "#d9887f",
+    monokaiDarker: "#d98980",
     monokaiEvenDarker: "#d8847b",
     monokaiDarkest: "#d8847b",
   };

@@ -66,13 +66,21 @@ const proPalette: MonokaiPalette = {
   purple: "#ab9df2",
 };
 
+const darkerPalette: MonokaiPalette = {
+  ...spectrum,
+  background: "#1e1e1e",
+  // Spectrum's #f7f1ff neutralised at the same OKLab lightness (#f7f1ff L 0.96682, #f4f4f4 L 0.96715), so
+  // Darker's near-white text, tones, lines and surfaces turn neutral while Even Darker/Darkest keep Spectrum's lavender.
+  text: "#f4f4f4",
+};
+
 const MONOKAI_PALETTES = {
   pro: proPalette,
   // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 page with neutral #fcfcfc text, four steps
   // brighter than Darker's #1e1e1e; every surface, text tone, line and guide then derives neutral from the page
   // and text. Monokai syntax and status signals stay Pro's own (the syntax comment keeps the palette's #939293).
   proDark: { ...proPalette, background: "#222222", text: "#fcfcfc" },
-  darker: { ...spectrum, background: "#1e1e1e" },
+  darker: darkerPalette,
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
   evenDarker: { ...spectrum, background: "#1b1b1b" },
   darkest: { ...spectrum, background: "#191919" },
@@ -112,11 +120,16 @@ export interface InkPalette {
   /** The fill of a destructive confirmation's button. */
   destructive: string;
   /**
-   * When set (Pro Dark), the idle status uses this neutral grey signal and its pill a neutral text tint (7 %)
+   * The syntax comment's colour when it differs from `dimmed` (Darker keeps Spectrum's #8b888f comment while its
+   * muted text input is neutral #8a8a8a); without it comments use `dimmed`.
+   */
+  syntaxComment?: string;
+  /**
+   * When set (Pro Dark, Darker), the idle status uses this neutral grey signal and its pill a neutral text tint (7 %)
    * instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
    */
   idleSignal?: string;
-  /** When true (Pro Dark), selected option rows and chosen settings rows take neutral text tints and rings, not the accent's. */
+  /** When true (Pro Dark, Darker), selected option rows and chosen settings rows take neutral text tints and rings, not the accent's. */
   neutralSelection?: boolean;
 }
 
@@ -182,7 +195,7 @@ export function buildInkColors(ink: InkPalette) {
   const idleTint = ink.idleSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
   const mutedTint = alpha(ink.text, 0.07);
   // Selected option rows (radio / checkbox) and chosen settings rows: the accent's fill and ring normally;
-  // neutral text tints in Pro Dark, where yellow is only the accent and never a neutral fill.
+  // neutral text tints in Pro Dark and Darker, where yellow is only the accent and never a neutral fill.
   const selectionTint = ink.neutralSelection ? alpha(ink.text, 0.08) : alpha(ink.accent, 0.08);
   const selectionBorder = ink.neutralSelection ? alpha(ink.text, 0.35) : alpha(ink.accent, 0.35);
   const choiceTint = ink.neutralSelection ? alpha(ink.text, 0.06) : alpha(ink.accent, 0.06);
@@ -287,7 +300,7 @@ export function buildInkColors(ink: InkPalette) {
     // lines or storage-type keywords, so a diff's added lines take string (yellow), its removed lines keep NSH's
     // built-in red, and word operators follow keyword when `operator` is unset.
     syntax: {
-      comment: { color: ink.dimmed, font_style: "italic" as const },
+      comment: { color: ink.syntaxComment ?? ink.dimmed, font_style: "italic" as const },
       keyword: { color: ink.red },
       string: { color: ink.yellow },
       number: { color: ink.purple },
@@ -360,6 +373,18 @@ const proDarkInk: InkPalette = {
   neutralSelection: true,
 };
 
+/**
+ * Monokai Pro Darker (the app default): Spectrum on #1e1e1e with neutral #f4f4f4 text, neutral #8a8a8a muted
+ * text and neutral idle/selection chrome; syntax comments keep Spectrum's #8b888f and yellow stays only the accent.
+ */
+const darkerInk: InkPalette = {
+  ...monokaiInk(MONOKAI_PALETTES.darker),
+  dimmed: "#8a8a8a",
+  syntaxComment: MONOKAI_PALETTES.darker.dimmed2,
+  idleSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
+  neutralSelection: true,
+};
+
 export type ThemePreference =
   | "trustme"
   | "dark"
@@ -384,7 +409,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
   { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
   { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(proDarkInk) },
-  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darker)) },
+  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(darkerInk) },
   { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.evenDarker)) },
   { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darkest)) },
 ];

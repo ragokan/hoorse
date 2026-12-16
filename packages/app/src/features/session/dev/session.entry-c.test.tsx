@@ -11,7 +11,7 @@ describe("session.command-hints.test", () => {
   const HINT_REPLY = "ses_tl_hint_reply";
   // theme.json: accent-bright (a link) and foreground.
   const LINK = "#fce566ff";
-  const FOREGROUND = "#eae4f2ff";
+  const FOREGROUND = "#e7e7e7ff";
 
   async function session(route: string, fixture: Record<string, unknown> = {}): Promise<App> {
     const app = await open("./Entry.tsx", {

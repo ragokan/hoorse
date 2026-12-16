@@ -352,11 +352,11 @@ describe("session.questions.test", () => {
     await app.press("id:scroll-to-bottom-button");
     await app.waitFor("text:agent-stream-view.tsx");
     // theme.json: foreground for every label (not accent-bright, the colour a file link takes); the chosen state is the radio and fill.
-    expect(app.spanStyle("text:agent-stream-view.tsx").color).toBe("#eae4f2ff");
-    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#eae4f2ff");
+    expect(app.spanStyle("text:agent-stream-view.tsx").color).toBe("#e7e7e7ff");
+    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#e7e7e7ff");
     await app.press("label:agent-stream-view.tsx");
     await app.waitUntil(() => app.enabled(`${CARD} >> id:question-form-primary-action`));
-    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#eae4f2ff");
+    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#e7e7e7ff");
   });
 
   test("android: a tap on a choice's label selects it, a file name's too", async () => {
@@ -372,8 +372,8 @@ describe("session.questions.test", () => {
     // The label's own text, not the radio: a file name there is not a link that opens the file.
     await app.press("text:question-form-card.tsx");
     await app.waitUntil(() => app.enabled(`${CARD} >> id:question-form-primary-action`));
-    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#eae4f2ff");
-    expect(app.spanStyle("text:agent-stream-view.tsx").color).toBe("#eae4f2ff");
+    expect(app.spanStyle("text:question-form-card.tsx").color).toBe("#e7e7e7ff");
+    expect(app.spanStyle("text:agent-stream-view.tsx").color).toBe("#e7e7e7ff");
   });
 
   test("mac at 834 with the sidebar docked: the question tabs are 28 tall and stay inside the nav", async () => {
@@ -569,7 +569,7 @@ describe("session.questions.test", () => {
     await app.type(other, "Valkey");
     await app.waitUntil(() => app.accessibility(other)?.selected === true);
     // The chosen option keeps its own state: the answer is both, as the model sends it (evaluateForm).
-    expect(app.spanStyle("text:Redis").color).toBe("#eae4f2ff");
+    expect(app.spanStyle("text:Redis").color).toBe("#e7e7e7ff");
   });
 
   test("the route's chat answers a folder-wide form; a side chat does not show it", async () => {
