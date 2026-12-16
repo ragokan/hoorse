@@ -9,6 +9,7 @@ import { tmpdir, hostname, loadavg } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
+import { dlopen, FFIType, ptr } from "bun:ffi";
 
 type Program = "daemon" | "trustme" | "mcp-supervise";
 const PROGRAMS: ReadonlySet<string> = new Set<Program>(["daemon", "trustme", "mcp-supervise"]);
@@ -33,6 +34,7 @@ interface Options {
   clients: number;
   lists: number;
   burst: number;
+  rounds: number;
   requests: number;
 }
 
@@ -44,6 +46,7 @@ const NUMBER_OPTIONS = {
   "--clients": "clients",
   "--lists": "lists",
   "--burst": "burst",
+  "--rounds": "rounds",
   "--requests": "requests",
 } as const;
 
@@ -59,6 +62,7 @@ function usage(): never {
       "                    mcp-supervise: in-flight requests (default 8)",
       "  --lists N         daemon: session list calls per client (default 4)",
       "  --burst N         daemon: message calls per client in the burst (default 20)",
+      "  --rounds N        daemon: repeat each list+burst workload N times per load run (default 1)",
       "  --requests N      trustme: HTTP requests per load run; mcp-supervise: calls per load run (default 80)",
       "  --out FILE        write the JSON result here",
     ].join("\n"),
@@ -79,6 +83,7 @@ function parseArgs(argv: string[]): Options {
     clients: 8,
     lists: 4,
     burst: 20,
+    rounds: 1,
     requests: 80,
   };
   for (let i = 0; i < rest.length; i += 2) {
@@ -98,7 +103,7 @@ function parseArgs(argv: string[]): Options {
     opt[field] = Number(value);
   }
   if (!opt.config) usage();
-  for (const key of ["runs", "startupRuns", "clients"] as const) {
+  for (const key of ["runs", "startupRuns", "clients", "rounds"] as const) {
     if (!Number.isInteger(opt[key]) || opt[key] < 1) usage();
   }
   for (const key of ["idleSeconds", "cpuSeconds", "lists", "burst", "requests"] as const) {
@@ -164,6 +169,39 @@ function parseCpuTime(text: string): number {
   if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
   if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
   return Number(trimmed);
+}
+
+// proc_pid_rusage reports a process's CPU time at nanosecond resolution; ps cputime rounds to
+// 10 ms, which is too coarse for one load run. macOS only; elsewhere fall back to ps.
+const rusage = (() => {
+  if (process.platform !== "darwin") return undefined;
+  try {
+    const libproc = dlopen("/usr/lib/libproc.dylib", {
+      proc_pid_rusage: { args: [FFIType.i32, FFIType.i32, FFIType.ptr], returns: FFIType.i32 },
+    });
+    const libsystem = dlopen("/usr/lib/libSystem.B.dylib", {
+      mach_timebase_info: { args: [FFIType.ptr], returns: FFIType.i32 },
+    });
+    const timebase = new Uint32Array(2);
+    if (libsystem.symbols.mach_timebase_info(ptr(timebase)) !== 0) return undefined;
+    return { libproc, scale: timebase[0]! / timebase[1]! };
+  } catch {
+    return undefined;
+  }
+})();
+
+/** CPU time (user + system) a process has used so far, in milliseconds. */
+function processCpuMs(pid: number): number | null {
+  if (rusage) {
+    // rusage_info_v4: 16-byte uuid, then ri_user_time and ri_system_time (mach absolute units).
+    const info = new BigUint64Array(64);
+    if (rusage.libproc.symbols.proc_pid_rusage(pid, 4, ptr(info)) !== 0) return null;
+    return (Number(info[2]! + info[3]!) * rusage.scale) / 1e6;
+  }
+  const result = Bun.spawnSync(["ps", "-o", "time=", "-p", String(pid)]);
+  const text = result.stdout.toString().trim();
+  if (!text) return null;
+  return parseCpuTime(text) * 1000;
 }
 
 function processInfo(pid: number): ProcessInfo {
@@ -246,6 +284,8 @@ interface LoadResult {
   groups: Record<string, GroupStats>;
   peakRssKb: number;
   elapsedMs: number;
+  /** The program process's own CPU time while serving this run; null when it could not be read. */
+  cpuMs: number | null;
 }
 
 function newGroup(): RawGroup {
@@ -279,6 +319,7 @@ function summarizeLoad(raw: RawLoad): LoadResult {
     groups,
     peakRssKb: raw.peakRssKb,
     elapsedMs: round(raw.elapsedMs, 1),
+    cpuMs: null,
   };
 }
 
@@ -601,45 +642,47 @@ async function loadDaemon(instance: DaemonInstance, options: Options): Promise<R
       errors.push(errorText(error));
       return;
     }
-    // Session list: every client asks for the list a few times, all together.
-    const listPromises: Promise<void>[] = [];
-    for (let c = 0; c < clients; c++) {
-      for (let n = 0; n < options.lists; n++) {
-        const requestId = `list-${c}-${n}-${Math.random().toString(36).slice(2)}`;
-        listPromises.push(
-          benchClients[c]!.call(requestId, "GET", "/api/session", { query: { limit: "50" } })
-            .then((latency) => {
-              list.latencies.push(latency);
-              return latency;
-            })
-            .catch((error: unknown) => noteFailure(list, error)),
-        );
+    for (let pass = 0; pass < options.rounds; pass++) {
+      // Session list: every client asks for the list a few times, all together.
+      const listPromises: Promise<void>[] = [];
+      for (let c = 0; c < clients; c++) {
+        for (let n = 0; n < options.lists; n++) {
+          const requestId = `list-${pass}-${c}-${n}-${Math.random().toString(36).slice(2)}`;
+          listPromises.push(
+            benchClients[c]!.call(requestId, "GET", "/api/session", { query: { limit: "50" } })
+              .then((latency) => {
+                list.latencies.push(latency);
+                return latency;
+              })
+              .catch((error: unknown) => noteFailure(list, error)),
+          );
+        }
       }
-    }
-    await Promise.all(listPromises);
-    // Message burst: every client sends its batch without waiting between sends.
-    const burstPromises: Promise<void>[] = [];
-    for (let c = 0; c < clients; c++) {
-      for (let n = 0; n < options.burst; n++) {
-        const requestId = `msg-${c}-${n}-${Math.random().toString(36).slice(2)}`;
-        burstPromises.push(
-          benchClients[c]!.call(requestId, "POST", "/api/session/ses_bench/prompt", {
-            body: { id: `msg-${c}-${n}`, text: `bench message ${c}-${n}` },
-          })
-            .then((latency) => {
-              burst.latencies.push(latency);
-              return latency;
+      await Promise.all(listPromises);
+      // Message burst: every client sends its batch without waiting between sends.
+      const burstPromises: Promise<void>[] = [];
+      for (let c = 0; c < clients; c++) {
+        for (let n = 0; n < options.burst; n++) {
+          const requestId = `msg-${pass}-${c}-${n}-${Math.random().toString(36).slice(2)}`;
+          burstPromises.push(
+            benchClients[c]!.call(requestId, "POST", "/api/session/ses_bench/prompt", {
+              body: { id: `msg-${pass}-${c}-${n}`, text: `bench message ${c}-${n}` },
             })
-            .catch((error: unknown) => noteFailure(burst, error)),
-        );
+              .then((latency) => {
+                burst.latencies.push(latency);
+                return latency;
+              })
+              .catch((error: unknown) => noteFailure(burst, error)),
+          );
+        }
       }
+      await Promise.all(burstPromises);
     }
-    await Promise.all(burstPromises);
   });
   for (const client of benchClients) client.close();
   const latencies = [...list.latencies, ...burst.latencies];
   return {
-    requests: clients * (options.lists + options.burst),
+    requests: clients * (options.lists + options.burst) * options.rounds,
     failures: connectFailures + list.failures + burst.failures,
     errors,
     latencies,
@@ -1050,6 +1093,8 @@ interface BuildResult {
   loadPeakRssKb: Stats;
   loadP50Ms: Stats;
   loadP95Ms: Stats;
+  loadCpuMs: Stats | null;
+  loadCpuUsPerRequest: number | null;
   loadFailures: number;
   groupsSummary: Record<string, GroupSummary>;
 }
@@ -1069,6 +1114,7 @@ interface Settings {
   clients: number;
   lists?: number;
   burst?: number;
+  rounds?: number;
   requests?: number;
 }
 
@@ -1176,7 +1222,13 @@ async function measureLoads<InstanceT extends Instance>(
     for (const build of builds) {
       const list = instances.get(build.label)!;
       process.stderr.write(`load ${build.label} run ${i + 1}/${list.length}\n`);
-      loadByLabel.get(build.label)!.push(summarizeLoad(await driver.load(list[i]!)));
+      const pid = list[i]!.pid;
+      const cpuBefore = processCpuMs(pid);
+      const raw = await driver.load(list[i]!);
+      const cpuAfter = processCpuMs(pid);
+      const load = summarizeLoad(raw);
+      if (cpuBefore !== null && cpuAfter !== null) load.cpuMs = round(cpuAfter - cpuBefore, 3);
+      loadByLabel.get(build.label)!.push(load);
     }
   }
   return loadByLabel;
@@ -1205,6 +1257,10 @@ async function buildResult(
   idleCpu: number[],
   loads: LoadResult[],
 ): Promise<BuildResult> {
+  const cpuMs = loads.flatMap((l) => (l.cpuMs === null ? [] : [l.cpuMs]));
+  const cpuUsPerRequest = loads.flatMap((l) =>
+    l.cpuMs === null || l.requests === 0 ? [] : [(l.cpuMs * 1000) / l.requests],
+  );
   return {
     label: build.label,
     command: build.command,
@@ -1219,6 +1275,8 @@ async function buildResult(
     loadPeakRssKb: stats(loads.map((l) => l.peakRssKb)),
     loadP50Ms: stats(loads.map((l) => l.p50Ms)),
     loadP95Ms: stats(loads.map((l) => l.p95Ms)),
+    loadCpuMs: cpuMs.length ? stats(cpuMs) : null,
+    loadCpuUsPerRequest: cpuUsPerRequest.length ? round(median(cpuUsPerRequest), 1) : null,
     loadFailures: loads.reduce((sum, l) => sum + l.failures, 0),
     groupsSummary: aggregateGroups(loads),
   };
@@ -1234,9 +1292,9 @@ function printResults(options: Options, result: BenchResult) {
       .join("/")}`,
   );
   console.log(
-    `| Build | Size MB | Startup ms (median [range]) | Idle RSS MB after ${options.idleSeconds}s | Idle CPU % over ${options.cpuSeconds}s | Peak RSS MB | p50 ms | p95 ms | failures |`,
+    `| Build | Size MB | Startup ms (median [range]) | Idle RSS MB after ${options.idleSeconds}s | Idle CPU % over ${options.cpuSeconds}s | Peak RSS MB | p50 ms | p95 ms | CPU µs/request | failures |`,
   );
-  console.log("|---|---|---|---|---|---|---|---|---|");
+  console.log("|---|---|---|---|---|---|---|---|---|---|");
   for (const build of result.builds) {
     const sizeMb = build.binarySizeBytes ? (build.binarySizeBytes / 1e6).toFixed(1) : "n/a";
     const rss = {
@@ -1252,7 +1310,7 @@ function printResults(options: Options, result: BenchResult) {
       values: build.loadPeakRssKb.values,
     };
     console.log(
-      `| ${build.label} | ${sizeMb} | ${summary(build.startup)} | ${summary(rss)} | ${summary(build.idleCpu, 3)} | ${summary(peak)} | ${summary(build.loadP50Ms, 3)} | ${summary(build.loadP95Ms, 3)} | ${build.loadFailures} |`,
+      `| ${build.label} | ${sizeMb} | ${summary(build.startup)} | ${summary(rss)} | ${summary(build.idleCpu, 3)} | ${summary(peak)} | ${summary(build.loadP50Ms, 3)} | ${summary(build.loadP95Ms, 3)} | ${build.loadCpuUsPerRequest ?? "n/a"} | ${build.loadFailures} |`,
     );
   }
   const kinds: [string, GroupSummary][] = [];
@@ -1294,7 +1352,9 @@ async function bench<InstanceT extends Instance>(
       cpuSeconds: options.cpuSeconds,
       startupRuns: options.startupRuns,
       clients: options.clients,
-      ...(options.program === "daemon" ? { lists: options.lists, burst: options.burst } : {}),
+      ...(options.program === "daemon"
+        ? { lists: options.lists, burst: options.burst, rounds: options.rounds }
+        : {}),
       ...(options.program === "daemon" ? {} : { requests: options.requests }),
     },
     loadAverage: { start: loadavg() },

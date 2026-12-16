@@ -18,7 +18,8 @@ the argv to launch (a compiled binary, or a Bun binary plus entry). `binary` is 
 column when command[0] is an interpreter.
 
 - **daemon**: scratch home per instance with an external OpenCode pointing at a fake local HTTP
-  API; 8 WebSocket clients do hello, session list, and a prompt burst.
+  API; 8 WebSocket clients do hello, session list, and a prompt burst. `--rounds N` repeats that
+  list+burst workload N times per load run for a longer, steadier CPU sample.
 - **trustme**: scratch Trustme root (people.json, tunnel hostname, web shell); HTTP checks on
   loopback and on the tunnel host without an Access assertion (403), 8 concurrent clients.
 - **mcp-supervise**: supervisor wrapping `mcp-fixture.ts` (compile it with stable Bun:
@@ -28,5 +29,8 @@ column when command[0] is an interpreter.
 
 Results are printed as Markdown tables and written as JSON (samples, medians, host, Bun version,
 load average at each phase). Startup rounds and load runs interleave builds round-robin so host
-load changes hit every build similarly. A build is ready only if its tests pass and its idle RSS
+load changes hit every build similarly. The load table's CPU µs/request column is the program
+process's own user+system CPU time during a load run divided by the run's requests (read from
+`proc_pid_rusage` on macOS; `ps` elsewhere), so it shows CPU cost even when host scheduling
+noise moves the wall-clock percentiles. A build is ready only if its tests pass and its idle RSS
 and CPU are lower without latency worse than +10%.
