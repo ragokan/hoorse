@@ -192,6 +192,7 @@ function AnchoredSurface(props: AnchoredPopupProps & { closing: boolean; gone: (
     <If when={ready()}>
       <Overlay
         anchor={props.anchor}
+        closing={props.closing}
         placement={props.placement}
         align={props.align}
         offset={props.offset}
