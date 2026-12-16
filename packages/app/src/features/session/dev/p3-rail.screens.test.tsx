@@ -1,5 +1,5 @@
 // P3 outline rail at history 2000: the rail's geometry (every pill, the hover preview) as one JSON line, and frames,
-// for a before/after compare. Run natively (macOS window on ragdevbox only):
+// for a before/after compare. Run natively (macOS window on the GUI build host only):
 //   nsh test --target macos src/features/session/dev/p3-rail.screens.test.tsx   (writes artifacts/p3-rail/*.png)
 import { open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
