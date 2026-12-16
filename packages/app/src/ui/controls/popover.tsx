@@ -238,8 +238,14 @@ export function HoverCard(props: HoverCardProps) {
   const open = () => !props.disabled && (props.open ?? ownOpen());
   const closeNow = () => {
     fadesOut.set(false);
-    ownOpen.set(false);
-    props.onOpenChange?.(false);
+    // v0.10 runs an event handler's writes in one batch and applies the props from `fadesOut` and `ownOpen` in
+    // separate effects: closing in the same batch read the old ending look and left the replaced card fading.
+    // Clear the ending look in this batch and close in the next microtask, before the next frame.
+    queueMicrotask(() => {
+      if (fadesOut()) return;
+      ownOpen.set(false);
+      props.onOpenChange?.(false);
+    });
   };
   const setOpen = (next: boolean) => {
     if (next) {

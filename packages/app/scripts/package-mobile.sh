@@ -21,8 +21,7 @@
 # --local (opt-in): package the iOS targets with CARGO_PROFILE_RUNNER_LTO=off,
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1 for a much faster rebuild.
 # `ios-simulator --local` still installs on the headless simulator. No --local build is used for
-# benchmarks or on the physical devices (ignored for android; refused for ios-device --install). Why a warm iOS
-# release package still takes ~100 s: see scripts/package-macos.sh.
+# benchmarks or on the physical devices (ignored for android; refused for ios-device --install).
 #
 # android --beta: Hoorse Beta, a second app next to Hoorse: application id com.ragokan.hoorse.beta, label "Hoorse Beta", the same
 # release key (the signing step is the host's that holds it, as for Hoorse's APK). ios-device --beta is the iPad's: bundle id

@@ -7,6 +7,6 @@ description = "Hoorse nsh: X25519 and ChaCha20-Poly1305 for the encrypted routes
 keywords = ["nshm"]
 
 [dependencies]
-nsh-core = "0.9.0"
+nsh-core = "0.10.0"
 # The primitives live in a dependency so NSH's development builds optimize them (core/src/lib.rs).
 hoorse-crypto-core = { path = "core" }

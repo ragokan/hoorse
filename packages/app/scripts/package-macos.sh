@@ -21,20 +21,15 @@
 # condition. Its nsh.json is made by scripts/channel.mjs from nsh.json for the build only, as the beta's is. It carries
 # Hoorse's version and build unless --beta-build N puts it on the beta train. Trustme has no bundled hoorse-beta CLI.
 #
-# A host with no Developer ID builds with --no-sign (an ad hoc signature) and the app is signed where the identity is:
+# A host with no Developer ID builds with --no-sign and the app is signed where the identity is. NSH 0.9 signs the app
+# ad hoc without --sign; NSH 0.10 leaves it unsigned (the channel builds below still sign ad hoc themselves), and
+# --sign-only adds the Developer ID signature:
 #   scripts/package-macos.sh --sign-only "Hoorse Beta.app"
 #   scripts/package-macos.sh --sign-only "Trustme.app"
 #
 # --local (opt-in, for local rebuilds only): package with CARGO_PROFILE_RUNNER_LTO=off,
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1, which rebuild much faster than the
 # default fat LTO over one codegen unit. The result is not the build that gets installed or benchmarked.
-#
-# A warm release package (no --local) still relinks the fat-LTO runner: ~100 s here and for the iOS simulator. The nsh
-# CLI rewrites .nsh/rust-describe/*/main.rs with the same bytes on every package, and cargo's freshness check is
-# mtime-based (https://github.com/longbridge/nsh/issues/5362). Content fingerprints would skip the relink, but they
-# need unstable cargo flags, they change every crate's metadata hash, and byte identity with a normal build can't be
-# proven anyway, because six of nsh's own crates build nondeterministically from scratch. Revisit when an nsh release
-# writes main.rs only when it changes.
 #
 # It signs with the keychain's one Developer ID Application identity, taken by SHA-1: its
 # designated requirement names the team, not the certificate's common name, so a renewed certificate keeps the

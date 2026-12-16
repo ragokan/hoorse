@@ -203,7 +203,7 @@ fix; both runs are the no-host launch idle path, not History with a host's sessi
 
 ## Checks and limits
 
-Run through the build runner (`rb.sh`) with `RB_NSH=nightly-ec27ee3`:
+Run through the build runner (`rb.sh`) with `RB_NSH=nightly-ec27ee3` (the NSH pin when these checks ran):
 
 - `nsh test src/app/idle-wakeups.test.tsx`: base `b555fd4` 2 passed, 2 failed (hidden timer
   fired 1 instead of 0; History age-clock test failed the same assertion); fixed 4 passed.

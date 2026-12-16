@@ -7,7 +7,7 @@ description = "Hoorse nsh: Android's moveTaskToBack for a Back nothing in the ap
 keywords = ["nshm"]
 
 [dependencies]
-nsh-core = "0.9.0"
+nsh-core = "0.10.0"
 
 [target.'cfg(target_os = "android")'.dependencies]
-nsh-platform-android = { version = "0.9.0", default-features = false }
+nsh-platform-android = { version = "0.10.0", default-features = false }

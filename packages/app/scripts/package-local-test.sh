@@ -165,6 +165,12 @@ run_case scripts/package-macos.sh
 expect_rc "macos default succeeds" zero "$rc" "$out"
 expect_contains "macos default exports no overrides" "$out" "LTO= CGU= INC="
 expect_contains "macos default goes to macos-next" "$out" "--out artifacts/packages/macos-next"
+expect_contains "macos default signs with the identity" "$out" "--sign TESTIDENTITY123"
+
+run_case scripts/package-macos.sh --no-sign
+expect_rc "macos --no-sign succeeds" zero "$rc" "$out"
+expect_contains "macos --no-sign lets nsh leave the app unsigned" "$out" "NSH_ARGS: package --target macos --id com.ragokan.hoorse --out artifacts/packages/macos-next"
+expect_contains "macos --no-sign points at --sign-only" "$out" "sign it with --sign-only"
 
 run_case scripts/package-macos.sh --bogus
 expect_rc "macos bad argument exits 2" two "$rc" "$out"

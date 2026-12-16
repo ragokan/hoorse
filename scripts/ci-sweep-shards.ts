@@ -72,12 +72,17 @@ function pinnedPath(env: NodeJS.ProcessEnv) {
     .join(":");
 }
 
+/** The side-by-side install name for a `nsh --version` line: `nightly-<commit>` for nightly and release builds alike. */
+export function rbNshForVersion(text: string) {
+  const commit = /\(([0-9a-f]{7,})(?=[\s)])\)?/.exec(text)?.[1];
+  return commit ? `nightly-${commit}` : undefined;
+}
+
 function nightlyEnv(env: NodeJS.ProcessEnv) {
   if (env.RB_NSH) return env.RB_NSH;
   const version = Bun.spawnSync(["nsh", "--version"], { env, stdout: "pipe", stderr: "ignore" });
   const text = version.exitCode === 0 ? version.stdout.toString() : "";
-  const commit = /\(([0-9a-f]{7,})\s+nightly/.exec(text)?.[1];
-  return commit ? `nightly-${commit}` : undefined;
+  return rbNshForVersion(text);
 }
 
 if (import.meta.main) {
