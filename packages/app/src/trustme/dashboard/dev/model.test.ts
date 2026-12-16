@@ -1,9 +1,9 @@
 // The agents' state, order and preview on the Dashboard.
 import { expect, test } from "nsh/test";
-import type { DashboardAgent } from "../agents";
+import type { AgentView } from "../../agents/types";
 import { agentState, previewText, sortAgents } from "../model";
 
-const agent = (name: string, activity: Partial<DashboardAgent["activity"]> = {}): DashboardAgent => ({
+const agent = (name: string, activity: Partial<AgentView["activity"]> = {}): AgentView => ({
   directory: "/a/" + name.toLowerCase().replace(/\s+/g, "-"),
   name,
   owner: "alex",

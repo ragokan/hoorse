@@ -8,9 +8,9 @@ import { PermissionRequestCard } from "../../features/timeline/cards/permission-
 import { QuestionFormCard } from "../../features/timeline/cards/question-form-card";
 import { Button, Pressable, UiText } from "../../ui";
 import { agentKey } from "../agents/types";
-import { AgentPicture } from "../dashboard/agent-picture";
+import { AgentIcon } from "../agents/icon";
 import { openDashboardAgent } from "../dashboard/open";
-import { dashboardAgents } from "../dashboard/store";
+import { trustmeAgents } from "../agents/store";
 import type { InboxItem } from "./model";
 
 type Approval = Extract<InboxItem, { kind: "approval" }>;
@@ -36,7 +36,7 @@ export function InboxRow(props: { host: HostStore; item: InboxItem }) {
         class="flex-row items-center gap-2 active:opacity-80"
         onPress={() => open()}
       >
-        <AgentPicture agent={agent()} size={24} />
+        <AgentIcon agent={agent()} size={24} />
         <UiText size="sm" weight="medium" numberOfLines={1} class="min-w-0 flex-1">
           {agent().name}
         </UiText>
@@ -80,8 +80,8 @@ function NoticeBody(props: { host: HostStore; notice: Notice }) {
   const failure = signal<string | null>(null);
   const markRead = () => {
     failure.set(null);
-    dashboardAgents(props.host)
-      .markRead(props.notice.agent.directory)
+    trustmeAgents(props.host)
+      .read(props.notice.agent.directory)
       .catch((error: unknown) => failure.set(errorMessage(error)));
   };
   return (

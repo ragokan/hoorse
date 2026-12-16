@@ -2,9 +2,9 @@
 import { navigate } from "../../app";
 import type { HostStore } from "../../core";
 import { trustmeAgents } from "../agents/store";
-import type { DashboardAgent } from "./agents";
+import type { AgentView } from "../agents/types";
 
-export async function openDashboardAgent(host: HostStore, agent: Pick<DashboardAgent, "directory">): Promise<string> {
+export async function openDashboardAgent(host: HostStore, agent: Pick<AgentView, "directory">): Promise<string> {
   const sessionId = await trustmeAgents(host).main(agent.directory);
   navigate({ kind: "session", hostId: host.id, sessionId });
   return sessionId;

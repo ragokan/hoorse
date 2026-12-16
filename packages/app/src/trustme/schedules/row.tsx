@@ -4,8 +4,8 @@ import { signal, View } from "nsh";
 import { errorMessage, type HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo } from "../../core/ext";
 import { Button, UiText } from "../../ui";
-import { AgentPicture } from "../dashboard/agent-picture";
-import type { DashboardAgent } from "../dashboard/agents";
+import { AgentIcon } from "../agents/icon";
+import type { AgentView } from "../agents/types";
 import { formFromTrigger } from "./draft";
 import { scheduleWhen } from "./model";
 import { runSchedule } from "./rpc";
@@ -13,7 +13,7 @@ import { runSchedule } from "./rpc";
 export function ScheduleRow(props: {
   host: HostStore;
   automation: AutomationInfo;
-  agent?: DashboardAgent;
+  agent?: AgentView;
   onEdit: (automation: AutomationInfo) => void;
 }) {
   const failure = signal<string | null>(null);
@@ -40,7 +40,7 @@ export function ScheduleRow(props: {
   return (
     <View class="gap-2 border-b border-border px-4 py-3" testID={"trustme-schedule-" + automation().id}>
       <View class="flex-row items-center gap-3">
-        <If when={props.agent}>{(agent) => <AgentPicture agent={agent()} size={32} />}</If>
+        <If when={props.agent}>{(agent) => <AgentIcon agent={agent()} size={32} />}</If>
         <View class="min-w-0 flex-1 gap-0.5">
           <UiText size="base" weight="book" numberOfLines={1} testID={"trustme-schedule-name-" + automation().id}>
             {automation().name}

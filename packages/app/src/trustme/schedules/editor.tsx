@@ -5,7 +5,7 @@ import { signal, View } from "nsh";
 import { errorMessage, type HostStore } from "../../core";
 import type { AutomationInfo } from "../../core/ext";
 import { Button, FormField, SegmentedControl, Select, TextField, UiText } from "../../ui";
-import type { DashboardAgent } from "../dashboard/agents";
+import type { AgentView } from "../agents/types";
 import { trustmeAgents } from "../agents/store";
 import { emptyForm, formFromTrigger, triggerFromForm, type EveryUnit, type Repeat, type ScheduleForm } from "./draft";
 import { createSchedule, replaceSchedule, type ScheduleInput } from "./rpc";
@@ -23,7 +23,7 @@ const UNITS = [
 
 export function ScheduleEditor(props: {
   host: HostStore;
-  agents: readonly DashboardAgent[];
+  agents: readonly AgentView[];
   editing?: AutomationInfo;
   onDone: () => void;
 }) {

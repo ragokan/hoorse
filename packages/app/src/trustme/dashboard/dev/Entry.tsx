@@ -11,7 +11,7 @@ import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerFeatures } from "../../../features";
 import { registerTrustme, registerTrustmeSidebar } from "../../agents/runtime";
 import type { PersonView } from "../../people/types";
-import type { DashboardAgent } from "../agents";
+import type { AgentView } from "../../agents/types";
 
 export const SCENARIO_KEY = "@hoorse:dev/trustme-dashboard-scenario";
 export const ROUTE_KEY = "@hoorse:dev/trustme-route-now";
@@ -46,7 +46,7 @@ function RouteRecorder() {
 
 const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
 
-function fixtureAgents(): DashboardAgent[] {
+function fixtureAgents(): AgentView[] {
   return [
     {
       directory: FOLDERS.aurora,

@@ -3,10 +3,10 @@ import { View } from "nsh";
 import type { HostStore } from "../../core";
 import type { AutomationInfo } from "../../core/ext";
 import { CardNote, DashCard } from "./card";
-import type { DashboardAgent } from "./agents";
+import type { AgentView } from "../agents/types";
 import { agentOfSchedule, scheduleWhen } from "../schedules/model";
 import { openSchedules } from "../schedules/open";
-import { AgentPicture } from "./agent-picture";
+import { AgentIcon } from "../agents/icon";
 import { UiText } from "../../ui";
 
 export const HOME_SCHEDULE_ROWS = 4;
@@ -14,7 +14,7 @@ export const HOME_SCHEDULE_ROWS = 4;
 export function SchedulesCard(props: {
   host: HostStore;
   schedules: () => AutomationInfo[] | undefined;
-  agents: () => DashboardAgent[];
+  agents: () => AgentView[];
 }) {
   const shown = () => (props.schedules() ?? []).slice(0, HOME_SCHEDULE_ROWS);
   return (
@@ -38,7 +38,7 @@ export function SchedulesCard(props: {
                     class="flex-row items-center gap-3 border-t border-border px-4 py-3"
                     testID={"trustme-schedule-row-" + automation().id}
                   >
-                    <If when={agent()}>{(value) => <AgentPicture agent={value()} size={28} />}</If>
+                    <If when={agent()}>{(value) => <AgentIcon agent={value()} size={28} />}</If>
                     <View class="min-w-0 flex-1 gap-0.5">
                       <UiText size="base" weight="book" numberOfLines={1}>
                         {automation().name}

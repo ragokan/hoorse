@@ -14,9 +14,9 @@ import { trustmePeople } from "../people/store";
 import { schedulesFor, todayRuns } from "../schedules/model";
 import { SchedulesScreen } from "../schedules/screen";
 import { AgentGrid } from "./agents-grid";
-import type { DashboardAgent } from "./agents";
+import type { AgentView } from "../agents/types";
 import { DashCard } from "./card";
-import { dashboardAgents } from "./store";
+import { trustmeAgents, type TrustmeAgentsStore } from "../agents/store";
 import { SchedulesCard } from "./schedules-card";
 import { TodayCard } from "./today-card";
 import { dashboardView, takeRequestedView } from "./view";
@@ -48,7 +48,7 @@ export function DashboardScreen(_props: ScreenProps<"dashboard">) {
 }
 
 function DashboardBody(props: { host: HostStore }) {
-  const agentsStore = dashboardAgents(props.host);
+  const agentsStore = trustmeAgents(props.host);
   cleanup(agentsStore.retain());
   const automations = hostAutomations(props.host).list();
   cleanup(automations.retain());
@@ -87,11 +87,11 @@ function DashboardBody(props: { host: HostStore }) {
 
 function HomePage(props: {
   host: HostStore;
-  agents: () => DashboardAgent[];
+  agents: () => AgentView[];
   schedules: () => AutomationInfo[] | undefined;
   runs: () => AutomationInfo[] | undefined;
   people: ReturnType<typeof trustmePeople>;
-  agentsStore: ReturnType<typeof dashboardAgents>;
+  agentsStore: TrustmeAgentsStore;
 }) {
   const me = () => {
     const payload = props.people.data();

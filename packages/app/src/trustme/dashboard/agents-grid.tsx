@@ -3,16 +3,16 @@ import { signal, View } from "nsh";
 import { describeCompactTimeAgo, errorMessage, type HostStore } from "../../core";
 import { Button, Pressable, STATUS_PRESENTATION, StatusIndicator, touchFloorSlop, UiText, Spinner } from "../../ui";
 import { agentKey } from "../agents/types";
-import { AgentPicture } from "./agent-picture";
+import { AgentIcon } from "../agents/icon";
 import { agentState, previewText, sortAgents } from "./model";
 import { openDashboardAgent } from "./open";
-import type { DashboardAgent } from "./agents";
-import type { DashboardAgents } from "./store";
+import type { TrustmeAgentsStore } from "../agents/store";
+import type { AgentView } from "../agents/types";
 import { Quiet } from "./card";
 
-export function AgentGrid(props: { host: HostStore; store: DashboardAgents }) {
+export function AgentGrid(props: { host: HostStore; store: TrustmeAgentsStore }) {
   const failure = signal<string | null>(null);
-  const open = (agent: DashboardAgent) => {
+  const open = (agent: AgentView) => {
     failure.set(null);
     openDashboardAgent(props.host, agent).catch((error: unknown) => failure.set(errorMessage(error)));
   };
@@ -39,7 +39,7 @@ export function AgentGrid(props: { host: HostStore; store: DashboardAgents }) {
   );
 }
 
-function AgentsWaiting(props: { host: HostStore; store: DashboardAgents }) {
+function AgentsWaiting(props: { host: HostStore; store: TrustmeAgentsStore }) {
   return (
     <If
       when={props.store.state().phase === "error"}
@@ -71,7 +71,7 @@ function AgentsWaiting(props: { host: HostStore; store: DashboardAgents }) {
   );
 }
 
-function AgentCard(props: { agent: DashboardAgent; onOpen: (agent: DashboardAgent) => void }) {
+function AgentCard(props: { agent: AgentView; onOpen: (agent: AgentView) => void }) {
   const bucket = () => agentState(props.agent);
   const label = () => STATUS_PRESENTATION[bucket()].label;
   const when = () =>
@@ -87,7 +87,7 @@ function AgentCard(props: { agent: DashboardAgent; onOpen: (agent: DashboardAgen
       onPress={() => props.onOpen(props.agent)}
     >
       <View class="flex-row items-center gap-3">
-        <AgentPicture agent={props.agent} size={44} />
+        <AgentIcon agent={props.agent} size={44} />
         <View class="min-w-0 flex-1 gap-1">
           <UiText size="base" weight="medium" numberOfLines={1}>
             {props.agent.name}

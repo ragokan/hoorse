@@ -2,14 +2,14 @@
 // daemon's agent list; a session outside the visible folders never shows.
 import { expect, test } from "nsh/test";
 import type { FormInfo, PermissionRequest } from "../../../core";
-import type { DashboardAgent } from "../../dashboard/agents";
+import type { AgentView } from "../../agents/types";
 import { inboxCount, inboxItems, type InboxSource } from "../model";
 
 const agent = (
   name: string,
-  extra: Partial<DashboardAgent> = {},
-  activity: Partial<DashboardAgent["activity"]> = {},
-): DashboardAgent => ({
+  extra: Partial<AgentView> = {},
+  activity: Partial<AgentView["activity"]> = {},
+): AgentView => ({
   directory: "/agents/" + name.toLowerCase(),
   name,
   owner: "alex",

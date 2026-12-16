@@ -2,7 +2,7 @@
 // are filtered to their folders), when each runs next, and what ran today.
 import { compareText } from "../../core/collate";
 import { describeTrigger, latestRunChild, outcomeLabels, type AutomationInfo } from "../../core/ext";
-import { sameFolder, type DashboardAgent } from "../dashboard/agents";
+import { sameDirectory, type AgentView } from "../agents/types";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -11,15 +11,15 @@ const DAY_MS = 24 * HOUR_MS;
 /** The visible agent a schedule runs in, or undefined (a folder the caller can't see). */
 export function agentOfSchedule(
   automation: AutomationInfo,
-  agents: readonly DashboardAgent[],
-): DashboardAgent | undefined {
-  return agents.find((agent) => sameFolder(agent.directory, automation.directory));
+  agents: readonly AgentView[],
+): AgentView | undefined {
+  return agents.find((agent) => sameDirectory(agent.directory, automation.directory));
 }
 
 /** Active first, soonest next run first; then paused ones by name. Schedules that have ended are left out. */
 export function schedulesFor(
   automations: readonly AutomationInfo[],
-  agents: readonly DashboardAgent[],
+  agents: readonly AgentView[],
 ): AutomationInfo[] {
   return automations
     .filter((automation) => automation.status !== "done" && agentOfSchedule(automation, agents) !== undefined)
@@ -44,7 +44,7 @@ function sameLocalDay(a: number, b: number): boolean {
 /** Schedules of visible agents that ran today (local time), most recent first. */
 export function todayRuns(
   automations: readonly AutomationInfo[],
-  agents: readonly DashboardAgent[],
+  agents: readonly AgentView[],
   now: number,
 ): AutomationInfo[] {
   return automations
@@ -54,7 +54,7 @@ export function todayRuns(
 }
 
 /** The conversation a run wrote into: its subagent, the prompt's target, or the agent's main conversation. */
-export function runSessionId(automation: AutomationInfo, agent: DashboardAgent | undefined): string | undefined {
+export function runSessionId(automation: AutomationInfo, agent: AgentView | undefined): string | undefined {
   const child = latestRunChild(automation);
   if (child) return child;
   const { action } = automation;

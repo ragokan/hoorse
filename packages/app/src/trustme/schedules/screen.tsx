@@ -4,7 +4,7 @@ import { cleanup, signal, View } from "nsh";
 import type { HostStore } from "../../core";
 import { hostAutomations, type AutomationInfo, type AutomationList } from "../../core/ext";
 import { Button, Spinner, UiText } from "../../ui";
-import type { DashboardAgent } from "../dashboard/agents";
+import type { AgentView } from "../agents/types";
 import { PRESS_SLOP, BackToDashboard, Quiet } from "../dashboard/card";
 import { ScheduleEditor } from "./editor";
 import { agentOfSchedule, schedulesFor } from "./model";
@@ -12,7 +12,7 @@ import { ScheduleRow } from "./row";
 
 type Editing = { mode: "new" } | { mode: "edit"; automation: AutomationInfo } | null;
 
-export function SchedulesScreen(props: { host: HostStore; agents: () => DashboardAgent[] }) {
+export function SchedulesScreen(props: { host: HostStore; agents: () => AgentView[] }) {
   const list = hostAutomations(props.host).list();
   cleanup(list.retain());
   const editing = signal<Editing>(null);
@@ -66,7 +66,7 @@ export function SchedulesScreen(props: { host: HostStore; agents: () => Dashboar
 function ScheduleList(props: {
   host: HostStore;
   list: AutomationList;
-  agents: () => DashboardAgent[];
+  agents: () => AgentView[];
   onEdit: (automation: AutomationInfo) => void;
 }) {
   const rows = () => schedulesFor(props.list.data() ?? [], props.agents());

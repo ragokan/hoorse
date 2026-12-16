@@ -1,12 +1,12 @@
 // The Schedules: visible agents only, active before paused, today's runs and the session a run wrote into.
 import { expect, test } from "nsh/test";
 import type { AutomationInfo } from "../../../core/ext";
-import type { DashboardAgent } from "../../dashboard/agents";
+import type { AgentView } from "../../agents/types";
 import { dueLabel, runResult, runSessionId, schedulesFor, scheduleWhen, todayRuns } from "../model";
 
 const NOW = new Date(2026, 11, 16, 12, 0).getTime();
 const HOUR = 3_600_000;
-const agent = (name: string, folder: string, mainSessionId?: string): DashboardAgent => ({
+const agent = (name: string, folder: string, mainSessionId?: string): AgentView => ({
   directory: folder,
   name,
   owner: "alex",

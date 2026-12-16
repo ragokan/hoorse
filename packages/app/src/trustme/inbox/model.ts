@@ -2,21 +2,21 @@
 // the folder each session belongs to, and the agents the daemon lists for the caller (`trustme.agents.list` already omits
 // the agents they can't see, so nothing here widens visibility).
 import type { FormInfo, PermissionRequest } from "../../core";
-import { sameFolder, type DashboardAgent } from "../dashboard/agents";
+import { sameDirectory, type AgentView } from "../agents/types";
 
 type Notice = Extract<InboxItem, { kind: "notice" }>;
 
 export type InboxItem =
   /** An OpenCode permission request: answered inline with the Hoorse permission card. */
-  | { kind: "approval"; key: string; agent: DashboardAgent; request: PermissionRequest }
+  | { kind: "approval"; key: string; agent: AgentView; request: PermissionRequest }
   /** A question the agent asked: answered inline with the Hoorse question form. */
-  | { kind: "question"; key: string; agent: DashboardAgent; form: FormInfo }
+  | { kind: "question"; key: string; agent: AgentView; form: FormInfo }
   /** A finished turn nobody has read yet ("Ready to review"); Mark read clears it on the daemon. */
-  | { kind: "notice"; key: string; agent: DashboardAgent; time: number; text: string };
+  | { kind: "notice"; key: string; agent: AgentView; time: number; text: string };
 
 export interface InboxSource {
   /** The agents the caller can see. */
-  agents: readonly DashboardAgent[];
+  agents: readonly AgentView[];
   /** Every pending permission request the host holds. */
   permissions: readonly PermissionRequest[];
   /** Every pending question the host holds (folder-wide questions match no agent and drop out). */
@@ -26,9 +26,9 @@ export interface InboxSource {
 }
 
 /** The visible agent a session belongs to: its folder's agent, or the agent whose main conversation it is. */
-function agentOf(source: InboxSource, sessionID: string): DashboardAgent | undefined {
+function agentOf(source: InboxSource, sessionID: string): AgentView | undefined {
   const folder = source.folderOf(sessionID);
-  const byFolder = folder ? source.agents.find((agent) => sameFolder(agent.directory, folder)) : undefined;
+  const byFolder = folder ? source.agents.find((agent) => sameDirectory(agent.directory, folder)) : undefined;
   return byFolder ?? source.agents.find((agent) => agent.mainSessionId === sessionID);
 }
 
