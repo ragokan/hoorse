@@ -1,7 +1,8 @@
 // Dev entry for the Work card: the card over the fixture host in one placement, as a screenshot or test opens it.
 // Storage "@hoorse:dev/work-card" holds JSON { session, variant, sidebar? }: session "card" is the mockup's data (two needs, four links,
 // a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
-// work tree without and with a pull request, "no-gh" a session whose gh is missing; variant "column" | "popover" | "tab" | "sheet";
+// work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
+// request with checks, review and merge, an issue with comment and close, an unwatched pull request); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
@@ -25,6 +26,7 @@ const SESSIONS: Record<string, string> = {
   tree: WORK_IDS.tree,
   "tree-pr": WORK_IDS.tree,
   "no-gh": WORK_IDS.noGh,
+  watch: WORK_IDS.watched,
 };
 
 async function start() {
@@ -37,6 +39,7 @@ async function start() {
   seedWorkFixture(fake, Date.now(), {
     permission: session === "card-3" || session === "tree" || session === "tree-pr" || session === "no-gh",
     gh: session === "gh-footer" ? "signed-out" : "ok",
+    watched: session === "watch",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   await host.sync();
