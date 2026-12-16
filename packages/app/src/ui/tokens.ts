@@ -68,9 +68,9 @@ const proPalette: MonokaiPalette = {
 
 const MONOKAI_PALETTES = {
   pro: proPalette,
-  // Monokai Pro Dark (Hoorse): Pro's palette on a page midway between Pro's #2d2a2e and Darker's #1e1e1e; every
-  // surface then derives as the other Monokai themes' do (no other colour is its own).
-  proDark: { ...proPalette, background: "#262426" },
+  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 page, four steps brighter than Darker's
+  // #1e1e1e; every surface then derives as the other Monokai themes' do (no other colour is its own).
+  proDark: { ...proPalette, background: "#222222" },
   darker: { ...spectrum, background: "#1e1e1e" },
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
   evenDarker: { ...spectrum, background: "#1b1b1b" },
