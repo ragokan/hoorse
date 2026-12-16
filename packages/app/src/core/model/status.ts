@@ -351,6 +351,11 @@ export interface StatusSources {
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
   questionAudience?: QuestionAudience;
+  /**
+   * `false` leaves an open needs_user item out of the bucket a parent rolls up (`rollupBuckets`). The session's
+   * own row still shows it.
+   */
+  countNeedsUser?: boolean;
 }
 
 /**
@@ -369,6 +374,7 @@ export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, source
     questionAudience: sources.questionAudience,
     usageLimited: quiet ? undefined : sources.usageLimited,
     usageLimit: quiet ? undefined : sources.usageLimit,
+    countNeedsUser: sources.countNeedsUser,
   });
   // A nested child with a failed outcome marks itself failed (it has no unread of its own).
   const childFailed = !quiet && nested && session.outcome === "failed";
