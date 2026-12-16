@@ -71,7 +71,8 @@ question (`workNeedsUser` in `core/model/status.ts`). The daemon also pushes onc
 request takes `checks`, `review`, `comment`, `merge` and `close`, an issue `comment` and `close`. The
 set sits on the link in the record. One poller per process, on the service that owns it, reads every
 watched item with one `gh api graphql` per repository a minute and says nothing about what was already
-true when the watch began. It reads nothing while `gh` is missing or signed out.
+true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
+details show its set as a Watching row.
 
 A change reaches the session as one synthetic message, at most one per item every 5 minutes. It
 queues behind a running turn, wakes an idle session and never interrupts one. The text is fixed and
@@ -88,10 +89,10 @@ poller trims against it.
 ## Agent guidance
 
 A tool's description says what it does, and an agent reads it only when it already means to call the
-tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt (`work/guidance.ts`), added
-only for sessions that have the tools, and never for compaction, title or generate requests. The text
-is one constant so the prompt cache keeps hitting. `claude-agent` builds its instructions from
-`system` before plugin hooks run, so for it the plugin prepends the text to
+tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt
+(`work/guidance.ts`), added only for sessions that have the tools, and never for compaction, title or
+generate requests. The text is one constant so the prompt cache keeps hitting. `claude-agent` builds
+its instructions from `system` before plugin hooks run, so for it the plugin prepends the text to
 `claudeCodeInstructions`.
 
 ## TUI

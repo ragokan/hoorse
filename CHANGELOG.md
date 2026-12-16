@@ -79,5 +79,5 @@ phone, tablet and desktop. Your code stays on your machines.
   sections. Links are read through `gh` and repositories through `git`, and both are optional.
 - **Watches:** an agent can follow a linked pull request or issue (`work_link` with `watch`). The
   plugin reads it from GitHub once a minute and tells the session when checks pass or fail, a review
-  decides, someone comments, or it merges or closes, at most one message per item every 5 minutes. It
-  needs `gh`.
+  decides, someone comments, or it merges or closes, at most one message per item every 5 minutes.
+  The link's details in the Work card show what it watches. It needs `gh`.
