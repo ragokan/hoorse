@@ -8,8 +8,8 @@
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
 // launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
-// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "mai-image-2.7",
-// "modelID": "MAI-Image-2.7" } }.
+// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "...",
+// "model": "mai-image-2.7" } }.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,14 +22,17 @@ export const HOST_POOL_URL = "http://127.0.0.1:7476";
 /** The host's live opencode-improved, under the login home: the plugin of the checkout its coding OpenCode loads. */
 export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
 
-/** The image model image generation uses (the user, 2026-12-15: azure-image on MAI-Image 2.7). */
+/**
+ * The image model image generation uses (the user, 2026-12-15: MAI-Image 2.7). It goes through the host's model gateway
+ * (Bifrost: an OpenAI-compatible API, its address in providers.json), which routes mai-image-2.7 to Azure and records the
+ * cost; the usage proxy that sat in front of Azure is gone. The id stays azure-image: providers.json, the daemon's
+ * Settings and the image model name it.
+ */
 export const IMAGE_PROVIDER_ID = "azure-image";
 export const IMAGE_MODEL_ID = "mai-image-2.7";
-/** The Azure deployment the default image model calls. */
-export const IMAGE_MODEL_DEPLOYMENT = "MAI-Image-2.7";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
-/** OpenCode's Azure images provider package (api-key auth, images API; MAI's endpoint too). */
-export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/azure/images";
+/** OpenCode's OpenAI-compatible images provider package (Bearer auth, /images/generations): what the gateway speaks. */
+export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
 /** Neon: OpenCode's own Google Gemini provider (gemini-4-neon is in its catalog), with the old Trustme's key. */
 export const NEON_PROVIDER_ID = "google";
 /** The only chat providers (the user, 2026-12-15): Claude through the host's pool, and Neon. */
@@ -46,7 +49,7 @@ export interface ImageProviderOptions {
   apiKey: string;
   /** The model's id in OpenCode; defaults to mai-image-2.7. */
   model?: string;
-  /** The Azure deployment it calls when that differs from `model`; MAI-Image-2.7 for the default model. */
+  /** The model name the gateway is asked for when that differs from `model`. */
   modelID?: string;
   /** The model's display name. */
   modelName?: string;
@@ -81,7 +84,7 @@ export interface InstanceOptions {
   ardiaHome?: string;
   /** Default model for OpenCode's generate_image tool (default azure-image/gpt-image-2.5-sunburst). */
   imageModel?: string;
-  /** The Azure image provider settings from host config; absent leaves image generation unwired. */
+  /** The image provider settings from host config; absent leaves image generation unwired. */
   imageProvider?: ImageProviderOptions;
   /** Neon's Gemini API key from host config; absent leaves the Neon agents without a model. */
   neon?: { apiKey: string };
@@ -181,13 +184,13 @@ export function openCodeConfig(options: InstanceOptions) {
   };
 }
 
-/** The azure-image provider: the host's endpoint and key, and its one image model. */
+/** The image provider: the host's gateway address and key, and its one image model. */
 function imageProviderEntry(provider: ImageProviderOptions) {
   const id = provider.model ?? IMAGE_MODEL_ID;
-  const deployment = provider.modelID ?? (provider.model ? undefined : IMAGE_MODEL_DEPLOYMENT);
+  const deployment = provider.modelID;
   return {
     package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
-    name: provider.name ?? "Azure image",
+    name: provider.name ?? "Image generation",
     settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
     models: {
       [id]: {

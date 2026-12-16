@@ -63,7 +63,7 @@ test("opencode.json loads the host's live opencode-improved and Trustme's plugin
   expect(JSON.stringify(config)).not.toMatch(/https?:|git\+|github/);
 });
 
-test("the instance wires image generation to the Azure image model and asks before Google actions", () => {
+test("the instance wires image generation to the image model and asks before Google actions", () => {
   const config = openCodeConfig(options);
   expect(config.experimental).toEqual({
     todo: true,
@@ -132,7 +132,7 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
   expect(config.providers).toEqual({
     "azure-image": {
       package: IMAGE_PROVIDER_PACKAGE,
-      name: "Azure image",
+      name: "Image generation",
       settings: {
         baseURL: "https://image.example.test/openai/v1",
         apiKey: "fixture-image-key",
@@ -158,20 +158,25 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
   ).toBe("azure-image/custom");
 });
 
-test("the default image model is MAI-Image 2.7 through the Azure images package", () => {
+test("the default image model is MAI-Image 2.7 through the gateway's OpenAI-compatible images package", () => {
   const config = openCodeConfig({
     ...options,
     imageProvider: {
-      baseURL: "http://proxy.example.test/mai/resource",
+      baseURL: "http://gateway.example.test/v1",
       apiKey: "fixture-image-key",
     },
   });
   expect(config.experimental.image_generate.model).toBe("azure-image/mai-image-2.7");
   const provider = config.providers?.["azure-image"];
-  expect(provider?.package).toBe("@opencode/ai/providers/azure/images");
+  expect(provider?.package).toBe("@opencode/ai/providers/openai-compatible/images");
+  expect(provider?.name).toBe("Image generation");
+  expect(provider?.settings).toEqual({
+    baseURL: "http://gateway.example.test/v1",
+    apiKey: "fixture-image-key",
+  });
+  // The gateway takes the model's own name: no Azure deployment name is sent.
   expect(provider?.models).toEqual({
     "mai-image-2.7": {
-      modelID: "MAI-Image-2.7",
       type: "image",
       name: "MAI Image 2.7",
       capabilities: {
@@ -186,7 +191,7 @@ test("the default image model is MAI-Image 2.7 through the Azure images package"
   const named = openCodeConfig({
     ...options,
     imageProvider: {
-      baseURL: "http://proxy.example.test/mai/resource",
+      baseURL: "http://gateway.example.test/v1",
       apiKey: "fixture-image-key",
       model: "fixture-image",
       modelID: "Fixture-Image-1",

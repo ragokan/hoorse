@@ -7,8 +7,9 @@
 // both files stays as it is. The image provider's address is host config: a key alone can't set it up.
 //
 // A test costs nothing: Neon lists its models; the image provider gets a request without a prompt, which it refuses with
-// 400 when the key is right and 401/403 when it is not (the usage proxy in front of it forwards requests untouched). The
-// last result per provider is kept in <root>/daemon/provider-tests.json, and forgotten when the key changes.
+// 400 when it is reachable and takes the key, 401/403 when it refuses the key (the host's model gateway holds the Azure key
+// itself and takes any key). The last result per provider is kept in <root>/daemon/provider-tests.json, and forgotten when
+// the key changes.
 import { join } from "node:path";
 import { readJson, record, writeJson, type Json } from "./agent-settings-files";
 import { AgentError } from "./agents";
