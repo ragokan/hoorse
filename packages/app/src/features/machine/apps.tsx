@@ -5,7 +5,7 @@
 // tabular) and memory (144 wide: `sm` medium tabular over a 4 pt `surface2` bar filled `surface4`). The top
 // 15 show; "Show N more" / "Show fewer" (ghost sm) reveals the rest and Other. A row opens its processes
 // (`surface0`, padding 8, 24 left, gap 4). The note (`sm` muted, 4 above) closes the list.
-import { Image, type JSX, List, signal, View } from "nsh";
+import { computed, Image, type JSX, List, signal, View } from "nsh";
 import { Progress } from "nsh/base";
 import type { MachineGroup, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import { machineBytes, machineCpu } from "../../core/ext";
@@ -35,6 +35,9 @@ const RUNTIME_ICONS = new Map([
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
+// Whether a poll's app is the one already shown: the same figures.
+const sameApp = (a: MachineGroup, b: MachineGroup) => JSON.stringify(a) === JSON.stringify(b);
+
 export function MachineApps(props: {
   snapshot: MachineSnapshot;
   sort: MachineSort;
@@ -43,7 +46,17 @@ export function MachineApps(props: {
 }) {
   const showAll = signal(false);
   const expanded = signal<ReadonlySet<string>>(new Set());
-  const groups = () => props.snapshot.groups;
+  // A poll brings new objects for the same apps. An app whose figures did not change keeps its last object, so its row
+  // is not updated: only the rows of the apps that changed are (their rows are keyed by MachineGroup.id, below).
+  const groups = computed<readonly MachineGroup[]>((previous) => {
+    const last = new Map((previous ?? []).map((group) => [group.id, group] as const));
+    const next = props.snapshot.groups.map((group) => {
+      const kept = last.get(group.id);
+      return kept && sameApp(kept, group) ? kept : group;
+    });
+    // The same apps again: the same array, so what reads the list (its title, its footer) does not change either.
+    return previous && next.length === previous.length && next.every((group, index) => group === previous[index]) ? previous : next;
+  });
   const other = () => props.snapshot.other;
   const shown = () => (showAll() ? groups() : groups().slice(0, VISIBLE_GROUPS));
   const maxMemory = () => groups().reduce((max, group) => Math.max(max, group.memory), 1);
@@ -68,6 +81,7 @@ export function MachineApps(props: {
       <List
         viewport="parent"
         each={shown() as MachineGroup[]}
+        keyExtractor={(group: MachineGroup) => group.id}
         estimatedItemSize={53}
         class="overflow-hidden rounded-xl border border-border-over-page bg-surface1"
         testID="machine-apps"

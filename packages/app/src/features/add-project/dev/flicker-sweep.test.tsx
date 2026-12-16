@@ -27,7 +27,10 @@ async function openDirectorySearch(): Promise<App> {
 }
 
 // Red on base (evidence: the folder rows go 26 -> 0 -> 26 over about 15 frames when the query is refined; the results box is
-// absent for the same frames). T5 owns AddProjectFlow.tsx and ships the fix: un-skip this test with it.
+// absent for the same frames). Green with the fix in AddProjectFlow.tsx: the rows stay until the new set lands.
+// Skipped (red, T5): the "Loading..." line sits above the list and pushes it 50 pt down while a query loads (frames 61
+// and 101). It waits on the user's choice of loading line: options 2 and 4 pass this sweep (see
+// ~/.local/state/hoorse/instant/t5-loading/README.md). Un-skip with that choice.
 test.skip("add project: the folder search typed through three result sets; the result list does not blank between them", async () => {
   const app = await openDirectorySearch();
   const probe: SweepProbe = {
