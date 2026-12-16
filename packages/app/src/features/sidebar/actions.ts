@@ -109,11 +109,14 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
   };
   // The host's pin time of the chat, or null (session-actions.ts `pinnedAt`); an archived session is never pinned.
   const pinnedAt = () => state.host(node())?.sessionPinnedAt(node().session.id) ?? null;
+  // A host that is away answers nothing: the actions that write to it are off until it is back.
+  const online = () => !!state.host(node())?.connected();
   return {
     pending,
+    online,
     // A nested child has no row of its own; only a top-level chat is pinned, and only a daemon that keeps
     // Wait for the host's marks snapshot before offering Pin.
-    canPin: () => !!state.host(node())?.pinsSupported() && !node().session.time.archived && !pending() && !nodeNested(node()),
+    canPin: () => online() && !!state.host(node())?.pinsSupported() && !node().session.time.archived && !pending() && !nodeNested(node()),
     pinnedAt,
     pinned: () => pinnedAt() !== null,
     pinPending: () => state.operation(node()) === "pin",
@@ -151,14 +154,14 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
         .finally(() => state.setOperation(current, null));
     },
     togglePin: () => void run("pin", () => hostOf().setPin(node().session.id, pinnedAt() === null)),
-    canMovePin: (direction: "above" | "below") => !pending() && state.model.canMovePin(node(), direction),
+    canMovePin: (direction: "above" | "below") => online() && !pending() && state.model.canMovePin(node(), direction),
     movePin: (direction: "above" | "below") => void run("pin", () => state.model.movePin(node(), direction)),
     archive: () => void run("archive", () => archiveSession(state, node())),
     copyId: () => copySessionId(node().session.id),
     /** Only the local daemon's folders open: a remote host's path names whatever sits here. */
     canOpenFolder: () => hasDesktopOpenBridge() && state.host(node())?.entry().kind === "local" && !!node().session.location.directory.trim(),
     openFolder: () => openInFileManager(node().session.location.directory),
-    canRename: () => !node().session.time.archived && !pending(),
+    canRename: () => online() && !node().session.time.archived && !pending(),
     beginRename: () => {
       const current = node();
       // In place on a pointer layout; in the rename sheet on touch (useRowRename: `!isTouchPlatform`).
@@ -331,6 +334,11 @@ function selectedNode(state: SidebarState): SessionNode | null {
 export function registerSidebarActions(state: SidebarState): () => void {
   // One walk of the tree per selection or tree change, for the four `when`s below (each a walk of every row).
   const selected = computed(() => selectedNode(state));
+  // A host that is away answers no write: Archive and Rename wait for it.
+  const selectedOnline = () => {
+    const node = selected();
+    return node !== null && !!state.host(node)?.connected();
+  };
   const forSelected = (run: (actions: SessionActions) => void) => () => {
     const node = selected();
     if (node) run(sessionActions(state, () => node));
@@ -341,7 +349,7 @@ export function registerSidebarActions(state: SidebarState): () => void {
     // keyWhen "always": Cmd+Shift+A also fires from the composer (its binding has no
     // focus restriction); NSH's Auto rule keeps mod+shift+a out of text inputs, so without this
     // the shortcut is dead whenever the composer has the focus.
-    { id: "session.archive", keyWhen: "always", when: () => selected() !== null, run: forSelected((a) => a.archive()) },
+    { id: "session.archive", keyWhen: "always", when: () => selectedOnline(), run: forSelected((a) => a.archive()) },
     {
       id: "session.mark-done",
       when: () => {
@@ -354,7 +362,7 @@ export function registerSidebarActions(state: SidebarState): () => void {
       id: "session.rename",
       when: () => {
         const node = selected();
-        return node !== null && !node.session.time.archived;
+        return node !== null && !node.session.time.archived && selectedOnline();
       },
       // Cmd+Shift+R and the palette's Rename open the rename sheet (docs/keyboard-shortcuts.md);
        // only a sidebar row's own Rename edits in place (beginRename above).

@@ -112,6 +112,34 @@ describe("replica v3 sidebar seed", () => {
     }
   });
 
+  test("updatedAt: the saved time at a cold start, the moment the host went away after a sync, saved for the next launch", async () => {
+    const storage = memoryTailStorage();
+    const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });
+    const savedAt = NOW - 3 * 3_600_000;
+    await createReplicaStore(storage, "local").save(fixtureReplica(fake, { at: savedAt }));
+    const { host, link } = coldHost(fake, storage);
+    try {
+      expect(host.updatedAt()).toBeNull();
+      await until(() => host.sessions().length > 0, "the replica seed");
+      expect(host.updatedAt()).toBe(savedAt);
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the session list");
+      const before = Date.now();
+      link.setStatus("offline");
+      await until(() => host.updatedAt() !== savedAt, "the stamp at disconnect");
+      expect(host.updatedAt()!).toBeGreaterThanOrEqual(before);
+      // The next cold start reads it from storage.
+      let stored = 0;
+      for (let attempt = 0; attempt < 200 && stored < before; attempt++) {
+        stored = (await createReplicaStore(storage, "local").load())?.at ?? 0;
+        await sleep(5);
+      }
+      expect(stored).toBeGreaterThanOrEqual(before);
+    } finally {
+      host.dispose();
+    }
+  });
+
   test("a v2 replica is left untouched and ignored", async () => {
     const storage = memoryTailStorage();
     const fake = new FakeTransport(buildFixture(NOW), { streamDelayMs: 1 });

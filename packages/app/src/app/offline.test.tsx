@@ -55,3 +55,46 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     app.dispose();
   }, 120_000);
 }
+
+const NOTE = /^Offline · last updated /;
+
+for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
+  test(`${name}: a cold launch offline says how old the data is, and keeps Send off with the reason`, async () => {
+    const saved = await warm(window);
+    const app = await open(ENTRY, { ...window, storage: { ...saved, [START_KEY]: "offline" } });
+    await app.waitFor("id:user-message", { timeout: 20_000 });
+    await app.waitFor("id:session-service-disconnected");
+    const note = app.texts().find((text) => text.includes("Send is off until the host is back."));
+    expect(note).toMatch(NOTE);
+    // The stamp is the replica's save time, not "now" (a launch with no network has nothing newer).
+    expect(note).toMatch(/last updated \d{1,2}:\d{2}/);
+    await app.type("id:message-input", "A draft the network can wait for");
+    expect(app.enabled("id:message-input-send-button")).toBe(false);
+    expect(app.value("id:message-input")).toBe("A draft the network can wait for");
+    app.dispose();
+  }, 120_000);
+}
+
+test("desktop: the sidebar says the host is offline and its rows cannot write", async () => {
+  const saved = await warm(DESKTOP);
+  const app = await open(ENTRY, { ...DESKTOP, storage: { ...saved, [START_KEY]: "offline" } });
+  await app.waitFor("id:sidebar-offline-note");
+  expect(app.texts().some((text) => NOTE.test(text))).toBe(true);
+  // The row's menu keeps Copy session ID and drops what writes to the host.
+  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
+  await app.waitFor("id:sidebar-workspace-menu-copy-id-ses_fx_idle");
+  expect(app.enabled("id:sidebar-workspace-menu-archive-ses_fx_idle")).toBe(false);
+  expect(app.count("id:sidebar-workspace-menu-rename-ses_fx_idle")).toBe(0);
+  expect(app.count("id:sidebar-workspace-menu-pin-ses_fx_idle")).toBe(0);
+  app.dispose();
+});
+
+test("desktop: the note goes when the host is back", async () => {
+  const saved = await warm(DESKTOP);
+  const app = await open(ENTRY, { ...DESKTOP, storage: { ...saved, [START_KEY]: "offline" } });
+  await app.waitFor("id:sidebar-offline-note");
+  await app.press("id:offline-go-online");
+  await app.waitFor("id:sidebar-offline-note", { state: "gone", timeout: 20_000 });
+  await app.waitFor("id:session-service-disconnected", { state: "gone" });
+  app.dispose();
+});

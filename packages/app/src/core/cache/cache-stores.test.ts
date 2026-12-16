@@ -255,6 +255,18 @@ describe("replica store", () => {
     expect(await other.load()).toEqual({ catalog: [], pending: {} });
   });
 
+  test("the save time round-trips; an envelope without one loads without it, a malformed one is dropped", async () => {
+    const storage = memoryTailStorage();
+    const store = createReplicaStore(storage, "h");
+    await store.save({ catalog: [testSession("ses_1")], pending: {}, at: 1_700_000_000_000 });
+    expect((await store.load())?.at).toBe(1_700_000_000_000);
+    await store.save({ catalog: [testSession("ses_1")], pending: {} });
+    expect((await store.load())?.at).toBeUndefined();
+    const key = [...storage.values.keys()].find((name) => name.startsWith("opencode-replica:h:"))!;
+    storage.values.set(key, storage.values.get(key)!.replace(/^\{/, '{"at":"yesterday",'));
+    expect(await store.load()).toBeNull();
+  });
+
   test("boundReplica keeps at most the catalog cap and only pending for named chats", () => {
     const catalog = Array.from({ length: REPLICA_CATALOG + 50 }, (_, index) => ({
       id: `ses_${index}`,

@@ -354,6 +354,11 @@ export class HostStore {
   private replicaInvalidated = false;
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * When the data shown was last known current (tracked): the replica's save time at a cold start, then the moment
+   * the host went away, so an offline note can say how old it is. Null until a replica or a sync gives one.
+   */
+  private readonly updatedAtSignal = signal<number | null>(null);
   /** Open chats whose newest page changed since the last save. */
   private tailDirty = new Set<SessionTimeline>();
   private tailTimer: ReturnType<typeof setTimeout> | undefined;
@@ -443,6 +448,8 @@ export class HostStore {
   // ---- reads (all tracked) ----
 
   readonly phase: Accessor<HostPhase> = () => this.phaseSignal();
+  /** When the data shown was last known current, or null (tracked; see `updatedAtSignal`). */
+  readonly updatedAt: Accessor<number | null> = () => this.updatedAtSignal();
   readonly error: Accessor<string | null> = () => this.errorSignal();
   readonly connected: Accessor<boolean> = () => this.link.status() === "online";
   /**
@@ -808,6 +815,7 @@ export class HostStore {
     this.replicaTimer = undefined;
     this.replicaInvalidated = true;
     this.catalogSynced = false;
+    this.updatedAtSignal.set(null);
     this.syncSeq++;
     const seed = this.replicaSeed;
     if (seed) {
@@ -856,6 +864,7 @@ export class HostStore {
     const answers = { ...this.foldersAnsweredSignal() };
     let answersChanged = false;
     batch(() => {
+      if (replica.at !== undefined && this.updatedAtSignal() === null) this.updatedAtSignal.set(replica.at);
       if (this.sessionsSignal().size === 0 && replica.catalog.length)
         this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
       const permissions = new Map<string, readonly PermissionRequest[]>();
@@ -948,7 +957,10 @@ export class HostStore {
       for (const [directory, entry] of this.foldersSignal()) {
         if (entry.identity !== undefined && named.has(directory)) folders[directory] = entry.identity;
       }
-      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder };
+      // Connected, the data is current now; away, it is as old as when the host went.
+      const at = this.connected() ? Date.now() : (this.updatedAtSignal() ?? undefined);
+      if (at !== undefined && this.connected()) this.updatedAtSignal.set(at);
+      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder, ...(at !== undefined ? { at } : {}) };
     });
     await this.replica.save(replica).catch((failure: unknown) =>
       console.warn("OpenCode stored replica could not be written", failure),
@@ -2420,6 +2432,11 @@ export class HostStore {
       this.marksRead = null;
       // Statuses read "unknown" until the next snapshot; data is kept for display.
       if (this.phaseSignal() === "syncing") this.phaseSignal.set("disconnected");
+      // What is shown is as old as this moment; saved, so the next launch says so too.
+      if (this.catalogSynced) {
+        this.updatedAtSignal.set(Date.now());
+        this.saveReplica();
+      }
     }
   }
 

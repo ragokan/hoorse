@@ -37,6 +37,8 @@ export interface CachedReplica {
   folders?: Readonly<Record<string, SidebarFolderIdentity | null>>;
   hiddenProjectIDs?: readonly string[];
   controlFolder?: string | null;
+  /** When it was saved: the "last updated" an offline launch shows (absent in an envelope an older build wrote). */
+  at?: number;
 }
 
 /** One host's replica envelope over the tail storage (the tails' backend: files where the device has them, Storage otherwise). */
@@ -162,7 +164,11 @@ function parseReplica(raw: string, chars: number): CachedReplica | null {
         !Array.isArray(entry.forms) || !entry.forms.every((item) => form(item, sessionID))) return null;
     pending.set(sessionID, { permissions: entry.permissions, forms: entry.forms });
   }
-  const extra: Pick<CachedReplica, "projects" | "folders" | "hiddenProjectIDs" | "controlFolder"> = {};
+  const extra: Pick<CachedReplica, "projects" | "folders" | "hiddenProjectIDs" | "controlFolder" | "at"> = {};
+  if ("at" in parsed) {
+    if (!number(parsed.at)) return null;
+    extra.at = parsed.at;
+  }
   if ("projects" in parsed) {
     if (!Array.isArray(parsed.projects) || !parsed.projects.every(projectEntry)) return null;
     extra.projects = parsed.projects as CatalogProject[];
@@ -213,6 +219,7 @@ export function boundReplica(replica: CachedReplica, chars = REPLICA_CHARS): str
     const ids = new Set(catalog.map((info) => info.id));
     const pending = Object.fromEntries(compact.filter(([id]) => ids.has(id)));
     const payload: Record<string, unknown> = { v: REPLICA_VERSION, catalog, pending };
+    if (replica.at !== undefined) payload.at = replica.at;
     if (projects !== undefined) payload.projects = projects;
     if (folders !== undefined) payload.folders = folders;
     if (hidden !== undefined) payload.hiddenProjectIDs = hidden;
