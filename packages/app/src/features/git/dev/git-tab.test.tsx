@@ -89,6 +89,52 @@ test("phone: the side sheet shows Files, Git and + in that order, with Git selec
   expect(app.accessibility("id:side-panel-tab-git")?.selected).toBe(true);
   expect(app.count("id:side-panel-tab-git-close")).toBe(0);
   expect(app.texts()).toContain("Git");
+  // The tab row names the panel: the sheet has no title row of its own, so "Git" reads once, and the row (the
+  // sheet's header) is a tab tall with the close X in it.
+  expect(app.texts().filter((text) => text === "Git").length).toBe(1);
+  const header = app.layout("id:side-panel-sheet-header")!;
+  expect(header.height).toBeLessThanOrEqual(40);
+  const close = app.layout("id:side-panel-sheet-close")!;
+  expect(close.width).toBe(28);
+  expect(close.y).toBeGreaterThanOrEqual(header.y);
+  expect(close.y + close.height).toBeLessThanOrEqual(header.y + header.height);
+  app.dispose();
+});
+
+test("phone: the Git tab in the sheet is compact: a 32 pt toolbar, the 44 pt primary Commit, secondary buttons at 32 on one row", async () => {
+  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:git-file-list");
+  await app.waitFor("id:git-commit-box");
+  const box = (id: string) => app.layout("id:" + id)!;
+  // The toolbar's buttons are 32 pt boxes (the press area stays 44); the bar is 40 tall.
+  expect(box("git-refresh").width).toBe(32);
+  expect(box("git-refresh").height).toBe(32);
+  expect(box("git-toolbar").height).toBeLessThanOrEqual(41);
+  // The primary keeps its 44 pt; the two secondary actions share a row at the compact height.
+  expect(box("git-commit-submit").height).toBe(44);
+  expect(box("git-commit-stage-all").height).toBe(32);
+  expect(box("git-commit-push").height).toBe(32);
+  expect(box("git-commit-stage-all").y).toBe(box("git-commit-push").y);
+  // The message field starts at two lines and grows with its text.
+  expect(box("git-commit-message").height).toBeLessThan(80);
+  app.dispose();
+});
+
+test("phone: a clean working tree is one line in the sheet, with the commit box right under it", async () => {
+  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  await app.waitFor("id:session-composer", { timeout: 15000 });
+  await app.waitFor("id:composer-diff-stat-pill");
+  await app.host.send("git.edit", { directory: FOLDERS.aurora, files: [] });
+  await app.press("id:composer-diff-stat-pill");
+  await app.waitFor("id:git-clean-tree");
+  expect(app.shows("text:This repository's working tree is clean.")).toBe(false);
+  const clean = app.layout("id:git-clean-tree")!;
+  expect(clean.height).toBeLessThanOrEqual(48);
+  const commit = app.layout("id:git-commit-box")!;
+  expect(commit.y - (clean.y + clean.height)).toBeLessThanOrEqual(1);
   app.dispose();
 });
 
