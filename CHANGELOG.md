@@ -8,6 +8,10 @@ What each version changed, newest first.
 - **Chats reopen where you stopped reading:** a chat left scrolled up keeps its row and how far into it you
   were, across a refresh (Cmd+R), a relaunch and a chat switch, and reopens on the same lines. A chat left at
   its end still opens at its end, and a row that is gone opens at the end.
+- **Subagent needs stay on the subagent:** a subagent's open `needs_user` item no longer adds to the Dock
+  badge, the Command Center's folder status, or its parent's row and the sidebar's Needs input group, as its push
+  already does not. It still shows on the subagent's own row and in its Work card. A root's needs, and a
+  subagent's permission or question, count as before.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

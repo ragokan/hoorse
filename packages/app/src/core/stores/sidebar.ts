@@ -41,6 +41,7 @@ import {
   statusIconModel,
   type StatusBucket,
   type StatusModel,
+  workNeedsUser,
 } from "../model/status";
 
 const PREFS_KEY = "core.sidebar.v1";
@@ -234,9 +235,11 @@ export function rollupBuckets(
 ) {
   const byId = new Map(hosts.map((host) => [host.id, host]));
   const buckets = new Map<SessionNode, StatusBucket>();
+  // What each row rolls up to its parent: a nested child's open needs_user item is its own, so it stays out.
+  const rolled = new Map<SessionNode, StatusBucket>();
   const visit = (row: SessionNode, parent?: SessionNode): StatusBucket => {
     const node = sidebarRowSource(row);
-    const known = buckets.get(node);
+    const known = rolled.get(node);
     if (known) return known;
     const host = byId.get(node.serverId);
     const connected = !!host?.connected();
@@ -251,9 +254,14 @@ export function rollupBuckets(
       : purpose === "quietness"
         ? nodeOwnQuietness(node.session, nested, sources)
         : nodeOwnBucket(node.session, nested, sources);
+    const up =
+      purpose === "display" && nested && sources && workNeedsUser(node.session)
+        ? nodeOwnBucket(node.session, nested, { ...sources, countNeedsUser: false })
+        : own;
     const children = node.children.map((child) => visit(child, node));
-    const bucket = connected ? rollupSessionStatus(own, children) : "unknown";
-    buckets.set(node, bucket);
+    buckets.set(node, connected ? rollupSessionStatus(own, children) : "unknown");
+    const bucket = connected ? rollupSessionStatus(up, children) : "unknown";
+    rolled.set(node, bucket);
     return bucket;
   };
   for (const root of roots) visit(root);

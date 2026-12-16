@@ -84,7 +84,9 @@ activity and a Side chat tab's unread dot leave out a session's unread completio
 unarchived catalog descendant is busy or retrying, or owns a running job of any kind: shell, Code
 Mode, subagent launch or media. OpenCode wakes the session when that work reports, so the completion
 counts once, after its last turn; the sidebar shows Waiting meanwhile. The dock does not count a
-nested child's unread but still counts its human input and usage limit. Needs input, failure and
+nested child's unread or its needs_user item, but still counts its human input and usage limit. A
+child's needs_user item stays on its own row and in its Work card; it does not move its parent's row or
+the sidebar's status groups. Needs input, failure and
 usage limit count at once. The phone app icon carries no badge, and the app shows no in-app
 completion banner. See [`readSettledActivities`](../packages/app/src/core/model/status.ts).
 
