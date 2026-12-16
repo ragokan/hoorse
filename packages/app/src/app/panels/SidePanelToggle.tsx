@@ -2,7 +2,7 @@
 // (resolveSidePanelToggleOwner): with the window's traffic lights, the column draws its own at the
 // right of its tab rail while it shows, and a screen header draws one only while the panel is
 // hidden; without them, the header always does.
-import { type JSX, View } from "nsh";
+import { type JSX, untracked, View } from "nsh";
 import { HeaderToggleButton, tooltipKeys } from "../headers";
 import { focusModeActive } from "../layout/panel-state";
 import { isCompact } from "../platform/form-factor";
@@ -10,7 +10,7 @@ import { UiText } from "../ui";
 import { hasTopLeftWindowControls } from "../window/chrome";
 import { isSidePanelShowing, sidePanelPresentation } from "./presentation";
 import { sidePanelSuppressed } from "./active";
-import { hideSidePanel, revealSidePanel, sidePanel, sidePanelSheetOpen, type SidePanelScope } from "./side-panel-store";
+import { hideSidePanel, revealSidePanel, selectSidePanelTab, sidePanel, sidePanelSheetOpen, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
 
 /** The scope's panel shows (isSidePanelShowing): the open column outside focus mode, or the raised sheet; not suppressed (reactive). */
 export function sidePanelShowing(scope: SidePanelScope): boolean {
@@ -44,6 +44,19 @@ function ToggleCountBadge(props: { count: () => number }): JSX.Element {
   );
 }
 
+/**
+ * The header button's press. Hiding hides. Showing a sheet (the phone) lands on Work, whichever tab was
+ * used last; a session with no Work tab keeps its tab, since selecting a tab that is not shown does nothing.
+ * The column and every other way in (a file link, the Git pill) keep the tab they name.
+ */
+export function pressSidePanelToggle(scope: SidePanelScope): void {
+  if (sidePanelShowing(scope)) {
+    hideSidePanel(scope);
+    return;
+  }
+  if (untracked(sidePanelPresentation) === "sheet") selectSidePanelTab(scope, WORK_TAB_ID);
+  revealSidePanel(scope);
+}
 /** The toggle (`panel`, "Toggle side panel" with ⌘L), drawn where its owner says. */
 export function SidePanelToggle(props: SidePanelToggleProps): JSX.Element {
   const expanded = () => sidePanelShowing(props.scope);
@@ -62,7 +75,7 @@ export function SidePanelToggle(props: SidePanelToggleProps): JSX.Element {
           tooltipSide="left"
           accessibilityLabel={expanded() ? "Hide side panel" : "Show side panel"}
           testID="side-panel-toggle"
-          onPress={() => (expanded() ? hideSidePanel(props.scope) : revealSidePanel(props.scope))}
+          onPress={() => pressSidePanelToggle(props.scope)}
         />
         <If when={count()}>{(value) => <ToggleCountBadge count={value} />}</If>
       </View>

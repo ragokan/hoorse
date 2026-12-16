@@ -232,6 +232,36 @@ test("phone: the toggle carries the count, Agent actions starts with Work, and W
   await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
 }, 60_000);
 
+test("phone: the header button opens the sheet on Work, whichever tab was open last; the column keeps its tab", async () => {
+  using phone = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await phone.waitFor("id:session-header >> id:compact-header");
+  const selected = (app: App, tab: string) => app.accessibility(`id:side-panel-tab-${tab}`)?.selected === true;
+  await phone.press("id:side-panel-toggle");
+  await phone.waitFor("id:side-panel-sheet >> id:work-card");
+  expect(selected(phone, "work")).toBe(true);
+  // Switching inside the open sheet works as before.
+  await phone.press("id:side-panel-tab-git");
+  await phone.waitUntil(() => selected(phone, "git"));
+  await phone.press("id:side-panel-sheet-close");
+  await phone.waitUntil(() => !phone.shows("id:side-panel-sheet"));
+  // The next press lands on Work again, not on Git.
+  await phone.press("id:side-panel-toggle");
+  await phone.waitFor("id:side-panel-sheet");
+  await phone.waitUntil(() => selected(phone, "work"));
+  expect(selected(phone, "git")).toBe(false);
+
+  // The column (desktop, iPad) keeps the tab it had.
+  using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await mac.press("id:side-panel-toggle");
+  await mac.waitFor("id:side-panel-tab-git");
+  await mac.press("id:side-panel-tab-git");
+  await mac.waitUntil(() => selected(mac, "git"));
+  await mac.press("id:side-panel-toggle");
+  await mac.waitUntil(() => !mac.shows("id:side-panel-tab-git"));
+  await mac.press("id:side-panel-toggle");
+  await mac.waitFor("id:side-panel-tab-git");
+  expect(selected(mac, "git")).toBe(true);
+}, 60_000);
 test("no content: no Work button, no Work tab, no phone count and no Work menu item", async () => {
   using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: "ses_fx_idle" } });
   await mac.waitFor("id:session-header");
