@@ -59,6 +59,16 @@ A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
 back to the branch's pull request.
 
+A repository lists its other worktrees under it, never as checkouts of their own: a folder that holds
+checkouts shows each main repository once, and the session's own repository (or the worktree the chat
+is in) shows the rest of its worktrees under its rows. The first 3 show, with "N more worktrees"
+unfolding the rest (the plugin sends at most 16: the ones with uncommitted files or unpushed commits
+first, then the most recently used, and the count says how many exist). A worktree row is its folder's
+name, its files and ahead marks, and its branch when that differs from the name. A main repository whose
+worktrees have work shows even when it is clean itself. The fields (`worktrees`, `worktreeList`) are
+optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
+own, still draws.
+
 ## Attention
 
 A session with an open `needs_user` item shows as `needs_input` in the sidebar, like a pending

@@ -54,6 +54,13 @@ const branchPr = {
   },
 } as const;
 
+const linkedWorktree = {
+  type: "object",
+  additionalProperties: false,
+  required: ["path", "name", "branch", "ahead", "files"],
+  properties: { path: text, name: text, branch: nullableText, ahead: count, files: count },
+} as const;
+
 const checkoutState = {
   type: "object",
   additionalProperties: false,
@@ -92,6 +99,8 @@ const checkoutState = {
     },
     pr: { anyOf: [branchPr, { type: "null" }] },
     remote: text,
+    worktrees: count,
+    worktreeList: { type: "array", maxItems: 16, items: linkedWorktree },
   },
 } as const;
 
@@ -99,7 +108,7 @@ const otherCheckout = {
   type: "object",
   additionalProperties: false,
   required: ["path", "name", "rel", "branch"],
-  properties: { path: text, name: text, rel: text, branch: nullableText },
+  properties: { path: text, name: text, rel: text, branch: nullableText, worktrees: count },
 } as const;
 
 const repoState = {

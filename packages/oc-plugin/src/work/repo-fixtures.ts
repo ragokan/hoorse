@@ -221,3 +221,46 @@ export async function createPlainFolder(root: string, name = "plain"): Promise<s
   await writeFile(join(dir, "notes.txt"), "not a repository\n");
   return dir;
 }
+
+export interface WorktreesFixture {
+  /** The folder that holds the main repository, three of its linked worktrees and a standalone repository. */
+  folder: string;
+  main: string;
+  /** Linked worktree with an untracked file (1 uncommitted file). */
+  dirty: string;
+  /** Linked worktree one commit ahead of its upstream. */
+  ahead: string;
+  /** Clean linked worktree. */
+  clean: string;
+  standalone: string;
+}
+
+/** Add a linked worktree of `main` at `dir` on a new branch. */
+export async function addWorktree(main: string, dir: string, branch: string): Promise<string> {
+  await fixtureGit(main, "worktree", "add", "-b", branch, dir);
+  return dir;
+}
+
+/** A main repository with three linked worktrees (dirty, ahead, clean) beside a standalone repository. */
+export async function createWorktreesFixture(
+  root: string,
+  name = "farm",
+): Promise<WorktreesFixture> {
+  const folder = join(root, name);
+  await mkdir(folder, { recursive: true });
+  const main = await createFixtureRepo(folder, "main", { subject: "Main repository" });
+  const standalone = await createFixtureRepo(folder, "solo", { subject: "Standalone" });
+  const bare = join(root, `${name}-upstream.git`);
+  await mkdir(bare, { recursive: true });
+  await fixtureGit(bare, "init", "--bare", "-b", "main");
+  await fixtureGit(main, "remote", "add", "backup", bare);
+  const dirty = await addWorktree(main, join(folder, "main-dirty"), "dirty");
+  await writeFile(join(dirty, "wip.txt"), "work in progress\n");
+  const ahead = await addWorktree(main, join(folder, "main-ahead"), "ahead");
+  await fixtureGit(ahead, "push", "-u", "backup", "ahead");
+  await writeFile(join(ahead, "next.txt"), "next\n");
+  await fixtureGit(ahead, "add", "next.txt");
+  await fixtureGit(ahead, "commit", "-m", "Unpushed in a worktree");
+  const clean = await addWorktree(main, join(folder, "main-clean"), "clean");
+  return { folder, main, dirty, ahead, clean, standalone };
+}

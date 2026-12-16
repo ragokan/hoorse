@@ -63,6 +63,61 @@ test("more checkouts unfold", async () => {
   await app.waitFor("id:work-checkout-other-docker");
 });
 
+test("a repository lists its worktrees under it: the first three, then a toggle for the rest", async () => {
+  using app = await start("farm", "column");
+  await app.waitFor("id:work-checkout-hoorse");
+  expect(app.shows("id:work-checkout-worktrees-hoorse")).toBe(true);
+  expect(app.shows("text:46 worktrees")).toBe(true);
+  // Each worktree is a nested row with its marks; a branch that differs from the folder shows beneath it, a detached HEAD says so.
+  expect(app.shows("id:work-worktree-font-weight")).toBe(true);
+  expect(app.shows("text:39 files")).toBe(true);
+  expect(app.shows("id:work-worktree-branch-font-weight")).toBe(false);
+  expect(app.shows("id:work-worktree-bundled-fonts")).toBe(true);
+  expect(app.shows("text:31 files · ↑1")).toBe(true);
+  expect(app.shows("text:fonts/bundled")).toBe(true);
+  expect(app.shows("text:detached HEAD")).toBe(true);
+  // Only the first three; no worktree is a checkout of its own.
+  expect(app.shows("id:work-worktree-bun-15")).toBe(false);
+  expect(app.shows("id:work-checkout-wt-01")).toBe(false);
+  expect(app.shows("id:work-checkout-font-weight")).toBe(false);
+  expect(app.shows("text:43 more worktrees")).toBe(true);
+  // Repositories without worktrees carry no note; the clean ones stay behind "4 more checkouts".
+  expect(app.shows("id:work-checkout-worktrees-warper")).toBe(false);
+  expect(app.shows("text:4 more checkouts")).toBe(true);
+  // Unfolding lists the rest the plugin sent (16 of 46) and says how many it left out.
+  await app.press("id:work-worktrees-more-hoorse");
+  await app.waitFor("id:work-worktree-bun-15");
+  expect(app.shows("text:4 files · ↑4")).toBe(false);
+  expect(app.shows("text:2 files · ↑4")).toBe(true);
+  expect(app.shows("id:work-worktrees-unlisted-hoorse")).toBe(true);
+  expect(app.shows("text:+ 30 not listed")).toBe(true);
+  await app.press("id:work-worktrees-more-hoorse");
+  await app.waitFor("id:work-worktree-bun-15", { state: "gone" });
+});
+
+test("a session in a worktree shows the repository's other worktrees under its four rows", async () => {
+  using app = await start("tree-worktrees", "column");
+  await app.waitFor("id:work-tree-worktrees");
+  expect(app.shows("text:5 other worktrees")).toBe(true);
+  expect(app.shows("id:work-worktree-hoorse-fonts")).toBe(true);
+  expect(app.shows("id:work-worktree-hoorse")).toBe(true);
+  expect(app.shows("id:work-worktree-hoorse-chat-width")).toBe(true);
+  expect(app.shows("id:work-worktree-hoorse-scroll")).toBe(false);
+  await app.press("id:work-worktrees-more-hoorse");
+  await app.waitFor("id:work-worktree-hoorse-scroll");
+  expect(app.shows("text:detached HEAD")).toBe(true);
+  expect(app.shows("id:work-worktree-hoorse-bun")).toBe(true);
+});
+
+test("an older plugin's answer (every worktree its own checkout) still draws, with no worktree note", async () => {
+  using app = await start("farm-before", "column");
+  await app.waitFor("id:work-checkout-font-weight");
+  expect(app.shows("id:work-checkout-worktrees-hoorse")).toBe(false);
+  expect(app.shows("id:work-worktree-font-weight")).toBe(false);
+  expect(app.shows("id:work-checkout-warper")).toBe(true);
+  expect(app.shows("text:31 more checkouts")).toBe(true);
+});
+
 test("a work tree shows its four rows", async () => {
   using app = await start("tree", "column");
   await app.waitFor("id:work-tree-branch");

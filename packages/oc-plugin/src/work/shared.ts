@@ -219,6 +219,35 @@ export interface BranchPr {
   checks?: ChecksSummary;
 }
 
+/** Worktrees a checkout lists at most; its `worktrees` count may be larger. */
+export const WORKTREE_LIST_MAX = 16;
+/** Worktrees a client shows before it folds the rest behind "N more". */
+export const WORKTREE_COLLAPSED = 3;
+
+/** One of a repository's other worktrees: where it is, its branch, and whether it has work. */
+export interface LinkedWorktree {
+  /** Absolute path. */
+  path: string;
+  /** The folder's name. */
+  name: string;
+  /** null while detached. */
+  branch: string | null;
+  /** Unpushed commits; 0 when it has no upstream or was not read. */
+  ahead: number;
+  /** Uncommitted files (tracked changes and untracked); 0 when clean or not read. */
+  files: number;
+}
+
+/** A checkout listed under "N more": no changes, no unpushed commits, no linked repository. */
+export interface OtherCheckout {
+  path: string;
+  name: string;
+  rel: string;
+  branch: string | null;
+  /** Linked worktrees folded into this repository. Absent from an older plugin and when there are none. */
+  worktrees?: number;
+}
+
 export interface CheckoutState {
   /** Absolute path. */
   path: string;
@@ -240,6 +269,13 @@ export interface CheckoutState {
   pr?: BranchPr | null;
   /** `owner/repo` of the origin remote when it is on GitHub. */
   remote?: string;
+  /**
+   * The repository's other worktrees (linked worktrees folded into it, or, for the session's own
+   * worktree, its main working tree and siblings): how many. Absent from an older plugin and when there are none.
+   */
+  worktrees?: number;
+  /** Up to WORKTREE_LIST_MAX of them: the ones with uncommitted files or unpushed commits first, then the most recently used. */
+  worktreeList?: LinkedWorktree[];
 }
 
 export type RepoState =
@@ -251,7 +287,7 @@ export type RepoState =
       /** Checkouts that match a linked repository or have changes or unpushed commits, busiest first. */
       shown: CheckoutState[];
       /** The rest, drawn when "N more" unfolds. */
-      others: { path: string; name: string; rel: string; branch: string | null }[];
+      others: OtherCheckout[];
     };
 
 export interface WorkStateRequest {
@@ -266,6 +302,20 @@ export interface WorkStateResponse {
 }
 
 // ---- strings every client draws ----
+
+/** "1 worktree" / "3 worktrees"; "3 other worktrees" for the session's own repository. */
+export function worktreesLabel(count: number, other = false): string {
+  return `${count} ${other ? "other " : ""}${count === 1 ? "worktree" : "worktrees"}`;
+}
+
+/** What a worktree has: "3 files · ↑2", "↑1" or "1 file"; empty when it has nothing. */
+export function worktreeMarks(worktree: Pick<LinkedWorktree, "ahead" | "files">): string {
+  const parts: string[] = [];
+  if (worktree.files > 0)
+    parts.push(`${worktree.files} ${worktree.files === 1 ? "file" : "files"}`);
+  if (worktree.ahead > 0) parts.push(`↑${worktree.ahead}`);
+  return parts.join(" · ");
+}
 
 export const REVIEW_LABEL: Record<ReviewState, string> = {
   approved: "Approved",

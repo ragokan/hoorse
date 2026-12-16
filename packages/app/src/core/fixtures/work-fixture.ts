@@ -2,7 +2,7 @@
 // FakeTransport without touching the shared default fixture snapshot (existing tests count its
 // sessions and edges). Called explicitly by the Work card tests and dev entry.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
-import type { CheckoutState, RepoState, WorkRecord, WorkStateResponse } from "@hoorse/protocol/work";
+import type { CheckoutState, LinkedWorktree, RepoState, WorkRecord, WorkStateResponse } from "@hoorse/protocol/work";
 import type { FakeTransport } from "./fake-transport";
 import type { SessionInfo } from "../types";
 
@@ -18,6 +18,8 @@ export const WORK_IDS = {
   noGh: "ses_fx_work_nogh",
   /** A session whose links carry watches (an issue with comment and close, a pull request with checks, review and merge, an unwatched pull request). Seeded only with `watched`. */
   watched: "ses_fx_work_watch",
+  /** A session in a folder like ~/coding: a few repositories and one with dozens of linked worktrees. Seeded only with `farm`. */
+  farm: "ses_fx_work_farm",
 } as const;
 
 const MIN = 60_000;
@@ -58,7 +60,73 @@ export const WORK_FIXTURE = {
     projectID: "prj_rendair",
     parentID: undefined as string | undefined,
   },
+  farm: {
+    sessionID: WORK_IDS.farm,
+    title: "Tidy the font weights",
+    directory: "/Users/demo/coding",
+    projectID: "prj_coding",
+    parentID: undefined as string | undefined,
+  },
 };
+
+/** The linked worktrees of `hoorse` in the farm fixture: [name, branch, ahead, files]. The first four have uncommitted files. */
+const FARM_WORKTREES: ReadonlyArray<readonly [string, string | null, number, number]> = [
+  ["font-weight", "font-weight", 0, 39],
+  ["bundled-fonts", "fonts/bundled", 1, 31],
+  ["gpui-compare", null, 0, 14],
+  ["bun-15", "bun/1.5", 4, 2],
+  ...["background-pill", "beta17-fixes", "chat-width-900", "ci-fix-android", "composer-radius-8", "composer-smaller", "composer-weight", "flicker-expand", "font-smoothing-auto", "image-controls", "messages-rail", "no-permanent", "design-tokens", "gate-split", "instant-native", "mem-stable"].map((name, index): readonly [string, string | null, number, number] => [name, name, 1 + (index % 2), 0]),
+  ...Array.from({ length: 26 }, (_, index): readonly [string, string | null, number, number] => [`wt-${String(index + 1).padStart(2, "0")}`, `wt-${String(index + 1).padStart(2, "0")}`, 0, 0]),
+];
+
+/**
+ * The farm session's repository state: a folder with a few repositories and one main repository
+ * ("hoorse") with 46 linked worktrees. "after" is what the plugin answers now (each main once, its
+ * worktrees counted, the busiest three named); "before" is what an older plugin answers (every
+ * worktree a checkout of its own), which the app still draws.
+ */
+export function workFarmRepo(shape: "before" | "after", now = Date.now()): RepoState {
+  const repo = (name: string, branch: string | null, ahead: number, files: number, extra: Partial<CheckoutState> = {}, rel = name): CheckoutState => ({
+    path: `/Users/demo/coding/${rel}`,
+    name,
+    rel,
+    branch,
+    upstream: branch ? `origin/${branch}` : null,
+    ahead,
+    behind: 0,
+    files,
+    added: files * 3,
+    removed: files,
+    last: { sha: "8789c9c", subject: "Pin Move to background to the right of the pill row", at: now - 3 * 60 * MIN },
+    ...extra,
+  });
+  const other = (name: string, branch: string | null, rel = name) => ({ path: `/Users/demo/coding/${rel}`, name, rel, branch });
+  if (shape === "after") {
+    // Listed under the repository: the ones with work first (the plugin lists at most 16 of the 46).
+    const list: LinkedWorktree[] = FARM_WORKTREES.map(([name, branch, ahead, files]) => ({ path: `/Users/demo/coding/hoorse-wt/${name}`, name, branch, ahead, files }))
+      .toSorted((a, b) => b.files - a.files || b.ahead - a.ahead)
+      .slice(0, 16);
+    return {
+      kind: "checkouts",
+      root: "coding",
+      shown: [
+        repo("warper", "main", 0, 9),
+        repo("orber", "main", 0, 2),
+        repo("hoorse", "beta/0.1.1", 0, 0, { worktrees: FARM_WORKTREES.length, worktreeList: list }),
+      ],
+      others: [other("awake", "main"), other("godwito", "main"), other("golearn", "main"), other("gopad", "main")],
+    };
+  }
+  const worktreeCheckouts = FARM_WORKTREES.map(([name, branch, ahead, files]) => repo(name, branch, ahead, files, {}, `hoorse-wt/${name}`));
+  const busy = worktreeCheckouts.filter((checkout) => checkout.files > 0 || checkout.ahead > 0);
+  const quiet = worktreeCheckouts.filter((checkout) => checkout.files === 0 && checkout.ahead === 0);
+  return {
+    kind: "checkouts",
+    root: "coding",
+    shown: [repo("warper", "main", 0, 9), repo("orber", "main", 0, 2), ...busy].toSorted((a, b) => b.files - a.files),
+    others: [other("awake", "main"), other("godwito", "main"), other("golearn", "main"), other("gopad", "main"), other("hoorse", "beta/0.1.1"), ...quiet.map((checkout) => other(checkout.name, checkout.branch, checkout.rel))],
+  };
+}
 
 /** The links fixture: #675 issue, three nested PRs; all in one repository. */
 export function workFixtureLinks(now: number) {
@@ -223,6 +291,16 @@ export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "si
   };
 }
 
+/** The work-tree fixture for a session in a linked worktree: its main working tree and two siblings listed under it. */
+export function workTreeWithWorktrees(now = Date.now()): WorkStateResponse {
+  const tree = workFixtureStates(now)[WORK_IDS.tree]!;
+  const checkout = tree.repo?.kind === "tree" ? tree.repo.checkout : null;
+  if (!checkout) return tree;
+  const wt = (name: string, branch: string | null, ahead: number, files: number): LinkedWorktree => ({ path: `/Users/demo/code/${name}`, name, branch, ahead, files });
+  const list = [wt("hoorse-fonts", "fonts/bundled", 1, 31), wt("hoorse", "beta/0.1.1", 0, 0), wt("hoorse-chat-width", "chat-width", 0, 0), wt("hoorse-scroll", null, 0, 0), wt("hoorse-bun", "bun-15", 2, 0)];
+  return { ...tree, repo: { kind: "tree", checkout: { ...checkout, worktrees: list.length, worktreeList: list } } };
+}
+
 /** The work-tree fixture with a branch pull request (a test swaps it into `transport.workStates`). */
 export function workTreeWithPr(now = Date.now()): WorkStateResponse {
   const states = workFixtureStates(now);
@@ -259,12 +337,14 @@ export interface WorkFixtureOptions {
   watched?: boolean;
   /** With `watched`: the pull request watches all five events, the longest Watching value. */
   longWatch?: boolean;
+  /** Seeds the farm session (a folder with one repository of 46 linked worktrees) as the plugin answers now ("after") or as an older plugin did ("before"). Default: not seeded. */
+  farm?: "before" | "after";
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -295,6 +375,7 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
     setMetadata(watched, record(watched.id, 1, workWatchLinks(now, options.longWatch), []));
     transport.workStates.set(WORK_IDS.watched, workWatchState(now));
   }
+  if (options.farm) transport.workStates.set(WORK_IDS.farm, { links: {}, repo: workFarmRepo(options.farm, now), gh: "ok" });
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).
   if (options.permission !== false && !transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {
     transport.permissions = [

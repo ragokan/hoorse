@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  worktreeMarks,
   checksLabel,
   readWork,
   shortRef,
   trimSharedPrefix,
   watchEventsFor,
   WORK_KEY,
+  worktreesLabel,
   type WorkRecord,
 } from "./shared.js";
 
@@ -172,4 +174,14 @@ test("a link's watch keeps the valid events once each, in order, and only the on
   expect("watch" in read(goodLink)).toBe(false);
   expect(watchEventsFor("pr")).toEqual(["checks", "review", "comment", "merge", "close"]);
   expect(watchEventsFor("issue")).toEqual(["comment", "close"]);
+});
+
+test("the worktree labels count and say what a worktree has", () => {
+  expect(worktreesLabel(1)).toBe("1 worktree");
+  expect(worktreesLabel(46)).toBe("46 worktrees");
+  expect(worktreesLabel(3, true)).toBe("3 other worktrees");
+  expect(worktreeMarks({ files: 39, ahead: 0 })).toBe("39 files");
+  expect(worktreeMarks({ files: 1, ahead: 2 })).toBe("1 file · ↑2");
+  expect(worktreeMarks({ files: 0, ahead: 1 })).toBe("↑1");
+  expect(worktreeMarks({ files: 0, ahead: 0 })).toBe("");
 });

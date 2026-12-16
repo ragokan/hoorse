@@ -496,7 +496,13 @@ ops are internal.
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
 for every session of the process. A work tree reports its own checkout. A folder that holds
 checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders and `node_modules`
-skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A folder
+skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A linked
+worktree (its `.git` is a file pointing into another repository's `.git/worktrees`) is not a checkout:
+the scan folds it into its main repository, and a main outside the scanned folder stays one row. Each
+repository, and the session's own, answers `worktrees` (how many other worktrees) and `worktreeList`
+(at most 16: those with uncommitted files or unpushed commits first, then the most recently used). The
+list is read from the repository's `.git/worktrees` files, and one `git status` per listed worktree
+(at most 48 per read) is cached for 15 seconds. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 A `watch` names events: a pull request takes `checks`, `review`, `comment`, `merge` and `close`, an issue
