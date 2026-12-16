@@ -1,5 +1,5 @@
 import { colorScheme, computed, effect, Image, View } from "nsh";
-import { RADIUS } from "../shape/radius";
+import { RADIUS } from "../design/radius";
 import { svgDataUriForScheme } from "../svg-color-scheme";
 import { DEFAULT_IDENTITY_COLOR_NAMES, type IdentityColorName } from "../tokens";
 import { UiText } from "../text";

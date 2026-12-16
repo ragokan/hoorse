@@ -34,7 +34,7 @@ Rules:
   use `UiText size="sm"` or the class maps `textSize.sm` / `lineHeight.base`. (The size tokens are `text-size-*`,
   not design.md's `font-size-*`: NSH reads every `font-*` token as a font family.)
 - **Radii are tokens**: `rounded-(--radius-control)`, `rounded-t-(--radius-container)`, `sizingRadius({ touch, pointer })` for a
-  radius per sizing. The table is `src/ui/shape/radius.ts` (the roles `control` 8, `container` 12, `small` 6, `stop` 10, `round` 8, and
+  radius per sizing. The table is `src/ui/design/radius.ts` (the roles `control` 8, `container` 12, `small` 6, `stop` 10, `round` 8, and
   the `legacy-N` radii the rule would change, kept as they were). Never `rounded-lg`, `rounded-[7px]` or a number in a style:
   `scripts/radius.test.mjs` fails on them. Change a number there and run `bun src/ui/appearance/generate-theme-json.ts`.
 - `nsh.json` `tailwind` sets `shadow-sm/md` = the popup

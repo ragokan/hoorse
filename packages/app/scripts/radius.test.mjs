@@ -1,4 +1,4 @@
-// Radius rules for packages/app/src (Trustme included): every corner radius is a token of src/ui/shape/radius.ts.
+// Radius rules for packages/app/src (Trustme included): every corner radius is a token of src/ui/design/radius.ts.
 //   node --test scripts/radius.test.mjs   (run from packages/app)
 // - no full-radius class (the owner, 2026-12-16: no rounded-full), and no token above 12;
 // - a class names a radius only as rounded[-side]-(--radius-<name>) with <name> in the table (rounded-none resets);
@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const { RADIUS, RADIUS_MAX, LEGACY_RADIUS_NAMES } = await import("../src/ui/shape/radius.ts");
+const { RADIUS, RADIUS_MAX, LEGACY_RADIUS_NAMES } = await import("../src/ui/design/radius.ts");
 
 const APP = new URL("../", import.meta.url);
 const SRC = new URL("src/", APP);
-const MODULE = "ui/shape/radius.ts";
+const MODULE = "ui/design/radius.ts";
 // The count of uses of legacy tokens today: lower it when sites move to a role, never raise it.
 const LEGACY_USES_MAX = 93;
 
@@ -64,7 +64,7 @@ test("the radius table holds no radius above 12, and a container is at least a c
 
 const CLASS = /(?<![\w-])((?:[\w-]+:)*)rounded(?:-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|ee|es))?(-[^\s"'`}]+)?(?![\w-])/g;
 
-test("a class names a radius only by a token of src/ui/shape/radius.ts", () => {
+test("a class names a radius only by a token of src/ui/design/radius.ts", () => {
   const wrong = [];
   for (const line of codeLines()) {
     for (const [all, , , rest] of line.text.matchAll(CLASS)) {

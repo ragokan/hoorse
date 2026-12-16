@@ -2,7 +2,7 @@
 // (src/app/platform/form-factor.ts, a leaf module: importing it makes no cycle); nothing here re-derives them.
 import { isCompact, touchPrimaryPointer as DEVICE_HAS_TOUCH_PRIMARY_POINTER } from "../../app/platform/form-factor";
 import { ICON_SIZE } from "../icons/Icon";
-import { radiusClass, type RadiusName } from "../shape/radius";
+import { radiusClass, type RadiusName } from "../design/radius";
 
 /**
  * Every size comes in a touch value and a pointer value. Touch values follow Apple's Human Interface Guidelines

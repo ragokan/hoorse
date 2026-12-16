@@ -1,6 +1,6 @@
 import { Canvas, createMotion, Easing, token, View } from "nsh";
 import { indicatorPhase, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
-import { circleRadius } from "../shape/radius";
+import { circleRadius } from "../design/radius";
 import type { ColorToken } from "../text";
 
 export interface SpinnerProps {

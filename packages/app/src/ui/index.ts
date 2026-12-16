@@ -43,7 +43,7 @@ export * from "./icons/FileIcon";
 export * from "./icons/Icon";
 export * from "./mobile";
 export * from "./motion";
-export { RADIUS, type RadiusName } from "./shape/radius";
+export { RADIUS, type RadiusName } from "./design/radius";
 export * from "./svg-color-scheme";
 export * from "./text";
 export {
