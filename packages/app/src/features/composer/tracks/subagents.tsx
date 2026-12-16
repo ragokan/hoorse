@@ -299,14 +299,14 @@ function StatusIcon(props: { bucket: TrackBucket | null; backdrop: "surface1" | 
       <If when={overlayDot(props.bucket)}>
         {(color) => (
           <View
-            class={`absolute rounded-xl border bg-${color()} border-${props.backdrop}`}
+            class={`absolute rounded-lg border bg-${color()} border-${props.backdrop}`}
             style={{ right: DOT_OFFSET, bottom: DOT_OFFSET, width: DOT_SIZE, height: DOT_SIZE }}
           />
         )}
       </If>
       <If when={props.bucket === "needs_input"}>
         <View
-          class="absolute items-center justify-center rounded-xl bg-status-dot-warning"
+          class="absolute items-center justify-center rounded-lg bg-status-dot-warning"
           style={{ right: ALERT_OFFSET, bottom: ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
         >
           <Icon name="circle-alert" size={STATUS_GEOMETRY.alert} color="surface0" />

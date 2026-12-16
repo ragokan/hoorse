@@ -31,7 +31,7 @@ export const MENU_STARTING_CLASS = "opacity-0 scale-[0.97]";
 
 /**
  * `popupClass` for the presentation that shows: the popup's surface, or the sheet's (a compact window, below 600 pt:
- * `MenuSheetSurface`), `SHEET_SURFACE_CLASS`: `surface0`, 12 pt top corners over the 0.52 black
+ * `MenuSheetSurface`), `SHEET_SURFACE_CLASS`: `surface0`, 28 pt top corners over the 0.52 black
  * backdrop, gorhom's handle above the items, as tall as its items up to 80 % of the window, the safe area's bottom
  * inset plus 4 under them. Reactive (the window's width).
  */
@@ -388,7 +388,7 @@ export function Submenu(props: SubmenuProps) {
               </UiText>
             </If>
             <If when={props.indicator}>
-              <View class="size-1.5 rounded-xl bg-accent" />
+              <View class="size-1.5 rounded-lg bg-accent" />
             </If>
             <Icon name="chevron-right" size={16} color="foreground-muted" />
           </View>

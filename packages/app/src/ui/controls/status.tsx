@@ -82,7 +82,7 @@ export function StatusDot(props: { color: ColorToken; size?: number; class?: str
   const size = () => props.size ?? STATUS_GEOMETRY.filledDot;
   return (
     <View
-      class={cx(`rounded-xl bg-${props.color}`, props.class)}
+      class={cx(`rounded-lg bg-${props.color}`, props.class)}
       style={{ width: size(), height: size() }}
       accessibilityElementsHidden
     />
@@ -112,12 +112,12 @@ export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToke
   });
   return (
     <View
-      class={cx("items-center justify-center rounded-xl", props.backdrop && `bg-${props.backdrop}`)}
+      class={cx("items-center justify-center rounded-lg", props.backdrop && `bg-${props.backdrop}`)}
       style={{ width: g.ringFrame, height: g.ringFrame }}
       accessibilityElementsHidden
     >
       <View
-        class={`absolute rounded-xl border-${color()}`}
+        class={`absolute rounded-lg border-${color()}`}
         style={{ width: g.ring, height: g.ring, borderWidth: g.ringStroke, opacity: g.trackOpacity }}
       />
       <View
@@ -129,11 +129,11 @@ export function StatusRing(props: { backdrop?: StatusBackdrop; color?: ColorToke
         }}
       >
         <View
-          class={`rounded-xl border-transparent border-t-${color()}`}
+          class={`rounded-lg border-transparent border-t-${color()}`}
           style={{ width: g.ring, height: g.ring, borderWidth: g.ringStroke, opacity: g.headOpacity }}
         />
       </View>
-      <View class={`rounded-xl bg-${color()}`} style={{ width: g.filledDot, height: g.filledDot }} />
+      <View class={`rounded-lg bg-${color()}`} style={{ width: g.filledDot, height: g.filledDot }} />
     </View>
   );
 }
@@ -183,7 +183,7 @@ export function StatusIcon(props: { bucket: StatusBucket | null; backdrop: Statu
       <If when={dot()}>
         {(color) => (
           <View
-            class={`absolute rounded-xl border bg-${color()} border-${props.backdrop}`}
+            class={`absolute rounded-lg border bg-${color()} border-${props.backdrop}`}
             style={{ right: ICON_DOT_OFFSET, bottom: ICON_DOT_OFFSET, width: STATUS_GEOMETRY.dot, height: STATUS_GEOMETRY.dot }}
             testID={mark()}
           />
@@ -195,7 +195,7 @@ export function StatusIcon(props: { bucket: StatusBucket | null; backdrop: Statu
           style={{ right: ICON_ALERT_OFFSET, bottom: ICON_ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
           testID={mark() ?? "status-needs-input"}
         >
-          <View class="absolute rounded-xl bg-status-dot-warning" style={{ width: ICON_ALERT_FILL, height: ICON_ALERT_FILL }} />
+          <View class="absolute rounded-lg bg-status-dot-warning" style={{ width: ICON_ALERT_FILL, height: ICON_ALERT_FILL }} />
           <Icon name="circle-alert" size={STATUS_GEOMETRY.alert} color="surface0" />
         </View>
       </If>
@@ -261,7 +261,7 @@ export function StatusBadge(props: { label: string; variant?: StatusBadgeVariant
       : { height: Math.round((size * 18) / 11), paddingHorizontal: (size * 5) / 12 };
   };
   return (
-    <View class={cx("flex-row items-center self-start rounded-xl", PILL_FILL[variant()], props.class)} style={box()}>
+    <View class={cx("flex-row items-center self-start rounded-lg", PILL_FILL[variant()], props.class)} style={box()}>
       <UiText
         control
         size="xs"

@@ -309,9 +309,9 @@ function FieldInput(props: {
       readonly={props.disabled}
       keyboardType={props.field.type === "number" || props.field.type === "integer" ? "numeric" : "default"}
       accessibilityLabel={fieldQuestion(props.field)}
-      // The mockup's `.other`: 44 tall, radius 12, 14 in (13 inside the hairline), `surface2`; the accent hairline once it
+      // The mockup's `.other`: 44 tall, radius 8, 14 in (13 inside the hairline), `surface2`; the accent hairline once it
       // holds text (it adds to the chosen option).
-      class={cx("h-11 rounded-xl border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
+      class={cx("h-11 rounded-lg border bg-surface2 px-[13px]", props.text.length ? "border-border-accent" : "border-transparent")}
       accessibilityState={{ selected: props.text.length > 0 }}
       testID="question-form-input"
       ref={(node) => props.ref?.(node)}
@@ -428,9 +428,9 @@ function FormFieldView(props: { field: Field; model: Model; disabled: boolean; f
 /**
  * Tabs, one per question, with a check on answered ones; hidden for a lone question. Wide layouts show titled tabs that wrap
  * onto further rows when a form has too many for one, each the mockup's chip (`.chip`) at the Mac's 28 pt target: 28 tall and
- * radius 12, its padding less the hairline, the label at `compact` (an earlier 15, at most 2 under: 14), the presses landing up to
+ * radius 8, its padding less the hairline, the label at `compact` (an earlier 15, at most 2 under: 14), the presses landing up to
  * 44 touch-sized; a tab is at least 72 wide and at most 320, a really long title cut there, and the rows sit a press pitch
- * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact phones show numbered chips, 44 wide and 26 tall with radius 12 (9 pt of hit slop above and
+ * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact phones show numbered chips, 44 wide and 26 tall with radius 8 (9 pt of hit slop above and
  * below: 44 pressed), with the active question's title as one bold, ellipsized line under them; the chips wrap onto another row
  * when a form has too many to share one, the rows 44 apart so their slops do not meet. The accessible name says "Question N of
  * M" either way.
@@ -512,8 +512,8 @@ function statusLineHeight() {
  * wrapping onto further rows. The slop brings a press to the target.
  */
 function navTabClass(): string {
-  if (isCompact()) return "min-h-[26px] w-[44px] justify-center rounded-xl";
-  return cx("min-h-7 min-w-[72px] max-w-[320px] shrink rounded-xl", sizingClass("px", { touch: 10, pointer: 9 }));
+  if (isCompact()) return "min-h-[26px] w-[44px] justify-center rounded-lg";
+  return cx("min-h-7 min-w-[72px] max-w-[320px] shrink rounded-lg", sizingClass("px", { touch: 10, pointer: 9 }));
 }
 /** The tabs' gap (`gap-x-1.5`): a tab's press area takes at most half of it toward a neighbour, so two never overlap. */
 const NAV_TAB_GAP = 6;

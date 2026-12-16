@@ -328,7 +328,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
           {header}
           {props.onToggle ? (
             <Pressable
-              class="h-8 w-8 items-center justify-center rounded-xl hover:bg-interaction-highlight"
+              class="h-8 w-8 items-center justify-center rounded-lg hover:bg-interaction-highlight"
               expanded={expanded()}
               accessibilityLabel="Peer message details"
               onPress={toggle}

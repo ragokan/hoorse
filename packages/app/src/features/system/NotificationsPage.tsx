@@ -31,7 +31,7 @@ function PermissionRow(props: { status: PermissionStatus | null }) {
     <SettingsRow label="Notification permission" testID="desktop-notifications-permission">
       <View class="items-end gap-1">
         <If when={granted()}>
-          <View class="min-w-[88px] flex-row items-center justify-center gap-1 rounded-xl border border-transparent bg-surface3 px-2 py-1" testID="desktop-notifications-granted">
+          <View class="min-w-[88px] flex-row items-center justify-center gap-1 rounded-lg border border-transparent bg-surface3 px-2 py-1" testID="desktop-notifications-granted">
             <Icon name="check" size="sm" color="foreground-secondary" />
             <UiText size="sm" color="foreground-secondary">
               Granted
