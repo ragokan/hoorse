@@ -75,12 +75,16 @@ export function cpuTime(text: string): bigint {
 // pid, rss, utime, stime, lstart ("Mon Dec  7 16:50:40 2026"), comm
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\w{3} \w{3}\s+\d+ [\d:]+ \d{4})\s+(.+)$/;
 
-function processes(ps: readonly string[], top: readonly string[]): Map<number, RemoteProcess> {
+function footprintsOf(top: readonly string[]): Map<number, number> {
   const footprints = new Map<number, number>();
   for (const line of top) {
     const match = line.match(/^\s*(\d+)\s+(\d+(?:\.\d+)?[BKMGT]?[+-]?)\s*$/);
     if (match) footprints.set(Number(match[1]), size(match[2], "a footprint"));
   }
+  return footprints;
+}
+
+function processes(ps: readonly string[], footprints: ReadonlyMap<number, number>) {
   const result = new Map<number, RemoteProcess>();
   for (const line of ps) {
     const [, pid, rss, userTime, systemTime, started, command] = line.match(PS_LINE) ?? [];
@@ -98,7 +102,8 @@ function processes(ps: readonly string[], top: readonly string[]): Map<number, R
       time: user + system,
       user,
       system,
-      // top reports the footprint Activity Monitor shows; ps only has the resident size.
+      // top reports the footprint Activity Monitor shows; ps only has the resident size, which
+      // stands in for all of a sample's processes when top didn't finish (see `resident`).
       memory: footprints.get(Number(pid)) ?? Number(rss) * 1024,
     });
   }
@@ -131,9 +136,12 @@ export function parseSample(output: string, at: number) {
   const diskTotal = count(df?.[1], "the data volume") * 1024;
   const diskUsed = Math.min(diskTotal, count(df?.[2], "the data volume") * 1024);
   const memory = count(values.get("hw.memsize"), "the memory size");
+  const footprints = footprintsOf(parts.get("top") ?? []);
   return {
     at,
-    processes: processes(parts.get("ps") ?? [], parts.get("top") ?? []),
+    processes: processes(parts.get("ps") ?? [], footprints),
+    // A loaded Mac can leave top's section empty: every process then has its resident size.
+    resident: footprints.size === 0,
     load: load.slice(1, 4).map(Number) as MachineSnapshot["cpu"]["load"],
     hardware: {
       uptime: Math.max(0, now - boot),
@@ -184,6 +192,7 @@ export function remoteSnapshot(input: {
     // Remote apps show the app's initial: their icons would cost a file copy per bundle.
     groups: groups.map(({ bundle: _bundle, ...group }) => Object.assign(group, { iconKey: null })),
     other,
+    ...(current.resident ? { residentMemory: true as const } : {}),
   };
 }
 

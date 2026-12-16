@@ -31,6 +31,9 @@ const snapshot = type({
   swap: { used: count, total: count },
   groups: groupSchema.array().atMostLength(30),
   other: totals.merge({ groupCount: count }).or("null"),
+  // Set when the apps' and processes' memory is each process's resident size, not the footprint
+  // Activity Monitor shows: a Mac read over SSH that was too busy for top. An older app drops it.
+  "residentMemory?": "true",
 });
 export type MachineSnapshot = typeof snapshot.infer;
 
