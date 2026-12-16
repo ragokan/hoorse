@@ -1,15 +1,15 @@
 // Settings → Providers (`trustme.providers.list`, `trustme.provider.update`, `trustme.provider.test`): the model
-// providers the household pays per use, Neon (OpenCode's `google` provider) and the image model (`azure-image`). Anyone
-// in the household may set a key; nobody reads one back: no reply, error or log line carries one.
+// providers the household pays per use, Neon (OpenCode's `google` provider) and the image models (`bifrost`, the host's
+// model gateway). Anyone in the household may set a key; nobody reads one back: no reply, error or log line carries one.
 //
 // A key lives where the instance reads it: <root>/providers.json (host config the instance generator reads, 0600) and the
 // instance's opencode.json (`providers.<id>.settings.apiKey`), which OpenCode reloads when it changes. Every other field of
 // both files stays as it is. The image provider's address is host config: a key alone can't set it up.
 //
 // A test costs nothing: Neon lists its models; the image provider gets a request without a prompt, which it refuses with
-// 400 when it is reachable and takes the key, 401/403 when it refuses the key (the host's model gateway holds the Azure key
-// itself and takes any key). The last result per provider is kept in <root>/daemon/provider-tests.json, and forgotten when
-// the key changes.
+// 400 when it is reachable and takes the key, 401/403 when it refuses the key (the gateway holds the upstream keys itself
+// and takes any key). The last result per provider is kept in <root>/daemon/provider-tests.json, and forgotten when the
+// key changes.
 import { join } from "node:path";
 import { readJson, record, writeJson, type Json } from "./agent-settings-files";
 import { AgentError } from "./agents";
@@ -19,7 +19,7 @@ const TEST_TIMEOUT_MS = 20_000;
 const KEY_MIN = 8;
 const KEY_MAX = 512;
 const ERROR_MAX = 200;
-export const PROVIDER_IDS = ["google", "azure-image"] as const;
+export const PROVIDER_IDS = ["google", "bifrost"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface ProviderTestResult {
@@ -95,14 +95,14 @@ export class Providers {
   }
 
   private baseUrl(): string | undefined {
-    const url = this.entry("azure-image").baseURL;
+    const url = this.entry("bifrost").baseURL;
     return typeof url === "string" && /^https?:\/\//.test(url)
       ? url.replace(/\/+$/, "")
       : undefined;
   }
 
   private configured(id: ProviderId): boolean {
-    return !!this.keyOf(id) && (id !== "azure-image" || !!this.baseUrl());
+    return !!this.keyOf(id) && (id !== "bifrost" || !!this.baseUrl());
   }
 
   view(id: ProviderId): ProviderView {
@@ -132,7 +132,7 @@ export class Providers {
     if (!isProviderId(value.id)) throw new AgentError("No such provider");
     const id = value.id;
     const key = parseKey(value.apiKey);
-    if (id === "azure-image" && !this.baseUrl())
+    if (id === "bifrost" && !this.baseUrl())
       throw new AgentError("The image provider's address isn't set on this host yet");
     // The instance's copy is checked first: a key the instance can't take is not saved anywhere.
     const instance = this.instanceWithKey(id, key);
@@ -154,7 +154,7 @@ export class Providers {
       throw new AgentError("This host's instance isn't set up yet");
     const providers = { ...record(config.providers) };
     const current = record(providers[id]);
-    if (!current && id === "azure-image")
+    if (!current && id === "bifrost")
       throw new AgentError("The image provider isn't set up in this host's instance yet");
     const entry = current ?? { name: "Neon" };
     providers[id] = { ...entry, settings: { ...record(entry.settings), apiKey: key } };
@@ -194,7 +194,7 @@ export class Providers {
     // No prompt: the provider checks the key first and then refuses the request, so nothing is generated or billed.
     const response = await this.fetch(base + "/images/generations", {
       method: "POST",
-      headers: { "api-key": key, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: "{}",
       signal,
       redirect: "error",

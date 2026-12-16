@@ -45,8 +45,8 @@ async function household() {
     join(root, "providers.json"),
     JSON.stringify({
       google: { apiKey: NEON_KEY },
-      "azure-image": {
-        baseURL: "https://images.example.test/mai/fixture/",
+      bifrost: {
+        baseURL: "https://images.example.test/v1/",
         apiKey: IMAGE_KEY,
         model: "mai-image-2.7",
       },
@@ -55,12 +55,12 @@ async function household() {
   await writeFile(
     join(root, "opencode", "config", "opencode", "opencode.json"),
     JSON.stringify({
-      enabled_providers: ["claude-agent", "google", "azure-image"],
+      enabled_providers: ["claude-agent", "google", "bifrost"],
       providers: {
         google: { name: "Neon", settings: { apiKey: NEON_KEY } },
-        "azure-image": {
-          name: "Azure image",
-          settings: { baseURL: "https://images.example.test/mai/fixture", apiKey: IMAGE_KEY },
+        bifrost: {
+          name: "Bifrost",
+          settings: { baseURL: "https://images.example.test/v1", apiKey: IMAGE_KEY },
         },
       },
     }),
@@ -162,7 +162,7 @@ test("Providers: the list says which keys are set and never carries one", async 
   expect(reply).toEqual({
     providers: [
       { id: "google", configured: true, costsMoney: false },
-      { id: "azure-image", configured: true, costsMoney: false },
+      { id: "bifrost", configured: true, costsMoney: false },
     ],
   });
   expect(JSON.stringify(reply)).not.toContain(NEON_KEY);
@@ -183,24 +183,24 @@ test("Providers: a new key goes to providers.json and the instance's config, kee
   expect(reply).toEqual({ provider: { id: "google", configured: true, costsMoney: false } });
   const config = await json(join(root, "providers.json"));
   expect(at(config, "google")).toEqual({ apiKey: NEW_KEY });
-  expect(at(config, "azure-image", "apiKey")).toBe(IMAGE_KEY);
+  expect(at(config, "bifrost", "apiKey")).toBe(IMAGE_KEY);
   expect(await mode(join(root, "providers.json"))).toBe(0o600);
   const instance = await json(join(root, "opencode", "config", "opencode", "opencode.json"));
   expect(at(instance, "providers", "google")).toEqual({
     name: "Neon",
     settings: { apiKey: NEW_KEY },
   });
-  expect(at(instance, "providers", "azure-image", "settings", "apiKey")).toBe(IMAGE_KEY);
-  expect(at(instance, "enabled_providers")).toEqual(["claude-agent", "google", "azure-image"]);
-  providers.update({ id: "azure-image", apiKey: NEW_KEY });
+  expect(at(instance, "providers", "bifrost", "settings", "apiKey")).toBe(IMAGE_KEY);
+  expect(at(instance, "enabled_providers")).toEqual(["claude-agent", "google", "bifrost"]);
+  providers.update({ id: "bifrost", apiKey: NEW_KEY });
   const image = at(
     await json(join(root, "opencode", "config", "opencode", "opencode.json")),
     "providers",
-    "azure-image",
+    "bifrost",
   );
   expect(image).toEqual({
-    name: "Azure image",
-    settings: { baseURL: "https://images.example.test/mai/fixture", apiKey: NEW_KEY },
+    name: "Bifrost",
+    settings: { baseURL: "https://images.example.test/v1", apiKey: NEW_KEY },
   });
 });
 
@@ -217,11 +217,11 @@ test("Providers refuse an unknown provider, a key that isn't one, and an image k
     "That doesn't look like a key: check what was pasted",
   );
   await writeFile(join(root, "providers.json"), JSON.stringify({ google: { apiKey: NEON_KEY } }));
-  expect(await refusal(() => providers.update({ id: "azure-image", apiKey: NEW_KEY }))).toBe(
+  expect(await refusal(() => providers.update({ id: "bifrost", apiKey: NEW_KEY }))).toBe(
     "The image provider's address isn't set on this host yet",
   );
   expect(providers.list().providers[1]).toEqual({
-    id: "azure-image",
+    id: "bifrost",
     configured: false,
     costsMoney: false,
   });
@@ -243,8 +243,12 @@ test("Provider tests are free calls and never repeat the key, even when the prov
   expect(fake.calls[0]!.init.headers).toEqual({ "x-goog-api-key": NEON_KEY });
   expect(fake.calls[0]!.url).not.toContain(NEON_KEY);
   // The image provider refuses a request without a prompt once the key is right: nothing is generated.
-  expect(await providers.test({ id: "azure-image" })).toEqual({ ok: true });
-  expect(fake.calls[1]!.url).toBe("https://images.example.test/mai/fixture/images/generations");
+  expect(await providers.test({ id: "bifrost" })).toEqual({ ok: true });
+  expect(fake.calls[1]!.url).toBe("https://images.example.test/v1/images/generations");
+  expect(fake.calls[1]!.init.headers).toEqual({
+    Authorization: `Bearer ${IMAGE_KEY}`,
+    "Content-Type": "application/json",
+  });
   expect(fake.calls[1]!.init.body).toBe("{}");
   const list = providers.list();
   expect(list.providers.map((provider) => provider.lastTest)).toEqual([
@@ -257,7 +261,7 @@ test("Provider tests are free calls and never repeat the key, even when the prov
     fetch: fakeFetch(() => Response.json({ error: { message: "Access denied" } }, { status: 401 }))
       .impl,
   });
-  expect(await wrong.test({ id: "azure-image" })).toEqual({
+  expect(await wrong.test({ id: "bifrost" })).toEqual({
     ok: false,
     error: "The provider answered 401: Access denied",
   });
@@ -267,7 +271,7 @@ test("Provider tests are free calls and never repeat the key, even when the prov
       throw new Error(`connect failed for ${IMAGE_KEY}`);
     }) as unknown as typeof fetch,
   });
-  const result = await down.test({ id: "azure-image" });
+  const result = await down.test({ id: "bifrost" });
   expect(result.ok).toBe(false);
   expect(result.error).not.toContain(IMAGE_KEY);
 });

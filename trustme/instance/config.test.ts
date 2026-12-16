@@ -7,7 +7,6 @@ import {
   CONFIRM_TOOL_ACTIONS,
   HOST_POOL_URL,
   IMAGE_MODEL,
-  IMAGE_PROVIDER_PACKAGE,
   LIVE_OC_PLUGIN,
   TRUSTME_OPENCODE_LABEL,
   TRUSTME_OPENCODE_PORT,
@@ -69,7 +68,7 @@ test("the instance wires image generation to the image model and asks before Goo
     todo: true,
     image_generate: { model: IMAGE_MODEL },
   });
-  expect(IMAGE_MODEL).toBe("azure-image/mai-image-2.7");
+  expect(IMAGE_MODEL).toBe("bifrost/mai-image-2.7");
   for (const action of CONFIRM_TOOL_ACTIONS)
     expect(config.permissions).toContainEqual({ action, resource: "*", effect: "ask" });
   expect(config.permissions).toContainEqual({
@@ -88,12 +87,12 @@ test("Neon is OpenCode's own Google provider with the host's key, beside the ima
     neon: { apiKey: "fixture-neon-key" },
     imageProvider: { baseURL: "https://image.example.test/openai/v1", apiKey: "fixture-image-key" },
   });
-  expect(config.enabled_providers).toEqual(["claude-agent", "google", "azure-image"]);
+  expect(config.enabled_providers).toEqual(["claude-agent", "google", "bifrost"]);
   expect(config.providers?.google).toEqual({
     name: "Neon",
     settings: { apiKey: "fixture-neon-key" },
   });
-  expect(Object.keys(config.providers ?? {})).toEqual(["google", "azure-image"]);
+  expect(Object.keys(config.providers ?? {})).toEqual(["google", "bifrost"]);
 });
 
 test("readNeonProvider reads the host's google entry and refuses one without a key", async () => {
@@ -127,38 +126,20 @@ test("plugin options carry the browser person, Ardia paths, and host image provi
     browserPerson: "alex",
     ardiaBinary: "/srv/fixture/.local/bin/ardia",
     ardiaHome: "/srv/fixture",
+    imageProvider: "bifrost",
   });
-  expect(config.experimental.image_generate.model).toBe("azure-image/fixture-image-deployment");
-  expect(config.providers).toEqual({
-    "azure-image": {
-      package: IMAGE_PROVIDER_PACKAGE,
-      name: "Image generation",
-      settings: {
-        baseURL: "https://image.example.test/openai/v1",
-        apiKey: "fixture-image-key",
-      },
-      models: {
-        "fixture-image-deployment": {
-          type: "image",
-          name: "fixture-image-deployment",
-          capabilities: {
-            tools: false,
-            input: ["text", "image"],
-            output: ["image"],
-            temperature: false,
-          },
-          limit: { context: 0, output: 0 },
-        },
-      },
-    },
-  });
+  expect(config.experimental.image_generate.model).toBe("bifrost/fixture-image-deployment");
+  expect(Object.keys(config.providers?.bifrost?.models ?? {})).toEqual([
+    "fixture-image-deployment",
+    "gpt-image-2.6-sunburst",
+  ]);
   expect(
-    openCodeConfig({ ...configured, imageModel: "azure-image/custom" }).experimental.image_generate
+    openCodeConfig({ ...configured, imageModel: "bifrost/custom" }).experimental.image_generate
       .model,
-  ).toBe("azure-image/custom");
+  ).toBe("bifrost/custom");
 });
 
-test("the default image model is MAI-Image 2.7 through the gateway's OpenAI-compatible images package", () => {
+test("new images use MAI-Image 2.7 and edits GPT Image 2.6 Sunburst, both through the gateway's OpenAI-compatible images package", () => {
   const config = openCodeConfig({
     ...options,
     imageProvider: {
@@ -166,19 +147,27 @@ test("the default image model is MAI-Image 2.7 through the gateway's OpenAI-comp
       apiKey: "fixture-image-key",
     },
   });
-  expect(config.experimental.image_generate.model).toBe("azure-image/mai-image-2.7");
-  const provider = config.providers?.["azure-image"];
+  expect(config.experimental.image_generate.model).toBe("bifrost/mai-image-2.7");
+  const provider = config.providers?.bifrost;
   expect(provider?.package).toBe("@opencode/ai/providers/openai-compatible/images");
-  expect(provider?.name).toBe("Image generation");
+  expect(provider?.name).toBe("Bifrost");
   expect(provider?.settings).toEqual({
     baseURL: "http://gateway.example.test/v1",
     apiKey: "fixture-image-key",
   });
-  // The gateway takes the model's own name: no Azure deployment name is sent.
+  // The gateway takes the models' own names. MAI refuses response_format (null leaves it out) and takes no image, so
+  // OpenCode sends an edit to the model that takes one.
   expect(provider?.models).toEqual({
     "mai-image-2.7": {
       type: "image",
       name: "MAI Image 2.7",
+      settings: { response_format: null },
+      capabilities: { tools: false, input: ["text"], output: ["image"], temperature: false },
+      limit: { context: 0, output: 0 },
+    },
+    "gpt-image-2.6-sunburst": {
+      type: "image",
+      name: "GPT Image 2.6 Sunburst",
       capabilities: {
         tools: false,
         input: ["text", "image"],
@@ -197,19 +186,20 @@ test("the default image model is MAI-Image 2.7 through the gateway's OpenAI-comp
       modelID: "Fixture-Image-1",
       modelName: "Fixture Image",
     },
-  }).providers?.["azure-image"]?.models;
+  }).providers?.bifrost?.models;
   expect(named).toEqual({
     "fixture-image": expect.objectContaining({ modelID: "Fixture-Image-1", name: "Fixture Image" }),
+    "gpt-image-2.6-sunburst": expect.objectContaining({ type: "image" }),
   });
 });
 
-test("readImageProvider reads the host's azure-image entry and refuses a half-filled one", async () => {
+test("readImageProvider reads the host's bifrost entry and refuses a half-filled one", async () => {
   const root = await mkdtemp(join(tmpdir(), "trustme-providers-"));
   try {
     expect(readImageProvider(root)).toBeUndefined();
     await Bun.write(
       join(root, "providers.json"),
-      JSON.stringify({ "azure-image": { baseURL: "https://a.example.test/v1", apiKey: "k" } }),
+      JSON.stringify({ bifrost: { baseURL: "https://a.example.test/v1", apiKey: "k" } }),
     );
     expect(readImageProvider(root)).toEqual({
       baseURL: "https://a.example.test/v1",
@@ -218,7 +208,7 @@ test("readImageProvider reads the host's azure-image entry and refuses a half-fi
     await Bun.write(
       join(root, "providers.json"),
       JSON.stringify({
-        "azure-image": {
+        bifrost: {
           baseURL: "https://a.example.test/v1",
           apiKey: "k",
           model: "m",
@@ -234,10 +224,7 @@ test("readImageProvider reads the host's azure-image entry and refuses a half-fi
       modelID: "M-1",
       modelName: "M one",
     });
-    await Bun.write(
-      join(root, "providers.json"),
-      JSON.stringify({ "azure-image": { baseURL: "x" } }),
-    );
+    await Bun.write(join(root, "providers.json"), JSON.stringify({ bifrost: { baseURL: "x" } }));
     expect(() => readImageProvider(root)).toThrow(/baseURL and apiKey/);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -333,7 +320,7 @@ test("the command passes the browser person and reads the host image provider in
     await Bun.write(
       join(root, "providers.json"),
       JSON.stringify({
-        "azure-image": {
+        bifrost: {
           baseURL: "https://image.example.test/openai/v1",
           apiKey: "fixture-image-key",
         },
@@ -365,8 +352,9 @@ test("the command passes the browser person and reads the host image provider in
       browserPerson: "alex",
       ardiaBinary: join(home, "owner", "bin", "ardia"),
       ardiaHome: join(home, "owner"),
+      imageProvider: "bifrost",
     });
-    expect(config.providers["azure-image"].settings).toEqual({
+    expect(config.providers.bifrost.settings).toEqual({
       baseURL: "https://image.example.test/openai/v1",
       apiKey: "fixture-image-key",
     });

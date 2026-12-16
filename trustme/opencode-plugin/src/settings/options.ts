@@ -18,6 +18,8 @@ export interface TrustmeToolsOptions {
   settingsFile?: string;
   /** Google host config and tokens (default: <root>/google). */
   googleDir?: string;
+  /** The provider whose image models image generation uses; every other provider's image models are hidden. */
+  imageProvider?: string;
 }
 
 const nonEmpty = (value: unknown): string | undefined =>
@@ -39,6 +41,7 @@ export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToo
   const googleDir =
     nonEmpty(raw.googleDir) ?? (root === undefined ? undefined : join(root, "google"));
   const browserPerson = nonEmpty(raw.browserPerson);
+  const imageProvider = nonEmpty(raw.imageProvider);
   return {
     ...(root === undefined ? {} : { root }),
     ...(browserPerson === undefined ? {} : { browserPerson }),
@@ -47,5 +50,6 @@ export function parseOptions(raw: Readonly<Record<string, unknown>>): TrustmeToo
     ...(agentsFile === undefined ? {} : { agentsFile }),
     ...(settingsFile === undefined ? {} : { settingsFile }),
     ...(googleDir === undefined ? {} : { googleDir }),
+    ...(imageProvider === undefined ? {} : { imageProvider }),
   };
 }

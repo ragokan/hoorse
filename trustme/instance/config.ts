@@ -8,7 +8,7 @@
 //
 // writes the files (folders 0700, files 0600), keeps the password of an existing service.json, and prints how to load the
 // launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
-// model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "...",
+// model: { "google": { "apiKey": "..." }, "bifrost": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "...",
 // "model": "mai-image-2.7" } }.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,13 +23,14 @@ export const HOST_POOL_URL = "http://127.0.0.1:7476";
 export const LIVE_OC_PLUGIN = ["coding", "hoorse-live", "packages", "oc-plugin"];
 
 /**
- * The image model image generation uses (the user, 2026-12-15: MAI-Image 2.7). It goes through the host's model gateway
- * (Bifrost: an OpenAI-compatible API, its address in providers.json), which routes mai-image-2.7 to Azure and records the
- * cost; the usage proxy that sat in front of Azure is gone. The id stays azure-image: providers.json, the daemon's
- * Settings and the image model name it.
+ * Image models come from the host's model gateway, Bifrost: an OpenAI-compatible API (its address in providers.json) that
+ * picks the upstream and records each request's cost. New images use MAI-Image 2.7 (the user, 2026-12-15). MAI can't take
+ * an image upload, so edits go to GPT Image 2.6 Sunburst: the image model declares text input only, and OpenCode's
+ * generate_image moves a request with images to an image model that takes them.
  */
-export const IMAGE_PROVIDER_ID = "azure-image";
+export const IMAGE_PROVIDER_ID = "bifrost";
 export const IMAGE_MODEL_ID = "mai-image-2.7";
+export const EDIT_IMAGE_MODEL_ID = "gpt-image-2.6-sunburst";
 export const IMAGE_MODEL = IMAGE_PROVIDER_ID + "/" + IMAGE_MODEL_ID;
 /** OpenCode's OpenAI-compatible images provider package (Bearer auth, /images/generations): what the gateway speaks. */
 export const IMAGE_PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible/images";
@@ -82,7 +83,7 @@ export interface InstanceOptions {
   ardiaBinary?: string;
   /** The login home Ardia children use as HOME; the CLI defaults it to the login home. */
   ardiaHome?: string;
-  /** Default model for OpenCode's generate_image tool (default azure-image/gpt-image-2.5-sunburst). */
+  /** Default model for OpenCode's generate_image tool (default bifrost/mai-image-2.7). */
   imageModel?: string;
   /** The image provider settings from host config; absent leaves image generation unwired. */
   imageProvider?: ImageProviderOptions;
@@ -141,6 +142,8 @@ export function openCodeConfig(options: InstanceOptions) {
   const provider = options.imageProvider;
   const imageModelId = provider?.model ?? IMAGE_MODEL_ID;
   const pluginOptions: Record<string, unknown> = { root: options.root };
+  // The plugin hides every other provider's image models (Neon's Google catalog has some), so edits stay on the gateway.
+  if (provider) pluginOptions.imageProvider = IMAGE_PROVIDER_ID;
   if (options.browserPerson) pluginOptions.browserPerson = options.browserPerson;
   if (options.ardiaBinary) pluginOptions.ardiaBinary = options.ardiaBinary;
   if (options.ardiaHome) pluginOptions.ardiaHome = options.ardiaHome;
@@ -184,25 +187,35 @@ export function openCodeConfig(options: InstanceOptions) {
   };
 }
 
-/** The image provider: the host's gateway address and key, and its one image model. */
+/** The image provider: the host's gateway address and key, the image model for new images and the one for edits. */
 function imageProviderEntry(provider: ImageProviderOptions) {
   const id = provider.model ?? IMAGE_MODEL_ID;
   const deployment = provider.modelID;
+  const image = (input: string[]) => ({
+    tools: false,
+    input,
+    output: ["image"],
+    temperature: false,
+  });
   return {
     package: provider.package ?? IMAGE_PROVIDER_PACKAGE,
-    name: provider.name ?? "Image generation",
+    name: provider.name ?? "Bifrost",
     settings: { baseURL: provider.baseURL, apiKey: provider.apiKey },
     models: {
       [id]: {
         ...(deployment ? { modelID: deployment } : {}),
         type: "image",
         name: provider.modelName ?? (provider.model ? id : "MAI Image 2.7"),
-        capabilities: {
-          tools: false,
-          input: ["text", "image"],
-          output: ["image"],
-          temperature: false,
-        },
+        // OpenCode's images package asks for response_format b64_json from every model but GPT Image, and MAI refuses the
+        // field; null leaves it out. MAI returns base64 anyway.
+        settings: { response_format: null },
+        capabilities: image(["text"]),
+        limit: { context: 0, output: 0 },
+      },
+      [EDIT_IMAGE_MODEL_ID]: {
+        type: "image",
+        name: "GPT Image 2.6 Sunburst",
+        capabilities: image(["text", "image"]),
         limit: { context: 0, output: 0 },
       },
     },
@@ -302,12 +315,12 @@ export function readNeonProvider(root: string): { apiKey: string } | undefined {
   return { apiKey };
 }
 
-/** Host config <root>/providers.json's azure-image entry, when present. */
+/** Host config <root>/providers.json's bifrost entry, when present. */
 export function readImageProvider(root: string): ImageProviderOptions | undefined {
   const path = join(root, "providers.json");
   if (!existsSync(path)) return undefined;
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as { "azure-image"?: unknown };
-  const entry = parsed["azure-image"];
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as { bifrost?: unknown };
+  const entry = parsed.bifrost;
   if (!entry || typeof entry !== "object") return undefined;
   const value = entry as Record<string, unknown>;
   if (
@@ -316,7 +329,7 @@ export function readImageProvider(root: string): ImageProviderOptions | undefine
     typeof value.apiKey !== "string" ||
     !value.apiKey
   )
-    throw new Error("trustme instance: providers.json azure-image needs baseURL and apiKey");
+    throw new Error("trustme instance: providers.json bifrost needs baseURL and apiKey");
   const optional = (key: string) =>
     typeof value[key] === "string" && value[key] ? (value[key] as string) : undefined;
   return {

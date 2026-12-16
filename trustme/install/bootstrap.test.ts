@@ -44,7 +44,7 @@ export function readNeonProvider(root) {
   return providers(root).google;
 }
 export function readImageProvider(root) {
-  return providers(root)["azure-image"];
+  return providers(root).bifrost;
 }
 export function writeInstance(options) {
   const paths = instancePaths(options.root);
@@ -218,7 +218,7 @@ describe("trustme instance bootstrap", () => {
         join(opts.root, "providers.json"),
         JSON.stringify({
           google: { apiKey: "neon-key" },
-          "azure-image": { baseURL: "https://image.example.test", apiKey: "image-key" },
+          bifrost: { baseURL: "https://image.example.test", apiKey: "image-key" },
         }),
       );
       expect((await bootstrapInstance(opts)).code).toBe(0);

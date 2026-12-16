@@ -5,7 +5,9 @@ import type { Plugin } from "@opencode/plugin";
 import { TRUSTME_AGENT } from "./agents";
 import { registerTrustmeAgents, watchTrustmeAgents } from "./agents/register";
 import { registerGenui } from "./genui/tools";
+import { keepImageModelsOf } from "./images";
 import { register } from "./settings/index";
+import { parseOptions } from "./settings/options";
 
 const plugin: Plugin.Plugin = {
   id: "trustme",
@@ -22,6 +24,9 @@ const plugin: Plugin.Plugin = {
       registerTrustmeAgents(editor);
       editor.default(TRUSTME_AGENT.id);
     });
+    const { imageProvider } = parseOptions(ctx.options);
+    if (imageProvider)
+      await ctx.provider.transform((editor) => keepImageModelsOf(editor, imageProvider));
     await registerGenui(ctx);
     const cleanup = await register(ctx);
     // An owner's edit rewrites trustme-agents.json (the daemon's trustme.agent.update): the agents are read again, so the
