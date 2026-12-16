@@ -101,6 +101,7 @@ import { isNeedsUserItem, NeedsUserRow, needsUserOfItem } from "../rows/needs-us
 import { isJumpMessage, isJumpToolCall, registerStreamEnd, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
+import { COMPOSER_PILL_CLEARANCE } from "../../composer/logic/geometry";
 import { TurnStatsButton } from "../rows/turn-stats";
 
 /** The chat column: as wide as the window up to the content width setting, centered. */
@@ -111,8 +112,8 @@ const SCROLL_TO_BOTTOM_OFFSET = 16;
 const jumpButtonSize = () => (isCompact() ? 40 : touchPrimaryPointer ? 44 : 32);
 const jumpButtonClass = () => (isCompact() ? "size-[40px]" : touchPrimaryPointer ? "size-11" : "size-8");
 const jumpButtonGlyph = () => (touchPrimaryPointer ? (isCompact() ? 18 : 20) : 16);
-/** Pending cards that end the transcript end this far above the composer or its pills: the mockup's `.dock` padding. */
-const DOCK_GAP = 10;
+/** Pending cards that end the transcript keep the track pills' clearance above the composer or its pills, like the composer's dock slot. */
+const DOCK_GAP = COMPOSER_PILL_CLEARANCE;
 
 /** `resolveBottomOverlayTailInset`: what the tail still needs past the spacing it already has. */
 export function bottomOverlayTailInset(requiredTailClearance: number, existingTailSpacing: number): number {

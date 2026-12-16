@@ -1,6 +1,6 @@
 // Headless checks of where the composer sits at the bottom of the session pane on the Mac: the dock pads its
-// composer 16 from the pane's bottom (paddingBottom spacing[4]), and the tracks bar floats 10 above the
-// composer (COMPOSER_PILL_CLEARANCE.wide), with nothing between the two when no request card is docked.
+// composer 16 from the pane's bottom (paddingBottom spacing[4]), and the tracks bar floats 8 above the
+// composer (COMPOSER_PILL_CLEARANCE), with nothing between the two when no request card is docked.
 // And Stop's condition: the session runs, or it owns an automatic resume.
 //   nsh test src/features/session/dev/session.composer.test.tsx
 import { expect, open, test } from "nsh/test";
@@ -45,14 +45,14 @@ test("the composer sits 16 above the pane's bottom and 8 under the pills", async
   app.dispose();
 });
 
-test("a notice above the composer sits right on its input, outside the column's 12", async () => {
-  // The notices' ScrollView and the question bar's column come before the composer in
-  // `inputAreaWrapper`, outside `inputAreaContent`'s gap.
+test("a notice above the composer keeps the pills' 8 pt clearance from its input", async () => {
+  // The notices' dock slot sits above the input with the same gap as the track pills.
   const app = await session(MEDIA, { service: "older" });
   await app.waitFor("id:session-service-version");
   await app.waitFor("id:message-input-surface");
+  await app.wait(150);
   const notice = app.layout("id:session-service-version")!;
-  expect(app.layout("id:message-input-surface")!.y - bottom(notice)).toBe(0);
+  expect(app.layout("id:message-input-surface")!.y - bottom(notice)).toBe(8);
   app.dispose();
 });
 

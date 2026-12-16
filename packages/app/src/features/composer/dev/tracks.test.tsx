@@ -66,6 +66,35 @@ test("the composer and its track pills share the 8 pt radius", async () => {
   expect(composer).toEqual(mcpPill);
 });
 
+test("the dock slot keeps the pills' 8 pt clearance from the composer on pointer, compact phone and wide touch", async () => {
+  const layouts = [
+    { name: "desktop", ...WINDOW },
+    { name: "compact phone", platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } },
+    { name: "wide touch", platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } },
+  ];
+  for (const { name, ...size } of layouts) {
+    const app = await open(ENTRY, {
+      ...size,
+      storage: {
+        [ROUTE_KEY]: "session:ses_fx_timeline",
+        [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_timeline", title: "bun run dev" }]),
+      },
+    });
+    await app.waitFor("id:composer-mcp-pill");
+    await app.waitFor("id:dev-dock");
+    await app.wait(150);
+    const surface = app.layout("id:message-input-surface")!;
+    const pill = app.layout("id:composer-mcp-pill")!;
+    const dock = app.layout("id:dev-dock")!;
+    // The pills keep their clearance above the dock, and the dock keeps the same clearance above the input.
+    const pillGap = dock.y - (pill.y + pill.height);
+    const dockGap = surface.y - (dock.y + dock.height);
+    expect({ name, gap: dockGap }).toEqual({ name, gap: pillGap });
+    expect({ name, pillGap }).toEqual({ name, pillGap: 8 });
+    app.dispose();
+  }
+});
+
 test("the mcp pill and the new-session host chip share the 8 pt radius", async () => {
   const sessionApp = await session("ses_fx_timeline");
   await sessionApp.waitFor("id:composer-mcp-pill");
