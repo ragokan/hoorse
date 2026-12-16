@@ -111,8 +111,9 @@ Details: [docs/mobile.md](docs/mobile.md#testing).
 `DaemonClient` from `src/core/client/daemon-client.ts` works unchanged over NSH's global `WebSocket`.
 Hello needs `clientType: "mobile"` (allowed: mobile, browser, cli, mcp) and, for the local daemon,
 `localCredential: () => token` where token is `~/.hoorse/local-credential` (read with `fs/promises`,
-`os.homedir()`). nsh.json capabilities grant fs read on `${homeDir}`, network `*` and process execute of
-`hoorse`, `open`, `git`, `osascript` and `zed` (the Open in Zed button).
+`os.homedir()`). nsh.json capabilities grant fs read on `${homeDir}`, network `*`, process execute of
+`hoorse`, `open`, `git`, `osascript` and `zed` (the Open in Zed button), and `webview.runtimeOrigin`
+for Trustme's web widget frames only ([docs/trustme.md](../../docs/trustme.md)).
 
 ## Layout
 

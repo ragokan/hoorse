@@ -87,9 +87,14 @@ builder Agent screens are separate tracks.
 
 In a browser a GenUI widget card loads the daemon's sealed `/genui/frame` by URL, on the page's own origin. A page
 given as HTML would inherit the shell's `script-src 'self'` and lose NSH's bridge when the frame writes the widget in
-([MEMORY.md](../MEMORY.md)). The card names that origin through `allowOrigin`, which needs `webview.runtimeOrigin` in
-`nsh.json`; the frame's messages reach the player's page tagged with the card's own tag. The web frames tests load the
-frame from `trustme/daemon/genui/dev-frame-server.ts` instead, as NSH's dev server has no `/genui/frame`.
+([MEMORY.md](../MEMORY.md)). The card names that origin through `allowOrigin`; the frame's messages reach the player's
+page tagged with the card's own tag. The web frames tests load the frame from `trustme/daemon/genui/dev-frame-server.ts`
+instead, as NSH's dev server has no `/genui/frame`.
+
+`allowOrigin` needs `"runtimeOrigin": true` in `nsh.json`'s `capabilities.webview`: NSH refuses a web view any host
+`webview.hosts` does not list, and the shell's origin is known only at run time. The grant exists for Trustme's web
+widget frames alone. Hoorse carries it because both builds and the tests share one `nsh.json`, but no Hoorse code sets
+`allowOrigin`, so its web views still load no page by URL (`webview.hosts` is empty).
 
 ## Packaging and notification resources
 
