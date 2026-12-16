@@ -31,8 +31,8 @@ export const COMPOSER_PADDING = { top: 11, horizontal: 13, bottom: 7 } as const;
 const TOUCH_PADDING = { top: 10, horizontal: 12, bottom: 4 } as const;
 /** Wide touch (iPad/tablet): unchanged from the earlier mockup: 12 over the text, 15 at its side, 5 under the row. */
 const WIDE_TOUCH_PADDING = { top: 12, horizontal: 15, bottom: 5 } as const;
-/** The composer's corner radius on every layout and input: 12 pt. */
-export const COMPOSER_CORNER_RADIUS = 12;
+/** The composer's corner radius on every layout and input: 8 pt, the track pills' radius. */
+export const COMPOSER_CORNER_RADIUS = 8;
 /** Pointer-sized the toolbar row hangs a flat 4 px into the padding at each end (the mockup's `.tb` margin). */
 export const TOOLBAR_OVERHANG = 4;
 /** DEFAULT_MAX_INPUT_HEIGHT and MAX_INPUT_VIEWPORT_RATIO. */
