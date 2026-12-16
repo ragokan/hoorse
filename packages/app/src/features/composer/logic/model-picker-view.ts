@@ -20,7 +20,8 @@ export function providerRailKey(providerID: string) {
   return `provider:${providerID}`;
 }
 
-const PICKER_MIN_HEIGHT = 220;
+/** About seven rows under the title and search, so a short list does not look cramped. */
+const PICKER_MIN_HEIGHT = 360;
 /** Below the rows: the rail's py-1 and room to spare, so its last row never touches the edge. */
 const ROWS_SLACK = 16;
 /** The rail's top padding (py-1), above its first row. */
@@ -189,7 +190,7 @@ export function resolveModelPickerLayout(input: ModelPickerInput): ModelPickerLa
  * The popover keeps one height while it is open, so switching providers, opening a fold or
  * searching never moves it. It sizes to its longer list, folded rows included: a single pane to its
  * provider's rows, two panes to the rail's providers or the largest provider's rows, so the rail's
- * choice never moves it either. Floored at 220; capped to its room, where it is cut half a row into
+ * choice never moves it either. Floored at 360; capped to its room, where it is cut half a row into
  * the rail, so the scroll shows a part row, never a whole one at its edge.
  */
 export function resolveModelPickerHeight(input: ModelPickerInput, metrics: ModelPickerMetrics): number {
