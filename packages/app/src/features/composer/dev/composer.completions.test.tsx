@@ -225,13 +225,19 @@ describe("client-commands.test", () => {
   const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
   const ERROR = "id:composer-send-error";
 
-  const { calls } = callLog();
+  const { calls, find } = callLog();
 
   const rpc = (app: App, method: string) => calls(app).filter((call) => call.method === "POST" && call.path === `/api/rpc/opencode-improved/${method}`);
   const compactions = (app: App, session = "ses_fx_idle") =>
     calls(app).filter((call) => call.method === "POST" && call.path === `/api/session/${session}/compact`);
   const prompts = (app: App) => calls(app).filter((call) => call.method === "POST" && /\/(prompt|command)$/.test(call.path));
   const option = (name: string) => `id:composer-autocomplete-option-${name}`;
+  // OpenCode's own /btw prompt frames the question: session.generate keeps the session's tools, so a
+  // model told nothing answers with a tool call (or reasoning alone) and no text.
+  const BTW_INSTRUCTION =
+    "The user is asking a quick side question about the conversation so far.\n\n" +
+    "Answer directly and concisely in markdown from what you already know.\n\n" +
+    "Do not call any tools and do not take any actions.";
 
   /** Types the text with a trailing space (the slash list closes after it) and presses Enter. */
   async function submit(app: App, text: string) {
@@ -287,15 +293,60 @@ describe("client-commands.test", () => {
     await app.waitUntil(() => calls(app).some((call) => call.method === "POST" && /\/generate$/.test(call.path)));
     const call = calls(app).find((item) => /\/generate$/.test(item.path))!;
     expect(call.path).toBe("/api/session/ses_fx_idle/generate");
-    expect(call.body).toMatchObject({ prompt: "why is the sky blue?" });
+    expect(call.body).toMatchObject({ prompt: `${BTW_INSTRUCTION}\n\nwhy is the sky blue?` });
     await app.waitUntil(() => app.value("id:message-input") === "");
     expect(prompts(app).length).toBe(0);
     await app.waitFor("id:side-session-panel");
-    await app.waitFor("text:(fixture) An answer to: why is the sky blue?");
+    await app.waitFor("id:side-answer");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("An answer to:")));
+    expect(app.texts().join("\n")).toContain("Do not call any tools and do not take any actions.");
     expect(app.texts()).toContain("Discarded when closed");
     await app.press("id:side-send-to-main");
-    await app.waitUntil(() => (app.value("id:message-input") ?? "").includes("(fixture) An answer to: why is the sky blue?"));
+    await app.waitUntil(() => (app.value("id:message-input") ?? "").includes("An answer to:"));
     expect((app.value("id:message-input") ?? "").startsWith("From Side question")).toBe(true);
+    expect((app.value("id:message-input") ?? "").startsWith("From Side question\n\nwhy is the sky blue?\n\n")).toBe(true);
+    app.dispose();
+  });
+
+  test("/btw with no answer text says so and Retry asks again", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-btw": JSON.stringify(["empty"]) } });
+    await app.waitFor("id:message-input");
+    await submit(app, "/btw is bifrost providers running correctly?");
+    await app.waitFor("id:side-session-panel");
+    // OpenCode answered 200 with text "": the panel says so instead of sitting blank under the question.
+    await app.waitFor("text:No answer came back.");
+    await app.waitFor("id:side-retry");
+    expect(app.count("id:side-answer")).toBe(0);
+    expect(find(app, "POST", "/api/session/ses_fx_idle/generate").length).toBe(1);
+
+    await app.press("id:side-retry");
+    await app.waitFor("id:side-answer");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("An answer to:")));
+    expect(app.count("id:side-retry")).toBe(0);
+    expect(app.texts()).not.toContain("No answer came back.");
+    await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_idle/generate").length === 2);
+    expect(find(app, "POST", "/api/session/ses_fx_idle/generate")[1]?.body).toMatchObject({
+      prompt: `${BTW_INSTRUCTION}\n\nis bifrost providers running correctly?`,
+    });
+    app.dispose();
+  });
+
+  test("/btw failure shows the error message and Retry asks again", async () => {
+    const message = "Model muse-ember-1.1-free has been deprecated. Use muse-ember-1.1 instead.";
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-btw": JSON.stringify([{ error: message }]) } });
+    await app.waitFor("id:message-input");
+    await submit(app, "/btw is bifrost providers running correctly?");
+    await app.waitFor("id:side-session-panel");
+    await app.waitFor(`text:${message}`);
+    await app.waitFor("id:side-retry");
+    expect(app.count("id:side-answer")).toBe(0);
+
+    await app.press("id:side-retry");
+    await app.waitFor("id:side-answer");
+    await app.waitUntil(() => app.texts().some((text) => text.includes("An answer to:")));
+    expect(app.count("id:side-retry")).toBe(0);
+    expect(app.texts().some((text) => text.includes("has been deprecated"))).toBe(false);
+    await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_idle/generate").length === 2);
     app.dispose();
   });
 
