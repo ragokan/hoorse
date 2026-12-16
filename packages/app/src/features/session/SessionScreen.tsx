@@ -1,7 +1,7 @@
 // The session screen: `SessionScreen` and the layout of `ConnectedSessionContent` (the stream with the pending
 // cards at its end, the notices and the question bar above the composer, the archived callout in the composer's
 // place), plus `SessionInitialState`, `SessionReadFeedback` and `sessionAllowsWrites`.
-import { cleanup, computed, effect, keymap, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, keymap, linkedSignal, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import {
   appDataActive,
   CHAT_COLUMN_SIDE_PADDING,
@@ -542,7 +542,6 @@ export function SessionView(props: SessionViewProps) {
     if (!current || current.sessionId !== props.sessionId) return;
     setFixedTabShown(current, WORK_TAB_ID, work.hasContent());
   });
-  const popoverOpen = signal(false);
   let workAnchor: ViewRef | null = null;
   const workBodyHeight = signal(0);
   const workInput = (): WorkPlacementInput => {
@@ -555,7 +554,13 @@ export function SessionView(props: SessionViewProps) {
       cardHidden: cardHidden(),
     };
   };
-  const workPlace = () => (props.panel ? "none" : workPlacement(workInput()));
+  // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
+  const workPlace = computed(() => (props.panel ? "none" : workPlacement(workInput())));
+  // Closed whenever the place changes (a popover that is not the place has nothing to show).
+  const popoverOpen = linkedSignal(() => {
+    workPlace();
+    return false;
+  });
   const workCardVisible = () => {
     const place = workPlace();
     if (place === "column") return !fullscreen();
@@ -566,11 +571,6 @@ export function SessionView(props: SessionViewProps) {
     }
     return false;
   };
-  effect(() => {
-    const place = workPlace();
-    if (place === "popover") return;
-    if (untracked(popoverOpen)) popoverOpen.set(false);
-  });
   const workColumnMaxHeight = () => {
     const height = workBodyHeight();
     const composer = inlineLaneHeight();
