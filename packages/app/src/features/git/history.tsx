@@ -13,6 +13,7 @@ import {
   errorText,
   gitSource,
   HISTORY_REFRESH,
+  inSheet,
   hostOnline,
   matchesSource,
   repoName,
@@ -92,13 +93,14 @@ export function HistorySection(props: HistorySectionProps) {
             </Button>
           </View>
         </If>
-        <If when={empty()}>
+        {/* The heading's "0 ahead of main" says it already; the sheet keeps the room for the files above. */}
+        <If when={empty() && !inSheet()}>
           <UiText size="sm" color="foreground-muted" class="px-3 pb-3 md:px-4" testID="git-history-empty">
             {`No commits ahead of ${read()?.baseRef ?? "the base branch"} in ${repo()}.`}
           </UiText>
         </If>
         <If when={list().length > 0}>
-          <Scroll class="max-h-[360px]" testID="git-history-scroll">
+          <Scroll class={inSheet() ? "max-h-[176px]" : "max-h-[360px]"} testID="git-history-scroll">
             <List
               viewport="parent"
               each={list()}

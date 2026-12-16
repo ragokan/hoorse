@@ -1,10 +1,11 @@
-// The compact sheet's header shows the open file's actions in a "File actions" … button, the file tab's
-// context menu items (menu 240 wide, ids `file-sheet-*`). The wide column has no such button: the file's
+// The compact sheet's tab row shows the open file's actions in a "File actions" … button, the file tab's
+// context menu items (menu 240 wide, ids `file-sheet-*`), a 28 pt box like the "+" beside it. The wide column has no such button: the file's
 // own toolbar carries them.
 import { signal } from "nsh";
 import { activeSidePanelFile, sidePanelSheetVisible, type SidePanelScope } from "../../app";
 import { IconButton, Menu } from "../../ui";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
+import { NEW_TAB_SIZE, newTabHitSlop } from "./tab-row";
 
 function FileSheetActions(props: { scope: SidePanelScope; path: string }) {
   // The ui Menu keeps the trigger's tooltip closed while it is open (Radix).
@@ -23,6 +24,8 @@ function FileSheetActions(props: { scope: SidePanelScope; path: string }) {
           hasPopup
           color="foreground-muted"
           hoverColor="foreground-muted"
+          style={{ width: NEW_TAB_SIZE, height: NEW_TAB_SIZE }}
+          hitSlop={newTabHitSlop()}
           testID="file-sheet-actions"
         />
       }

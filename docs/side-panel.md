@@ -94,6 +94,11 @@ Pass the owning scope and resource target to `openInSidePanel`; callers do not c
 The opener selects it and reveals the current presentation. Side chat and temporary
 question opens focus the panel; file lookups preserve focus.
 
+The header's side-panel button is not an opener: on the phone it shows the sheet on the Work tab, whichever
+tab was last used (`pressSidePanelToggle`; a session without a Work tab keeps its tab, folders have none),
+because Work is what someone opening the panel from the chat header is looking for. Every opener keeps the
+tab it names, and the column's button keeps the tab the column had.
+
 The Subagents pill uses the sidebar's current filtered/grouped tree. A child behind an expandable
 ancestor opens in the main conversation and selects that row. A child outside that tree opens in
 the parent's side panel instead. A session tab always names a session on the panel's own host.
@@ -162,6 +167,19 @@ Keyboard ownership and focus arbitration are in
 [keyboard shortcuts](keyboard-shortcuts.md#side-panel-keys).
 
 ## The sheet
+
+The sheet opens at 65 % of the window, whichever tab shows, and a drag on its top (the handle and the tab row)
+takes it to 92 % for a long tree or a diff. The Git tab's commit box and a few changed files fit at 65 %; the
+list scrolls above the commit box. The panel is as tall as the 92 % detent even when it rests lower, so the body pads its bottom by
+the part that hangs below the visible sheet (`useSheetHiddenBottom`), as every scroller in such a sheet does.
+
+The tab row is the sheet's header: it names the open panel, so the sheet has no title row. The active tab's
+actions (an open file's "…") and the close X sit at its end, as 28 pt boxes whose press areas reach 44 pt
+vertically, like the "+". Tabs inside the sheet follow the phone's density, not the column's: a 32 pt toolbar
+button keeps a 44 pt press area, an empty state that has no next step is one line, and a form starts small and
+grows (the Git commit message starts at two lines). Gate that on the sheet presentation (`inSheet()` in
+`packages/app/src/features/git/shared.ts`), not on the touch sizing: the column on an iPad is touch-sized and
+keeps its controls.
 
 The header owns dragging and content panning is off, so code viewer touches stay with their surface.
 If the sheet already pads for the keyboard, report that padding through `KeyboardContainerInsetScope`

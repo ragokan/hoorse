@@ -64,12 +64,21 @@ test("android phone: the sheet's tab row has Files, Git, the file tabs and a 28 
   await app.waitFor("id:file-explorer-pane");
 });
 
-test("android phone: the header names the active tab and carries the file's actions only on a file", async () => {
+test("android phone: the tab row is the header (no title row) and carries the file's actions and the close X, the actions only on a file", async () => {
   using app = await openPanel(PHONE);
   expect(app.shows("id:file-sheet-actions")).toBe(false);
   await openFile(app, "package.json");
   await app.waitFor("id:file-sheet-actions");
-  expect(app.texts().filter((text) => text === "package.json").length).toBeGreaterThan(1);
+  // The tab names the file once: the sheet has no title row repeating it.
+  expect(app.texts().filter((text) => text === "package.json").length).toBe(1);
+  // The actions and the close X are 28 pt boxes at the end of the tab row, inside the sheet's header.
+  const header = box(app, "side-panel-sheet-header");
+  for (const id of ["file-sheet-actions", "side-panel-sheet-close"]) {
+    expect(box(app, id).width).toBe(28);
+    expect(box(app, id).y).toBeGreaterThanOrEqual(header.y);
+    expect(box(app, id).y + box(app, id).height).toBeLessThanOrEqual(header.y + header.height);
+  }
+  expect(box(app, "file-sheet-actions").x).toBeLessThan(box(app, "side-panel-sheet-close").x);
   // A second file moves the button with the active tab; its path is the second file's.
   await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");

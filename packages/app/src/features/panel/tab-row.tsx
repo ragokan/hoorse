@@ -34,7 +34,7 @@ import { useWorkSummary } from "../work";
 /** PanelTabIcon's size. */
 const TAB_ICON_SIZE = 14;
 /** buttonControlHeight.xs: "+" is as tall as a tab, and square. */
-const NEW_TAB_SIZE = 28;
+export const NEW_TAB_SIZE = 28;
 
 /**
  * The "+" is a 28 pt square (its style overrides the IconButton's touch frame). On touch its top and bottom reach 44 (8 a side);

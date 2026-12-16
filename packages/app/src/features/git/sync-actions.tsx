@@ -13,6 +13,7 @@ import { canPush, syncCounts } from "./branch-logic";
 import {
   bumpGitRevision,
   buttonSize,
+  sheetToolProps,
   errorText,
   gitSource,
   GitToolbarWidth,
@@ -155,6 +156,7 @@ export function SyncActions(props: SyncActionsProps) {
           <IconButton
             icon="arrow-up"
             size="large"
+            {...sheetToolProps()}
             color="foreground-secondary"
             accessibilityLabel={pushLabel()}
             tooltip={pushLabel()}
@@ -166,6 +168,7 @@ export function SyncActions(props: SyncActionsProps) {
           <IconButton
             icon="arrow-down"
             size="large"
+            {...sheetToolProps()}
             color="foreground-secondary"
             accessibilityLabel={`Pull ${branch() ?? ""} in ${repo()}`}
             tooltip={`Pull ${branch() ?? ""} in ${repo()} (fast-forward only)`}
@@ -208,6 +211,7 @@ export function SyncActions(props: SyncActionsProps) {
             <IconButton
               icon="dots-vertical"
               size="large"
+              {...sheetToolProps()}
               accessibilityLabel={`More sync actions in ${repo()}`}
               tooltip={`More sync actions in ${repo()}`}
               tooltipDelay={TOOLTIP_DELAY.toolbar}

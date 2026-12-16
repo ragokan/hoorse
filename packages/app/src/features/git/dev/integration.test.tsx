@@ -116,7 +116,7 @@ test("Inside the Changes tab with two nested repos: the switcher retargets Track
   }
 });
 
-test("phone: the repo row's Branch and sync controls fit inside the Changes sheet with 44 pt targets", async () => {
+test("phone: the repo row's Branch and sync controls fit inside the Changes sheet as 32 pt controls (press areas stay 44)", async () => {
   const app = await open(ENTRY, { ...PHONE, colorScheme: "dark", storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   try {
     await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
@@ -126,7 +126,7 @@ test("phone: the repo row's Branch and sync controls fit inside the Changes shee
     await app.waitFor("id:changes-tab");
     await app.waitFor("id:git-commit-box");
     await app.waitUntil(() => a11y(app, "git-sync-counts") !== "" && app.enabled("id:git-sync-push"));
-    // Everything in the repo row stays on screen, in order, and each control is a 44 pt target.
+    // Everything in the repo row stays on screen, in order, and each control is a 32 pt box whose press area (hit slop) is 44 tall.
     const ids = ["git-repo-single", "git-refresh", "git-branch-button", "git-sync-counts", "git-sync-push", "git-sync-pull", "git-sync-overflow"];
     let previousRight = 0;
     for (const id of ids) {
@@ -135,7 +135,10 @@ test("phone: the repo row's Branch and sync controls fit inside the Changes shee
       expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
       expect(box.x).toBeGreaterThanOrEqual(previousRight - 1);
       previousRight = box.x + box.width;
-      if (id !== "git-repo-single" && id !== "git-sync-counts") expect(box.height).toBeGreaterThanOrEqual(44);
+      if (id !== "git-repo-single" && id !== "git-sync-counts") {
+        expect(box.height).toBeGreaterThanOrEqual(32);
+        expect(box.height).toBeLessThanOrEqual(36);
+      }
     }
     // The repository name and branch name are not squeezed to an ellipsis by the controls.
     expect(app.layout("id:git-repo-single")!.width).toBeGreaterThan(30);

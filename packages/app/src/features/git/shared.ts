@@ -6,8 +6,9 @@
 import { context, effect, signal, untracked } from "nsh";
 import type { GitFileChangeKind } from "@hoorse/protocol/git";
 import type { HostStore } from "../../core";
-import { appDataActive } from "../../app";
-import { controlSizing, sizingClass } from "../../ui";
+import { appDataActive, sidePanelPresentation } from "../../app";
+import { controlSizing, rowIconHitSlop, sizingClass } from "../../ui";
+import type { Edges } from "nsh";
 import { createCoalescer, type CoalesceTiming } from "./logic/coalesce";
 
 /**
@@ -88,6 +89,34 @@ export function buttonSize(): "md" | "sm" {
 
 /** A list row's minimum height: 44 pt on touch, 36 pt on a pointer. */
 export const ROW_MIN_HEIGHT_CLASS = sizingClass("min-h", { touch: 44, pointer: 36 });
+
+/**
+ * The panel is the phone's bottom sheet (the side panel's `sheet` presentation): the tab packs its toolbar,
+ * empty state and commit box tighter. A column, including the iPad's, keeps the sizes it has. Reactive.
+ */
+export function inSheet(): boolean {
+  return sidePanelPresentation() === "sheet";
+}
+
+/** The toolbar's frames in the sheet: 32 pt boxes, a row at 40 pt instead of 52. */
+export const SHEET_TOOL_SIZE = 32;
+
+/**
+ * Props for an icon button of the toolbar: in the sheet a 32 pt box whose press area still reaches 44 pt above
+ * and below (the tab row's "+" does the same) and meets its neighbour's at half of `gap`. Elsewhere nothing.
+ */
+export function sheetToolProps(gap = 4): { style?: { width: number; height: number }; hitSlop?: Partial<Edges> } {
+  if (!inSheet()) return {};
+  return { style: { width: SHEET_TOOL_SIZE, height: SHEET_TOOL_SIZE }, hitSlop: rowIconHitSlop(SHEET_TOOL_SIZE, gap) };
+}
+
+/** The toolbar row's minimum height class: the list row's, or 32 pt in the sheet (`SHEET_ROW_SLOP` keeps the press area at 44). */
+export function toolbarRowMinHeight(): string {
+  return inSheet() ? "min-h-8" : ROW_MIN_HEIGHT_CLASS;
+}
+
+/** The vertical press slop of a sheet toolbar row: 32 + 6 + 6 = 44 pt. */
+export const SHEET_ROW_SLOP: Partial<Edges> = { top: 6, bottom: 6 };
 
 // ── Refresh bus ─────────────────────────────────────────────────────────────────────────────────
 // The contract has no shared "changed" signal besides onRepoChanged (which only the tab hears for
