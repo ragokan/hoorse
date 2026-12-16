@@ -120,6 +120,12 @@ export function indicatorPhase(nowMs: number, periodMs: number, steps: number): 
  * instant, wherever and whenever it mounted, and they share frames. It ignores Reduce Motion
  * (indicator-motion: "Hoorse ignores the system Reduce Motion setting").
  */
+let loopsRunning = 0;
+/** How many shared-clock indicators are looping now (a test seam: a headless run reads it through the dev entry). */
+export function indicatorLoopsRunning(): number {
+  return loopsRunning;
+}
+
 export function playOnSharedClock(
   motion: Pick<Motion, "play" | "stop">,
   remainingMs: number,
@@ -128,6 +134,7 @@ export function playOnSharedClock(
   firstPass?: MotionSpec,
 ): () => void {
   let active = true;
+  let looping = false;
   void (async () => {
     const holding = await motion.play({ keyframes: hold, duration: remainingMs, easing: "linear", ignoreReduceMotion: true });
     if (!active || !holding.finished) return;
@@ -135,10 +142,16 @@ export function playOnSharedClock(
       const partial = await motion.play({ ...firstPass, ignoreReduceMotion: true });
       if (!active || !partial.finished) return;
     }
+    looping = true;
+    loopsRunning += 1;
     void motion.play({ ...loop, iterations: "infinite", ignoreReduceMotion: true });
   })();
   return () => {
     active = false;
+    if (looping) {
+      looping = false;
+      loopsRunning -= 1;
+    }
     motion.stop();
   };
 }
