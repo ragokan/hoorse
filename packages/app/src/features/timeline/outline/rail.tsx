@@ -1,6 +1,6 @@
 // The chat outline: one tick per prompt down the chat's left edge; hovering magnifies the ticks near the
 // pointer (a dock) and previews the prompt, a press jumps to it (`ChatOutlineRail`, `ChatOutlineTick`).
-// Hover is tracked on the rail and the slots, never on the pressable inside them: a magnified slot never
+// Hover is tracked on the rail and the slots (the pressables, which keep their size): a magnified pill never
 // moves the box under the pointer.
 import { cleanup, signal, Text, View } from "nsh";
 import { Pressable } from "../../../ui/controls/pressable";
@@ -56,34 +56,31 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
           const magnification = () => (attention() === null ? 0 : promptTickMagnification(index() - attention()!));
           const resting = () => (active() ? ACTIVE_PILL_WIDTH : RESTING_PILL_WIDTH);
           return (
-            <View
-              class="items-center justify-center"
+            // The slot is the pressable itself (two views per tick, not three): same box, same alignment.
+            <Pressable
+              class="items-start justify-center rounded pl-1"
               style={{ width: CHAT_OUTLINE_RAIL_WIDTH, flexBasis: SLOT_HEIGHT, flexShrink: 1 }}
+              focusRing="inside"
+              role="tab"
+              selected={active()}
+              accessibilityLabel={`${index() + 1} of ${props.prompts.length}: ${prompt().preview}`}
+              testID={`chat-outline-tick-${prompt().messageID}`}
               onMouseEnter={() => intent.pointAt(index())}
               onFocusIn={() => focusChange(index(), true)}
               onFocusOut={() => focusChange(index(), false)}
+              onPress={() => {
+                props.onJumpToPrompt(prompt().messageID);
+                focusChange(index(), false);
+              }}
             >
-              <Pressable
-                class="h-full w-full items-start justify-center rounded pl-1"
-                focusRing="inside"
-                role="tab"
-                selected={active()}
-                accessibilityLabel={`${index() + 1} of ${props.prompts.length}: ${prompt().preview}`}
-                testID={`chat-outline-tick-${prompt().messageID}`}
-                onPress={() => {
-                  props.onJumpToPrompt(prompt().messageID);
-                  focusChange(index(), false);
+              <View
+                class={`rounded-full transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
+                style={{
+                  width: resting() + magnification() * (MAGNIFIED_PILL_WIDTH - resting()),
+                  height: RESTING_PILL_HEIGHT + magnification() * (MAGNIFIED_PILL_HEIGHT - RESTING_PILL_HEIGHT),
                 }}
-              >
-                <View
-                  class={`rounded-full transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
-                  style={{
-                    width: resting() + magnification() * (MAGNIFIED_PILL_WIDTH - resting()),
-                    height: RESTING_PILL_HEIGHT + magnification() * (MAGNIFIED_PILL_HEIGHT - RESTING_PILL_HEIGHT),
-                  }}
-                  testID="chat-outline-pill"
-                />
-              </Pressable>
+                testID="chat-outline-pill"
+              />
               <If when={hasAttention()}>
                 <View
                   class="pointer-events-none absolute justify-center rounded-lg border border-border bg-surface2 px-3 shadow-md"
@@ -96,7 +93,7 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
                   </Text>
                 </View>
               </If>
-            </View>
+            </Pressable>
           );
         }}
       </Each>

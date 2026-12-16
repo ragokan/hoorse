@@ -4,6 +4,7 @@
 // event stream). An answer without a branch may be the VCS plugin still activating: it is
 // asked again one second later, when the row next reads it (an invalidation does that at once).
 import { signal, untracked } from "nsh";
+import { appDataActive } from "../../app/window/data-demand";
 import { branchOf, worktreeOwner, type Core } from "../../core";
 
 /** How long a known branch is kept before a row asking again re-reads it (staleTimeMs 5000). */
@@ -22,6 +23,11 @@ export interface BranchReaderDeps {
    * a catalog that arrives late lets a waiting row ask.
    */
   isGit(hostId: string, directory: string, projectID: string | undefined): boolean;
+  /**
+   * Whether the app can show the labels (data demand): while false, `branch()` keeps its last known value
+   * and starts no read. Defaults to true.
+   */
+  active?: () => boolean;
 }
 
 /** The project fields the Git gate reads (the catalog's `Project`). */
@@ -68,6 +74,7 @@ export function branchReaderFor(core: Core): BranchReader {
       return store ? store.git.vcs(directory).then(branchOf) : Promise.reject(new Error("The host is not available"));
     },
     isGit: (hostId, directory, projectID) => isGitProject(core.host(hostId)?.projects() ?? [], directory, projectID),
+    active: () => appDataActive(),
   });
   sharedReaders.set(core, reader);
   return reader;
@@ -75,6 +82,7 @@ export function branchReaderFor(core: Core): BranchReader {
 
 export function createBranchReader(deps: BranchReaderDeps): BranchReader {
   const now = deps.now ?? Date.now;
+  const active = deps.active ?? (() => true);
   const branches = signal<Readonly<Record<string, string>>>({});
   /** Bumped by an invalidation: every branch() reads it, so the rows ask again. */
   const epoch = signal(0);
@@ -108,6 +116,8 @@ export function createBranchReader(deps: BranchReaderDeps): BranchReader {
       const key = keyOf(hostId, directory);
       const known = branches()[key] ?? "";
       if (!directory || !deps.isGit(hostId, directory, projectID)) return known;
+      // Hidden: keep the last known branch and start no read; the caller invalidates on return so rows re-read at once.
+      if (!untracked(active)) return known;
       const at = askedAt.get(key);
       const staleMs = known ? BRANCH_FRESH_MS : BRANCH_RETRY_MS;
       if (at === undefined || now() - at > staleMs) untracked(() => read(key, hostId, directory));

@@ -210,10 +210,10 @@ describe("root chat preload", () => {
     expect([...target.stored.keys()]).toEqual(["new", "mid", "old"]);
   });
 
-  test("keeps the newest twenty root chats", async () => {
-    const roots = Array.from({ length: PRELOAD_ROOTS + 5 }, (_, index) => root(`r${index}`, index));
+  test("keeps at most the newest twenty of 40 root chats", async () => {
+    const roots = Array.from({ length: 40 }, (_, index) => root(`r${index}`, index));
     const { clock, target } = await start(roots);
-    for (let read = 0; read < PRELOAD_ROOTS + 5; read++) {
+    for (let read = 0; read < 40; read++) {
       await clock.frame();
       const id = target.reads.at(-1);
       if (id && !target.stored.has(id)) await target.answer(id);
@@ -569,5 +569,51 @@ test("the fixture host's preload reads no chat while opened chats hold every slo
   await host.tails!.drop([]);
   expect(reads()).toEqual([]);
   expect(ids.map((id) => host.tails!.stored(id) !== undefined)).toEqual(ids.map(() => true));
+  core.dispose();
+});
+
+test("the fixture host's preload keeps a 1.4 MB chat, and opening it shows rows before the host's read answers", async () => {
+  const tails = memoryTailStorage();
+  const core = createFixtureCore({ offlineHost: false, tails });
+  const fake = fixtureTransport(core);
+  const id = "ses_preload_big";
+  const base = fake.sessions.get(fixtureIds.idle)!;
+  const newest = Math.max(...[...fake.sessions.values()].map((info) => info.time.updated)) + 1000;
+  const info = { ...base, id, title: id, time: { ...base.time, created: newest - 2000, updated: newest } } as SessionInfo;
+  const big = "x".repeat(1_400_000);
+  const messages = [
+    { id: "msg_preload_big_prompt", type: "user", text: "Explain", time: { created: newest - 2000 } },
+    {
+      id: "msg_preload_big_reply",
+      type: "assistant",
+      content: [{ type: "text", text: big }],
+      time: { created: newest - 1000, completed: newest - 500 },
+      finish: "stop",
+    },
+  ] as unknown as MessageInfo[];
+  fake.sessions.set(id, info);
+  fake.timelines.set(id, { messages, pending: [], info });
+  const host = core.host("local")!;
+  await until(() => host.phase() === "ready", "the host");
+  host.startPreload({ ...preloadEnvironment, lastInteraction: () => -Infinity, reducedData: () => false });
+  const key = `opencode-tails:local:tail:${id}`;
+  await until(() => tails.values.has(key), "the preloaded page");
+  const fullPageReads = () =>
+    fake.calls.filter((call) => call.method === "GET" && call.path === `/api/session/${id}/message` && String(call.query?.limit) === "20").length;
+  expect(fullPageReads()).toBe(1);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  fake.addRoute(async (_call, next) => {
+    await gate;
+    return next();
+  });
+  const timeline = host.openSession(id);
+  await until(() => timeline.messages().length > 0, "the preloaded page on screen");
+  expect(timeline.messages().map((message) => message.id)).toContain("msg_preload_big_reply");
+  expect(timeline.state()).toBe("loading");
+  release();
+  await until(() => timeline.state() === "ready", "the host's read");
+  expect(fullPageReads()).toBe(1);
+  timeline.release();
   core.dispose();
 });

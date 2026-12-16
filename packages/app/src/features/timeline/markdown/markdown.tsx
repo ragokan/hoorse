@@ -164,14 +164,46 @@ export interface SettledMarkdown {
   standaloneImages: ReadonlySet<string>;
 }
 
+// Settled texts whose parsed document is reused when a recycled cell mounts the same text again (and by
+// repeated texts), bounded by entries and by the texts' characters like the engine-source cache. Documents
+// are immutable snapshots: the post-passes copy the blocks they change and memoise by block identity.
+const SETTLED_DOCUMENT_CACHE_LIMIT = 64;
+const SETTLED_DOCUMENT_CACHE_CHARS = 512_000;
+const SETTLED_DOCUMENT_ENTRY_CHARS = SETTLED_DOCUMENT_CACHE_CHARS / 4;
+const settledDocuments = new Map<string, SettledMarkdown>();
+let settledDocumentChars = 0;
+
+function rememberSettledDocument(text: string, parsed: SettledMarkdown): void {
+  const size = text.length;
+  if (size > SETTLED_DOCUMENT_ENTRY_CHARS) return;
+  settledDocuments.set(text, parsed);
+  settledDocumentChars += size;
+  while (settledDocuments.size > SETTLED_DOCUMENT_CACHE_LIMIT || settledDocumentChars > SETTLED_DOCUMENT_CACHE_CHARS) {
+    const oldest = settledDocuments.keys().next().value;
+    if (oldest === undefined) break;
+    settledDocumentChars -= oldest.length;
+    settledDocuments.delete(oldest);
+  }
+}
+
 /** Parses a settled Markdown text once: its reply post-pass and standalone images share the document. */
 export function parseSettledMarkdown(text: string, find = false): SettledMarkdown {
+  if (!find) {
+    const cached = settledDocuments.get(text);
+    if (cached) {
+      settledDocuments.delete(text);
+      settledDocuments.set(text, cached);
+      return cached;
+    }
+  }
   const source = engineSource(text);
   const document = find ? parseMarkdownDocument(text) : parseTextView(source, PARSE_OPTIONS);
-  return {
+  const parsed = {
     document,
     standaloneImages: source.includes("![") ? standaloneImages(document.blocks) : NO_STANDALONE_IMAGES,
   };
+  if (!find) rememberSettledDocument(text, parsed);
+  return parsed;
 }
 
 /** The standalone images of a text: the linked document's own when one exists, else a direct parse. */

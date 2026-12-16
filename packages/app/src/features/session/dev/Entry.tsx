@@ -46,6 +46,8 @@ export const SYNC_KEY = "@hoorse:dev/session-sync";
 export const EDITORS_KEY = "@hoorse:dev/session-editors";
 export const EDITORS_RECORD_KEY = "@hoorse:dev/session-editors-record";
 export const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
+/** Profiling: a message count; the long timeline is padded with older copies of itself up to it (see `inflate`). */
+export const BIG_KEY = "@hoorse:dev/session-big";
 export const PALETTE_KEY = "@hoorse:dev/session-palette";
 export const FORMS_EXTERNAL_KEY = "@hoorse:dev/session-forms-external";
 export const FORMS_RECORD_KEY = "@hoorse:dev/session-forms-record";
@@ -290,8 +292,10 @@ void Promise.all([
   Storage.getItem(FORMS_EXTERNAL_KEY).catch(() => null),
   Storage.getItem(ARCHIVE_PARENT_KEY).catch(() => null),
   Storage.getItem(PROJECTS_FAIL_KEY).catch(() => null),
-]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail]) => {
+  Storage.getItem(BIG_KEY).catch(() => null),
+]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big]) => {
   const { core } = createTimelineFixture(parseOptions(options));
+  if (big) inflate(core, Number(big));
   // A test changes appearance as Settings does (`updateAppearance`, applied at once and saved):
   // `app.host.send("dev.session-appearance", { chatWidth: "wide" })`.
   host.on("dev.session-appearance", (payload) => {
@@ -422,3 +426,28 @@ void Promise.all([
   ready.set(true);
   navigate(parseRoute(route), { replace: true });
 });
+
+/** Profiling only: `count` messages: older copies of the long timeline (new ids, earlier times) before the original, untouched tail. */
+function inflate(core: Core, count: number) {
+  const fake = fixtureTransport(core);
+  const timeline = fake.timelines.get(fixtureIds.longTimeline)!;
+  const base = timeline.messages;
+  const older: Array<(typeof base)[number]> = [];
+  const need = Math.max(0, count - base.length);
+  let round = 0;
+  const firstAt = Date.now() - 400 * 60_000 - need * 20_000;
+  let at = firstAt;
+  while (older.length < need) {
+    round++;
+    for (const message of base) {
+      if (older.length >= need) break;
+      at += 15_000;
+      const clone = JSON.parse(JSON.stringify(message)) as Record<string, any>;
+      clone.id = createMessageID(at);
+      if (clone.time) clone.time.created = at;
+      if (Array.isArray(clone.content)) for (const part of clone.content) if (part.type === "tool") part.id = `${part.id}_r${round}`;
+      older.push(clone as (typeof base)[number]);
+    }
+  }
+  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: [...older, ...base] });
+}
