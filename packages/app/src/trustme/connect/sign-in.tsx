@@ -43,10 +43,12 @@ function TrustmeMark() {
 function Centered(props: { children?: JSX.Element }) {
   return (
     <View class="flex-1 bg-surface0">
+      {/* The keyboard is up from typing the code: Sign in takes the first tap (without "handled" that tap only closed it). */}
       <Scroll
         class="flex-1"
         contentClass="grow items-center justify-center px-6 pt-6"
         contentStyle={{ paddingBottom: safeInset("bottom", 24) }}
+        keyboardShouldPersistTaps="handled"
         scrollbar={false}
         testID="sign-in-screen"
       >

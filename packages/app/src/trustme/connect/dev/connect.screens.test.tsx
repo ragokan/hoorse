@@ -45,18 +45,13 @@ async function start(target: Target, scenario: string, selector: string, storage
   return app;
 }
 
-/** Presses Sign in until \`selector\` shows: on a device the first tap after typing can only close the keyboard. */
+/**
+ * One press of Sign in, with the keyboard still up from typing the code: that press signs in (the screen's scroller lets taps
+ * through while the keyboard shows, `keyboardShouldPersistTaps="handled"`), not just closes the keyboard.
+ */
 async function submit(app: App, selector: string, timeout: number) {
-  for (let attempt = 1; ; attempt++) {
-    await app.press("id:sign-in-submit");
-    try {
-      await app.waitFor(selector, { timeout: attempt === 1 ? 6_000 : timeout });
-      if (attempt > 1) console.log(`sign-in: ${attempt} presses`);
-      return;
-    } catch (failure) {
-      if (attempt >= 3) throw failure;
-    }
-  }
+  await app.press("id:sign-in-submit");
+  await app.waitFor(selector, { timeout });
 }
 
 async function shot(app: App, target: Target, name: string) {
