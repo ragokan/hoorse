@@ -1,5 +1,6 @@
 // The pill rail over the transcript's bottom edge, its pills and their panels (the mockup's `.chips`). Pointer
-// sizing (wide): the bar floats over the transcript with no background, px 16, 8 above the composer;
+// sizing (wide): the bar floats over the transcript with no background, between the composer box's edges (its side
+// padding: 8 on a phone, 16 wide), 8 above the composer;
 // the track is the content column, a row 6 apart; a pill is 29.4 tall in both sizings (5% over the earlier 28),
 // px 10.5, radius 8, a 1 px
 // border on surface1 (surface2 hovered, pressed or open), its label sm secondary (foreground
@@ -7,7 +8,7 @@
 // 280 to 620 wide, at most 440 tall, scrolling; a row is min 32, inset 4, px 8, py 4, radius md,
 // surface2 hovered or pressed.
 import { cleanup, context, type JSX, Scroll, signal, View, windowSize } from "nsh";
-import { blockMobilePanelOpen, isCompact, isNative } from "../../../app";
+import { blockMobilePanelOpen, chatColumnSidePadding, isCompact, isNative } from "../../../app";
 import type { ActivityState } from "../../../core";
 import {
   controlSizing,
@@ -64,12 +65,13 @@ const PANEL_MAX_HEIGHT = 440;
 const PANEL_OFFSET = 12;
 
 /** The pill rail: absolutely over the transcript's bottom edge, passing presses through around the pills.
- * `trailing` is pinned at the right end of the row, outside the compact scroll. */
+ * The row runs between the composer box's edges (`chatColumnSidePadding` on both sides), so the first and the last
+ * pill line up with them. `trailing` is pinned at the right end of the row, outside the compact scroll. */
 export function ComposerTrackBar(props: { children: JSX.Element; trailing?: JSX.Element }) {
   return (
     <View
-      class="absolute bottom-full left-0 right-0 z-10 items-center px-4"
-      style={{ paddingBottom: COMPOSER_PILL_CLEARANCE, pointerEvents: "box-none" }}
+      class="absolute bottom-full left-0 right-0 z-10 items-center"
+      style={{ paddingBottom: COMPOSER_PILL_CLEARANCE, paddingHorizontal: chatColumnSidePadding(isCompact()), pointerEvents: "box-none" }}
       testID="composer-track-bar"
     >
       {/* The fade behind the pills (`EdgeFade` at the transcript's bottom edge): transparent over the pills'

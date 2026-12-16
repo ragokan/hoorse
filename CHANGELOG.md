@@ -12,6 +12,8 @@ What each version changed, newest first.
   badge, the Command Center's folder status, or its parent's row and the sidebar's Needs input group, as its push
   already does not. It still shows on the subagent's own row and in its Work card. A root's needs, and a
   subagent's permission or question, count as before.
+- **Pill row aligned with the composer:** on phones, the pill row above the composer starts on the composer's
+  left edge and its trailing pill ends on the right one, instead of sitting a few points inside both.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

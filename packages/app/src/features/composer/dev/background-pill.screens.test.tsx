@@ -68,10 +68,10 @@ async function composerFrames(platform: "macos" | "android") {
   } else {
     // The chips scroll in their own viewport; the offer sits outside it, pinned to the row's right.
     const scroll = app.layout("id:composer-track-scroll")!;
-    const bar = app.layout("id:composer-track-bar")!;
+    const composer = app.layout("id:message-input-surface")!;
     expect(pill.x).toBeGreaterThanOrEqual(scroll.x + scroll.width);
     expect(Math.abs(pill.x - (scroll.x + scroll.width) - 6)).toBeLessThan(2);
-    expect(Math.abs(pill.x + pill.width - (bar.x + bar.width - 16))).toBeLessThan(2);
+    expect(Math.abs(pill.x + pill.width - (composer.x + composer.width))).toBeLessThan(2);
   }
   await app.press("id:move-to-background");
   await app.waitFor("id:move-to-background", { state: "gone" });

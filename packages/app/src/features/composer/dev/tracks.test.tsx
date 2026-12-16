@@ -145,6 +145,13 @@ test("every track pill takes the composer pill's press slop to 28 on the Mac and
   const phoneFade = phone.layout("id:composer-track-fade")!;
   expect(phoneFade.y + phoneFade.height).toBe(phoneBar.y + phoneBar.height);
   expect(Math.abs(phoneFade.height - (phoneBar.height + 24)) < 0.6).toBe(true);
+  // The rail runs between the composer box's edges: a phone's side padding is 8 on both sides. With no trailing offer,
+  // the first pill starts on the left edge and the row's scroll ends on the right one.
+  await phone.waitFor("id:agent-task-list-header");
+  const phoneComposer = phone.layout("id:message-input-surface")!;
+  expect(phone.layout("id:agent-task-list-header")!.x).toBe(phoneComposer.x);
+  const phoneScroll = phone.layout("id:composer-track-scroll")!;
+  expect(phoneScroll.x + phoneScroll.width).toBe(phoneComposer.x + phoneComposer.width);
   phone.dispose();
 });
 
@@ -534,11 +541,11 @@ test("move to background: on a phone the offer sits at the right, outside the sc
   await app.waitFor("id:composer-track-scroll");
   const pill = app.layout("id:move-to-background")!;
   const scroll = app.layout("id:composer-track-scroll")!;
-  const bar = app.layout("id:composer-track-bar")!;
-  // Right-aligned in the row's content (the bar's px-4), outside the scrolling chips and 6 from them.
+  const composer = app.layout("id:message-input-surface")!;
+  // Right-aligned on the composer box's right edge (the phone's side padding is 8), outside the scrolling chips and 6 from them.
   expect(pill.x).toBeGreaterThanOrEqual(scroll.x + scroll.width - 1);
   expect(Math.abs(pill.x - (scroll.x + scroll.width) - 6)).toBeLessThan(1.5);
-  expect(Math.abs(pill.x + pill.width - (bar.x + bar.width - 16))).toBeLessThan(1.5);
+  expect(Math.abs(pill.x + pill.width - (composer.x + composer.width))).toBeLessThan(1.5);
   expect(has(app, "text:⌘B")).toBe(false);
   expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
   app.dispose();
