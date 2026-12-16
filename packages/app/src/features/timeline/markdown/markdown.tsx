@@ -308,7 +308,7 @@ function heading(fontSize: number) {
 function partClasses(t: Typography, codeInherits = true): TextViewClasses {
   const text = `${t.sizeClass} ${t.leadingClass}`;
   const bullet = bulletClasses(t.fontSize);
-  const code = cx(`font-mono ${textSize.code} rounded-[5px] border border-border bg-surface2 px-[5px] py-[1.5px]`, !codeInherits && "text-foreground");
+  const code = cx(`font-mono ${textSize.code} rounded-(--radius-legacy-5) border border-border bg-surface2 px-[5px] py-[1.5px]`, !codeInherits && "text-foreground");
   return {
     root: cx(text, t.colorClass, t.weightClass, BLOCK_GAP_CLASS, "selection:bg-terminal-selection-background"),
     paragraph: text,
@@ -322,13 +322,13 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     // The marker keeps the regular weight `BULLET_GLYPH` was measured at: the stream's book `•` drew a 4 pt disc at 16 px,
     // under Chromium's 5. TextView has no bullet-only marker class, so the stream's numbers keep it too.
     listMarker: cx("text-foreground-muted", bullet && t.heavier && "font-normal"),
-    taskMarker: "h-[14px] w-[14px] rounded-[3px] border border-foreground/30",
+    taskMarker: "h-[14px] w-[14px] rounded-(--radius-legacy-3) border border-foreground/30",
     taskMarkerChecked: "border-accent bg-accent text-accent-foreground",
     // A paragraph in an item is a span on the web (no block margin): an item's blocks sit together.
     listItemContent: "gap-0",
     // Code blocks: TextView's native frame (its built-in highlighting) dressed as Ink & Signal's well (`surface-well`,
     // a hairline, radius 11, padding 11 and 14; the copy actions float over the top trailing corner, 8 in).
-    codeBlock: "rounded-[11px] border border-border-over-page bg-surface-well",
+    codeBlock: "rounded-(--radius-legacy-11) border border-border-over-page bg-surface-well",
     codeBlockHeader: "top-2 right-2",
     codeBlockCode: `font-mono ${textSize.code} text-foreground ${CODE_BLOCK_PADDING}`,
     // web/styles.js `codeStyle`: padding 1px 4px inside a 1px transparent border, which the fill extends under.
@@ -341,7 +341,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     link: "text-accent-bright no-underline hover:underline",
     table: text,
     // Opaque and visible on the header and both stripes (`tableGridColor` in ui/tokens.ts).
-    tableGrid: "rounded-md border-table-grid",
+    tableGrid: "rounded-(--radius-small) border-table-grid",
     // The source stripes body rows (surface0, surface1). TextView's position variants read a block's
     // place among blocks, not a row's among rows, so every row takes the first row's fill.
     tableRow: "bg-surface0",
@@ -349,7 +349,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     tableCell: cx(text, "border-table-grid px-3 py-2"),
     tableHeaderCell: cx(t.sizeClass, t.heavier ? "font-extrabold" : "font-bold", "text-foreground"),
     rule: "my-0 border-t border-border",
-    image: "rounded-lg",
+    image: "rounded-(--radius-legacy-8)",
     // GitHub alerts: NSH draws the box, glyph and title. The box takes the app's surface, and each kind its theme tint.
     alert: "bg-surface2",
     alertNote: "border-accent-bright",

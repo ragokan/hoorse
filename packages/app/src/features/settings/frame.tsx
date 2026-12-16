@@ -185,7 +185,7 @@ export function returnFromSettings(view: SettingsView): void {
 // tiles; wide keeps a plain list). From `md` up the height is `density.tightRowHeight`: 44 pt where touch is the
 // primary input (an iPad), 28 elsewhere. The pressed fill gets one more variant so it beats the compact tile's fill.
 const ITEM_CLASS =
-  "flex-row items-center gap-2 min-h-7 py-1 px-2 rounded-lg hover:bg-surface-sidebar-hover active:bg-surface2 " +
+  "flex-row items-center gap-2 min-h-7 py-1 px-2 rounded-(--radius-control) hover:bg-surface-sidebar-hover active:bg-surface2 " +
   "pointer-coarse:md:min-h-11 " +
   "max-md:gap-3 max-md:min-h-[52px] max-md:px-4 max-md:rounded-none max-md:bg-surface1 max-md:active:bg-surface2";
 /** densityIconSize("md"): 20 pt touch-sized (compact, or iOS and Android), 16 pointer-sized. */
@@ -227,7 +227,7 @@ function SidebarGroup(props: { label?: string; children?: JSX.Element }) {
           {props.label ?? ""}
         </UiText>
       </If>
-      <View class="gap-0.5 overflow-hidden max-md:gap-[2px] max-md:rounded-xl">{props.children}</View>
+      <View class="gap-0.5 overflow-hidden max-md:gap-[2px] max-md:rounded-(--radius-container)">{props.children}</View>
     </View>
   );
 }
@@ -241,7 +241,7 @@ export function SidebarHeaderRow(props: { icon: IconName; label: string; testID?
         focusable
         accessibilityLabel={props.label}
         testID={props.testID}
-        class="group min-h-7 flex-row items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-sidebar-hover active:bg-surface2"
+        class="group min-h-7 flex-row items-center gap-2 rounded-(--radius-control) px-2 py-1 hover:bg-surface-sidebar-hover active:bg-surface2"
         onPress={() => props.onPress()}
       >
         <Icon name={props.icon} size="md" color="foreground-muted" hoverColor="foreground" />

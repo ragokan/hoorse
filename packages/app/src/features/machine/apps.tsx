@@ -87,7 +87,7 @@ export function MachineApps(props: {
         each={shown() as MachineGroup[]}
         keyExtractor={(group: MachineGroup) => group.id}
         estimatedItemSize={53}
-        class="overflow-hidden rounded-xl border border-border-over-page bg-surface1"
+        class="overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1"
         testID="machine-apps"
         footer={
           <View>
@@ -218,8 +218,8 @@ function Stats(props: { cpu: number | null; memory: number; maxMemory: number })
         <Progress
           value={(props.memory / props.maxMemory) * 100}
           accessibilityLabel="Memory"
-          trackClass="h-1 w-full rounded-lg bg-surface2"
-          indicatorClass="h-full rounded-lg bg-surface4"
+          trackClass="h-1 w-full rounded-(--radius-round) bg-surface2"
+          indicatorClass="h-full rounded-(--radius-round) bg-surface4"
         />
       </View>
     </>
@@ -257,7 +257,7 @@ function GroupIcon(props: { id: string; name: string; png: string | undefined })
 
 function Avatar(props: { children?: JSX.Element | string }) {
   return (
-    <View class="size-6 items-center justify-center rounded-md bg-surface4">
+    <View class="size-6 items-center justify-center rounded-(--radius-small) bg-surface4">
       <If when={typeof props.children === "string"} else={props.children as JSX.Element}>
         <UiText size="sm" weight="bold">
           {props.children as string}

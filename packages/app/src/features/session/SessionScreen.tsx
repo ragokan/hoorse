@@ -935,7 +935,7 @@ export function SessionView(props: SessionViewProps) {
             }}
             testID="tree-drag-preview"
           >
-            <View class="flex-row items-center gap-1.5 rounded-md border border-border bg-surface2 px-2 py-1">
+            <View class="flex-row items-center gap-1.5 rounded-(--radius-small) border border-border bg-surface2 px-2 py-1">
               <FileIcon fileName={drag().name} size={14} />
               <UiText size="sm">{drag().name}</UiText>
             </View>

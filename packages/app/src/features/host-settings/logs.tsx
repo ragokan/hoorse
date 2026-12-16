@@ -402,7 +402,7 @@ function ProblemRow(props: {
 
 function CodeSurface(props: { text: string; testID: string }) {
   return (
-    <View class="overflow-hidden rounded-lg border border-border-over-page bg-surface1" testID={props.testID}>
+    <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1" testID={props.testID}>
       <ScrollArea class="max-h-[280px] shrink" contentClass="px-4 py-3">
         <ScrollArea horizontal>
           <UiText size="code" mono selectable leading="code">

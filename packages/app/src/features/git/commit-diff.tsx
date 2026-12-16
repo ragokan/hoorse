@@ -235,7 +235,7 @@ function CommitDiffLine(props: { row: CommitDiffRow }) {
             class="flex-row items-center gap-2 border-t border-b border-border bg-surface1 px-3 py-2 md:px-4"
             testID={`git-commit-file-${row().path}`}
           >
-            <View class="w-4 items-center justify-center rounded-sm bg-surface3">
+            <View class="w-4 items-center justify-center rounded-(--radius-legacy-2) bg-surface3">
               <UiText size="xs" weight="medium" color="foreground-secondary">
                 {row().statusLetter}
               </UiText>

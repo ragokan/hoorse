@@ -16,7 +16,7 @@ const LABELS: Record<QuestionCard["outcome"], string> = {
 /** The card around a settled question in the timeline: a `border-accent` hairline, radius 11, padding 12 × 9, my 8. */
 export function QuestionAnswerCard(props: { detail: QuestionCard }) {
   return (
-    <View testID="question-answer-card" class="my-2 min-w-0 rounded-[11px] border border-border-accent px-3 py-[9px]">
+    <View testID="question-answer-card" class="my-2 min-w-0 rounded-(--radius-legacy-11) border border-border-accent px-3 py-[9px]">
       <QuestionAnswerContent detail={props.detail} />
     </View>
   );

@@ -100,7 +100,7 @@ function NeedsUserDetail(props: { detail: string }) {
         {(part, index) =>
           part().code ? (
             // A code chip (the mockup's 12.5 mono on surface2, radius 5): the code face at its own weight.
-            <Text testID={`needs-user-detail-${index()}`} class="rounded-[5px] bg-surface2 px-[5px] font-mono" style={codeTextStyle()}>
+            <Text testID={`needs-user-detail-${index()}`} class="rounded-(--radius-legacy-5) bg-surface2 px-[5px] font-mono" style={codeTextStyle()}>
               {part().text}
             </Text>
           ) : (
@@ -127,7 +127,7 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
     <View
       testID="needs-user-row"
       class={cx(
-        "border-l-2 border-accent px-[14px] pt-[9px] pb-[10px] rounded-r-[10px]",
+        "border-l-2 border-accent px-[14px] pt-[9px] pb-[10px] rounded-r-(--radius-legacy-10)",
         props.tinted() && "bg-surface2",
       )}
       style={{ marginTop: 10, marginBottom: 16 }}

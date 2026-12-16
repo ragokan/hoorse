@@ -4,6 +4,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { CONTENT_MAX_WIDTH, DEFAULT_APPEARANCE_SETTINGS } from "../../ui/appearance/settings";
 import { scaleFontSize } from "../../ui/appearance/theme";
+import { RADIUS } from "../../ui";
 import { composerToolbarGeometry } from "../composer/logic/geometry";
 import { callLog } from "../composer/dev/call-log";
 
@@ -120,7 +121,7 @@ test("the wide launcher's Host and Project triggers rest as quiet boxes: surface
   for (const id of ["host-picker-trigger", "new-workspace-project-picker-trigger"]) {
     expect(app.layout(`id:${id}`)!.height).toBe(28);
     expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#272627ff");
-    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual([8, 8, 8, 8]);
+    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual(Array(4).fill(RADIUS.control));
   }
   const normalize = (color: string) => {
     const hex = color.toLowerCase();

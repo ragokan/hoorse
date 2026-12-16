@@ -161,8 +161,8 @@ function downloadToastMessage(fileName: string, progress: DownloadProgress | nul
           class="mt-1"
           value={Math.round(progress.percent * 100)}
           accessibilityLabel="Download progress"
-          trackClass="h-[3px] overflow-hidden rounded-lg bg-surface2"
-          indicatorClass="h-full rounded-lg bg-foreground"
+          trackClass="h-[3px] overflow-hidden rounded-(--radius-round) bg-surface2"
+          indicatorClass="h-full rounded-(--radius-round) bg-foreground"
         />
       ) : null}
     </View>

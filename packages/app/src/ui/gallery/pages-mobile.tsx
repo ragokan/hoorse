@@ -152,7 +152,7 @@ export function MobilePage() {
             <MenuItem label="Rename" icon="pencil" testID="m-menu-rename" />
             <MenuItem label="Delete" icon="trash" destructive testID="m-menu-delete" />
           </Menu>
-          <HoverCard trigger={<View testID="m-hover-trigger" class="rounded-md bg-surface2 px-2 py-1"><UiText size="sm">Hover</UiText></View>} testID="m-hover">
+          <HoverCard trigger={<View testID="m-hover-trigger" class="rounded-(--radius-small) bg-surface2 px-2 py-1"><UiText size="sm">Hover</UiText></View>} testID="m-hover">
             <View testID="m-hover-card" class="p-3">
               <UiText size="sm">Card</UiText>
             </View>

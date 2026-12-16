@@ -389,12 +389,11 @@ export function MessageInput(props: MessageInputProps) {
           fullscreen() ? "min-h-0 flex-1 gap-3" : cx(
             // The mockup's `.box` / `.pbox` ring, focused or not. Raised over the transcript on wide windows; phones draw it
             // flat, with its hairline alone.
-            "shrink border border-border-accent-over-page ios:overflow-hidden",
+            "shrink rounded-(--radius-control) border border-border-accent-over-page ios:overflow-hidden",
             !isCompact() && SHADOW_CLASS.lg,
           ),
         )}
         style={fullscreen() ? undefined : {
-          borderRadius: geometry().radius,
           paddingTop: geometry().top,
           paddingBottom: geometry().bottom,
           paddingHorizontal: geometry().horizontal,
@@ -579,7 +578,7 @@ function FullscreenButton(props: { exiting?: boolean; onPress: () => void }) {
   return (
     <View
       role="button"
-      class="shrink-0 items-center justify-center rounded-lg active:bg-surface2"
+      class="shrink-0 items-center justify-center rounded-(--radius-control) active:bg-surface2"
       style={{ width: geometry().row, height: geometry().row, marginRight: props.exiting ? (geometry().row - geometry().iconGlyph) / -2 : 0 }}
       accessibilityLabel={props.exiting ? "Exit fullscreen" : "Fullscreen"}
       focusable={false}

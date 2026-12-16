@@ -600,7 +600,7 @@ function ScopeChip(props: { label: string; onRemove(): void }) {
       accessibilityLabel={props.label}
       focusable={false}
       testID="command-center-files-scope"
-      class="mr-1 flex-row items-center gap-1.5 self-stretch rounded-md border border-border bg-surface2 px-2"
+      class="mr-1 flex-row items-center gap-1.5 self-stretch rounded-(--radius-small) border border-border bg-surface2 px-2"
       onPress={props.onRemove}
     >
       <Icon name="folder" size={14} strokeWidth={2.2} color="foreground-muted" />

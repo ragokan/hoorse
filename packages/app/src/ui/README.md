@@ -33,10 +33,14 @@ Rules:
 - **Never `text-sm` / `text-base`**: they are fixed at build time. Font sizes follow Settings › Interface size:
   use `UiText size="sm"` or the class maps `textSize.sm` / `lineHeight.base`. (The size tokens are `text-size-*`,
   not design.md's `font-size-*`: NSH reads every `font-*` token as a font family.)
-- `nsh.json` `tailwind` sets `rounded-sm` = 2, adds `rounded-base` = 4, `shadow-sm/md` = the popup
+- **Radii are tokens**: `rounded-(--radius-control)`, `rounded-t-(--radius-container)`, `sizingRadius({ touch, pointer })` for a
+  radius per sizing. The table is `src/ui/design/radius.ts` (the roles `control` 8, `container` 12, `small` 6, `stop` 10, `round` 8, and
+  the `legacy-N` radii the rule would change, kept as they were). Never `rounded-lg`, `rounded-[7px]` or a number in a style:
+  `scripts/radius.test.mjs` fails on them. Change a number there and run `bun src/ui/appearance/generate-theme-json.ts`.
+- `nsh.json` `tailwind` sets `shadow-sm/md` = the popup
   shadows and `shadow-lg` = the mockup's raised card (`0 14 34 -14`, black at 60 %: the docked permission and question
   cards, the composer on wide windows and the panel dialog). Box shadows draw on the Mac and iOS; on Android only `elevation` is drawn, so a surface takes `class={cx(…, SHADOW_CLASS.lg)}` (`shadow-lg android:shadow-none`) with
-  `android={{ elevation: SHADOW_ELEVATION.lg }}` (2 / 8 / 8, theme.ts `darkShadow`). Breakpoints `sm 576 md 600 lg 992 xl 1200`. `rounded-md` 6, `-lg` 8, `-xl` 12, `-2xl` 16 as Tailwind.
+  `android={{ elevation: SHADOW_ELEVATION.lg }}` (2 / 8 / 8, theme.ts `darkShadow`). Breakpoints `sm 576 md 600 lg 992 xl 1200`.
 - Spacing is Tailwind's (4 pt step). Literals stay literal: `p-[10px]`.
 - Raw colors live only in `theme.json` and `src/ui/tokens.ts`.
 - Dynamic classes (`` `bg-${color}` ``) work, but keep literal token names out of class expressions or

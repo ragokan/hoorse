@@ -97,7 +97,7 @@ function FixPage() {
           {section("long diff, in a card", LONG("wrapline"), true)}
           <View class="gap-2">
             <Text class="text-foreground">streaming edit</Text>
-            <View testID="diff-fix-grow" class="rounded-md bg-surface2 px-2 py-1" onPress={grow}>
+            <View testID="diff-fix-grow" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={grow}>
               <Text class="text-foreground">Grow by twenty lines</Text>
             </View>
             <ToolCallDetailsContent detail={streamed()} maxHeight={1600} />

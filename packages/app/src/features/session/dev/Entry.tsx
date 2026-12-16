@@ -187,7 +187,7 @@ function installSyncControls(core: Core, pageDelay: number) {
     return call(input);
   };
   const control = (id: string, label: string, run: () => void) => (
-    <View testID={id} class="rounded-md bg-surface2 px-2 py-1" onPress={run}>
+    <View testID={id} class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={run}>
       <Text class="text-foreground">{label}</Text>
     </View>
   );

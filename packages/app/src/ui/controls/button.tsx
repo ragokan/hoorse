@@ -38,9 +38,9 @@ export function buttonHitSlop(size: ButtonSize, sizing: ControlSizing = controlS
 // Ink & Signal (the mockup's `.btn`): radius 9 on the pointer sizes, 8 on the 44 pt ones; the glyph 6 from the label.
 // The sides are 12 on the pointer sizes, the primary's 14 (`.btn.pri`).
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  xs: "min-h-[30px] rounded-[9px]",
-  sm: "min-h-8 rounded-[9px]",
-  md: "min-h-11 px-4 rounded-lg",
+  xs: "min-h-[30px] rounded-(--radius-legacy-9)",
+  sm: "min-h-8 rounded-(--radius-legacy-9)",
+  md: "min-h-11 px-4 rounded-(--radius-control)",
 };
 
 function sizeClass(size: ButtonSize, variant: ButtonVariant): string {
@@ -64,8 +64,8 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
  * 1 px border; back button: padding 8, radius lg). Plain Pressables: no press feedback.
  */
 const OWN_GEOMETRY: Partial<Record<ButtonVariant, string>> = {
-  "tile-primary": "gap-3 py-4 rounded-lg",
-  bare: "p-2 rounded-lg",
+  "tile-primary": "gap-3 py-4 rounded-(--radius-control)",
+  bare: "p-2 rounded-(--radius-control)",
 };
 
 /** Glyph size of the variants with their own geometry: the welcome actions' 18, the back arrow's `iconSize.lg`. */

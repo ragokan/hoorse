@@ -236,7 +236,7 @@ describe("session.questions.test", () => {
   /** How far above the list's bottom the Scroll to bottom control sits. */
   const controlOffset = (app: App) => bottom(box(app, "id:agent-stream-list")) - bottom(box(app, "id:scroll-to-bottom-container"));
 
-  test("android: Scroll to bottom sits 10 above the pending cards that end the transcript, not over them", async () => {
+  test("android: Scroll to bottom sits the dock gap above the pending cards that end the transcript, not over them", async () => {
     using app = await scrolledUpAboveCards(ANDROID);
     const cards = box(app, "id:agent-stream-pending-requests");
     // Scrolled up a little, the cards have ridden up and the control rides with their current top:

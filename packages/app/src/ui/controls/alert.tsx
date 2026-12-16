@@ -34,8 +34,8 @@ type AlertSize = "sm" | "md";
 
 /** `createAlertGeometry`: padding, radius, gaps, text size; icon = the button icon size. */
 const GEOMETRY: Record<AlertSize, { container: string; lead: string; icon: number; indent: number; text: "sm" | "base" }> = {
-  sm: { container: "py-3 px-4 rounded-xl gap-0.5", lead: "gap-3", icon: 14, indent: 14 + 12, text: "base" },
-  md: { container: "py-4 px-6 rounded-xl gap-0.5", lead: "gap-3", icon: 16, indent: 16 + 12, text: "base" },
+  sm: { container: "py-3 px-4 rounded-(--radius-container) gap-0.5", lead: "gap-3", icon: 14, indent: 14 + 12, text: "base" },
+  md: { container: "py-4 px-6 rounded-(--radius-container) gap-0.5", lead: "gap-3", icon: 16, indent: 16 + 12, text: "base" },
 };
 
 export interface AlertProps {

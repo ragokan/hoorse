@@ -33,7 +33,7 @@ export function ArchivedSessionCallout(props: { host: HostStore; sessionId: stri
     <View class="relative w-full items-center p-4" style={{ minHeight: 75 }}>
       <View class="w-full max-w-(--dock-max-width) gap-2">
         <View
-          class="flex-row items-center justify-center gap-3 rounded-xl border border-border-over-page bg-surface1 px-4 py-3 md:px-6 md:py-4"
+          class="flex-row items-center justify-center gap-3 rounded-(--radius-container) border border-border-over-page bg-surface1 px-4 py-3 md:px-6 md:py-4"
           testID="agent-archived-callout"
         >
           <UiText size="base" color="foreground-muted">

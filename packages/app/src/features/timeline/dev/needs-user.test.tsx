@@ -4,6 +4,7 @@
 // lands 8 pt below the top, and tints the row surface2 for 1.2 s (never with Reduce Motion).
 //   nsh test src/features/timeline/dev/needs-user.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { RADIUS } from "../../../ui";
 import { inView } from "./test-support";
 import {
   DEEP_LINK_CALL_ID,
@@ -97,7 +98,7 @@ test("the block's frame: 2 pt accent left border, right-only radius 10, padding 
     const box = app.layout("id:needs-user-row >> nth=0")!;
     const style = app.viewStyle("id:needs-user-row >> nth=0")!;
     expect(style.borderWidths).toEqual([0, 0, 0, 2]);
-    expect(style.cornerRadii).toEqual([0, 10, 10, 0]);
+    expect(style.cornerRadii).toEqual([0, RADIUS["legacy-10"], RADIUS["legacy-10"], 0]);
     expect(style.borderColors?.[3]).toBeTruthy();
     expect(style.backgroundColor ?? null).toBeNull();
     // Padding: the title sits 2 (border) + 14 (padding) in from the block's left edge.

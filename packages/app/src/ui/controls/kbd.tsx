@@ -65,7 +65,7 @@ function Badge(props: { text: string; color: ColorToken }) {
   // The mockup's keycap: 10.5 px in a box 16 tall (1 px hairline, 4 across).
   const height = () => Math.round((fontSizes()["2xs"] * 16) / 10.5);
   return (
-    <View class="justify-center rounded-[4px] border border-border-accent px-1" style={{ height: height() }}>
+    <View class="justify-center rounded-(--radius-legacy-4) border border-border-accent px-1" style={{ height: height() }}>
       <UiText control size="2xs" color={props.color}>
         {props.text}
       </UiText>

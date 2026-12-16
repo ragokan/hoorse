@@ -185,7 +185,7 @@ function SharePersonRow(props: { person: PersonView; me: boolean; checked: boole
       accessibilityState={{ checked: props.checked }}
       testID={"trustme-share-person-" + props.person.id}
       class={cx(
-        "flex-row items-center gap-2 rounded-lg px-2 active:bg-surface2 hover:bg-surface2",
+        "flex-row items-center gap-2 rounded-(--radius-control) px-2 active:bg-surface2 hover:bg-surface2",
         sizingClass("min-h", { touch: 44, pointer: 36 }),
       )}
       onPress={() => props.onToggle()}
@@ -194,7 +194,7 @@ function SharePersonRow(props: { person: PersonView; me: boolean; checked: boole
       <UiText size="base" weight="book" class="min-w-0 flex-1" numberOfLines={1}>
         {props.person.name + (props.me ? " (you)" : "")}
       </UiText>
-      <View class={cx("size-5 items-center justify-center rounded-md border", props.checked ? "border-accent bg-accent" : "border-border")}>
+      <View class={cx("size-5 items-center justify-center rounded-(--radius-small) border", props.checked ? "border-accent bg-accent" : "border-border")}>
         <If when={props.checked}>
           <Icon name="check" size={14} color="accent-foreground" />
         </If>

@@ -116,7 +116,7 @@ export function InlineTextField(props: InlineTextFieldProps) {
       submitBehavior="submit"
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
-      class="h-full w-full rounded-sm font-normal outline outline-1 outline-offset-2 outline-accent"
+      class="h-full w-full rounded-(--radius-legacy-2) font-normal outline outline-1 outline-offset-2 outline-accent"
       onFocus={() => {
         sawFocus = true;
       }}

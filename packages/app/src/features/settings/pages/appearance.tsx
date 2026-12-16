@@ -55,11 +55,11 @@ function ThemeLeading(props: { theme: ThemePreference }) {
   const colors = () => THEME_OPTIONS.find((o) => o.name === props.theme)?.colors;
   return (
     <View
-      class="size-4 items-center justify-center rounded-lg border border-border-accent"
+      class="size-4 items-center justify-center rounded-(--radius-round) border border-border-accent"
       style={{ backgroundColor: colors()?.surface0 ?? "transparent" }}
       testID={`theme-swatch-${props.theme}`}
     >
-      <View class="size-1.5 rounded-lg" style={{ backgroundColor: colors()?.accentBright ?? "transparent" }} testID={`theme-swatch-dot-${props.theme}`} />
+      <View class="size-1.5 rounded-(--radius-round)" style={{ backgroundColor: colors()?.accentBright ?? "transparent" }} testID={`theme-swatch-dot-${props.theme}`} />
     </View>
   );
 }

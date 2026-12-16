@@ -23,7 +23,7 @@ const DIFF_MARK: Record<DiffRow["kind"], string> = { context: " ", add: "+", rem
 
 function DiffSample() {
   return (
-    <View class="w-[460px] overflow-hidden rounded-lg border border-border bg-surface1" testID="diff-sample">
+    <View class="w-[460px] overflow-hidden rounded-(--radius-legacy-8) border border-border bg-surface1" testID="diff-sample">
       {DIFF.map((row) => (
         <View class={`flex-row px-3 py-0.5 ${DIFF_ROW[row.kind]}`} testID={`diff-row-${row.kind}`}>
           <Text class={`${CODE_TEXT} w-4 text-foreground-muted`} style={codeTextStyle()}>{DIFF_MARK[row.kind]}</Text>

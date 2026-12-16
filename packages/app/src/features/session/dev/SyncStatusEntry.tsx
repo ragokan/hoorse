@@ -21,7 +21,7 @@ mount(() => (
       <View class="flex-1 bg-surface0">
         <View class="h-9 flex-row items-center gap-2 px-4">
           {Object.entries(STATES).map(([id, state]) => (
-            <View testID={`set-${id}`} class="rounded-md bg-surface2 px-2 py-1" onPress={() => sync.set(state)}>
+            <View testID={`set-${id}`} class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => sync.set(state)}>
               <Text class="text-foreground">{id}</Text>
             </View>
           ))}

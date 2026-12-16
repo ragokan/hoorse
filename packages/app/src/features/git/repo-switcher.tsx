@@ -52,7 +52,7 @@ export function RepoSwitcher(props: RepoSwitcherProps) {
             accessibilityHint="Switch repository"
             class={cx(
               sizingClass("min-h", { touch: 44, pointer: 32 }),
-              "max-w-full flex-row items-center gap-1.5 rounded-md px-2",
+              "max-w-full flex-row items-center gap-1.5 rounded-(--radius-small) px-2",
               "hover:bg-surface2 active:bg-surface2 focus-visible:outline-2 focus-visible:outline-accent-bright",
             )}
             testID="git-repo-switcher-trigger"

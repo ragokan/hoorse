@@ -55,7 +55,7 @@ function Chip(props: { label: string; onClear: () => void; testID: string }) {
       role="button"
       accessibilityLabel={`Remove filter: ${props.label}`}
       testID={props.testID}
-      class="max-w-full flex-row items-center gap-1 rounded-lg bg-surface2 px-2 py-[2px] active:opacity-70"
+      class="max-w-full flex-row items-center gap-1 rounded-(--radius-control) bg-surface2 px-2 py-[2px] active:opacity-70"
       onPress={props.onClear}
     >
       <UiText size="sm" color="foreground-muted" numberOfLines={1} class="shrink">
@@ -73,7 +73,7 @@ function Chip(props: { label: string; onClear: () => void; testID: string }) {
 export function SessionHostErrorsBanner(props: { errors: readonly HistoryHostError[]; onRetry: () => void }) {
   return (
     <View class="px-3 md:px-6 pt-3">
-      <View class="gap-1 rounded-lg border border-border p-3" testID="sessions-host-errors">
+      <View class="gap-1 rounded-(--radius-legacy-8) border border-border p-3" testID="sessions-host-errors">
         <Each of={props.errors} key={(error) => error.serverId}>
           {(error) => (
             <UiText size="sm" color="palette-red-300">
