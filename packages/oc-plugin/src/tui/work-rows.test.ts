@@ -193,7 +193,7 @@ test('a checkout that lists worktrees gets a count row, the first three and "N m
         wt("tidy", 0, 0),
         wt("fourth", 0, 0),
       ],
-    } as (typeof base)[number],
+    } as typeof base,
   ]);
   expect(out).toEqual([
     "Repositories in coding",
