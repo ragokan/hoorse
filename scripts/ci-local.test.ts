@@ -1,5 +1,4 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
-import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -488,7 +487,10 @@ function rerun(path: string, tools?: string, sources = false) {
 }
 
 test("a process group that has emptied is never signalled: its ID may be another group's by then", async () => {
-  const child = spawn("/bin/sh", ["-c", "exit 0"], { detached: true, stdio: "ignore" });
+  const child = Bun.spawn(["/bin/sh", "-c", "exit 0"], {
+    detached: true,
+    stdio: ["ignore", "ignore", "ignore"],
+  });
   await track(child);
   const kill = spyOn(process, "kill");
   try {
