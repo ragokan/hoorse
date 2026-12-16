@@ -16,8 +16,9 @@
 // "@hoorse:dev/shown" (a JSON list) and the Dock badge to "@hoorse:dev/badge", for tests to read.
 // Storage "@hoorse:dev/settings-stream": stream a turn and, for a root session, announce its completion.
 // Storage "@hoorse:dev/settings-auth": a fixture host id whose daemon refuses the password once started.
-// Storage "@hoorse:dev/settings-fonts": a JSON list of the listed fonts (Settings › Appearance's menus) that count as
-// installed. Headless runs measure nothing, so unset, every listed font is installed; "[]" is a device with none.
+// Storage "@hoorse:dev/settings-fonts": a JSON list of the listed fonts (Settings › Appearance's menus) the probe
+// reports as installed; the menus offer the bundled fonts regardless. Headless runs measure nothing, so unset, every
+// listed font is installed; "[]" reports none.
 import { effect, mount, platform, Storage, untracked } from "nsh";
 import { navigate, HoorseApp, route, type Route } from "../../../app";
 import { createCore, describeAuthFailure, HostProbeError, type Core } from "../../../core";
@@ -39,7 +40,7 @@ export const STREAM_KEY = "@hoorse:dev/settings-stream";
 export const AUTH_KEY = "@hoorse:dev/settings-auth";
 export const FONTS_KEY = "@hoorse:dev/settings-fonts";
 
-/** Answers the font probe for the listed fonts: those in `installed` are installed. The default faces count as installed. */
+/** Answers the font probe: the default faces count as installed, and the listed fonts per `installed` (the bundled menus ignore it). */
 function reportInstalledFonts(installed: string[]) {
   const results: Record<string, boolean> = {};
   for (const stack of [DEFAULT_UI_FONT_STACK, DEFAULT_MONO_FONT_STACK]) for (const f of familiesToProbe(stack)) results[f] = true;

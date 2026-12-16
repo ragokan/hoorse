@@ -197,6 +197,7 @@ ios_simulator() {
   fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_sim_out"/*.app
+  node scripts/check-bundled-fonts.mjs "$ios_sim_out"/*.app
   [ "$install" = 1 ] || return 0
   app=$(first_app "$ios_sim_out")
   acquire_lock ios
@@ -249,6 +250,7 @@ android() {
   (cd "$mirror" && nsh package --target android --abi "${ABI:-arm64-v8a}" --out "$apk_out" $extra_args)
   mirror_package_end
   node scripts/check-package-fakes.mjs "$apk_out"/*.apk
+  node scripts/check-bundled-fonts.mjs "$apk_out"/*.apk
   [ "$install" = 1 ] || return 0
   lock_name=android
   case "$ANDROID_EMU" in
@@ -443,6 +445,7 @@ ios_device() {
     ios_channel_icon "$(first_app "$ios_out")"
     mirror_package_end
     node scripts/check-package-fakes.mjs "$ios_out"/*.app
+    node scripts/check-bundled-fonts.mjs "$ios_out"/*.app
     echo "unsigned: $(first_app "$ios_out")"
     return 0
   fi
@@ -456,6 +459,7 @@ ios_device() {
   fi
   mirror_package_end
   node scripts/check-package-fakes.mjs "$ios_out"/*.app
+  node scripts/check-bundled-fonts.mjs "$ios_out"/*.app
   app=$(first_app "$ios_out")
   # nsh takes the entitlements from the profile. From a wildcard profile the application identifier must still come
   # out as TEAM.<id>, never the literal TEAM.*.

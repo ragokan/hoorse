@@ -113,6 +113,20 @@ Resolve OpenCode provider IDs through one shared provider-to-mark map on every s
 | OpenDesign | `/favicon.svg` from open-design.ai, read 2026-12-08    | Apache-2.0 for the project's files (github.com/nexu-io/open-design); the name and logo belong to its owners          |
 | Bifrost    | `docs/favicon.png` in maximhq/bifrost, read 2026-12-16 | Apache-2.0 for the repository's files (github.com/maximhq/bifrost); the name and logo belong to its owners, Maxim AI |
 
+## Bundled fonts
+
+Settings › Appearance's Interface font menu offers Geist and Inter; the Code font menu offers Geist Mono. They ship
+as WOFF2 variable fonts in `packages/app/assets/fonts/` and are registered before the first frame by static imports, so every platform (macOS, iOS, Android and web)
+draws them without an installed-font check and at exact variable weights. The Default entry stays the platform's system face: labelled "System" on phones and tablets (the iOS,
+Android and phone/tablet browser stacks) and "Default (SF Pro)" / "Default (SF Mono)" on the desktop. Each font's
+source, version, SHA-256 and licence are recorded in
+[assets/fonts/SOURCES.md](../packages/app/assets/fonts/SOURCES.md); the OFL licence files ship beside the fonts.
+
+| Font              | Source                                                                         | Version | Licence     |
+| ----------------- | ------------------------------------------------------------------------------ | ------- | ----------- |
+| Geist, Geist Mono | [vercel/geist-font](https://github.com/vercel/geist-font/releases/tag/v1.10.0) | v1.10.0 | SIL OFL 1.1 |
+| Inter             | [rsms/inter](https://github.com/rsms/inter/releases/tag/v4.1)                  | v4.1    | SIL OFL 1.1 |
+
 ## Constraints
 
 Do not add hardcoded colors outside palette/identity definitions, local spacing scales, bespoke status pills, raw loading indicators, or hover handlers on nested press targets. Follow [hover](hover.md) and [forms](forms.md) at their boundaries.

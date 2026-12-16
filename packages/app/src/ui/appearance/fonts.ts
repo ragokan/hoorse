@@ -7,7 +7,8 @@
 // (a hidden canvas the AppearanceProvider mounts): a family that is not installed falls back to the
 // system font, so its glyph widths equal those of a family that cannot exist.
 
-import { isAndroid, isIOS } from "../../app/platform/form-factor";
+import { isAndroid, isIOS, isMobilePlatform } from "../../app/platform/form-factor";
+import { BUNDLED_FONT_FAMILIES } from "./bundled-fonts";
 import { DEFAULT_FONT_ID, type FontChoice } from "./settings";
 
 /**
@@ -23,12 +24,14 @@ export const DEFAULT_FONT_STACKS = {
   ios: { ui: "system-ui", mono: "ui-monospace" },
   /** Android (`normal` is React Native's name for the system face, Roboto). */
   android: { ui: "normal", mono: "monospace" },
+  /** A browser in the phone or tablet idiom: the system faces by their generic names. */
+  mobile: { ui: "system-ui", mono: "ui-monospace" },
 } as const;
 
 export type FontStackPlatform = keyof typeof DEFAULT_FONT_STACKS;
 
 /** The platform whose stacks this device takes (the shell's contract, src/app/platform/form-factor.ts). */
-export const FONT_STACK_PLATFORM: FontStackPlatform = isIOS ? "ios" : isAndroid ? "android" : "desktop";
+export const FONT_STACK_PLATFORM: FontStackPlatform = isIOS ? "ios" : isAndroid ? "android" : isMobilePlatform ? "mobile" : "desktop";
 
 /** The UI stack on this platform (`DEFAULT_UI_FONT_STACK`): what the Default Interface font draws. */
 export const DEFAULT_UI_FONT_STACK: string = DEFAULT_FONT_STACKS[FONT_STACK_PLATFORM].ui;
@@ -36,18 +39,11 @@ export const DEFAULT_UI_FONT_STACK: string = DEFAULT_FONT_STACKS[FONT_STACK_PLAT
 /** The code stack on this platform (`DEFAULT_MONO_FONT_STACK`): what the Default Code font draws. */
 export const DEFAULT_MONO_FONT_STACK: string = DEFAULT_FONT_STACKS[FONT_STACK_PLATFORM].mono;
 
-/** The system face each platform's Default names in its menu: "Default (SF Pro)". */
-const SYSTEM_FACE_NAMES = {
-  desktop: { ui: "SF Pro", mono: "SF Mono" },
-  ios: { ui: "SF Pro", mono: "SF Mono" },
-  android: { ui: "Roboto", mono: "Monospace" },
-} as const;
+/** The Default entry of the Interface font menu: the platform's system face, named on the desktop and "System" on phones and tablets. */
+export const DEFAULT_UI_FONT_LABEL = isMobilePlatform ? "System" : "Default (SF Pro)";
 
-/** The Default entry of the Interface font menu. */
-export const DEFAULT_UI_FONT_LABEL = `Default (${SYSTEM_FACE_NAMES[FONT_STACK_PLATFORM].ui})`;
-
-/** The Default entry of the Code font menu. */
-export const DEFAULT_CODE_FONT_LABEL = `Default (${SYSTEM_FACE_NAMES[FONT_STACK_PLATFORM].mono})`;
+/** The Default entry of the Code font menu: the platform's system monospace, named on the desktop and "System" on phones and tablets. */
+export const DEFAULT_CODE_FONT_LABEL = isMobilePlatform ? "System" : "Default (SF Mono)";
 
 /** A resolved face: one family NSH can name, and the weight the stack asked for (PostScript faces). */
 export interface ResolvedFont {
@@ -153,24 +149,12 @@ function findFontStack(stack: string, installed: (family: string) => boolean): R
   return undefined;
 }
 
-/** The listed font with this id when one of its families is installed here; `undefined` otherwise (Default). */
-export function installedChoice(
-  choices: readonly FontChoice[],
-  id: string,
-  installed: (family: string) => boolean,
-): FontChoice | undefined {
-  const choice = choices.find((c) => c.id === id);
-  return choice && findFontStack(choice.stack, installed) !== undefined ? choice : undefined;
+/** A listed bundled font's face: its family is registered before the first frame, with no installed-font check. */
+export function bundledFace(choice: FontChoice): ResolvedFont {
+  return { family: BUNDLED_FONT_FAMILIES[choice.id] ?? parseFontStack(choice.stack)[0] };
 }
 
-/** A Settings font menu: Default (labelled), then the listed fonts installed here, in list order. */
-export function fontMenuOptions(
-  choices: readonly FontChoice[],
-  defaultLabel: string,
-  installed: (family: string) => boolean,
-): { id: string; label: string }[] {
-  return [
-    { id: DEFAULT_FONT_ID, label: defaultLabel },
-    ...choices.filter((c) => findFontStack(c.stack, installed) !== undefined).map((c) => ({ id: c.id, label: c.label })),
-  ];
+/** A Settings font menu: Default (labelled), then every listed bundled font, in list order. */
+export function fontMenuOptions(choices: readonly FontChoice[], defaultLabel: string): { id: string; label: string }[] {
+  return [{ id: DEFAULT_FONT_ID, label: defaultLabel }, ...choices.map((c) => ({ id: c.id, label: c.label }))];
 }

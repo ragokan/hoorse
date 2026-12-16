@@ -20,6 +20,17 @@ Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 | CI                    | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci))                                                                                                                                                                                                                                                                                                          |
 | NSH issues in flight  | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+## Bundled fonts
+
+Geist, Inter and Geist Mono ship in the app as WOFF2 variable fonts under the SIL OFL 1.1, registered
+before the first frame on every platform ([design](docs/design.md#bundled-fonts), sources and hashes in
+[assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md)). Settings › Appearance's Interface and
+Code font menus offer them everywhere with no installed-font check; the Default entry is "System" on
+phones and tablets and unchanged ("Default (SF Pro)" / "Default (SF Mono)") on the desktop. Static
+imports were chosen over lazy `registerFont`: the lazy path loaded the chosen face ~100–500 ms after the
+first frame and re-laid out the UI, with no memory saving. Package scripts check that the fonts and their
+licence files are in the macOS, iOS and Android outputs (`scripts/check-bundled-fonts.mjs`).
+
 ## Trustme
 
 Trustme is the household's build of the app, built from the same commit as Hoorse with its own identity

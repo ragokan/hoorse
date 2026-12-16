@@ -44,7 +44,7 @@ trap 'rm -rf "$sandbox"' EXIT INT TERM
 tree="$sandbox/tree"
 bin="$sandbox/bin"
 mkdir -p "$tree/scripts" "$sandbox/client/src" "$bin" "$sandbox/home"
-cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
+cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/check-bundled-fonts.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
 cp "$root/nsh.json" "$root/trustme-theme.json" "$tree/"
 base_build=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$tree/nsh.json")
 beta_build_default=$(cd "$tree" && node scripts/channel.mjs beta --get build)
@@ -81,18 +81,21 @@ for a in "$@"; do
   esac
   prev=$a
 done
+fonts='Geist-Variable.woff2 GeistMono-Variable.woff2 Inter-Variable.woff2 OFL-Geist.txt OFL-Inter.txt'
 case "$target" in
   macos)
-    mkdir -p "$out/Fake.app/Contents/MacOS"
+    mkdir -p "$out/Fake.app/Contents/MacOS" "$out/Fake.app/Contents/Resources/nsh/assets/assets/fonts"
     printf 'stub' > "$out/Fake.app/Contents/MacOS/com.example.testapp"
-    printf '<plist/>\n' > "$out/Fake.app/Contents/Info.plist" ;;
+    printf '<plist/>\n' > "$out/Fake.app/Contents/Info.plist"
+    for f in $fonts; do printf 'stub' > "$out/Fake.app/Contents/Resources/nsh/assets/assets/fonts/$f"; done ;;
   ios|ios-simulator)
-    mkdir -p "$out/Fake.app"
+    mkdir -p "$out/Fake.app/nsh/assets/assets/fonts"
     printf 'stub' > "$out/Fake.app/com.example.testapp"
-    printf '<plist/>\n' > "$out/Fake.app/Info.plist" ;;
+    printf '<plist/>\n' > "$out/Fake.app/Info.plist"
+    for f in $fonts; do printf 'stub' > "$out/Fake.app/nsh/assets/assets/fonts/$f"; done ;;
   android)
     mkdir -p "$out"
-    python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('lib/arm64-v8a/libnsh.so','stub'); z.close()" "$out/fake.apk" ;;
+    python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('lib/arm64-v8a/libnsh.so','stub'); [z.writestr('assets/nsh/assets/assets/fonts/'+f,'stub') for f in sys.argv[2].split()]; z.close()" "$out/fake.apk" "$fonts" ;;
 esac
 STUB
 cat > "$bin/security" <<'STUB'

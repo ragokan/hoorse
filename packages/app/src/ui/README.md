@@ -52,8 +52,8 @@ mount(() => (
 ));
 ```
 
-- `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, probes the installed fonts (one family per
-  stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`).
+- `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, probes the installed fonts a default stack
+  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts are statically imported before the first frame (`bundled-fonts.ts`), so they need no probe.
 - `appearanceSettings()` (tracked) → `{ theme, uiFont, codeFont, uiBaseFontSize, contentFontSize, codeFontSize }`:
   `uiFont` and `codeFont` are ids of `UI_FONT_CHOICES` / `CODE_FONT_CHOICES` (`settings.ts`), `"default"` for the system face.
   The sizes are half points (13.5) and default by input (`DEFAULT_APPEARANCE_SETTINGS`, picked by `touchPrimaryPointer`): the
@@ -63,18 +63,22 @@ mount(() => (
 - Storage: the appearance keys are written into the `@hoorse:app-settings` JSON object with read-modify-write;
   **other keys in that object are preserved**, so a general settings store may share the key (it must preserve
   these keys too). Other windows' changes are followed (`Storage.on("change")`).
-- Font menus: `uiFontOptions` / `codeFontOptions` (tracked) are Default, then the listed fonts installed here; `uiFontChoice` /
-  `codeFontChoice` are the one in effect (an uninstalled or unknown saved id is Default). A font's row shows only when its
-  menu offers more than Default. `probeFontChoices()` asks the probe
-  for every listed family, when Settings › Appearance shows.
+- Font menus: `uiFontOptions` / `codeFontOptions` (tracked) are Default, then every listed bundled font
+  (`UI_FONT_CHOICES`, `CODE_FONT_CHOICES` in `settings.ts`), with no installed-font check. `uiFontChoice` /
+  `codeFontChoice` are the one in effect (an unknown saved id is Default). Choosing a listed font resolves directly to
+  the family its bundled font file registers under (`BUNDLED_FONT_FAMILIES`: Geist → `Geist`, Inter → `Inter Variable`,
+  Geist Mono → `Geist Mono`); the menu label for Inter stays "Inter".
 - Options for pickers: `THEME_OPTIONS` (`name`, `label`, `group`, `swatch`; 5 presets in this order: Dark, then Monokai Pro, Darker, Even Darker, Darkest; a saved theme the app no longer
   has, such as Dual Rail, falls back to the default), bounds `MIN_/MAX_UI_BASE_FONT_SIZE` (10–21), `…CONTENT…` (10–21),
   `…CODE…` (9–22).
 - Default stacks per platform (`DEFAULT_FONT_STACKS`, chosen at run time by the shell's contract as
-  `FONT_STACK_PLATFORM`): the Mac takes font-stacks.web.ts (below), iOS font-stacks.ios.ts (`system-ui`,
-  `ui-monospace`), Android font-stacks.ts (`normal`, React Native's system face, and `monospace`). Both mobile
-  stacks are the system faces at their regular weight. `DEFAULT_UI_FONT_STACK` / `DEFAULT_MONO_FONT_STACK` are this
-  platform's.
+  `FONT_STACK_PLATFORM`): the Mac keeps the desktop stacks (`-apple-system, …` / `SFMono-Regular, Menlo, …`), iOS
+  takes `system-ui` / `ui-monospace`, Android takes `normal` (React Native's name for Roboto) / `monospace`, and a
+  browser in the phone or tablet idiom takes `system-ui` / `ui-monospace`. All mobile stacks are the system faces at
+  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`) and "Default (SF Pro)"
+  / "Default (SF Mono)" on the desktop (where the mono default still probes SF Mono, falling back to Menlo). On the
+  desktop and mobile web the UI default's first entry is generic (`system-ui`), so it resolves with no probe.
+  `DEFAULT_UI_FONT_STACK` / `DEFAULT_MONO_FONT_STACK` are this platform's.
 - Fonts: `uiFont()`, `monoFont()` (computed) → `{ family, weight? }`. `monoFont().weight` is
   set only by a stack that names a weight (`SFMono-SemiBold` is 600; the default `SFMono-Regular` has none); code surfaces apply
   it with `style={codeFontStyle()}` (`{ fontFamily, fontWeight? }`, tracked). On macOS an SF Mono face resolves to

@@ -21,7 +21,6 @@ import {
   MIN_UI_BASE_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
-  probeFontChoices,
   SettingsCard,
   SettingsRow,
   SettingsSection,
@@ -99,7 +98,7 @@ function ThemeRow() {
   );
 }
 
-/** A font dropdown: Default and the listed fonts installed here; the trigger names the one in effect. */
+/** A font dropdown: Default and the bundled fonts; the trigger names the one in effect. */
 function FontChoiceRow(props: {
   title: string;
   hint: string;
@@ -198,8 +197,6 @@ export function commitSize(key: SizeKey, draft: string): number {
 
 export function AppearancePage(): JSX.Element {
   const settings = () => appearanceSettings();
-  // The menus list the listed fonts installed here: the probe measures them once this page shows.
-  effect(() => untracked(() => probeFontChoices()));
   const uiSize = syncedDraft(() => String(settings().uiBaseFontSize));
   const contentSize = syncedDraft(() => String(settings().contentFontSize));
   const codeSize = syncedDraft(() => String(settings().codeFontSize));

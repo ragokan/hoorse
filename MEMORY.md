@@ -121,6 +121,7 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
 - Font smoothing: macOS `auto` draws text about a third heavier than `antialiased` at the same weight (body ink, measured at 1x). The code face's stack snaps 350 and 450 to a neighbouring face where SF Mono does not resolve (Menlo on the build Mac), so its weights keep their old numbers. NSH's plain `Text` with no weight class draws 400 whatever `fontWeight.normal` says; only class-based text follows the table. Measure ink per glyph in a frame before moving a weight token.
+- Bundled fonts: statically import WOFF2 fonts so they register before the first frame; lazy `registerFont` of a `?url` asset resolves ~100 ms (Mac) to ~500 ms (Android emulator) after startup and forces a visible font-swap re-layout with no memory saving. NSH names a font by its name-table family (Inter 4.1 is "Inter Variable", not "Inter"), so resolve bundled choices from the import's value.
 
 - NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
   when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
