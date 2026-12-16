@@ -214,9 +214,12 @@ export function sessionActivity(input: {
   questionAudience?: QuestionAudience;
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
+  /** `false` leaves an open needs_user item out: a nested child's item is its own, not the Dock's or a folder's count. */
+  countNeedsUser?: boolean;
 }): ActivityState | null {
   const forms = questionInput(input.forms, input.questionAudience);
-  if (input.permissions?.length || forms.human || workNeedsUser(input.session)) return "needs_input";
+  const needsUser = input.countNeedsUser !== false && workNeedsUser(input.session);
+  if (input.permissions?.length || forms.human || needsUser) return "needs_input";
   if (forms.waitingForParent) return "running";
   if (input.status?.type === "busy" || input.status?.type === "retry") return "running";
   if (input.session.outcome === "failed" && (input.usageLimited || input.usageLimit)) return "usage_limited";

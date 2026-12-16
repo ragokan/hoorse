@@ -9,6 +9,7 @@ import { createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
+import { dockBadgeCount } from "../model/status";
 
 const NOW = Date.now();
 
@@ -105,6 +106,30 @@ describe("needs_user attention in the sidebar", () => {
 
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, []) });
     await until(() => model.bucket(row(model, parent)!) === before, "the parent cleared");
+    core.dispose();
+  });
+
+  test("a subagent's need stays on its own row and in its parent's tree, but not in the Dock count", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    const parent = fixtureIds.parent;
+    const child = fixtureIds.childDone;
+    await until(() => core.sidebar.ready(), "the sidebar prefs");
+    const model = createSidebarModel(core);
+    await until(() => row(model, parent) !== undefined, "the parent row");
+    const dock = () => dockBadgeCount(host.settledActivities()) ?? 0;
+    const before = dock();
+
+    fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
+    await until(() => host.sessionBucket(child) === "needs_input", "the child's attention");
+    expect(host.sessionStatusModel(child).bucket).toBe("needs_input");
+    await until(() => model.bucket(row(model, parent)!) === "needs_input", "the parent's tree");
+    expect(dock()).toBe(before);
+
+    // A root's own need still counts.
+    fake.emit("session.metadata.updated", { sessionID: parent, metadata: metadata(parent, [need("need_parent")]) });
+    await until(() => host.sessionBucket(parent) === "needs_input", "the root's attention");
+    expect(dock()).toBe(before + 1);
     core.dispose();
   });
 

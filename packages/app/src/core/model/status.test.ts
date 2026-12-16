@@ -314,6 +314,16 @@ describe("status sources", () => {
       expect(nodeOwnBucket(testSession("needs", { metadata: { [WORK_KEY]: { v: 2, sessionID: "needs", rev: 1, links: [], needs: [need] } } }), false, sources())).toBe("idle");
     });
 
+    test("a nested child's needs_user item leaves a count that passes countNeedsUser: false; its own row keeps it", () => {
+      const child = testSession("child", { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } });
+      expect(sessionActivity({ session: child, nested: true, status: idle })).toBe("needs_input");
+      expect(sessionActivity({ session: child, nested: true, status: idle, countNeedsUser: false })).toBeNull();
+      // Its permission still counts, and a root's item counts without the flag.
+      expect(sessionActivity({ session: child, nested: true, status: idle, permissions: [permission], countNeedsUser: false })).toBe("needs_input");
+      const root = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
+      expect(sessionActivity({ session: root, status: idle })).toBe("needs_input");
+    });
+
     test("a record copied from another session (parent or fork) reads as no need", () => {
       const copied = testSession("fork", { metadata: { [WORK_KEY]: work("parent", [need]) } });
       expect(workNeedsUser(copied)).toBe(false);

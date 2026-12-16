@@ -1273,18 +1273,22 @@ export class HostStore {
    */
   settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
     const status = this.sessionStatus(session.id);
+    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's needs_user item
+    // stays on its own row and out of the Dock and folder counts (notifications.md).
+    const nested = Boolean(session.parentID && ids.has(session.parentID));
     return {
       id: session.id,
       ...(session.parentID ? { parentID: session.parentID } : {}),
       working: status?.type === "busy" || status?.type === "retry" || this.sessionRunningJobs(session.id).length > 0,
       activity: sessionActivity({
         session,
-        nested: Boolean(session.parentID && ids.has(session.parentID)),
+        nested,
         status,
         permissions: this.sessionPermissions(session.id),
         forms: this.sessionForms(session.id),
         questionAudience: this.questionAudience(session.id),
         usageLimit: this.sessionUsageLimit(session.id),
+        countNeedsUser: !nested,
       }),
     };
   }

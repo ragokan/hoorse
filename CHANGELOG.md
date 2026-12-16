@@ -4,6 +4,10 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Subagent needs leave the Dock badge:** a subagent's open `needs_user` item no longer adds to the Dock
+  badge or the Command Center's folder status, as its push already does not. It still shows on the subagent's
+  row and in its parent's tree, and in its Work card. A root's needs, and a subagent's permission or question,
+  count as before.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
