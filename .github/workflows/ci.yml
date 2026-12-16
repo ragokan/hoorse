@@ -27,7 +27,7 @@ name: CI
 # which runs the plugin's jobs too. If cc-proxy ever goes public, deps-access flips to
 # available anonymously and ci-private-deps.sh no-ops - no workflow edit needed.
 #
-# Caching (details in docs/testing.md#ci): the Bun install cache, the NSH nightly
+# Caching (details in docs/testing.md#ci): the Bun install cache, the NSH v0.10.0
 # tarball and the Cargo registry/git checkouts save from every run (small,
 # content-keyed). The cargo target dir and the Android SDK/AVD save only on push -
 # never from PRs - to protect the 10 GB per-repo quota; PRs restore the newest
@@ -214,30 +214,28 @@ jobs:
           path: ~/.cache/hoorse/bun-install-cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - name: Cache NSH nightly ec27ee3
+      - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .cache/nsh-nightly
             .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
-      - name: Install NSH nightly ec27ee3
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
-          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
-            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
-            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
-            # Upstream rebuilds the `nightly` release in place when main moves; this sha256
-            # pins the ec27ee3 build. The cache key above keeps the fetched tarball once it
-            # is fetched, so a rotated nightly only affects a cold cache.
-            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
-            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
-            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          if [ ! -x .cache/nsh-nightly/138a434/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/138a434 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-138a434.tar.gz
+            # The sha256 pins the v0.10.0 (138a434) release tarball.
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/v0.10.0/nsh-macos-arm64.tar.gz
+            echo "023f7b2d5c6fa2cc8d4bfe7e65810424234bdd0b3eb4f2f7d0f4dfec96026301  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/138a434
           fi
-          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          version=$(.cache/nsh-nightly/138a434/nsh/bin/nsh --version)
           echo "$version"
-          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+          case "$version" in *138a434*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/138a434/nsh/bin" >> "$GITHUB_PATH"
       - name: Record the Rust toolchain version
         id: rustc
         run: |
@@ -268,8 +266,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
@@ -307,7 +305,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
   app-sweep:
     name: App headless sweep (${{ matrix.shard }}/5)
@@ -346,27 +344,27 @@ jobs:
           path: ~/.cache/hoorse/bun-install-cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - name: Cache NSH nightly ec27ee3
+      - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .cache/nsh-nightly
             .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
-      - name: Install NSH nightly ec27ee3
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
-          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
-            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
-            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
-            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
-            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
-            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          if [ ! -x .cache/nsh-nightly/138a434/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/138a434 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-138a434.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/v0.10.0/nsh-macos-arm64.tar.gz
+            echo "023f7b2d5c6fa2cc8d4bfe7e65810424234bdd0b3eb4f2f7d0f4dfec96026301  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/138a434
           fi
-          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          version=$(.cache/nsh-nightly/138a434/nsh/bin/nsh --version)
           echo "$version"
-          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+          case "$version" in *138a434*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/138a434/nsh/bin" >> "$GITHUB_PATH"
       - name: Record the Rust toolchain version
         id: rustc
         run: |
@@ -397,8 +395,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
@@ -430,7 +428,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
   gate-sweep:
     name: Gate headless sweep (${{ matrix.shard }}/4)
@@ -462,27 +460,27 @@ jobs:
           path: ~/.cache/hoorse/bun-install-cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - name: Cache NSH nightly ec27ee3
+      - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .cache/nsh-nightly
             .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-4739e71492cb
-      - name: Install NSH nightly ec27ee3
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
-          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
-            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
-            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
-            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
-            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
-            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          if [ ! -x .cache/nsh-nightly/138a434/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/138a434 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-138a434.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/v0.10.0/nsh-macos-arm64.tar.gz
+            echo "023f7b2d5c6fa2cc8d4bfe7e65810424234bdd0b3eb4f2f7d0f4dfec96026301  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/138a434
           fi
-          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          version=$(.cache/nsh-nightly/138a434/nsh/bin/nsh --version)
           echo "$version"
-          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+          case "$version" in *138a434*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/138a434/nsh/bin" >> "$GITHUB_PATH"
       - name: Record the Rust toolchain version
         id: rustc
         run: |
@@ -513,8 +511,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
@@ -563,27 +561,27 @@ jobs:
           path: ~/.cache/hoorse/bun-install-cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - name: Cache NSH nightly ec27ee3 (Linux x86_64)
+      - name: Cache NSH v0.10.0 (138a434) (Linux x86_64)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .cache/nsh-nightly
             .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-linux-2584a46b
-      - name: Install NSH nightly ec27ee3 (Linux x86_64)
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-linux-e3cf0262
+      - name: Install NSH v0.10.0 (138a434) (Linux x86_64)
         run: |
           set -euo pipefail
-          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
-            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
-            tgz=.cache/nsh-nightly/nsh-linux-x86_64-ec27ee3.tar.gz
-            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-linux-x86_64.tar.gz
-            echo "2584a46b18e8b52642d09479566b48a2657d218dd9fea7736955a5f6a04c668f  $tgz" | sha256sum -c -
-            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          if [ ! -x .cache/nsh-nightly/138a434/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/138a434 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-linux-x86_64-138a434.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/v0.10.0/nsh-linux-x86_64.tar.gz
+            echo "e3cf02629ba3efc781f76a60a29b7a85d89c5fba700dc868f346136f987e7f01  $tgz" | sha256sum -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/138a434
           fi
-          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          version=$(.cache/nsh-nightly/138a434/nsh/bin/nsh --version)
           echo "$version"
-          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+          case "$version" in *138a434*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/138a434/nsh/bin" >> "$GITHUB_PATH"
       - name: Record the Rust toolchain version
         id: rustc
         run: |
@@ -614,8 +612,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-android-
       - name: Restore Android SDK cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -691,7 +689,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-android-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
       - name: Save Android SDK cache (push only, to protect the cache quota)
         if: github.event_name == 'push'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -761,29 +759,29 @@ jobs:
           path: ~/.cache/hoorse/bun-install-cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bun-version.txt', 'bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - name: Cache NSH nightly ec27ee3
+      - name: Cache NSH v0.10.0 (138a434)
         if: steps.ios.outputs.available == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             .cache/nsh-nightly
             .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-ec27ee3-ios-4739e71492cb
-      - name: Install NSH nightly ec27ee3
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-ios-023f7b2d5c6f
+      - name: Install NSH v0.10.0 (138a434)
         if: steps.ios.outputs.available == 'true'
         run: |
           set -euo pipefail
-          if [ ! -x .cache/nsh-nightly/ec27ee3/nsh/bin/nsh ]; then
-            mkdir -p .cache/nsh-nightly/ec27ee3 .cache/nsh-home
-            tgz=.cache/nsh-nightly/nsh-macos-arm64-ec27ee3.tar.gz
-            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/nightly/nsh-macos-arm64.tar.gz
-            echo "4739e71492cb33ad5af4dd80ec6209653cc95a6811231515c7151d6db91667a8  $tgz" | shasum -a 256 -c -
-            tar -xzf "$tgz" -C .cache/nsh-nightly/ec27ee3
+          if [ ! -x .cache/nsh-nightly/138a434/nsh/bin/nsh ]; then
+            mkdir -p .cache/nsh-nightly/138a434 .cache/nsh-home
+            tgz=.cache/nsh-nightly/nsh-macos-arm64-138a434.tar.gz
+            curl -fsSL --retry 3 -o "$tgz" https://github.com/longbridge/nsh/releases/download/v0.10.0/nsh-macos-arm64.tar.gz
+            echo "023f7b2d5c6fa2cc8d4bfe7e65810424234bdd0b3eb4f2f7d0f4dfec96026301  $tgz" | shasum -a 256 -c -
+            tar -xzf "$tgz" -C .cache/nsh-nightly/138a434
           fi
-          version=$(.cache/nsh-nightly/ec27ee3/nsh/bin/nsh --version)
+          version=$(.cache/nsh-nightly/138a434/nsh/bin/nsh --version)
           echo "$version"
-          case "$version" in *ec27ee3*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
-          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/ec27ee3/nsh/bin" >> "$GITHUB_PATH"
+          case "$version" in *138a434*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+          echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/138a434/nsh/bin" >> "$GITHUB_PATH"
       - name: Record the Rust toolchain version
         if: steps.ios.outputs.available == 'true'
         id: rustc
@@ -817,8 +815,8 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-ios-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         if: steps.ios.outputs.available == 'true'
         env:
@@ -862,4 +860,4 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-ec27ee3-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-ios-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}

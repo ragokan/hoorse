@@ -52,7 +52,7 @@ export function MachineApps(props: {
   const expanded = signal<ReadonlySet<string>>(new Set());
   // A poll brings new objects for the same apps. An app whose figures did not change keeps its last object, so its row
   // is not updated: only the rows of the apps that changed are (their rows are keyed by MachineGroup.id, below).
-  const groups = computed<readonly MachineGroup[]>((previous) => {
+  const groups = computed<readonly MachineGroup[]>((previous: readonly MachineGroup[] | undefined) => {
     const last = new Map((previous ?? []).map((group) => [group.id, group] as const));
     const next = props.snapshot.groups.map((group) => {
       const kept = last.get(group.id);
