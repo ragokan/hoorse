@@ -549,7 +549,13 @@ export function realWatchDeps(storage: WatchStorage): WatchPollerDeps {
     ghStatus: realGhStatus,
     read: (refs, signal) => readWatched(refs, { signal }),
     clearWatch: async (sessionID, ref, signal) => {
-      await applyWorkOps(sessionID, [{ op: "work.watch", ref, watch: [] }], signal);
+      // With storage, the writer takes the ref out of the watch index in the same step.
+      await applyWorkOps(
+        sessionID,
+        [{ op: "work.watch", ref, watch: [] }],
+        signal,
+        storage.storage,
+      );
     },
     now: Date.now,
     sleep: unrefSleep,
