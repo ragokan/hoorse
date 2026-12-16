@@ -11,10 +11,22 @@ const targets = ["darwin-x64", "darwin-arm64"];
 const requested = process.argv.slice(2);
 // Local smoke tests need the release compiler/entitlements without personal signing keys.
 const adHoc = requested.includes("--ad-hoc");
-const requestedTargets = requested.filter((arg) => arg !== "--ad-hoc");
+// Opt-in Bun 1.5 AOT target: machine code instead of the JIT, with optional trimming and report.
+const aot = requested.includes("--aot");
+const trim = requested.includes("--trim");
+const explain = requested.includes("--explain");
+if (trim && !aot) throw new Error("--trim requires --aot");
+if (explain && !aot) throw new Error("--explain requires --aot");
+const flags = new Set(["--ad-hoc", "--aot", "--trim", "--explain"]);
+const requestedTargets = requested.filter((arg) => !flags.has(arg));
 const selected = requestedTargets.length > 0 ? requestedTargets : targets;
 for (const target of selected) {
   if (!targets.includes(target)) throw new Error(`Unsupported target: ${target}`);
+  if (aot && target !== `${process.platform}-${process.arch}`) {
+    throw new Error(
+      `AOT builds only the host platform (${process.platform}-${process.arch}): ${target}`,
+    );
+  }
 }
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -44,6 +56,13 @@ async function codesign(args: string[]): Promise<void> {
   if ((await child.exited) !== 0) throw new Error(`codesign ${args.join(" ")} failed`);
 }
 
+// Bun 1.5 compile options; @types/bun is still 1.4.4.
+interface AotCompileOptions extends Bun.Build.CompileOptions {
+  aot?: boolean;
+  trim?: boolean;
+  explain?: string[];
+}
+
 // The binary smoke test builds into its own temporary directory, never over a release build.
 const outDir = path.resolve(root, process.env.HOORSE_BINARY_OUT_DIR ?? "artifacts");
 await mkdir(outDir, { recursive: true });
@@ -51,28 +70,39 @@ for (const target of selected) {
   const outfile = path.join(outDir, `hoorse-${target}`);
   // Bun.build, not `bun build`: only the JS API takes ArkType's precompiler, which builds every
   // validator ahead of time (docs/protocol-validation.md#precompiling). Root ark.json holds its options.
+  const compile: AotCompileOptions = {
+    target: `bun-${target}` as Bun.Build.CompileTarget,
+    outfile,
+    execArgv: ["--disallow-code-generation-from-strings=strict"],
+    ...COMPILED_EXECUTABLE_AUTOLOAD,
+    ...(aot
+      ? { aot: true, ...(trim ? { trim: true } : {}), ...(explain ? { explain: ["text"] } : {}) }
+      : {}),
+  };
   const build = await Bun.build({
     entrypoints: [path.join(root, "scripts/hoorse.ts")],
     root,
     target: "bun",
-    bytecode: true,
+    // AOT compiles to machine code and rejects bytecode; the JIT build keeps its bytecode cache.
+    ...(aot ? {} : { bytecode: true }),
     // `--compile` doesn't minify in Bun 1.4.4. Identifiers stay: mangled names ruin stack frames.
     minify: { whitespace: true, syntax: true, identifiers: false },
-    sourcemap: "linked",
+    ...(aot ? {} : { sourcemap: "linked" as const }),
     define: { HOORSE_VERSION: JSON.stringify(process.env.HOORSE_BETA_BINARY_VERSION ?? version) },
     // "production" has the precompiler prune what nothing reads and leave out its development checks.
     conditions: ["production"],
+    // AOT type-checks ArkType's transformed modules, whose virtual ~arktype/... imports its type
+    // checker can't resolve. noCheck still uses the types for code generation.
+    ...(aot ? { tsconfig: path.join(root, "tsconfig.aot.json") } : {}),
     // The pinned plugin exports generated validators. Include it in this build's AOT scope so
     // those modules resolve against the same ArkType runtime as Hoorse.
     plugins: [precompile.bun({ cwd: root, dependencies: { "hoorse-oc-plugin": "aot" } })],
-    compile: {
-      target: `bun-${target}` as Bun.Build.CompileTarget,
-      outfile,
-      execArgv: ["--disallow-code-generation-from-strings=strict"],
-      ...COMPILED_EXECUTABLE_AUTOLOAD,
-    },
+    compile,
   });
-  for (const message of build.logs) console.error(message);
+  for (const message of build.logs) {
+    if (aot && explain && message.level === "verbose") console.log(message.message);
+    else console.error(message);
+  }
   // The executable embeds its own compressed source map, so stack frames read source file:line
   // without the `.map` Bun also writes beside it. That file is 33 MiB and nothing reads it.
   await rm(`${outfile}.map`, { force: true });
