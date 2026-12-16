@@ -511,8 +511,9 @@ watch. A plugin older than this one rewrites the record without `watch`.
 
 The guidance on when to call `needs_user` and `work_link`, and when to watch, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
-description only when it already means to call the tool. Compaction, generate and title requests
-get none.
+description only when it already means to call the tool. Context and compaction requests carry the
+same bytes in the same place, so OpenCode's background summary keeps reading the main turn's prompt
+cache; generate and title requests get none.
 
 The TUI part adds Needs you, Links and Repository sections to the session sidebar, polling
 `work.state` every 30 seconds while it shows a session with links or a repository.

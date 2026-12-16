@@ -529,9 +529,19 @@ for (const order of ["guidance first", "guidance last"] as const)
       const without = await run("context", { read: {} });
       expect(String(without.options.claudeCodeInstructions)).not.toContain("<work-card>");
       expect(String(without.options.claudeCodeInstructions)).toMatch(/<cc-proxy:v1:[^>]*>$/);
+      // Compaction carries the context request's bytes up to the marker, so OpenCode's background
+      // summary reads the main turn's prompt cache; title and generate requests carry none.
+      const marked = /<cc-proxy:v1:[^>]*>$/;
       const compaction = await run("compaction", { needs_user: {} });
-      expect(String(compaction.options.claudeCodeInstructions)).not.toContain("<work-card>");
-      expect(JSON.stringify(compaction.system)).not.toContain("<work-card>");
+      const summary = String(compaction.options.claudeCodeInstructions);
+      expect(summary).toMatch(marked);
+      expect(summary.replace(marked, "")).toBe(instructions.replace(marked, ""));
+      expect(compaction.system).toEqual(first.system);
+      const quiet = await run("compaction", { read: {} });
+      expect(String(quiet.options.claudeCodeInstructions)).not.toContain("<work-card>");
+      expect(JSON.stringify(quiet.system)).not.toContain("<work-card>");
+      const title = await run("title", { needs_user: {} });
+      expect(JSON.stringify(title.system)).not.toContain("<work-card>");
     } finally {
       release?.();
       await close?.();

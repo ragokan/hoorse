@@ -90,10 +90,13 @@ poller trims against it.
 
 A tool's description says what it does, and an agent reads it only when it already means to call the
 tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt
-(`work/guidance.ts`), added only for sessions that have the tools, and never for compaction, title or
-generate requests. The text is one constant so the prompt cache keeps hitting. `claude-agent` builds
-its instructions from `system` before plugin hooks run, so for it the plugin prepends the text to
-`claudeCodeInstructions`.
+(`work/guidance.ts`), added only for sessions that have the tools, to context and compaction
+requests alike, and never to title or generate requests. The text is one constant, and compaction
+carries it where context does: OpenCode's background summary is the main turn's request plus one
+message, and it reads the main turn's prompt cache only while the prefix is the same bytes. Without
+it on compaction, each summary re-read the whole conversation and the session waited on it.
+`claude-agent` builds its instructions from `system` before plugin hooks run, so for it the plugin
+prepends the text to `claudeCodeInstructions`.
 
 ## TUI
 
