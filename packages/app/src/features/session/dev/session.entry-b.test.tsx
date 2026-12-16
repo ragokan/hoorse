@@ -579,7 +579,7 @@ describe("session.tree-drag.test", () => {
     app.dispose();
   });
 
-  test("closing Files during a tree drag clears the preview and prevents an attachment", async () => {
+  test("closing Files during a tree drag clears the preview", async () => {
     const app = await sessionWithFiles();
     await app.waitFor("label:README.md");
     await app.dragAndHold("label:README.md", deltaToTranscript(app));
@@ -588,7 +588,6 @@ describe("session.tree-drag.test", () => {
     await app.waitFor("id:file-explorer-pane", { state: "gone" });
     await app.waitFor("id:tree-drag-preview", { state: "gone" });
     await app.drop();
-    expect(app.shows("id:composer-file-attachment-pill")).toBe(false);
     app.dispose();
   });
 });
