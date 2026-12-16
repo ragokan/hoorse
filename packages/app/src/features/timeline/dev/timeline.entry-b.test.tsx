@@ -21,8 +21,8 @@ async function links(): Promise<App> {
 describe("timeline.links.test", () => {
   // theme.json: accent-bright, foreground, surface2.
   const ACCENT_BRIGHT = "#fce566ff";
-  const FOREGROUND = "#eae4f2ff";
-  const SURFACE2 = "#2e2e2fff";
+  const FOREGROUND = "#e7e7e7ff";
+  const SURFACE2 = "#2e2e2eff";
 
   function opened(app: App) {
     return app.texts().find((text) => text.startsWith("file:")) ?? "";
@@ -207,7 +207,7 @@ describe("timeline.link-menu.test", () => {
   });
 });
 describe("timeline.markdown.test", () => {
-  const MUTED = "#97949bff";
+  const MUTED = "#959595ff";
 
   test("list numbers and bullets are muted, as the mockup draws them", async () => {
     const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });

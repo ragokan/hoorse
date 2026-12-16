@@ -28,9 +28,9 @@ export function RadioGroup(props: RadioGroupProps) {
 /**
  * The question option row (`optionItem`, the mockup's `.opt`): radius 8, 46 pt tall touch-sized, 10 in at the sides (9
  * inside its 1 pt ring), `surface2` hovered, 0.9 opacity pressed; chosen (a radio's `checked`, a checkbox Pressable's
- * `selected`) an accent 8 % fill inside a 35 % accent ring.
+ * `selected`) a `selection-tint` fill (the accent at 8 %, neutral in Pro Dark) inside a 35 % `selection-border` ring.
  */
-export const RADIO_OPTION_CLASS = `flex-row items-center rounded-lg border border-transparent px-[9px] py-2 hover:bg-surface2 active:opacity-90 checked:border-accent/35 checked:bg-accent/8 selected:border-accent/35 selected:bg-accent/8 ${sizingClass("min-h", { touch: 46, pointer: 32 })}`;
+export const RADIO_OPTION_CLASS = `flex-row items-center rounded-lg border border-transparent px-[9px] py-2 hover:bg-surface2 active:opacity-90 checked:border-selection-border checked:bg-selection-tint selected:border-selection-border selected:bg-selection-tint ${sizingClass("min-h", { touch: 46, pointer: 32 })}`;
 
 export interface RadioOptionProps extends Omit<BaseRadioProps, "class" | "onChange"> {
   /** The caller's look and layout (`RADIO_OPTION_CLASS`); `hover:`, `active:`, `checked:`, `disabled:` and `focus-visible:` classes follow. */

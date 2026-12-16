@@ -24,7 +24,7 @@ function figures(app: App, expected: readonly string[]): boolean {
 
 // Monokai Pro Darker (the default theme): the usage tone colours, as the modal rows, averages card and strip draw them.
 const TONE_COLOURS = {
-  low: "#eae4f2ff", // foreground
+  low: "#e7e7e7ff", // foreground
   warning: "#fd9353ff", // status-warning
   strong: "#fe9510ff", // status-warning-strong-text
   danger: "#fc618dff", // status-danger-text
@@ -133,10 +133,10 @@ test("the sidebar pin rests on the sidebar with only its ring; hover keeps its f
   const background = () => app.viewStyle("id:sidebar-usage")?.backgroundColor ?? null;
   // At rest the pin has no fill of its own: it sits on the sidebar's surface.
   expect(background()).toBe(null);
-  // On hover it takes Monokai Pro Darker's sidebar selection fill (#272627), as before.
+  // On hover it takes Monokai Pro Darker's sidebar selection fill (#262626), as before.
   await app.hover("id:sidebar-usage");
-  await app.waitUntil(() => background() === "#272627ff");
-  expect(background()).toBe("#272627ff");
+  await app.waitUntil(() => background() === "#262626ff");
+  expect(background()).toBe("#262626ff");
   app.dispose();
 });
 

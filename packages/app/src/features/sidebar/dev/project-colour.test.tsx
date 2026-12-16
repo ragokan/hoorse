@@ -311,7 +311,7 @@ test("Mac: hovering a swatch rings it and shows its colour name; swatches carry 
     await app.waitFor("text:Pink");
     await app.waitUntil(() => disc(app)?.borderColors?.[0] !== rest && disc(app)?.borderColors?.[0] != null);
     // The ring is the foreground at 40% (alpha 0x66) over the disc's own 1 pt border.
-    expect(disc(app)?.borderColors?.[0]).toBe("#eae4f266");
+    expect(disc(app)?.borderColors?.[0]).toBe("#e7e7e766");
   } finally {
     app.dispose();
   }
