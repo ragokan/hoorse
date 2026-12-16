@@ -138,7 +138,7 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
           Needs you
         </UiText>
       </View>
-      {/* The base step at weight 550 (medium); control keeps it from the stream's HeavierTextProvider lift. */}
+      {/* The base step at weight 500 (medium); control keeps it from the stream's HeavierTextProvider lift. */}
       <UiText size="base" weight="medium" control color="foreground" class="mt-1" testID="needs-user-title">
         {props.title}
       </UiText>

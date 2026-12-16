@@ -170,10 +170,10 @@ test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone i
   }
 });
 
-test("weights: the host picker rows are 500", async () => {
+test("weights: the host picker rows are 450", async () => {
   const app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
-  expect(app.spanStyle("id:sidebar-host-row-local >> text:studio").fontWeight).toBe(500);
-  expect(app.spanStyle("id:sidebar-host-row-local >> text:127.0.0.1:3737").fontWeight).toBe(500);
+  expect(app.spanStyle("id:sidebar-host-row-local >> text:studio").fontWeight).toBe(450);
+  expect(app.spanStyle("id:sidebar-host-row-local >> text:127.0.0.1:3737").fontWeight).toBe(450);
   app.dispose();
 });

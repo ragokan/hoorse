@@ -81,7 +81,7 @@ const LABEL_COLOR: Record<ButtonVariant, ColorToken> = {
   bare: "foreground-muted",
 };
 
-/** Ink & Signal's label weights: the one primary bold (the mockup's 650), the other text buttons medium (550). */
+/** Ink & Signal's label weights: the one primary bold (the mockup's 650, drawn 600), the other text buttons medium (the mockup's 550, drawn 500). */
 const LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
   default: "bold",
   secondary: "medium",
@@ -108,7 +108,7 @@ export interface ButtonProps {
   leftIcon?: IconName;
   /** Anything after the label (a `Kbd`, a chevron). */
   trailing?: JSX.Element;
-  /** The label's weight in place of the variant's (`LABEL_WEIGHT`): the question and permission cards' primary at 550. */
+  /** The label's weight in place of the variant's (`LABEL_WEIGHT`): the question and permission cards' primary at medium (500). */
   labelWeight?: TextWeight;
   /** Shows a spinner in place of `leftIcon` and refuses presses. */
   loading?: boolean;

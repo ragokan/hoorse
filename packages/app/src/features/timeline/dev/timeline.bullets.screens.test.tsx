@@ -106,8 +106,9 @@ for (const size of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) {
     const target = `id:agent-stream-list >> text:${ITEM}`;
     const inView = () => {
       const y = app.layout(target)?.y ?? -1e9;
-      // The scroll steps are 300: a list that lands the item exactly 200 down is in view (`>` oscillated forever there).
-      return y >= 200 && y < HEIGHT - 200;
+      // The steps are 300, so the band must be wider than that. The list starts 44 px down: 120 down is clear of its top edge.
+      // At 200 an item at 198 stepped on into the history start, where its row was recycled and never came back (16 px, auto).
+      return y >= 120 && y < HEIGHT - 200;
     };
     for (let i = 0; i < 80 && !inView(); i++) {
       await app.scroll("id:agent-stream-list", (app.layout(target)?.y ?? -1e9) < 200 ? -300 : 300);

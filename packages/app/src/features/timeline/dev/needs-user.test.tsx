@@ -47,16 +47,16 @@ test("needs_user renders a Needs you block for running, completed and no-detail 
     expect(app.texts().filter((text) => text.includes("needs_user"))).toEqual([]);
     expect(app.texts().some((text) => text.includes("Needs user done") || text.includes("Work link"))).toBe(false);
 
-    // Line 1: flag glyph, "Needs you" at the xs step (12.5 pointer), 600, pill yellow.
+    // Line 1: flag glyph, "Needs you" at the xs step (12.5 pointer), 550, pill yellow.
     const label = app.spanStyle("id:needs-user-row >> nth=0 >> text:/^Needs you$/");
-    expect(label.fontWeight).toBe(600);
+    expect(label.fontWeight).toBe(550);
     expect(label.fontSize).toBe(12.5);
     expect(label.color).toBe("#dbc85dff");
     expect(app.count("text:/^Needs you$/")).toBe(3);
 
-    // Line 2: the title at base 15, weight 550, foreground; 4 pt below the label.
+    // Line 2: the title at base 15, weight 500, foreground; 4 pt below the label.
     const runningTitle = app.spanStyle("id:needs-user-row >> nth=0 >> text:Approve the deploy");
-    expect([runningTitle.fontSize, runningTitle.fontWeight]).toEqual([15, 550]);
+    expect([runningTitle.fontSize, runningTitle.fontWeight]).toEqual([15, 500]);
     // The label's line is 15 pt tall (12.5 × 1.4 rounded); the title sits 4 pt below it.
     const labelBox = app.layout("id:needs-user-row >> nth=0 >> text:/^Needs you$/")!;
     const titleBox = app.layout("id:needs-user-title >> nth=0")!;

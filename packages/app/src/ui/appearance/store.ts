@@ -109,14 +109,15 @@ export const monoFont = computed<ResolvedFont>(() =>
  * The code look as a text style: the code family and its face's weight (none for the default
  * `SFMono-Regular`: the text's own 400; 600 where a stack names `SFMono-SemiBold`). Tracked: read it in JSX.
  */
-export function codeFontStyle(): { fontFamily: string; fontWeight?: `${number}` } {
+export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}` } {
   const font = monoFont();
-  return font.weight === undefined
-    ? { fontFamily: font.family }
-    : { fontFamily: font.family, fontWeight: `${font.weight}` };
+  return { fontFamily: font.family, fontWeight: `${font.weight ?? 400}` };
 }
 
-/** The weight tokens as `nsh.json`'s `tailwind.fontWeight` sets them (book 500, the mockup's 550 labels and 650 strong text). */
+/**
+ * The code face's numbers for the weight tokens. Not `nsh.json`'s, which are 50 lighter now: the code face is a static family
+ * (on the build Mac the code stack drew Menlo, where 350 and 450 snap to a neighbouring face), so its weights keep the former numbers.
+ */
 const WEIGHT_NUMBER = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 650, extrabold: 700 } as const;
 
 /**

@@ -413,15 +413,15 @@ test("an expanded group stays open when its row is recycled, and folds on its ow
 });
 
 
-test("weights: machine regular text is 500; the title stays 650 and a button label stays 550", async () => {
+test("weights: machine regular text is 450; the title stays 600 and a button label stays 500", async () => {
   const app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
   await app.waitFor("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
-  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(650);
-  // A button label inside the wrapped view keeps its weight (the ghost variant's medium, 550).
-  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(550);
+  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(600);
+  // A button label inside the wrapped view keeps its weight (the ghost variant's medium, 500).
+  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(500);
   await app.press("id:machine-show-more");
   await app.waitFor("id:machine-other");
-  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(500);
+  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(450);
   app.dispose();
 });

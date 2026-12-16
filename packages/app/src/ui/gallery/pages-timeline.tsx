@@ -2,7 +2,7 @@
 // radio groups with arrow keys.
 import { signal, Text, View, type ViewRef } from "nsh";
 import { Button } from "../controls/button";
-import { lineHeight, textSize, UiText } from "../text";
+import { codeTextStyle, lineHeight, textSize, UiText } from "../text";
 import { IconButton } from "../controls/icon-button";
 import { HoverCard, Popover } from "../controls/popover";
 import { RADIO_OPTION_CLASS, RadioGroup, RadioIndicator, RadioOption } from "../controls/radio";
@@ -26,8 +26,8 @@ function DiffSample() {
     <View class="w-[460px] overflow-hidden rounded-lg border border-border bg-surface1" testID="diff-sample">
       {DIFF.map((row) => (
         <View class={`flex-row px-3 py-0.5 ${DIFF_ROW[row.kind]}`} testID={`diff-row-${row.kind}`}>
-          <Text class={`${CODE_TEXT} w-4 text-foreground-muted`}>{DIFF_MARK[row.kind]}</Text>
-          <Text class={`${CODE_TEXT} text-foreground`}>
+          <Text class={`${CODE_TEXT} w-4 text-foreground-muted`} style={codeTextStyle()}>{DIFF_MARK[row.kind]}</Text>
+          <Text class={`${CODE_TEXT} text-foreground`} style={codeTextStyle()}>
             {row.parts.map(([text, changed]) => (changed ? <Text class={DIFF_WORD[row.kind]}>{text}</Text> : text))}
           </Text>
         </View>

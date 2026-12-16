@@ -333,13 +333,13 @@ test("iPad wide (portrait 834 & landscape 1194): ScreenHeader, 24 pt side inset,
 });
 
 
-test("weights: automation regular lines are 500; the name stays 600", async () => {
+test("weights: automation regular lines are 450; the name stays 550", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:automation-row-aut_fx_standup");
-  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Prompt the creating session · studio").fontWeight).toBe(500);
-  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Morning standup notes").fontWeight).toBe(600);
-  // Control labels keep their weight inside the wrapped view: the status segmented control's labels stay 400.
-  expect(app.spanStyle("id:automations-filter >> text:Active").fontWeight).toBe(400);
-  expect(app.spanStyle("id:automations-filter >> text:Done").fontWeight).toBe(400);
+  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Prompt the creating session · studio").fontWeight).toBe(450);
+  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Morning standup notes").fontWeight).toBe(550);
+  // Control labels keep their weight inside the wrapped view: the status segmented control's labels stay 350.
+  expect(app.spanStyle("id:automations-filter >> text:Active").fontWeight).toBe(350);
+  expect(app.spanStyle("id:automations-filter >> text:Done").fontWeight).toBe(350);
   app.dispose();
 });

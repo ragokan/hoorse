@@ -120,6 +120,7 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Use its own release tag for mobile behavior and the pinned OpenCode tag for the server contract.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
+- Font smoothing: macOS `auto` draws text about a third heavier than `antialiased` at the same weight (body ink, measured at 1x). The code face's stack snaps 350 and 450 to a neighbouring face where SF Mono does not resolve (Menlo on the build Mac), so its weights keep their old numbers. NSH's plain `Text` with no weight class draws 400 whatever `fontWeight.normal` says; only class-based text follows the table. Measure ink per glyph in a frame before moving a weight token.
 
 - NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
   when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`

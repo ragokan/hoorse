@@ -85,3 +85,4 @@ phone, tablet and desktop. Your code stays on your machines.
   plugin reads it from GitHub once a minute and tells the session when checks pass or fail, a review
   decides, someone comments, or it merges or closes, at most one message per item every 5 minutes.
   The link's details in the Work card show what it watches. It needs `gh`.
+- **Text:** macOS draws text with the system's font smoothing (`auto`) instead of `antialiased`, and the font weights from the theme are 50 lighter (350 to 650 in place of 400 to 700).

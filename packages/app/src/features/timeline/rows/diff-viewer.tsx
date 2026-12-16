@@ -19,13 +19,13 @@ function rowPitch(codeFontSize: number): number {
 function weightClass(weight: string | undefined): string {
   switch (weight) {
     case "500":
-      return "font-medium";
-    case "600":
       return "font-semibold";
-    case "700":
+    case "600":
       return "font-bold";
+    case "700":
+      return "font-extrabold";
     default:
-      return "font-normal";
+      return "font-regular";
   }
 }
 
