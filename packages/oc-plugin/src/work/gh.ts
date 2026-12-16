@@ -4,6 +4,11 @@ export interface GhFailure {
   ok: false;
   reason: "missing" | "signed-out" | "not-found" | "failed";
   message: string;
+  /**
+   * What gh printed to stdout before it exited non-zero, when it printed anything. `gh api graphql`
+   * exits 1 for a GraphQL error and still prints the answer, so a partial `data` is here.
+   */
+  stdout?: string;
 }
 export interface GhOk<T> {
   ok: true;
@@ -20,8 +25,8 @@ interface StatusCache {
 }
 const globals = globalThis as typeof globalThis & { [statusKey]?: StatusCache };
 
-function failure(reason: GhFailure["reason"], message: string): GhFailure {
-  return { ok: false, reason, message };
+function failure(reason: GhFailure["reason"], message: string, stdout?: string): GhFailure {
+  return { ok: false, reason, message, ...(stdout?.trim() ? { stdout } : {}) };
 }
 
 function isMissing(error: unknown): boolean {
@@ -34,14 +39,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function classify(stderr: string, code: number): GhFailure {
+function classify(stderr: string, code: number, stdout: string): GhFailure {
   const lower = stderr.toLowerCase();
   if (lower.includes("not logged in") || lower.includes("gh auth login"))
     return failure("signed-out", "gh isn't signed in on this host");
   if (lower.includes("could not resolve to") || /(^|\D)404(\D|$)/.test(lower))
-    return failure("not-found", "That GitHub issue or pull request was not found");
+    return failure("not-found", "That GitHub issue or pull request was not found", stdout);
   const message = stderr.trim();
-  return failure("failed", message || `gh exited with code ${code}`);
+  return failure("failed", message || `gh exited with code ${code}`, stdout);
 }
 
 /** Run `gh` with a timeout. Never throws when gh is missing; maps the usual failures. */
@@ -101,7 +106,7 @@ export async function runGh(
     }
     const [stdout, stderr, code] = settled;
     if (code === 0) return { ok: true, value: stdout };
-    return classify(stderr, code ?? 1);
+    return classify(stderr, code ?? 1, stdout);
   } catch (error) {
     if (isMissing(error)) return failure("missing", "gh isn't installed on this host");
     if (controller.signal.aborted && !opts.signal?.aborted)
