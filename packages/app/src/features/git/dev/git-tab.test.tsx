@@ -74,6 +74,8 @@ test("the tab row shows Files, Git and + in that order; Git is fixed with no clo
 test("phone: the side sheet shows Files, Git and + in that order, with Git selected from the pill", async () => {
   const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
+  // The launch cover fades out over the composer; a press before it is gone lands on the cover.
+  await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitFor("id:composer-diff-stat-pill");
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:changes-tab");
