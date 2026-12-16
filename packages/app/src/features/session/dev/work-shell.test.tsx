@@ -15,6 +15,8 @@ const MAC_940 = { platform: "macos" as const, width: 940, height: 640 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844, safeArea: { top: 47, bottom: 34 } };
 /** The mockup's 220 pt sidebar: content width 1060 pt at 1280 leaves room for the 240 pt card column. */
 const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen: true, focusModeEnabled: false, sidebarWidth: 220 }) };
+const SURFACE0 = "#1e1e1eff";
+const SURFACE1 = "#272727ff";
 const SURFACE2 = "#2e2e2eff";
 const near = (a: number, b: number, slack = 1) => Math.abs(a - b) <= slack;
 
@@ -197,4 +199,14 @@ test("940 x 640: the popover stays under its anchor, right-aligned and inside th
   expect(popover.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
   expect(popover.y + popover.height).toBeLessThanOrEqual(640);
   expect(Math.abs(popover.x + popover.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(1.5);
+}, 60_000);
+
+test("the column card sits on the page (no fill of its own), the popover keeps the lowest surface fill", async () => {
+  using column = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await column.waitFor("id:work-column >> id:work-card");
+  expect(column.viewStyle("id:work-column >> id:work-card")?.backgroundColor).toBe(SURFACE0);
+  using popover = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await popover.press("id:header-work-button");
+  await popover.waitFor("id:work-popover >> id:work-card");
+  expect(popover.viewStyle("id:work-popover >> id:work-card")?.backgroundColor).toBe(SURFACE1);
 }, 60_000);
