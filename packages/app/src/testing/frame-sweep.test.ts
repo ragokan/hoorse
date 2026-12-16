@@ -72,6 +72,16 @@ test("a steady view that starts being hidden or clipped, or disappears, is ancho
   expect(kinds(findFlickers(gone, probe, steady))).toEqual([[1, "anchor-toggled"]]);
 });
 
+test("a held anchor may not move in a gesture phase, not even for one frame", () => {
+  const held: SweepProbe = { anchors: { first: "id:first" }, heldY: ["first"] };
+  expect(kinds(findFlickers(frames([{ y: 10 }, { y: 14 }, { y: 14 }]), held, gesture))).toEqual([[1, "anchor-moved"]]);
+  expect(findFlickers(frames([{ y: 10 }, { y: 10 }, { y: 10 }]), held, gesture)).toEqual([]);
+  // A width change of the held trigger is not a move.
+  const resized = frames([{ y: 10 }, { y: 10 }]);
+  resized[1]!.layouts.first = { ...resized[1]!.layouts.first!, width: 120 };
+  expect(findFlickers(resized, held, gesture)).toEqual([]);
+});
+
 test("a text on screen that is gone for a frame and returns is a text-gap", () => {
   expect(kinds(findFlickers(frames([{}, { texts: [] }, {}]), probe, gesture))).toEqual([[1, "text-gap"]]);
   expect(findFlickers(frames([{}, { texts: [] }, { texts: [] }]), probe, gesture)).toEqual([]);

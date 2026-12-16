@@ -54,6 +54,8 @@ export const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 export const BIG_KEY = "@hoorse:dev/session-big";
 /** A turns count; the long timeline is replaced by that many mixed-height turns with unique row markers (older-page-anchor test). */
 export const OLDER_PAGES_KEY = "@hoorse:dev/session-older-pages";
+/** The clock the long chat was made at, kept in storage: a relaunch over that storage opens the same chat, same message ids. */
+const OLDER_PAGES_NOW_KEY = "@hoorse:dev/session-older-pages-now";
 export const WINDOW_ACTION_KEY = "@hoorse:dev/window-action";
 export const WINDOW_ACTION_AT_KEY = "@hoorse:dev/window-action-at";
 export const PALETTE_KEY = "@hoorse:dev/session-palette";
@@ -302,12 +304,13 @@ void Promise.all([
   Storage.getItem(PROJECTS_FAIL_KEY).catch(() => null),
   Storage.getItem(BIG_KEY).catch(() => null),
   Storage.getItem(OLDER_PAGES_KEY).catch(() => null),
+  Storage.getItem(OLDER_PAGES_NOW_KEY).catch(() => null),
   Storage.getItem(WINDOW_ACTION_KEY).catch(() => null),
   Storage.getItem(WINDOW_ACTION_AT_KEY).catch(() => null),
-]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, windowAction, windowActionAt]) => {
+]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, olderPagesNow, windowAction, windowActionAt]) => {
   const { core } = createTimelineFixture(parseOptions(options));
   if (big) inflate(core, Number(big));
-  if (olderPages) installOlderPages(core, olderPages);
+  if (olderPages) installOlderPages(core, olderPages, olderPagesNow);
   // `app.host.send("dev.indicator-report", { seq })`: the looping indicators now, into storage (headless tests read it).
   host.on("dev.indicator-report", (payload) => {
     const seq = (payload as { seq?: number } | null)?.seq ?? 0;
@@ -465,11 +468,13 @@ void Promise.all([
 });
 
 /** Older-page anchor sweep: replaces the long timeline with `turns` turns of uniquely marked, mixed-height rows ("80", or "80:runs" / "80:todos": see `olderPageMessages`). */
-function installOlderPages(core: Core, spec: string) {
+function installOlderPages(core: Core, spec: string, storedNow: string | null) {
   const [turns, mode] = spec.split(":");
+  const now = storedNow ? Number(storedNow) : Date.now();
+  if (!storedNow) void Storage.setItem(OLDER_PAGES_NOW_KEY, String(now));
   const fake = fixtureTransport(core);
   const timeline = fake.timelines.get(fixtureIds.longTimeline)!;
-  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: olderPageMessages(Date.now(), Number(turns), mode === "runs" || mode === "todos" ? mode : "plain") });
+  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: olderPageMessages(now, Number(turns), mode === "runs" || mode === "todos" ? mode : "plain") });
 }
 
 /** Profiling only: `count` messages: older copies of the long timeline (new ids, earlier times) before the original, untouched tail. */

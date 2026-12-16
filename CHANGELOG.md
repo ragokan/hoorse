@@ -5,6 +5,9 @@ What each version changed, newest first.
 ## 0.1.0 (unreleased)
 
 - **Font weight:** Settings › Appearance › Fonts has a Font weight setting (−100, −50, 0, +50, +100; 0 is the default and changes nothing) that makes all text lighter or heavier: the interface, chat and Markdown (body, bold, headings), code, the file Editor and the diff view. Every weight now comes from one module, and a check fails the build on a weight set anywhere else.
+- **Chats reopen where you stopped reading:** a chat left scrolled up keeps its row and how far into it you
+  were, across a refresh (Cmd+R), a relaunch and a chat switch, and reopens on the same lines. A chat left at
+  its end still opens at its end, and a row that is gone opens at the end.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

@@ -1,7 +1,7 @@
 // Cmd+R (mod+r) soft reload: the draft is flushed, the Core is rebuilt (new stores and
 // connections) and the tree remounted, while the route and the unsent composer text survive.
 // Cmd+Shift+R still renames. Harness: testing/reload-app.tsx (App.tsx's wiring over fixture Cores).
-import { expect, open, test } from "nsh/test";
+import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/reload-app.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
@@ -223,6 +223,60 @@ test("mod+r on a chat showing a tool-call group reloads instead of crashing", as
   expect(state(app)).toContain("route:session:ses_fx_timeline");
   app.dispose();
 });
+
+test("mod+r on a chat scrolled up reopens on the row the reader was on, and one at the end reopens at the end", async () => {
+  const LIST = "id:agent-stream-list";
+  const TIMELINE_SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_timeline" });
+  // The rows on screen with their place against the list's top, by their text.
+  const rowsShown = (app: App) => {
+    const list = app.layout(LIST);
+    const rows: { name: string; y: number; bottom: number }[] = [];
+    for (let i = 0; i < app.count("id:stream-row"); i++) {
+      const box = app.layout("id:stream-row >> nth=" + i);
+      const name = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").replace(/\s+/g, " ").slice(0, 48);
+      if (!box || box.hidden || !list || !name || box.y + box.height <= list.y || box.y >= list.y + list.height) continue;
+      rows.push({ name, y: Math.round(box.y - list.y), bottom: Math.round(box.y + box.height - list.y) });
+    }
+    return { rows: rows.sort((x, y) => x.y - y.y), height: Math.round(list?.height ?? 0) };
+  };
+  const reopen = async (app: App) => {
+    await app.keyboard.press("mod+r");
+    await app.waitUntil(() => state(app).includes("cores:2") && state(app).includes("gen:1"));
+    await app.waitFor("id:stream-row", { timeout: 10000 });
+    await app.waitUntil(() => app.count("id:reading-restoration-overlay") === 0);
+    await app.wait(600);
+  };
+  const open2 = async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
+    await app.waitFor("id:tool-call-group", { timeout: 10000 });
+    await app.wait(600);
+    return app;
+  };
+
+  const up = await open2();
+  for (let i = 0; i < 4; i++) await up.scroll(LIST, -300);
+  await up.wait(300);
+  const before = rowsShown(up);
+  expect(before.rows.length).toBeGreaterThan(1);
+  // Reloaded at once: the flush samples the reader's place itself, it does not wait for a quiet moment.
+  await reopen(up);
+  const after = rowsShown(up);
+  console.log("RELOAD " + JSON.stringify({ before: before.rows, after: after.rows, stored: up.storage()["@hoorse:timeline/reading-positions"] ?? null }));
+  for (const row of before.rows) {
+    const now = after.rows.find((r) => r.name === row.name);
+    expect(now).toBeDefined();
+    expect(Math.abs(now!.y - row.y)).toBeLessThanOrEqual(2);
+  }
+  up.dispose();
+
+  const end = await open2();
+  const last = rowsShown(end).rows.at(-1)!;
+  await reopen(end);
+  const again = rowsShown(end);
+  expect(again.rows.at(-1)?.name).toBe(last.name);
+  expect(Math.abs(again.rows.at(-1)!.bottom - last.bottom)).toBeLessThanOrEqual(2);
+  end.dispose();
+}, 120_000);
 
 test("a second reload rebuilds again and disposes the earlier cores", async () => {
   const app = await openSession();

@@ -423,7 +423,7 @@ test("diff stat: Git branch totals are read-only and refresh on events and a pro
   const app = await open(ENTRY, { ...WINDOW, clock: {}, storage: { "@hoorse:dev/composer-diff": "events" } });
   await app.waitFor("id:composer-diff-stat-pill");
   expect(Math.abs((app.layout("id:composer-diff-stat-pill")?.height ?? 0) - 29.4) < 0.6).toBe(true);
-  expect(app.viewStyle("id:composer-diff-stat-pill")?.backgroundColor).toBe("#272627ff");
+  expect(app.viewStyle("id:composer-diff-stat-pill")?.backgroundColor).toBe("#272727ff");
   // The mockup's `.chip .dn`: the code face at the sm step (13 on the Mac), regular.
   expect(app.spanStyle("text:+7")).toMatchObject({ color: "#7bd88fff", fontSize: 13, fontWeight: 400 });
   expect(app.spanStyle("text:-1")).toMatchObject({ color: "#fc618dff", fontSize: 13, fontWeight: 400 });

@@ -66,12 +66,21 @@ const proPalette: MonokaiPalette = {
   purple: "#ab9df2",
 };
 
+const darkerPalette: MonokaiPalette = {
+  ...spectrum,
+  background: "#1e1e1e",
+  // Spectrum's #f7f1ff neutralised at the same OKLab lightness (#f7f1ff L 0.96682, #f4f4f4 L 0.96715), so
+  // Darker's near-white text, tones, lines and surfaces turn neutral while Even Darker/Darkest keep Spectrum's lavender.
+  text: "#f4f4f4",
+};
+
 const MONOKAI_PALETTES = {
   pro: proPalette,
-  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 page, four steps brighter than Darker's
-  // #1e1e1e; every surface then derives as the other Monokai themes' do (no other colour is its own).
-  proDark: { ...proPalette, background: "#222222" },
-  darker: { ...spectrum, background: "#1e1e1e" },
+  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 page with neutral #fcfcfc text, four steps
+  // brighter than Darker's #1e1e1e; every surface, text tone, line and guide then derives neutral from the page
+  // and text. Monokai syntax and status signals stay Pro's own (the syntax comment keeps the palette's #939293).
+  proDark: { ...proPalette, background: "#222222", text: "#fcfcfc" },
+  darker: darkerPalette,
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
   evenDarker: { ...spectrum, background: "#1b1b1b" },
   darkest: { ...spectrum, background: "#191919" },
@@ -110,6 +119,18 @@ export interface InkPalette {
   accentForeground: string;
   /** The fill of a destructive confirmation's button. */
   destructive: string;
+  /**
+   * The syntax comment's colour when it differs from `dimmed` (Darker keeps Spectrum's #8b888f comment while its
+   * muted text input is neutral #8a8a8a); without it comments use `dimmed`.
+   */
+  syntaxComment?: string;
+  /**
+   * When set (Pro Dark, Darker), the idle status uses this neutral grey signal and its pill a neutral text tint (7 %)
+   * instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
+   */
+  idleSignal?: string;
+  /** When true (Pro Dark, Darker), selected option rows and chosen settings rows take neutral text tints and rings, not the accent's. */
+  neutralSelection?: boolean;
 }
 
 /** How far a status pill's label is mixed toward the pill's own tinted fill: a little dimmer than the status dot. */
@@ -170,8 +191,14 @@ export function buildInkColors(ink: InkPalette) {
   const dangerTint = alpha(ink.red, 0.13);
   const warningTint = alpha(ink.orange, 0.13);
   const runningTint = alpha(ink.cyan, 0.12);
-  const idleTint = alpha(ink.yellow, 0.11);
+  const idleSignal = ink.idleSignal ?? ink.yellow;
+  const idleTint = ink.idleSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
   const mutedTint = alpha(ink.text, 0.07);
+  // Selected option rows (radio / checkbox) and chosen settings rows: the accent's fill and ring normally;
+  // neutral text tints in Pro Dark and Darker, where yellow is only the accent and never a neutral fill.
+  const selectionTint = ink.neutralSelection ? alpha(ink.text, 0.08) : alpha(ink.accent, 0.08);
+  const selectionBorder = ink.neutralSelection ? alpha(ink.text, 0.35) : alpha(ink.accent, 0.35);
+  const choiceTint = ink.neutralSelection ? alpha(ink.text, 0.06) : alpha(ink.accent, 0.06);
   return {
     surface0: ink.background,
     surface1,
@@ -211,6 +238,10 @@ export function buildInkColors(ink: InkPalette) {
     accent: ink.accent,
     accentBright: ink.accentBright,
     accentForeground: ink.accentForeground,
+    /** A selected option row's fill (8 %) and ring (35 %), and a chosen settings row's fill (6 %). */
+    selectionTint,
+    selectionBorder,
+    choiceTint,
 
     destructive: ink.destructive,
     destructiveText,
@@ -234,7 +265,7 @@ export function buildInkColors(ink: InkPalette) {
     statusWarningStrong,
     statusWarningStrongText,
     statusMerged: ink.purple,
-    statusIdle: ink.yellow,
+    statusIdle: idleSignal,
     statusRunning: ink.cyan,
     statusWarningTint: alpha(ink.orange, 0.16),
 
@@ -244,7 +275,7 @@ export function buildInkColors(ink: InkPalette) {
     statusPillWarning: pillText(ink.orange, warningTint, surface2, foreground),
     statusPillRunning: pillText(ink.cyan, runningTint, surface2, foreground),
     statusPillWaiting: pillText(ink.cyan, runningTint, surface2, foreground),
-    statusPillIdle: pillText(ink.yellow, idleTint, surface2, foreground),
+    statusPillIdle: pillText(idleSignal, idleTint, surface2, foreground),
     statusPillSuccessTint: successTint,
     statusPillDangerTint: dangerTint,
     statusPillWarningTint: warningTint,
@@ -269,7 +300,7 @@ export function buildInkColors(ink: InkPalette) {
     // lines or storage-type keywords, so a diff's added lines take string (yellow), its removed lines keep NSH's
     // built-in red, and word operators follow keyword when `operator` is unset.
     syntax: {
-      comment: { color: ink.dimmed, font_style: "italic" as const },
+      comment: { color: ink.syntaxComment ?? ink.dimmed, font_style: "italic" as const },
       keyword: { color: ink.red },
       string: { color: ink.yellow },
       number: { color: ink.purple },
@@ -331,6 +362,29 @@ const hoorseDarkInk: InkPalette = {
   destructive: "#c64f43",
 };
 
+/**
+ * Monokai Pro Dark: Pro's palette on the neutral #222222 page with neutral #fcfcfc text. Its chrome stays neutral:
+ * the idle status and pill are greys (not the yellow accent) and selected-option rows take neutral fills/rings;
+ * yellow stays only as the accent (primary fills, active toggles, focus, links, brand tick).
+ */
+const proDarkInk: InkPalette = {
+  ...monokaiInk(MONOKAI_PALETTES.proDark),
+  idleSignal: mixColor(MONOKAI_PALETTES.proDark.background, MONOKAI_PALETTES.proDark.text, 0.7),
+  neutralSelection: true,
+};
+
+/**
+ * Monokai Pro Darker (the app default): Spectrum on #1e1e1e with neutral #f4f4f4 text, neutral #8a8a8a muted
+ * text and neutral idle/selection chrome; syntax comments keep Spectrum's #8b888f and yellow stays only the accent.
+ */
+const darkerInk: InkPalette = {
+  ...monokaiInk(MONOKAI_PALETTES.darker),
+  dimmed: "#8a8a8a",
+  syntaxComment: MONOKAI_PALETTES.darker.dimmed2,
+  idleSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
+  neutralSelection: true,
+};
+
 export type ThemePreference =
   | "trustme"
   | "dark"
@@ -354,8 +408,8 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
   { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
-  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.proDark)) },
-  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darker)) },
+  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(proDarkInk) },
+  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(darkerInk) },
   { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.evenDarker)) },
   { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darkest)) },
 ];

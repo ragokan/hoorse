@@ -321,7 +321,7 @@ function ChoiceRow(props: {
   disabled: boolean;
   onPress?: () => void;
 }) {
-  // The chosen row takes the accent tint, a medium label and the accent check. A warning row (Full access) is orange only while it is chosen, and stays unfilled.
+  // The chosen row takes `choice-tint` (the accent at 6 %, neutral in Pro Dark), a medium label and the accent check. A warning row (Full access) is orange only while it is chosen, and stays unfilled.
   // A row stays mounted while the choice moves, so its tint and colour are computed, not read once at mount.
   const tinted = computed(() => props.selected && !props.warning);
   const warningOn = computed(() => props.warning && props.selected);
@@ -330,7 +330,7 @@ function ChoiceRow(props: {
       role="radio"
       highlight="surface2"
       focusRing="inside"
-      class={cx(HOME_ROW, props.divided && "border-t border-border", tinted() && "bg-accent/6")}
+      class={cx(HOME_ROW, props.divided && "border-t border-border", tinted() && "bg-choice-tint")}
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}

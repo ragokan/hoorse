@@ -231,8 +231,8 @@ test("IconButton expanded: a panel toggle is announced, not highlighted; a popup
   expect(app.accessibility("id:iconbtn-expanded")?.expanded).toBe(true);
   expect(app.viewStyle("id:iconbtn-expanded")?.backgroundColor ?? null).toBe(null);
   expect(app.accessibility("id:iconbtn-popup-open")?.expanded).toBe(true);
-  // `interaction-highlight`: the theme's text at 4 %.
-  expect(app.viewStyle("id:iconbtn-popup-open")?.backgroundColor).toBe("#f7f1ff0a");
+  // `interaction-highlight`: the theme's text at 4 % (Darker's neutral #f4f4f4 at 4 % = 0x0a).
+  expect(app.viewStyle("id:iconbtn-popup-open")?.backgroundColor).toBe("#f4f4f40a");
 });
 
 test("IconButton tooltipDelay holds the tooltip for 300 ms", async () => {

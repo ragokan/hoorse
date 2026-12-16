@@ -112,7 +112,9 @@ function ImageTile(props: { host: HostStore; image: ImageAttachment; label: stri
  */
 function ToolImageGallery(props: { host: HostStore; attachments: readonly ToolImage[] }) {
   const env = useOptionalTimeline();
-  const columnWidth = signal(0);
+  // Starts from the width the last gallery measured: the column is the same for the galleries of a transcript, and tiles that
+  // resize after their row's first layout change the row's height, which moves the rows below a row the viewport's top cuts.
+  const columnWidth = signal(env ? env.view.galleryColumnWidth() : 0);
   const size = (): TileSize => (isCompact() && columnWidth() > 0 ? compactToolImageTile(columnWidth()) : TILE_SIZE);
   const open = (index: number) =>
     env?.view.openLightbox(
@@ -126,7 +128,10 @@ function ToolImageGallery(props: { host: HostStore; attachments: readonly ToolIm
       testID="tool-image-gallery"
       onLayout={(event) => {
         const width = event.bounds.size.width;
-        if (width > 0 && isCompact()) columnWidth.set(width);
+        if (width > 0 && isCompact()) {
+          columnWidth.set(width);
+          env?.view.setGalleryColumnWidth(width);
+        }
       }}
     >
       {props.attachments.map((attachment, imageIndex) => {

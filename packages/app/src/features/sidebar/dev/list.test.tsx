@@ -147,10 +147,10 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("id:sidebar-session-row-ses_fx_parent");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_parent")?.selected === true);
   expect(edge("ses_fx_parent")).toBe("#5ad4e6ff");
-  // Idle: the idle dot's yellow.
+  // Idle: the neutral idle dot (Monokai Pro Darker: #b4b4b4), not the accent yellow.
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
-  expect(edge("ses_fx_idle")).toBe("#fce566ff");
+  expect(edge("ses_fx_idle")).toBe("#b4b4b4ff");
   // Done starts collapsed: open it so the row marked done stays listed.
   await app.press("id:sidebar-status-group-done");
   await app.waitFor("id:sidebar-session-row-ses_fx_done");
@@ -160,7 +160,7 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("role:menuitem[Mark as done]");
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
-  await app.waitUntil(() => edge("ses_fx_idle") === "#97949bff");
+  await app.waitUntil(() => edge("ses_fx_idle") === "#959595ff");
   app.dispose();
 });
 
@@ -351,7 +351,7 @@ test("a collapsed status group shows its row count at the right end of the heade
     expect(box.x).toBeGreaterThan(label.x + label.width);
     // Muted, tabular body text, the same size as the label or one step smaller, and never under 12 pt.
     const style = app.spanStyle(`${count} >> text:12`);
-    expect(style.color).toBe("#97949bff");
+    expect(style.color).toBe("#959595ff");
     expect(style.fontSize).toBe(countSize);
     expect(style.fontWeight).toBe(350);
     const labelStyle = app.spanStyle(`${done} >> text:Done`);

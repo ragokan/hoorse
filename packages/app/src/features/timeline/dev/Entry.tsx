@@ -26,7 +26,7 @@ void Storage.getItem("dev-disclosure-fixture").then((value) => disclosureFixture
 const restoreFixture = signal<string | null>(null);
 void Storage.getItem("dev-restore-fixture").then((value) => {
   if (!value) return;
-  rememberReadingPosition(readingPositionKey("local", fixtureIds.longTimeline), "missing-older-message");
+  rememberReadingPosition(readingPositionKey("local", fixtureIds.longTimeline), { row: "missing-older-message", message: null, offset: 0 });
   restoreFixture.set(value);
 });
 /** The last file or session a row asked to open (tests read it). */
