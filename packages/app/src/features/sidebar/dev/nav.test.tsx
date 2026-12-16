@@ -135,8 +135,11 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   const nav = app.layout("id:sidebar-nav-rows")!;
   const machine = boxes[3]!;
   expect(Math.abs(nav.y + nav.height - 1 - (machine.y + machine.height / 2) - 24)).toBeLessThan(0.5);
+  // The fixture's unreachable host puts its offline note between the divider and SESSIONS (Sidebar.tsx).
+  await app.waitFor("id:sidebar-offline-note");
   const sessions = app.layout("text:SESSIONS")!;
-  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18)).toBeLessThan(0.5);
+  const note = app.layout("id:sidebar-offline-note")!.height;
+  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18 - note)).toBeLessThan(0.5);
   app.dispose();
 });
 

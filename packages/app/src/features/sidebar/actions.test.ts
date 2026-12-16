@@ -29,7 +29,8 @@ test("the selected-session actions share one walk of the tree per selection chan
       },
       canMarkDone: () => true,
     },
-    host: () => undefined,
+    // Archive and Rename wait for a connected host (actions.ts `selectedOnline`); Pin needs pins support, which this host lacks.
+    host: () => ({ connected: () => true, pinsSupported: () => false }),
     operation: () => null,
   } as unknown as SidebarState;
   const off = registerSidebarActions(state);
