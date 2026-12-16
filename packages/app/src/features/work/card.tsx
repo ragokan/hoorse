@@ -109,7 +109,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const surface = () => {
     if (props.variant === "tab" || props.variant === "sheet") return "grow";
     return cx(
-      "w-[240px] shrink-0 rounded-[10px] border bg-surface1",
+      "min-h-0 w-[240px] shrink rounded-[10px] border bg-surface1",
       props.variant === "popover" ? cx("border-border-accent-over-page", SHADOW_CLASS.lg) : "border-border-over-page",
     );
   };

@@ -4,7 +4,7 @@
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
-// plugin answered (every worktree its own checkout); variant "column" | "popover" | "tab" | "sheet";
+// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
@@ -33,6 +33,7 @@ const SESSIONS: Record<string, string> = {
   "tree-worktrees": WORK_IDS.tree,
   farm: WORK_IDS.farm,
   "farm-before": WORK_IDS.farm,
+  many: WORK_IDS.many,
 };
 
 async function start() {
@@ -48,6 +49,7 @@ async function start() {
     watched: session === "watch" || session === "watch-long",
     longWatch: session === "watch-long",
     farm: session === "farm" ? "after" : session === "farm-before" ? "before" : undefined,
+    many: session === "many",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   if (config().session === "tree-worktrees") fake.workStates.set(WORK_IDS.tree, workTreeWithWorktrees());

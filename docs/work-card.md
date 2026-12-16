@@ -50,6 +50,10 @@ button also hides and shows the column, and that choice is kept per device.
 | Wide enough, not hidden      | The column beside the transcript                                         |
 | Otherwise                    | The popover under the header's Work button                               |
 
+The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
+leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
+body), so a folder with many checkouts reaches its last row with the wheel, the trackpad or a finger.
+
 The Work button carries the count of needs while the card is not on screen. On the phone the
 side-panel toggle carries it. Work is a fixed tab of session panels after Files and Git; it is not
 persisted, and a Work tab that disappears while selected falls back to Files. See

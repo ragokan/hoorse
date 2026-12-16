@@ -8,7 +8,7 @@ import { SidePanelHeaderActionSlot, SidePanelTabRowSlot } from "../layout/slots"
 import { cx, Icon, IconButton, textSize } from "../ui";
 import { activeSidePanelScope, sidePanelSheetVisible } from "./active";
 import { TabBody, targetOf } from "./SidePanelColumn";
-import { hideSidePanel, sidePanel, type SidePanelScope } from "./side-panel-store";
+import { hideSidePanel, sidePanel, WORK_TAB_ID, type SidePanelScope } from "./side-panel-store";
 import { tabIcon, tabTitle } from "./tab-kinds";
 
 /** SheetHeaderView: the leading icon, the title, the actions and the close X. */
@@ -45,6 +45,10 @@ function ActiveTabHeader(props: { scope: SidePanelScope; onClose: () => void }) 
 }
 
 export function SidePanelSheet() {
+  const workTabActive = () => {
+    const scope = activeSidePanelScope();
+    return scope !== null && sidePanel(scope).activeTabId === WORK_TAB_ID;
+  };
   const close = () => {
     const scope = activeSidePanelScope();
     if (scope) hideSidePanel(scope, "sheet");
@@ -56,7 +60,9 @@ export function SidePanelSheet() {
       overlayClaim={{ keys: ["escape"] }}
       onClose={close}
       snapPoints={FULL_SHEET_SNAP_POINTS}
-      contentPan={false}
+      // The Work tab's body is one scroller: a claim over it would take the finger from the card on the web, where
+      // responders arbitrate, so it pans like any scroller in a sheet (scrolls first, hands a drag down over at its top).
+      contentPan={workTabActive()}
       header={
         <If when={activeSidePanelScope()}>
           {(scope) => <ActiveTabHeader scope={scope()} onClose={close} />}

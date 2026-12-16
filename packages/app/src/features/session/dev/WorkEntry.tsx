@@ -20,7 +20,8 @@ void (async () => {
   const host = core.host("local")!;
   await until(() => host.phase() === "ready", "the fixture host");
   const fake = fixtureTransport(core);
-  seedWorkFixture(fake);
+  const raw = (await Storage.getItem(WORK_ROUTE_KEY).catch(() => null)) || WORK_IDS.card;
+  seedWorkFixture(fake, Date.now(), { many: raw === WORK_IDS.many });
   // The visual spec's sample session has two needs (its own and the subagent's): drop the fixture
   // permission so the counts read 2 like the mockups.
   fake.permissions = fake.permissions.filter((permission) => permission.id !== "per_fx_work_edit");
@@ -30,7 +31,6 @@ void (async () => {
   if (cardState) fake.workStates.set(WORK_IDS.card, { ...cardState, gh: "ok" });
   registerFeatures(core);
   mount(() => <HoorseApp core={core} />);
-  const raw = (await Storage.getItem(WORK_ROUTE_KEY).catch(() => null)) || WORK_IDS.card;
   const route: Route = raw.startsWith("folder:")
     ? { kind: "folder", hostId: "local", folder: raw.slice("folder:".length) }
     : { kind: "session", hostId: "local", sessionId: raw };
