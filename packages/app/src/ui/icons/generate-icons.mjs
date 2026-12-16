@@ -79,8 +79,7 @@ for (const name of FILLED) writeFileSync(join(assets, "lucide-filled", `${name}.
 
 // Imported brand marks: one-color paths, tinted like lucide icons, kept by hand in assets/icons/custom/<name>.svg.
 const CUSTOM_FILES = ["claude", "gemini", "hoorse-logo", "opencode"];
-// Generated marks: OpenDesign's own mark (/favicon.svg from open-design.ai, read 2026-12-08), Bifrost's own mark
-// (docs/favicon.png from github.com/maximhq/bifrost, read 2026-12-16), the
+// Generated marks: OpenDesign's own mark (/favicon.svg from open-design.ai, read 2026-12-08), the
 // thinking effort's five bars, `effort-level-N` with N lit (the rest at 14 %), and the Ink & Signal mockup's own
 // glyphs (mockups/01 `<symbol id="i-…">`), `stroked` ones at BASE_STROKE like the Lucide glyphs.
 const CUSTOM_LOCAL = {
@@ -116,14 +115,8 @@ const CUSTOM_LOCAL = {
       '<!-- OpenDesign\'s own mark: https://open-design.ai/favicon.svg (read 2026-12-08); see docs/design.md#provider-marks -->' +
       '<path d="M41 0.726562C76.5753 0.726562 82 6.15121 82 41.7266C82 77.3019 76.5753 82.7266 41 82.7266C5.42465 82.7266 0 77.3019 0 41.7266C0 6.15121 5.42465 0.726562 41 0.726562ZM40.8906 16.4258C26.9164 16.4258 15.5879 27.7543 15.5879 41.7285C15.5879 46.7757 15.5879 58.0219 15.5879 63.665C15.588 65.5281 17.091 67.0312 18.9541 67.0312H40.8906C54.8647 67.0311 66.1932 55.7026 66.1934 41.7285C66.1934 27.7544 54.8647 16.4259 40.8906 16.4258ZM40.8906 21.4863C52.0699 21.4864 61.1328 30.5492 61.1328 41.7285C61.1327 52.9078 52.0699 61.9706 40.8906 61.9707C29.7113 61.9707 20.6485 52.9078 20.6484 41.7285C20.6484 30.5491 29.7113 21.4863 40.8906 21.4863ZM32.6445 32.2549C31.9921 32.0027 31.3503 32.6469 31.5996 33.3037L39.3145 53.6045C39.6345 54.4468 40.877 54.2162 40.877 53.3145V41.6836H52.665C53.5605 41.6836 53.7908 40.4368 52.9551 40.1133L32.6445 32.2549Z"/>',
   },
-  // Bifrost's own mark: the square tile with the five-block glyph cut out, /docs/favicon.png of
-  // github.com/maximhq/bifrost (read 2026-12-16), scaled uniformly into the 32 box (the source is 1408 x 1420).
-  bifrost: {
-    box: "0 0 32 32",
-    body:
-      '<!-- Bifrost\'s own mark: https://raw.githubusercontent.com/maximhq/bifrost/dev/docs/favicon.png (read 2026-12-16); see docs/design.md#provider-marks -->' +
-      '<path fill-rule="evenodd" clip-rule="evenodd" d="M0.135 0H31.865V32H0.135ZM8.654 6.851H19.673V10.524H8.654ZM19.673 10.524H23.346V14.197H19.673ZM12.327 14.197H16V17.893H12.327ZM19.673 17.893H23.346V21.566H19.673ZM8.654 21.566H19.673V25.239H8.654Z"/>',
-  },
+  // The AI Gateway's mark (providers `gomodel` and the older `bifrost`): one input fanning out to three outputs.
+  gateway: { box: "0 0 24 24", stroked: true, body: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5.5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="19" cy="18.5" r="2"/><path d="M7.2 12h9.8M9.5 12c2.2 0 2-6.5 5.2-6.5H17M9.5 12c2.2 0 2 6.5 5.2 6.5H17"/>' },
   // The OpenAI blossom mark, inlined.
   openai: {
     box: "0 0 24 24",

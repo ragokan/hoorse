@@ -11,8 +11,8 @@
 // the model picker does not list). = "long" adds a "Bulk" provider of 300 models (the picker's long-list
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
-// (the picker's height). = "five" is the user's own list: Bifrost LLM Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
-// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
+// (the picker's height). = "five" is the user's own list: AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "ai-gateway" is "extended" with the AI Gateway, `gomodel/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
 // "@hoorse:dev/composer-btw" (JSON array of "empty" | { "error": string }) scripts that many session.generate
 // answers ("empty": OpenCode's 200 with no text; { "error" }: its 503 ServiceUnavailableError message) before
@@ -71,7 +71,7 @@ let failCancels = 0;
 let failCreate: string | null = null;
 let failCreateDelay = 0;
 let extendedCatalog = false;
-let bifrostCatalog = false;
+let aiGatewayCatalog = false;
 let longCatalog = false;
 let manyProviders = false;
 let fiveProviders = false;
@@ -108,11 +108,11 @@ const OPENDESIGN_MODEL = {
   limit: { context: 1_048_000, output: 393_216 },
 };
 
-/** Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`: the "bifrost" catalog only. */
-const BIFROST = { id: "bifrost", name: "Bifrost" };
-const BIFROST_MODEL = {
+/** The AI Gateway, as in `gomodel/deepseek-v4.1-flash` (the OpenCode config's provider name): the "ai-gateway" catalog only. */
+const AI_GATEWAY = { id: "gomodel", name: "AI Gateway" };
+const AI_GATEWAY_MODEL = {
   id: "deepseek-v4.1-flash",
-  providerID: "bifrost",
+  providerID: "gomodel",
   name: "DeepSeek V4.1 Flash",
   family: "deepseek",
   enabled: true,
@@ -143,13 +143,13 @@ const MORE_MODELS = [
 
 /** "five": the user's providers (see above); Anthropic shows as Claude Agent. */
 const FIVE_PROVIDERS = [
-  { id: "bifrost", name: "Bifrost LLM Gateway" },
+  AI_GATEWAY,
   { id: "opencode-api", name: "OpenCode API" },
   { id: "opencode-go", name: "OpenCode Go" },
   OPENDESIGN,
 ];
 const FIVE_MODELS = [
-  ["bifrost", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
+  ["gomodel", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
   ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
   ["opencode-api", "big-pickle", "Big Pickle"],
   ["opencode-go", "kimi-k3", "Kimi K3"],
@@ -277,7 +277,7 @@ function recordCalls(core: Core) {
     if ((extendedCatalog || longCatalog) && input.path === MODEL_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
       const models = extendedCatalog ? extendModels(data.output.data) : data.output.data;
-      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : bifrostCatalog ? [...models, BIFROST_MODEL] : models } });
+      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : aiGatewayCatalog ? [...models, AI_GATEWAY_MODEL] : models } });
     }
     if (extendedCatalog && input.path === AGENT_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
@@ -285,7 +285,7 @@ function recordCalls(core: Core) {
     }
     if ((extendedCatalog || longCatalog) && input.path === "/api/rpc/opencode-improved/catalog.provider.list" && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: { id: string }[] } };
-      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(bifrostCatalog ? [BIFROST] : [])] : data.output.data;
+      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(aiGatewayCatalog ? [AI_GATEWAY] : [])] : data.output.data;
       return json({ output: { data: longCatalog ? [...providers, BULK_PROVIDER] : manyProviders ? [...providers, ...MORE_PROVIDERS] : providers } });
     }
     return result;
@@ -633,8 +633,8 @@ const flags = Promise.all([
     .then((value) => {
       manyProviders = value === "providers";
       fiveProviders = value === "five";
-      extendedCatalog = value === "extended" || value === "bifrost" || manyProviders;
-      bifrostCatalog = value === "bifrost";
+      extendedCatalog = value === "extended" || value === "ai-gateway" || manyProviders;
+      aiGatewayCatalog = value === "ai-gateway";
       longCatalog = value === "long";
     }),
   Storage.getItem(SESSION_ACTIONS_KEY)

@@ -316,10 +316,10 @@ export function ModelPickerBody(props: {
                   label={item().label}
                   leading={
                     <Icon
-                      name={modelProviderBrand(item().providerID)}
+                      name={modelProviderBrand(item().providerID, item().label)}
                       size={14}
                       color="foreground-muted"
-                      testID={`model-picker-rail-provider-icon-${modelProviderBrand(item().providerID)}`}
+                      testID={`model-picker-rail-provider-icon-${modelProviderBrand(item().providerID, item().label)}`}
                     />
                   }
                   count={item().count}
@@ -576,10 +576,10 @@ function ModelRow(props: {
       <View class="flex-1 flex-row items-center gap-2 px-3">
         <View class="w-4 items-center justify-center">
           <Icon
-            name={modelProviderBrand(props.row.providerID)}
+            name={modelProviderBrand(props.row.providerID, props.row.providerLabel)}
             size={14}
             color="foreground-muted"
-            testID={`model-row-provider-icon-${modelProviderBrand(props.row.providerID)}`}
+            testID={`model-row-provider-icon-${modelProviderBrand(props.row.providerID, props.row.providerLabel)}`}
           />
         </View>
         <View class="min-w-0 flex-1 shrink flex-row flex-wrap items-baseline gap-x-2">

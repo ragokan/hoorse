@@ -233,7 +233,7 @@ export function composerSelection(input: {
 
 // ---- the model picker ----
 
-export type ModelProviderBrand = "bifrost" | "claude" | "gemini" | "openai" | "opencode" | "opendesign";
+export type ModelProviderBrand = "claude" | "gateway" | "gemini" | "openai" | "opencode" | "opendesign";
 
 const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["claude-agent", "claude"],
@@ -245,11 +245,15 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["opencode-go", "opencode"],
   // OpenDesign (open-design.ai), as in `opendesign/glm-5.4`.
   ["opendesign", "opendesign"],
-  // Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`.
-  ["bifrost", "bifrost"],
+  // The AI Gateway: `gomodel`, and `bifrost` for old sessions (`bifrost/deepseek-v4.1-flash`).
+  ["gomodel", "gateway"],
+  ["bifrost", "gateway"],
 ]);
 
-/** The mark a provider's models show (an `Icon` name). */
-export function modelProviderBrand(providerID: string | undefined): ModelProviderBrand {
-  return (providerID && BRAND_BY_PROVIDER.get(providerID)) || "opencode";
+/** The display name OpenCode config gives the gateway provider. */
+const GATEWAY_NAME = "AI Gateway";
+
+/** The mark a provider's models show (an `Icon` name): by provider ID, or by display name where the caller has it. */
+export function modelProviderBrand(providerID: string | undefined, providerName?: string): ModelProviderBrand {
+  return (providerID && BRAND_BY_PROVIDER.get(providerID)) || (providerName === GATEWAY_NAME ? "gateway" : "opencode");
 }
