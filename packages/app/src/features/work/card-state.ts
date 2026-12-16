@@ -5,15 +5,18 @@
 //
 // Storage is NSH Storage (asynchronous), so the store hydrates after launch. `workCardStateReady()`
 // turns true when the saved state has landed; the shell draws no card, column or button before that, so
-// the first frame the card shows in is already in its saved state. A choice made before the read lands
-// wins over what it read. At most WORK_CARD_STATE_LIMIT sessions are kept, the longest unchanged dropped
-// first.
+// the first frame the card shows in is already in its saved state. Storage that is slow or fails must
+// not hide the card for good: after WORK_CARD_STATE_WAIT_MS it draws with the defaults, and what the read
+// finds later still merges in. A choice made before the read lands wins over what it read. At most
+// WORK_CARD_STATE_LIMIT sessions are kept, the longest unchanged dropped first.
 import { signal, Storage, untracked } from "nsh";
 
 export const WORK_CARD_HIDDEN_KEY = "@hoorse:work-card/card-hidden";
 export const WORK_CARD_STATE_KEY = "@hoorse:work-card/session-state";
 /** Sessions whose card state is kept; the longest unchanged beyond this are dropped. */
 export const WORK_CARD_STATE_LIMIT = 500;
+/** How long the card waits for the saved state before it draws with the defaults (storage slow or failing). */
+export const WORK_CARD_STATE_WAIT_MS = 1_500;
 /** Unfolded links kept per session (a session works on at most 10 watched items). */
 export const WORK_CARD_UNFOLDED_LIMIT = 50;
 
@@ -91,7 +94,11 @@ export interface WorkCardStateStore {
 
 const NO_REFS: ReadonlySet<string> = new Set();
 
-export function createWorkCardStateStore(storage: WorkCardStorage, limit: number = WORK_CARD_STATE_LIMIT): WorkCardStateStore {
+export function createWorkCardStateStore(
+  storage: WorkCardStorage,
+  limit: number = WORK_CARD_STATE_LIMIT,
+  waitMs: number = WORK_CARD_STATE_WAIT_MS,
+): WorkCardStateStore {
   const state = signal<WorkCardStateMap>(new Map());
   const device = signal(false);
   const ready = signal(false);
@@ -121,29 +128,35 @@ export function createWorkCardStateStore(storage: WorkCardStorage, limit: number
     else persist();
   };
 
-  void storage
-    .getItem(WORK_CARD_STATE_KEY)
-    .catch(() => null)
-    .then(async (raw) => {
-      const saved = parseWorkCardState(raw);
-      const deviceRaw = await storage.getItem(WORK_CARD_HIDDEN_KEY).catch(() => null);
-      const own = untracked(state);
-      // What was chosen before the read landed goes last, over what was saved.
-      const merged = new Map(saved);
-      for (const key of touched) {
-        merged.delete(key);
-        const value = own.get(key);
-        if (value) merged.set(key, value);
-        else merged.delete(key);
-      }
-      hydrated = true;
-      if (!deviceEarly) device.set(deviceRaw === "true");
-      else if (deviceEarly.chosen) persistDevice(deviceEarly.value);
-      state.set(trimWorkCardState(merged, limit));
-      ready.set(true);
-      if (touched.size) persist();
-      touched.clear();
-    });
+  /** A read that throws, rejects or never answers the card must not wait for: `null` is "nothing saved". */
+  const read = async (key: string): Promise<string | null> => {
+    try {
+      return await storage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  setTimeout(() => ready.set(true), waitMs);
+  void (async () => {
+    const saved = parseWorkCardState(await read(WORK_CARD_STATE_KEY));
+    const deviceRaw = await read(WORK_CARD_HIDDEN_KEY);
+    const own = untracked(state);
+    // What was chosen before the read landed goes last, over what was saved.
+    const merged = new Map(saved);
+    for (const key of touched) {
+      merged.delete(key);
+      const value = own.get(key);
+      if (value) merged.set(key, value);
+      else merged.delete(key);
+    }
+    hydrated = true;
+    if (!deviceEarly) device.set(deviceRaw === "true");
+    else if (deviceEarly.chosen) persistDevice(deviceEarly.value);
+    state.set(trimWorkCardState(merged, limit));
+    ready.set(true);
+    if (touched.size) persist();
+    touched.clear();
+  })();
 
   try {
     storage.onChange?.((key, value) => {

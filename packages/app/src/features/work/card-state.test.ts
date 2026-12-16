@@ -143,3 +143,29 @@ test("another window's change to the saved state reaches this one", async () => 
   mem.emit(WORK_CARD_HIDDEN_KEY, "true");
   expect(store.hidden("local", "ses_z")).toBe(true);
 });
+
+test("storage that never answers does not hide the card: it draws with the defaults after the wait, and the late read still merges", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const saved = { [WORK_CARD_STATE_KEY]: JSON.stringify({ version: 1, entries: [[workCardKey("local", "ses_a"), { hidden: true }]] }) };
+  const { storage } = memory(saved, gate);
+  const store = createWorkCardStateStore(storage, undefined, 20);
+  expect(store.ready()).toBe(false);
+  for (let tick = 0; tick < 100 && !store.ready(); tick++) await new Promise((resolve) => setTimeout(resolve, 2));
+  expect(store.ready()).toBe(true);
+  expect(store.hidden("local", "ses_a")).toBe(false);
+  release();
+  for (let tick = 0; tick < 100 && !store.hidden("local", "ses_a"); tick++) await new Promise((resolve) => setTimeout(resolve, 2));
+  expect(store.hidden("local", "ses_a")).toBe(true);
+});
+
+test("storage that throws, synchronously or not, leaves the store ready with the defaults", async () => {
+  const sync: WorkCardStorage = { getItem: () => { throw new Error("no storage"); }, setItem: async () => {} };
+  const rejecting: WorkCardStorage = { getItem: () => Promise.reject(new Error("no storage")), setItem: async () => {} };
+  for (const storage of [sync, rejecting]) {
+    const store = await started(storage);
+    expect(store.hidden("local", "ses_a")).toBe(false);
+    store.setHidden("local", "ses_a", true);
+    expect(store.hidden("local", "ses_a")).toBe(true);
+  }
+});

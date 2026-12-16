@@ -13,7 +13,11 @@ Two sources, kept apart:
   `metadata["opencode-improved.work"]`. It is owned like the annotations and is written only by the
   plugin's serialized writer, never by the app. See [data model](data-model.md#work-record).
 - **The state** is what `work.state` reads for a session: its links from GitHub and its folder's
-  repositories from git. It is never stored. A failed read keeps the last value and marks it stale.
+  repositories from git. It is never stored. A failed read keeps the last value and marks it stale
+  (the card's footer says "Out of date, trying again" when there is a value), and is read again after
+  2 s, 4 s, 8 s, 15 s and 30 s. A session that was never read is asked again each time its card is
+  observed, and an answer older than 30 s is read again when the chat is opened. A slow or failing
+  read never takes the card away.
 
 `work.state` and the tools run without `gh` or `git`: they answer with what they have or refuse
 with a plain reason and never throw out of a handler. Trustme's OpenCode loads the same plugin and
@@ -69,6 +73,8 @@ the app keeps UI state ([data model](data-model.md#storage-owners)).
   default state, with nothing unfolded, takes no space.
 - Storage reads are asynchronous, so the shell draws no column, button or card until the saved state
   has landed (`workCardStateReady`). The first card drawn is in its saved state; there is no jump.
+  Storage that is slow or fails must not hide the card: after 1.5 s it draws with the defaults, and a
+  read that lands later still merges in.
 - Not kept: an open popover and the phone sheet. They are transient overlays that any press outside
   closes. The side panel keeps its own open state and active tab (Work included).
 - Needs rows do not unfold and the Repository "more checkouts" row is not kept.

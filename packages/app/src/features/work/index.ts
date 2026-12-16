@@ -1,6 +1,6 @@
 // The Work card feature's entry points. The shell (H4) imports only from here.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
-import { effect } from "nsh";
+import { computed, effect } from "nsh";
 import { useCore } from "../../core";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
@@ -25,7 +25,8 @@ export {
 /**
  * The session's Work summary for the shell's Work tab and header button: the count of open needs,
  * whether there is content to show, and the model itself. Call in a component body (needs the
- * Core context); the model is shared per host and session.
+ * Core context); the model is shared per host and session. The count and the content are memos made
+ * here, owned by the calling component: the shared model derives with plain accessors (store.ts).
  */
 export function useWorkSummary(
   hostId: string,
@@ -36,7 +37,9 @@ export function useWorkSummary(
     const host = core.host(hostId);
     return host ? workModel(host, sessionId) : emptyWorkModel();
   };
-  // Observing reads work.state once, so a session that only has a repository learns it has content.
+  // Observing reads work.state, so a session that only has a repository learns it has content.
   effect(() => model().observe());
-  return { count: () => model().count(), hasContent: () => model().hasContent(), model };
+  const count = computed(() => model().count());
+  const hasContent = computed(() => model().hasContent());
+  return { count, hasContent, model };
 }
