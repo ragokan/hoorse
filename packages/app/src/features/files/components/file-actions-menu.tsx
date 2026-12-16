@@ -1,7 +1,7 @@
 // The one file action menu the file tab and Files share. Its items
-// in groups (open, reference) with a separator between groups, 14 pt glyphs (muted), an unavailable
-// action disabled with its reason under it. Files only reads, so the menu has no create, rename,
-// duplicate or delete.
+// in groups (open, reference, destructive) with a separator between groups, 14 pt glyphs (muted,
+// destructive-text for Delete), an unavailable action disabled with its reason under it. Files only
+// reads otherwise, so the menu has no create, rename or duplicate; Delete is the one edit.
 import { Icon, MenuItem, MenuSeparator, toast, type IconName } from "../../../ui";
 import {
   canDownloadFiles,
@@ -14,10 +14,10 @@ import {
 } from "../../../app";
 import type { HostStore } from "../../../core";
 import { resolveExplorerActionPaths, resolveFilePreviewReadTarget } from "../logic/paths";
-import { copyText } from "../state/host-actions";
+import { copyText, deleteExplorerEntry } from "../state/host-actions";
 import { revealInFiles } from "../state/explorer";
 
-type FileActionGroup = "open" | "reference";
+type FileActionGroup = "open" | "reference" | "destructive";
 
 export interface FileAction {
   key: string;
@@ -26,6 +26,7 @@ export interface FileAction {
   icon: IconName;
   onSelect?: () => void;
   unavailableMessage?: string;
+  destructive?: boolean;
 }
 
 export interface SharedFileActions {
@@ -36,6 +37,8 @@ export interface SharedFileActions {
   revealTargetName?: string;
   onOpenInDefaultApp?: () => void;
   onDownload?: () => void;
+  /** Delete for a file or folder: asks first, then removes it through the host. */
+  onDelete?: () => void;
 }
 
 export interface FileActionsInput extends SharedFileActions {
@@ -77,6 +80,7 @@ export function fileActions(input: FileActionsInput): FileAction[] {
     input.revealTargetName ? makeAction("reveal", "reference", `Reveal in ${input.revealTargetName}`, "folder-open", input.onReveal) : null,
     availableFile ? makeAction("download", "reference", "Download", "download", input.onDownload) : null,
     availableFile ? makeAction("add-to-chat", "reference", "Add to chat", "message-square-plus", input.onAddToChat) : null,
+    input.onDelete ? { key: "delete", group: "destructive", label: "Delete", icon: "trash", destructive: true, onSelect: input.onDelete } : null,
   ].filter((action): action is FileAction => action !== null);
 }
 
@@ -88,7 +92,8 @@ export function FileActionMenuItems(props: { actions: FileAction[]; testIDPrefix
           {index > 0 && props.actions[index - 1]?.group !== action.group ? <MenuSeparator /> : null}
           <MenuItem
             label={action.label}
-            leading={<Icon name={action.icon} size={14} color="foreground-muted" />}
+            leading={<Icon name={action.icon} size={14} color={action.destructive ? "destructive-text" : "foreground-muted"} />}
+            destructive={action.destructive}
             disabled={Boolean(action.unavailableMessage)}
             description={action.unavailableMessage}
             onSelect={() => action.onSelect?.()}
@@ -140,6 +145,11 @@ export function folderFileActions(
     revealTargetName: local ? "Finder" : undefined,
     onOpenInDefaultApp: local && isFile ? guarded(() => openPathInDefaultApp(file), "Could not open the file") : undefined,
     onDownload: isFile && options.host && canDownloadFiles() ? fileDownloader(options.host, absolute, root) : undefined,
+    // Not the folder root itself (relative is null for it) and only for a path inside this folder.
+    onDelete:
+      relative && options.host
+        ? () => void deleteExplorerEntry({ scope, host: options.host!, path: relative, kind: options.kind })
+        : undefined,
   };
 }
 

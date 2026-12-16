@@ -107,6 +107,14 @@ export interface FileEntryResponse {
   parentPath?: string;
 }
 
+/** The daemon's reply to `deleteEntry` (`fs.entry.delete.response` payload without requestId). */
+export interface FileDeleteResponse {
+  cwd: string;
+  path: string;
+  success: boolean;
+  error: string | null;
+}
+
 export interface DirectorySuggestionsInput {
   query: string;
   /** A folder: paths come back relative to it. Without it the daemon searches the home folder. */
@@ -189,6 +197,11 @@ export interface HostTransport {  call(input: OpenCodeCall, options?: { signal?:
    * project's New directory). `error` is the daemon's refusal.
    */
   createDirectory(input: { cwd: string; parentPath: string; name: string }): Promise<FileEntryResponse>;
+  /**
+   * Deletes a file or folder (`DaemonClient.deleteEntry`; Files' Delete). The daemon refuses the
+   * folder root, paths outside it and symlink escapes; `success` is false with its message otherwise.
+   */
+  deleteEntry(input: { cwd: string; path: string }): Promise<FileDeleteResponse>;
   getDirectorySuggestions(input: DirectorySuggestionsInput): Promise<DirectorySuggestions>;
   requestDownloadToken(cwd: string, path: string): Promise<DownloadTokenResponse>;
   /** Live versions of one file; `onUpdate` gets every later version (reconnects re-deliver). */
@@ -275,6 +288,7 @@ export function daemonTransport(client: DaemonClient): HostTransport {
     },
     createDirectory: async (input) =>
       strip(await client.createDirectory({ cwd: input.cwd, parentPath: input.parentPath, name: input.name })) as FileEntryResponse,
+    deleteEntry: async (input) => strip(await client.deleteEntry(input)) as FileDeleteResponse,
     getDirectorySuggestions: async (input) => {
       const payload = await client.getDirectorySuggestions(input);
       return { directories: payload.directories ?? [], entries: payload.entries ?? [], error: payload.error ?? null };

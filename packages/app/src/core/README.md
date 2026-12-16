@@ -152,7 +152,7 @@ What the features read from core:
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes
-  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), worktree reads (`projectWorktrees`),
+  (`FilesApi.write`, `create`, `rename`, `duplicate`), worktree reads (`projectWorktrees`),
   review-base, Clone, `readShellOutput` (whole tail),
   `problem-log/` and the client-log listing (`clients`, `describeClientLabel`, the client filter),
   the automation form, `create` and cron validation, the plugin's `accounts.list` (`Accounts`),
@@ -1024,6 +1024,7 @@ interface FilesApi {
   text(content): string;
   find(cwd, query, { limit = 100, includeFiles = true, includeDirectories = true, matchMode? }?): Promise<FoundEntry[]>;   // cwd sent only when given (none: the home folder, absolute paths)
   downloadToken(cwd, path): Promise<FileDownload>;   // { token, fileName, mimeType, size, path, url | null }
+  delete(cwd, path): Promise<void>;                  // fs.entry.delete; throws the daemon's refusal
   watch(cwd, path, onVersion): Promise<FileWatch>;   // { initial: FileVersion, stop() }
   onTreeChange(listener: (change: FileTreeChange) => void): () => void;   // written | appeared | disappeared
 }
@@ -1065,10 +1066,11 @@ File API notes:
   NULs, read as `binary` (`application/octet-stream`). `.json` reads as `application/json`, and
   other text as `text/plain`.
 - **Paths starting with `~`** are escaped (`./~x`), as the app does: the daemon reserves `~` for home.
-- **Read-only.** Files are read-only: there is no write, create, rename, duplicate or
-  delete (Add project's New directory is `host.createProjectDirectory`, the daemon's
-  `createDirectory`). Every transport provides them: the daemon always serves file search,
-  download tokens, file subscriptions, folder creation and uploads, so their errors reach the caller as they are.
+- **Read-only apart from Delete.** Files have no write, create, rename or duplicate (Add project's New
+  directory is `host.createProjectDirectory`, the daemon's `createDirectory`); `delete` removes a file or
+  folder permanently (`fs.entry.delete`; the daemon refuses the folder root, paths outside it and symlink
+  escapes). Every transport provides them: the daemon always serves file search, download tokens, file
+  subscriptions, folder creation, deletion and uploads, so their errors reach the caller as they are.
 - **There is no directory watch.** `onTreeChange` reports watched files that appear, change or
   disappear (each carries `directories` to re-list, the way the app re-lists the parent). `watch` survives reconnects: it re-subscribes and delivers
   the new initial version as an update.
@@ -1360,7 +1362,7 @@ costs about a second of runner build, so related cases live in one file:
   stale pid file is caught by the connect failing, not up front.
 - **Question audience reads are simpler.** One read per change of a session's parent-routable
   questions, with a 3 s timeout. There is no shared layer that refcounts observers and retries.
-- **`downloadToken` and `createDirectory` are unverified live**, because the smoke test stays
+- **`downloadToken`, `createDirectory` and `deleteEntry` are unverified live**, because the smoke test stays
   read-only. `list`, `read`, `find` and `watch` were checked live.
 - **Host callouts map from core's phases.** `syncing` reads `loading`, `disconnected` reads
   `connecting`, and `error` keeps the failed read's own error for its code. The app's per-session

@@ -2,6 +2,8 @@
 // Run: nsh test src/features/files/state/state.test.ts
 import { expect, test, describe } from "nsh/test";
 import type { HostStore } from "../../../core";
+import type { SidePanelScope } from "../../../app";
+import { folderFileActions } from "../components/file-actions-menu";
 import { hostFileSession } from "./file-session";
 import { findEntries } from "./host-actions";
 
@@ -29,6 +31,15 @@ describe("host-actions.test", () => {
     };
     return { files: { find, list } } as unknown as HostStore;
   }
+
+  test("folderFileActions offers Delete for an entry, never for the folder root itself", () => {
+    const scope = { hostId: "local", folder: "/repo", sessionId: "ses" } as unknown as SidePanelScope;
+    const host = {} as HostStore;
+    expect(folderFileActions(scope, "/repo", { kind: "directory", host }).onDelete).toBeUndefined();
+    expect(folderFileActions(scope, ".", { kind: "directory", host }).onDelete).toBeUndefined();
+    expect(typeof folderFileActions(scope, "docs", { kind: "directory", host }).onDelete).toBe("function");
+    expect(typeof folderFileActions(scope, "docs/plan.md", { kind: "file", host }).onDelete).toBe("function");
+  });
 
   describe("findEntries", () => {
     test("asks the daemon's search and returns its ranked entries", async () => {

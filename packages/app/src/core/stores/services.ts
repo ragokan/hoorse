@@ -85,6 +85,11 @@ export interface FilesApi {
   find(cwd: string | null | undefined, query: string, options?: FindOptions): Promise<FoundEntry[]>;
   /** A one-time download token for a file (throws the daemon's error when it refuses). */
   downloadToken(cwd: string, path: string): Promise<FileDownload>;
+  /**
+   * Deletes a file or folder (`fs.entry.delete`), throwing the daemon's refusal (the project root,
+   * paths outside it, symlink escapes).
+   */
+  delete(cwd: string, path: string): Promise<void>;
   /** Live versions of one file (`fs.file.subscribe`); survives reconnects. */
   watch(cwd: string, path: string, onVersion: (version: FileVersion) => void): Promise<FileWatch>;
   /** Tree changes on this host (see `FileTreeChange`). */
@@ -130,6 +135,10 @@ export function createFilesApi(transport: HostTransport): FilesApi {
       });
       if (result.error) throw new Error(result.error);
       return result.entries.map((entry) => ({ path: entry.path, kind: entry.kind }));
+    },
+    async delete(cwd, path) {
+      const response = await transport.deleteEntry({ cwd, path: escapeExplorerPath(path) });
+      if (!response.success) throw new Error(response.error ?? "Failed to delete.");
     },
     async downloadToken(cwd, path) {
       const response = await transport.requestDownloadToken(cwd, escapeExplorerPath(path));

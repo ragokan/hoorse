@@ -19,6 +19,7 @@ import {
 import { openSessionSocket } from "../test-utils/websocket-client.js";
 import { getExplorerFileVersion } from "../file-explorer/service.js";
 import type { SessionInboundMessage } from "@hoorse/protocol/messages";
+import { waitFor } from "../../../../../test-utils/bun.js";
 
 function tmpCwd(): string {
   return mkdtempSync(path.join(tmpdir(), "daemon-e2e-"));
@@ -68,7 +69,6 @@ describe("file explorer", () => {
           cwd: root,
           path: "notes.txt",
         },
-        { type: "fs.entry.delete.request", requestId: "old-delete", cwd: root, path: "notes.txt" },
       ];
       for (const request of requests) {
         // These requests left the protocol, so only an older app's frame can carry them.
@@ -199,6 +199,56 @@ describe("file explorer", () => {
         success: false,
         error: "Access outside of the folder is not allowed",
       });
+      expect(readdirSync(outside)).toEqual(["secret.txt"]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test("deletes files and folders, refusing the root, outside paths and symlink escapes", async () => {
+    const directory = tmpCwd();
+    const cwd = path.join(directory, "workspace");
+    const outside = path.join(directory, "workspace-sibling");
+    try {
+      mkdirSync(cwd);
+      mkdirSync(outside);
+      writeFileSync(path.join(cwd, "notes.txt"), "notes\n");
+      mkdirSync(path.join(cwd, "docs", "nested"), { recursive: true });
+      writeFileSync(path.join(cwd, "docs", "nested", "plan.md"), "plan\n");
+      writeFileSync(path.join(outside, "secret.txt"), "secret\n");
+      symlinkSync(outside, path.join(cwd, "outside-dir"));
+      symlinkSync(path.join(outside, "secret.txt"), path.join(cwd, "outside-file.txt"));
+
+      const updates: string[] = [];
+      const subscription = await ctx.client.subscribeFile(
+        { cwd, path: "docs/nested/plan.md" },
+        (version) => updates.push(version.status),
+      );
+      expect(subscription.initial.status).toBe("ready");
+
+      const deleted = await ctx.client.deleteEntry({ cwd, path: "notes.txt" });
+      expect(deleted).toMatchObject({ cwd, path: "notes.txt", success: true, error: null });
+      expect(readdirSync(cwd).sort()).toEqual(["docs", "outside-dir", "outside-file.txt"]);
+      const folder = await ctx.client.deleteEntry({ cwd, path: "docs" });
+      expect(folder).toMatchObject({ path: "docs", success: true, error: null });
+      expect(readdirSync(cwd).sort()).toEqual(["outside-dir", "outside-file.txt"]);
+      await waitFor(() => expect(updates).toContain("missing"), { timeout: 5_000 });
+      await subscription.unsubscribe();
+
+      for (const refused of [
+        { path: ".", error: "Cannot delete the project root" },
+        {
+          path: "../workspace-sibling/secret.txt",
+          error: "Access outside of the folder is not allowed",
+        },
+        { path: "outside-dir", error: "Access outside of the folder is not allowed" },
+        { path: "outside-dir/secret.txt", error: "Access outside of the folder is not allowed" },
+        { path: "outside-file.txt", error: "Access outside of the folder is not allowed" },
+      ]) {
+        const result = await ctx.client.deleteEntry({ cwd, path: refused.path });
+        expect(result).toMatchObject({ success: false, error: refused.error });
+      }
+      expect(readdirSync(cwd).sort()).toEqual(["outside-dir", "outside-file.txt"]);
       expect(readdirSync(outside)).toEqual(["secret.txt"]);
     } finally {
       rmSync(directory, { recursive: true, force: true });

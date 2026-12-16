@@ -271,6 +271,8 @@ export class Session {
         return this.filesSession.handleFileSubscribeRequest(msg, this.delivery);
       case "fs.entry.create.request":
         return this.filesSession.handleFileEntryCreateRequest(msg);
+      case "fs.entry.delete.request":
+        return this.filesSession.handleFileEntryDeleteRequest(msg);
       case "file_download_token_request":
         return this.filesSession.handleFileDownloadTokenRequest(msg);
       case "file.upload.request":

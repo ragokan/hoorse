@@ -9,6 +9,7 @@ import { openInSidePanel, type SidePanelScope } from "../../../app";
 import { toExplorerPath, escapeExplorerPath } from "../logic/paths";
 import {
   DIRECTORY_LISTING_INVALIDATED,
+  isExplorerPathWithin,
   type DirectoryListingResult,
   type ExplorerDirectory,
 } from "../logic/tree";
@@ -56,6 +57,35 @@ function updateExplorerState(key: string, updater: (prev: ExplorerState) => Expl
 
 export function selectExplorerEntry(scope: SidePanelScope, path: string | null): void {
   updateExplorerState(explorerKey(scope), (state) => (state.selectedEntryPath === path ? state : { ...state, selectedEntryPath: path }));
+}
+
+/** Drops a deleted entry from every cached listing and its folder from the tree, with its descendants. */
+export function dropExplorerEntry(scope: SidePanelScope, path: string): void {
+  if (!path || path === ".") return;
+  const key = explorerKey(scope);
+  updateExplorerState(key, (state) => {
+    let changed = false;
+    const directories = new Map<string, ExplorerDirectory>();
+    for (const [directoryPath, directory] of state.directories) {
+      if (isExplorerPathWithin(directoryPath, path)) {
+        changed = true;
+        continue;
+      }
+      const entries = directory.entries.filter((entry) => entry.path !== path);
+      if (entries.length !== directory.entries.length) {
+        changed = true;
+        directories.set(directoryPath, { ...directory, entries });
+      } else {
+        directories.set(directoryPath, directory);
+      }
+    }
+    const selected = state.selectedEntryPath && isExplorerPathWithin(state.selectedEntryPath, path) ? null : state.selectedEntryPath;
+    if (selected !== state.selectedEntryPath) changed = true;
+    return changed ? { ...state, directories, selectedEntryPath: selected } : state;
+  });
+  const expanded = expandedPathsFor(key);
+  const remaining = [...expanded].filter((candidate) => !isExplorerPathWithin(candidate, path));
+  if (remaining.length !== expanded.size) setExpandedPathsForFolder(key, remaining);
 }
 
 /** Lists `path` (folder-relative) through the host and caches it (loadExplorerDirectory). */

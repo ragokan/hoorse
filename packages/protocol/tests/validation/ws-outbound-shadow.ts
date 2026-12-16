@@ -18,6 +18,7 @@ const SESSION_OUTBOUND_TYPES = {
   file_explorer_response: true,
   file_download_token_response: true,
   "fs.entry.create.response": true,
+  "fs.entry.delete.response": true,
   "fs.file.subscribe.response": true,
   "fs.file.update": true,
   directory_suggestions_response: true,

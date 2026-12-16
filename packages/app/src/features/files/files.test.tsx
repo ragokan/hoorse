@@ -338,16 +338,19 @@ test("filter: hidden files show in the results while Show hidden files is on (th
   app.dispose();
 });
 
-test("context menu: the file actions, with no create, rename, duplicate or delete", async () => {
+test("context menu: the file actions with Delete last, and no create, rename or duplicate", async () => {
   const app = await openFiles();
   await app.rightClick("label:package.json");
   await app.waitFor("role:menu");
-  for (const label of ["Open file", "Open in default app", "Reveal in Files", "Copy path", "Copy relative path", "Reveal in Finder"]) {
-    const shown = app.shows(`role:menuitem[${label}]`);
-    // Reveal in Files is for the tree's own rows only where the entry is not already in it.
-    expect(shown).toBe(label !== "Reveal in Files");
+  for (const label of ["Open file", "Open in default app", "Copy path", "Copy relative path", "Reveal in Finder", "Delete"]) {
+    expect(app.shows(`role:menuitem[${label}]`)).toBe(true);
   }
-  for (const label of ["New file", "New folder", "Rename", "Duplicate", "Delete", "Discard changes", "Open in Zed"]) {
+  // Reveal in Files is for the tree's own rows only where the entry is not already in it.
+  expect(app.shows("role:menuitem[Reveal in Files]")).toBe(false);
+  // Delete is the last item, after the separator.
+  const labels = app.texts().filter((text) => text === "Delete" || text === "Copy relative path" || text === "Add to chat");
+  expect(labels.at(-1)).toBe("Delete");
+  for (const label of ["New file", "New folder", "Rename", "Duplicate", "Discard changes", "Open in Zed"]) {
     expect(app.shows(`role:menuitem[${label}]`)).toBe(false);
   }
   await app.press("role:menuitem[Copy path]");
@@ -366,6 +369,8 @@ test("context menu: the file actions, with no create, rename, duplicate or delet
   await app.rightClick("label:src");
   await app.waitFor("role:menu");
   expect(app.shows("role:menuitem[Open file]")).toBe(false);
+  // Delete is offered on a folder row too.
+  expect(app.shows("role:menuitem[Delete]")).toBe(true);
   // A folder on this Mac opens in Zed, and no menu offers any other editor.
   expect(app.shows("role:menuitem[Open in Zed]")).toBe(true);
   expect(app.texts().filter((text) => text.startsWith("Open in "))).toEqual(["Open in Zed"]);
@@ -382,10 +387,10 @@ test("file tab menu: the shared file actions, and Reveal in Files shows the file
   await app.waitFor("role:tab[long.ts]");
   await app.rightClick("role:tab[long.ts]");
   await app.waitFor("role:menu");
-  for (const label of ["Open in default app", "Reveal in Files", "Copy path", "Copy relative path", "Reveal in Finder"]) {
+  for (const label of ["Open in default app", "Reveal in Files", "Copy path", "Copy relative path", "Reveal in Finder", "Delete"]) {
     expect(app.shows(`role:menuitem[${label}]`)).toBe(true);
   }
-  for (const label of ["Rename", "Delete", "Duplicate", "Discard changes", "Add to chat"]) {
+  for (const label of ["Rename", "Duplicate", "Discard changes", "Add to chat"]) {
     expect(app.shows(`role:menuitem[${label}]`)).toBe(false);
   }
   await app.press("role:menuitem[Reveal in Files]");
@@ -405,6 +410,94 @@ test("panel: Files is the only fixed tab, and the + menu offers New Side chat on
   expect(app.enabled("id:side-panel-new-side-chat")).toBe(false);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("role:menu"));
+  app.dispose();
+});
+
+test("delete: a file's menu asks first; Cancel keeps it, Delete removes it and confirms with a toast", async () => {
+  const app = await openFiles();
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Delete package.json?");
+  expect(app.texts()).toContain("This can't be undone.");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(rowNames(app)).toContain("package.json");
+
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await app.waitFor("text:Deleted package.json");
+  await app.waitUntil(() => !rowNames(app).includes("package.json"));
+  app.dispose();
+});
+
+test("delete: an open file tab shows the existing deleted state once its file is removed", async () => {
+  const app = await openFiles();
+  await app.press("label:package.json");
+  await app.waitFor("id:file-code-viewer");
+  await app.press("role:tab[Files]");
+  await app.waitFor("id:file-explorer-pane");
+  await app.rightClick("id:file-explorer-row-4");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !rowNames(app).includes("package.json"));
+  await app.waitFor("text:Deleted package.json");
+  await app.press("role:tab[package.json]");
+  await app.waitFor("text:The file was deleted.");
+  expect(app.shows("id:file-code-viewer")).toBe(false);
+  app.dispose();
+});
+
+test("delete: a folder asks with its name and everything in it, drops its subtree and marks an open tab deleted", async () => {
+  const app = await openFiles();
+  await openFile(app, "docs", "plan.md");
+  await app.waitFor("id:markdown-front-matter");
+  await app.press("role:tab[Files]");
+  await app.waitFor("id:file-explorer-pane");
+  expect(rowNames(app)).toContain("docs");
+  expect(rowNames(app)).toContain("plan.md");
+
+  await app.rightClick("label:docs");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("Delete the folder docs and everything in it?");
+  expect(app.texts()).toContain("This can't be undone.");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(rowNames(app)).toContain("docs");
+  expect(rowNames(app)).toContain("plan.md");
+
+  await app.rightClick("label:docs");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !rowNames(app).includes("docs"));
+  await app.waitFor("text:Deleted docs");
+  expect(rowNames(app)).not.toContain("plan.md");
+  await app.press("role:tab[plan.md]");
+  await app.waitFor("text:The file was deleted.");
+  app.dispose();
+});
+
+test("delete: a failure shows the daemon's message and keeps the row", async () => {
+  const app = await openFiles();
+  await app.host.send("files.fail-delete", { error: "Permission denied" });
+  await app.rightClick("label:package.json");
+  await app.waitFor("role:menu");
+  await app.press("role:menuitem[Delete]");
+  await app.waitFor("id:confirm-dialog");
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitFor("text:Permission denied");
+  expect(rowNames(app)).toContain("package.json");
   app.dispose();
 });
 

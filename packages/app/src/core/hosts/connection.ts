@@ -414,6 +414,7 @@ export class HostConnection implements HostLink {
         () => listener({ status: "loading" }),
       ),
     createDirectory: (input) => this.forward((inner) => inner.createDirectory(input)),
+    deleteEntry: (input) => this.forward((inner) => inner.deleteEntry(input)),
     getDirectorySuggestions: (input) => this.forward((inner) => inner.getDirectorySuggestions(input)),
     requestDownloadToken: (cwd, path) => this.forward((inner) => inner.requestDownloadToken(cwd, path)),
     subscribeFile: (input, onUpdate) => this.subscribeFile(input, onUpdate),

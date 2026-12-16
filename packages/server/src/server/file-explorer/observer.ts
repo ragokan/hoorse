@@ -117,6 +117,14 @@ export class FileObserver {
     };
   }
 
+  /** Re-checks watched files at or under a removed path (a parent folder's removal may not reach their watcher). */
+  recheckRemoved(targetPath: string): void {
+    const prefix = targetPath.endsWith(path.sep) ? targetPath : `${targetPath}${path.sep}`;
+    for (const [target, observed] of this.observed) {
+      if (target === targetPath || target.startsWith(prefix)) void this.restate(target, observed);
+    }
+  }
+
   dispose(): void {
     for (const directory of this.directories.values()) {
       directory.watcher?.close();

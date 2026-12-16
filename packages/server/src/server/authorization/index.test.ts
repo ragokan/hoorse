@@ -34,6 +34,7 @@ test("the owner can use every retained operation and an empty grant cannot mutat
 
 test.each([
   ["files.read", "file_explorer_request", "fs.entry.create.request"],
+  ["files.read", "file_explorer_request", "fs.entry.delete.request"],
   ["daemon.read", "daemon.get_status.request", "restart_server_request"],
 ] as const)("%s grants its reads and refuses writes", (permission, read, write) => {
   const auth = new SessionAuthorization([permission]);

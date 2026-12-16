@@ -28,6 +28,10 @@ phone, tablet and desktop. Your code stays on your machines.
   split, bounded per-file diffs (512 KiB / 4000 lines), branches, commit history and commit diffs,
   staging, discard (explicit paths only), commit, branch switch/create, stash push/pop and
   fetch/pull (fast-forward only)/push. Reads require `files.read`, mutations `files.write`.
+- **Delete in Files:** the file actions menu ends with a destructive Delete for files and folders
+  (never the project root). It asks first and deletes permanently through the daemon's
+  `fs.entry.delete`, which refuses paths outside the folder and symlink escapes. The tree drops the
+  row, an open tab shows its deleted state and a toast confirms or shows the refusal.
 - **Changes tab:** the composer's `+N −M` pill opens a side-panel Changes tab with the changed files
   (list or tree, grouped Changes / Staged / Untracked), a virtualized unified or split diff, stage,
   unstage and discard (with confirmation), and a repository switcher for a folder that holds several

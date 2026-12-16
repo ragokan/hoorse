@@ -1009,6 +1009,22 @@ test("files: list, read over binary frames, create a directory, suggestions and 
     requestId: "<requestId>",
   });
 
+  const deleted = await rpc(
+    harness,
+    0,
+    () => client.deleteEntry({ cwd: "/repo", path: "old.txt" }),
+    { type: "fs.entry.delete.request", cwd: "/repo", path: "old.txt" },
+    "fs.entry.delete.response",
+    { cwd: "/repo", path: "old.txt", success: true, error: null },
+  );
+  expect(normalize(deleted)).toEqual({
+    cwd: "/repo",
+    path: "old.txt",
+    success: true,
+    error: null,
+    requestId: "<requestId>",
+  });
+
   const suggestions = await rpc(
     harness,
     0,

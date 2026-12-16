@@ -1,10 +1,11 @@
-import { appendFile, mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { describe, expect, it, onTestFinished } from "bun:test";
 import {
   createExplorerDirectory,
+  deleteExplorerEntry,
   getExplorerFileVersion,
   getDownloadableFileInfo,
   streamExplorerFile,
@@ -252,6 +253,105 @@ describe("file explorer service", () => {
     expect(await createExplorerDirectory({ root, parentPath: ".", name: "short-name" })).toEqual({
       status: "ok",
       path: "short-name",
+    });
+  });
+});
+
+describe("file explorer delete", () => {
+  it("deletes a file and a folder with everything in it", async () => {
+    const root = await createTempDir("hoorse-entry-delete-");
+    await writeFile(path.join(root, "notes.txt"), "notes\n", "utf8");
+    await mkdir(path.join(root, "docs", "nested"), { recursive: true });
+    await writeFile(path.join(root, "docs", "nested", "plan.md"), "plan\n", "utf8");
+    expect(await deleteExplorerEntry({ root, relativePath: "notes.txt" })).toMatchObject({
+      status: "ok",
+      path: "notes.txt",
+    });
+    expect(await fs.readdir(root)).toEqual(["docs"]);
+    expect(await deleteExplorerEntry({ root, relativePath: "docs" })).toMatchObject({
+      status: "ok",
+      path: "docs",
+    });
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it("refuses the project root itself, however it is spelled", async () => {
+    const root = await createTempDir("hoorse-entry-delete-root-");
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    for (const relativePath of [".", "", "./", "docs/..", root, `${root}/`]) {
+      expect(await deleteExplorerEntry({ root, relativePath })).toEqual({
+        status: "error",
+        error: "Cannot delete the project root",
+      });
+    }
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+  });
+
+  it("refuses paths outside the project root and leaves them alone", async () => {
+    const directory = await createTempDir("hoorse-entry-delete-outside-");
+    const root = path.join(directory, "workspace");
+    const outside = path.join(directory, "workspace-sibling");
+    await mkdir(root);
+    await mkdir(outside);
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    await writeFile(path.join(outside, "secret.txt"), "secret\n", "utf8");
+    for (const relativePath of [
+      "../workspace-sibling/secret.txt",
+      path.join(outside, "secret.txt"),
+      "../workspace-sibling",
+    ]) {
+      expect(await deleteExplorerEntry({ root, relativePath })).toEqual({
+        status: "error",
+        error: "Access outside of the folder is not allowed",
+      });
+    }
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+  });
+
+  it("refuses symlink escapes; an inside link removes only the link", async () => {
+    const directory = await createTempDir("hoorse-entry-delete-symlink-");
+    const root = path.join(directory, "workspace");
+    const outside = path.join(directory, "outside");
+    await mkdir(path.join(root, "docs"), { recursive: true });
+    await mkdir(outside);
+    await writeFile(path.join(root, "docs", "plan.md"), "plan\n", "utf8");
+    await writeFile(path.join(outside, "secret.txt"), "secret\n", "utf8");
+    await symlink(outside, path.join(root, "outside-dir"));
+    await symlink(path.join(outside, "secret.txt"), path.join(root, "outside-file.txt"));
+    await symlink("docs", path.join(root, "inside-docs"));
+    for (const relativePath of ["outside-dir", "outside-dir/secret.txt", "outside-file.txt"]) {
+      expect(await deleteExplorerEntry({ root, relativePath })).toEqual({
+        status: "error",
+        error: "Access outside of the folder is not allowed",
+      });
+    }
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+    expect(await deleteExplorerEntry({ root, relativePath: "inside-docs" })).toMatchObject({
+      status: "ok",
+      path: "inside-docs",
+    });
+    expect(await fs.readFile(path.join(root, "docs", "plan.md"), "utf8")).toBe("plan\n");
+    await expect(fs.lstat(path.join(root, "inside-docs"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+
+    // Deleting a folder removes a symlink inside it as a link; its outside target stays.
+    await mkdir(path.join(root, "bundle"));
+    await symlink(outside, path.join(root, "bundle", "escape"));
+    expect(await deleteExplorerEntry({ root, relativePath: "bundle" })).toMatchObject({
+      status: "ok",
+      path: "bundle",
+    });
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+    await expect(fs.lstat(path.join(root, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("reports a missing entry without touching the folder", async () => {
+    const root = await createTempDir("hoorse-entry-delete-missing-");
+    expect(await deleteExplorerEntry({ root, relativePath: "gone.txt" })).toEqual({
+      status: "error",
+      error: "Requested path does not exist",
     });
   });
 });

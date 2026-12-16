@@ -174,6 +174,13 @@ export const FileEntryCreateRequestSchema = type({
   requestId: "string",
 });
 
+export const FileEntryDeleteRequestSchema = type({
+  type: "'fs.entry.delete.request'",
+  cwd: "string",
+  path: "string",
+  requestId: "string",
+});
+
 export const FileDownloadTokenRequestSchema = type({
   type: "'file_download_token_request'",
   cwd: "string",
@@ -279,6 +286,7 @@ export const SessionInboundMessageSchema = type.or(
   FileExplorerRequestSchema,
   FileSubscribeRequestSchema,
   FileEntryCreateRequestSchema,
+  FileEntryDeleteRequestSchema,
   FileDownloadTokenRequestSchema,
   FileUploadRequestSchema,
   ClientHeartbeatMessageSchema,
@@ -491,6 +499,17 @@ export const FileEntryCreateResponseSchema = type({
   },
 });
 
+export const FileEntryDeleteResponseSchema = type({
+  type: "'fs.entry.delete.response'",
+  payload: {
+    cwd: "string",
+    path: "string",
+    success: "boolean",
+    error: "string | null",
+    requestId: "string",
+  },
+});
+
 export const FileUpdateSchema = type({
   type: "'fs.file.update'",
   payload: {
@@ -548,6 +567,7 @@ export const SessionOutboundMessageSchema = type.or(
   FileExplorerResponseSchema,
   FileSubscribeResponseSchema,
   FileEntryCreateResponseSchema,
+  FileEntryDeleteResponseSchema,
   FileUpdateSchema,
   FileDownloadTokenResponseSchema,
   FileUploadResponseSchema,
@@ -635,6 +655,7 @@ const SESSION_INBOUND_TAGS = {
   file_download_token_request: true,
   file_explorer_request: true,
   "fs.entry.create.request": true,
+  "fs.entry.delete.request": true,
   "fs.file.subscribe.request": true,
   get_daemon_config_request: true,
   "machine.icon.request": true,
@@ -681,6 +702,7 @@ const SESSION_OUTBOUND_TAGS = {
   file_download_token_response: true,
   file_explorer_response: true,
   "fs.entry.create.response": true,
+  "fs.entry.delete.response": true,
   "fs.file.subscribe.response": true,
   "fs.file.update": true,
   get_daemon_config_response: true,
@@ -759,6 +781,8 @@ export type FileVersion = typeof FileVersionSchema.infer;
 export type FileSubscribeRequest = typeof FileSubscribeRequestSchema.infer;
 
 export type FileEntryCreateRequest = typeof FileEntryCreateRequestSchema.infer;
+
+export type FileEntryDeleteRequest = typeof FileEntryDeleteRequestSchema.infer;
 
 export type FileDownloadTokenRequest = typeof FileDownloadTokenRequestSchema.infer;
 

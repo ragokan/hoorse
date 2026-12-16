@@ -286,6 +286,58 @@ describe("FilesSession", () => {
     expect(readdirSync(cwd)).toEqual([]);
   });
 
+  test("deletes a file and passes refusals through in the response", async () => {
+    const cwd = makeDir("folder-files-delete-");
+    writeFileSync(join(cwd, "notes.txt"), "notes");
+    mkdirSync(join(cwd, "docs"));
+    const { subsystem, emitted } = makeSubsystem();
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "notes.txt",
+      requestId: "req-delete",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: { cwd, path: "notes.txt", success: true, error: null, requestId: "req-delete" },
+    });
+    expect(readdirSync(cwd)).toEqual(["docs"]);
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: ".",
+      requestId: "req-root",
+    });
+    expect(emitted.at(-1)).toEqual({
+      type: "fs.entry.delete.response",
+      payload: {
+        cwd,
+        path: ".",
+        success: false,
+        error: "Cannot delete the project root",
+        requestId: "req-root",
+      },
+    });
+
+    await subsystem.handleFileEntryDeleteRequest({
+      type: "fs.entry.delete.request",
+      cwd,
+      path: "../escape",
+      requestId: "req-outside",
+    });
+    expect(emitted.at(-1)).toMatchObject({
+      type: "fs.entry.delete.response",
+      payload: {
+        path: "../escape",
+        success: false,
+        error: "Access outside of the folder is not allowed",
+      },
+    });
+    expect(readdirSync(cwd)).toEqual(["docs"]);
+  });
+
   // The tree's listings are OpenCode's `fs.list`; these cover the daemon's glue around it.
   test("answers a listing with OpenCode's names and kinds under the requested path", async () => {
     const cwd = makeDir("folder-files-list-");

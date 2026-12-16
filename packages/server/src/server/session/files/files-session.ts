@@ -15,6 +15,7 @@ import {
 import type {
   FileDownloadTokenRequest,
   FileEntryCreateRequest,
+  FileEntryDeleteRequest,
   FileExplorerRequest,
   FileUploadRequest,
   FileSubscribeRequest,
@@ -29,6 +30,7 @@ import type { DownloadTokenStore } from "../../file-download/token-store.js";
 
 import {
   createExplorerDirectory,
+  deleteExplorerEntry,
   getDownloadableFileInfo,
   RequestedPathError,
   streamExplorerFile,
@@ -148,6 +150,38 @@ export class FilesSession {
         cwd: request.cwd,
         parentPath: request.parentPath,
         path: result.status === "ok" ? result.path : null,
+        success: result.status === "ok",
+        error: result.status === "ok" ? null : result.error,
+        requestId: request.requestId,
+      },
+    });
+  }
+
+  async handleFileEntryDeleteRequest(request: FileEntryDeleteRequest): Promise<void> {
+    const cwd = request.cwd.trim();
+    const fail = (error: string): void => {
+      this.host.emit({
+        type: "fs.entry.delete.response",
+        payload: {
+          cwd,
+          path: request.path,
+          success: false,
+          error,
+          requestId: request.requestId,
+        },
+      });
+    };
+    if (!cwd) {
+      fail("cwd is required");
+      return;
+    }
+    const result = await deleteExplorerEntry({ root: cwd, relativePath: request.path });
+    if (result.status === "ok") this.fileObserver.recheckRemoved(result.absolutePath);
+    this.host.emit({
+      type: "fs.entry.delete.response",
+      payload: {
+        cwd,
+        path: request.path,
         success: result.status === "ok",
         error: result.status === "ok" ? null : result.error,
         requestId: request.requestId,
