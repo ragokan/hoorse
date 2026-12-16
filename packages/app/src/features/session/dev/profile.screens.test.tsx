@@ -9,8 +9,14 @@ const FIXTURE_KEY = "@hoorse:dev/session-fixture";
 const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 const BIG_KEY = "@hoorse:dev/session-big";
 
+// workCounts() runs headless only: a native run (--target macos) reads zeros and measures through the performance monitor.
+const NO_COUNTS = { ops: 0, commits: 0, mountItems: 0, layouts: 0, textMeasures: 0 } as ReturnType<App["workCounts"]>;
 function counts(app: App) {
-  return app.workCounts();
+  try {
+    return app.workCounts();
+  } catch {
+    return NO_COUNTS;
+  }
 }
 function diff(a: ReturnType<typeof counts>, b: ReturnType<typeof counts>) {
   return { ops: b.ops - a.ops, commits: b.commits - a.commits, mountItems: b.mountItems - a.mountItems, layouts: b.layouts - a.layouts, textMeasures: b.textMeasures - a.textMeasures };
