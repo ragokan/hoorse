@@ -323,7 +323,7 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
               when={!props.loading}
               else={
                 <View class="min-w-0 shrink overflow-hidden">
-                  <View class="h-[22px] w-[220px] max-w-full rounded-full bg-surface3 opacity-25" testID="workspace-header-skeleton" />
+                  <View class="h-[22px] w-[220px] max-w-full rounded-xl bg-surface3 opacity-25" testID="workspace-header-skeleton" />
                 </View>
               }
             >

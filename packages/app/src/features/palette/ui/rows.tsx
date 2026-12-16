@@ -98,7 +98,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
           testID="command-center-status-running"
         >
           {/* The ring's frame knocks out in the row's backdrop; it follows the highlight below. */}
-          <View class="rounded-full bg-surface0 group-focus:bg-surface1">
+          <View class="rounded-xl bg-surface0 group-focus:bg-surface1">
             <StatusRing />
           </View>
         </View>
@@ -106,7 +106,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
       <If when={dot()}>
         {(color) => (
           <View
-            class={cx("absolute rounded-full border border-surface0 group-focus:border-surface1", color())}
+            class={cx("absolute rounded-xl border border-surface0 group-focus:border-surface1", color())}
             style={{ right: STATUS_DOT_OFFSET, bottom: STATUS_DOT_OFFSET, width: STATUS_GEOMETRY.dot, height: STATUS_GEOMETRY.dot }}
             testID={`command-center-status-${props.bucket}`}
           />
@@ -114,7 +114,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
       </If>
       <If when={props.bucket === "needs_input"}>
         <View
-          class="absolute items-center justify-center rounded-full bg-status-dot-warning"
+          class="absolute items-center justify-center rounded-xl bg-status-dot-warning"
           style={{ right: STATUS_ALERT_OFFSET, bottom: STATUS_ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
           testID="command-center-status-needs_input"
         >

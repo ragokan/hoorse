@@ -215,7 +215,7 @@ function McpAgentRow(props: { folder: McpFolder; row: () => McpFolderRow | undef
               label={row().displayName}
               selected={row().enabled}
               pending={pending()}
-              leading={<View class={`size-2 rounded-full bg-${TONE_COLOR[connectionTone(row())]}`} testID={`mcp-status-${row().name}`} />}
+              leading={<View class={`size-2 rounded-xl bg-${TONE_COLOR[connectionTone(row())]}`} testID={`mcp-status-${row().name}`} />}
               description={status()}
               disabled={pending() || !row().canSet || !props.writable()}
               trailing={

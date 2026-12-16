@@ -160,7 +160,7 @@ export function IconButton(props: IconButtonProps) {
         props.hasPopup && "aria-expanded:bg-interaction-highlight",
         "focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
         island || props.round
-          ? "rounded-full"
+          ? "rounded-xl"
           : size() === "large"
             ? LARGE_RADIUS_CLASS
             : size() === "overlay"

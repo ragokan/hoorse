@@ -67,7 +67,7 @@ export function ProjectStatusIndicator(props: {
         {(current) => (
           <View
             accessibilityLabel={STATUS_PRESENTATION[current()].label}
-            class={cx("absolute rounded-full border-2", `border-${props.backdrop} bg-${dotColor(current())}`)}
+            class={cx("absolute rounded-xl border-2", `border-${props.backdrop} bg-${dotColor(current())}`)}
             style={dotStyle()}
             testID="project-status-badge"
           />

@@ -199,7 +199,7 @@ function activeConnectionBadge(connection: ActiveConnection | null, viaBackup = 
 
 function BadgePill(props: { text: string; icon?: IconName }) {
   return (
-    <View class="max-w-[200px] flex-row items-center gap-1.5 rounded-full border border-transparent bg-surface3 px-2 py-1">
+    <View class="max-w-[200px] flex-row items-center gap-1.5 rounded-xl border border-transparent bg-surface3 px-2 py-1">
       <If when={props.icon}>
         <Icon name={props.icon!} size="sm" color="foreground-secondary" />
       </If>

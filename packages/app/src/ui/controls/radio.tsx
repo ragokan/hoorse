@@ -58,7 +58,7 @@ export function RadioOption(props: RadioOptionProps) {
 }
 
 const INDICATOR_BOX = "mt-px size-5 items-center justify-center";
-const INDICATOR_SHAPE = { radio: "rounded-full", checkbox: "rounded-base" } as const;
+const INDICATOR_SHAPE = { radio: "rounded-xl", checkbox: "rounded-base" } as const;
 const INDICATOR_STATE = {
   // The mockup's `.opt .rd`: a 1.6 pt ring, the text colour at 30 %.
   off: "border-[1.6px] border-foreground/30 bg-transparent",

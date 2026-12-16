@@ -121,7 +121,7 @@ function MachineHost(props: {
           />
           <If when={reading().kind === "live"}>
             <View class="flex-row items-center gap-1" testID="machine-live">
-              <View class="size-[7px] rounded-full bg-status-dot-success" />
+              <View class="size-[7px] rounded-xl bg-status-dot-success" />
               <UiText size="sm" color="foreground-muted">
                 {`Live · every 3 s${via()}`}
               </UiText>

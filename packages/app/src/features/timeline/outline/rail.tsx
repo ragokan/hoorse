@@ -76,7 +76,7 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
                 }}
               >
                 <View
-                  class={`rounded-full transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
+                  class={`rounded-xl transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
                   style={{
                     width: resting() + magnification() * (MAGNIFIED_PILL_WIDTH - resting()),
                     height: RESTING_PILL_HEIGHT + magnification() * (MAGNIFIED_PILL_HEIGHT - RESTING_PILL_HEIGHT),

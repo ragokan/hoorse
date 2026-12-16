@@ -183,7 +183,7 @@ function DialogButton(props: { icon: IconName; label: string; testID: string; on
     <Pressable
       highlight="surface3"
       focusRing="inside"
-      class="group size-[34px] items-center justify-center rounded-full bg-surface2"
+      class="group size-[34px] items-center justify-center rounded-xl bg-surface2"
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={touchFloorSlop(34)}
