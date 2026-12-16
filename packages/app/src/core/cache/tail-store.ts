@@ -25,7 +25,7 @@ export const TAIL_ENTRY_CHARS = 2 * 1024 * 1024;
 export const TAIL_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 /** A budget in characters, or the function that gives it while the backend can change (tail-storage.ts). */
 export type Budget = number | (() => number);
-const budgetOf = (value: Budget | undefined, fallback: number): (() => number) => (typeof value === "function" ? value : () => value ?? fallback);
+export const budgetOf = (value: Budget | undefined, fallback: number): (() => number) => (typeof value === "function" ? value : () => value ?? fallback);
 /** The newest messages a page keeps. */
 export const CACHE_MESSAGES = 20;
 /**
