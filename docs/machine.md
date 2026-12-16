@@ -42,8 +42,8 @@ hoorse daemon config set machines '["build-mac"]'
 
 - A session opens when a client lists or reads the Mac. One session serves every client of the
   daemon, one request at a time.
-- It closes when the last socket that read it disconnects, or 10 s after the last read. Nothing
-  polls in the background.
+- It closes when the last socket that read it disconnects, or 10 s after the last read, never while
+  a sample is in flight. Nothing polls in the background.
 - A failed connection answers with its reason for 10 s without reconnecting, so an offline Mac
   costs one ssh attempt per 10 s while someone watches it.
 - The remote side runs one fixed bash loop (`REMOTE_SCRIPT` in
@@ -62,6 +62,14 @@ hoorse daemon config set machines '["build-mac"]'
 
 Remote reads use `top` for the footprint shown in Activity Monitor and fall back to `ps` RSS
 for processes `top` misses.
+
+`top` can be slow on a loaded Mac: with heavy swap and many memory regions it waited 10 s or more
+on the kernel (about 1 s of CPU), and every sample timed out. The remote loop therefore runs it in
+the background for at most 4 s. If it doesn't finish, the loop stops it, the sample goes out without
+footprints, and the next 20 samples skip `top` (the loop retries after about a minute at the app's
+pace). The daemon then reads every process's `ps` RSS and sets `residentMemory` on the snapshot; the
+app's note under the apps list says "resident size" instead of "footprint". RSS is the resident
+pages only, so it usually differs from the footprint (shared and compressed memory count differently).
 
 In one measurement on a 12-core Mac at a 3 s read interval, each sample used about
 0.14 s of CPU (~0.4% of total CPU capacity) and transferred about 100 KB before SSH compression.

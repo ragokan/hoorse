@@ -12,7 +12,9 @@
 //   offers the machine list (Select).
 // Remote Macs (`machine.list`, `machine.remote.snapshot`), both hosts online, Build box's own Mac a
 // "MacBook Air (M3)": "remote": each host also reads "devbox" over SSH; studio can't reach it, Build box reads
-//   it ("Mac mini (M6)", no app icons, as a remote read has none); "remote-offline": neither reaches it.
+//   it ("Mac mini (M6)", no app icons, as a remote read has none); "remote-offline": neither reaches it;
+//   "remote-timeout": both answer after 1.5 s that devbox timed out; "remote-hung": neither ever answers; "remote-resident": as "remote", with
+//   resident sizes for the memory figures.
 //   Remote reads count per host in Storage "@hoorse:dev/machine-remote-reads" ({"local": n, "buildbox": n}),
 //   and `machine.list` asks in "@hoorse:dev/machine-lists".
 // Storage "@hoorse:dev/machine-groups": a number of extra app groups (the list shows 15 at first).
@@ -39,7 +41,7 @@ export const CHURN_KEY = "@hoorse:dev/machine-churn";
 export const DEVBOX_ID = "d".repeat(32);
 export const TIMED_OUT = "Cannot reach devbox: connection timed out";
 export const REFUSED = "devbox refused this Mac's SSH key";
-const REMOTE_MODES = ["remote", "remote-offline"];
+const REMOTE_MODES = ["remote", "remote-offline", "remote-timeout", "remote-hung", "remote-resident"];
 
 registerMachineFeature();
 
@@ -74,16 +76,26 @@ function readDevbox(hosts: string, local: FakeExtDaemon, box: FakeExtDaemon) {
       return list();
     };
     const read = daemon.getRemoteMachineSnapshot.bind(daemon);
-    daemon.getRemoteMachineSnapshot = (remote, sort) => {
+    daemon.getRemoteMachineSnapshot = async (remote, sort) => {
       remoteRead(hostId);
+      // A Mac that doesn't answer in time: the daemon says so after its own wait.
+      if (hosts === "remote-timeout") await new Promise<void>((done) => setTimeout(done, 1_500));
+      if (hosts === "remote-hung") return new Promise<never>(() => {});
       return read(remote, sort);
     };
   }
   local.machines = [...(local.machines as never[]), { id: DEVBOX_ID, name: "devbox", remote: "devbox" }];
-  const reached = { snapshot: { ...devbox, groups: devbox.groups.map((group) => ({ ...group, iconKey: null })) }, reason: null };
+  const reached = {
+    snapshot: {
+      ...devbox,
+      groups: devbox.groups.map((group) => ({ ...group, iconKey: null })),
+      ...(hosts === "remote-resident" ? { residentMemory: true as const } : {}),
+    },
+    reason: null,
+  };
   local.remoteMachines.set("devbox", { snapshot: null, reason: TIMED_OUT });
   box.machines = [...(box.machines as never[]), { id: DEVBOX_ID, name: "devbox", remote: "devbox" }];
-  box.remoteMachines.set("devbox", hosts === "remote-offline" ? { snapshot: null, reason: REFUSED } : reached);
+  box.remoteMachines.set("devbox", hosts === "remote-offline" ? { snapshot: null, reason: REFUSED } : hosts === "remote-timeout" ? { snapshot: null, reason: TIMED_OUT } : reached);
   const own = box.getMachineSnapshot.bind(box);
   box.getMachineSnapshot = async (sort: MachineSort) => {
     const result = await own(sort);

@@ -226,6 +226,50 @@ test("a Mac no host reaches is offline, with each host's reason", async () => {
   app.dispose();
 });
 
+test("a Mac that answers with a timeout shows the error in place of the spinner, and keeps retrying", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-timeout" }));
+  await app.waitFor(DEVBOX);
+  await app.waitFor("id:machine-option-host:buildbox");
+  await app.press(DEVBOX);
+  await app.waitFor("id:machine-offline", { timeout: 15_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.texts()).toContain("devbox is offline");
+  const reads = () => remoteReads(app).local! + remoteReads(app).buildbox!;
+  const before = reads();
+  // The error stays while the next read is out, and the next read comes.
+  await app.waitUntil(() => reads() > before, { timeout: 8_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.shows("id:machine-offline")).toBe(true);
+  app.dispose();
+});
+
+test("a Mac whose read never answers ends the spinner with the error row", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-hung" }));
+  await app.waitFor(DEVBOX);
+  await app.press(DEVBOX);
+  await app.waitFor("id:machine-loading");
+  // The read is given up on after 20 s.
+  await app.waitFor("id:machine-error", { timeout: 30_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.texts()).toContain("Could not read Machine data. Retrying…");
+  app.dispose();
+}, 60_000);
+
+test("a Mac too busy to report footprints says its memory figures are resident sizes", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-resident" }));
+  await app.waitFor(DEVBOX);
+  await app.press(DEVBOX);
+  await app.waitUntil(() => metadata(app).startsWith("Mac mini (M6) · "));
+  const note = (text: string) => app.texts().some((line) => line.includes(text));
+  expect(note("adds the resident size of each process")).toBe(true);
+  expect(note("adds the footprint of each process")).toBe(false);
+  // Its own Mac still reports footprints.
+  await app.press("id:machine-option-host:local");
+  await app.waitUntil(() => metadata(app).startsWith("MacBook Pro (M4 Max) · "));
+  expect(note("adds the footprint of each process")).toBe(true);
+  app.dispose();
+});
+
 test("before the first machine.list answers, the host shows with the spinner and reads in parallel; the selection is kept when the list arrives", async () => {
   const app = await open(
     ENTRY,

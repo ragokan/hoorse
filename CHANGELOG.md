@@ -25,6 +25,10 @@ phone, tablet and desktop. Your code stays on your machines.
   checkouts or is a subfolder of one. `git.repos` discovers them within a bounded scan.
 - **Several hosts:** connect straight to each machine's daemon, with encrypted backup routes, a
   Machine view of CPU, memory and disk, and Usage for Claude, Azure, OpenDesign and OpenCode Go limits.
+- **Machine on a loaded Mac:** reading a Mac over SSH no longer times out when `top` is slow there. The
+  daemon gives `top` four seconds, else reads each process's resident size, and the apps list's note
+  says "resident size" instead of "footprint". A read that never answers ends as the error row after
+  20 s instead of showing the spinner.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.
 - **Reading weight:** Choose host, Add project, Usage, Hosts, Settings (including per-host pages),
   Machine, Automations, History, the composer's model and agent labels, the side panel's tab labels

@@ -21,7 +21,7 @@ hw.memsize: 17179869184
 hw.logicalcpu: 12
 `;
 
-function sample({ user = "0:02.86", system = "0:01.07" } = {}) {
+function sample({ user = "0:02.86", system = "0:01.07", top = true } = {}) {
   return `@@clock
 1796655202
 @@sysctl
@@ -47,7 +47,9 @@ Filesystem   1024-blocks      Used Available Capacity  Mounted on
   116    944   0:00.01   0:00.01 Mon Dec  7 16:50:47 2026     endpointsecurityd
  1795      0   0:00.00   0:00.00 Mon Dec  7 17:02:06 2026     <defunct>
 @@top
-Processes: 650 total, 4 running, 646 sleeping, 2687 threads
+${
+  top
+    ? `Processes: 650 total, 4 running, 646 sleeping, 2687 threads
 2026/12/07 17:51:11
 PhysMem: 12G used (1575M wired, 1247M compressor), 3062M unused.
 
@@ -55,7 +57,9 @@ PID    MEM
 1      12M
 578    153M
 814    1248K+
-`;
+`
+    : ""
+}`;
 }
 
 test("reads a Mac's identity and refuses another OS", () => {
@@ -96,6 +100,31 @@ test("parses one sample the way the native read reports it", () => {
     memory: 944 * 1024,
   });
   expect(() => parseSample("@@clock\n1\n", 0)).toThrow("Could not read the boot time");
+});
+
+test("a sample without top's section reads each process's resident size and says so", () => {
+  const identity = parseIdentity("buildbox", IDENTITY);
+  const sections = parseSample(sample({ top: false }), 0);
+  expect(sections.processes.get(578)?.memory).toBe(167072 * 1024);
+  expect(sections.processes.get(814)?.memory).toBe(84624 * 1024);
+  const resident = remoteSnapshot({
+    identity,
+    current: sections,
+    previous: undefined,
+    sort: "memory",
+  });
+  expect(resident.residentMemory).toBe(true);
+  expect(resident.groups.find((group) => group.name === "Ardia")?.memory).toBe(
+    (167072 + 84624) * 1024,
+  );
+  // With top's footprints the snapshot carries no flag.
+  const footprints = remoteSnapshot({
+    identity,
+    current: parseSample(sample(), 0),
+    previous: undefined,
+    sort: "memory",
+  });
+  expect(footprints).not.toHaveProperty("residentMemory");
 });
 
 test("reads ps CPU times in nanoseconds", () => {
@@ -190,7 +219,12 @@ class FakeSsh {
 
 function machines(
   answer: (command: string) => Answer,
-  options: { destinations?: string[]; idleMs?: number; now?: () => number } = {},
+  options: {
+    destinations?: string[];
+    idleMs?: number;
+    timeoutMs?: number;
+    now?: () => number;
+  } = {},
 ) {
   const spawned: FakeSsh[] = [];
   const remote = new RemoteMachines({
@@ -201,7 +235,7 @@ function machines(
       return child as unknown as SshChild;
     },
     idleMs: options.idleMs ?? 60_000,
-    timeoutMs: 40,
+    timeoutMs: options.timeoutMs ?? 40,
     retryMs: 1000,
     ...(options.now ? { now: options.now } : {}),
   });
@@ -290,6 +324,21 @@ test("a read that times out closes its session and reconnects next time", async 
   hang = false;
   expect((await remote.snapshot("buildbox", watcher, "memory")).snapshot).not.toBeNull();
   expect(spawned).toHaveLength(2);
+});
+
+test("a slow sample isn't cut off as idle while it is in flight", async () => {
+  const { remote, spawned } = machines(
+    (command) => (command === "sample" ? "hang" : answers(command)),
+    { idleMs: 20, timeoutMs: 400 },
+  );
+  const reading = remote.snapshot("buildbox", {}, "memory");
+  await Bun.sleep(80);
+  expect(spawned[0].ended).toBe(false);
+  spawned[0].send(sample() + "@@end\n");
+  const result = await reading;
+  expect(result.reason).toBeNull();
+  expect(result.snapshot?.model).toBe("Mac mini (M6)");
+  remote.close();
 });
 
 test("an unreachable machine reports why and backs off without blocking", async () => {
