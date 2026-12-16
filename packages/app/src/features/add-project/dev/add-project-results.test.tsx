@@ -30,7 +30,7 @@ test("a query change keeps the rows it replaces until the new rows land: the lis
   await app.type("id:add-project-flow-input", "harb");
   for (let step = 0; step < 300 && !app.shows(pathRow(HARBOR)); step++) {
     sample();
-    await app.clock.runFor(10);
+    await app.clock!.runFor(10);
   }
   sample();
   expect(app.shows(pathRow(HARBOR))).toBe(true);
