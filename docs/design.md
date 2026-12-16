@@ -113,6 +113,25 @@ Resolve OpenCode provider IDs through one shared provider-to-mark map on every s
 | OpenDesign | `/favicon.svg` from open-design.ai, read 2026-12-08    | Apache-2.0 for the project's files (github.com/nexu-io/open-design); the name and logo belong to its owners          |
 | Bifrost    | `docs/favicon.png` in maximhq/bifrost, read 2026-12-16 | Apache-2.0 for the repository's files (github.com/maximhq/bifrost); the name and logo belong to its owners, Maxim AI |
 
+## Bundled fonts
+
+Settings › Appearance's Interface font menu offers Geist and Inter; the Code font menu offers Geist Mono. They ship
+as WOFF2 variable fonts in `packages/app/assets/fonts/`. At launch the app awaits `Storage` for the saved choice and
+registers only the chosen bundled font(s) before the root mounts; System registers none, and another bundled font is
+registered on demand when picked in Settings. The Mac (and the desktop web app) draws them without an installed-font
+check and at exact variable weights. iOS and Android bundle no font: their packages hold no font file (the
+`hoorse-no-bundled-fonts` resolve condition resolves `#bundled-font-files` to an empty module), they draw the system
+font, and Settings › Appearance shows no font rows (a saved bundled choice reads as System; a browser in the phone or
+tablet idiom behaves the same, though the web bundle still carries the files). The Default entry stays the system face:
+"Default (SF Pro)" / "Default (SF Mono)" on the Mac. Each font's
+source, version, SHA-256 and licence are recorded in
+[assets/fonts/SOURCES.md](../packages/app/assets/fonts/SOURCES.md); the OFL licence files ship beside the fonts.
+
+| Font              | Source                                                                         | Version | Licence     |
+| ----------------- | ------------------------------------------------------------------------------ | ------- | ----------- |
+| Geist, Geist Mono | [vercel/geist-font](https://github.com/vercel/geist-font/releases/tag/v1.10.0) | v1.10.0 | SIL OFL 1.1 |
+| Inter             | [rsms/inter](https://github.com/rsms/inter/releases/tag/v4.1)                  | v4.1    | SIL OFL 1.1 |
+
 ## Constraints
 
 Do not add hardcoded colors outside palette/identity definitions, local spacing scales, bespoke status pills, raw loading indicators, or hover handlers on nested press targets. Follow [hover](hover.md) and [forms](forms.md) at their boundaries.

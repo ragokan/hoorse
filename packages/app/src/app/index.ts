@@ -491,6 +491,7 @@ export {
   isDesktop,
   isMacOS,
   isIOS,
+  isMobilePlatform,
   isNative,
   MD_BREAKPOINT,
   touchPrimaryPointer,

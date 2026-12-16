@@ -61,7 +61,8 @@ export interface FontChoice {
 /** The Interface font choices, in menu order (Default comes first, added by the menu). */
 export const UI_FONT_CHOICES: readonly FontChoice[] = [
   { id: "geist", label: "Geist", stack: `"Geist"` },
-  { id: "inter", label: "Inter", stack: `"Inter"` },
+  // Inter 4.1's variable font registers under the family "Inter Variable" (its name table), not "Inter".
+  { id: "inter", label: "Inter", stack: `"Inter Variable"` },
 ];
 
 /** The Code font choices, in menu order. */

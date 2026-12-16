@@ -21,6 +21,7 @@ import { loadNativeModules } from "./src/core/native";
 import { configureLeaveApp } from "./src/app/platform/leave-app";
 import { configureLocalNetworkPermissionModule } from "./src/core/hosts/local-network-permission";
 import { createCoreReloader, HoorseApp, registerReloadFlush } from "./src/app";
+import { prepareBundledFonts } from "./src/ui/appearance";
 import { flushComposerDrafts } from "./src/features/composer";
 import { registerFeatures } from "./src/features";
 
@@ -72,4 +73,6 @@ function Root() {
   return <HoorseApp core={reloader.current()} recreateCore={() => reloader.recreate()} />;
 }
 
+// Only the bundled fonts the saved settings choose are registered before the root mounts; System registers none.
+await prepareBundledFonts();
 mount(() => <Root />);

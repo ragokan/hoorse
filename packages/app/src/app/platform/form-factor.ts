@@ -18,6 +18,11 @@ export const isNative: boolean = isIOS || isAndroid;
 /** The Mac, and `"web"` under tests. */
 export const isDesktop: boolean = !isNative;
 /**
+ * NSH's mobile/tablet platforms: iOS, Android, Mac Catalyst and browsers in the phone or tablet idiom
+ * (`platform.desktop` false). A narrow desktop window is still desktop.
+ */
+export const isMobilePlatform: boolean = !platform.desktop;
+/**
  * The app runs as the Mac app (`platform.os`, the platform a headless test opens with). The desktop bridges
  * (editors, Finder, the folder picker) need it; `process.platform` names the machine running the runtime,
  * which is the Mac under every headless test, whatever platform it opens.
