@@ -64,11 +64,11 @@ describe("needs you push", () => {
     const phoneSource = {};
     let listener: ((event: OpenCodeNativeEvent) => void) | undefined;
     let sequence = 0;
-    const respond = (requestId: string, data: unknown) => ({
+    const respond = (requestId: string, data: unknown, status = 200) => ({
       type: "opencode.call.response" as const,
       payload: {
         requestId,
-        status: 200,
+        status,
         headers: {},
         error: null,
         body: { encoding: "json" as const, data },
@@ -104,7 +104,19 @@ describe("needs you push", () => {
             const parts = request.path.split("/").map(decodeURIComponent);
             if (parts.at(-1) === "message")
               return respond(request.requestId, { data: [], cursor: {} });
-            return respond(request.requestId, { data: sessions.get(parts.at(-1)!) });
+            const known = sessions.get(parts.at(-1)!);
+            // OpenCode's native answer for a session it does not hold.
+            if (!known)
+              return respond(
+                request.requestId,
+                {
+                  _tag: "SessionNotFoundError",
+                  sessionID: parts.at(-1),
+                  message: `Session not found: ${parts.at(-1)}`,
+                },
+                404,
+              );
+            return respond(request.requestId, { data: known });
           },
         },
       },
@@ -170,6 +182,56 @@ describe("needs you push", () => {
       time: { created: 1, updated: 1 },
     };
   }
+
+  /** A native subagent: a session with a parent, as OpenCode lists it. */
+  function subagent(id: string, parentID: string, title: string): FakeSession {
+    return { ...chat(id, title), parentID };
+  }
+
+  test("a subagent's need waits on its root's Work card: no push for a child or a grandchild, one for the root's own", async () => {
+    const push = harness([
+      chat("ses_root", "Root chat"),
+      subagent("ses_kid", "ses_root", "Kid chat"),
+      subagent("ses_grandkid", "ses_kid", "Grandkid chat"),
+    ]);
+    await push.catchUp();
+    push.setNeeds(push.sessions.get("ses_kid")!, [need("need_kid")]);
+    push.setNeeds(push.sessions.get("ses_grandkid")!, [need("need_grandkid")]);
+    // The pushes run in order, so the root's arrives after the children's would have.
+    push.setNeeds(push.sessions.get("ses_root")!, [need("need_root")]);
+    await waitFor(() => expect(push.delivered.length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(push.delivered).toEqual([
+      {
+        title: NEEDS_PUSH_TITLE,
+        body: "Root chat",
+        data: { serverId: "needs-host", sessionID: "ses_root" },
+      },
+    ]);
+  });
+
+  test("a subagent's need that appeared while the stream was down stays quiet on catch-up too", async () => {
+    const push = harness([chat("ses_root", "Root chat"), subagent("ses_kid", "ses_root", "Kid")]);
+    await push.catchUp();
+    push.sessions.get("ses_kid")!.metadata = metadata("ses_kid", [need("need_kid")]);
+    push.sessions.get("ses_root")!.metadata = metadata("ses_root", [need("need_root")]);
+    await push.catchUp();
+    await waitFor(() => expect(push.delivered.length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(push.delivered.map(({ data }) => data?.sessionID)).toEqual(["ses_root"]);
+  });
+
+  test("a subagent whose parent is gone has no card to wait on: its need pushes like a root's", async () => {
+    const push = harness([subagent("ses_orphan", "ses_gone", "Orphan chat")]);
+    await push.catchUp();
+    push.setNeeds(push.sessions.get("ses_orphan")!, [need("need_orphan")]);
+    await waitFor(() => expect(push.delivered).toHaveLength(1));
+    expect(push.delivered[0]).toEqual({
+      title: NEEDS_PUSH_TITLE,
+      body: "Orphan chat",
+      data: { serverId: "needs-host", sessionID: "ses_orphan" },
+    });
+  });
 
   test("a new need pushes once: title Needs you, body the session title only, tap data server and session", async () => {
     const push = harness([chat("ses_a")]);

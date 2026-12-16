@@ -76,8 +76,8 @@ own, still draws.
 ## Attention
 
 A session with an open `needs_user` item shows as `needs_input` in the sidebar, like a pending
-question (`workNeedsUser` in `core/model/status.ts`). The daemon also pushes once per new item; see
-[notifications](notifications.md#needs-you).
+question (`workNeedsUser` in `core/model/status.ts`). The daemon also pushes once per new item of a
+root session, never for a subagent's; see [notifications](notifications.md#needs-you).
 
 ## Watches
 

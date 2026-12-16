@@ -66,8 +66,13 @@ A parent-routable question on a native child (one with `parentID`) goes to its p
 daemon and desktop never notify for it, even when the plugin is unavailable; they read `parentID`
 from the `session.get` they already make. A root's question notifies. Such a question never
 displaces a queued or in-flight permission or human-only form: notification queues hold only the
-latest event per session. Child permissions and human-only forms still notify at the child's route.
-An escalation creates a parent form and notifies there. Global forms do not notify.
+latest event per session. A child's permission or human-only form still pages the human, once, but
+under its root session's name: the daemon walks `parentID` to the top of the ancestry (an ancestor
+that cannot be read ends the walk where it is, so a child whose parent is gone is its own root), and
+the desktop does the same over its catalog. The push and the desktop notification name that root,
+pressing it opens the root, and a client focused on the root or the child silences it. The root's
+[Work card](work-card.md) lists the request with a jump to the child. A root's own requests are
+unchanged. An escalation creates a parent form and notifies there. Global forms do not notify.
 [Presentation state](agent-lifecycle.md#presentation-state) uses the same rule without changing
 native pending forms.
 
@@ -175,9 +180,14 @@ A `needs_user` item that appears in a session's [Work card](work-card.md) pushes
 "Needs you", with the session's name as the body and nothing from the item's own text, as for any
 other event. The daemon reads items from the native `session.metadata.updated` events and the
 catch-up inventory. A session's items present when the daemon first sees it never notify, and an item
-notifies once however often its record is rewritten. A subagent's item is that subagent's session's
-own. The audience and the presence rules are the completion push's: a recently active client focused
-on the session suppresses the push.
+notifies once however often its record is rewritten. Only a root session's own items push. A
+subagent's item (a session with a `parentID`, whose parent is not proved missing) never does: it
+waits in its root session's Work card, which lists its descendants' items with the subagent named,
+and the sidebar shows the root as needing input. `needs_user` is non-blocking by definition, so
+a subagent that must stop for a person uses the question tool (its parent agent answers it or
+escalates to the user, with no push from the child) or raises a permission request (one push, named
+for the root). The audience and the presence rules are the
+completion push's: a recently active client focused on the session suppresses the push.
 
 ## Presence
 

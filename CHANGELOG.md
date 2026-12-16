@@ -12,6 +12,10 @@ What each version changed, newest first.
   worktrees under it (the first three, then "N more worktrees"), instead of one row per worktree. A session
   in a repository or one of its worktrees lists the other worktrees under its rows. It needs the new plugin;
   with an older one the card draws as before.
+- **Subagents no longer page you:** a subagent's `needs_user` item stays in its root session's Work card
+  and sends no "Needs you" push (only a root's own items do). A subagent's permission request or
+  human-only question still notifies once, on the phone and the desktop, but under its root session's
+  name and opening the root instead of the subagent. The daemon carries the fix; the plugin is unchanged.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
