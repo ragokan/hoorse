@@ -812,11 +812,14 @@ export class HostRegistry {
   }
 
   private async load() {
+    let dropped = false;
     try {
       const [hosts, ids] = await Promise.all([Storage.getItem(HOSTS_KEY), Storage.getItem(CLIENT_IDS_KEY)]);
       const parsed = hosts ? (JSON.parse(hosts) as { remotes?: unknown; localRemoved?: unknown }) : {};
       this.localRemovedSignal.set(parsed.localRemoved === true);
-      const rows = Array.isArray(parsed.remotes) ? (parsed.remotes as unknown[]) : [];
+      const own = ownServerFirst(Array.isArray(parsed.remotes) ? (parsed.remotes as unknown[]) : [], this.builtIn);
+      const rows = own.rows;
+      dropped = own.dropped;
       // A host saved before creation times reads as now.
       const now = new Date().toISOString();
       const remotes: HostEntry[] = [];
@@ -837,6 +840,8 @@ export class HostRegistry {
     }
     await this.loadSecrets();
     await this.refreshBuiltIn();
+    // A dropped row's password leaves the secure store with this save.
+    if (dropped) await this.save().catch((error: unknown) => console.warn("[core] could not save hosts", error));
     try {
       this.appearances = await this.loadAppearances();
     } catch (error) {
@@ -1034,6 +1039,25 @@ function sameValues(a: Record<string, string>, b: Record<string, string>): boole
 }
 
 /** A stored row this build can read as a remote, else null (`hiddenRows`). */
+/**
+ * A build's own server is its built-in host alone. Another saved row for that server (a host added by hand before the build
+ * carried one) is dropped, password and all, and the built-in row reads first wherever it was saved, so the one-row-per-server
+ * rule in `load` never hides it behind an older row. Without a built-in host the rows are as saved.
+ */
+function ownServerFirst(rows: unknown[], builtIn: BuiltInHost | null): { rows: unknown[]; dropped: boolean } {
+  if (!builtIn) return { rows, dropped: false };
+  const own: unknown[] = [];
+  const rest: unknown[] = [];
+  let dropped = false;
+  for (const row of rows) {
+    const entry = readableRemote(row);
+    if (entry?.id === builtIn.id) own.push(row);
+    else if (entry?.serverId === builtIn.serverId) dropped = true;
+    else rest.push(row);
+  }
+  return { rows: [...own, ...rest], dropped };
+}
+
 function readableRemote(row: unknown): HostEntry | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const entry = row as Record<string, unknown>;

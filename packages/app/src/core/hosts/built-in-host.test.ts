@@ -72,6 +72,34 @@ test("signing in saves the host with its password and routes, and a restart offl
   expect(third.entries()).toEqual([]);
 });
 
+test("a host saved by hand for the build's server leaves with its password; the built-in row is the one that loads", async () => {
+  await forget();
+  const byHand = { id: "host_byhand", kind: "remote", label: "By hand", url: "ws://100.64.0.9:3739/ws", serverId: "srv_example", password: "daemon-password" };
+  const other = { id: "host_other", kind: "remote", label: "Other", url: "ws://198.51.100.7:3737/ws", serverId: "srv_other" };
+  await Storage.setItem("core.hosts.v1", JSON.stringify({ remotes: [byHand, other] }));
+  const before = new HostRegistry({ includeLocal: false, persist: true, builtIn: builtIn() });
+  await before.ready;
+  // Not signed in yet: the hand-made row is gone (the first run asks for a code), another server's row stays.
+  expect(before.entries().map((entry) => entry.id)).toEqual(["host_other"]);
+  const saved = JSON.stringify(await Promise.all([Storage.getItem("core.hosts.v1"), Storage.getItem("core.hostPasswords.v1")]));
+  expect(saved).not.toContain("host_byhand");
+  expect(saved).not.toContain("daemon-password");
+  // Rows a build saved with the hand-made one first: the built-in row still loads, and the other goes.
+  await Storage.setItem(
+    "core.hosts.v1",
+    JSON.stringify({ remotes: [byHand, { id: "builtin", kind: "remote", label: "Household", url: "wss://trustme.example.test/device/socket", serverId: "srv_example" }] }),
+  );
+  const after = new HostRegistry({ includeLocal: false, persist: true, builtIn: builtIn() });
+  await after.ready;
+  expect(after.entries().map((entry) => entry.id)).toEqual(["builtin"]);
+  // Hoorse (no built-in host) keeps both rows' place as saved, the second hidden under the first's serverId.
+  await Storage.setItem("core.hosts.v1", JSON.stringify({ remotes: [byHand, other] }));
+  const hoorse = new HostRegistry({ includeLocal: false, persist: true });
+  await hoorse.ready;
+  expect(hoorse.entries().map((entry) => entry.id)).toEqual(["host_byhand", "host_other"]);
+  await forget();
+});
+
 test("the built-in host dials its own socket path on every address, encrypted to the pinned key", async () => {
   await forget();
   const registry = new HostRegistry({ includeLocal: false, persist: true, builtIn: builtIn() });
