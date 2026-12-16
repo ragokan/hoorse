@@ -1,12 +1,16 @@
 // Discovery of the checkouts inside a folder that is not itself a work tree. Bounded by REPO_SCAN:
 // depth 2, 64 checkouts, 2000 directories visited, hidden folders and node_modules skipped,
 // discovered list cached 5 minutes. The home directory, its ancestors and `/` are never scanned.
+// A linked worktree (its `.git` is a file pointing into another repository's `.git/worktrees/…`) is
+// found too but is not a checkout: it carries `linkedTo`, does not count toward the 64, and the
+// caller folds it into its main repository.
 import type { Dirent } from "node:fs";
-import { readdir, realpath } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { workCache } from "./cache";
 import { REPO_SCAN } from "./shared";
+import { parseWorktreePointer, type WorktreeMain } from "./repo-worktrees";
 
 export interface ScannedCheckout {
   /** Absolute path of the checkout root (the folder holding `.git`). */
@@ -15,10 +19,14 @@ export interface ScannedCheckout {
   name: string;
   /** Path relative to the scanned folder, with `/` separators. */
   rel: string;
+  /** Set for a linked worktree: the main repository it belongs to. Absent for a real checkout. */
+  linkedTo?: WorktreeMain;
 }
 
 interface Bounds {
   found: ScannedCheckout[];
+  /** Real checkouts in `found` (linked worktrees are not counted against the cap). */
+  repos: number;
   visited: number;
 }
 
@@ -29,7 +37,20 @@ function compareNames(a: Dirent, b: Dirent): number {
 }
 
 function reached(bounds: Bounds): boolean {
-  return bounds.found.length >= REPO_SCAN.maxRepos || bounds.visited >= REPO_SCAN.maxVisited;
+  return bounds.repos >= REPO_SCAN.maxRepos || bounds.visited >= REPO_SCAN.maxVisited;
+}
+
+/** The main repository a linked worktree at `dir` points to; undefined for a submodule or an unreadable pointer. */
+async function readLinkedTo(dir: string): Promise<WorktreeMain | undefined> {
+  let text: string;
+  try {
+    text = await readFile(join(dir, ".git"), "utf8");
+  } catch {
+    return undefined;
+  }
+  const pointer = parseWorktreePointer(dir, text);
+  if (!pointer) return undefined;
+  return { ...pointer, root: await canonicalPath(pointer.root) };
 }
 
 /** Walk one folder to the depth REPO_SCAN allows. A checkout is a folder holding `.git`; below it we do not descend. */
@@ -50,8 +71,13 @@ async function walk(
     // Unreadable or vanished: contributes no checkouts.
     return;
   }
-  if (depth > 0 && entries.some((entry) => entry.name === ".git")) {
-    bounds.found.push({ path: join(dir), name: basename(dir), rel });
+  const dotGit = depth > 0 ? entries.find((entry) => entry.name === ".git") : undefined;
+  if (dotGit) {
+    const found: ScannedCheckout = { path: join(dir), name: basename(dir), rel };
+    const linkedTo = dotGit.isFile() ? await readLinkedTo(dir) : undefined;
+    if (linkedTo) found.linkedTo = linkedTo;
+    else bounds.repos++;
+    bounds.found.push(found);
     return;
   }
   if (depth >= REPO_SCAN.maxDepth) return;
@@ -107,7 +133,7 @@ export async function discoverCheckouts(
   signal?: AbortSignal,
 ): Promise<ScannedCheckout[]> {
   if (!folder || (await isGuardedFolder(folder))) return [];
-  const bounds: Bounds = { found: [], visited: 0 };
+  const bounds: Bounds = { found: [], repos: 0, visited: 0 };
   await walk(resolve(folder), "", 0, bounds, signal);
   return bounds.found;
 }

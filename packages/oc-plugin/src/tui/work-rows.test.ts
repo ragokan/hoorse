@@ -149,3 +149,88 @@ test("a full sidebar lays out Needs you, Links and Repositories in 36 columns", 
   ]);
   for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
 });
+
+test('a checkout that lists worktrees gets a count row, the first three and "N more"; old data has none', () => {
+  const base = {
+    path: "/c/hoorse",
+    name: "hoorse",
+    rel: "hoorse",
+    branch: "main",
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    files: 0,
+    added: 0,
+    removed: 0,
+  };
+  const wt = (name: string, ahead: number, files: number) => ({
+    path: `/c/wt/${name}`,
+    name,
+    branch: name,
+    ahead,
+    files,
+  });
+  const draw = (shown: (typeof base)[]) =>
+    lines(
+      workSections({
+        sessionID: "ses_1",
+        record: null,
+        state: {
+          links: {},
+          gh: "ok",
+          repo: { kind: "checkouts", root: "coding", shown, others: [] },
+        },
+        now: NOW,
+      }),
+    );
+  const out = draw([
+    {
+      ...base,
+      worktrees: 46,
+      worktreeList: [
+        wt("font-weight", 0, 39),
+        wt("bun-15", 4, 2),
+        wt("tidy", 0, 0),
+        wt("fourth", 0, 0),
+      ],
+    } as (typeof base)[number],
+  ]);
+  expect(out).toEqual([
+    "Repositories in coding",
+    "hoorse",
+    "  46 worktrees",
+    "  font-weight               39 files",
+    "  bun-15                2 files · ↑4",
+    "  tidy",
+    "  43 more",
+  ]);
+  for (const line of out) expect(displayWidth(line)).toBeLessThanOrEqual(36);
+  // An older plugin's answer has no worktree fields: one row, as before.
+  expect(draw([base])).toEqual(["Repositories in coding", "hoorse"]);
+});
+
+test("a single repository lists its other worktrees under its rows", () => {
+  const checkout = {
+    path: "/c/hoorse",
+    name: "hoorse",
+    rel: ".",
+    branch: "main",
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    files: 0,
+    added: 0,
+    removed: 0,
+    worktrees: 1,
+    worktreeList: [{ path: "/c/wt/a", name: "a", branch: "a", ahead: 1, files: 0 }],
+  };
+  const out = lines(
+    workSections({
+      sessionID: "ses_1",
+      record: null,
+      state: { links: {}, gh: "ok", repo: { kind: "tree", checkout } },
+      now: NOW,
+    }),
+  );
+  expect(out.slice(-2)).toEqual(["  1 other worktree", "  a                               ↑1"]);
+});

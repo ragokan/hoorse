@@ -102,6 +102,11 @@ export function moreCheckoutsLabel(count: number): string {
   return `${count} more ${count === 1 ? "checkout" : "checkouts"}`;
 }
 
+/** "N more worktree(s)": the worktrees a repository folds behind its toggle. */
+export function moreWorktreesLabel(count: number): string {
+  return `${count} more ${count === 1 ? "worktree" : "worktrees"}`;
+}
+
 /** "3 uncommitted files" / "No uncommitted changes". */
 export function uncommittedLabel(files: number): string {
   if (files <= 0) return "No uncommitted changes";

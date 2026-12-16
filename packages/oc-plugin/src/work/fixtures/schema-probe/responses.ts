@@ -45,6 +45,11 @@ const maximalCheckout = {
     checks: prChecks,
   },
   remote: "acme/widget",
+  worktrees: 2,
+  worktreeList: [
+    { path: "/tmp/repo-maximal-wt", name: "repo-maximal-wt", branch: "wip", ahead: 1, files: 2 },
+    { path: "/tmp/repo-maximal-main", name: "repo-maximal-main", branch: null, ahead: 0, files: 0 },
+  ],
 };
 
 /**
@@ -192,6 +197,30 @@ export const schemaProbeResponses: Record<string, WorkStateResponse> = {
           files: 0,
           added: 0,
           removed: 0,
+          worktrees: 3,
+          worktreeList: [
+            {
+              path: "/tmp/repo-minimal-a",
+              name: "repo-minimal-a",
+              branch: "a",
+              ahead: 2,
+              files: 4,
+            },
+            {
+              path: "/tmp/repo-minimal-b",
+              name: "repo-minimal-b",
+              branch: null,
+              ahead: 0,
+              files: 1,
+            },
+            {
+              path: "/tmp/repo-minimal-c",
+              name: "repo-minimal-c",
+              branch: "c",
+              ahead: 0,
+              files: 0,
+            },
+          ],
         },
       ],
       others: [
@@ -200,6 +229,7 @@ export const schemaProbeResponses: Record<string, WorkStateResponse> = {
           name: "delta",
           rel: "group/delta",
           branch: "main",
+          worktrees: 12,
         },
         { path: "/Users/example/rendair/old", name: "old", rel: "old", branch: null },
       ],

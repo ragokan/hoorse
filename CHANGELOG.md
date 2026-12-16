@@ -8,6 +8,10 @@ What each version changed, newest first.
   or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
   the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place
   in the transcript.
+- **Worktrees in the Work card:** the Repository section shows each main repository once and lists its
+  worktrees under it (the first three, then "N more worktrees"), instead of one row per worktree. A session
+  in a repository or one of its worktrees lists the other worktrees under its rows. It needs the new plugin;
+  with an older one the card draws as before.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

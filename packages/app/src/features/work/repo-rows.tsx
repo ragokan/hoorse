@@ -1,11 +1,10 @@
 // The Repository / Repositories section rows: a folder of checkouts (shown checkouts, then the
-// "N more checkouts" row unfolding the rest) or one work tree (branch, uncommitted changes, PR, last
 // commit). The PR row and checkout rows open the repository's branch PR (openCheckout: the Git tab seam, else the PR URL).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
-import { View, type JSX } from "nsh";
-import type { CheckoutState, RepoState, WorkStateResponse } from "@hoorse/protocol/work";
+import { signal, View, type JSX } from "nsh";
+import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type CheckoutState, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
 import { Icon, Pressable, UiText, cx } from "../../ui";
-import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, trackingSuffix, uncommittedLabel } from "./format";
+import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, trackingSuffix, uncommittedLabel } from "./format";
 import { LinkRowStatusValue } from "./link-row";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
@@ -47,14 +46,75 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
         <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
           {branchLine()}
         </UiText>
+        <If when={checkout().worktrees}>
+          {(count) => (
+            <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-worktrees-${checkout().name}`}>
+              {worktreesLabel(count())}
+            </UiText>
+          )}
+        </If>
       </View>
       <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
     </Pressable>
   );
 }
 
+/** One of a repository's other worktrees, indented under it: its folder name and what it has (files, ahead), and its branch when that is not the folder's name. */
+function WorktreeRow(props: { worktree: LinkedWorktree; touch: boolean }): JSX.Element {
+  const worktree = () => props.worktree;
+  const marks = () => worktreeMarks(worktree());
+  const branch = () => (worktree().branch === worktree().name ? null : (worktree().branch ? middleTruncate(worktree().branch!, 22) : "detached HEAD"));
+  return (
+    <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`}>
+      <View class="flex-row items-center gap-[8px]">
+        <UiText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+          {worktree().name}
+        </UiText>
+        <If when={marks()}>
+          {(value) => (
+            <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0" style={TABULAR}>
+              {value()}
+            </UiText>
+          )}
+        </If>
+      </View>
+      <If when={branch()}>
+        {(value) => (
+          <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
+            {value()}
+          </UiText>
+        )}
+      </If>
+    </View>
+  );
+}
+
+/** A repository's worktrees: the first few, then a toggle ("N more worktrees") unfolding the listed rest. */
+function WorktreeRows(props: { checkout: CheckoutState; touch: boolean; open: boolean; onToggle: () => void }): JSX.Element {
+  const list = () => props.checkout.worktreeList ?? [];
+  const total = () => props.checkout.worktrees ?? list().length;
+  const folded = () => Math.max(0, total() - WORKTREE_COLLAPSED);
+  const visible = () => (props.open ? list() : list().slice(0, WORKTREE_COLLAPSED));
+  const unlisted = () => Math.max(0, total() - list().length);
+  return (
+    <View class="flex-col">
+      <Each of={visible()} key={(worktree) => worktree.path}>
+        {(worktree) => <WorktreeRow worktree={worktree()} touch={props.touch} />}
+      </Each>
+      <If when={folded() > 0 && list().length > WORKTREE_COLLAPSED}>
+        <MoreRow label={moreWorktreesLabel(folded())} open={props.open} touch={props.touch} indent testID={`work-worktrees-more-${props.checkout.name}`} onPress={props.onToggle} />
+      </If>
+      <If when={props.open && unlisted() > 0}>
+        <UiText size="xs" color="foreground-muted" numberOfLines={1} class="pl-[30px] pr-[8px]" testID={`work-worktrees-unlisted-${props.checkout.name}`}>
+          {`+ ${unlisted()} not listed`}
+        </UiText>
+      </If>
+    </View>
+  );
+}
+
 /** One of the "N more checkouts": a one-line row with the name and its branch in muted text. */
-function OtherCheckoutRow(props: { name: string; branch: string | null }): JSX.Element {
+function OtherCheckoutRow(props: { name: string; branch: string | null; worktrees?: number }): JSX.Element {
   return (
     <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-[7px] px-[8px]" testID={`work-checkout-other-${props.name}`}>
       <View class="w-[14px] shrink-0 items-center justify-center">
@@ -64,27 +124,27 @@ function OtherCheckoutRow(props: { name: string; branch: string | null }): JSX.E
         {props.name}
       </UiText>
       <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0">
-        {props.branch ?? ""}
+        {[props.branch, props.worktrees ? worktreesLabel(props.worktrees) : null].filter(Boolean).join(" · ")}
       </UiText>
     </View>
   );
 }
 
-/** The "N more checkouts" toggle row with its chevron. */
-function MoreRow(props: { count: number; open: boolean; touch: boolean; onPress: () => void }): JSX.Element {
+/** A "N more …" toggle row with its chevron (more checkouts, more worktrees). */
+function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: string; indent?: boolean; onPress: () => void }): JSX.Element {
   return (
     <Pressable
-      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
+      class={cx("flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight", props.indent && "pl-[30px]", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
       focusRing="inside"
-      accessibilityLabel={moreCheckoutsLabel(props.count)}
-      testID="work-more-checkouts"
+      accessibilityLabel={props.label}
+      testID={props.testID}
       onPress={() => props.onPress()}
     >
       <View class="w-[14px] shrink-0 items-center justify-center">
         <Icon name={props.open ? "chevron-down" : "chevron-right"} size={14} color="foreground-muted" />
       </View>
       <UiText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
-        {moreCheckoutsLabel(props.count)}
+        {props.label}
       </UiText>
     </Pressable>
   );
@@ -144,6 +204,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
   const touch = () => props.touch;
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
   const last = () => checkout().last;
+  const worktreesOpen = signal(false);
   const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
   return (
     <View class="flex-col">
@@ -177,6 +238,19 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
           </View>
         )}
       </If>
+      <If when={checkout().worktrees}>
+        {(count) => (
+          <>
+            <View class={row()} testID="work-tree-worktrees">
+              <Glyph name="git-branch" />
+              <UiText size={touch() ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+                {worktreesLabel(count(), true)}
+              </UiText>
+            </View>
+            <WorktreeRows checkout={checkout()} touch={touch()} open={worktreesOpen()} onToggle={() => worktreesOpen.set(!worktreesOpen())} />
+          </>
+        )}
+      </If>
     </View>
   );
 }
@@ -190,6 +264,13 @@ export function RepoRows(props: {
   onToggleMore: () => void;
   onOpenRepository: (checkout: CheckoutState) => void;
 }): JSX.Element {
+  const worktreesUnfolded = signal<ReadonlySet<string>>(new Set());
+  const worktreesOpen = (key: string) => worktreesUnfolded().has(key);
+  const toggleWorktrees = (key: string) => {
+    const next = new Set(worktreesUnfolded());
+    if (!next.delete(key)) next.add(key);
+    worktreesUnfolded.set(next);
+  };
   const tree = () => {
     const value = props.repo();
     return value.kind === "tree" ? value.checkout : null;
@@ -204,13 +285,18 @@ export function RepoRows(props: {
         {(value) => (
           <View class="flex-col">
             <Each of={value().shown} key={(checkout) => checkout.path}>
-              {(checkout) => <CheckoutRow checkout={checkout()} touch={props.touch()} onPress={() => props.onOpenRepository(checkout())} />}
+              {(checkout) => (
+                <View class="flex-col">
+                  <CheckoutRow checkout={checkout()} touch={props.touch()} onPress={() => props.onOpenRepository(checkout())} />
+                  <WorktreeRows checkout={checkout()} touch={props.touch()} open={worktreesOpen(checkout().path)} onToggle={() => toggleWorktrees(checkout().path)} />
+                </View>
+              )}
             </Each>
             <If when={value().others.length > 0}>
-              <MoreRow count={value().others.length} open={props.moreOpen()} touch={props.touch()} onPress={props.onToggleMore} />
+              <MoreRow label={moreCheckoutsLabel(value().others.length)} open={props.moreOpen()} touch={props.touch()} testID="work-more-checkouts" onPress={props.onToggleMore} />
               <If when={props.moreOpen()}>
                 <Each of={value().others} key={(other) => other.path}>
-                  {(other) => <OtherCheckoutRow name={other().name} branch={other().branch} />}
+                  {(other) => <OtherCheckoutRow name={other().name} branch={other().branch} worktrees={other().worktrees} />}
                 </Each>
               </If>
             </If>
