@@ -5,8 +5,9 @@ import { trustmeAgents } from "./store";
 import type { AgentView } from "./types";
 
 export async function openAgentSession(host: HostStore, agent: AgentView): Promise<string> {
-  // Always ask the daemon: it returns the current main conversation, creating or recreating it if archived.
-  const sessionId = await trustmeAgents(host).main(agent.directory);
+  // Away from the host the device opens the conversation it already knows. Online, ask the daemon: it returns the
+  // current main conversation, creating or recreating it if archived.
+  const sessionId = !host.connected() && agent.mainSessionId ? agent.mainSessionId : await trustmeAgents(host).main(agent.directory);
   navigate({ kind: "session", hostId: host.id, sessionId });
   return sessionId;
 }

@@ -75,6 +75,56 @@ describe("ext resource", () => {
       expect(reads).toBe(2);
     });
 
+    test("a kept value shows at once, even while the host is away, and the first answer replaces and keeps it", async () => {
+      const saved: number[] = [];
+      let dropped: (() => void) | undefined;
+      const kept = {
+        load: async () => 7,
+        save: (value: number) => void saved.push(value),
+        dropped: (listener: () => void) => ((dropped = listener), () => {}),
+      };
+      let reads = 0;
+      const resource = new ExtResource("probe", async () => 100 + ++reads, kept);
+      await until(() => resource.data() === 7, "the kept value");
+      // Offline: shown, not current, never read.
+      expect(resource.state()).toEqual({ phase: "disconnected", data: 7 });
+      resource.setConnected(true);
+      const release = resource.retain();
+      await until(() => resource.phase() === "ready", "the first answer");
+      expect(resource.data()).toBe(101);
+      expect(saved).toEqual([101]);
+      // An answer is not taken back when the cache is dropped.
+      dropped!();
+      expect(resource.data()).toBe(101);
+      release();
+    });
+
+    test("a warm start shows the kept value while the read is still pending, then reconciles to the answer", async () => {
+      const reply = deferred<string>();
+      const resource = new ExtResource<string>("probe", () => reply.promise, { load: async () => "kept", save: () => {} });
+      resource.setConnected(true);
+      const release = resource.retain();
+      await until(() => resource.data() === "kept", "the kept value");
+      // The host has not answered: the value is on screen and a read is running.
+      expect(resource.phase()).toBe("loading");
+      reply.resolve("fresh");
+      await until(() => resource.phase() === "ready", "the answer");
+      expect(resource.data()).toBe("fresh");
+      release();
+    });
+
+    test("a kept value nobody has answered for is taken off the screen when the cache is dropped", async () => {
+      let dropped: (() => void) | undefined;
+      const resource = new ExtResource<string>("probe", async () => "fresh", {
+        load: async () => "alex's",
+        save: () => {},
+        dropped: (listener) => ((dropped = listener), () => {}),
+      });
+      await until(() => resource.data() === "alex's", "the kept value");
+      dropped!();
+      expect(resource.data()).toBeUndefined();
+    });
+
     test("an invalidation during a read runs it again instead of publishing a stale value", async () => {
       const replies = [deferred<string>(), deferred<string>()];
       let call = 0;

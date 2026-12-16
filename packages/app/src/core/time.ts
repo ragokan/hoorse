@@ -118,6 +118,19 @@ export function formatResetAt(at: number | string | Date, baseline?: number): st
   return dateText;
 }
 
+/**
+ * When data was last current, for a note that says it is old: the clock time today, the short weekday
+ * within a week, then "Dec 7, 3:00 PM".
+ */
+export function formatUpdatedAt(at: number, now: number = Date.now()): string {
+  const date = new Date(at);
+  const time = formatTimeOfDay(date);
+  const daysAgo = localCalendarDaysBetween(date, new Date(now));
+  if (daysAgo <= 0) return time;
+  if (daysAgo < 7) return `${SHORT_WEEKDAYS[date.getDay()]} ${time}`;
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${time}`;
+}
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /**

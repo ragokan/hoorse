@@ -8,9 +8,10 @@ import { CONNECTING_AFTER_FOREGROUND_MS } from "./hosts/offline-backoff";
 import { HostRegistry, sortHostsByAge, type HostEntry } from "./hosts/registry";
 import { HostStore } from "./stores/host-store";
 import { SidebarPrefs } from "./stores/sidebar";
-import { createTailStore, sweepTails, type Budget, type TailStorage } from "./cache/tail-store";
-import { createReplicaStore, sweepReplicas } from "./cache/replica-store";
-import { deviceTailStorage } from "./cache/tail-storage";
+import { budgetOf, createTailStore, sweepTails, TAIL_CHARS, type Budget, type TailStorage } from "./cache/tail-store";
+import { createReplicaStore, REPLICA_CHARS, sweepReplicas } from "./cache/replica-store";
+import { createKeptStore, KEPT_TOTAL_CHARS, sweepKept } from "./cache/kept-store";
+import { deviceTailStorage, hostShare, KEPT_SHARE, PAGES_SHARE, REPLICA_SHARE } from "./cache/tail-storage";
 import { preloadsHost } from "./cache/preload";
 
 export interface Core {
@@ -111,9 +112,12 @@ export function createCore(options: CreateCoreOptions = {}): Core {
       const link = new HostConnection(current, registry, {
         connectingWindowMs: options.connectingWindowMs ?? CONNECTING_AFTER_FOREGROUND_MS,
       });
+      // The hosts share the device's cache budget (cache/tail-storage.ts `CACHE_BUDGET_CHARS`).
+      const hosts = () => registry.entries().length;
       const store = new HostStore(entry.id, current, link, {
-        tails: tails && createTailStore({ storage: tails.storage, key: entry.id, chars: tails.chars }),
-        replica: tails && createReplicaStore(tails.storage, entry.id, tails.replicaChars),
+        tails: tails && createTailStore({ storage: tails.storage, key: entry.id, chars: hostShare(budgetOf(tails.chars, TAIL_CHARS), PAGES_SHARE, hosts) }),
+        replica: tails && createReplicaStore(tails.storage, entry.id, hostShare(budgetOf(tails.replicaChars, REPLICA_CHARS), REPLICA_SHARE, hosts)),
+        kept: tails && createKeptStore(tails.storage, entry.id, hostShare(KEPT_TOTAL_CHARS, KEPT_SHARE, hosts)),
       });
       stores.set(entry.id, { store, link });
       if (tails && preloadsHost(platform.os, entry.kind, options.preload)) store.startPreload();
@@ -142,6 +146,7 @@ export function createCore(options: CreateCoreOptions = {}): Core {
         const saved = () => registry.entries().map((entry) => entry.id);
         await sweepTails(tails.storage, saved);
         await sweepReplicas(tails.storage, saved);
+        await sweepKept(tails.storage, saved);
       })
       .catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
 

@@ -590,6 +590,7 @@ function SessionMenuItems(props: {
         label={a.archiving() ? "Archiving..." : "Archive"}
         leading={leading("archive")}
         pending={a.archiving()}
+        disabled={!a.online()}
         shortcut={props.selected() ? keysOf("session.archive") : undefined}
         testID={`sidebar-workspace-menu-archive-${id()}`}
         onSelect={a.archive}

@@ -7,7 +7,9 @@ import { testSession, until } from "../fixtures/test-helpers";
 import { createCore } from "../core";
 import { HostStore } from "../stores/host-store";
 import type { HostEntry } from "../hosts/registry";
-import { boundReplica, createReplicaStore, REPLICA_CATALOG, sweepReplicas, type CachedReplica } from "./replica-store";
+import { boundReplica, createReplicaStore, REPLICA_CATALOG, REPLICA_CHARS, sweepReplicas, type CachedReplica } from "./replica-store";
+import { createKeptStore, KEPT_CHARS, KEPT_ENTRIES, KEPT_TOTAL_CHARS, sweepKept } from "./kept-store";
+import { CACHE_BUDGET_CHARS, hostShare, KEPT_SHARE, PAGES_SHARE, REPLICA_SHARE } from "./tail-storage";
 
 describe("tail store", () => {
   function info(id: string, updated: number): SessionInfo {
@@ -255,6 +257,18 @@ describe("replica store", () => {
     expect(await other.load()).toEqual({ catalog: [], pending: {} });
   });
 
+  test("the save time round-trips; an envelope without one loads without it, a malformed one is dropped", async () => {
+    const storage = memoryTailStorage();
+    const store = createReplicaStore(storage, "h");
+    await store.save({ catalog: [testSession("ses_1")], pending: {}, at: 1_700_000_000_000 });
+    expect((await store.load())?.at).toBe(1_700_000_000_000);
+    await store.save({ catalog: [testSession("ses_1")], pending: {} });
+    expect((await store.load())?.at).toBeUndefined();
+    const key = [...storage.values.keys()].find((name) => name.startsWith("opencode-replica:h:"))!;
+    storage.values.set(key, storage.values.get(key)!.replace(/^\{/, '{"at":"yesterday",'));
+    expect(await store.load()).toBeNull();
+  });
+
   test("boundReplica keeps at most the catalog cap and only pending for named chats", () => {
     const catalog = Array.from({ length: REPLICA_CATALOG + 50 }, (_, index) => ({
       id: `ses_${index}`,
@@ -408,5 +422,132 @@ describe("replica store", () => {
     await cold.sync();
     await until(() => cold.sessionForms(fixtureIds.needsAnswer).length === 0, "successful discovery to retire the unlisted card");
     cold.dispose();
+  });
+});
+
+describe("kept store", () => {
+  test("a value round-trips for its host and name, and clear removes only that host's", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    const other = createKeptStore(storage, "o");
+    await store.save("agents", [{ name: "Aurora" }], undefined);
+    await store.save("people", { me: "alex" }, undefined);
+    await other.save("agents", [], undefined);
+    expect(await store.load("agents", undefined)).toEqual([{ name: "Aurora" }]);
+    expect(await store.load("nothing", undefined)).toBeNull();
+    await store.clear();
+    expect(await store.load("agents", undefined)).toBeNull();
+    expect(await store.load("people", undefined)).toBeNull();
+    expect(await other.load("agents", undefined)).toEqual([]);
+  });
+
+  test("a value saved for one person is never returned to another, and is removed", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    await store.save("agents", ["alex's private agent"], "alex");
+    expect(await store.load("agents", "alex")).toEqual(["alex's private agent"]);
+    // Before the host says who is here, the last person's value shows (a native app is one person's).
+    expect(await store.load("agents", undefined)).toEqual(["alex's private agent"]);
+    expect(await store.load("agents", "robin")).toBeNull();
+    expect([...storage.values.keys()]).toEqual([]);
+  });
+
+  test("a value over the cap is not kept, and an unreadable one is removed", async () => {
+    const storage = memoryTailStorage();
+    const store = createKeptStore(storage, "h");
+    await store.save("big", "x".repeat(KEPT_CHARS), undefined);
+    expect(await store.load("big", undefined)).toBeNull();
+    storage.values.set("opencode-kept:h:bad", "{not json");
+    expect(await store.load("bad", undefined)).toBeNull();
+    expect([...storage.values.keys()]).toEqual([]);
+  });
+
+  test("sweepKept removes the values of hosts no longer saved", async () => {
+    const storage = memoryTailStorage();
+    await createKeptStore(storage, "gone").save("a", 1, undefined);
+    await createKeptStore(storage, "kept").save("a", 1, undefined);
+    await sweepKept(storage, () => ["kept"]);
+    expect(await createKeptStore(storage, "gone").load("a", undefined)).toBeNull();
+    expect(await createKeptStore(storage, "kept").load("a", undefined)).toBe(1);
+  });
+});
+
+describe("kept store budget", () => {
+  test("past its entry count the least recently saved values go, never the one just saved", async () => {
+    const storage = memoryTailStorage();
+    let clock = 0;
+    const store = createKeptStore(storage, "h", undefined, () => ++clock);
+    for (let index = 0; index < KEPT_ENTRIES + 5; index++) await store.save(`work:${index}`, { index }, undefined);
+    expect(await store.load("work:0", undefined)).toBeNull();
+    expect(await store.load("work:4", undefined)).toBeNull();
+    expect(await store.load("work:5", undefined)).toEqual({ index: 5 });
+    expect(await store.load(`work:${KEPT_ENTRIES + 4}`, undefined)).toEqual({ index: KEPT_ENTRIES + 4 });
+    // Saving an old name again makes it the newest.
+    await store.save("work:5", { index: 5 }, undefined);
+    await store.save("work:new", 1, undefined);
+    expect(await store.load("work:5", undefined)).toEqual({ index: 5 });
+    expect(await store.load("work:6", undefined)).toBeNull();
+    expect([...storage.values.keys()].filter((key) => !key.endsWith(":.index")).length).toBe(KEPT_ENTRIES);
+  });
+
+  test("past its characters the least recently saved go, and a value over the budget alone is not kept", async () => {
+    const storage = memoryTailStorage();
+    let clock = 0;
+    const store = createKeptStore(storage, "h", 1_000, () => ++clock);
+    await store.save("a", "x".repeat(400), undefined);
+    await store.save("b", "x".repeat(400), undefined);
+    await store.save("c", "x".repeat(400), undefined);
+    expect(await store.load("a", undefined)).toBeNull();
+    expect(await store.load("b", undefined)).not.toBeNull();
+    expect(await store.load("c", undefined)).not.toBeNull();
+    await store.save("huge", "x".repeat(2_000), undefined);
+    expect(await store.load("huge", undefined)).toBeNull();
+    expect(await store.load("c", undefined)).not.toBeNull();
+    expect(KEPT_TOTAL_CHARS).toBeLessThan(CACHE_BUDGET_CHARS);
+  });
+});
+
+describe("the device's cache budget", () => {
+  test("whatever the number of hosts, their pages, replicas and kept values together stay within 100 MiB", () => {
+    for (const hosts of [1, 2, 3, 6, 10, 25, 100]) {
+      const count = () => hosts;
+      const perHost =
+        hostShare(TAIL_CHARS, PAGES_SHARE, count)() + hostShare(REPLICA_CHARS, REPLICA_SHARE, count)() + hostShare(KEPT_TOTAL_CHARS, KEPT_SHARE, count)();
+      expect(perHost * hosts).toBeLessThanOrEqual(CACHE_BUDGET_CHARS);
+    }
+    // One host alone keeps what it always did.
+    expect(hostShare(TAIL_CHARS, PAGES_SHARE, () => 1)()).toBe(TAIL_CHARS);
+    expect(hostShare(REPLICA_CHARS, REPLICA_SHARE, () => 1)()).toBe(REPLICA_CHARS);
+    expect(hostShare(KEPT_TOTAL_CHARS, KEPT_SHARE, () => 1)()).toBe(KEPT_TOTAL_CHARS);
+    // Six hosts share it: pages give way first.
+    expect(hostShare(TAIL_CHARS, PAGES_SHARE, () => 6)()).toBeLessThan(TAIL_CHARS);
+  });
+
+  test("a full host (the page budget used up, the replica and kept values at their caps) fits its share of six", async () => {
+    const storage = memoryTailStorage();
+    const hosts = () => 6;
+    let clock = 0;
+    const tails = createTailStore({ storage, key: "h", chars: hostShare(TAIL_CHARS, PAGES_SHARE, hosts), now: () => ++clock });
+    for (let index = 0; index < 20; index++) {
+      const id = `chat${index}`;
+      await tails.put([
+        {
+          info: testSession(id),
+          messages: [{ type: "user", id: `msg_${id}`, text: "x".repeat(1_500_000), time: { created: 1 } } as unknown as CachedSession["messages"][number]],
+          inbox: [],
+          hasOlder: false,
+        },
+      ]);
+    }
+    const catalog = Array.from({ length: REPLICA_CATALOG }, (_, index) => ({
+      ...testSession(`ses_${index}`),
+      title: "t".repeat(2_000),
+    }));
+    await createReplicaStore(storage, "h", hostShare(REPLICA_CHARS, REPLICA_SHARE, hosts)).save({ catalog, pending: {} });
+    const kept = createKeptStore(storage, "h", hostShare(KEPT_TOTAL_CHARS, KEPT_SHARE, hosts), () => ++clock);
+    for (let index = 0; index < KEPT_ENTRIES + 10; index++) await kept.save(`work:${index}`, "w".repeat(100_000), undefined);
+    const total = [...storage.values.values()].reduce((sum, value) => sum + value.length, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(CACHE_BUDGET_CHARS / 6);
   });
 });

@@ -479,7 +479,7 @@ function SessionComposer(props: ComposerProps) {
             fullscreenError={<SendError message={sendError()} />}
             inlineCapacity={props.inlineCapacity}
             error={() => errorMessage(draft.attachmentError())}
-            submitDisabledReason={() => (!connected() ? "The session is not writable. Reconnect to the host." : undefined)}
+            submitDisabledReason={() => (!connected() ? "Offline. Send works when the host is back." : undefined)}
             autoFocus={props.autoFocus}
             handle={(handle) => (input = handle)}
             caret={{ get: caret, set: (value) => caret.set(value) }}

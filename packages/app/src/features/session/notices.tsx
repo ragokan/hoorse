@@ -5,6 +5,7 @@ import { errorMessage, formatTimeOfDay, type HostStore, type SessionInfo, type S
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
 import { Alert, Button, toast, UiText } from "../../ui";
+import { HostOfflineNote } from "../hosts/offline-note";
 
 /** `SessionServiceNotice`: the OpenCode service's state where it keeps the session from working. */
 export function SessionServiceNotice(props: { host: HostStore }) {
@@ -27,11 +28,7 @@ export function SessionServiceNotice(props: { host: HostStore }) {
           Checking OpenCode service…
         </UiText>
       </If>
-      <If when={service().phase === "disconnected" && !props.host.connected()}>
-        <UiText size="sm" color="foreground-muted" testID="session-service-disconnected">
-          Host disconnected.
-        </UiText>
-      </If>
+      <HostOfflineNote host={props.host} suffix=" · Send is off" testID="session-service-disconnected" />
       <If when={failure()}>
         {(text) => (
           <View class="items-start gap-1" testID="session-service-failure">

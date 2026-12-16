@@ -61,6 +61,17 @@ and WAL files can still hold the data. After a restore, pair your hosts again; c
 On iOS, exclude host and chat stores from iCloud Backup, including scoped stores. Apply the
 exclusion at launch before opening the stores.
 
+### Cached data
+
+What the device keeps for an offline launch (chat pages, the replica and kept values,
+[persisted cache](timeline-sync.md#persisted-cache)) never leaves it and is the host's, so it goes with the host:
+removing a host or changing its address, password or `serverId` deletes it, and the saved hosts sweep it at launch.
+The data folder (`opencode-tails`) is created for its owner alone (0700). A replica and each kept value carry the
+person they were read for. The web shell reads who is signed in from `/trustme/bootstrap.json` before its first
+frame; a native app learns it from the first `trustme.people.list` answer. A cache saved for anyone else is removed,
+from screen and disk, before another person can see it. Before the host says who is here, a device shows the last
+person's: a native app is paired as one person, and an offline web page cannot sign anyone else in.
+
 Host-header checks guard TCP listeners against DNS rebinding. WebSocket origin checks add a
 browser boundary; configuring wildcard origins removes that restriction. A page may open a socket
 to its own Host, and `localhost`, `127.0.0.1` and `[::1]` on the same port count as one origin.

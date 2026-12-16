@@ -8,7 +8,11 @@
 import { test } from "nsh/test";
 import { expect } from "nsh/test";
 import { effect, mount, signal } from "nsh";
-import { createFixtureCore, fixtureIds, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../core/fixtures";
+import { buildFixture, createFixtureCore, FakeLink, FakeTransport, fixtureIds, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../core/fixtures";
+import { createKeptStore } from "../../core/cache/kept-store";
+import { memoryTailStorage } from "../../core/cache/tail-storage";
+import type { HostEntry } from "../../core/hosts/registry";
+import { HostStore } from "../../core/stores/host-store";
 import { until } from "../../core/ext/test-support";
 import { toast } from "../../ui";
 import { workModel } from "./store";
@@ -309,4 +313,38 @@ test("a reply that lands after the chat changed belongs to its own session only"
   expect(a.state()?.repo?.kind).toBe("checkouts");
   expect(b.state()?.repo?.kind).toBe("tree");
   core.dispose();
+});
+
+test("the last work.state is kept on the device: a cold, offline host shows it with its links dimmed as old", async () => {
+  const storage = memoryTailStorage();
+  const fake = new FakeTransport(buildFixture(Date.now()), { streamDelayMs: 1 });
+  seedWorkFixture(fake);
+  const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
+  const host = (status: "online" | "offline") =>
+    new HostStore("local", () => entry, new FakeLink(fake, { status, localServerId: fake.serverId }), { kept: createKeptStore(storage, "local") });
+  const online = host("online");
+  await until(() => online.session(WORK_IDS.card) !== undefined, "the seeded card session");
+  const live = workModel(online, WORK_IDS.card);
+  await live.refresh();
+  expect(Object.values(live.state()!.links).every((link) => link.stale === false)).toBe(true);
+  await until(() => storage.values.has(`opencode-kept:local:work:${WORK_IDS.card}`), "the kept answer");
+  // A session whose answer has nothing in it keeps nothing.
+  const plain = workModel(online, fixtureIds.idle);
+  await plain.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(storage.values.has(`opencode-kept:local:work:${fixtureIds.idle}`)).toBe(false);
+  online.dispose();
+
+  const cold = host("offline");
+  try {
+    const model = workModel(cold, WORK_IDS.card);
+    await until(() => model.state() !== null, "the kept answer on a cold host");
+    const links = Object.values(model.state()!.links);
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.every((link) => link.stale === true)).toBe(true);
+    expect(model.state()!.repo).toEqual(live.state()!.repo);
+    expect(model.hasContent()).toBe(true);
+  } finally {
+    cold.dispose();
+  }
 });
