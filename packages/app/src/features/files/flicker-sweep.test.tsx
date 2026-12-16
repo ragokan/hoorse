@@ -102,3 +102,22 @@ test("Files: a file opened from the tree does not bounce the explorer", async ()
   expect(flickers).toEqual([]);
   app.dispose();
 }, 180_000);
+
+/** The filter's width, and the first result row (its y is the results' place), frame by frame. */
+test("Files: typing in the filter keeps the filter's width and the results in place", async () => {
+  const app = await openExplorer();
+  const probe: SweepProbe = { anchors: { field: "id:files-filter", row: "id:files-filter-result-src/retry/backoff.ts" } };
+  const rec = recorder(app, probe);
+  rec.mark();
+  rec.phase("type backoff", false);
+  await app.type("id:files-filter", "backoff");
+  await rec.run(40);
+  const flickers = findFlickers(rec.frames, probe, rec.phases);
+  const widths = [...new Set(rec.frames.map((f) => f.layouts.field?.width))];
+  const ys = [...new Set(rec.frames.map((f) => f.layouts.row?.y).filter((y) => y !== undefined))];
+  console.log("WIDTH " + JSON.stringify({ scenario: "Files typed", widths, ys }));
+  report("Files filter typed", rec, flickers);
+  expect({ widths, ys }).toEqual({ widths: [rec.frames[0]!.layouts.field?.width], ys: [rec.frames.at(-1)!.layouts.row?.y] });
+  expect(flickers).toEqual([]);
+  app.dispose();
+}, 180_000);

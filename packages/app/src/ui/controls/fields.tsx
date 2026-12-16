@@ -261,9 +261,13 @@ export interface SearchFieldHandle {
   blur(): void;
 }
 
+/** The clear cross (14 pt) and the gap before it (`gap-2`): the text keeps this far from the field's end while the cross shows. */
+const CLEAR_CROSS_INSET = 14 + 8;
+
 /**
  * A `surface1` row with a 1 px `border`, radius 6, padding 6×12, max width 420,
  * a 14 pt muted search glyph and a clear cross once there is text; focused it turns `surface2`.
+ * The cross is overlaid in the end padding, so typing never narrows the field; the text inset keeps it clear of the cross.
  */
 export function SearchField(props: SearchFieldProps) {
   let input: InputRef | undefined;
@@ -277,6 +281,7 @@ export function SearchField(props: SearchFieldProps) {
         placeholder={props.placeholder}
         accessibilityLabel={props.placeholder}
         testID={props.testID}
+        style={props.value.length > 0 ? { paddingRight: CLEAR_CROSS_INSET } : undefined}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
@@ -293,15 +298,17 @@ export function SearchField(props: SearchFieldProps) {
         onChange={(e) => props.onChange(e.value)}
       />
       <If when={props.value.length > 0}>
-        <View
-          role="button"
-          accessibilityLabel={props.clearAccessibilityLabel ?? "Clear"}
-          testID={props.clearTestID}
-          hitSlop={clearButtonHitSlop(14, 8, 8)}
-          class="rounded-sm active:opacity-70"
-          onPress={() => props.onChange("")}
-        >
-          <Icon name="x" size={14} color="foreground-muted" />
+        <View class="absolute inset-y-0 right-3 w-[14px] justify-center">
+          <View
+            role="button"
+            accessibilityLabel={props.clearAccessibilityLabel ?? "Clear"}
+            testID={props.clearTestID}
+            hitSlop={clearButtonHitSlop(14, 8, 8)}
+            class="rounded-sm active:opacity-70"
+            onPress={() => props.onChange("")}
+          >
+            <Icon name="x" size={14} color="foreground-muted" />
+          </View>
         </View>
       </If>
     </View>
