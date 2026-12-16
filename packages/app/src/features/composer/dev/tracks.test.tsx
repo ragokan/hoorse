@@ -182,13 +182,12 @@ test("subagents: a running Code Mode job keeps an idle child working and out of 
 });
 
 const PROVIDER_ROWS = [
-  { title: "Architect audit", agent: "general", mark: "architect", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" } },
+  { title: "Bifrost audit", agent: "general", mark: "bifrost", model: { providerID: "bifrost", id: "deepseek-v4.1-flash", variant: "max" } },
   { title: "OpenDesign review", agent: "explore", mark: "opendesign", model: { providerID: "opendesign", id: "deepseek-v4.1-flash-1214", variant: "max" } },
   { title: "OpenCode Go build", agent: "general", mark: "opencode", model: { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "high" } },
   { title: "OpenCode free check", agent: "explore", mark: "opencode", model: { providerID: "opencode", id: "deepseek-v4.1-flash-free", variant: "high" } },
   { title: "Claude review", agent: "general", mark: "claude", model: { providerID: "claude-agent", id: "claude-opus-5-5", variant: "xhigh" } },
   { title: "OpenAI check", agent: "explore", mark: "openai", model: { providerID: "openai", id: "gpt-5.5", variant: "high" } },
-  { title: "Azure check", agent: "general", mark: "azure", model: { providerID: "azure-westus3", id: "gpt-4.1", variant: "high" } },
 ];
 
 test("subagents: rows name the provider with the model and show that provider's mark", async () => {
@@ -198,7 +197,7 @@ test("subagents: rows name the provider with the model and show that provider's 
   });
   await app.waitFor("id:subagents-track-header");
   await app.press("id:subagents-track-header");
-  await app.waitFor("id:subagents-track-row-ses_fx_subagent_7");
+  await app.waitFor("id:subagents-track-row-ses_fx_subagent_6");
   const texts = labels(app);
   PROVIDER_ROWS.forEach((row, index) => {
     const id = `ses_fx_subagent_${index + 1}`;
@@ -217,16 +216,16 @@ test("subagents: a provider fallback moves the row's label and mark to the sessi
     storage: {
       [ROUTE_KEY]: "session:ses_fx_parent",
       [SUBAGENT_MODELS_KEY]: JSON.stringify([
-        { title: "Fallback helper", agent: "general", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" } },
+        { title: "Fallback helper", agent: "general", model: { providerID: "bifrost", id: "deepseek-v4.1-flash-1214", variant: "max" } },
       ]),
     },
   });
   await app.waitFor("id:subagents-track-header");
   await app.press("id:subagents-track-header");
   await app.waitFor("id:subagents-track-row-ses_fx_subagent_1");
-  expect(labels(app)).toContain("general · architect/");
-  expect(labels(app)).toContain("deepseek-v4.1-flash-1214-cheapest");
-  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-architect")).toBe(true);
+  expect(labels(app)).toContain("general · bifrost/");
+  expect(labels(app)).toContain("deepseek-v4.1-flash-1214");
+  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-bifrost")).toBe(true);
   // OpenCode's provider fallback moves the running session: the row follows the actual model it reports.
   await app.host.send("dev.composer-subagent-model", {
     sessionID: "ses_fx_subagent_1",
@@ -235,7 +234,7 @@ test("subagents: a provider fallback moves the row's label and mark to the sessi
   await app.waitUntil(() => labels(app).includes("general · opencode/"));
   expect(labels(app)).toContain("deepseek-v4.1-flash-free");
   expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-opencode")).toBe(true);
-  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-architect")).toBe(false);
+  expect(app.shows("id:subagents-track-row-ses_fx_subagent_1 >> id:subagents-track-row-icon-bifrost")).toBe(false);
   app.dispose();
 });
 
@@ -243,7 +242,7 @@ test("subagents: a narrow phone row truncates only the model ID and keeps the pr
   const storage = {
     [ROUTE_KEY]: "session:ses_fx_parent",
     [SUBAGENT_MODELS_KEY]: JSON.stringify([
-      { title: "Long model", agent: "general", model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest-extended-preview", variant: "max" } },
+      { title: "Long model", agent: "general", model: { providerID: "bifrost", id: "deepseek-v4.1-flash-1214-cheapest-extended-preview", variant: "max" } },
     ]),
   };
   const openPhone = async (width: number) => {
@@ -257,7 +256,7 @@ test("subagents: a narrow phone row truncates only the model ID and keeps the pr
   const roomy = await openPhone(412);
   const prefixWide = roomy.layout("id:subagents-track-row-facts-ses_fx_subagent_1-prefix")!;
   const modelWide = roomy.layout("id:subagents-track-row-facts-ses_fx_subagent_1-model")!;
-  expect(labels(roomy)).toContain("general · architect/");
+  expect(labels(roomy)).toContain("general · bifrost/");
   expect(labels(roomy)).toContain("deepseek-v4.1-flash-1214-cheapest-extended-preview");
   roomy.dispose();
 

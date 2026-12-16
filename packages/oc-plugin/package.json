@@ -17,7 +17,6 @@
     "./tui": "./src/tui/index.ts",
     "./package.json": "./package.json",
     "./activation": "./src/runtime/activation.ts",
-    "./azure-costs": "./src/usage-sidebar/azure.ts",
     "./bounded": "./src/delegation/bounded.ts",
     "./ccproxy-schema": "./aot/src/accounts/claude/ccproxy.schema.js",
     "./bounded-probe": "./src/shared/bounded-probe.ts",

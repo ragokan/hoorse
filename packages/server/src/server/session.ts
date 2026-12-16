@@ -27,7 +27,6 @@ import type { OpenCodeBridge } from "../opencode/index.js";
 import type { OpenCodeScope } from "../opencode/scope.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
-import type { AzureCosts } from "../azure-costs/index.js";
 import { handleGitRequest } from "../git/service.js";
 
 /** The daemon's live client sessions, for the Devices page. */
@@ -62,7 +61,6 @@ export interface SessionOptions {
   daemonVersion?: string;
   daemonRuntimeConfig?: DaemonRuntimeConfig;
   connectedClients?: ConnectedClientsSource;
-  azureCosts?: AzureCosts;
 }
 
 function sessionRequestId(message: SessionInboundMessage): string | null {
@@ -383,8 +381,6 @@ export class Session {
         return this.handleRemoteMachine(msg);
       case "usage.opendesign.get.request":
         return this.handleOpenDesignUsage(msg);
-      case "azure.costs.get.request":
-        return this.handleAzureCosts(msg);
       case "daemon.clients.subscribe.request":
         return this.handleConnectedClients(msg.requestId);
       case "daemon.get_status.request":
@@ -452,18 +448,6 @@ export class Session {
     // Expected git refusals come back as the reply's error field, never as an rpc_error.
     const reply = await handleGitRequest(msg);
     this.emit(reply);
-  }
-  private async handleAzureCosts(
-    msg: Extract<SessionInboundMessage, { type: "azure.costs.get.request" }>,
-  ): Promise<void> {
-    const costs = this.options.azureCosts;
-    if (!costs) throw new Error("Azure costs are unavailable");
-    // A failed config read throws: an rpc_error the app's read source backs off from, keeping its last figure.
-    const report = await costs.get(msg.window, { refresh: msg.refresh });
-    this.emit({
-      type: "azure.costs.get.response",
-      payload: { requestId: msg.requestId, report },
-    });
   }
   private async handleConnectedClients(requestId: string): Promise<void> {
     const clients = this.options.connectedClients;

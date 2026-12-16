@@ -11,7 +11,7 @@
 // the model picker does not list). = "long" adds a "Bulk" provider of 300 models (the picker's long-list
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
-// (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
+// (the picker's height). = "five" is the user's own list: Bifrost LLM Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
 // OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
@@ -139,13 +139,13 @@ const MORE_MODELS = [
 
 /** "five": the user's providers (see above); Anthropic shows as Claude Agent. */
 const FIVE_PROVIDERS = [
-  { id: "architect", name: "Architect Inference" },
+  { id: "bifrost", name: "Bifrost LLM Gateway" },
   { id: "opencode-api", name: "OpenCode API" },
   { id: "opencode-go", name: "OpenCode Go" },
   OPENDESIGN,
 ];
 const FIVE_MODELS = [
-  ["architect", "architect-large", "Architect Large"],
+  ["bifrost", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
   ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
   ["opencode-api", "big-pickle", "Big Pickle"],
   ["opencode-go", "kimi-k3", "Kimi K3"],

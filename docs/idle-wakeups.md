@@ -109,12 +109,9 @@ visible stays at 20. The `core/time.ts` minute clock is left running (5 fires hi
   hidden. They cover composer live output, diff stat, MCP, usage sources and its minute clock,
   machine screen, automations, timeline tool-call details, session notices, new-session drafts,
   local-daemon settings and the side chat. Hidden shows zero fires from them.
-- **Usage** (`features/usage/state.ts`, `features/usage/azure-costs.ts`), measured only: the
+- **Usage** (`features/usage/state.ts`), measured only: the
   minute clock is held under `whileAppDataActive` by `useMinuteClock` (5 fires visible, 1 first
-  timeout plus 4 interval; 0 hidden). The Azure 30-minute re-read interval only exists while a
-  retained reader holds it (sidebar pinned Azure window) through `useRetainedRead` /
-  `retainWhileAppDataActive`; it is not retained in the default fixture, so its count is 0 here,
-  and source review confirms it is released while hidden.
+  timeout plus 4 interval; 0 hidden).
 - **`core/time.ts` minute clock**: left running, not paused. Its module-level 60 s interval
   starts on the first relative-time read and fires 5 times in every state, including hidden.
   Pausing it while hidden was rejected because `nowMinute()` has a logic consumer:

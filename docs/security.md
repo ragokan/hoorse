@@ -166,14 +166,6 @@ private patches. See `packages/server/src/opencode/policy.ts`.
 OpenCode's stored media route requires `session.read` and reads by media hash. Tool images use
 that route or inline raster bytes from the message, within the 8 MiB response budget.
 
-The daemon makes one outbound read of its own behind the tunnel: Azure costs. It takes the
-`baseURL` of the `azure`, `azure-image` and `azure-mai` providers from OpenCode's `/api/config`,
-which the tunnel refuses. Providers are read from the global and control-folder config: a read with
-no location would activate the service folder and list it as a project. It keeps only each URL's
-http(s) origin. To each origin it sends a plain `GET /stats.json?window=…` with no headers or body,
-no redirects, an 8 s deadline and a 1 MiB response cap. It never calls the proxy's `POST /reprice`.
-See `packages/server/src/azure-costs/index.ts`.
-
 These exclusions apply to the OpenCode tunnel. The retained daemon file service has its own
 cwd/path confinement and saves no edits to files in a folder. A caller can select a cwd the daemon
 user can read. Do not treat either service as a per-session filesystem sandbox or claim the

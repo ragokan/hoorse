@@ -106,8 +106,8 @@ daemon-local timing also helps isolate expensive local work:
   both fields.
 
 `daemon.log` keeps these timing records at either level. Settings → Logs retains warnings and errors, not info.
-Machine reads wait on SSH to another Mac, and Azure and OpenDesign usage reads wait on their
-own APIs. Their timing stays at info; each surface reports its own failures.
+Machine reads wait on SSH to another Mac, and OpenDesign usage reads wait on their
+own API. Their timing stays at info; each surface reports its own failures.
 
 When a client transition exposes `closeCode`, it is the last close code reported by the transport
 for that attempt, not the locally requested disconnect code. It is null until a transport close

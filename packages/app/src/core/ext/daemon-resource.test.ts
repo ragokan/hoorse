@@ -15,9 +15,6 @@ describe("ext daemon", () => {
       getMachineSnapshot: async () => replies.snapshot as never,
       listMachines: async () => replies.list as never,
       getOpenDesignUsage: async () => replies.opendesign as never,
-      getAzureCosts: async () => {
-        throw refused();
-      },
     };
     return liveExtDaemon(() => client as unknown as DaemonClient);
   }
@@ -38,7 +35,6 @@ describe("ext daemon", () => {
         getMachineSnapshot: async () => { throw refused(); },
         listMachines: async () => { throw refused(); },
         getOpenDesignUsage: async () => { throw refused(); },
-        getAzureCosts: async () => { throw refused(); },
       };
       const daemon = liveExtDaemon(() => client as unknown as DaemonClient);
       expect(await thrownCode(daemon.getMachineSnapshot("memory"))).toBe("unknown_schema");
@@ -55,11 +51,6 @@ describe("ext daemon", () => {
       expect(await daemon.getMachineSnapshot("memory")).toEqual({ kind: "snapshot", snapshot: null });
       expect(await daemon.listMachines()).toEqual({ kind: "machines", machines: [] });
       expect(await daemon.getOpenDesignUsage()).toEqual({ kind: "quota", quota: null });
-    });
-
-    test("lets an Azure refusal propagate instead of answering null", async () => {
-      const daemon = daemonWith({ snapshot: null, list: null, opendesign: null });
-      expect(await thrownCode(daemon.getAzureCosts("24h"))).toBe("unknown_schema");
     });
   });
 });

@@ -14,14 +14,12 @@
 // outdated-selection.test.tsx), "large" (500+ sessions: dev/large-fixture.ts), "callouts" (the default fixture with a desktop callout,
 // dismissible and remembered, over a native one, through the shell's registry), "no-pins" (the local daemon's
 // marks read is refused: its rows offer no Pin). Every scenario has the ext fixtures (usage figures for the
-// footer's Usage line) and the Add project and Usage features registered; "azure-costs" has the daemon answer the
-// Azure costs (the footer's last item). In "large", the host event "dev.sidebar.insert"
+// footer's Usage line) and the Add project and Usage features registered. In "large", the host event "dev.sidebar.insert"
 // (`app.host.send("dev.sidebar.insert", { directory, title })` in a test) creates a session.
 import { host, mount, Storage } from "nsh";
 import { HoorseApp, showSidebarCallout } from "../../../app";
 import { coreFromStores, HostStore, SidebarPrefs, type Core, type SessionInfo } from "../../../core";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
-import type { AzureCostReport } from "@hoorse/protocol/azure-costs";
 import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { registerAddProjectFeature } from "../../add-project";
 import { registerPaletteFeature } from "../../palette";
@@ -35,12 +33,6 @@ export const SCENARIO_KEY = "@hoorse:dev/sidebar-scenario";
 export const OPENDESIGN_KEY = "@hoorse:dev/sidebar-opendesign";
 export const OPENCODE_KEY = "@hoorse:dev/sidebar-opencode";
 export const DAEMON_VERSION_KEY = "@hoorse:dev/sidebar-daemon-version";
-
-const AZURE_COSTS: Partial<Record<"24h" | "7d" | "30d", AzureCostReport>> = {
-  "24h": { window: "24h", totals: { requests: 979, errors: 17, cost_usd: 20.5 }, readAt: 1_000 },
-  "7d": { window: "7d", totals: { requests: 1955, errors: 0, cost_usd: 111.05 }, readAt: 1_000 },
-  "30d": { window: "30d", totals: { requests: 1955, errors: 0, cost_usd: 111.05 }, readAt: 1_000 },
-};
 
 function emptyCore(): Core {
   const data = { ...buildFixture(), sessions: [], archived: [], projects: [], active: [] };
@@ -198,9 +190,6 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
       if (input.event !== false) transport.emit("vcs.branch.updated", {}, { location: { directory: input.directory } });
     });
     withExtFixtures(core);
-    // A scenario "azure-costs" has the daemon answer Azure costs (the footer's last item); else the host
-    // has no usage proxy.
-    if (scenario === "azure-costs") extFixture(core).daemon.azureCosts = AZURE_COSTS;
     // Storage "@hoorse:dev/sidebar-opendesign": "quota" has the daemon answer an OpenDesign quota.
     if (opendesign === "quota") extFixture(core).daemon.opendesign = { kind: "quota", quota: fixtureOpenDesignQuota() };
     // "noreading": a quota whose weekly window has no reading (no limit), so its percent is null.

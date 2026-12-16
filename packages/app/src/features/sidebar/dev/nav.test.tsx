@@ -163,14 +163,14 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
     width: 384,
     height: 832,
     safeArea: { top: 24, bottom: 24 },
-    storage: { "@hoorse:dev/sidebar-scenario": "azure-costs", "@hoorse:dev/sidebar-opendesign": "quota" },
+    storage: { "@hoorse:dev/sidebar-opendesign": "quota" },
   });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
   if (!drawerOpen()) await app.press("id:header-menu-button");
   await app.waitFor("id:sidebar-usage");
-  await app.waitUntil(() => drawerOpen() && app.count("id:sidebar-usage-source") === 3);
+  await app.waitUntil(() => drawerOpen() && app.count("id:sidebar-usage-source") === 2);
   const pin = app.layout("id:sidebar-usage")!;
   const rows = app.layout("id:sidebar-footer-rows")!;
   const icons = app.layout("id:sidebar-footer-bottom-line")!;
@@ -181,8 +181,8 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
   expect(icons.y - (pin.y + pin.height)).toBe(6);
   // The figure takes the xs step on touch: 12 pt at the floor, never below it.
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12);
-  // Three sources stay inside the one line at 384 pt.
-  for (let n = 0; n < 3; n++) {
+  // Two sources stay inside the one line at 384 pt.
+  for (let n = 0; n < 2; n++) {
     const source = app.layout(`id:sidebar-usage-source >> nth=${n}`)!;
     expect(source.x).toBeGreaterThanOrEqual(pin.x);
     expect(source.x + source.width).toBeLessThanOrEqual(pin.x + pin.width);
@@ -260,28 +260,6 @@ test("the footer's Usage line shows the host's usage and opens the Usage modal, 
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count("id:usage-modal") === 0);
   await app.press("id:sidebar-usage-icon");
-  await app.waitFor("id:usage-modal");
-  app.dispose();
-});
-
-test("Azure rides in the Usage strip, not as the footer's last item; it hides on a host without a proxy", async () => {
-  // The default fixture host has no usage proxy: the strip has no Azure figure.
-  const refusing = await open(ENTRY, WINDOW);
-  await refusing.waitFor("id:sidebar-footer-bottom-line");
-  await refusing.wait(300);
-  expect(refusing.shows("id:sidebar-azure-costs")).toBe(false);
-  expect(refusing.shows("id:sidebar-usage >> text:$111")).toBe(false);
-  refusing.dispose();
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "azure-costs" } });
-  await app.waitFor("id:sidebar-usage");
-  // "$111.05" rounds to "$111" (7d, the default window), as the strip's last source.
-  await app.waitUntil(() => app.shows("id:sidebar-usage >> text:$111"));
-  expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $111 over 7d");
-  expect(app.shows("id:sidebar-azure-costs")).toBe(false);
-  // Claude and Azure share the pin's one line: 32 pt for two sources as for one.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  // The strip opens Usage, where the window is chosen.
-  await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
   app.dispose();
 });

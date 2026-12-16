@@ -117,8 +117,6 @@ import i_check_2_2 from "../../../assets/icons/lucide-2.2/check.svg";
 import i_x_2_2 from "../../../assets/icons/lucide-2.2/x.svg";
 import i_pin_filled from "../../../assets/icons/lucide-filled/pin.svg";
 import i_square_filled from "../../../assets/icons/lucide-filled/square.svg";
-import i_architect from "../../../assets/icons/custom/architect.svg";
-import i_azure from "../../../assets/icons/custom/azure.svg";
 import i_bifrost from "../../../assets/icons/custom/bifrost.svg";
 import i_chat from "../../../assets/icons/custom/chat.svg";
 import i_claude from "../../../assets/icons/custom/claude.svg";
@@ -253,7 +251,7 @@ export const LUCIDE_ICON_NAMES = [
 ] as const;
 
 /** The brand marks and the Ink & Signal mockup's glyphs. */
-export const CUSTOM_ICON_NAMES = ["architect", "azure", "bifrost", "chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
+export const CUSTOM_ICON_NAMES = ["bifrost", "chat", "claude", "code", "dots", "dots-vertical", "effort-level-1", "effort-level-2", "effort-level-3", "effort-level-4", "effort-level-5", "gauge", "gemini", "hoorse-logo", "openai", "opencode", "opendesign", "panel", "sidebar", "tasks", "work"] as const;
 
 export type LucideIconName = (typeof LUCIDE_ICON_NAMES)[number];
 export type CustomIconName = (typeof CUSTOM_ICON_NAMES)[number];
@@ -370,8 +368,6 @@ export const ICON_ASSETS: Record<IconName, ImageAsset> = {
   "x": i_x,
   "zoom-in": i_zoom_in,
   "zoom-out": i_zoom_out,
-  "architect": i_architect,
-  "azure": i_azure,
   "bifrost": i_bifrost,
   "chat": i_chat,
   "claude": i_claude,

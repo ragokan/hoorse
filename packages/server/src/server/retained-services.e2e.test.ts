@@ -101,6 +101,35 @@ test("retired marks RPCs leave legacy files and the socket untouched", async () 
   }
 });
 
+test("a retired Azure costs request from an older app gets an unsupported refusal and the socket stays open", async () => {
+  const daemon = await createTestHoorseDaemon();
+  const socket = await openSessionSocket(daemon.port);
+  try {
+    const requestType = "azure.costs.get.request";
+    socket.send({
+      type: requestType,
+      requestId: requestType,
+      window: "7d",
+      refresh: false,
+    } as unknown as SessionInboundMessage);
+    await waitFor(() =>
+      expect(
+        socket.messages.find(
+          ({ payload }) => "requestId" in payload && payload.requestId === requestType,
+        ),
+      ).toMatchObject({
+        type: "rpc_error",
+        payload: { requestId: requestType, requestType, code: "unsupported" },
+      }),
+    );
+    socket.send({ type: "daemon.get_status.request", requestId: "still-connected" });
+    expect(await socket.reply("daemon.get_status.response", "still-connected")).toBeDefined();
+  } finally {
+    await socket.close();
+    await daemon.close();
+  }
+});
+
 test("config RPC keeps unapplied startup edits pending across reloads and clears a reversion", async () => {
   const fixture = await createIsolatedService();
   const home = path.join(fixture.root, "hoorse");

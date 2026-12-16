@@ -10,7 +10,6 @@ import {
   MachineRemoteSnapshotResponse,
 } from "./machine.js";
 import { OpenDesignUsageRequest, OpenDesignUsageResponse } from "./opendesign.js";
-import { AzureCostsRequest, AzureCostsResponse } from "./azure-costs.js";
 import { GitInboundSchemas, GitOutboundSchemas } from "./git.js";
 import { ProblemEntrySchema } from "./problem-log.js";
 import { OpenCodeInboundSchemas, OpenCodeOutboundSchemas } from "./opencode/index.js";
@@ -269,7 +268,6 @@ export const SessionInboundMessageSchema = type.or(
   MachineListRequest,
   MachineRemoteSnapshotRequest,
   OpenDesignUsageRequest,
-  AzureCostsRequest,
   ...GitInboundSchemas,
   DaemonConfigReloadRequestSchema,
   DaemonLogsListRequestSchema,
@@ -539,7 +537,6 @@ export const SessionOutboundMessageSchema = type.or(
   MachineListResponse,
   MachineRemoteSnapshotResponse,
   OpenDesignUsageResponse,
-  AzureCostsResponse,
   ...GitOutboundSchemas,
   DaemonConfigReloadResponseSchema,
   DaemonLogsListResponseSchema,
@@ -643,7 +640,6 @@ const SESSION_INBOUND_TAGS = {
   "machine.icon.request": true,
   "machine.list.request": true,
   "machine.remote.snapshot.request": true,
-  "azure.costs.get.request": true,
   "git.repos.request": true,
   "git.status.request": true,
   "git.diff.request": true,
@@ -691,7 +687,6 @@ const SESSION_OUTBOUND_TAGS = {
   "machine.icon.response": true,
   "machine.list.response": true,
   "machine.remote.snapshot.response": true,
-  "azure.costs.get.response": true,
   "git.repos.response": true,
   "git.status.response": true,
   "git.diff.response": true,

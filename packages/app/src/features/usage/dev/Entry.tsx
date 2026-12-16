@@ -19,8 +19,6 @@
 //   reading (the Claude pool's fixture host has the key), "hidden" null (no OpenDesign account on the host),
 //   "error" a failing read, "stale" a reading the daemon
 //   marks last known (`stale: true`), "reopen" a reading that is gone from the second read on. Default "hidden".
-// Storage "@hoorse:dev/usage-azure": "reports" (the daemon answers Azure costs), "down" (every read fails)
-//   or "none"/unset (no usage proxy on the host, the default).
 // Storage "@hoorse:dev/usage-opencode": what `GET /api/experimental/usage/limits` answers: "go" a Go
 //   reading (rolling 23%, weekly 41%), "hidden" `data: null` (no workspace), "nogo" a workspace without
 //   Go, "error" every read failing, "failafter" a Go reading whose later reads fail (the last-known
@@ -32,7 +30,6 @@ import { effect, mount, Storage, untracked, View } from "nsh";
 import { navigate, HoorseApp, route, runAction, SidebarSlot, type Route } from "../../../app";
 import { createFixtureCore, FakeCallError, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
-import type { AzureCostReport } from "@hoorse/protocol/azure-costs";
 import type { CcProxyWindow } from "@hoorse/protocol/cc-proxy";
 import { IconButton } from "../../../ui";
 import { registerSettingsFeature } from "../../settings";
@@ -44,15 +41,10 @@ export const POOL_KEY = "@hoorse:dev/usage-pool";
 export const GRANTS_KEY = "@hoorse:dev/usage-grants";
 export const HOSTS_KEY = "@hoorse:dev/usage-hosts";
 export const OPENDESIGN_KEY = "@hoorse:dev/usage-opendesign";
-export const AZURE_KEY = "@hoorse:dev/usage-azure";
 export const OPENCODE_KEY = "@hoorse:dev/usage-opencode";
 export const READS_KEY = "@hoorse:dev/usage-reads";
 const TONE_KEY = "@hoorse:dev/usage-tone";
 export const UNSUPPORTED = { code: "unsupported", message: "This host reads the Claude pool through OpenCode now" };
-export const AZURE_REPORTS: Partial<Record<"24h" | "7d" | "30d", AzureCostReport>> = {
-  "24h": { window: "24h", totals: { requests: 979, errors: 17, cost_usd: 49.5927 }, readAt: 1_000 },
-  "7d": { window: "7d", totals: { requests: 1955, errors: 0, cost_usd: 210.125 }, readAt: 1_000 },
-};
 
 /** The named usage-tone frames the dev checks and screenshots ask for, as percent used (see TONE_KEY). */
 const presetTones: Record<string, number> = { low: 40, warn: 70, high: 92, full: 100, edge85: 85, edge86: 86, edge59: 59, edge60: 60, edge99: 99 };
@@ -76,8 +68,6 @@ function DevSidebar() {
       <View class="flex-row items-center px-2 py-1.5" testID="sidebar-footer-bottom-line">
         <IconButton icon="gauge" accessibilityLabel="Usage" testID="sidebar-usage-icon" onPress={() => runAction("usage.open")} />
         <View class="flex-1" />
-        {/* The footer's last item, as sidebar/components/Footer.tsx mounts it. */}
-
       </View>
     </View>
   );
@@ -104,13 +94,12 @@ void Promise.all([
   Storage.getItem(GRANTS_KEY),
   Storage.getItem(HOSTS_KEY),
   Storage.getItem(OPENDESIGN_KEY),
-  Storage.getItem(AZURE_KEY),
   Storage.getItem(OPENCODE_KEY),
   Storage.getItem(READS_KEY),
   Storage.getItem(TONE_KEY),
 ])
-  .catch(() => [null, null, null, null, null, null, null, null, null, null] as const)
-  .then(([rawRoute, open, pool, grants, hosts, opendesign, azure, opencode, reads, tone]) => {
+  .catch(() => [null, null, null, null, null, null, null, null, null] as const)
+  .then(([rawRoute, open, pool, grants, hosts, opendesign, opencode, reads, tone]) => {
     let target: Route | null = null;
     try {
       if (rawRoute) target = JSON.parse(rawRoute) as Route;
@@ -165,10 +154,6 @@ void Promise.all([
     if (opendesign === "error") fixture.daemon.opendesign = "error";
     if (grants === "read-only") fixture.daemon.grants.set(fixture.daemon.grants().filter((grant) => grant !== "daemon.manage"));
     const transport = fixtureTransport(core);
-    // The daemon's Azure costs: "none" (default) a host without a usage proxy; "down" every read failing;
-    // "reports" the recorded estimates (24h $49.59, 7d $210.13, 30d — while 30d has no report).
-    if (azure === "reports") fixture.daemon.azureCosts = AZURE_REPORTS;
-    else if (azure === "down") fixture.daemon.azureCosts = "down";
     // OpenCode Go over the route tunnel: "go" a reading, "hidden" (default) data null, "nogo" a
     // workspace without Go, "error" every read failing, "failafter" a reading then failing reads
     // (the card keeps it with its last-known note).
@@ -211,7 +196,6 @@ void Promise.all([
         return undefined;
       });
       fixture.daemon.opendesign = "error";
-      fixture.daemon.azureCosts = "down";
     }
     mount(() => (
       <HoorseApp core={core}>

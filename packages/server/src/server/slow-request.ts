@@ -165,7 +165,6 @@ export function describeSlowRequest(input: {
   if (
     input.requestType === "machine.list.request" ||
     input.requestType === "machine.remote.snapshot.request" ||
-    input.requestType === "azure.costs.get.request" ||
     input.requestType === "usage.opendesign.get.request"
   )
     return { level: "info", fields };

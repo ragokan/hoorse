@@ -40,13 +40,13 @@ export function useMinuteClock(): () => number {
 
 /**
  * The quota source's mark: the Claude pool in Claude's orange (as the composer's model picker draws it), OpenCode, the
- * OpenDesign account and Azure muted.
+ * OpenDesign account muted.
  */
 export function UsageSourceIcon(props: { sourceId: UsageSourceId; size: number }) {
   return <Icon name={props.sourceId as IconName} size={props.size} color={props.sourceId === "claude" ? "status-warning" : "foreground-muted"} />;
 }
 
-export type UsageSourceId = "claude" | "opencode" | "opendesign" | "azure";
+export type UsageSourceId = "claude" | "opencode" | "opendesign";
 
 /** A window row's accessibility label: its pin label, value and trailing reset facts. */
 export function usageWindowRowLabel(input: {

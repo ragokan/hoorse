@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove Azure from the TUI's Usage section. `usage.sidebar.get` no longer reads azure-usage-proxy or answers an `azure` source (so the `usd` unit and the dollar figure are gone), the `./azure-costs` export that Hoorse's daemon imported is removed, and the TUI leaves out an `azure` source if an older plugin still answers one. Claude, OpenCode Go and OpenDesign are unchanged.
 - Move into the Hoorse repository as hoorse-oc-plugin (oc-plugin), `packages/oc-plugin`. Hosts load it from a Hoorse checkout (`packages/oc-plugin` in `~/coding/hoorse-live`); Hoorse's gate and GitHub CI run its checks and tests, and its own CI runner is gone. `bun run test` runs the tests under a private home and PATH. Every runtime identity stays `opencode-improved` (README, Runtime identities), so stored data, clients and config keep working. The remote pool relay's unreachable error now starts with `oc-plugin:`.
 - Remove the `permanent` subagent option. Every delegated child is eligible for automatic archive after ten idle minutes when terminally finished, and a follow-up to an automatically archived child revives it. Stored edges are read without `permanent`, whether the row carries the flag or omits it, and the flag is ignored. No policy row is written, and old `delegation/policy/` rows are left unread. An older caller's `permanent` argument is stripped by native input repair like other retired arguments.
 - Pin cc-proxy to `31648e1`, which names Hoorse in its comments and Keychain test vectors; `arktype.config.ts` stays identical to its copy.

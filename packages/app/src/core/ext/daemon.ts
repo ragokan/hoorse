@@ -6,7 +6,6 @@
 // time so a replaced client is picked up); fixtures register a fake with `setExtDaemon`.
 import type { DaemonClient } from "../client/daemon-client";
 import type { CcProxyCheck, CcProxyQuota } from "@hoorse/protocol/cc-proxy";
-import type { AzureCostReport, AzureCostWindow } from "@hoorse/protocol/azure-costs";
 import type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import type { DaemonLogsListResponse, ProblemLogTarget } from "@hoorse/protocol/messages";
 import type { OpenDesignQuota } from "@hoorse/protocol/opendesign";
@@ -56,11 +55,6 @@ export interface ExtDaemon {
   getRemoteMachineSnapshot(remote: string, sort: MachineSort): Promise<RemoteMachineSnapshotReply>;
   getOpenDesignUsage(options?: { refresh?: boolean }): Promise<OpenDesignUsageReply>;
   getMachineIcon(key: string): Promise<MachineIconResult>;
-  /**
-   * `azure.costs.get.request`: one window of the host's Azure costs, or null when the host has no usage
-   * proxy to read. A refused or failed read throws.
-   */
-  getAzureCosts(window: AzureCostWindow, options?: { refresh?: boolean }): Promise<AzureCostReport | null>;
   getDaemonStatus(): Promise<DaemonStatus>;
   restartServer(reason?: string): Promise<unknown>;
   listDaemonLogs(options?: { timeout?: number }): Promise<HostLogsListing>;
@@ -93,7 +87,6 @@ export function liveExtDaemon(client: () => DaemonClient | null): ExtDaemon {
     getRemoteMachineSnapshot: (remote, sort) => require().getRemoteMachineSnapshot(remote, sort) as Promise<RemoteMachineSnapshotReply>,
     getOpenDesignUsage: (options) => require().getOpenDesignUsage(options) as Promise<OpenDesignUsageReply>,
     getMachineIcon: (key) => require().getMachineIcon(key) as Promise<MachineIconResult>,
-    getAzureCosts: (window, options) => require().getAzureCosts(window, options) as Promise<AzureCostReport | null>,
     getDaemonStatus: async () => {
       const current = require();
       const info = current.getLastServerInfoMessage();

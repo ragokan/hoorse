@@ -1,5 +1,4 @@
 import type { MachineSort } from "@hoorse/protocol/machine";
-import type { AzureCostWindow } from "@hoorse/protocol/azure-costs";
 import type { GitDiffResponse, GitStatusResponse } from "@hoorse/protocol/git";
 export type { TimelineReadKind } from "./opencode/tunnel.js";
 import { BinaryFileReads, type FileReadResult } from "./file-reads.js";
@@ -1803,15 +1802,6 @@ export class DaemonClient {
       sort,
     });
     return result;
-  }
-  /** One window of the host's Azure costs; null when the host has no usage proxy to read. */
-  async getAzureCosts(window: AzureCostWindow, options: { refresh?: boolean } = {}) {
-    const { report } = await this.call({
-      type: "azure.costs.get.request",
-      window,
-      refresh: options.refresh === true,
-    });
-    return report;
   }
   async getMachineIcon(key: string) {
     const { requestId: _requestId, ...icon } = await this.call({

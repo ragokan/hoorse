@@ -44,25 +44,15 @@ const SOURCES: UsageSource[] = [
     ],
   },
   {
-    id: "azure",
-    label: "Azure",
-    unit: "usd",
+    id: "opendesign",
+    label: "OpenDesign",
+    unit: "percent",
     windows: [
-      { label: "1d", value: 10.2 },
-      { label: "7d", value: 250 },
+      { label: "5h", value: 12 },
+      { label: "7d", value: 40 },
     ],
   },
 ];
-
-const OPENDESIGN: UsageSource = {
-  id: "opendesign",
-  label: "OpenDesign",
-  unit: "percent",
-  windows: [
-    { label: "5h", value: 12 },
-    { label: "7d", value: 40 },
-  ],
-};
 
 type Answer<T> = () => Promise<T>;
 const down = () => Promise.reject(new Error("down"));
@@ -180,7 +170,7 @@ test("with the built-in Context off, Context and then Usage come first in the si
   const nodes = mount(prepend!)!();
   expect(nodes.map(lines)).toEqual([
     ["Context", "12,345 tokens", "6% used", "$1.50 spent"],
-    ["Usage", "Claude 5h %29 / 7d [warning:%80]", "Azure  1d $10 / 7d $250"],
+    ["Usage", "Claude     5h %29 / 7d [warning:%80]", "OpenDesign 5h %12 / 7d %40"],
   ]);
   // Nothing about the session's Work, so the always-on prepend is just the old two sections.
   stop();
@@ -193,7 +183,7 @@ test("with the built-in Context on, Usage alone goes after the built-in sections
   const [prepend, append] = fake.claims;
   // The prepend always draws; with no Work for this session it is empty here.
   expect(mount(prepend!)!().map(lines)).toEqual([]);
-  expect(mount(append!)!().map(lines)).toEqual([["Usage", "Azure 1d $10 / 7d $250"]]);
+  expect(mount(append!)!().map(lines)).toEqual([["Usage", "OpenDesign 5h %12 / 7d %40"]]);
   stop();
 });
 
@@ -254,11 +244,11 @@ test("nodes are kept while the figures hold, rebuilt when one changes, and a sec
   stop();
 });
 
-test("OpenCode Go comes before OpenDesign and Azure, keeps its figures through a failed read, and leaves with the plan", async () => {
+test("OpenCode Go comes before OpenDesign, keeps its figures through a failed read, and leaves with the plan", async () => {
   const meter = (percent: number, limited = false) => ({ percent, limited, resetsAt: 0 });
   const go = { rolling: meter(3), weekly: meter(64, true), monthly: meter(20) };
   const fake = fakeContext(
-    [async () => ({ sources: [OPENDESIGN, ...SOURCES] })],
+    [async () => ({ sources: SOURCES })],
     [async () => ({ data: { go } }), down, async () => ({ data: null })],
   );
   let tick: (() => Promise<void>) | undefined;
@@ -273,21 +263,34 @@ test("OpenCode Go comes before OpenDesign and Azure, keeps its figures through a
     "Claude     5h %29 / 7d [warning:%80]",
     "OpenCode   5h %3  / 7d [error:%100]",
     "OpenDesign 5h %12 / 7d %40",
-    "Azure      1d $10 / 7d $250",
   ];
   expect(view().map(lines)).toEqual([withGo]);
   await tick!();
   expect(view().map(lines)).toEqual([withGo]);
   await tick!();
   expect(view().map(lines)).toEqual([
-    [
-      "Usage",
-      "Claude     5h %29 / 7d [warning:%80]",
-      "OpenDesign 5h %12 / 7d %40",
-      "Azure      1d $10 / 7d $250",
-    ],
+    ["Usage", "Claude     5h %29 / 7d [warning:%80]", "OpenDesign 5h %12 / 7d %40"],
   ]);
   expect(fake.limitsCalls).toHaveLength(3);
+  stop();
+});
+
+test("a source this version does not draw, such as the Azure costs an older plugin still answers, is left out", async () => {
+  const retired = {
+    id: "azure",
+    label: "Azure",
+    unit: "usd",
+    windows: [{ label: "1d", value: 10.2 }],
+  };
+  const fake = fakeContext([
+    async () => ({ sources: [SOURCES[0]!, retired as unknown as UsageSource] }),
+  ]);
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => false });
+  await Bun.sleep(0);
+  expect(fake.store.sources.map((source) => source.id)).toEqual(["claude"]);
+  expect(mount(fake.claims[1]!)!().map(lines)).toEqual([
+    ["Usage", "Claude 5h %29 / 7d [warning:%80]"],
+  ]);
   stop();
 });
 

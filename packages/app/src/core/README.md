@@ -880,8 +880,8 @@ const averages = sidebarUsageAverages(host, deviceSettings().usage);  // tracked
 hostClaudePool(host);                            // ReadState<CcProxyQuota>
 ```
 
-- **Order.** The Claude pool is this row's only figure (the sidebar strip adds OpenCode, OpenDesign
-  and Azure itself). A failed pool read shows "Claude: cc-proxy not running" (or the reason).
+- **Order.** The Claude pool is this row's only figure (the sidebar strip adds OpenCode and OpenDesign
+  itself). A failed pool read shows "Claude: cc-proxy not running" (or the reason).
 - **Claude pool path.** The newest deployed app reads it through the plugin
   (`ccproxy.quota.get`), made stale by `rpc.opencode-improved.ccproxy.event`. While it reports
   `unavailable`/`timeout` it reads again after 5 s, doubling up to 60 s. The installed daemon refuses

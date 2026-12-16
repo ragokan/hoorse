@@ -41,8 +41,6 @@ export async function isolatedOpenCode(
   options: {
     plugins?: OpenCodeConfig["plugins"];
     version?: string;
-    /** Extra provider configuration for the fake model's, such as a provider a test reads. */
-    providers?: OpenCodeConfig["providers"];
   } = {},
 ) {
   // Every prompt any case sends gets the same reply, so no file counts the prompts of the others.
@@ -55,7 +53,6 @@ export async function isolatedOpenCode(
       binary,
       config: {
         ...model.config,
-        providers: { ...model.config.providers, ...options.providers },
         plugins: options.plugins,
         // Match normal global policy; unrelated startup problems would contaminate fixtures.
         agents: { general: { disabled: true }, explore: { disabled: true } },
