@@ -601,7 +601,8 @@ export function AddProjectFlow(props: AddProjectFlowProps) {
   // The result set the list shows. While a new query loads, the set it replaces stays until the new one lands (the
   // loading line still shows), so the list is never given an empty `each` between two sets and its height never
   // falls to 0 in between. Submitting, an error, a host away and other pages show nothing, as before.
-  const results = computed<{ page: string; rows: FlowRowOption[] } | null>((previous) => {
+  const results = computed<{ page: string; rows: FlowRowOption[] } | null>(
+    (previous: { page: string; rows: FlowRowOption[] } | null | undefined) => {
     const page = pageKind();
     if (showRows()) return { page, rows: rows() };
     const keeps = hostReads() === "online" && loading() && !isSubmitting() && !queryError() && previous?.page === page;

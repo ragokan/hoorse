@@ -52,7 +52,7 @@ export function resolveDesktopDivisionLayout(input: {
 }
 
 /** The window's geometry on iOS and Android (`useWindowLayout()`), null elsewhere. Reactive. */
-export const windowLayout = computed<WindowLayout | null>(() => {
+export const windowLayout = computed<WindowLayout | null>((): WindowLayout | null => {
   if (!isNative) return null;
   const size = windowSize();
   return {
