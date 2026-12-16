@@ -39,7 +39,7 @@ export interface SelectOption {
  * max height 400, rows inside 4 pt of vertical padding. No motion: the desktop combobox shows at once
  * once placed.
  */
-export const LIST_POPUP_CLASS = "bg-surface0 border border-border rounded-lg shadow-md max-h-[400px] overflow-hidden";
+export const LIST_POPUP_CLASS = "bg-surface0 border border-border rounded-(--radius-legacy-8) shadow-md max-h-[400px] overflow-hidden";
 export const POPUP_STARTING_CLASS = "opacity-0 scale-[0.97]";
 
 /**
@@ -117,7 +117,7 @@ export function SelectTrigger(props: SelectTriggerProps) {
     <View
       class={cx(
         "flex-row items-center gap-2 bg-surface2 border border-transparent",
-        size() === "sm" ? "min-h-8 px-3 rounded-md" : "min-h-11 px-4 rounded-lg",
+        size() === "sm" ? "min-h-8 px-3 rounded-(--radius-small)" : "min-h-11 px-4 rounded-(--radius-control)",
         "hover:bg-surface3 active:outline-2 active:outline-accent active:outline-offset-1",
         "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1",
         "aria-expanded:outline-2 aria-expanded:outline-accent aria-expanded:outline-offset-1",
@@ -350,9 +350,9 @@ export interface DropdownTriggerProps {
 export function DropdownTrigger(props: DropdownTriggerProps) {
   const size = () => props.size ?? "sm";
   const geometry = {
-    xs: "min-h-[30px] px-3 rounded-xl",
-    sm: "min-h-8 px-3 rounded-xl",
-    md: "min-h-11 px-4 rounded-xl",
+    xs: "min-h-[30px] px-3 rounded-(--radius-legacy-12)",
+    sm: "min-h-8 px-3 rounded-(--radius-legacy-12)",
+    md: "min-h-11 px-4 rounded-(--radius-legacy-12)",
   } as const;
   const iconSize = { xs: 12, sm: 14, md: 16 } as const;
   return (
@@ -409,7 +409,7 @@ export function Combobox(props: ComboboxProps) {
       class={cx(
         "flex-row items-center gap-2 bg-surface2 border border-transparent hover:bg-surface3",
         "focus-within:outline-2 focus-within:outline-accent focus-within:outline-offset-1",
-        "min-h-11 px-4 rounded-lg",
+        "min-h-11 px-4 rounded-(--radius-control)",
       )}
       inputClass={cx("min-w-0 flex-1 p-0 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base)}
       popupClass={listPopupClass(LIST_POPUP_CLASS)}

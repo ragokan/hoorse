@@ -50,7 +50,7 @@ function SectionHeader(props: { label: string; note?: string }): JSX.Element {
 function GhFooter(props: { note: string }): JSX.Element {
   return (
     <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID="work-gh-note">
-      <View class="size-[6px] shrink-0 rounded-lg bg-foreground-muted" />
+      <View class="size-[6px] shrink-0 rounded-(--radius-round) bg-foreground-muted" />
       <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.note}
       </UiText>
@@ -109,7 +109,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const surface = () => {
     if (props.variant === "tab" || props.variant === "sheet") return "grow";
     return cx(
-      "w-[240px] shrink-0 rounded-[10px] border bg-surface1",
+      "w-[240px] shrink-0 rounded-(--radius-legacy-10) border bg-surface1",
       props.variant === "popover" ? cx("border-border-accent-over-page", SHADOW_CLASS.lg) : "border-border-over-page",
     );
   };

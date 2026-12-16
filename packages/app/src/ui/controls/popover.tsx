@@ -36,10 +36,10 @@ export function popupAnimationProps(animation: PopupAnimation): {
 }
 
 /** Floating surface (hover cards, menus): `surface1`, 1 px `border` (the faint line), radius 8, shadow md. */
-export const POPOVER_CLASS = "bg-surface1 border border-border rounded-lg shadow-md overflow-hidden";
+export const POPOVER_CLASS = "bg-surface1 border border-border rounded-(--radius-legacy-8) shadow-md overflow-hidden";
 /** POPOVER_CLASS in two parts, for a card whose own view takes the border (HoverCard `watchesPresses={false}`). */
-const POPOVER_FRAME_CLASS = "bg-surface1 rounded-lg shadow-md overflow-hidden";
-const POPOVER_BORDER_CLASS = "border border-border rounded-lg";
+const POPOVER_FRAME_CLASS = "bg-surface1 rounded-(--radius-legacy-8) shadow-md overflow-hidden";
+const POPOVER_BORDER_CLASS = "border border-border rounded-(--radius-legacy-8)";
 
 export interface PopoverProps {
   /** What opens it, which it is placed against. With `anchor` it is drawn as it is and opens nothing (optional). */

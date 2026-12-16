@@ -190,7 +190,7 @@ function CardDialog(p: { dialog: DialogProps }) {
       closeOnBackdropPress={props.dismissible !== false}
       closeOnSwipe={props.dismissible !== false}
       backdropClass={SHEET_BACKDROP_CLASS}
-      class="m-auto overflow-hidden rounded-xl border border-border-accent-over-page bg-surface1"
+      class="m-auto overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1"
       style={{ width: width(), maxHeight: cardMaxHeight(), height: props.height, translate: [0, y] }}
     >
       <DialogContent dialog={props} />
@@ -254,7 +254,7 @@ function DialogHeader(p: { dialog: DialogProps }) {
           role="button"
           accessibilityLabel="Close"
           testID={props.testID ? `${props.testID}-close` : undefined}
-          class="group rounded-lg p-2"
+          class="group rounded-(--radius-control) p-2"
           hitSlop={dialogCloseHitSlop()}
           onPress={props.onClose}
         >

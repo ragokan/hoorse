@@ -1,5 +1,6 @@
 import { Canvas, createMotion, Easing, token, View } from "nsh";
 import { indicatorPhase, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
+import { circleRadius } from "../shape/radius";
 import type { ColorToken } from "../text";
 
 export interface SpinnerProps {
@@ -109,7 +110,7 @@ export function SyncedLoader(props: { size?: number; color?: ColorToken }) {
               position: "absolute",
               width: dot(),
               height: dot(),
-              borderRadius: dot() / 2,
+              borderRadius: circleRadius(dot()),
               left: (i % 2) * (dot() + gap()),
               top: Math.floor(i / 2) * (dot() + gap()),
               opacity: opacities[i],

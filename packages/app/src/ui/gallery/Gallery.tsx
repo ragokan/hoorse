@@ -94,7 +94,7 @@ function ButtonsPage() {
       <Section title="Tooltip and Kbd">
         <Row>
           <View
-            class="rounded-md border border-border px-2 py-1"
+            class="rounded-(--radius-small) border border-border px-2 py-1"
             testID="tooltip-trigger"
             tooltip={<TooltipContent label="Open command center" keys={["mod", "k"]} />}
           >
@@ -152,7 +152,7 @@ function TypographyPage() {
           <Each of={["sm", "md", "lg"] as const}>
             {(level) => (
               <View
-                class={cx("size-16 items-center justify-center rounded-lg bg-surface2", SHADOW_CLASS[level()])}
+                class={cx("size-16 items-center justify-center rounded-(--radius-control) bg-surface2", SHADOW_CLASS[level()])}
                 android={{ elevation: SHADOW_ELEVATION[level()] }}
                 testID={`gallery-shadow-${level()}`}
               >
@@ -178,7 +178,7 @@ function TypographyPage() {
           <Each of={["surface0", "surface1", "surface2", "surface3", "surface4", "surface-sidebar", "surface-well", "accent", "border", "border-accent"] as const}>
             {(name) => (
               <View class="items-center gap-1">
-                <View class={`size-12 rounded-lg border border-border bg-${name()}`} />
+                <View class={`size-12 rounded-(--radius-control) border border-border bg-${name()}`} />
                 <Caption>{name()}</Caption>
               </View>
             )}
@@ -196,7 +196,7 @@ function IconsPage() {
         <View class="flex-row flex-wrap gap-1">
           <Each of={LUCIDE_ICON_NAMES}>
             {(name) => (
-              <View class="size-7 items-center justify-center rounded-md" tooltip={<TooltipContent label={name()} />}>
+              <View class="size-7 items-center justify-center rounded-(--radius-small)" tooltip={<TooltipContent label={name()} />}>
                 <Icon name={name()} size="md" color="foreground" />
               </View>
             )}
@@ -343,7 +343,7 @@ export function Gallery(props: { initial?: string }) {
               testID={`nav-${s().id}`}
               accessibilityLabel={s().title}
               selected={current() === s().id}
-              class="h-7 justify-center rounded-md px-2 hover:bg-surface-sidebar-hover selected:bg-surface-sidebar-selected"
+              class="h-7 justify-center rounded-(--radius-small) px-2 hover:bg-surface-sidebar-hover selected:bg-surface-sidebar-selected"
               onPress={() => current.set(s().id)}
             >
               <UiText size="base">{s().title}</UiText>

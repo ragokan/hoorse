@@ -94,7 +94,7 @@ export function ProjectColorPicker(props: {
           testID={`${prefix()}-default`}
           disabled={props.disabled}
           class={cx(
-            "flex-row items-center justify-center rounded-lg border-2 px-3",
+            "flex-row items-center justify-center rounded-(--radius-control) border-2 px-3",
             isDefault() ? "border-foreground bg-surface2" : "border-border",
           )}
           style={{ height: size() }}
@@ -112,7 +112,7 @@ export function ProjectColorPicker(props: {
             testID={`${prefix()}-image`}
             disabled={props.disabled || props.pickingImage}
             class={cx(
-              "flex-row items-center justify-center gap-1.5 rounded-lg border-2 px-3",
+              "flex-row items-center justify-center gap-1.5 rounded-(--radius-control) border-2 px-3",
               hasImage() ? "border-foreground bg-surface2" : "border-border",
             )}
             style={{ height: size() }}

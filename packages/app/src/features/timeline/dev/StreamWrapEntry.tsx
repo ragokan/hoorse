@@ -26,7 +26,7 @@ function Page() {
   const streaming = signal(true);
   return (
     <View class="flex-1 bg-surface0 px-4 pt-6">
-      <View testID="settle" class="rounded-md bg-surface2 px-2 py-1" onPress={() => streaming.set(false)}>
+      <View testID="settle" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => streaming.set(false)}>
         <Text class="text-foreground">Settle</Text>
       </View>
       <View testID="reply">

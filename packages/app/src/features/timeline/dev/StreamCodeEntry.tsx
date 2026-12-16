@@ -26,7 +26,7 @@ function StreamPage() {
   return (
     <View class="flex-1" testID="stream-page">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="stream-grow" class="rounded-md bg-surface2 px-2 py-1" onPress={grow}>
+        <View testID="stream-grow" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={grow}>
           <Text class="text-foreground">Grow</Text>
         </View>
       </View>

@@ -222,7 +222,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
           markEdited(null);
         }}
       >
-        <View class={cx("items-center justify-center rounded-sm border", useTls() ? "border-accent bg-accent" : "border-foreground/30")} style={{ width: 22, height: 22 }}>
+        <View class={cx("items-center justify-center rounded-(--radius-legacy-2) border", useTls() ? "border-accent bg-accent" : "border-foreground/30")} style={{ width: 22, height: 22 }}>
           <If when={useTls()}>
             <View testID="direct-ssl-toggle-checked">
               <Icon name="check" size={14} color="accent-foreground" />
@@ -255,7 +255,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
             focusable
             accessibilityLabel={passwordVisible() ? "Hide password" : "Show password"}
             testID="direct-password-visibility-toggle"
-            class="items-center justify-center rounded-lg border border-transparent bg-surface2"
+            class="items-center justify-center rounded-(--radius-control) border border-transparent bg-surface2"
             style={{ width: 44, height: 44 }}
             onPress={() => passwordVisible.set(!passwordVisible())}
           >

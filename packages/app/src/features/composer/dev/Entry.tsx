@@ -435,7 +435,7 @@ function DevSessionScreen(props: ScreenProps<"session">) {
           hostId={props.route.hostId}
           sessionId={props.route.sessionId}
           dock={
-            <View class="rounded-lg border border-border bg-surface1 px-3 py-2" testID="dev-dock">
+            <View class="rounded-(--radius-legacy-8) border border-border bg-surface1 px-3 py-2" testID="dev-dock">
               <Text class="text-foreground-muted">Dock slot (the timeline's permission and question cards)</Text>
             </View>
           }

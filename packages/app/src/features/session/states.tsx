@@ -213,7 +213,7 @@ export function TimelineSyncStatus(props: { sync: TimelineSyncState; /** The flo
           <View class="w-[92%] max-w-[480px] items-center" style={{ pointerEvents: "box-none" }}>
             <View
               role="alert"
-              class="max-w-full flex-row items-center gap-2 self-center rounded-xl border border-border bg-surface0 px-3 py-2 shadow-md"
+              class="max-w-full flex-row items-center gap-2 self-center rounded-(--radius-container) border border-border bg-surface0 px-3 py-2 shadow-md"
               testID={`agent-${kind()}-toast`}
             >
               <View class="items-center justify-center">

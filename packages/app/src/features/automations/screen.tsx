@@ -226,7 +226,7 @@ function AutomationList(props: {
   const content = () => {
     if (props.rows.length)
       return (
-        <View class="overflow-hidden rounded-lg border border-border-over-page bg-surface1" testID="automations-card">
+        <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1" testID="automations-card">
           <Each of={props.rows as AutomationRow[]} key={(row) => `${row.host.serverId}:${row.automation.id}`}>
             {(row, index) => (
               <AutomationListRow

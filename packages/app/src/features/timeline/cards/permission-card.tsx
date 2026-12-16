@@ -197,13 +197,13 @@ export function PermissionRequestCard(props: PermissionRequestCardProps) {
   };
   return (
     <View
-      class={`gap-2 overflow-hidden rounded-xl border border-border-accent-over-page bg-surface1 pt-2 pb-[7px] md:rounded-xl ${SHADOW_CLASS.lg}`}
+      class={`gap-2 overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1 pt-2 pb-[7px] md:rounded-(--radius-container) ${SHADOW_CLASS.lg}`}
       android={{ elevation: SHADOW_ELEVATION.lg }}
       testID="permission-request-card"
     >
       {/* The header: the tool's glyph in an orange tile, the title, the resources on its line while they fit, an edit's counts at the end. */}
       <View class={`flex-row flex-wrap items-center gap-x-2.5 gap-y-1 ${SECTION_INSET}`}>
-        <View class="size-6 items-center justify-center rounded-[7px] bg-status-warning-tint">
+        <View class="size-6 items-center justify-center rounded-(--radius-legacy-7) bg-status-warning-tint">
           <Icon name={TOOL_CALL_ICONS[resolveToolCallIconName(props.request.action, detail())]} size="sm" color="status-warning" />
         </View>
         {/* Book, as the question card's question: the stream's step draws it at 550, a step over the card's 500 text. */}

@@ -2,6 +2,7 @@
 // (src/app/platform/form-factor.ts, a leaf module: importing it makes no cycle); nothing here re-derives them.
 import { isCompact, touchPrimaryPointer as DEVICE_HAS_TOUCH_PRIMARY_POINTER } from "../../app/platform/form-factor";
 import { ICON_SIZE } from "../icons/Icon";
+import { radiusClass, type RadiusName } from "../shape/radius";
 
 /**
  * Every size comes in a touch value and a pointer value. Touch values follow Apple's Human Interface Guidelines
@@ -85,6 +86,13 @@ export function layoutClass(utility: string, value: LayoutValue): string {
 /** `layoutClass(utility, bySizing(sizes))`: a size's classes on this device. */
 export function sizingClass(utility: string, sizes: SizingValue): string {
   return layoutClass(utility, bySizing(sizes));
+}
+
+/** A radius in its two sizings as classes: `rounded-(--radius-container) md:rounded-(--radius-control)`, one class when both are the same. */
+export function sizingRadius(names: Record<ControlSizing, RadiusName>, touchPrimaryPointer: boolean = DEVICE_HAS_TOUCH_PRIMARY_POINTER): string {
+  const xs = names[resolveControlSizing({ compactLayout: true, touchPrimaryPointer })];
+  const md = names[resolveControlSizing({ compactLayout: false, touchPrimaryPointer })];
+  return xs === md ? radiusClass(xs) : `${radiusClass(xs)} md:${radiusClass(md)}`;
 }
 
 /** A breakpoint value for a prop or a style (an icon's size), as `resolveDensity` reads it. Reactive. */
@@ -230,7 +238,7 @@ export const TOOLBAR_STOP_GLYPH_SIZES: SizingValue = { touch: 15, pointer: ICON_
 
 /**
  * The sidebar's Usage pin (the quota indicator): 32 pt tall (from 36), with a 12 pt mark (from 14), a 3.5 pt meter
- * bar (from 4) resting on the line's bottom instead of centred, an 8 pt inline gap, 10 x 6 padding and a 9 pt radius.
+ * bar (from 4) resting on the line's bottom instead of centred, an 8 pt inline gap and 10 x 6 padding (its radius is `legacy-9`).
  * The same in both sizings; the touch hit slop (`verticalHitSlop`) and the footer rows' 6 pt margins keep the 44 pt
  * press area while the pin takes 4 pt less height.
  */
@@ -238,7 +246,6 @@ export const USAGE_PIN = {
   height: 32,
   paddingX: 10,
   paddingY: 6,
-  radius: 9,
   gap: 8,
   mark: ICON_SIZE.xs,
   barHeight: 3.5,

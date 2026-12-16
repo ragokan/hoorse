@@ -55,7 +55,7 @@ export const pillGlyphSize = (): number => (controlSizing() === "touch" ? 12.6 :
  * composerPillStyles.body (Ink & Signal's chip, the mockup's `.chip`): its 10.5 side padding less the 1 pt
  * hairline; `bodyActive` is surface2.
  */
-export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} rounded-lg`;
+export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} rounded-(--radius-control)`;
 export const PILL_HOVER_CLASS = "hover:bg-surface2 active:bg-surface2";
 
 const PANEL_MIN_WIDTH = 280;
@@ -222,7 +222,7 @@ export function ComposerTrackActions(props: { children: JSX.Element; divided?: b
   );
 }
 
-const ROW_CLASS = "flex-row items-center gap-2 mx-1 px-2 rounded-md";
+const ROW_CLASS = "flex-row items-center gap-2 mx-1 px-2 rounded-(--radius-small)";
 const rowGeometry = () => ({ minHeight: sizedValue({ touch: TOUCH_TARGET, pointer: 32 }), paddingVertical: sizedValue({ touch: 8, pointer: 4 }) });
 
 /**

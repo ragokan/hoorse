@@ -26,7 +26,7 @@ import { menuPresentation, menuPresentsAsPopup, type MenuCompactMode, pickerShee
  * 0.97 → 1 over 150 ms, linear; gone at once on close.
  */
 export const MENU_POPUP_CLASS =
-  "min-w-[180px] bg-surface1 border border-border rounded-lg shadow-md overflow-hidden py-1 transition duration-150 ease-linear";
+  "min-w-[180px] bg-surface1 border border-border rounded-(--radius-legacy-8) shadow-md overflow-hidden py-1 transition duration-150 ease-linear";
 export const MENU_STARTING_CLASS = "opacity-0 scale-[0.97]";
 
 /**
@@ -54,7 +54,7 @@ export const MENU_BACKDROP_CLASS = SHEET_BACKDROP_CLASS;
  */
 export const MENU_ITEM_CLASS =
   `group ${layoutClass("min-h", MENU_ITEM_HEIGHT)} flex-row items-center gap-2 mx-1` +
-  " px-2 py-1 border border-transparent rounded-md " +
+  " px-2 py-1 border border-transparent rounded-(--radius-small) " +
   "hover:bg-surface2 active:bg-surface2 focus:bg-surface2 aria-expanded:bg-surface2 disabled:opacity-50";
 
 export interface MenuProps {
@@ -388,7 +388,7 @@ export function Submenu(props: SubmenuProps) {
               </UiText>
             </If>
             <If when={props.indicator}>
-              <View class="size-1.5 rounded-lg bg-accent" />
+              <View class="size-1.5 rounded-(--radius-round) bg-accent" />
             </If>
             <Icon name="chevron-right" size={16} color="foreground-muted" />
           </View>

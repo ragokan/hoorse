@@ -22,7 +22,7 @@ export function TabsPage() {
   return (
     <View class="gap-6">
       <Section title="Tabs (side panel tab row)">
-        <View class="w-[640px] rounded-lg border border-border bg-surface-sidebar py-1.5">
+        <View class="w-[640px] rounded-(--radius-legacy-8) border border-border bg-surface-sidebar py-1.5">
           <Tabs
             tabs={tabs()}
             selected={selected()}
@@ -48,7 +48,7 @@ export function TabsPage() {
       </Section>
       <Section title="ScrollArea">
         <View class="w-[420px] flex-row">
-          <ScrollArea class="h-40 flex-1 rounded-lg border border-border bg-surface1" contentClass="py-1" testID="scroll-area">
+          <ScrollArea class="h-40 flex-1 rounded-(--radius-legacy-8) border border-border bg-surface1" contentClass="py-1" testID="scroll-area">
             <Each of={Array.from({ length: 30 }, (_, i) => `Row ${i + 1}`)}>
               {(r) => (
                 <View class="px-3 py-1.5">
@@ -74,7 +74,7 @@ function StatusTabsDemo() {
     { id: "st-idle", label: "Draft the update", icon: "opencode", status: null, closable: true, menu: false, testID: "st-idle" },
   ];
   return (
-    <View class="w-[900px] rounded-lg border border-border bg-surface-sidebar py-1.5">
+    <View class="w-[900px] rounded-(--radius-legacy-8) border border-border bg-surface-sidebar py-1.5">
       <Tabs tabs={tabs} selected={selected()} onSelect={selected.set} accessibilityLabel="Session tabs" testID="status-tabs" />
     </View>
   );

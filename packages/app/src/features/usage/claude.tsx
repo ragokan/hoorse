@@ -51,7 +51,7 @@ export function ClaudePoolCard(props: {
     <If when={showsClaudePool(props.state)}>
       <View class="gap-3" testID="usage-claude-pool">
         <If when={problem() || (quota() && claudePoolAccounts(quota()!).length === 0)}>
-          <View class="overflow-hidden rounded-lg border border-border-over-page bg-surface1 p-4" testID="usage-claude-pool-notice">
+          <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID="usage-claude-pool-notice">
             <Muted>{problem() ?? "No enabled Claude accounts"}</Muted>
           </View>
         </If>
@@ -114,7 +114,7 @@ export function ClaudeAccountCard(props: {
     busy.set(false);
   };
   return (
-    <View class="gap-3 overflow-hidden rounded-lg border border-border-over-page bg-surface1 p-4" testID={`usage-claude-account-${props.account.id}`}>
+    <View class="gap-3 overflow-hidden rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-4" testID={`usage-claude-account-${props.account.id}`}>
       <View class="flex-row items-center gap-2">
         <UsageSourceIcon sourceId="claude" size={14} />
         <UiText size="base" class="shrink">

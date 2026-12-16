@@ -14,7 +14,7 @@ export function TimelineSyncErrorCallout(props: { retrying: boolean; onRetry: ()
     <View class="w-full items-center px-4 pt-2">
       <View class="w-full max-w-(--dock-max-width)">
         <View
-          class="flex-row items-center justify-center gap-3 rounded-xl border border-destructive/22 bg-surface1 px-4 py-2"
+          class="flex-row items-center justify-center gap-3 rounded-(--radius-container) border border-destructive/22 bg-surface1 px-4 py-2"
           testID="agent-timeline-sync-error"
         >
           <UiText size="base" color="foreground-muted">

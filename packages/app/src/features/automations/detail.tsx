@@ -189,7 +189,7 @@ function Value(props: { label: string; value: string; code?: boolean }) {
       <UiText size="sm" color="foreground-muted">
         {props.label}
       </UiText>
-      <UiText size="sm" selectable mono={props.code} class={cx(props.code && "rounded-sm bg-surface2 p-2")}>
+      <UiText size="sm" selectable mono={props.code} class={cx(props.code && "rounded-(--radius-legacy-2) bg-surface2 p-2")}>
         {props.value}
       </UiText>
     </View>

@@ -4,7 +4,7 @@
 // settings), background work (details, output, stop, dismiss), the diff stat pill, and the bar's
 // geometry.
 import { type App, expect, open, test } from "nsh/test";
-import { BUTTON_HEIGHT, verticalHitSlop } from "../../../ui";
+import { BUTTON_HEIGHT, RADIUS, verticalHitSlop } from "../../../ui";
 import { PILL_HIT_SLOP } from "../tracks/bar";
 import { callLog } from "./call-log";
 
@@ -61,8 +61,8 @@ test("the composer and its track pills share the 8 pt radius", async () => {
   await app.waitFor("id:composer-mcp-pill");
   const composer = app.viewStyle("id:message-input-surface")?.cornerRadii;
   const mcpPill = app.viewStyle("id:composer-mcp-pill")?.cornerRadii;
-  expect(composer).toEqual([8, 8, 8, 8]);
-  expect(mcpPill).toEqual([8, 8, 8, 8]);
+  expect(composer).toEqual(Array(4).fill(RADIUS.control));
+  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
   expect(composer).toEqual(mcpPill);
 });
 
@@ -104,7 +104,7 @@ test("the mcp pill and the new-session host chip share the 8 pt radius", async (
   const launcher = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
   await launcher.waitFor("id:host-picker-trigger");
   const hostChip = launcher.viewStyle("id:host-picker-trigger")?.cornerRadii;
-  expect(mcpPill).toEqual([8, 8, 8, 8]);
+  expect(mcpPill).toEqual(Array(4).fill(RADIUS.control));
   expect(hostChip).toEqual(mcpPill);
   launcher.dispose();
 });

@@ -43,7 +43,7 @@ export function ChatFindWidget(props: { model: ChatFindModel; onClose: () => voi
   const canNavigate = () => state().phase === "ready" && state().count > 0;
   return (
     <View class="absolute right-3 top-2 max-w-full" style={{ zIndex: 10 }} testID="chat-find">
-      <View class="max-w-full flex-row gap-1 rounded-lg border border-border bg-surface1 p-1.5 shadow-md" style={{ width: FIND_WIDGET_WIDTH }} accessibilityLabel="Find">
+      <View class="max-w-full flex-row gap-1 rounded-(--radius-legacy-8) border border-border bg-surface1 p-1.5 shadow-md" style={{ width: FIND_WIDGET_WIDTH }} accessibilityLabel="Find">
         <View class="min-w-0 flex-1 flex-row items-center gap-1">
           <TextField
             boxTestID="chat-find-box"

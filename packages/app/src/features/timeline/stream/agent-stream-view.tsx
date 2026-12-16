@@ -1482,7 +1482,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           testID="scroll-to-bottom-container"
         >
           <Pressable
-            class={cx("items-center justify-center rounded-lg border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
+            class={cx("items-center justify-center rounded-(--radius-control) border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
             hitSlop={rowIconHitSlop(jumpButtonSize())}
             accessibilityLabel="Scroll to bottom"
             testID="scroll-to-bottom-button"

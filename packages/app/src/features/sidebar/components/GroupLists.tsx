@@ -18,7 +18,7 @@ export function GroupToggleRow(props: { expanded: boolean; onPress: () => void; 
       accessibilityState={{ expanded: props.expanded }}
       testID={props.testID}
       class={cx(
-        "group mb-0.5 py-2 pr-3 rounded-lg flex-row items-center hover:bg-surface-sidebar-hover active:bg-surface2",
+        "group mb-0.5 py-2 pr-3 rounded-(--radius-control) flex-row items-center hover:bg-surface-sidebar-hover active:bg-surface2",
         sizingClass("min-h", { touch: 44, pointer: 36 }),
         ROW_PAD_CLASS,
         ROW_GAP_CLASS,
@@ -78,7 +78,7 @@ export function StatusGroupHeader(props: { group: SidebarStatusGroup; collapsed:
       accessibilityState={{ expanded: !props.collapsed }}
       testID={`sidebar-status-group-${props.group.key}`}
       class={cx(
-        "pb-1.5 rounded-lg flex-row items-center gap-2 hover:bg-surface-sidebar-hover active:bg-surface2",
+        "pb-1.5 rounded-(--radius-control) flex-row items-center gap-2 hover:bg-surface-sidebar-hover active:bg-surface2",
         sizingClass("pt", { touch: 14, pointer: 12 }),
         sizingClass("min-h", { touch: 44, pointer: 0 }),
         sizingClass("px", { touch: 12, pointer: 10 }),

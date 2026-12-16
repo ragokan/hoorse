@@ -51,10 +51,10 @@ function StreamPage() {
   return (
     <View class="flex-1" testID="parsed-stream-page">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="parsed-stream-grow" class="rounded-md bg-surface2 px-2 py-1" onPress={grow}>
+        <View testID="parsed-stream-grow" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={grow}>
           <Text class="text-foreground">Grow</Text>
         </View>
-        <View testID="parse-count-read" class="rounded-md bg-surface2 px-2 py-1" onPress={readCount}>
+        <View testID="parse-count-read" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={readCount}>
           <Text class="text-foreground">Count parses</Text>
         </View>
         <Text testID="parse-count" class="text-foreground-muted">{count()}</Text>

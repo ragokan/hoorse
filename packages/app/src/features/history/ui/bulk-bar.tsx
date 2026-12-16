@@ -32,7 +32,7 @@ export function HistoryBulkBar(props: {
   };
   const idle = () => props.bulk.phase() === null;
   return (
-    <View class="mx-3 md:mx-6 mt-2 gap-2 rounded-lg border border-border-over-page bg-surface1 p-2" testID="history-bulk-bar">
+    <View class="mx-3 md:mx-6 mt-2 gap-2 rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 p-2" testID="history-bulk-bar">
       <View class="flex-row items-center gap-2">
         <UiText size="base" testID="history-selection-count">
           {`${props.selected.length} selected`}
