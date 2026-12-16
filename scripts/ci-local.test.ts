@@ -627,10 +627,10 @@ describe("reruns of failed files", () => {
     expect(
       bunRetry(`<testsuites>\n${suite("loud.test.ts", 0)}\n</testsuites>`, log),
     ).toBeUndefined();
-    const named = "scripts/ci-local.test.ts";
+    const named = "/tmp/hoorse-ci.1/retry.files";
     const command = "bun test --parallel=3 ./src ./tests/a.test.ts --path-ignore-patterns=x";
-    const expected = `bun test --parallel=3 --path-ignore-patterns=x ./${named}`;
-    expect(retry(command, [named])).toBe(expected);
+    const expected = `bun test --parallel=3 --path-ignore-patterns=x --files-from=${named}`;
+    expect(retry(command, named)).toBe(expected);
   });
 
   test("a Bun JUnit report passes files that ran a case without a failure, not their nested suites", () => {
@@ -737,7 +737,7 @@ test("a test-only change gives its changed tests only to the steps that run test
   expect(ranElsewhere).toEqual([]);
   // A root-directory step's directory is the whole tree: a changed root test file reruns it.
   expect(await commandsRun(job("harness"), ["test-utils/opencode.test.ts"])).toContain(
-    "bun check -p tsconfig.harness.json",
+    "bun check -i -p tsconfig.harness.json",
   );
 });
 

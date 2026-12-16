@@ -1,8 +1,6 @@
 import { once } from "node:events";
-import { createServer as createHttpServer } from "node:http";
 import { createServer as createTcpServer, type Socket } from "node:net";
 import { afterEach, expect, jest, spyOn, test } from "bun:test";
-import { WebSocketServer } from "ws";
 import { FileTransferOpcode, encodeFileTransferFrame } from "@hoorse/protocol/binary-frames/index";
 import {
   DaemonAuthenticationError,
@@ -218,15 +216,6 @@ const transitions = (logs: LogEntry[]) =>
   logs.filter((entry) => entry.message === "DaemonClientTransition").map((entry) => entry.fields);
 const attempts = (logs: LogEntry[]) =>
   logs.filter((entry) => entry.message === "DaemonClientAttempt").map((entry) => entry.fields);
-
-/** A daemon stand-in on a real socket: it admits every hello and answers pings. */
-function answerHello(socket: import("ws").WebSocket): void {
-  socket.on("message", (data) => {
-    const frame = JSON.parse(String(data)) as Frame;
-    if (frame.type === "hello") socket.send(serverInfo("srv_home"));
-    if (frame.type === "ping") socket.send('{"type":"pong"}');
-  });
-}
 
 const cleanup: Array<() => Promise<unknown> | unknown> = [];
 afterEach(async () => {
@@ -968,20 +957,28 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
     for (const socket of silent) socket.destroy();
     await new Promise((resolve) => tcp.close(resolve));
   });
-  const http = createHttpServer();
-  const wss = new WebSocketServer({ server: http });
-  const upgradeHeaders: Array<Record<string, unknown>> = [];
-  wss.on("connection", (socket, request) => {
-    upgradeHeaders.push(request.headers);
-    answerHello(socket);
+  const upgradeHeaders: Array<Record<string, string>> = [];
+  const http = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request, server) {
+      const headers: Record<string, string> = {};
+      request.headers.forEach((value, key) => {
+        headers[key] = value;
+      });
+      upgradeHeaders.push(headers);
+      if (server.upgrade(request)) return;
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    },
+    websocket: {
+      message(socket, message) {
+        const frame = JSON.parse(String(message)) as Frame;
+        if (frame.type === "hello") socket.send(serverInfo("srv_home"));
+        if (frame.type === "ping") socket.send('{"type":"pong"}');
+      },
+    },
   });
-  http.listen(0, "127.0.0.1");
-  await once(http, "listening");
-  cleanup.push(async () => {
-    for (const socket of wss.clients) socket.terminate();
-    await new Promise((resolve) => wss.close(resolve));
-    await new Promise((resolve) => http.close(resolve));
-  });
+  cleanup.push(() => http.stop(true));
   const port = (server: { address(): unknown }) => (server.address() as { port: number }).port;
   const logs: LogEntry[] = [];
   const client = new DaemonClient({
@@ -989,7 +986,7 @@ test("a real socket: a primary that accepts TCP and never upgrades loses to the 
       { id: "tailscale", url: `ws://127.0.0.1:${port(tcp)}/ws` },
       {
         id: "backup",
-        url: `ws://127.0.0.1:${port(http)}/ws`,
+        url: `ws://127.0.0.1:${http.port}/ws`,
         headers: { "CF-Access-Client-Id": "route-header" },
       },
     ],

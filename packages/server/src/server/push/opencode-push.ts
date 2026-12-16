@@ -7,7 +7,7 @@ import {
   type SessionInfo,
 } from "@opencode/client";
 import { setTimeout as delay } from "node:timers/promises";
-import pLimit from "p-limit";
+import { createLimit } from "../../utils/limit.js";
 import { PendingCompletions } from "./pending-completions.js";
 import {
   MAX_OBSERVED_REQUESTS,
@@ -19,7 +19,7 @@ import { isParentQuestion } from "@hoorse/protocol/question-audience";
 import type { CompletionNotificationMessage } from "@hoorse/protocol/messages";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { activePoolResumeRows } from "@hoorse/protocol/pool-resume";
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { type } from "arktype";
 import type { ClientHeartbeatMessageSchema } from "@hoorse/protocol/messages";
 import {
@@ -83,7 +83,7 @@ function needsReply(push: SessionAttention): boolean {
 export interface OpenCodePushOptions {
   bridge: Pick<OpenCodeBridge, "observeEvents" | "call">;
   serverId: string;
-  logger: pino.Logger;
+  logger: Logger;
   send: (payload: PushPayload, signal?: AbortSignal, allowed?: Allowed) => Promise<boolean>;
   now: () => number;
   hasTokens: (allowed?: Allowed) => boolean;
@@ -402,7 +402,7 @@ export class OpenCodePush {
     const abortBatch = () => batch.abort(signal.reason);
     if (signal.aborted) abortBatch();
     else signal.addEventListener("abort", abortBatch, { once: true });
-    const read = pLimit(CATCH_UP_READ_CONCURRENCY);
+    const read = createLimit(CATCH_UP_READ_CONCURRENCY);
     try {
       const turns = await Promise.all(
         candidates.map((session) =>

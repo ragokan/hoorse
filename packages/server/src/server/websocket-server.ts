@@ -10,7 +10,7 @@ import { getHostName } from "./host-name.js";
 import type { DownloadTokenStore } from "./file-download/token-store.js";
 import { trashDeletionAvailable, type FileDeleteEnvironment } from "./file-explorer/trash.js";
 
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 import { type, type ArkErrors } from "arktype";
 import { type DaemonConfigStore } from "./daemon-config-store.js";
 import {
@@ -85,7 +85,7 @@ const knownRequestTypes: ReadonlySet<string> = new Set(SESSION_INBOUND_MESSAGE_T
 const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 
 interface PendingConnection {
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   helloTimeout: ReturnType<typeof setTimeout> | null;
   identity: WebSocketConnectionIdentity;
   admission: SessionAdmission | null;
@@ -215,7 +215,7 @@ interface SessionConnectionBase {
   connectedAt: number;
   /** Where the latest socket came from, kept while the session waits for its client. */
   lastPath: ClientSocketPath;
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   sockets: Set<WebSocketLike>;
 }
 
@@ -227,7 +227,7 @@ interface SocketSessionOptions {
   clientId: string;
   principalId: string;
   permissions: readonly DaemonPermission[];
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   onMessage: (message: SessionOutboundMessage) => void;
   onMessageToSource?: (source: object, message: SessionOutboundMessage) => void | Promise<void>;
   onBinaryMessage?: (frame: Uint8Array) => void;
@@ -279,7 +279,7 @@ export class HoorseWebSocketServer {
   private readonly remoteMachines: RemoteMachines;
   private readonly openDesignQuota: OpenDesignQuotaService;
   private readonly usageCache: UsageCache;
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   private readonly originRejections = new OriginRejections();
   private readonly allowSlowRequest = createSlowRequestLimiter();
   private readonly pendingConnections: Map<WebSocketLike, PendingConnection> = new Map();
@@ -306,7 +306,7 @@ export class HoorseWebSocketServer {
   private readonly applicationSocketLease = new ApplicationSocketLease<WebSocketLike>();
   private connectionLifecycle: "accepting" | "stopping" = "accepting";
   constructor(
-    logger: pino.Logger,
+    logger: Logger,
     serverId: string,
     downloadTokenStore: DownloadTokenStore,
     hoorseHome: string,
@@ -742,7 +742,7 @@ export class HoorseWebSocketServer {
     clientId: string;
     hello: WSHelloMessage;
     path: ClientSocketPath;
-    connectionLogger: pino.Logger;
+    connectionLogger: Logger;
     admission: SessionAdmission;
   }): SessionConnection {
     const { ws, clientId, hello, path, connectionLogger, admission } = params;
@@ -951,7 +951,7 @@ export class HoorseWebSocketServer {
     if (!hello.compression?.includes(TEXT_COMPRESSION_ENCODING)) return;
     ws.compressText();
   }
-  private logConnected(logger: pino.Logger, pending: PendingConnection, resumed: boolean): void {
+  private logConnected(logger: Logger, pending: PendingConnection, resumed: boolean): void {
     const helloAt = pending.helloAt ?? pending.acceptedAt;
     const timings = {
       helloWaitMs: helloAt - pending.acceptedAt,
@@ -1248,7 +1248,7 @@ export class HoorseWebSocketServer {
     parsed: unknown;
     error: ArkErrors;
     activeConnection: SessionConnection | undefined;
-    log: pino.Logger;
+    log: Logger;
   }): void {
     const { ws, parsed, error, activeConnection, log } = args;
     const requestInfo = extractRequestInfoFromUnknownWsInbound(parsed);
@@ -1296,7 +1296,7 @@ export class HoorseWebSocketServer {
     ws: WebSocketLike;
     buffer: Buffer;
     activeConnection: SessionConnection | undefined;
-    log: pino.Logger;
+    log: Logger;
   }): boolean {
     const { ws, buffer, activeConnection, log } = params;
     const asBytes = asUint8Array(buffer);
@@ -1490,7 +1490,7 @@ export class HoorseWebSocketServer {
     ws: WebSocketLike;
     data: Buffer | string;
     error: unknown;
-    log: pino.Logger;
+    log: Logger;
   }): void {
     const { ws, data, error, log } = params;
     // Annotated, so ArkType's precompiler can tell no Type is read.

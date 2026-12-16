@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger } from "../server/logger.js";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { Session } from "../server/session.js";
@@ -35,7 +35,10 @@ describe("usage.opendesign.get over the daemon socket", () => {
     const home = await mkdtemp(join(tmpdir(), "opendesign-session-"));
     dirs.push(home);
     const lines: unknown[] = [];
-    const logger = pino({ level: "trace" }, { write: (line) => lines.push(JSON.parse(line)) });
+    const logger = createLogger(
+      { level: "trace" },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    );
     const outbound: SessionOutboundMessage[] = [];
     const session = new Session({
       clientId: "opendesign-wire-test",
@@ -86,7 +89,7 @@ describe("usage.opendesign.get over the daemon socket", () => {
     // The service is asked for a reading that, if the reader leaked, could carry the key.
     let configReads = 0;
     const service = new OpenDesignQuotaService(
-      pino({ level: "silent" }),
+      createLogger({ level: "silent" }),
       await openCache(),
       async (config) => {
         expect(config.controlKey).toBe(KEY);
@@ -113,7 +116,7 @@ describe("usage.opendesign.get over the daemon socket", () => {
 
   test("answers null, without a warning, on a host without an OpenDesign config", async () => {
     const service = new OpenDesignQuotaService(
-      pino({ level: "silent" }),
+      createLogger({ level: "silent" }),
       await openCache(),
       async () => {
         throw new Error("must not fetch without a config");

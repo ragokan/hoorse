@@ -285,6 +285,15 @@ standalone stdio supervisor, not part of the plugin; put it in front of the serv
 OpenCode starts a local server in the session's folder, where plain `bun` would load that folder's
 `.env` into the server's environment and run its `bunfig.toml` preload; the two flags prevent both.
 
+The plugin's folder MCP transform rewrites such a local command to the compiled `mcp-supervise`
+binary when one is installed: `HOORSE_MCP_SUPERVISE_BINARY` if set (authoritative; a missing
+file falls back to source), else `~/.local/bin/mcp-supervise`, the `Hoorse Beta.app` / `Hoorse.app`
+bundle's `Contents/MacOS/mcp-supervise` (or `mcp-supervise-<platform>-<arch>`), or the checkout's
+`artifacts/mcp-supervise-<platform>-<arch>`. The spawned command becomes
+`[binary, ...args after mcp-supervise.ts]`; the choice is logged once per server as
+`[mcp-supervise] <name>: using binary <path>` or `using source fallback <source> (binary missing)`.
+Only when no binary exists does it leave the original `bun ... mcp-supervise.ts` command in place.
+
 When the server exits while OpenCode is connected, the supervisor answers every request the server
 left unanswered with an error asking for a retry (a GUI action may already have happened, so none
 is resent). It restarts the server after 250 ms, doubling up to 10 s (the delay resets once a

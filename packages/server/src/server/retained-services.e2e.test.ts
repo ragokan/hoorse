@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger } from "./logger.js";
 import { DaemonClient } from "@hoorse/client/internal/daemon-client";
 import { createHoorseDaemon, type HoorseDaemon } from "./bootstrap.js";
 import { loadConfig } from "./config.js";
@@ -143,9 +143,13 @@ test("config RPC keeps unapplied startup edits pending across reloads and clears
   let client: DaemonClient | undefined;
   try {
     await writeFile(file, JSON.stringify(startup));
-    daemon = await createHoorseDaemon(loadConfig(home, { env: {} }), pino({ level: "silent" }), {
-      opencodeDiscovery: { environment: fixture.environment },
-    });
+    daemon = await createHoorseDaemon(
+      loadConfig(home, { env: {} }),
+      createLogger({ level: "silent" }),
+      {
+        opencodeDiscovery: { environment: fixture.environment },
+      },
+    );
     await daemon.start();
     const target = daemon.getListenTarget();
     if (target?.type !== "tcp") throw new Error("Expected a TCP listener");
@@ -200,7 +204,7 @@ test("an empty home serves machine RPCs without a configured runtime", async () 
       ...loadConfig(home, { env: { HOORSE_LISTEN: "127.0.0.1:0" } }),
       allowNetworkWithoutPassword: true,
     },
-    pino({ level: "silent" }),
+    createLogger({ level: "silent" }),
   );
   let client: DaemonClient | undefined;
   try {
@@ -287,7 +291,10 @@ test("config reload refuses hostnames a proxy could serve on a daemon with no pa
   const file = path.join(home, "config.json");
   const env = { HOORSE_LISTEN: "127.0.0.1:0" };
   const start = async () => {
-    const daemon = await createHoorseDaemon(loadConfig(home, { env }), pino({ level: "silent" }));
+    const daemon = await createHoorseDaemon(
+      loadConfig(home, { env }),
+      createLogger({ level: "silent" }),
+    );
     await daemon.start();
     const target = daemon.getListenTarget();
     if (target?.type !== "tcp") throw new Error("Expected a TCP listener");

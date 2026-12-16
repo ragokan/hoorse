@@ -7,7 +7,7 @@ import {
   statExplorerFileVersion,
   type ExplorerFileStat,
 } from "./service.js";
-import type { Logger } from "pino";
+import type { Logger } from "../logger.js";
 
 interface FileWatch {
   close(): void;

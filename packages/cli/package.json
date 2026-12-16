@@ -13,7 +13,7 @@
   ],
   "type": "module",
   "scripts": {
-    "typecheck": "bun check",
+    "typecheck": "bun check -i",
     "test": "bun test --isolate",
     "test:unit": "bun test --isolate ./src"
   },

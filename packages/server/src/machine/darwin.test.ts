@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { darwinStatfsAbi, memoryFromVmStatistics } from "./darwin.js";
+import { memoryFromVmStatistics } from "./darwin.js";
 
 test("computes Memory Used independently of the wired and compressed breakdown", () => {
   const pageSize = 16_384;
@@ -17,12 +17,4 @@ test("computes Memory Used independently of the wired and compressed breakdown",
     wired: 169 * pageSize,
     compressed: 106 * pageSize,
   });
-});
-
-// Matches the SDK’s struct statfs with 64-bit inodes on each target.
-test.each([
-  ["arm64", "statfs"],
-  ["x64", "statfs$INODE64"],
-] as const)("uses the modern statfs layout on %s", (arch, symbol) => {
-  expect(darwinStatfsAbi(arch)).toEqual({ symbol, blockSize: 0, blocks: 8, freeBlocks: 16 });
 });

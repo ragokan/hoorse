@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger, type Logger } from "../logger.js";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { waitFor } from "../../../../../test-utils/bun";
@@ -44,8 +44,6 @@ import {
 
 import { createPushNotifications, type PushPayload } from "./index.js";
 
-const createLogger = () => pino({ level: "silent" });
-
 describe("push notifications", () => {
   const homes: string[] = [];
 
@@ -69,7 +67,7 @@ describe("push notifications", () => {
       viewed?: () => number | undefined;
       previewGate?: Promise<void>;
       deliveryReadGate?: Promise<void>;
-      logger?: pino.Logger;
+      logger?: Logger;
       archived?: () => number | undefined;
       deleted?: () => boolean;
       idle?: () => number;
@@ -193,7 +191,7 @@ describe("push notifications", () => {
       };
     }
     const notifications = createPushNotifications({
-      logger: session.logger ?? createLogger(),
+      logger: session.logger ?? createLogger({ level: "silent" }),
       filePath: path.join(home, "push-tokens.json"),
       expo: session.expo,
       opencode: {
@@ -361,7 +359,7 @@ describe("push notifications", () => {
     async (outcome) => {
       const gate = Promise.withResolvers<void>();
       const errors: string[] = [];
-      const logger = pino({ level: "error" }, { write: (line) => errors.push(line) });
+      const logger = createLogger({ level: "error" }, { write: (line) => errors.push(line) });
       const push = slowPush(undefined, { deliveryReadGate: gate.promise, logger });
       push.release();
       try {
@@ -691,7 +689,7 @@ describe("push notifications", () => {
     const session = new Session({
       clientId: "revoked-desktop",
       hoorseHome: first.home,
-      logger: createLogger(),
+      logger: createLogger({ level: "silent" }),
       downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
       daemonConfigStore: new DaemonConfigStore(first.home, {}),
       pushNotifications: {
@@ -1471,7 +1469,7 @@ describe("push notifications", () => {
     let now = Date.parse("2026-08-10T00:00:00.000Z");
     const deliveries: string[][] = [];
     const pushNotifications = createPushNotifications({
-      logger: createLogger(),
+      logger: createLogger({ level: "silent" }),
       filePath,
       now: () => now,
       deliver: async (tokens) => {
@@ -1492,7 +1490,7 @@ describe("push notifications", () => {
     homes.push(home);
     const deliveries: string[][] = [];
     const pushNotifications = createPushNotifications({
-      logger: createLogger(),
+      logger: createLogger({ level: "silent" }),
       filePath: path.join(home, "push-tokens.json"),
       now: () => Date.parse("2026-08-10T00:00:00.000Z"),
       deliver: async (tokens) => {
@@ -1593,7 +1591,7 @@ describe("notification catch-up", () => {
       },
     });
     const notifications = createPushNotifications({
-      logger: createLogger(),
+      logger: createLogger({ level: "silent" }),
       filePath: path.join(home, "push-tokens.json"),
       now: () => options.clock.now(),
       opencode: {

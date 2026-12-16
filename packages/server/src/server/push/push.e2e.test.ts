@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { startOpenCode, type OpenCodeService } from "../../../../../test-utils/opencode.js";
 import { startFakeModel } from "../../../../../test-utils/opencode-model.js";
@@ -93,7 +93,7 @@ function attention(
 ) {
   const deliveries: PushPayload[] = [];
   const notifications = createPushNotifications({
-    logger: pino({ level: "silent" }),
+    logger: createLogger({ level: "silent" }),
     // Each consumer owns its home: a shared pending outbox would hand one case's retained
     // completions to the next case's consumer.
     filePath: join(options.home ?? mkdtempSync(join(service.root, "push-")), "push-tokens.json"),
@@ -561,7 +561,7 @@ test("a daemon catches up once on what its event stream missed", async () => {
   const config = {
     hoorseHomeRoot: await mkdtemp(join(service.root, "catch-up-daemon-")),
     cleanup: false,
-    logger: pino(
+    logger: createLogger(
       { level: "info" },
       {
         write(line: string) {
@@ -813,7 +813,7 @@ test("closing push aborts a stalled Expo request and skips queued deliveries", a
     },
   });
   const notifications = createPushNotifications({
-    logger: pino({ level: "silent" }),
+    logger: createLogger({ level: "silent" }),
     filePath: join(await mkdtemp(join(service.root, "push-close-")), "push-tokens.json"),
     opencode: { bridge, serverId: "push-host" },
     expo: { baseUrl: `http://127.0.0.1:${expo.port}` },

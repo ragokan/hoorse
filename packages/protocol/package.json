@@ -30,7 +30,7 @@
     "clean": "bun --no-env-file ../../scripts/clean-package-dist.mjs",
     "build": "bun --no-env-file --bun tsc -p tsconfig.json --incremental false",
     "build:clean": "bun run clean && bun run build",
-    "typecheck": "bun check",
+    "typecheck": "bun check -i",
     "test": "bun test --isolate",
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },

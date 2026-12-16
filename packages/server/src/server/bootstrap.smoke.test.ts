@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import pino from "pino";
+import { createLogger } from "./logger.js";
 import { describe, expect, test, vi } from "bun:test";
 import { createHoorseDaemon, type HoorseDaemonConfig } from "./bootstrap.js";
 import { parseListenString } from "@hoorse/protocol/listen-address";
@@ -31,7 +31,7 @@ test("external daemon outage milestones inspect only the injected native port", 
   let elapsed = 0;
   const clock = vi.spyOn(Date, "now").mockImplementation(() => wallTime() + elapsed);
   const lines: Array<{ msg: string; port?: number }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );
@@ -64,7 +64,7 @@ test("external daemon outage milestones inspect only the injected native port", 
 
 test("loopback origins stay forbidden without becoming retained warnings", async () => {
   const lines: Array<{ level: number; msg: string }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );
@@ -143,7 +143,7 @@ test.each(["3737", "127.0.0.1:3737", "[::1]:3737", "auto:3737"])(
       await expect(
         createHoorseDaemon(
           { hoorseHome: home, listen, corsAllowedOrigins: [], allowNetworkWithoutPassword: true },
-          pino({ level: "silent" }),
+          createLogger({ level: "silent" }),
         ),
       ).rejects.toThrow("Refusing to listen on the default daemon port 3737 in a test");
     } finally {
@@ -217,11 +217,11 @@ describe("hoorse daemon bootstrap", () => {
     await writeFile(
       fixture,
       `
-      import pino from ${JSON.stringify(import.meta.resolve("pino"))};
+      import { createLogger } from ${JSON.stringify(new URL("./logger.ts", import.meta.url).href)};
       import { createTestHoorseDaemon } from ${JSON.stringify(new URL("./test-utils/hoorse-daemon.ts", import.meta.url).href)};
       const development = Bun.serve({ hostname: "127.0.0.1", port: 0, development: true,
         fetch() { throw new Error(${JSON.stringify(sensitiveMessage)}); } });
-      const logger = pino({ level: "warn" }, { write(chunk) {
+      const logger = createLogger({ level: "warn" }, { write(chunk) {
         if (JSON.parse(chunk).msg === "Rejected connection from origin") throw new Error(${JSON.stringify(sensitiveMessage)});
       } });
       const handle = await createTestHoorseDaemon({ logger });
@@ -288,7 +288,7 @@ describe("hoorse daemon bootstrap", () => {
       const config = loadConfig(hoorseHome, { env: {} });
       // Only the port changes: 6868 and 3737 belong to production daemons. The origin list stays as loaded.
       config.listen = "127.0.0.1:0";
-      const daemon = await createHoorseDaemon(config, pino({ level: "silent" }));
+      const daemon = await createHoorseDaemon(config, createLogger({ level: "silent" }));
       try {
         await daemon.start();
       } catch (error) {
@@ -421,7 +421,7 @@ describe("hoorse daemon bootstrap", () => {
       });
       const config = loadConfig(betaHome, { env });
       const state = path.join(root, "state");
-      const daemon = await createHoorseDaemon(config, pino({ level: "silent" }), {
+      const daemon = await createHoorseDaemon(config, createLogger({ level: "silent" }), {
         identity: { name: "hoorse-beta", channel: "beta" },
         // External native discovery reads only this empty state root, never a real registration.
         opencodeDiscovery: {
@@ -656,7 +656,7 @@ describe("hoorse daemon bootstrap", () => {
           corsAllowedOrigins: [],
           ...extra,
         },
-        pino({ level: "silent" }),
+        createLogger({ level: "silent" }),
       );
     try {
       for (const listen of ["0.0.0.0:0", "[::]:0", "192.0.2.10:0", "auto:0"]) {
@@ -689,7 +689,7 @@ describe("hoorse daemon bootstrap", () => {
     const create = (listen: string, extra: Partial<HoorseDaemonConfig> = {}) =>
       createHoorseDaemon(
         { listen, hoorseHome, corsAllowedOrigins: [], ...extra },
-        pino({ level: "silent" }),
+        createLogger({ level: "silent" }),
       );
     try {
       const refused: Array<[string, Partial<HoorseDaemonConfig>]> = [
@@ -749,7 +749,7 @@ describe("hoorse daemon bootstrap", () => {
     const create = (hostnames: HostnamesConfig, extra: Partial<HoorseDaemonConfig> = {}) =>
       createHoorseDaemon(
         { listen: "127.0.0.1:0", hoorseHome, corsAllowedOrigins: [], hostnames, ...extra },
-        pino({ level: "silent" }),
+        createLogger({ level: "silent" }),
       ).then(
         async (daemon) => {
           await daemon.stop();
@@ -825,7 +825,7 @@ describe("hoorse daemon bootstrap", () => {
     const boot = (persisted: object, env: NodeJS.ProcessEnv) =>
       createHoorseDaemon(
         resolveConfigFromPersisted(hoorseHome, persisted as PersistedConfig, { env }),
-        pino({ level: "silent" }),
+        createLogger({ level: "silent" }),
       );
     try {
       for (const [persisted, env] of [
@@ -877,7 +877,10 @@ describe("hoorse daemon bootstrap", () => {
       );
       try {
         await (
-          await createHoorseDaemon(loadConfig(hoorseHome, { env }), pino({ level: "silent" }))
+          await createHoorseDaemon(
+            loadConfig(hoorseHome, { env }),
+            createLogger({ level: "silent" }),
+          )
         ).stop();
         return null;
       } catch (error) {
@@ -917,7 +920,7 @@ describe("hoorse daemon bootstrap", () => {
     const socketPath = path.join(hoorseHomeRoot, "run", "hoorse.sock");
     await mkdir(path.dirname(socketPath), { recursive: true });
     await mkdir(hoorseHome, { recursive: true });
-    const logger = pino({ level: "silent" });
+    const logger = createLogger({ level: "silent" });
 
     const config: HoorseDaemonConfig = {
       listen: socketPath,

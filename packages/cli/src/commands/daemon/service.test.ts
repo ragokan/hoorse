@@ -25,6 +25,7 @@ describe("daemon service definitions", () => {
     expect(service).toContain("/opt/Hoorse &amp; &quot;tools&quot;/hoorse");
     expect(service).toContain("daemon run --home");
     expect(service).toContain("<key>PATH</key><string>/usr/bin:/opt/agents/bin</string>");
+    expect(service).toContain("<key>BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS</key><string>0</string>");
     expect(service).toContain("<string>/tmp/hoorse $100%/home</string>");
   });
   it("rejects relative paths and control characters", () => {

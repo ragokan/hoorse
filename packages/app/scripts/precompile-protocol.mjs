@@ -18,7 +18,8 @@ function sourceInputs() {
 
 function inputDigest(inputs) {
   const hash = new Bun.CryptoHasher("sha256");
-  hash.update(Bun.version);
+  // Bun.version is "1.5.0" for every canary; the revision (commit) is what a canary bump changes.
+  hash.update(`${Bun.version}+${Bun.revision}`);
   for (const path of [
     ...inputs,
     join(protocol, "package.json"),

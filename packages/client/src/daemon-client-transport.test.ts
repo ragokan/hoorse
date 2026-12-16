@@ -1,6 +1,5 @@
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { WebSocket as NodeWebSocket } from "ws";
 import { describe, expect, test, vi } from "bun:test";
 import {
   createWebSocketTransportFactory,
@@ -189,9 +188,34 @@ describe("daemon-client transport helpers", () => {
     expect(onMessage).toHaveBeenCalledTimes(1);
   });
 
+  function eventTargetAdapter(url: string) {
+    const socket = new WebSocket(url);
+    return {
+      get readyState() {
+        return socket.readyState;
+      },
+      get bufferedAmount() {
+        return socket.bufferedAmount;
+      },
+      get binaryType() {
+        return socket.binaryType;
+      },
+      set binaryType(value: string) {
+        socket.binaryType = value as BinaryType;
+      },
+      send: (data: string | Uint8Array | ArrayBuffer) =>
+        socket.send(data as Parameters<WebSocket["send"]>[0]),
+      close: (code?: number, reason?: string) => socket.close(code, reason),
+      addEventListener: (event: string, listener: (value: unknown) => void) =>
+        socket.addEventListener(event, listener as EventListener),
+      removeEventListener: (event: string, listener: (value: unknown) => void) =>
+        socket.removeEventListener(event, listener as EventListener),
+    };
+  }
+
   test.each([
     { name: "global WebSocket", create: (url: string) => defaultWebSocketFactory(url) },
-    { name: "EventTarget adapter", create: (url: string) => new NodeWebSocket(url) },
+    { name: "EventTarget adapter", create: (url: string) => eventTargetAdapter(url) },
   ])("createWebSocketTransportFactory closes a pending $name", async ({ create }) => {
     const server = createServer();
     server.listen(0, "127.0.0.1");

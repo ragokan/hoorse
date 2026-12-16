@@ -195,7 +195,7 @@ separate from the installed user runtime.
 
 ```bash
 bun test-utils/opencode-binary.ts
-bun check -p tsconfig.harness.json
+bun check -i -p tsconfig.harness.json
 bun test --isolate ./test-utils/opencode.test.ts
 ```
 

@@ -1,4 +1,4 @@
-import type { Logger } from "pino";
+import type { Logger } from "./logger.js";
 
 /** Logging policy only. Admission still refuses every unapproved origin, including loopback. */
 export class OriginRejections {

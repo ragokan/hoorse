@@ -1,4 +1,4 @@
-import type pino from "pino";
+import type { Logger } from "../../logger.js";
 
 import type { SessionDelivery } from "../owned-subscriptions/index.js";
 
@@ -50,7 +50,7 @@ export interface FilesSessionOptions {
   host: FilesSessionHost;
   downloadTokenStore: DownloadTokenStore;
   hoorseHome: string;
-  logger: pino.Logger;
+  logger: Logger;
   fileObserver?: FileObserver;
   /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
   fileDelete?: FileDeleteEnvironment;
@@ -61,7 +61,7 @@ export interface FilesSessionOptions {
 export class FilesSession {
   private readonly host: FilesSessionHost;
   private readonly downloadTokenStore: DownloadTokenStore;
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   private readonly fileUploads: FileUploadStore;
   private readonly fileObserver: FileObserver;
   private readonly fileDelete: FileDeleteEnvironment | undefined;

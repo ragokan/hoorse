@@ -1,5 +1,4 @@
 {
-  "$schema": "../../node_modules/oxlint/configuration_schema.json",
   "options": {
     "typeAware": false
   },
@@ -33,6 +32,7 @@
     "unicorn/no-useless-fallback-in-spread": "error",
     "unicorn/no-new-array": "error",
     "unicorn/no-empty-file": "error",
+    "unicorn/no-useless-error-capture-stack-trace": "error",
 
     "promise/always-return": "error",
     "promise/no-multiple-resolved": "error",
@@ -69,6 +69,7 @@
     "typescript/prefer-as-const": "error",
     "typescript/no-this-alias": "error",
     "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
     "typescript/consistent-type-definitions": ["error", "interface"],
 
     "import/no-unassigned-import": [

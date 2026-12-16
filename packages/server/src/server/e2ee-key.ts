@@ -1,7 +1,7 @@
 import "@hoorse/protocol/arktype.config";
 import path from "node:path";
 import { stat } from "node:fs/promises";
-import type { Logger } from "pino";
+import type { Logger } from "./logger.js";
 import { type } from "arktype";
 import {
   decodeDaemonPublicKey,

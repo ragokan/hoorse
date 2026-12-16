@@ -140,12 +140,36 @@ export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOORSE_CACHE_DIR ?? join(home, ".cache/hoorse");
 }
 
+/**
+ * The directory name (and expected `bun --version`/`--revision` output) of the CI Bun a checkout pins in
+ * scripts/bun-version.txt: the version itself, or for the canary channel the build recorded in the
+ * checkout's scripts/bun-canary.json (the canary release tag moves, so the pin is its revision).
+ */
+export function ciBunId(version: string, checkout?: string): string | undefined {
+  if (version !== "canary") return version || undefined;
+  if (!checkout) return undefined;
+  try {
+    const pin = JSON.parse(readFileSync(join(checkout, "scripts/bun-canary.json"), "utf8")) as {
+      revision?: unknown;
+    };
+    return typeof pin.revision === "string" && pin.revision ? pin.revision : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The CI Bun for a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools. */
-export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const candidate = join(cacheRoot(env), "tools", `bun-${version}`, "bun");
+export function ciBun(
+  version: string,
+  env: NodeJS.ProcessEnv = process.env,
+  checkout?: string,
+): string | undefined {
+  const id = ciBunId(version, checkout);
+  if (!id) return undefined;
+  const candidate = join(cacheRoot(env), "tools", `bun-${id}`, "bun");
   if (!existsSync(candidate)) return undefined;
-  const result = run([candidate, "--version"], { env });
-  return result.code === 0 && result.stdout.trim() === version ? candidate : undefined;
+  const result = run([candidate, version === "canary" ? "--revision" : "--version"], { env });
+  return result.code === 0 && result.stdout.trim() === id ? candidate : undefined;
 }
 
 export function isRunning(label: string, env: NodeJS.ProcessEnv = process.env): boolean {

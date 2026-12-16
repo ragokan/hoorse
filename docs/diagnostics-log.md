@@ -33,7 +33,7 @@ error, the recovery boundary should offer recovery, not log it again.
 ## Silent failures
 
 A `catch {}` or `.catch(() => undefined)` that does nothing hides a failure.
-Oxlint’s silent-catch rule (`NO_SILENT_CATCH_MESSAGE` in `scripts/oxlint/hoorse-plugin.mjs`)
+The lint plugin’s silent-catch rule (`NO_SILENT_CATCH_MESSAGE` in `scripts/lint/hoorse-plugin.mjs`)
 rejects an empty `catch` or a no-op `.catch` handler unless a comment inside the handler or on the
 line above explains why dropping the failure is correct. Otherwise log it in the app or daemon,
 or rethrow it to the caller. Returning a fallback (`.catch(() => null)`) needs no comment.
@@ -42,8 +42,8 @@ Tests are exempt.
 The common correct cases are a serial queue's tail (the caller gets the failure through the
 returned promise), closing a client or reader whose result is already decided, optional haptics,
 and best-effort cancels. If you cannot explain why dropping the failure is correct, log it.
-No type-aware floating-promise rule runs: oxlint needs a type-checker package for it, and
-the repository adds no such dependency.
+No type-aware floating-promise rule runs: `.oxlintrc.json` sets `typeAware: false`, so Bun lint
+leaves its 25 type-aware rules off.
 
 ## Privacy and storage
 

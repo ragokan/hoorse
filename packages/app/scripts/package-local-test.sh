@@ -106,16 +106,22 @@ STUB
 cat > "$bin/bun" <<'STUB'
 #!/bin/sh
 case " $* " in
+  *" --revision "*) echo "1.5.0-canary.1+test"; exit 0 ;;
   *" build:binaries "*)
+    echo "BUN_BUILD_ARGS: $*"
     target=
     for a in "$@"; do target=$a; done
     mkdir -p "$HOORSE_BINARY_OUT_DIR"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/hoorse-$target"
+    printf 'stub' > "$HOORSE_BINARY_OUT_DIR/mcp-supervise-$target"
     exit 0 ;;
   *" prepare:protocol "*) exit 0 ;;
 esac
 echo "TESTIDENTITY123"
 STUB
+mkdir -p "$sandbox/home/.bun-canary/bin"
+cp "$bin/bun" "$sandbox/home/.bun-canary/bin/bun"
+chmod +x "$sandbox/home/.bun-canary/bin/bun"
 cat > "$bin/codesign" <<'STUB'
 #!/bin/sh
 case "$1" in
@@ -183,6 +189,16 @@ expect_rc "macos bad argument exits 2" two "$rc" "$out"
 
 run_case scripts/package-macos.sh a b
 expect_rc "macos two OUTs exit 2" two "$rc" "$out"
+
+run_case scripts/package-macos.sh --beta --no-sign
+expect_rc "macos beta with canary succeeds" zero "$rc" "$out"
+expect_contains "macos beta logs bun --revision" "$out" "package-macos: bun 1.5.0-canary.1+test"
+expect_contains "macos beta builds AOT hardened host binary" "$out" "BUN_BUILD_ARGS: run build:binaries --ad-hoc --aot --aot-harden=bounds-checks darwin-"
+extra_env="BUN_CANARY=/nonexistent/bun"
+run_case scripts/package-macos.sh --beta --no-sign
+expect_nonzero "macos beta without canary fails loudly" "$rc" "$out"
+expect_contains "macos beta missing-canary message" "$out" "needs the Bun 1.5 canary at /nonexistent/bun"
+extra_env=
 
 # --- package-mobile.sh: iOS targets -------------------------------------------------------------------------
 run_case scripts/package-mobile.sh ios-simulator --local --no-install

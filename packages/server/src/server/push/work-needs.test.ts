@@ -4,7 +4,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { WORK_KEY, type WorkNeed } from "@hoorse/protocol/work";
@@ -41,7 +41,7 @@ function metadata(sessionID: string, needs: WorkNeed[]) {
   return { [WORK_KEY]: record(sessionID, needs) };
 }
 
-const silent = () => pino({ level: "silent" });
+const silent = () => createLogger({ level: "silent" });
 
 describe("needs you push", () => {
   const homes: string[] = [];

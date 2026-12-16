@@ -62,8 +62,11 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
     expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
     expect(stdout).toContain("ad-hoc signing (no Keychain)");
     const executable = join(output, "hoorse-darwin-arm64");
+    const supervisor = join(output, "mcp-supervise-darwin-arm64");
+    const entitlements = new URL("./daemon.entitlements.plist", import.meta.url).pathname;
     // The stand-in compiler ran, not the real one: a stand-in that goes unused fails nowhere else.
     expect(await readFile(executable, "utf8")).toBe("fake compiled executable");
+    expect(await readFile(supervisor, "utf8")).toBe("fake compiled executable");
     expect(
       (await readFile(log, "utf8"))
         .trim()
@@ -79,10 +82,23 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
         "--options",
         "runtime",
         "--entitlements",
-        new URL("./daemon.entitlements.plist", import.meta.url).pathname,
+        entitlements,
         executable,
       ],
       ["--verify", "--strict", executable],
+      [
+        "--force",
+        "--sign",
+        "-",
+        "--identifier",
+        "com.ragokan.hoorse.mcp-supervise",
+        "--options",
+        "runtime",
+        "--entitlements",
+        entitlements,
+        supervisor,
+      ],
+      ["--verify", "--strict", supervisor],
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });

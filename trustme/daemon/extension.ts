@@ -1,6 +1,5 @@
 // Trustme's daemon extension (docs/trustme.md): the household's Access identities, agent visibility in the OpenCode
 // tunnel, the agents RPCs, the author stamp on prompts and the web shell on the tunnel host.
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type {
   DaemonExtension,
@@ -34,7 +33,7 @@ function backendFor(context: DaemonExtensionContext): AgentsBackend {
   const call = async (method: "GET" | "POST", path: string, body?: unknown) => {
     const { payload } = await context.bridge.forward(OWNER_PERMISSIONS, {
       type: "opencode.call.request",
-      requestId: randomUUID(),
+      requestId: crypto.randomUUID(),
       method,
       path,
       ...(body === undefined ? {} : { body }),

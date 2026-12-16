@@ -52,7 +52,7 @@ difference while the instance is loaded is refused unless `--restart`.
 
 ```
 bun trustme/install/daemon.ts --hostname <tunnel host> [--root DIR] [--checkout DIR] [--entry FILE]
-     [--bun BIN] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
+     [--bun BIN | --binary FILE] [--port 3739] [--network] [--password-file FILE] [--reset-password] [--restart] [--dry-run] [--json]
 ```
 
 Writes `~/.trustme/daemon/config.json` per `INTERFACES.md` §9 (listen `127.0.0.1:3739`, or with `--network`
@@ -62,7 +62,9 @@ Hoorse's `auto:3739`: loopback, the LAN and Tailscale, behind the password, for 
 read, and installs/bootstraps the `com.ragokan.trustme-daemon` launchd agent with a reviewed
 environment (login `HOME`, `HOORSE_HOME=~/.trustme/daemon`,
 `XDG_STATE_HOME=~/.trustme/opencode/state`, reviewed `PATH`, `LANG=en_US.UTF-8`,
-`NODE_ENV=production`, `Umask 63`, `RunAtLoad`, `KeepAlive`, logs in `~/.trustme/daemon/`).
+`NODE_ENV=production`, `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0`, `Umask 63`, `RunAtLoad`, `KeepAlive`,
+logs in `~/.trustme/daemon/`). `--binary FILE` runs a compiled Trustme daemon binary directly
+(without Bun or the checkout entry); the plist's `ProgramArguments` is then only that binary.
 A matching install is a no-op; a changed config while loaded is refused unless `--restart`. If the
 config has a hash but the plain password file is gone it refuses unless `--reset-password`. Bun defaults to `~/.bun/bin/bun`, not the CI Bun under `~/.cache`, which may sit on an external volume
 that launchd jobs can't open. The

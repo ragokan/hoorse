@@ -15,6 +15,7 @@ import {
   readStage,
   recordStage,
   resultKey,
+  BUN_BUILD,
   stageKey,
   watchBundleMaps,
   writeObservation,
@@ -286,6 +287,24 @@ describe("content-addressed test cache", () => {
     ] as const)
       expect(resultKey({ ...base, ...change })).not.toBe(key);
     expect(resultKey(base)).toBe(key);
+  });
+
+  test("5b. the default Bun in a key is the running build: version and revision", () => {
+    const { bunVersion: _pinned, ...rest } = {
+      target: "headless",
+      nshVersion: "nsh 0.9.0 (aaaaaaa nightly 2026-12-14)",
+      bunVersion: "",
+      nodeVersion: "22.23.4",
+      platform: "darwin",
+      arch: "arm64",
+      globalsHash: "g",
+      testClosureHash: "c",
+    };
+    expect(BUN_BUILD).toBe(`${Bun.version}+${Bun.revision}`);
+    expect(Bun.revision).toMatch(/^[0-9a-f]{40}$/);
+    expect(resultKey(rest)).toBe(resultKey({ ...rest, bunVersion: BUN_BUILD }));
+    // Bun.version alone ("1.5.0" for every canary) would not notice a canary bump.
+    expect(resultKey(rest)).not.toBe(resultKey({ ...rest, bunVersion: Bun.version }));
   });
 
   test("6. dynamic imports widen; non-literal or unresolvable constructs fail closed", async () => {

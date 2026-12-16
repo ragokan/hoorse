@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRefreshArgs, refresh, type RefreshOptions } from "./refresh";
-import { run } from "./lib";
+import { ciBunId, run } from "./lib";
 
 interface Fixture {
   root: string;
@@ -41,7 +41,8 @@ function git(args: string[], cwd: string): string {
   return result.stdout.trim();
 }
 
-function fixture(): Fixture {
+/** A canary revision makes the checkout pin the canary channel (scripts/bun-canary.json) instead of Bun 1.4.4. */
+function fixture(canary?: string): Fixture {
   const root = mkdtempSync(join(tmpdir(), "trustme-refresh-test-"));
   const home = join(root, "home");
   const origin = join(root, "origin.git");
@@ -52,7 +53,8 @@ function fixture(): Fixture {
   const cache = join(home, ".cache/hoorse");
   mkdirSync(home, { recursive: true });
   mkdirSync(fakeDir, { recursive: true });
-  mkdirSync(join(cache, "tools/bun-1.4.4"), { recursive: true });
+  const bunId = canary ?? "1.4.4";
+  mkdirSync(join(cache, "tools", `bun-${bunId}`), { recursive: true });
   mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
   mkdirSync(join(clone, ".."), { recursive: true });
 
@@ -63,7 +65,13 @@ function fixture(): Fixture {
   git(["config", "user.email", "test@example.test"], work);
   git(["config", "user.name", "Test"], work);
   mkdirSync(join(work, "scripts"), { recursive: true });
-  writeFileSync(join(work, "scripts/bun-version.txt"), "1.4.4\n");
+  writeFileSync(join(work, "scripts/bun-version.txt"), canary ? "canary\n" : "1.4.4\n");
+  if (canary) {
+    writeFileSync(
+      join(work, "scripts/bun-canary.json"),
+      JSON.stringify({ revision: canary, sha256: "0".repeat(64) }) + "\n",
+    );
+  }
   git(["add", "."], work);
   git(["commit", "-q", "-m", "one"], work);
   const oldSha = git(["rev-parse", "HEAD"], work);
@@ -80,7 +88,7 @@ function fixture(): Fixture {
 
   // Fake CI Bun with the version the checkout pins; the shebang is this Bun so PATH order cannot
   // make the fake call itself.
-  const fakeBun = join(cache, "tools/bun-1.4.4/bun");
+  const fakeBun = join(cache, "tools", `bun-${bunId}`, "bun");
   writeFake(join(import.meta.dir, "test/fakes/fake-bun"), fakeBun);
   writeFake(join(import.meta.dir, "test/fakes/launchctl"), join(fakeDir, "launchctl"));
 
@@ -96,6 +104,7 @@ function fixture(): Fixture {
     PATH: `${fakeDir}:${BASE_PATH}`,
     FAKE_LAUNCHCTL_DIR: stateDir,
     FAKE_BUN_LOG: join(root, "bun.log"),
+    ...(canary ? { FAKE_BUN_REVISION: canary } : {}),
     GIT_TERMINAL_PROMPT: "0",
   };
   return {
@@ -227,6 +236,28 @@ describe("trustme checkout refresh", () => {
       const missing = await refresh({ ...optionsFor(f), home: join(f.root, "empty-home") });
       expect(missing.code).toBe(1);
       expect(missing.lines.join("\n")).toContain("CI Bun 1.4.4 is not installed");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a checkout that pins the canary resolves the CI Bun by its revision", async () => {
+    const revision = "1.5.0-canary.9+abc1234";
+    const f = fixture(revision);
+    try {
+      expect(ciBunId("canary", f.clone)).toBe(revision);
+      const planned = await refresh(optionsFor(f, { dryRun: true }));
+      expect(planned.code).toBe(0);
+      expect(planned.lines.join("\n")).toContain(`(${revision})`);
+      expect((await refresh(optionsFor(f))).code).toBe(0);
+      expect(readFileSync(join(f.root, "bun.log"), "utf8")).toContain("install --frozen-lockfile");
+      // A different build in the pinned directory is not the pinned canary.
+      const wrong = await refresh({
+        ...optionsFor(f),
+        env: { ...f.env, FAKE_BUN_REVISION: "1.5.0-canary.10+def5678" },
+      });
+      expect(wrong.code).toBe(1);
+      expect(wrong.lines.join("\n")).toContain(`CI Bun ${revision} is not installed`);
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

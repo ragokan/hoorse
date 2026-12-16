@@ -10,7 +10,6 @@
 // launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
 // model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "mai-image-2.7",
 // "modelID": "MAI-Image-2.7" } }.
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -126,6 +125,9 @@ export function instanceEnvironment(options: InstanceOptions): Record<string, st
     LANG: "en_US.UTF-8",
     OPENCODE_LOG_LEVEL: "WARN",
     BUN_CONFIG_MAX_HTTP_REQUESTS: "1024",
+    // Bun 1.5 Happy Eyeballs waits 250 ms before trying IPv4 when IPv6 black-holes; 0 restores
+    // immediate parallel fallback (harmless for OpenCode's own embedded runtime).
+    BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS: "0",
     NODE_ENV: "production",
     ...(options.claudePath ? { OPENCODE_CLAUDE_PATH: options.claudePath } : {}),
     ...(options.ccProxyPath ? { OPENCODE_IMPROVED_CC_PROXY_PATH: options.ccProxyPath } : {}),
@@ -266,7 +268,7 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
   const service = join(paths.configDir, "service.json");
   const password = existsSync(service)
     ? (JSON.parse(readFileSync(service, "utf8")) as { password: string }).password
-    : randomBytes(32).toString("base64url");
+    : Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const files = instanceFiles({ ...options, password });
   for (const dir of [
     options.root,

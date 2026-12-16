@@ -1,5 +1,5 @@
 // usage: bun scripts/cached.ts build-shared
-//        bun scripts/cached.ts test <file>... [-- <runner args>]
+//        bun scripts/cached.ts test <file>... [--files-from <list>] [-- <runner args>]
 //
 // The wrappers behind `bun run build:shared` and `t` (docs/caching.md#commands). A build
 // runs its `:uncached` script in a heavy slot (scripts/heavy-slots.ts), from the caller's environment
@@ -206,6 +206,32 @@ async function test(root: string, inputs: readonly string[], args: readonly stri
   }
 }
 
+/** Test files named in a --files-from file (one per line), beside the other file arguments. */
+function fileList(inputs: readonly string[]) {
+  const files: string[] = [];
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i]!;
+    if (input === "--files-from" || input.startsWith("--files-from=")) {
+      const list = input === "--files-from" ? inputs[++i] : input.slice("--files-from=".length);
+      if (!list) {
+        log("t: --files-from needs a file");
+        return undefined;
+      }
+      let text: string;
+      try {
+        text = fs.readFileSync(resolve(list), "utf8");
+      } catch (error) {
+        log(`t: cannot read ${list}: ${(error as Error).message}`);
+        return undefined;
+      }
+      files.push(...text.split(/\r?\n/).filter(Boolean));
+    } else {
+      files.push(input);
+    }
+  }
+  return files;
+}
+
 /** `test`'s files and the runner's arguments, after a second `--`. */
 export function parseArgs(argv: readonly string[]) {
   const args = [...argv];
@@ -228,9 +254,13 @@ if (import.meta.main) {
   const [command = "", ...args] = process.argv.slice(2);
   if (BUILDS[command]) process.exit(await build(command, args));
   if (command !== "test") {
-    log("usage: bun scripts/cached.ts build-shared [<args>] | test <file>... [-- <runner args>]");
+    log(
+      "usage: bun scripts/cached.ts build-shared [<args>] | test <file>... [--files-from <list>] [-- <runner args>]",
+    );
     process.exit(1);
   }
   const { files, runnerArgs } = parseArgs(args);
-  process.exit((await test(repositoryRoot(), files, runnerArgs)) ? 0 : 1);
+  const inputs = fileList(files);
+  if (!inputs) process.exit(1);
+  process.exit((await test(repositoryRoot(), inputs, runnerArgs)) ? 0 : 1);
 }
