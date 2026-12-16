@@ -15,7 +15,7 @@ const MAC_940 = { platform: "macos" as const, width: 940, height: 640 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844, safeArea: { top: 47, bottom: 34 } };
 /** The mockup's 220 pt sidebar: content width 1060 pt at 1280 leaves room for the 240 pt card column. */
 const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen: true, focusModeEnabled: false, sidebarWidth: 220 }) };
-const SURFACE2 = "#2e2e2eff";
+const SURFACE2 = "#282828ff";
 const near = (a: number, b: number, slack = 1) => Math.abs(a - b) <= slack;
 
 await warmUp(ENTRY, { ...MAC_1200, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });

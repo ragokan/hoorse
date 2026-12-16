@@ -149,7 +149,7 @@ test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the 
   expect(title.x + title.width).toBeGreaterThan(kebab.x - 12);
   const stamp = app.spanStyle(`${row} >> text:3h`);
   expect(stamp.fontSize).toBe(13);
-  expect(stamp.color).toBe("#959595ff");
+  expect(stamp.color).toBe("#8e8e8eff");
   app.dispose();
 });
 

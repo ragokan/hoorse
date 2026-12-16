@@ -14,6 +14,9 @@ What each version changed, newest first.
   subagent's permission or question, count as before.
 - **Pill row aligned with the composer:** on phones, the pill row above the composer starts on the composer's
   left edge and its trailing pill ends on the right one, instead of sitting a few points inside both.
+- **Chat background matches the sidebar:** the chat page now uses the sidebar's darker colour in every theme, and
+  the composer, cards, popovers and text tones follow it. Code blocks, diffs and command output keep a step
+  below the page. The sidebar's colour is unchanged and keeps its right border.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
