@@ -37,6 +37,7 @@ import { registerNewSessionFeature } from "../../new-session";
 import { registerPaletteFeature } from "../../palette";
 import { registerPanelFeature } from "../../panel";
 import { registerSessionFeature } from "..";
+import { olderPageMessages } from "./older-page-fixture";
 import { registerSidebarFeature } from "../../sidebar";
 import { type AppearanceSettings, updateAppearance } from "../../../ui/appearance";
 
@@ -51,6 +52,8 @@ export const EDITORS_RECORD_KEY = "@hoorse:dev/session-editors-record";
 export const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 /** Profiling: a message count; the long timeline is padded with older copies of itself up to it (see `inflate`). */
 export const BIG_KEY = "@hoorse:dev/session-big";
+/** A turns count; the long timeline is replaced by that many mixed-height turns with unique row markers (older-page-anchor test). */
+export const OLDER_PAGES_KEY = "@hoorse:dev/session-older-pages";
 export const WINDOW_ACTION_KEY = "@hoorse:dev/window-action";
 export const WINDOW_ACTION_AT_KEY = "@hoorse:dev/window-action-at";
 export const PALETTE_KEY = "@hoorse:dev/session-palette";
@@ -298,11 +301,13 @@ void Promise.all([
   Storage.getItem(ARCHIVE_PARENT_KEY).catch(() => null),
   Storage.getItem(PROJECTS_FAIL_KEY).catch(() => null),
   Storage.getItem(BIG_KEY).catch(() => null),
+  Storage.getItem(OLDER_PAGES_KEY).catch(() => null),
   Storage.getItem(WINDOW_ACTION_KEY).catch(() => null),
   Storage.getItem(WINDOW_ACTION_AT_KEY).catch(() => null),
-]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, windowAction, windowActionAt]) => {
+]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, windowAction, windowActionAt]) => {
   const { core } = createTimelineFixture(parseOptions(options));
   if (big) inflate(core, Number(big));
+  if (olderPages) installOlderPages(core, Number(olderPages));
   // `app.host.send("dev.indicator-report", { seq })`: the looping indicators now, into storage (headless tests read it).
   host.on("dev.indicator-report", (payload) => {
     const seq = (payload as { seq?: number } | null)?.seq ?? 0;
@@ -458,6 +463,13 @@ void Promise.all([
   ready.set(true);
   navigate(parseRoute(route), { replace: true });
 });
+
+/** Older-page anchor sweep: replaces the long timeline with `turns` turns of uniquely marked, mixed-height rows. */
+function installOlderPages(core: Core, turns: number) {
+  const fake = fixtureTransport(core);
+  const timeline = fake.timelines.get(fixtureIds.longTimeline)!;
+  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: olderPageMessages(Date.now(), turns) });
+}
 
 /** Profiling only: `count` messages: older copies of the long timeline (new ids, earlier times) before the original, untouched tail. */
 function inflate(core: Core, count: number) {

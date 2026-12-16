@@ -7,6 +7,8 @@ import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { findFlickers, type Frame, recorder, type SweepProbe } from "../../../testing/frame-sweep";
 import { warmUp } from "../../../testing/warm-up";
+import { OLDER_PAGES_KEY } from "./Entry";
+import { olderPageMarker } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const MAC = { platform: "macos" as const, width: 1280, height: 900 };
@@ -17,6 +19,7 @@ const STREAMED_KEY = "@hoorse:dev/session-streamed";
 const LAST_MESSAGE = "Finish the loop conversion and run the whole suite.";
 const SIDEBAR_ROWS = [fixtureIds.idle, fixtureIds.needsPermission, fixtureIds.working];
 const BIG_KEY = "@hoorse:dev/session-big";
+const OLDER_TURNS = 80;
 const PICKER_RAIL = ["openai", "anthropic", "opendesign"].map((p) => "id:model-picker-rail-provider-" + p);
 const REPLY = Array.from({ length: 40 }, (_, i) => "Paragraph " + (i + 1) + ": the dispatcher now applies full jitter to each retry, so deliveries that failed together no longer wake at the same instant.\n\n").join("") + "```ts\nexport function backoff(attempt: number): number {\n  return attempt;\n}\n```\n";
 
@@ -239,14 +242,17 @@ test("side panel: opened and closed; the transcript's last message and the compo
   app.dispose();
 }, 180_000);
 
+// The chat is the unique-marker one (older-page-fixture.ts): the inflated one (BIG_KEY) repeats the base messages' text in
+// every clone, so a clone entering the overscan as the real tail leaves it showed the tail's text coming back (a text-gap
+// that no row went blank for). Here a text is on one row only, so a text that returns is a row that blanked and came back.
 test("transcript: scrolling up to an older page loads it; what is on screen does not blank, bounce or move the composer", async () => {
-  const app = await open(ENTRY, { ...MAC, clock: {}, storage: { ...storage(fixtureIds.longTimeline), [BIG_KEY]: "2000" } });
+  const app = await open(ENTRY, { ...MAC, clock: {}, storage: { ...storage(fixtureIds.longTimeline), [OLDER_PAGES_KEY]: String(OLDER_TURNS) } });
   await app.waitFor("id:session-composer", { timeout: 20_000 });
   await app.waitFor("id:agent-stream-list", { timeout: 20_000 });
   await app.wait(400);
   const probe: SweepProbe = {
     anchors: { header: "id:session-header", composer: "id:session-composer" },
-    texts: [LAST_MESSAGE],
+    texts: [olderPageMarker(OLDER_TURNS - 1, "U") + " Check the retry paths."],
   };
   const rec = recorder(app, probe);
   rec.mark();

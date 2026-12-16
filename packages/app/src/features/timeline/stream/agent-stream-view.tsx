@@ -652,11 +652,10 @@ export function AgentStreamView(props: AgentStreamViewProps) {
         while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
         let suffix = 0;
         while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
-        // A change at the start of the list (an older page loaded: the timeline drops the old top row and prepends the
-        // page) replaces the snapshot: the List's keyed splice there left the tail cell blank for a frame in the
-        // older-page flicker sweep. Changes further down (a turn's rows moving from the live head into history, a new
-        // footer) keep their cells and measurements.
-        if (prefix === 0) return undefined;
+        // A change at the start of the list (an older page loaded: its rows are prepended) is a keyed splice like any
+        // other: the List holds the row being read where it is, as the page's estimated rows are measured above it.
+        // Returning undefined there replaced every row, clearing the measurements the hold needs, so the page's height
+        // pushed the rows being read down and the view jumped a page above (older-page-anchor.test.tsx).
         return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
       },
     };
