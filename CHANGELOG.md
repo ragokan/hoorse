@@ -4,6 +4,7 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Status pills on touch:** every sidebar row shows its status pill on phones and iPads, rows under a status group included, as on the Mac. Before, those rows showed only their age.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The
