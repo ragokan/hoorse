@@ -3,7 +3,7 @@
 // walk the screens); on the desktop host, from packages/app (the frames land in artifacts/agent-page/<platform>/):
 //   nsh test --target macos src/trustme/chat/dev/chat.screens.test.tsx   → artifacts/agent-page/macos/*.png
 //   nsh test --target web src/trustme/chat/dev/chat.screens.test.tsx     → artifacts/agent-page/web/*.png
-import { type App, open, test } from "nsh/test";
+import { type App, expect, open, test } from "nsh/test";
 import { GROCERIES_SESSION_ID, MAIN_SESSION_ID, SPLIT_WIDGET_PART_ID } from "./fixture";
 
 const ENTRY = "./Entry.tsx";
@@ -58,6 +58,16 @@ test("desktop: Files lists the agent's folder, read only", async () => {
   await app.waitFor("id:trustme-files-dialog");
   await app.waitFor("text:shopping-list.md");
   await shot(app, "desktop-files");
+});
+
+// The agent page shows neither coding chip: no MCP pill, no diff stat pill (Hoorse's session shows both, in
+// src/features/session/dev/coding-chips.screens.test.tsx). The chips load within a moment, so the count waits for them.
+test("desktop: no MCP or diff chip above the composer", async () => {
+  using app = await start({ width: 1200, height: 800 });
+  await app.waitFor("id:composer-attachment-tray");
+  await app.wait(3000);
+  expect(app.count("id:composer-mcp-pill")).toBe(0);
+  expect(app.count("id:composer-diff-stat-pill")).toBe(0);
 });
 
 // The macOS window does not narrow to a phone's width, so the phone frames come from the web target (the 390 pt
