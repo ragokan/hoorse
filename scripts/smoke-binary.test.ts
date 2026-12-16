@@ -17,6 +17,8 @@ let binary = "";
 // The version build-binaries.ts defines: the root manifest's, or HOORSE_BETA_BINARY_VERSION when set.
 // The binary must print exactly this, not just some x.y.z.
 const expectedVersion = process.env.HOORSE_BETA_BINARY_VERSION ?? version;
+// Extra build-binaries.ts flags (e.g. --aot --trim), so the same smoke runs on the AOT target.
+const buildFlags = (process.env.HOORSE_BINARY_BUILD_FLAGS ?? "").split(/\s+/).filter(Boolean);
 
 async function run(command: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
   const child = Bun.spawn(command, {
@@ -36,9 +38,12 @@ async function run(command: string[], options: { cwd?: string; env?: NodeJS.Proc
 beforeAll(async () => {
   outDir = await mkdtemp(path.join(tmpdir(), "hoorse-binary-smoke-"));
   binary = path.join(outDir, `hoorse-${target}`);
-  const build = await run([process.execPath, "scripts/build-binaries.ts", target, "--ad-hoc"], {
-    env: { ...process.env, HOORSE_BINARY_OUT_DIR: outDir },
-  });
+  const build = await run(
+    [process.execPath, "scripts/build-binaries.ts", target, "--ad-hoc", ...buildFlags],
+    {
+      env: { ...process.env, HOORSE_BINARY_OUT_DIR: outDir },
+    },
+  );
   expect(build.code, build.stderr).toBe(0);
 }, 300_000);
 
