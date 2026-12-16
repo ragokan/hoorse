@@ -24,7 +24,7 @@ function figures(app: App, expected: readonly string[]): boolean {
 
 // Monokai Pro Darker (the default theme): the usage tone colours, as the modal rows, averages card and strip draw them.
 const TONE_COLOURS = {
-  low: "#eae4f2ff", // foreground
+  low: "#eae4f1ff", // foreground
   warning: "#fd9353ff", // status-warning
   strong: "#fe9510ff", // status-warning-strong-text
   danger: "#fc618dff", // status-danger-text

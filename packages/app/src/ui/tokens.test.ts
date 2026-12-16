@@ -62,41 +62,43 @@ test("the six dark theme choices, in their order, with their labels", () => {
   expect(THEME_OPTIONS.find((option) => option.name === "monokaiEvenDarker")!.label).toBe("Monokai Pro Even Darker");
 });
 
-test("Ink & Signal: surfaces and text levels are the text mixed into the page, the side surface a darker page", () => {
+test("Ink & Signal: surfaces and text levels are the text mixed into the page, which the sidebar shares", () => {
   const proDark = byName("monokaiProDark");
   const darker = byName("monokaiDarker");
   const even = byName("monokaiEvenDarker");
   const darkest = byName("monokaiDarkest");
-  // Monokai Pro Darker (the default): Spectrum on #1e1e1e, mixed 4 / 7.5 / 11 / 20 % toward #f7f1ff.
-  expect(darker.surface0).toBe("#1e1e1e");
-  expect(darker.surface1).toBe("#272627");
-  expect(darker.surface2).toBe("#2e2e2f");
-  expect(darker.surface3).toBe("#363537");
-  expect(darker.surface4).toBe("#49484b");
+  // Monokai Pro Darker (the default): Spectrum's #1e1e1e a quarter to black, #171717, is the page and the sidebar;
+  // the surfaces mix 4 / 7.5 / 11 / 20 % toward #f7f1ff, the well is the page 20 % toward black.
+  expect(darker.surface0).toBe("#171717");
+  expect(darker.surface1).toBe("#202020");
+  expect(darker.surface2).toBe("#282728");
+  expect(darker.surface3).toBe("#302f31");
+  expect(darker.surface4).toBe("#444345");
   expect(darker.surfaceSidebar).toBe("#171717");
   expect(darker.surfaceSidebarHover).toBe("#202020");
   expect(darker.surfaceSidebarSelected).toBe("#272627");
-  expect(darker.surfaceWell).toBe("#191919");
-  expect(darker.foreground).toBe("#eae4f2");
-  expect(darker.foregroundSecondary).toBe("#b6b2bc");
+  expect(darker.surfaceWell).toBe("#121212");
+  expect(darker.foreground).toBe("#eae4f1");
+  expect(darker.foregroundSecondary).toBe("#b4b0b9");
   // The palette's dimmed2 (#8b888f) lifted to AA on surface2.
-  expect(darker.foregroundMuted).toBe("#97949b");
+  expect(darker.foregroundMuted).toBe("#908c94");
   expect(darker.accent).toBe("#fce566");
   expect(darker.accentForeground).toBe("#171717");
-  // Pro's side surface is its own darker background.
+  // Pro's page is its own darker background, the page and the sidebar.
+  expect(byName("monokaiPro").surface0).toBe("#222023");
   expect(byName("monokaiPro").surfaceSidebar).toBe("#222023");
-  // Monokai Pro Dark: Pro's palette on a neutral #222222 page, four steps brighter than Darker's #1e1e1e,
-  // every surface derived the same way (the side surface a quarter to black, the well 70 % toward it).
-  expect(proDark.surface0).toBe("#222222");
-  expect(proDark.surface1).toBe("#2b2b2b");
-  expect(proDark.surface2).toBe("#323232");
-  expect(proDark.surface3).toBe("#3a3a3a");
+  // Monokai Pro Dark: Pro's palette on a neutral #222222, a quarter to black (#1a1a1a) for the page and the
+  // sidebar, every surface derived the same way (the well 20 % toward black).
+  expect(proDark.surface0).toBe("#1a1a1a");
+  expect(proDark.surface1).toBe("#232323");
+  expect(proDark.surface2).toBe("#2b2b2b");
+  expect(proDark.surface3).toBe("#333333");
   expect(proDark.surfaceSidebar).toBe("#1a1a1a");
-  expect(proDark.surfaceWell).toBe("#1c1c1c");
+  expect(proDark.surfaceWell).toBe("#151515");
   expect(proDark.accent).toBe("#ffd866");
   expect(oklabLightness(byName("monokaiPro").background!)).toBeGreaterThan(oklabLightness(proDark.background!));
   expect(oklabLightness(proDark.background!)).toBeGreaterThan(oklabLightness(darker.background!));
-  expect(even.surface0).toBe("#1b1b1b");
+  expect(even.surface0).toBe("#141414");
   // The picker's swatch disc is each theme's page (surface0); its dot is the theme's bright accent.
   for (const option of THEME_OPTIONS) {
     expect(option.colors.surface0).toBe(option.colors.background);
@@ -104,7 +106,7 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, t
   }
   expect(byName("dark").accentBright).toBe("#7ccba0");
   expect(byName("monokaiPro").accentBright).toBe("#ffd866");
-  expect(darkest.surface0).toBe("#191919");
+  expect(darkest.surface0).toBe("#131313");
   for (const [lighter, darkerTheme] of [[darker, even], [even, darkest]] as const) {
     expect(oklabLightness(darkerTheme.background!)).toBeLessThan(oklabLightness(lighter.background!));
     expect(oklabLightness(darkerTheme.surface1!)).toBeLessThan(oklabLightness(lighter.surface1!));
@@ -112,7 +114,11 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, t
   expect(contrastRatio(darkest.background!, "#000000")).toBeGreaterThanOrEqual(1.1);
   for (const option of THEME_OPTIONS) {
     const c = option.colors as unknown as Record<string, string>;
-    const steps = [c.surfaceSidebar, c.surfaceWell, c.surface0, c.surface1, c.surface2, c.surface3, c.surface4].map((s) => oklabLightness(s!));
+    // The chat page is the sidebar's colour; the code well is a recess under it (at least the 0.013 OKLab step Dark's
+    // well had under its old page), and the raised surfaces step up from it.
+    expect(c.surfaceSidebar).toBe(c.surface0);
+    expect(oklabLightness(c.surface0!) - oklabLightness(c.surfaceWell!)).toBeGreaterThanOrEqual(0.013);
+    const steps = [c.surfaceWell, c.surface0, c.surface1, c.surface2, c.surface3, c.surface4].map((s) => oklabLightness(s!));
     for (let i = 1; i < steps.length; i += 1) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
     const text = [c.foregroundMuted, c.foregroundSecondary, c.foregroundUnselected, c.foreground].map((s) => oklabLightness(s!));
     for (let i = 1; i < text.length; i += 1) expect(text[i]!).toBeGreaterThan(text[i - 1]!);
@@ -120,15 +126,15 @@ test("Ink & Signal: surfaces and text levels are the text mixed into the page, t
 });
 
 
-test("Monokai Pro Dark's page is neutral (#222222, R=G=B) and brighter than Darker's", () => {
+test("Monokai Pro Dark's page is neutral (#1a1a1a, R=G=B) and brighter than Darker's", () => {
   const proDark = byName("monokaiProDark");
   const darker = byName("monokaiDarker");
-  expect(proDark.surface0).toBe("#222222");
-  expect(proDark.background).toBe("#222222");
+  expect(proDark.surface0).toBe("#1a1a1a");
+  expect(proDark.background).toBe("#1a1a1a");
   const channel = (hex: string, i: number) => Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  expect([channel(proDark.surface0!, 0), channel(proDark.surface0!, 1), channel(proDark.surface0!, 2)]).toEqual([34, 34, 34]);
+  expect([channel(proDark.surface0!, 0), channel(proDark.surface0!, 1), channel(proDark.surface0!, 2)]).toEqual([26, 26, 26]);
   expect(oklabLightness(proDark.surface0!)).toBeGreaterThan(oklabLightness(darker.surface0!));
-  expect(channel(proDark.surface0!, 0) - channel(darker.surface0!, 0)).toBe(4);
+  expect(channel(proDark.surface0!, 0) - channel(darker.surface0!, 0)).toBe(3);
   // Body and dimmed text stay at AA on the new page (the dim tone is lifted on surface2 by the builder).
   expect(contrastRatio(proDark.foreground!, proDark.surface0!)).toBeGreaterThanOrEqual(4.5);
   expect(contrastRatio(proDark.foregroundSecondary!, proDark.surface0!)).toBeGreaterThanOrEqual(4.5);
@@ -165,7 +171,7 @@ test("a filled box's ring is the line flattened over what the box sits on, where
     // Over a surface1 fill the translucent ring would read a step brighter than the mockup's.
     expect(oklabLightness(flattenColorOver(colors.surface1!, colors.borderAccent!))).toBeGreaterThan(oklabLightness(colors.borderAccentOverPage!));
   }
-  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#3a393b");
+  expect(byName("monokaiDarker").borderAccentOverPage).toBe("#343335");
 });
 
 test("status, pill and diff colours come from the theme's own signals", () => {
@@ -179,7 +185,7 @@ test("status, pill and diff colours come from the theme's own signals", () => {
     "#ab9df2",
   ]);
   // The pill's text is the signal dimmed toward its fill, not the dot's own colour.
-  expect(pro.statusPillWarning).toBe("#fba377");
+  expect(pro.statusPillWarning).toBe("#e09d7b");
   expect(pro.statusPillWarning).not.toBe(pro.statusDotWarning);
   expect(pro.statusPillWarningTint).toBe("rgba(252, 152, 103, 0.13)");
   expect(pro.statusPillMutedTint).toBe("rgba(252, 252, 250, 0.07)");
@@ -202,12 +208,12 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
   // Each variant's signal mixed 18 % toward its own tinted fill over surface2 (the lightest surface a
   // pill sits on), kept at AA there: a signal already under 4.5 : 1 is lifted toward the foreground.
   const expected: Record<string, readonly string[]> = {
-    dark: ["#53b674", "#f67f74", "#db942f", "#71a7da", "#71a7da", "#d9a725"],
-    monokaiPro: ["#a1c77a", "#fa94ac", "#fba377", "#7cc7d0", "#7cc7d0", "#e0bf60"],
-    monokaiProDark: ["#96c16b", "#fb829f", "#e09e7d", "#6dc1cb", "#6dc1cb", "#debd5e"],
-    monokaiDarker: ["#6fbd80", "#f87ca1", "#e0976e", "#53bac9", "#53bac9", "#dbc85d"],
-    monokaiEvenDarker: ["#6ebd7f", "#f9759c", "#de9469", "#53b9c8", "#53b9c8", "#dbc75d"],
-    monokaiDarkest: ["#6ebc7f", "#fa6f98", "#de9065", "#52b9c8", "#52b9c8", "#dac75c"],
+    dark: ["#47b26b", "#db8880", "#c79650", "#6ba3d9", "#6ba3d9", "#d9a725"],
+    monokaiPro: ["#96c16b", "#fc809e", "#e09d7b", "#6dc1cb", "#6dc1cb", "#debd5e"],
+    monokaiProDark: ["#95c06a", "#fd7294", "#dd946f", "#6cc0ca", "#6cc0ca", "#ddbc5c"],
+    monokaiDarker: ["#6ebc7f", "#fa6d96", "#de8d5e", "#52b9c8", "#52b9c8", "#dac75c"],
+    monokaiEvenDarker: ["#6dbc7e", "#fb6791", "#dc8a59", "#52b8c8", "#52b8c8", "#dac65c"],
+    monokaiDarkest: ["#6dbc7e", "#fc638f", "#dc8855", "#51b8c7", "#51b8c7", "#d9c65c"],
   };
   for (const option of THEME_OPTIONS) {
     const colors = option.colors as unknown as Record<string, string>;
@@ -323,10 +329,10 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
   // Lifted from the fill toward the foreground on surface3 (the lightest surface error text sits on), so Dark's
   // deep fill red (#c64f43, 2.76-3.95 : 1) and Pro's on surface2/surface3 read at AA without touching button fills.
   const expected: Record<string, string> = {
-    dark: "#d3877f",
-    monokaiPro: "#de9e96",
-    monokaiProDark: "#da9087",
-    monokaiDarker: "#d9887f",
+    dark: "#d28077",
+    monokaiPro: "#da8e85",
+    monokaiProDark: "#d8847b",
+    monokaiDarker: "#d8847b",
     monokaiEvenDarker: "#d8847b",
     monokaiDarkest: "#d8847b",
   };
@@ -342,7 +348,7 @@ test("destructive text is a lighter text-only red meeting AA on every surface er
 
 test("danger text (diff deletions, diff counts and error rows) meets AA on surface1/surface2 in every theme; the palette red stays for syntax and dots", () => {
   // Lifted from the palette red toward the foreground just enough for surface2 (the lightest of the surfaces the
-  // diff stat, the composer pill and the error row sit on): only Monokai Pro's red moved.
+  // diff stat, the composer pill and the error row sit on): on the sidebar-dark page no Monokai red needs a lift.
   for (const option of THEME_OPTIONS) {
     const c = option.colors as unknown as Record<string, string>;
     for (const surface of [c.surface0, c.surface1, c.surface2]) {
@@ -351,14 +357,14 @@ test("danger text (diff deletions, diff counts and error rows) meets AA on surfa
     }
   }
   const pro = byName("monokaiPro");
-  expect(pro.statusDangerText).toBe("#fc7b9a");
-  expect(pro.diffDeletion).toBe("#fc7b9a");
+  expect(pro.statusDangerText).toBe("#ff6188");
+  expect(pro.diffDeletion).toBe("#ff6188");
   expect(pro.statusDanger).toBe("#ff6188");
   expect(pro.statusDotDanger).toBe("#ff6188");
-  // Pro Dark carries Pro's palette red, lifted only as far as its own surface2 needs (its neutral page needs no lift).
+  // Pro Dark carries Pro's palette red, lifted only as far as its own surface2 needs (none).
   const proDark = byName("monokaiProDark");
-  expect(proDark.statusDangerText).toBe("#ff6389");
-  expect(proDark.diffDeletion).toBe("#ff6389");
+  expect(proDark.statusDangerText).toBe("#ff6188");
+  expect(proDark.diffDeletion).toBe("#ff6188");
   expect(proDark.statusDanger).toBe("#ff6188");
   expect(proDark.statusDotDanger).toBe("#ff6188");
 });

@@ -374,8 +374,8 @@ describe("timeline.controls.test", () => {
   test("an answered question reads in foreground-secondary, one tone under its answer", async () => {
     const app = await timeline();
     await scrollUpTo(app, "Should replay.ts keep its own retry loop?");
-    // theme.json: foreground-secondary (the mockup's t2), not foreground-muted (#97949b).
-    expect(app.spanStyle("text:Should replay.ts keep its own retry loop?").color).toBe("#b6b2bcff");
+    // theme.json: foreground-secondary (the mockup's t2), not foreground-muted (#908c94).
+    expect(app.spanStyle("text:Should replay.ts keep its own retry loop?").color).toBe("#b4b0b9ff");
   });
 
   test("an agent message row's sender opens its session", async () => {

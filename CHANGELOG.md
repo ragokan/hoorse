@@ -4,6 +4,9 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Chat background matches the sidebar:** the chat page now uses the sidebar's darker colour in every theme, and
+  the composer, cards, popovers and text tones follow it. Code blocks, diffs and command output keep a step
+  below the page. The sidebar's colour is unchanged and keeps its right border.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

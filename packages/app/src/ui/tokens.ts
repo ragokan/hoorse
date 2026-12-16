@@ -68,8 +68,9 @@ const proPalette: MonokaiPalette = {
 
 const MONOKAI_PALETTES = {
   pro: proPalette,
-  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 page, four steps brighter than Darker's
-  // #1e1e1e; every surface then derives as the other Monokai themes' do (no other colour is its own).
+  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222, four steps brighter than Darker's #1e1e1e;
+  // every surface then derives as the other Monokai themes' do (no other colour is its own). A theme's page is
+  // its background a quarter to black (`monokaiInk`), so the chat and the sidebar share it.
   proDark: { ...proPalette, background: "#222222" },
   darker: { ...spectrum, background: "#1e1e1e" },
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
@@ -90,11 +91,10 @@ function mixColor(from: string, to: string, amount: number): string {
     .join("")}`;
 }
 
-/** What a theme's colours are mixed from: its page, the darker side surface, its text tones and six signal colours. */
+/** What a theme's colours are mixed from: its page, its text tones and six signal colours. */
 export interface InkPalette {
+  /** The page: the chat, the sidebar, the phone drawer and the side panel share it; the raised surfaces mix from it. */
   background: string;
-  /** The sidebar, the phone drawer and the side panel, darker than the chat. */
-  backgroundDark: string;
   text: string;
   /** `foregroundMuted` (lifted to AA on surface2): meta lines, ages, placeholders' neighbours. */
   dimmed: string;
@@ -132,6 +132,10 @@ function pillText(signal: string, tint: string, background: string, foreground: 
 // fill and on the side panel's surface, and every theme draws it equally.
 const TREE_GUIDE_CONTRAST = 1.35;
 
+// How far a code well is mixed from the page toward black. The page is the sidebar's colour, so the well steps
+// down from it (Darker: #171717 to #121212, about the step the well kept under the old #1e1e1e page).
+const WELL_DEPTH = 0.2;
+
 /**
  * A theme's tokens from its palette (mockup 01's `--s1`…`--t3`, `--line`, `--well`): surfaces are the text mixed
  * into the page (4, 7.5, 11 and 20 %), lines the text at 7.5 % (`border`) and 13 % (`borderAccent`), text levels
@@ -140,7 +144,7 @@ const TREE_GUIDE_CONTRAST = 1.35;
  */
 export function buildInkColors(ink: InkPalette) {
   const tone = (amount: number) => mixColor(ink.background, ink.text, amount);
-  const side = (amount: number) => mixColor(ink.backgroundDark, ink.text, amount);
+  const side = (amount: number) => mixColor(ink.background, ink.text, amount);
   const alpha = hexColorWithAlpha;
   const foreground = tone(0.94);
   const surface1 = tone(0.04);
@@ -178,13 +182,13 @@ export function buildInkColors(ink: InkPalette) {
     surface2,
     surface3,
     surface4: tone(0.2),
-    surfaceSidebar: ink.backgroundDark,
+    surfaceSidebar: ink.background,
     surfaceSidebarHover: side(0.04),
     surfaceSidebarSelected: side(0.07),
     surfaceFolder: surface1,
-    /** Code blocks, diffs and command output: the page mixed 70 % toward the side surface. */
-    surfaceWell: mixColor(ink.background, ink.backgroundDark, 0.7),
-    treeGuide: translucentStep(ink.backgroundDark, ink.text, TREE_GUIDE_CONTRAST),
+    /** Code blocks, diffs and command output: the page mixed `WELL_DEPTH` toward black, a recess under the page. */
+    surfaceWell: mixColor(ink.background, "#000000", WELL_DEPTH),
+    treeGuide: translucentStep(ink.background, ink.text, TREE_GUIDE_CONTRAST),
     /** Hover and press fills over any surface: the text at 4 %, the surface's next step (the mockup's `:hover` `--s1`). */
     interactionHighlight: alpha(ink.text, 0.04),
 
@@ -203,7 +207,7 @@ export function buildInkColors(ink: InkPalette) {
     // box's own lighter fill, where the same 7.5 or 13 % reads up to twice as strong.
     borderOverPage: flattenColorOver(ink.background, border),
     borderAccentOverPage: flattenColorOver(ink.background, borderAccent),
-    borderOverSidebar: flattenColorOver(ink.backgroundDark, border),
+    borderOverSidebar: flattenColorOver(ink.background, border),
     // Markdown tables: opaque, because iOS strokes each cell's outline and a translucent line's coats brighten
     // where grid lines cross; the line over the header's surface2, the lightest surface it crosses.
     tableGrid: flattenColorOver(surface2, border),
@@ -292,12 +296,11 @@ export type SyntaxColors = Record<"comment" | "keyword" | "string" | "number" | 
 
 export type SemanticColors = ReturnType<typeof buildInkColors>;
 
-/** A Monokai Pro filter's inputs: its side surface is the page a quarter of the way to black (Pro's `#221f22`). */
+/** A Monokai Pro filter's inputs: its page is the filter's own a quarter of the way to black (Pro's `#221f22`), the colour its sidebar has always had. */
 function monokaiInk(palette: MonokaiPalette): InkPalette {
-  const backgroundDark = mixColor(palette.background, "#000000", 0.25);
+  const background = mixColor(palette.background, "#000000", 0.25);
   return {
-    background: palette.background,
-    backgroundDark,
+    background,
     text: palette.text,
     dimmed: palette.dimmed2,
     red: palette.red,
@@ -308,15 +311,14 @@ function monokaiInk(palette: MonokaiPalette): InkPalette {
     purple: palette.purple,
     accent: palette.yellow,
     accentBright: palette.yellow,
-    accentForeground: backgroundDark,
+    accentForeground: background,
     destructive: "#d8847b",
   };
 }
 
 /** Hoorse Dark: subtle teal-green tint; its signals are its status-dot colours, its primary the green fill. */
 const hoorseDarkInk: InkPalette = {
-  background: "#181B1A",
-  backgroundDark: "#141716",
+  background: "#141716",
   text: "#fafafa",
   dimmed: "#A1A5A4",
   red: "#f7796d",

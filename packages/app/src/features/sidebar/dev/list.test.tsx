@@ -160,7 +160,7 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("role:menuitem[Mark as done]");
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
-  await app.waitUntil(() => edge("ses_fx_idle") === "#97949bff");
+  await app.waitUntil(() => edge("ses_fx_idle") === "#908c94ff");
   app.dispose();
 });
 
@@ -351,7 +351,7 @@ test("a collapsed status group shows its row count at the right end of the heade
     expect(box.x).toBeGreaterThan(label.x + label.width);
     // Muted, tabular body text, the same size as the label or one step smaller, and never under 12 pt.
     const style = app.spanStyle(`${count} >> text:12`);
-    expect(style.color).toBe("#97949bff");
+    expect(style.color).toBe("#908c94ff");
     expect(style.fontSize).toBe(countSize);
     expect(style.fontWeight).toBe(350);
     const labelStyle = app.spanStyle(`${done} >> text:Done`);

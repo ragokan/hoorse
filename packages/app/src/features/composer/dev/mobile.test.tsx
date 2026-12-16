@@ -220,7 +220,7 @@ test("iPad 834: the touch composer's Attach disc is 26 pt and its ring and Stop 
   }
   // Touch picker labels take the reasoning picker's style: 14 pt, book (450), foreground-secondary. At this width the
   // thinking picker collapses to its glyph; the model and access labels still match.
-  const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
+  const expected = { color: "#b4b0b9ff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
   await app.waitFor("id:agent-thinking-selector");
   await app.waitFor("id:mode-control");
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
@@ -230,7 +230,7 @@ test("iPad 834: the touch composer's Attach disc is 26 pt and its ring and Stop 
 
 test("Android: the model label and its inline thinking label share the reasoning picker's style", async () => {
   using app = await newSession(PHONE);
-  const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
+  const expected = { color: "#b4b0b9ff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
   expect(model).toMatchObject(expected);
   expect(app.spanStyle("id:combined-model-selector >> text:High")).toEqual(model);

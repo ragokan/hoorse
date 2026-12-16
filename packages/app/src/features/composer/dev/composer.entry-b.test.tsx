@@ -140,7 +140,7 @@ describe("controls.test", () => {
     const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
     const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
     const access = app.spanStyle("id:mode-control >> text:Full access");
-    const expected = { color: "#b6b2bcff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
+    const expected = { color: "#b4b0b9ff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
     expect(model).toMatchObject(expected);
     expect(thinking).toEqual(model);
     expect(access).toEqual(model);
