@@ -45,10 +45,13 @@ export function devicePagesInOrder(): SettingsPage[] {
   return nav.devicePages().flatMap((id) => pages.filter((page) => page.id === id));
 }
 
-/** The page a settings route shows: the one it names, or the default when it names none or a device page not listed. */
-export function settingsRoutePage(page: string, hostId?: string): string {
-  if (!page) return defaultSettingsPageId();
+/**
+ * The page (and host) a settings route shows: the one it names, or the default page when it names none, a device page not
+ * listed, or a host while the Host group is not listed (Hoorse's "Saved hosts › host" included).
+ */
+export function settingsRouteView(page: string, hostId?: string): { page: string; hostId?: string } {
   const nav = navigation();
-  if (hostId || !nav) return page;
-  return nav.devicePages().includes(page) ? page : defaultSettingsPageId();
+  if (!nav) return { page: page || DEFAULT_SETTINGS_PAGE, ...(hostId ? { hostId } : {}) };
+  if (hostId && nav.hostGroup) return { page, hostId };
+  return { page: page && !hostId && nav.devicePages().includes(page) ? page : defaultSettingsPageId() };
 }

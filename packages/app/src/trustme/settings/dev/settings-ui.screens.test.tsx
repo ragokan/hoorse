@@ -35,7 +35,9 @@ test("desktop: the Trustme Settings list, Profile, Providers & Google, Archived 
   const app = await start("profile", DESKTOP);
   if (!app) return;
   await app.waitFor("id:profile-page", { timeout: 20_000 });
-  expect(app.shows("id:settings-section-hosts")).toBe(false); // Saved hosts is native only: the web list has none
+  // Devices on every platform (the browser makes the codes that sign devices in); Hoorse's Saved hosts on none.
+  expect(app.shows("id:settings-section-devices")).toBe(true);
+  expect(app.shows("id:settings-section-hosts")).toBe(false);
   await shot(app, "desktop", "01-profile");
   await app.press("id:settings-section-providers");
   await app.waitFor("id:providers-page", { timeout: 20_000 });

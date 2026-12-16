@@ -11,6 +11,7 @@ import { HoorseApp, navigate, route, type Route } from "../../../app";
 import { FOLDERS, createFixtureCore, fixtureTransport } from "../../../core/fixtures";
 import { registerFeatures } from "../../../features";
 import { registerTrustme } from "../../agents/runtime";
+import { registerTrustmeConnect } from "../../connect/register";
 import { fakeSettingsDaemon } from "./daemon";
 
 export const ROUTE_KEY = "@hoorse:dev/trustme-settings-route";
@@ -48,6 +49,8 @@ function start(scenario: string, target: Route): void {
   });
   registerFeatures(core);
   registerTrustme(core);
+  // Settings → Devices, as index.ts registers it in a Trustme build.
+  registerTrustmeConnect(core, "trustme");
   mount(() => (
     <HoorseApp core={core}>
       <DevRouter target={target} />

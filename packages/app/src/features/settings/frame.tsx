@@ -33,7 +33,7 @@ import { HostStatusDot } from "../hosts/HostStatusDot";
 import { hostLabel, sortedHosts } from "../hosts/model";
 import { ADD_HOST_OPTION, addHostPickerOption, hostPickerOption, retryOfflineHosts } from "../hosts/host-picker";
 import { HostNotFound } from "../hosts/pages";
-import { devicePagesInOrder, hostGroupListed, pageListed, settingsRoutePage } from "./navigation";
+import { devicePagesInOrder, hostGroupListed, pageListed, settingsRouteView } from "./navigation";
 // The palette's state module, not its index: the index reaches add-project and hosts, which import this file.
 import { openCommandCenter } from "../palette/state";
 
@@ -436,8 +436,10 @@ export function SettingsSearchTrigger() {
 export function SettingsScreen(props: ScreenProps<"settings">) {
   const core = CoreContext();
   // Wide Settings has no root page: `/settings` shows the default page (Saved hosts); compact, the list (SETTINGS_ROOT_PAGE).
-  const view = (): SettingsView => ({ page: settingsRoutePage(props.route.page, props.route.hostId), hostId: props.route.hostId });
-  const compactView = (): SettingsView => ({ page: props.route.page, hostId: props.route.hostId });
+  const view = (): SettingsView => settingsRouteView(props.route.page, props.route.hostId);
+  // Compact's `""` is the list itself; a page goes through the same mapping as wide's.
+  const compactView = (): SettingsView =>
+    props.route.page ? settingsRouteView(props.route.page, props.route.hostId) : { page: "", hostId: props.route.hostId };
   const hosts = () => sortedHosts(core);
   const wide = () => (
     <View class="flex-1 flex-row">

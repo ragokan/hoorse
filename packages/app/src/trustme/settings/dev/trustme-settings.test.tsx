@@ -23,14 +23,14 @@ const hasCall = (app: App, method: string) => calls(app).some((call) => call.met
 
 await warmUp(ENTRY, at("profile"));
 
-test("the Trustme list: Profile first, then Appearance, Providers & Google, Notifications, Archived agents, Saved hosts, About", async () => {
+test("the Trustme list: Profile first, then Appearance, Providers & Google, Notifications, Archived agents, Devices, About", async () => {
   const app = await open(ENTRY, at("profile"));
   await app.waitFor("id:settings-section-profile", { timeout: 20_000 });
   const y = (id: string) => app.layout(`id:settings-section-${id}`)!.y;
-  const order = ["profile", "appearance", "providers", "notifications", "archived", "hosts", "about"];
+  const order = ["profile", "appearance", "providers", "notifications", "archived", "devices", "about"];
   for (const id of order) expect(app.shows(`id:settings-section-${id}`)).toBe(true);
   for (let i = 1; i < order.length; i++) expect(y(order[i - 1]!)).toBeLessThan(y(order[i]!));
-  for (const id of ["projects", "models", "mcp", "devices", "logs", "shortcuts"]) expect(app.shows(`id:settings-section-${id}`)).toBe(false);
+  for (const id of ["hosts", "projects", "models", "mcp", "logs", "shortcuts"]) expect(app.shows(`id:settings-section-${id}`)).toBe(false);
   expect(app.shows("id:settings-host-section-projects")).toBe(false);
   expect(app.shows("id:settings-add-host")).toBe(false);
   app.dispose();
