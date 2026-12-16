@@ -30,27 +30,18 @@ function failedWatchIndex(error: unknown) {
 }
 
 /**
- * Keeps the watch index in step with the watch changes of one successful record write. The record
- * is the truth; a failed index write is logged and left for the poller's next reconcile.
+ * Sets the index entries for every link whose watch is added or changed by this write. Runs BEFORE
+ * the metadata write and deliberately throws: a failed set (including the host limit) fails the
+ * tool with nothing written. The index never holds less than the records ask for; the poller only
+ * trims entries, it never adds a missing one.
  */
-export async function syncWatchIndex(
+export async function reserveWatchEntries(
   storage: WorkStorage,
   sessionID: string,
   before: WorkRecord,
   after: WorkRecord,
 ): Promise<void> {
   const index = watchIndex({ storage });
-  // Remove first, so a batch that unlinks one watched ref and watches another reuses its slot.
-  for (const previous of before.links) {
-    if (!previous.watch || previous.watch.length === 0) continue;
-    const current = after.links.find((link) => sameRef(link.ref, previous.ref));
-    if (current?.watch && current.watch.length > 0) continue;
-    try {
-      await index.remove(sessionID, previous.ref);
-    } catch (error) {
-      failedWatchIndex(error);
-    }
-  }
   for (const current of after.links) {
     if (!current.watch || current.watch.length === 0) continue;
     const previous = before.links.find((link) => sameRef(link.ref, current.ref));
@@ -60,14 +51,34 @@ export async function syncWatchIndex(
       isDeepStrictEqual(previous.watch ?? [], current.watch)
     )
       continue;
+    await index.set({
+      sessionID,
+      ref: current.ref,
+      kind: current.kind,
+      events: [...current.watch],
+      since: Date.now(),
+    });
+  }
+}
+
+/**
+ * Removes the index entries for every watched link removed or cleared by this write, including the
+ * nested links an unlink removed. Runs AFTER the metadata write; a failed removal is logged and left
+ * for the poller's next reconcile, which trims a stale entry.
+ */
+export async function removeWatchEntries(
+  storage: WorkStorage,
+  sessionID: string,
+  before: WorkRecord,
+  after: WorkRecord,
+): Promise<void> {
+  const index = watchIndex({ storage });
+  for (const previous of before.links) {
+    if (!previous.watch || previous.watch.length === 0) continue;
+    const current = after.links.find((link) => sameRef(link.ref, previous.ref));
+    if (current?.watch && current.watch.length > 0) continue;
     try {
-      await index.set({
-        sessionID,
-        ref: current.ref,
-        kind: current.kind,
-        events: [...current.watch],
-        since: Date.now(),
-      });
+      await index.remove(sessionID, previous.ref);
     } catch (error) {
       failedWatchIndex(error);
     }
@@ -98,7 +109,7 @@ export function workMetadata(
   };
 }
 
-async function writeSessionWork(
+export async function writeSessionWork(
   client: OwnServiceClient,
   session: SessionInfo,
   ops: readonly WorkOp[],
@@ -110,13 +121,15 @@ async function writeSessionWork(
   // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
   if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
     return { before, after: before, session };
+  // Sets go first: a refusal (work_limit) or other failure propagates with no record written.
+  if (storage) await reserveWatchEntries(storage, session.id, before, after);
   await client.session.update(
     { sessionID: session.id, metadata: workMetadata(session, after) },
     { signal },
   );
   if (storage) {
     try {
-      await syncWatchIndex(storage, session.id, before, after);
+      await removeWatchEntries(storage, session.id, before, after);
     } catch (error) {
       failedWatchIndex(error);
     }

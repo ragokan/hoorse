@@ -72,10 +72,21 @@ export default { ...nativePlugin, async setup(ctx) {
     methods: {
       "test.watch_index.list": { input: { type: "object", additionalProperties: true }, output: {} },
       "test.watch_index.fail": { input: { type: "object", additionalProperties: true }, output: {} },
+      "test.watch_index.seed": { input: { type: "object", additionalProperties: true }, output: {} },
     },
     handlers: {
       async "test.watch_index.list"() { return { entries: await watchIndex({ storage }).list() }; },
       async "test.watch_index.fail"({ fail }) { failIndex = Boolean(fail); return {}; },
+      async "test.watch_index.seed"({ sessionID, own }) {
+        const index = watchIndex({ storage });
+        for (let number = 1; number <= 90; number++)
+          await index.set({ sessionID: "ses_seed_" + Math.floor((number - 1) / 10), ref: "acme/seed#" + number, kind: "pr", events: ["checks"], since: 1 });
+        for (let number = 91; number <= 100; number++)
+          await index.set(own
+            ? { sessionID, ref: "Acme/Widget#" + number, kind: "pr", events: ["checks"], since: 10 }
+            : { sessionID: "ses_seed_late_" + number, ref: "acme/seed#" + number, kind: "pr", events: ["checks"], since: 1 });
+        return {};
+      },
     },
   }] });
 }};
@@ -172,6 +183,7 @@ test("work_link with watch stores it in the record and the index; [] clears both
       { name: "work_unlink", args: { ref: "Acme/Widget#12" } },
       { name: "work_unlink", args: { ref: "Acme/Widget#13" } },
       { name: "work_link", args: { ref: "Acme/Widget#20", watch: ["checks"] } },
+      { name: "work_link", args: { ref: "Acme/Widget#20", watch: ["checks"] } },
       { name: "work_unlink", args: { ref: "Acme/Widget#20" } },
     ),
   });
@@ -229,19 +241,25 @@ test("work_link with watch stores it in the record and the index; [] clears both
   });
   expect(await entries()).toEqual([]);
 
-  // 6. A failing index write is logged but never fails the tool or the record write.
+  // 6. A failing index set fails the tool and writes nothing; the retry succeeds.
   await api.rpc(service.directory, "test.watch_index.fail", { fail: true });
-  const unwritten = output(await runTool(service, sessionID, "work_link"));
-  expect(unwritten.watch).toEqual(["checks"]);
+  const failed = await runTool(service, sessionID, "work_link");
+  expect(failed.status).toBe("error");
+  expect(JSON.stringify(failed)).toContain("scripted watch index failure");
+  expect(await stored()).toMatchObject({ links: [] });
+  expect(await entries()).toEqual([]);
+  await api.rpc(service.directory, "test.watch_index.fail", { fail: false });
+  const retried = output(await runTool(service, sessionID, "work_link"));
+  expect(retried.watch).toEqual(["checks"]);
   expect((await stored())?.links.find((link) => link.ref === "Acme/Widget#20")?.watch).toEqual([
     "checks",
   ]);
-  expect(await entries()).toEqual([]);
-  await api.rpc(service.directory, "test.watch_index.fail", { fail: false });
+  expect((await entries()).map((entry) => entry.ref)).toEqual(["Acme/Widget#20"]);
   expect(output(await runTool(service, sessionID, "work_unlink"))).toEqual({
     removed: ["Acme/Widget#20"],
   });
   expect(await stored()).toMatchObject({ links: [] });
+  expect(await entries()).toEqual([]);
 }, 90_000);
 
 test("work_link on an issue refuses checks with a plain reason, and takes comment and close", async () => {
@@ -317,4 +335,62 @@ test("a new watch past the per-session limit is refused with a plain reason", as
   expect(record?.links).toHaveLength(11);
   expect(record?.links.at(-1)?.ref).toBe("Acme/Widget#99");
   expect(record?.links.at(-1)?.watch).toBeUndefined();
+}, 60_000);
+
+test("a new watch past the host total is refused with work_limit and writes nothing", async () => {
+  const harness = await start({
+    gh: { ...LOGGED_IN, ...graphql({ title: "Add the card" }) },
+    turns: script(
+      { name: "work_link", args: { ref: "Acme/Widget#99", watch: ["checks"] } },
+      { name: "work_link", args: { ref: "Acme/Widget#98" } },
+    ),
+  });
+  const { service, api, sessionID, stored, entries } = harness;
+  await api.rpc(service.directory, "test.watch_index.seed", { sessionID, own: false });
+  expect(await entries()).toHaveLength(100);
+
+  refusal(
+    await runTool(service, sessionID, "work_link"),
+    "At most 100 items can be watched on this host",
+  );
+  expect(await stored()).toBeNull();
+  expect(await entries()).toHaveLength(100);
+  expect((await entries()).some((entry) => entry.sessionID === sessionID)).toBe(false);
+
+  // Without a watch the link is written and the index stays untouched.
+  const unwatched = output(await runTool(service, sessionID, "work_link"));
+  expect(unwatched).not.toHaveProperty("watch");
+  expect((await stored())?.links.map((link) => link.ref)).toEqual(["Acme/Widget#98"]);
+  expect(await entries()).toHaveLength(100);
+  expect((await entries()).some((entry) => entry.sessionID === sessionID)).toBe(false);
+}, 60_000);
+
+test("re-linking a ref that already has an index entry still works when the host total is full", async () => {
+  const harness = await start({
+    gh: { ...LOGGED_IN, ...graphql({ title: "Add the card" }) },
+    turns: script({ name: "work_link", args: { ref: "Acme/Widget#91", watch: ["review"] } }),
+  });
+  const { service, api, sessionID, stored, entries } = harness;
+  await api.rpc(service.directory, "test.watch_index.seed", { sessionID, own: true });
+  const links = Array.from({ length: 10 }, (_, index) => ({
+    ref: `Acme/Widget#${91 + index}`,
+    kind: "pr" as const,
+    title: `Watched ${91 + index}`,
+    added: 1_700_000_000_000 + index,
+    watch: ["checks" as const],
+  }));
+  await service.client.session.update({
+    sessionID,
+    metadata: metadata({ v: 1, sessionID, rev: 1, links, needs: [] }),
+  });
+  expect(await entries()).toHaveLength(100);
+
+  const relinked = output(await runTool(service, sessionID, "work_link"));
+  expect(relinked).toMatchObject({ ref: "Acme/Widget#91", watch: ["review"] });
+  expect((await stored())?.links.find((link) => link.ref === "Acme/Widget#91")?.watch).toEqual([
+    "review",
+  ]);
+  const after = await entries();
+  expect(after).toHaveLength(100);
+  expect(after.find((entry) => entry.ref === "Acme/Widget#91")?.events).toEqual(["review"]);
 }, 60_000);
