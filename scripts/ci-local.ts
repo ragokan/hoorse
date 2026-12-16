@@ -604,9 +604,9 @@ export function bunRetry(xml: string, log: string) {
   return ran && Number(ran) === junitFiles(xml).length && failures.length ? failures : undefined;
 }
 
-/** A Bun suite's command for some of its files: they replace its path arguments. */
-export const retry = (command: string, files: readonly string[]) =>
-  `${command.replaceAll(/ \.\/\S+/g, "")} ${files.map((file) => `./${file}`).join(" ")}`;
+/** A Bun suite's command for some of its files: a file list replaces its path arguments. */
+export const retry = (command: string, listFile: string) =>
+  `${command.replaceAll(/ \.\/\S+/g, "")} --files-from=${listFile}`;
 
 // ---------------------------------------------------------------------------------------------
 // Helpers.
@@ -898,7 +898,9 @@ async function bunSuite(j: JobRun, [label, cwd, slots, command]: Step) {
   const [prior, log] = [j.prior[label], join(j.run.out, `${j.job.name}.log`)];
   const from = fs.statSync(log).size;
   const junit = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.xml`);
-  const reported = `${prior ? retry(full, prior) : full} --reporter=junit --reporter-outfile=${junit}`;
+  const retryList = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.files`);
+  if (prior) fs.writeFileSync(retryList, prior.map((file) => `./${file}\n`).join(""));
+  const reported = `${prior ? retry(full, retryList) : full} --reporter=junit --reporter-outfile=${junit}`;
   const ok = await j.step(label, reported, cwd, slots);
   if (ok) j.outcome[label] = [];
   const [text, xml] = [fs.readFileSync(log).subarray(from).toString(), read(junit) ?? ""];

@@ -30,7 +30,9 @@ belong in a folder outside the repo ([build](../UPDATE.md#build)); keep nothing 
 in your environment. The [wrapper](../scripts/cached.ts) forwards all arguments and `SIGINT`,
 `SIGTERM`, and `SIGHUP`, and exits with the script's status.
 
-`bun run t -- <file>... [-- <runner args>]` runs test files as CI runs them.
+`bun run t -- <file>... [-- <runner args>]` runs test files as CI runs them; a
+`--files-from <list>` before the runner arguments reads file paths from a file, one per line,
+beside the named files.
 
 ### Test files
 
