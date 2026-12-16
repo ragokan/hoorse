@@ -24,3 +24,24 @@ test("a second row's checkbox updates its row and the count, and mounts no other
   expect(after.mountItems - before.mountItems).toBeLessThanOrEqual(17);
   app.dispose();
 });
+
+// The gate runs this under load, where the press and its wait take seconds. A commit the page sends once, a few
+// seconds after History opens, must not count as this press's mounts.
+test("a second row's checkbox mounts no other row when the press is slow", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-history");
+  await app.press("id:sidebar-history");
+  await app.waitFor("id:sessions-content");
+  await app.press("id:history-checkbox-ses_fx_archived_failed");
+  await app.waitFor("id:history-bulk-bar");
+  await app.wait(200);
+  const before = app.workCounts();
+  await app.press("id:history-checkbox-ses_fx_archived_done");
+  await app.waitUntil(() => app.accessibility("id:history-selection-count")?.name === "2 selected");
+  // A slow machine: the second press settles after the page's late commit.
+  await app.wait(5500);
+  const after = app.workCounts();
+  console.log(`HISTORY slow checkbox mounts=${after.mountItems - before.mountItems}`);
+  expect(after.mountItems - before.mountItems).toBeLessThanOrEqual(17);
+  app.dispose();
+});
