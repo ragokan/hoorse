@@ -7,18 +7,16 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const oxlintBin = path.join(repoRoot, "node_modules/.bin/oxlint");
-const pluginPath = path.join(repoRoot, "scripts/oxlint/hoorse-plugin.mjs");
+const pluginPath = path.join(repoRoot, "scripts/lint/hoorse-plugin.mjs");
 
-// Starting oxlint costs far more than linting a probe: the native binding and the JS plugin
-// load on every start. That is 125 ms on an idle machine, about 2 s on a loaded CI runner and over
-// 5 s cold, so one process per probe put every multi-probe test, and the first test of the file,
-// at Bun's 5 s test deadline. The probes are registered next to their tests, then `lintProbes`
-// (the last statement of this file) lints them all in one process per config before any test runs.
-// Each test asserts on its own probe's diagnostics. That process starts outside the tests, so the
-// test deadline covers only assertions; the timeout below only stops a hung oxlint, at six times
-// the 5 s a cold start was killed at in CI.
-const OXLINT_TIMEOUT_MS = 30_000;
+// Starting the linter costs far more than linting a probe: the native checker and the JS plugin
+// load on every start, so one process per probe would put every multi-probe test, and the first
+// test of the file, at Bun's 5 s test deadline. The probes are registered next to their tests,
+// then `lintProbes` (the last statement of this file) lints them all in one process per config
+// before any test runs. Each test asserts on its own probe's diagnostics. That process starts
+// outside the tests, so the test deadline covers only assertions; the timeout below only stops a
+// hung linter.
+const LINT_TIMEOUT_MS = 30_000;
 
 const pluginProbes = [];
 const repoConfigProbes = [];
@@ -46,7 +44,7 @@ function repoConfigProbe(source, file) {
 
 function lintOnce(config, probes) {
   if (probes.length === 0) return;
-  const dir = mkdtempSync(path.join(tmpdir(), "hoorse-oxlint-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "hoorse-lint-"));
   try {
     writeFileSync(path.join(dir, ".oxlintrc.json"), config);
     for (const probe of probes) {
@@ -54,9 +52,16 @@ function lintOnce(config, probes) {
       writeFileSync(path.join(dir, probe.file), probe.source);
     }
     const run = spawnSync(
-      "node",
-      [oxlintBin, "-c", ".oxlintrc.json", "-f", "json", ...probes.map((probe) => probe.file)],
-      { cwd: dir, encoding: "utf8", timeout: OXLINT_TIMEOUT_MS },
+      process.execPath,
+      [
+        "lint",
+        "--no-script",
+        "--config",
+        ".oxlintrc.json",
+        "--format=json",
+        ...probes.map((probe) => probe.file),
+      ],
+      { cwd: dir, encoding: "utf8", timeout: LINT_TIMEOUT_MS },
     );
     const raw = `${run.stdout ?? ""}${run.stderr ?? ""}`;
     let report;
@@ -69,7 +74,7 @@ function lintOnce(config, probes) {
     // check, so it fails here instead.
     if (report?.number_of_files !== probes.length) {
       throw new Error(
-        `oxlint did not lint all ${probes.length} probes (status ${run.status}, signal ${run.signal}, ` +
+        `bun lint did not lint all ${probes.length} probes (status ${run.status}, signal ${run.signal}, ` +
           `${run.error ?? "no spawn error"}):\n${raw}`,
       );
     }
@@ -102,7 +107,7 @@ function lintProbes() {
   );
   lintOnce(
     readFileSync(path.join(repoRoot, ".oxlintrc.json"), "utf8").replace(
-      '"./scripts/oxlint/hoorse-plugin.mjs"',
+      '"./scripts/lint/hoorse-plugin.mjs"',
       JSON.stringify(pluginPath),
     ),
     repoConfigProbes,

@@ -6,8 +6,8 @@ Use the Bun and Node versions CI pins in [scripts/ci-local.ts](../scripts/ci-loc
 (`BUN` and `NODE`). Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
-[test runners](testing.md#runners), Knip, Oxlint and the client and protocol TypeScript watchers:
-Node uses less memory for lint and TypeScript watch. The NSH app installs separately in
+[test runners](testing.md#runners), Knip and the client and protocol TypeScript watchers:
+Node uses less memory for TypeScript watch. The NSH app installs separately in
 `packages/app` (`bun install` there) and needs the `nsh` toolchain; see `packages/app/AGENTS.md`.
 
 Run `bun run update-deps:check` to preview current releases and `bun run update-deps` to
