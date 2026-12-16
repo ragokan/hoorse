@@ -487,7 +487,8 @@ async function launchBrowser(
   const decoder = new TextDecoder();
   let browserLog = "";
   let devtoolsUrl: string | null = null;
-  const deadline = Date.now() + 20_000;
+  // A cold Chrome start under gate load can take over 20 s to print its DevTools line.
+  const deadline = Date.now() + 60_000;
   while (!devtoolsUrl && Date.now() < deadline) {
     const chunk = await Promise.race([
       reader.read(),
