@@ -6,7 +6,7 @@
 // the daemon's own text is shown. Every host.git.* call passes `props.selectedRepoRoot()` as its
 // directory, never the session folder.
 
-import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
 import type { SyncActionsProps } from "./contracts";
 import { canPush, syncCounts } from "./branch-logic";
@@ -42,26 +42,23 @@ export function SyncActions(props: SyncActionsProps) {
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
   const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
   const pending = signal<SyncKind | null>(null);
-  const error = signal<string | null>(null);
-  const success = signal<string | null>(null);
   const menuOpen = signal(false);
+  // A sync result belongs to the repository it ran in; switching selection starts clean. A computed
+  // answers to a change of the repository, not to every change of what the selection reads.
+  const selectedRoot = computed(() => props.selectedRepoRoot());
+  const error = linkedSignal<string | null>(() => {
+    selectedRoot();
+    return null;
+  });
+  const success = linkedSignal<string | null>(() => {
+    selectedRoot();
+    return null;
+  });
 
   // A disconnect makes a success line stale; an error stays readable until the next attempt.
   effect(() => {
     if (hostOnline(props.host())) return;
     untracked(() => success.set(null));
-  });
-
-  // A sync result belongs to the repository it ran in; switching selection starts clean.
-  let resultRoot: string | null = null;
-  effect(() => {
-    const current = props.selectedRepoRoot();
-    if (current === resultRoot) return;
-    resultRoot = current;
-    untracked(() => {
-      error.set(null);
-      success.set(null);
-    });
   });
 
   const online = () => hostOnline(props.host());
