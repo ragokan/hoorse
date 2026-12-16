@@ -1,7 +1,7 @@
 import { StoredUsagePreferences, UsagePin as UsagePinSchema } from "@hoorse/protocol/app-validation";
 import { ArkErrors } from "arktype/runtime";
 
-// Claude pins name cc-proxy's shared windows, Azure the usage proxy's, and OpenDesign its two quota
+// Claude pins name cc-proxy's shared windows, and OpenDesign its two quota
 // windows by duration (18000 s is "5h", 604800 s is "7d", as Claude's ids). A stored pin of any other
 // shape is dropped.
 export type UsagePin = typeof UsagePinSchema.infer;

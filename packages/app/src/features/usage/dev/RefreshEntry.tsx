@@ -1,4 +1,4 @@
-// Probes for the Usage cards' own Refresh (refresh.test.tsx): the three cards (OpenCode, OpenDesign, Azure) over the
+// Probes for the Usage cards' own Refresh (refresh.test.tsx): the two cards (OpenCode, OpenDesign) over the
 // ext fixture host, outside the Usage modal (its panel would cover the probes), with each source's reads counted and
 // controls that change, fail, heal or hold its answers:
 //   "probe-<source>-change": the source answers changed figures from its next read on;
@@ -6,21 +6,18 @@
 //   "probe-<source>-drop": its next read fails with a dropped connection (transient: the source reads again on its own);
 //   "probe-<source>-hold": its reads wait until "probe-release" (then they answer what they would have);
 //   "probe-offline" / "probe-online": the host's link goes down and comes back.
-// "probe-reads" counts the reads: "opencode:N opendesign:N azure:<window>:<fresh|cached>,…".
+// "probe-reads" counts the reads: "opencode:N opendesign:N".
 // The cards sit in a 640 pt column at the left; the probes at the top right.
 import { mount, signal, untracked, View } from "nsh";
 import { HoorseApp } from "../../../app";
 import { createFixtureCore, fixtureLink, fixtureTransport } from "../../../core/fixtures";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
-import type { AzureCostReport } from "@hoorse/protocol/azure-costs";
 import { Button, UiText } from "../../../ui";
 import { OpenCodeSection, useOpenCodeUsage } from "../opencode";
 import { OpenDesignSection, useOpenDesignUsage } from "../opendesign";
-import { AzureCostsSection } from "../azure-costs-card";
-import { useAzureCosts } from "../use-azure-costs";
 
-type Source = "opencode" | "opendesign" | "azure";
-const SOURCES: readonly Source[] = ["opencode", "opendesign", "azure"];
+type Source = "opencode" | "opendesign";
+const SOURCES: readonly Source[] = ["opencode", "opendesign"];
 
 const core = createFixtureCore({ offlineHost: false });
 withExtFixtures(core);
@@ -36,22 +33,13 @@ const OPENDESIGN_CHANGED = {
   ...OPENDESIGN,
   windows: OPENDESIGN.windows.map((window, index) => (index === 0 ? { ...window, used: 10_000, remaining: 40_000 } : window)),
 };
-const AZURE: Partial<Record<"24h" | "7d" | "30d", AzureCostReport>> = {
-  "24h": { window: "24h", totals: { requests: 979, errors: 17, cost_usd: 49.5927 }, readAt: 1_000 },
-  "7d": { window: "7d", totals: { requests: 1955, errors: 0, cost_usd: 210.125 }, readAt: 1_000 },
-};
-const AZURE_CHANGED: typeof AZURE = {
-  "24h": { ...AZURE["24h"]!, totals: { ...AZURE["24h"]!.totals, cost_usd: 61.25 } },
-  "7d": AZURE["7d"],
-};
 
 /** The next read of a source fails with a dropped connection, once. */
-const dropNext: Record<Source, boolean> = { opencode: false, opendesign: false, azure: false };
+const dropNext: Record<Source, boolean> = { opencode: false, opendesign: false };
 const dropped = () => Object.assign(new Error("Connection lost"), { code: "connection_lost" });
 
 const opencodeReads = signal(0);
 const opendesignReads = signal(0);
-const azureReads = signal<string[]>([]);
 
 interface Gate {
   promise: Promise<void>;
@@ -78,15 +66,9 @@ const answers: Record<Source, { change: () => void; fail: () => void; heal: () =
     fail: () => (daemon.opendesign = "error"),
     heal: () => (daemon.opendesign = { kind: "quota", quota: OPENDESIGN }),
   },
-  azure: {
-    change: () => (daemon.azureCosts = AZURE_CHANGED),
-    fail: () => (daemon.azureCosts = "down"),
-    heal: () => (daemon.azureCosts = AZURE),
-  },
 };
 transport.openCodeUsageLimits = OPENCODE;
 daemon.opendesign = { kind: "quota", quota: OPENDESIGN };
-daemon.azureCosts = AZURE;
 
 transport.addRoute(async (call, next) => {
   if (call.method !== "GET" || call.path !== "/api/experimental/usage/limits") return undefined;
@@ -108,22 +90,12 @@ daemon.getOpenDesignUsage = async () => {
   }
   return readOpenDesign();
 };
-const readAzure = daemon.getAzureCosts.bind(daemon);
-daemon.getAzureCosts = async (window, options) => {
-  azureReads.set([...untracked(azureReads), `${window}:${options?.refresh ? "fresh" : "cached"}`]);
-  await gates.azure?.promise;
-  if (dropNext.azure) {
-    dropNext.azure = false;
-    throw dropped();
-  }
-  return readAzure(window, options);
-};
 
 /** Fixed width, top right: clear of the modal's panel (640 wide, centred), so every control stays pressable. */
 function Probe() {
   return (
     <View class="absolute top-2 right-2 gap-1 bg-surface1 p-2" style={{ width: 224 }} testID="probe">
-      <UiText size="sm" numberOfLines={1} testID="probe-reads">{`opencode:${opencodeReads()} opendesign:${opendesignReads()} azure:${azureReads().join(",")}`}</UiText>
+      <UiText size="sm" numberOfLines={1} testID="probe-reads">{`opencode:${opencodeReads()} opendesign:${opendesignReads()}`}</UiText>
       <Each of={[...SOURCES]} key={(source) => source}>
         {(source) => (
           <View class="gap-1">
@@ -186,17 +158,15 @@ function Probe() {
   );
 }
 
-/** The three cards as the Usage modal mounts them, with the same hooks (useOpenCodeUsage and the rest). */
+/** The two cards as the Usage modal mounts them, with the same hooks (useOpenCodeUsage and the rest). */
 function Cards() {
   const host = core.host("local")!;
   const openCode = useOpenCodeUsage(host);
   const openDesign = useOpenDesignUsage(host);
-  const azure = useAzureCosts(host);
   return (
     <View class="gap-3 p-4" style={{ width: 640 }} testID="cards">
       <OpenCodeSection state={openCode.state} refresh={openCode.refresh} />
       <OpenDesignSection state={openDesign.state} refresh={openDesign.refresh} />
-      <AzureCostsSection states={azure.states} refresh={azure.refresh} pinned="24h" onPin={() => {}} />
     </View>
   );
 }

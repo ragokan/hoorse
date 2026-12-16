@@ -1,4 +1,4 @@
-// The Usage cards' own Refresh (OpenCode, OpenDesign and Azure): each re-reads its own source, keeps its figure
+// The Usage cards' own Refresh (OpenCode and OpenDesign): each re-reads its own source, keeps its figure
 // until the new one arrives, spins while its read runs, and shows a failed refresh on its own card only. Over
 // RefreshEntry's cards and probes (Change, Fail, Heal and Hold per source; Release; the read counts in "probe-reads").
 //   nsh test src/features/usage/dev/refresh.test.tsx
@@ -9,14 +9,13 @@ const PROBE = "./RefreshEntry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 860 };
 
 const has = (app: App, scope: string, text: string) => app.shows(`${scope} >> text:${text}`);
-/** The reads so far: OpenCode's and OpenDesign's counts, and each Azure read's window and refresh flag, in order. */
+/** The reads so far: OpenCode's and OpenDesign's counts. */
 function reads(app: App) {
   const line = app.texts().find((text) => text.startsWith("opencode:")) ?? "";
-  const match = /^opencode:(\d+) opendesign:(\d+) azure:(.*)$/.exec(line);
+  const match = /^opencode:(\d+) opendesign:(\d+)$/.exec(line);
   return {
     opencode: Number(match?.[1] ?? -1),
     opendesign: Number(match?.[2] ?? -1),
-    azure: (match?.[3] ?? "").split(",").filter((read) => read !== ""),
   };
 }
 
@@ -32,7 +31,7 @@ function inHeader(app: App, title: string, button: string) {
 /** Waits until every card's first read has answered (its Refresh is enabled). */
 async function cardsReady(app: App) {
   await app.waitFor("id:cards");
-  for (const card of ["usage-opencode", "usage-opendesign", "usage-azure"]) {
+  for (const card of ["usage-opencode", "usage-opendesign"]) {
     await app.waitFor(`id:${card}-refresh`);
     await app.waitUntil(() => app.enabled(`id:${card}-refresh`));
   }
@@ -40,27 +39,20 @@ async function cardsReady(app: App) {
 
 type Reads = ReturnType<typeof reads>;
 
-/** Each card's figure before and after its probe changes the source, and the other figures that must not move. */
+/** Each card's figure before and after its probe changes the source, and the other figure that must not move. */
 const CARDS = [
-  { key: "opendesign", name: "OpenDesign", before: "7% used", after: "20% used", others: [["id:usage-opencode", "23% used"], ["id:usage-azure-costs", "$49.59"]] },
+  { key: "opendesign", name: "OpenDesign", before: "7% used", after: "20% used", others: [["id:usage-opencode", "23% used"]] },
   { key: "opencode", name: "OpenCode", before: "23% used", after: "50% used", others: [["id:usage-opendesign", "7% used"]] },
-  { key: "azure", name: "Azure", before: "$49.59", after: "$61.25", others: [["id:usage-opendesign", "7% used"]] },
 ] as const;
 
 function expectOnlyKeyRead(key: string, before: Reads, after: Reads) {
-  if (key === "azure") {
-    // A card Refresh reads every Azure window past the daemon's cache.
-    expect(after.azure.slice(before.azure.length).sort()).toEqual(["24h:fresh", "30d:fresh", "7d:fresh"]);
-  } else {
-    expect(after[key as "opencode" | "opendesign"]).toBe(before[key as "opencode" | "opendesign"] + 1);
-    expect(after.azure).toEqual(before.azure);
-  }
+  expect(after[key as "opencode" | "opendesign"]).toBe(before[key as "opencode" | "opendesign"] + 1);
   if (key !== "opencode") expect(after.opencode).toBe(before.opencode);
   if (key !== "opendesign") expect(after.opendesign).toBe(before.opendesign);
 }
 
 for (const card of CARDS) {
-  const scope = card.key === "azure" ? "id:usage-azure-costs" : `id:usage-${card.key}`;
+  const scope = `id:usage-${card.key}`;
   const refresh = `id:usage-${card.key}-refresh`;
   test(`the ${card.name} card's Refresh re-reads ${card.name} alone, and only its figure moves`, async () => {
     const app = await open(PROBE, WINDOW);
@@ -92,7 +84,6 @@ test("a failed refresh shows on its own card; the other cards keep their figures
   expect(app.enabled("id:usage-opendesign-refresh")).toBe(true);
   expect(app.shows("id:usage-error")).toBe(false);
   expect(app.shows("id:usage-opencode-refresh-error")).toBe(false);
-  expect(app.shows("id:usage-azure-refresh-error")).toBe(false);
   // Another card refreshes fine while OpenDesign's error stands.
   await app.press("id:probe-opencode-change");
   await app.press("id:usage-opencode-refresh");
@@ -105,19 +96,6 @@ test("a failed refresh shows on its own card; the other cards keep their figures
   await app.press("id:usage-opendesign-refresh");
   await app.waitUntil(() => !app.shows("id:usage-opendesign-refresh-error") && app.enabled("id:usage-opendesign-refresh"));
   expect(app.shows("id:usage-opendesign-retained")).toBe(false);
-  app.dispose();
-});
-
-test("a failed Azure refresh shows on the Azure card and keeps its last figure", async () => {
-  const app = await open(PROBE, WINDOW);
-  await cardsReady(app);
-  await app.press("id:probe-azure-fail");
-  await app.press("id:usage-azure-refresh");
-  await app.waitFor("id:usage-azure-refresh-error");
-  expect(has(app, "id:usage-azure-costs", "usage proxy unreachable")).toBe(true);
-  expect(has(app, "id:usage-azure-costs", "$49.59")).toBe(true);
-  expect(app.shows("id:usage-opendesign-refresh-error")).toBe(false);
-  expect(app.shows("id:usage-opencode-refresh-error")).toBe(false);
   app.dispose();
 });
 
@@ -191,7 +169,6 @@ test("the host offline disables each card's Refresh; it is available again when 
   const cards = [
     { scope: "id:usage-opencode", refresh: "id:usage-opencode-refresh", figure: "23% used" },
     { scope: "id:usage-opendesign", refresh: "id:usage-opendesign-refresh", figure: "7% used" },
-    { scope: "id:usage-azure-costs", refresh: "id:usage-azure-refresh", figure: "$49.59" },
   ];
   for (const card of cards) {
     await app.waitUntil(() => !app.enabled(card.refresh));

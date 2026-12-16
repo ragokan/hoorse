@@ -45,7 +45,7 @@ test("the card shows each window's share used, its credits and its reset time in
   expect(has(app, "id:usage-opendesign-18000-reset", `\u00a0·\u00a0${localClock(Date.parse("2026-12-08T17:57:39.000Z"))}`)).toBe(true);
   expect(has(app, "id:usage-opendesign-604800-reset", "resets in 6d 22h")).toBe(true);
   expect(app.shows("id:usage-opendesign-retained")).toBe(false);
-  // It sits after the Claude pool (the owner's order: Claude, OpenCode, OpenDesign, Azure), in a settings
+  // It sits after the Claude pool (the owner's order: Claude, OpenCode, OpenDesign), in a settings
   // card (1 pt border, radius lg).
   const pool = app.layout("id:usage-claude-pool")!;
   const quota = app.layout("id:usage-opendesign")!;

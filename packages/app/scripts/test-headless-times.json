@@ -217,8 +217,6 @@
   "src/features/timeline/stream/reading.test.ts": 1.1,
   "src/features/timeline/stream/scroll-keyboard-dismiss/scroll-keyboard-dismiss.test.tsx": 1.1,
   "src/features/timeline/text-reveal.test.ts": 1.1,
-  "src/features/usage/azure-costs.test.ts": 1.2,
-  "src/features/usage/dev/azure.test.tsx": 5.1,
   "src/features/usage/dev/opencode.test.tsx": 2.6,
   "src/features/usage/dev/opendesign.test.tsx": 1.4,
   "src/features/usage/dev/refresh.test.tsx": 2.6,

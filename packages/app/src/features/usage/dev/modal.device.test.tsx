@@ -17,7 +17,6 @@ test("the Usage modal has a 44 pt OpenDesign refresh button on Android", async (
       "@hoorse:dev/usage-open": "modal",
       "@hoorse:dev/usage-opencode": "go",
       "@hoorse:dev/usage-opendesign": "quota",
-      "@hoorse:dev/usage-azure": "reports",
     },
   });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });

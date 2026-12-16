@@ -68,6 +68,11 @@ describe("OpenCode usage", () => {
       expect(parseUsagePreferences({ pins: [{ sourceId: "opencode", windowId: "7d" }] }).pins).toEqual([{ sourceId: "opencode", windowId: "7d" }]);
       expect(parseUsagePreferences({ pins: [{ sourceId: "opencode", windowId: "30d" }] }).pins).toEqual([]);
     });
+    test("a pin saved for the removed Azure source is dropped, the other pins stay, and nothing throws", () => {
+      const saved = { displayAs: "remaining", serverId: "s", pins: [{ sourceId: "azure", windowId: "7d" }, { sourceId: "claude", windowId: "5h" }, { sourceId: "azure", windowId: "24h" }] };
+      expect(parseUsagePreferences(saved)).toEqual({ displayAs: "remaining", serverId: "s", pins: [{ sourceId: "claude", windowId: "5h" }] });
+      expect(parseUsagePreferences({ pins: [{ sourceId: "azure", windowId: "30d" }] }).pins).toEqual([]);
+    });
   });
 
   describe("OpenCode parse", () => {

@@ -12,7 +12,6 @@
 import { createHash } from "crypto";
 import type { AutomationInfo, McpServer } from "@opencode/client";
 import { signal, type Signal } from "nsh";
-import type { AzureCostReport, AzureCostWindow } from "@hoorse/protocol/azure-costs";
 import type { CcProxyCheck, CcProxyQuota } from "@hoorse/protocol/cc-proxy";
 import type { MachineEntry, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import type { ProblemEntry } from "@hoorse/protocol/problem-log";
@@ -351,18 +350,6 @@ export class FakeExtDaemon implements ExtDaemon {
     this.online();
     this.iconCalls++;
     return { png: FIXTURE_PNG };
-  }
-
-  /**
-   * What `azure.costs.get.request` answers: a report per window, and null where a window has none
-   * (no proxy on the host); "down" makes every read fail, as a proxy outage does.
-   */
-  azureCosts: Partial<Record<AzureCostWindow, AzureCostReport | null>> | "down" = {};
-  async getAzureCosts(window: AzureCostWindow, _options?: { refresh?: boolean }) {
-    this.online();
-    if (this.azureCosts === "down") throw new Error("usage proxy unreachable");
-    const report = this.azureCosts[window] ?? null;
-    return report ? (clone(report) as AzureCostReport) : null;
   }
 
   /** `ccproxy.quota.get` reads (through the plugin). */
