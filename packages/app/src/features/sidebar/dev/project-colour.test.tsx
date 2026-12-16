@@ -49,8 +49,10 @@ test("touch: 44 pt swatches, 6 a row, filling the phone's 384 pt picker", async 
   const app = await open(ENTRY, { ...WINDOW, width: 384, height: 800 });
   try {
     const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
-    await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
-    if (!drawerOpen()) await app.press("id:header-menu-button");
+    // This start (no saved route, a host, 384 pt wide) always reveals the drawer by itself, a frame after the startup route
+    // commits (startShell, app/root.tsx); only when it comes varies. The menu button shows before then, and a press on it
+    // would meet the revealed drawer's backdrop, so wait for the drawer instead of pressing.
+    await app.waitUntil(drawerOpen, { timeout: 15_000 });
     await openDone(app);
     await app.press("id:sidebar-session-kebab-ses_pc_done");
     await app.waitFor("id:sidebar-workspace-menu-project-colour-ses_pc_done");
