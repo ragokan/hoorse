@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import { describe, expect, test } from "bun:test";
 
 import { PRIVATE_FILE_MODE } from "../private-files.js";
@@ -10,8 +10,6 @@ import { PushTokenStore } from "./token-store.js";
 
 const MODE_MASK = 0o777;
 const PERMISSIVE_FILE_MODE = 0o644;
-
-const createLogger = () => pino({ level: "silent" });
 
 function modeOf(filePath: string): number {
   return statSync(filePath).mode & MODE_MASK;
@@ -23,7 +21,7 @@ describe("PushTokenStore file permissions", () => {
     const tokenPath = path.join(home, "push-tokens.json");
     try {
       const pushNotifications = createPushNotifications({
-        logger: createLogger(),
+        logger: createLogger({ level: "silent" }),
         filePath: tokenPath,
       });
 
@@ -51,7 +49,7 @@ describe("PushTokenStore file permissions", () => {
 
       const deliveries: string[][] = [];
       const pushNotifications = createPushNotifications({
-        logger: createLogger(),
+        logger: createLogger({ level: "silent" }),
         filePath: tokenPath,
         deliver: async (tokens) => {
           deliveries.push(tokens);
@@ -72,7 +70,7 @@ describe("PushTokenStore persistence", () => {
     let rejectWrites = false;
     let persisted = "";
     const store = new PushTokenStore(
-      createLogger(),
+      createLogger({ level: "silent" }),
       path.join(tmpdir(), `missing-push-token-store-${process.pid}`, "push-tokens.json"),
       () => Date.parse("2026-08-10T00:00:00.000Z"),
       48 * 60 * 60 * 1000,
@@ -108,13 +106,23 @@ describe("PushTokenStore owners", () => {
     const home = mkdtempSync(path.join(tmpdir(), "hoorse-push-owners-"));
     const tokenPath = path.join(home, "push-tokens.json");
     try {
-      const store = new PushTokenStore(createLogger(), tokenPath, () => 1_000, 60_000);
+      const store = new PushTokenStore(
+        createLogger({ level: "silent" }),
+        tokenPath,
+        () => 1_000,
+        60_000,
+      );
       store.renewToken("ExponentPushToken[sam]", "sam");
       store.renewToken("ExponentPushToken[owner]");
       // A token that changes hands takes its new person at once.
       store.renewToken("ExponentPushToken[moved]", "alex");
       store.renewToken("ExponentPushToken[moved]", "sam");
-      const reloaded = new PushTokenStore(createLogger(), tokenPath, () => 2_000, 60_000);
+      const reloaded = new PushTokenStore(
+        createLogger({ level: "silent" }),
+        tokenPath,
+        () => 2_000,
+        60_000,
+      );
       expect(reloaded.getActiveTokens().sort()).toEqual([
         "ExponentPushToken[moved]",
         "ExponentPushToken[owner]",

@@ -1,7 +1,7 @@
 import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger, type Logger } from "../logger.js";
 import { parseListenString } from "@hoorse/protocol/listen-address";
 import { assertSafeDaemonPort } from "../../../../../test-utils/ports";
 import {
@@ -13,7 +13,7 @@ import {
 
 type TestHoorseDaemonOptions = Partial<Omit<HoorseDaemonConfig, "hoorseHome">> &
   HoorseDaemonDependencies & {
-    logger?: pino.Logger;
+    logger?: Logger;
     listenPort?: number;
     hoorseHomeRoot?: string;
     staticDir?: string;
@@ -65,7 +65,7 @@ export async function createTestHoorseDaemon(
   if (target.type !== "socket") assertSafeDaemonPort(target.port);
   let daemon: HoorseDaemon | undefined;
   try {
-    daemon = await createHoorseDaemon(config, logger ?? pino({ level: "silent" }), {
+    daemon = await createHoorseDaemon(config, logger ?? createLogger({ level: "silent" }), {
       autoListen,
       httpIdleTimeoutSeconds,
       problemLog,

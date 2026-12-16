@@ -12,7 +12,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
-import pino from "pino";
+import { createLogger, type Logger } from "../../logger.js";
 import { decodeFileTransferFrame, FileTransferOpcode } from "@hoorse/protocol/binary-frames/index";
 import { FilesSession, type FilesSessionHost } from "./files-session.js";
 import {
@@ -44,7 +44,7 @@ function makeDir(prefix: string): string {
 /** A logger that keeps every line it writes, parsed, so a test can say what was logged and at which level. */
 function makeCapturingLogger() {
   const lines: Array<{ level: number; msg: string }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "trace" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );
@@ -73,7 +73,7 @@ function makeSubsystem(
   options: {
     hasBinaryChannel?: boolean;
     emitBinary?: (frame: Uint8Array) => Promise<void> | void;
-    logger?: pino.Logger;
+    logger?: Logger;
     listFolder?: ListFolder;
     fileDelete?: FileDeleteEnvironment;
   } = {},
@@ -92,7 +92,7 @@ function makeSubsystem(
     host,
     downloadTokenStore: new DownloadTokenStore({ ttlMs: 60_000 }),
     hoorseHome: makeDir("folder-files-home-"),
-    logger: options.logger ?? pino({ level: "silent" }),
+    logger: options.logger ?? createLogger({ level: "silent" }),
     listFolder: options.listFolder,
     fileDelete: options.fileDelete ?? { platform: "win32" },
   });

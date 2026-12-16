@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { FileObserver, type FileObserverDependencies } from "./observer.js";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 
 // The runtime's own handle type, already cleared, so the controls schedule nothing.
 function inertHandle(): ReturnType<typeof setTimeout> {
@@ -88,7 +88,7 @@ describe("FileObserver", () => {
       throw new Error("private detail");
     };
     const lines: Array<{ level: number; code: string; fallbackActive: number }> = [];
-    const logger = pino(
+    const logger = createLogger(
       { level: "debug" },
       { write: (line: string) => lines.push(JSON.parse(line)) },
     );

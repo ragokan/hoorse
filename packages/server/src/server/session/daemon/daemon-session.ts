@@ -1,4 +1,4 @@
-import type pino from "pino";
+import type { Logger } from "../../logger.js";
 import type { SessionInboundMessage, SessionOutboundMessage } from "@hoorse/protocol/messages";
 import { getPidLockInfo } from "../../pid-lock.js";
 import type { DaemonConfigReloadResult } from "../../daemon-config-store.js";
@@ -29,7 +29,7 @@ export interface DaemonSessionOptions {
   serverId: string | undefined;
   daemonVersion: string | undefined;
   daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
-  logger: pino.Logger;
+  logger: Logger;
   reloadConfig: () => Promise<DaemonConfigReloadResult>;
 }
 
@@ -39,7 +39,7 @@ export class DaemonSession {
   private readonly serverId: string | undefined;
   private readonly daemonVersion: string | undefined;
   private readonly daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   private readonly reloadConfig: () => Promise<DaemonConfigReloadResult>;
 
   constructor(options: DaemonSessionOptions) {

@@ -1,6 +1,6 @@
 // A daemon extension: what a build that serves several people (Trustme, docs/trustme.md) adds to the daemon. Hoorse's
 // own daemon installs none, so every hook below stays unused and the daemon behaves as before.
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
 import type { OpenCodeScope } from "../opencode/scope.js";
 
@@ -11,7 +11,7 @@ export interface DaemonExtensionContext {
   /** The encrypted route's public key, as the pairing payload carries it; null when encrypted routes are off. */
   e2eePublicKey: string | null;
   bridge: OpenCodeBridge;
-  logger: pino.Logger;
+  logger: Logger;
 }
 
 export interface DaemonExtension {

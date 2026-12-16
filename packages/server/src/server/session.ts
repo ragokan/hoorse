@@ -21,7 +21,7 @@ import { FilesSession } from "./session/files/files-session.js";
 import { DaemonSession, type DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";
 import type { PushNotifications } from "./push/index.js";
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 import { SessionAuthorization, type DaemonPermission } from "./authorization/index.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
 import type { OpenCodeScope } from "../opencode/scope.js";
@@ -52,7 +52,7 @@ export interface SessionOptions {
   onBinaryMessage?: (frame: Uint8Array) => void | Promise<void>;
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => void | Promise<void>;
   onLifecycleIntent?: ((intent: SessionLifecycleIntent) => void) | null;
-  logger: pino.Logger;
+  logger: Logger;
   downloadTokenStore: DownloadTokenStore;
   pushNotifications: PushNotifications;
   hoorseHome: string;
@@ -75,7 +75,7 @@ function sessionRequestId(message: SessionInboundMessage): string | null {
 export class Session {
   private readonly sessionId = crypto.randomUUID();
   private readonly authorization: SessionAuthorization;
-  private readonly sessionLogger: pino.Logger;
+  private readonly sessionLogger: Logger;
   private readonly onMessage: SessionOptions["onMessage"];
   private readonly onMessageToSource: SessionOptions["onMessageToSource"];
   private readonly onBinaryMessage: SessionOptions["onBinaryMessage"];

@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { type } from "arktype";
 
 export interface PushPayload {
@@ -65,17 +65,13 @@ function redactPushTokens(
 }
 
 export class PushService {
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   private readonly revokeToken: (token: string) => void;
   private readonly pushUrl: string;
   private readonly accessToken: string | undefined;
   private readonly timeoutMs: number;
 
-  constructor(
-    logger: pino.Logger,
-    revokeToken: (token: string) => void,
-    options: ExpoPushOptions = {},
-  ) {
+  constructor(logger: Logger, revokeToken: (token: string) => void, options: ExpoPushOptions = {}) {
     this.logger = logger.child({ component: "push-service" });
     this.revokeToken = revokeToken;
     this.pushUrl = `${options.baseUrl ?? EXPO_BASE_URL}${EXPO_PUSH_PATH}`;

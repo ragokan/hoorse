@@ -10,7 +10,6 @@
 // launchd agent. It starts and stops nothing. The optional <root>/providers.json (host config, 0600) connects Neon and the image
 // model: { "google": { "apiKey": "..." }, "azure-image": { "baseURL": "...", "apiKey": "...", "model": "mai-image-2.7",
 // "modelID": "MAI-Image-2.7" } }.
-import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -269,7 +268,7 @@ export function writeInstance(options: Omit<InstanceOptions, "password">): Recor
   const service = join(paths.configDir, "service.json");
   const password = existsSync(service)
     ? (JSON.parse(readFileSync(service, "utf8")) as { password: string }).password
-    : randomBytes(32).toString("base64url");
+    : Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const files = instanceFiles({ ...options, password });
   for (const dir of [
     options.root,

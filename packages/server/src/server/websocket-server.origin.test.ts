@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { isWebSocketSameOrigin } from "./websocket/connection-identity.js";
 import { OriginRejections } from "./origin-rejections.js";
-import pino from "pino";
+import { createLogger } from "./logger.js";
 
 test("loopback origin denials are debug and duplicate security denials carry bounded counts", () => {
   const lines: Array<{ level: number; origin: string; count: number }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );

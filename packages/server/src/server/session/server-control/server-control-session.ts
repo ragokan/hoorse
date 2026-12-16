@@ -13,7 +13,7 @@ import {
   searchDirectoryEntries,
   type DirectorySuggestionEntry,
 } from "../../../utils/directory-suggestions.js";
-import type pino from "pino";
+import type { Logger } from "../../logger.js";
 import { NativeListSchema } from "../../file-explorer/native-list.js";
 import type { DaemonPermission } from "@hoorse/protocol/messages";
 import type { OpenCodeBridge } from "../../../opencode/index.js";
@@ -40,7 +40,7 @@ export interface ServerControlSessionOptions {
   host: ServerControlSessionHost;
   clientId: string;
   onLifecycleIntent: ((intent: SessionLifecycleIntent) => void) | null;
-  sessionLogger: pino.Logger;
+  sessionLogger: Logger;
   findInFolder?: FindInFolder;
 }
 
@@ -48,7 +48,7 @@ export class ServerControlSession {
   private readonly host: ServerControlSessionHost;
   private readonly clientId: string;
   private readonly onLifecycleIntent: ((intent: SessionLifecycleIntent) => void) | null;
-  private readonly sessionLogger: pino.Logger;
+  private readonly sessionLogger: Logger;
   private readonly findInFolder: FindInFolder | undefined;
 
   constructor(options: ServerControlSessionOptions) {

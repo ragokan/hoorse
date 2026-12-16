@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type pino from "pino";
+import type { Logger } from "../server/logger.js";
 import { fetchOpenDesignQuota, OpenDesignUnavailable, readOpenDesignConfig } from "./quota.js";
 import { OpenDesignQuotaService } from "./service.js";
 import { UsageCache } from "../utils/usage-cache.js";
@@ -396,7 +396,7 @@ describe("the real chain: config file, host check and request", () => {
 it("times out a server that never answers, without logging the key", async () => {
   const api = await fakeAccountApi(() => {});
   const lines: string[] = [];
-  const logger = { warn: (line: string) => lines.push(line) } as unknown as pino.Logger;
+  const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
     apiUrl: api.origin,
@@ -451,7 +451,7 @@ it("follows no redirect: the second server gets nothing and the log stays free o
   await new Promise<void>((resolve) => first.listen(0, "127.0.0.1", resolve));
   const firstPort = (first.address() as { port: number }).port;
   const lines: string[] = [];
-  const logger = { warn: (line: string) => lines.push(line) } as unknown as pino.Logger;
+  const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
   const service = new OpenDesignQuotaService(logger, cacheIn(), fetchOpenDesignQuota, async () => ({
     controlKey: KEY,
     apiUrl: `http://127.0.0.1:${firstPort}`,
@@ -470,12 +470,12 @@ it("follows no redirect: the second server gets nothing and the log stays free o
 const realNow = Date.now.bind(Date);
 
 describe("OpenDesignQuotaService", () => {
-  const quiet: pino.Logger = {
+  const quiet: Logger = {
     warn() {},
     info() {},
     error() {},
     debug() {},
-  } as unknown as pino.Logger;
+  } as unknown as Logger;
 
   it("answers hidden, without asking the network, when the config is missing", async () => {
     const asked: string[] = [];
@@ -496,7 +496,7 @@ describe("OpenDesignQuotaService", () => {
 
   it("never writes the key to the log, even when an error message carries it", async () => {
     const lines: unknown[] = [];
-    const logger = { warn: (value: unknown) => lines.push(value) } as unknown as pino.Logger;
+    const logger = { warn: (value: unknown) => lines.push(value) } as unknown as Logger;
     const service = new OpenDesignQuotaService(
       logger,
       cacheIn(),
@@ -513,7 +513,7 @@ describe("OpenDesignQuotaService", () => {
     let present = true;
     let fails = false;
     const service = new OpenDesignQuotaService(
-      { warn() {} } as unknown as pino.Logger,
+      { warn() {} } as unknown as Logger,
       cacheIn(),
       async () => {
         if (fails) throw new Error("down");
@@ -540,7 +540,7 @@ describe("OpenDesignQuotaService", () => {
     let key = KEY;
     let fails = false;
     const service = new OpenDesignQuotaService(
-      { warn() {} } as unknown as pino.Logger,
+      { warn() {} } as unknown as Logger,
       cacheIn(),
       async () => {
         if (fails) throw new Error("down");

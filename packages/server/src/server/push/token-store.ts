@@ -1,4 +1,4 @@
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { existsSync, readFileSync } from "node:fs";
 
 import { ensurePrivateFile, writePrivateFileAtomicSync } from "../private-files.js";
@@ -14,7 +14,7 @@ interface Subscription {
  * Tokens are persisted to disk so pushes still work after daemon restarts.
  */
 export class PushTokenStore {
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   // Each token's lease, and the person whose connection registered it when the daemon serves several.
   private subscriptions = new Map<string, Subscription>();
   private readonly filePath: string;
@@ -23,7 +23,7 @@ export class PushTokenStore {
   private readonly write: typeof writePrivateFileAtomicSync;
 
   constructor(
-    logger: pino.Logger,
+    logger: Logger,
     filePath: string,
     now: () => number,
     leaseMs: number,

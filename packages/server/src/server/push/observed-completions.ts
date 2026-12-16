@@ -1,6 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { type } from "arktype";
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { writePrivateFileAtomicSync } from "../private-files.js";
 import { Identity, loadPrivateJsonFile } from "./completion-store.js";
 
@@ -24,7 +24,7 @@ export type ObservedState = typeof State.infer;
 export class ObservedCompletions {
   constructor(
     private readonly file: string,
-    private readonly logger: pino.Logger,
+    private readonly logger: Logger,
   ) {}
   async load(): Promise<ObservedState | undefined> {
     return loadPrivateJsonFile(

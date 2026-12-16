@@ -1,5 +1,5 @@
 import type { OpenDesignQuota } from "@hoorse/protocol/opendesign";
-import type pino from "pino";
+import type { Logger } from "../server/logger.js";
 import { createOpenDesignReader } from "hoorse-oc-plugin/opendesign-usage";
 import type { UsageCache } from "../utils/usage-cache.js";
 import { fetchOpenDesignQuota, OpenDesignUnavailable, readOpenDesignConfig } from "./quota.js";
@@ -12,7 +12,7 @@ export class OpenDesignQuotaService {
   private config?: Awaited<ReturnType<typeof readOpenDesignConfig>>;
 
   constructor(
-    logger: pino.Logger,
+    logger: Logger,
     private readonly cache: UsageCache,
     fetchQuota = fetchOpenDesignQuota,
     private readonly readConfig = readOpenDesignConfig,

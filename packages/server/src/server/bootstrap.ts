@@ -23,7 +23,7 @@ import {
   reachableAddresses,
   type NetworkAddress,
 } from "./listen/network-addresses.js";
-import type { Logger } from "pino";
+import type { Logger } from "./logger.js";
 import { HoorseWebSocketServer } from "./websocket-server.js";
 import type { FileDeleteEnvironment } from "./file-explorer/trash.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";

@@ -1,4 +1,4 @@
-import pLimit from "p-limit";
+import { createLimit, type Limit } from "../../utils/limit.js";
 import { mkdir, open, rm, type FileHandle } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
@@ -26,7 +26,7 @@ interface PendingUpload {
   started: boolean;
   lastActivityAt: number;
   staleTimeout: ReturnType<typeof setTimeout> | undefined;
-  queue: ReturnType<typeof pLimit>;
+  queue: Limit;
   cleanup?: Promise<void>;
 }
 
@@ -70,7 +70,7 @@ export class FileUploadStore {
       started: false,
       lastActivityAt: Date.now(),
       staleTimeout: undefined,
-      queue: pLimit(1),
+      queue: createLimit(1),
     };
     this.armStaleUploadTimeout(upload);
     const uploads = this.pending.get(source) ?? new Map<string, PendingUpload>();

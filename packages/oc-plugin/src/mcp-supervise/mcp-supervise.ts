@@ -1,7 +1,5 @@
 // Keeps a stdio MCP server's connection open across server restarts (README.md, MCP supervisor).
 // Run it with `bun --no-env-file --config=/dev/null` so the client's folder adds no .env or preload.
-import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
 
 type Id = string | number;
 interface Message {
@@ -25,6 +23,36 @@ interface Status {
   code: number | null;
   signal: NodeJS.Signals | number | null;
   error?: NodeJS.ErrnoException;
+}
+
+const decoder = new TextDecoder();
+function readLines(
+  stream: ReadableStream<Uint8Array>,
+  onLine: (line: string) => void,
+): Promise<void> {
+  const reader = stream.getReader();
+  let buffered = "";
+  return (async () => {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        let newline = buffered.indexOf("\n");
+        while (newline !== -1) {
+          let line = buffered.slice(0, newline);
+          if (line.endsWith("\r")) line = line.slice(0, -1);
+          buffered = buffered.slice(newline + 1);
+          onLine(line);
+          newline = buffered.indexOf("\n");
+        }
+      }
+      buffered += decoder.decode();
+      if (buffered) onLine(buffered.endsWith("\r") ? buffered.slice(0, -1) : buffered);
+    } finally {
+      reader.releaseLock();
+    }
+  })();
 }
 
 const argv = process.argv.slice(2);
@@ -186,12 +214,7 @@ function goFailFast() {
  * exit ends the wait for stdout after a second: a grandchild may still hold the pipe open.
  */
 function listen(current: Server, proc: Child) {
-  const output = createInterface({
-    input: Readable.fromWeb(proc.stdout as never),
-    crlfDelay: Infinity,
-  });
-  output.on("line", (line) => fromServer(current, line));
-  const eof = new Promise((resolve) => output.on("close", resolve));
+  const eof = readLines(proc.stdout, (line) => fromServer(current, line)).catch(() => {});
   const drained = Promise.race([eof, proc.exited.then(() => Bun.sleep(1000))]);
   void Promise.all([proc.exited, drained]).then(() =>
     exited(current, { code: proc.exitCode, signal: proc.signalCode }),
@@ -279,7 +302,7 @@ function shutdown(signal?: NodeJS.Signals) {
 process.stdout.on("error", () => shutdown("SIGTERM"));
 for (const name of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
   process.on(name, () => shutdown(name === "SIGHUP" ? "SIGTERM" : name));
-createInterface({ input: process.stdin, crlfDelay: Infinity })
-  .on("line", fromClient)
-  .on("close", () => shutdown());
+void readLines(Bun.stdin.stream(), fromClient)
+  .catch(() => {})
+  .then(() => shutdown());
 start();

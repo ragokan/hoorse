@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
-import pino from "pino";
+import { createLogger } from "../../logger.js";
 import {
   DaemonSession,
   type DaemonRuntimeConfig,
@@ -50,7 +50,7 @@ function makeSubsystem(overrides: {
         restartRequiredPaths: [],
         overrideControlledPaths: [],
       })),
-    logger: pino({ level: "silent" }),
+    logger: createLogger({ level: "silent" }),
   });
   return { subsystem, emitted, hoorseHome };
 }

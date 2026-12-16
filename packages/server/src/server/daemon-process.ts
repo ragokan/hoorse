@@ -150,6 +150,12 @@ async function main() {
           durableLog.write(line);
           if (echo) process.stdout.write(line);
         },
+        flush(callback?: () => void) {
+          void (async () => {
+            await durableLog.flush();
+            callback?.();
+          })();
+        },
       },
     },
   );

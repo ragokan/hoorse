@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger } from "../../logger.js";
 import type { SessionOutboundMessage } from "@hoorse/protocol/messages";
 import {
   ServerControlSession,
@@ -12,7 +12,7 @@ import {
 
 test("accepted administrative lifecycle phases are debug, missing handlers still warn", async () => {
   const lines: Array<{ level: number; requestId: string }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );
@@ -42,7 +42,7 @@ function folderSearch(findInFolder: FindInFolder) {
     host: { emit: (message) => messages.push(message) },
     clientId: "files",
     onLifecycleIntent: null,
-    sessionLogger: pino({ level: "silent" }),
+    sessionLogger: createLogger({ level: "silent" }),
     findInFolder,
   });
   return async (request: {

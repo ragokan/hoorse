@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "bun:test";
 import { resolveDaemonVersion } from "./daemon-version.js";
-import { createRootLogger, resolveLogConfig } from "./logger.js";
+import { createLogger, createRootLogger, resolveLogConfig } from "./logger.js";
 import { captureDiagnosticRecords, nativeDiagnostic } from "./diagnostic-records.js";
 import { DaemonProblemStore } from "./problem-log/store.js";
 
@@ -25,7 +25,7 @@ async function runLoggerFixture(source: string): Promise<{ stdout: string; stder
     `,
   );
 
-  const child = spawn("node", ["--import", "tsx", runnerPath], {
+  const child = spawn(process.execPath, [runnerPath], {
     cwd: repoRoot,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -244,5 +244,175 @@ describe("captureDiagnosticRecords", () => {
     expect(written.at(-1)).toEqual({ code: "opencode.stderr.limit", limitBytes: 1024 });
     expect(written.filter((fields) => fields.code === "opencode.stderr.limit")).toHaveLength(1);
     expect(JSON.stringify(written)).not.toContain("SENTINEL");
+  });
+});
+
+describe("createLogger", () => {
+  it("writes pino-compatible records and filters below the configured level", () => {
+    const lines: Record<string, unknown>[] = [];
+    const logger = createLogger(
+      { level: "debug" },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    );
+
+    expect(logger.isLevelEnabled("trace")).toBe(false);
+    expect(logger.isLevelEnabled("debug")).toBe(true);
+    expect(logger.isLevelEnabled("fatal")).toBe(true);
+    logger.trace("dropped");
+    logger.debug({ answer: 42 }, "kept");
+    logger.child({ module: "child" }).info("child line");
+    logger.warn({ secret: "value" });
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatchObject({
+      level: 20,
+      time: expect.any(Number),
+      pid: process.pid,
+      hostname: expect.any(String),
+      answer: 42,
+      msg: "kept",
+    });
+    expect(lines[1]).toMatchObject({ level: 30, module: "child", msg: "child line" });
+    expect(lines[2]).toMatchObject({ level: 40, secret: "value" });
+    expect(lines[2]).not.toHaveProperty("msg");
+  });
+
+  it("redacts authorization and sec-websocket-protocol fields without changing the input", () => {
+    const lines: Record<string, unknown>[] = [];
+    const logger = createLogger(
+      { level: "trace" },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    );
+    const input = {
+      authorization: "top-secret",
+      Authorization: "top-secret-2",
+      "sec-websocket-protocol": "hoorse.bearer.top",
+      "Sec-WebSocket-Protocol": "hoorse.bearer.top2",
+      headers: {
+        authorization: "header-secret",
+        Authorization: "header-secret-2",
+        "sec-websocket-protocol": "hoorse.bearer.header",
+        "Sec-WebSocket-Protocol": "hoorse.bearer.header2",
+        keep: "visible",
+      },
+      req: {
+        method: "GET",
+        headers: {
+          authorization: "req-secret",
+          "Sec-WebSocket-Protocol": "hoorse.bearer.req",
+          keep: 2,
+        },
+      },
+      nested: { headers: { authorization: "not-a-configured-path" } },
+    };
+
+    logger.info(input, "request");
+    logger.child({ headers: { authorization: "child-secret", keep: true } }).warn("child");
+    logger.warn({ error: undefined, err: undefined, safe: "ok" }, "no secrets");
+
+    const line = lines[0]!;
+    expect(line).not.toHaveProperty("authorization");
+    expect(line).not.toHaveProperty("Authorization");
+    expect(line).not.toHaveProperty("sec-websocket-protocol");
+    expect(line).not.toHaveProperty("Sec-WebSocket-Protocol");
+    expect(line.headers).toEqual({ keep: "visible" });
+    expect(line.req).toEqual({ method: "GET", headers: { keep: 2 } });
+    expect(line.nested).toEqual({ headers: { authorization: "not-a-configured-path" } });
+    expect(JSON.stringify(line)).not.toContain("secret");
+    expect(input.authorization).toBe("top-secret");
+    expect(input.headers.authorization).toBe("header-secret");
+    expect(lines[1]).toMatchObject({ level: 40, headers: { keep: true }, msg: "child" });
+    expect(JSON.stringify(lines[1])).not.toContain("child-secret");
+  });
+
+  it("serializes err and error values like pino-std-serializers", () => {
+    type SerializedLine = Record<string, unknown> & {
+      err?: { type?: string; message?: string; stack?: string; code?: string };
+      error?: { type?: string; message?: string; stack?: string; code?: string };
+    };
+    const lines: SerializedLine[] = [];
+    const logger = createLogger(
+      { level: "error" },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    );
+    const inner = new Error("inner");
+    (inner as Error & { code?: string }).code = "EINNER";
+    const outer = new Error("outer", { cause: inner });
+    (outer as Error & { code?: string }).code = "EOUTER";
+
+    logger.error({ err: outer }, "failed");
+    logger.error(new Error("direct"));
+    logger.error({ error: new TypeError("wrapped"), detail: 1 }, "wrapped message");
+    logger.error({ err: { message: "plain with msg" } });
+
+    expect(lines[0]!.err).toMatchObject({
+      type: "Error",
+      message: "outer: inner",
+      code: "EOUTER",
+    });
+    expect(lines[0]!.err?.stack).toContain("Error: outer");
+    expect(lines[0]!.err?.stack).toContain("caused by: Error: inner");
+    expect(lines[0]!.msg).toBe("failed");
+    expect(lines[1]!.err).toMatchObject({ type: "Error", message: "direct" });
+    expect(lines[1]!.msg).toBe("direct");
+    expect(lines[2]!.error).toMatchObject({ type: "TypeError", message: "wrapped" });
+    expect(lines[2]!.detail).toBe(1);
+    expect(lines[2]!.msg).toBe("wrapped message");
+    expect(lines[3]!.msg).toBe("plain with msg");
+  });
+
+  it("handles circular values, BigInt and unsupported field types without throwing", () => {
+    const lines: Record<string, unknown>[] = [];
+    const logger = createLogger(
+      { level: "info" },
+      { write: (line) => lines.push(JSON.parse(line)) },
+    );
+    const circular: Record<string, unknown> = { name: "loop" };
+    circular.self = circular;
+    logger.info(
+      {
+        circular,
+        big: 9007199254740993n,
+        date: new Date("2026-01-02T03:04:05.000Z"),
+        pattern: /x/,
+        skipped: undefined,
+        callback: () => {},
+      },
+      "types",
+    );
+    const line = lines[0]!;
+    expect(line.circular).toEqual({ name: "loop", self: "[Circular]" });
+    expect(line.big).toBe(9007199254740992);
+    expect(line.date).toBe("2026-01-02T03:04:05.000Z");
+    expect(line.pattern).toEqual({});
+    expect(line).not.toHaveProperty("skipped");
+    expect(line).not.toHaveProperty("callback");
+  });
+
+  it("flush waits for the destination flush callback", async () => {
+    const lines: string[] = [];
+    let finishFlush: (() => void) | undefined;
+    const logger = createLogger(
+      { level: "info" },
+      {
+        write: (line) => lines.push(line),
+        flush: (callback) => {
+          finishFlush = () => callback?.();
+        },
+      },
+    );
+    logger.info("queued");
+    let flushed = false;
+    const pending = new Promise<void>((resolve) => {
+      logger.flush(() => {
+        flushed = true;
+        resolve();
+      });
+    });
+    expect(flushed).toBe(false);
+    finishFlush?.();
+    await pending;
+    expect(flushed).toBe(true);
+    expect(lines).toHaveLength(1);
   });
 });
