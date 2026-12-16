@@ -97,11 +97,7 @@ export function keysOf(actionId: string): string[] | undefined {
 }
 
 /** A session's row. */
-/**
- * `statusGrouped`: the row sits under a status group's header (Needs input, Working, ...), not Pinned. On touch its
- * second line then drops the status pill (the header and the dot say it) and ends with the age instead.
- */
-export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }) {
+export function SessionRow(props: { node: SessionNode }) {
   const state = useSidebar();
   const prefs = state.core.sidebar;
   const node = () => props.node;
@@ -331,16 +327,11 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                           </View>
                         </If>
                         <MetaRow branch={branch()} projectName={folder()} hostBadge={hostBadge()} />
-                        <If when={!(touchLayout() && props.statusGrouped)}>
-                          <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
-                            <StatusBadge
-                              label={model().label}
-                              variant={model().variant}
-                            />
-                          </View>
-                        </If>
+                        <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
+                          <StatusBadge label={model().label} variant={model().variant} />
+                        </View>
                         <If when={touchLayout()}>
-                          <View class={cx("shrink-0", props.statusGrouped && "ml-auto")}>
+                          <View class="shrink-0">
                             <Timestamp node={props.node} />
                           </View>
                         </If>

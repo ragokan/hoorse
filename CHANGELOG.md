@@ -21,6 +21,7 @@ What each version changed, newest first.
 - **AI Gateway mark:** the AI Gateway provider (`gomodel`, and `bifrost` on older sessions) shows a gateway glyph, one input fanning
   out to three outputs, in the model picker, the subagents track and the Command Center, instead of OpenCode's mark.
   A provider whose name is "AI Gateway" gets it too. The Bifrost logo is gone.
+- **Status pills on touch:** every sidebar row shows its status pill on phones and iPads, rows under a status group included, as on the Mac. Before, those rows showed only their age.
 - **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
   available: changes, commit box, history and branches for the session's folder, or "Not a Git
   repository" outside a repository. It cannot be closed and reads Git only while selected. The

@@ -89,7 +89,7 @@ function EntryLine(props: { entry: SidebarEntry }) {
   const more = of("more");
   return (
     <>
-      <If when={session()}>{(line) => <SessionRow node={line().node} statusGrouped={line().block !== "status:pinned"} />}</If>
+      <If when={session()}>{(line) => <SessionRow node={line().node} />}</If>
       <If when={status()}>{(line) => <StatusGroupHeader group={line().group} collapsed={line().collapsed} />}</If>
       <If when={more()}>
         {(line) => <GroupToggleRow expanded={line().expanded} testID={line().testID} onPress={() => state.togglePreview(line().block)} />}
