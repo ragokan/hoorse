@@ -2,7 +2,7 @@
 // reads (graphql.ts) plus the comment count, the newest comment's author and the viewer's login.
 // Mapping is separate from the process so recorded fixtures can test it.
 import { runGh, type GhFailure, type GhOk } from "./gh";
-import { parseRepoResponse } from "./graphql";
+import { parseRepoResponse, REF_FIELDS } from "./graphql";
 import type { LinkKind } from "./shared";
 import { readingToSnapshot, type WatchSnapshot } from "./watch-diff";
 
@@ -27,22 +27,17 @@ export interface RepoWatchReading {
   /** The login gh is signed in as; null when GitHub gave none. */
   viewer: string | null;
   readings: WatchReading[];
+  /**
+   * Numbers the repository answered for with null: the item is gone (deleted, transferred, or no longer
+   * visible). A definite miss; never reported for a read that failed or a repository that did not answer.
+   */
+  missing: number[];
 }
 
-const CHECK_NODES =
-  "statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }";
 const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
 
-// The same fields graphql.ts reads for a link, plus the comments.
-const WATCH_FIELDS = [
-  "__typename",
-  `... on Issue { title url state ${COMMENTS} }`,
-  "... on PullRequest {",
-  "  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName",
-  `  ${COMMENTS}`,
-  `  ${CHECK_NODES}`,
-  "}",
-].join(" ");
+// The fields graphql.ts reads for a link, plus the comments on both kinds.
+const WATCH_FIELDS = `${REF_FIELDS} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
 
 function quote(value: string): string {
   return JSON.stringify(value);
@@ -76,9 +71,32 @@ function commentsOf(node: Record<string, unknown>): { count: number; by: string 
   return { count, by: author };
 }
 
+/** The errors GitHub attached to one alias of the answer (by `path`), as plain objects. */
+function errorsFor(body: Record<string, unknown>, alias: string): Record<string, unknown>[] {
+  const errors = Array.isArray(body.errors) ? body.errors : [];
+  return errors.filter(
+    (error): error is Record<string, unknown> =>
+      isRecord(error) && Array.isArray(error.path) && error.path.includes(alias),
+  );
+}
+
+/** A null alias is a definite miss unless GitHub says something other than "not found" about it. */
+function isMiss(body: Record<string, unknown>, alias: string): boolean {
+  const errors = errorsFor(body, alias);
+  return (
+    errors.length === 0 ||
+    errors.some(
+      (error) =>
+        error.type === "NOT_FOUND" ||
+        (typeof error.message === "string" && /could not resolve to/i.test(error.message)),
+    )
+  );
+}
+
 /**
- * Read a `gh api graphql` answer for one repository. Null means the answer could not be used at all
- * (no repository); an alias that is null or incomplete simply has no reading.
+ * Read a `gh api graphql` answer for one repository, a partial one included (gh exits 1 for a GraphQL
+ * error and still prints it). Null means the repository did not answer at all; an alias that is null
+ * is a miss when GitHub says it was not found, and an alias that is incomplete has no reading.
  */
 export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatchReading | null {
   if (!isRecord(body) || !isRecord(body.data)) return null;
@@ -87,8 +105,11 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
   const viewer = isRecord(body.data.viewer) ? text(body.data.viewer.login) : null;
   const nameWithOwner = text(repository.nameWithOwner) ?? target.repo;
   const readings: WatchReading[] = [];
+  const missing: number[] = [];
   target.numbers.forEach((number, index) => {
-    const node = repository[`r${index}`];
+    const alias = `r${index}`;
+    const node = repository[alias];
+    if (node === null && isMiss(body, alias)) missing.push(number);
     if (!isRecord(node)) return;
     // graphql.ts maps one alias per number: hand it this one as its only alias.
     const mapped = parseRepoResponse(
@@ -111,29 +132,42 @@ export function parseWatchResponse(body: unknown, target: WatchTarget): RepoWatc
       }),
     });
   });
-  return { viewer, readings };
+  return { viewer, readings, missing };
 }
 
 function failure(reason: GhFailure["reason"], message: string): GhFailure {
   return { ok: false, reason, message };
 }
 
-async function queryOnce(
-  target: WatchTarget,
-  signal: AbortSignal | undefined,
-): Promise<GhOk<RepoWatchReading> | GhFailure> {
-  const result = await runGh(["api", "graphql", "-f", `query=${buildWatchQuery(target)}`], {
-    signal,
-  });
-  if (!result.ok) return result;
-  let body: unknown;
+function parseJson(value: string): unknown {
   try {
-    body = JSON.parse(result.value);
+    return JSON.parse(value);
   } catch {
-    return failure("failed", "gh returned an unreadable GitHub response");
+    return undefined;
   }
-  const reading = parseWatchResponse(body, target);
+}
+
+/**
+ * The one `gh api graphql` read for a repository: the whole answer, or the partial one gh printed
+ * before it exited non-zero. A read that gave no usable data (a transport failure, a repository that
+ * does not exist) is a single failure; nothing fans out into more reads.
+ */
+export async function queryWatchRepository(
+  target: WatchTarget,
+  opts: { signal?: AbortSignal } = {},
+): Promise<GhOk<RepoWatchReading> | GhFailure> {
+  const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
+  if (numbers.length === 0) return { ok: true, value: { viewer: null, readings: [], missing: [] } };
+  const clean = { repo: target.repo, numbers };
+  const result = await runGh(["api", "graphql", "-f", `query=${buildWatchQuery(clean)}`], {
+    signal: opts.signal,
+  });
+  const printed = result.ok ? result.value : result.stdout;
+  const body = printed === undefined ? undefined : parseJson(printed);
+  const reading = parseWatchResponse(body, clean);
   if (reading) return { ok: true, value: reading };
+  if (!result.ok) return result;
+  if (body === undefined) return failure("failed", "gh returned an unreadable GitHub response");
   const errors = isRecord(body) && Array.isArray(body.errors) ? body.errors : [];
   const message = errors
     .map((entry) => (isRecord(entry) ? (text(entry.message) ?? "") : ""))
@@ -142,32 +176,6 @@ async function queryOnce(
   if (/could not resolve to|not found/i.test(message))
     return failure("not-found", "That GitHub repository was not found");
   return failure("failed", message || "GitHub returned an error");
-}
-
-/**
- * The one `gh api graphql` read for a repository. gh exits non-zero when any alias does not resolve
- * (a deleted issue), which would hide every other ref of the repository; that case alone falls back to
- * one read per ref, so a missing ref costs only itself.
- */
-export async function queryWatchRepository(
-  target: WatchTarget,
-  opts: { signal?: AbortSignal } = {},
-): Promise<GhOk<RepoWatchReading> | GhFailure> {
-  const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
-  if (numbers.length === 0) return { ok: true, value: { viewer: null, readings: [] } };
-  const first = await queryOnce({ repo: target.repo, numbers }, opts.signal);
-  if (first.ok || first.reason !== "not-found" || numbers.length === 1) return first;
-  const merged: RepoWatchReading = { viewer: null, readings: [] };
-  for (const number of numbers) {
-    const one = await queryOnce({ repo: target.repo, numbers: [number] }, opts.signal);
-    if (!one.ok) {
-      if (one.reason === "not-found") continue;
-      return one;
-    }
-    merged.viewer ??= one.value.viewer;
-    merged.readings.push(...one.value.readings);
-  }
-  return { ok: true, value: merged };
 }
 
 export function refKey(ref: string): string {
@@ -186,6 +194,8 @@ function split(ref: string): { repo: string; number: number } | null {
 export interface WatchedRead {
   /** By `refKey(ref)`; a ref GitHub did not answer for is absent. */
   readings: Map<string, WatchReading>;
+  /** By `refKey(ref)`: refs whose repository answered with null for them. Counted as misses. */
+  missing: Set<string>;
   /** The signed-in login, from the first repository that answered. */
   viewer: string | null;
   /** Repositories asked. */
@@ -223,6 +233,7 @@ export async function readWatched(
   }
   const read: WatchedRead = {
     readings: new Map(),
+    missing: new Set(),
     viewer: null,
     attempted: byRepo.size,
     failures: [],
@@ -239,6 +250,8 @@ export async function readWatched(
       }
       read.viewer ??= result.value.viewer;
       for (const reading of result.value.readings) read.readings.set(refKey(reading.ref), reading);
+      for (const number of result.value.missing)
+        read.missing.add(refKey(`${target.repo}#${number}`));
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));

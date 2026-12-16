@@ -137,15 +137,31 @@ export function recordedNode(repo: string, number: number, node: FixtureNode) {
   };
 }
 
-/** A recorded answer for one repository: the numbers in alias order r0, r1, … as the query asks. */
+/** GitHub's error for an alias it could not resolve, as gh prints it with the partial data. */
+export function notFoundError(index: number, number: number) {
+  return {
+    type: "NOT_FOUND",
+    path: ["repository", `r${index}`],
+    message: `Could not resolve to an issue or pull request with the number of ${number}.`,
+  };
+}
+
+/**
+ * A recorded answer for one repository: the numbers in alias order r0, r1, … as the query asks. A null
+ * node is an alias GitHub could not resolve; `errors` are the GraphQL errors that came with it.
+ */
 export function recordedRepo(
   repo: string,
   nodes: [number, FixtureNode | null][],
   viewer: string | null = "ragokan",
+  errors: unknown[] = [],
 ) {
   const repository: Record<string, unknown> = { nameWithOwner: repo };
   nodes.forEach(([number, node], index) => {
     repository[`r${index}`] = node === null ? null : recordedNode(repo, number, node);
   });
-  return { data: { ...(viewer === null ? {} : { viewer: { login: viewer } }), repository } };
+  return {
+    data: { ...(viewer === null ? {} : { viewer: { login: viewer } }), repository },
+    ...(errors.length > 0 ? { errors } : {}),
+  };
 }

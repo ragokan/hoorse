@@ -39,6 +39,8 @@ export interface WatchChanges {
   comments?: { added: number; by: string | null };
   merged?: true;
   closed?: true;
+  /** The item could not be read for too many polls in a row: the watch is ending. Not an event; never limited. */
+  gone?: true;
 }
 
 export type WatchTerminal = "merged" | "closed";
@@ -125,7 +127,8 @@ export function hasChanges(changes: WatchChanges): boolean {
     changes.review !== undefined ||
     changes.comments !== undefined ||
     changes.merged === true ||
-    changes.closed === true
+    changes.closed === true ||
+    changes.gone === true
   );
 }
 
@@ -145,6 +148,7 @@ export function mergeChanges(pending: WatchChanges, later: WatchChanges): WatchC
     };
   if (later.merged) merged.merged = true;
   if (later.closed) merged.closed = true;
+  if (later.gone) merged.gone = true;
   return merged;
 }
 
@@ -159,5 +163,7 @@ export function limitChanges(
   if (changes.comments && subscribed.includes("comment")) limited.comments = changes.comments;
   if (changes.merged && subscribed.includes("merge")) limited.merged = true;
   if (changes.closed && subscribed.includes("close")) limited.closed = true;
+  // The watch itself is ending: that is told whatever was subscribed.
+  if (changes.gone) limited.gone = true;
   return limited;
 }

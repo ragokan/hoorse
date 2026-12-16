@@ -7,7 +7,7 @@ import { WATCH, WORK_KEY, type GhStatus, type LinkKind, type WatchEvent } from "
 import type { WatchSnapshot } from "./watch-diff";
 import type { WatchedRead, WatchReading } from "./watch-graphql";
 import { watchIndex } from "./watch-index";
-import { createWatchPoller, MAX_BACKOFF_MS, type WatchClient } from "./watch-poller";
+import { createWatchPoller, MAX_BACKOFF_MS, MAX_MISSES, type WatchClient } from "./watch-poller";
 import { watchStateStore, type WatchState } from "./watch-state";
 
 const NOTICE =
@@ -52,6 +52,7 @@ function harness() {
     gh: "ok" as GhStatus,
     sessions: new Map<string, FakeSession>(),
     readings: new Map<string, WatchReading>(),
+    missing: new Set<string>(),
     reads: [] as string[][],
     readFailures: [] as WatchedRead["failures"],
     attempted: 1,
@@ -138,6 +139,9 @@ function harness() {
         }
         return {
           readings,
+          missing: new Set(
+            refs.map((ref) => ref.toLowerCase()).filter((key) => world.missing.has(key)),
+          ),
           viewer: world.viewer,
           attempted: world.attempted,
           failures: world.readFailures,
@@ -658,6 +662,7 @@ test("a session archived between the write and the wake has the message taken ba
   expect(h.world.requests).toEqual([`DELETE /api/session/ses_1/inbox/${h.world.synthetic[0]?.id}`]);
   expect(await h.index().list()).toEqual([]);
   expect(await h.states().list()).toEqual([]);
+  expect(h.world.cleared).toEqual([["ses_1", REF]]);
 });
 
 test("gh missing or signed out reads nothing and keeps the index; sending what is waiting still works", async () => {
@@ -864,6 +869,7 @@ test("the loop waits the start delay, then the poll interval; a failing read bac
     ghStatus: async () => "ok",
     read: async () => ({
       readings: new Map(),
+      missing: new Set<string>(),
       viewer: null,
       attempted: 1,
       failures: failing[step++] ? [{ ok: false, reason: "failed", message: "boom" }] : [],
@@ -907,7 +913,13 @@ test("a tick that throws is survived: the loop backs off and carries on", async 
     read: async () => {
       reads++;
       if (reads === 1) throw new Error("storage exploded");
-      return { readings: new Map(), viewer: null, attempted: 0, failures: [] };
+      return {
+        readings: new Map(),
+        missing: new Set<string>(),
+        viewer: null,
+        attempted: 0,
+        failures: [],
+      };
     },
     clearWatch: async () => undefined,
     now: () => h.world.now,
@@ -932,4 +944,201 @@ test("many watched refs are read in one call for all of them", async () => {
   expect(h.world.reads).toHaveLength(1);
   expect(h.world.reads[0]?.sort()).toEqual(["a/b#1", "a/b#2", "c/d#3"]);
   expect(await h.states().list()).toHaveLength(3);
+});
+
+const KEY = REF.toLowerCase();
+const GONE_TEXT = [
+  `Watch update for ${REF} (pull request): no longer readable (watching stopped). ${URL679}`,
+  NOTICE,
+].join("\n");
+
+/** The repository answers null for the ref: a definite miss. */
+function vanish(h: Harness) {
+  h.world.readings.delete(KEY);
+  h.world.missing.add(KEY);
+}
+
+test("an item that stays unreadable ends the watch after ten misses, with one last message", async () => {
+  expect(MAX_MISSES).toBe(10);
+  const h = harness();
+  const poller = await baseline(h);
+  vanish(h);
+  for (let miss = 1; miss < MAX_MISSES; miss++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+    expect((await h.states().get("ses_1", REF))?.misses).toBe(miss);
+  }
+  expect(h.messages()).toEqual([]);
+  expect(await h.index().list()).toHaveLength(1);
+  h.world.now += MINUTE;
+  expect((await poller.tick()).sent).toBe(1);
+  expect(h.messages()).toHaveLength(1);
+  expect(h.messages()[0]?.text).toBe(GONE_TEXT);
+  expect(h.world.cleared).toEqual([["ses_1", REF]]);
+  expect(await h.index().list()).toEqual([]);
+  expect(await h.states().list()).toEqual([]);
+  h.world.now += MINUTE;
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+});
+
+test("one good reading resets the miss count", async () => {
+  const h = harness();
+  const poller = await baseline(h);
+  vanish(h);
+  for (let miss = 1; miss < MAX_MISSES; miss++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  expect((await h.states().get("ses_1", REF))?.misses).toBe(MAX_MISSES - 1);
+  // It is back for one poll.
+  h.see(REF, snap());
+  h.world.missing.delete(KEY);
+  h.world.now += MINUTE;
+  await poller.tick();
+  expect((await h.states().get("ses_1", REF))?.misses).toBe(0);
+  vanish(h);
+  for (let miss = 1; miss < MAX_MISSES; miss++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  expect(await h.index().list()).toHaveLength(1);
+  expect(h.messages()).toEqual([]);
+  h.world.now += MINUTE;
+  await poller.tick();
+  expect(h.messages()).toHaveLength(1);
+  expect(await h.index().list()).toEqual([]);
+});
+
+test("a failing gh or an unreadable repository never counts as a miss", async () => {
+  const h = harness();
+  const poller = await baseline(h);
+  h.world.readings.delete(KEY);
+  // gh fails: no reading, no definite miss.
+  h.world.readFailures = [{ ok: false, reason: "failed", message: "HTTP 502" }];
+  for (let tick = 0; tick < 3 * MAX_MISSES; tick++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  expect((await h.states().get("ses_1", REF))?.misses).toBe(0);
+  // The repository did not answer for it at all (neither a reading nor a definite miss): the same.
+  h.world.readFailures = [];
+  for (let tick = 0; tick < 3 * MAX_MISSES; tick++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  expect((await h.states().get("ses_1", REF))?.misses).toBe(0);
+  expect(await h.index().list()).toHaveLength(1);
+  expect(h.messages()).toEqual([]);
+  // A failure in the middle of a streak neither adds to it nor resets it.
+  vanish(h);
+  for (let miss = 1; miss <= 4; miss++) {
+    h.world.now += MINUTE;
+    await poller.tick();
+  }
+  h.world.missing.delete(KEY);
+  h.world.readFailures = [{ ok: false, reason: "failed", message: "HTTP 502" }];
+  h.world.now += MINUTE;
+  await poller.tick();
+  expect((await h.states().get("ses_1", REF))?.misses).toBe(4);
+});
+
+test("the last message of a vanished item waits for the send window like any other change", async () => {
+  const h = harness();
+  const poller = await baseline(h);
+  h.world.now += 1000;
+  h.see(REF, snap({ comments: 1, lastCommentBy: "alice" }));
+  await poller.tick();
+  const sentAt = h.world.now;
+  expect(h.messages()).toHaveLength(1);
+  vanish(h);
+  for (let miss = 1; miss <= MAX_MISSES; miss++) {
+    h.world.now += 1000;
+    await poller.tick();
+  }
+  expect(h.messages()).toHaveLength(1);
+  expect(await h.states().get("ses_1", REF)).toMatchObject({
+    terminal: "gone",
+    pending: { gone: true },
+  });
+  // Nothing is read for it meanwhile.
+  const reads = h.world.reads.length;
+  h.world.now += 1000;
+  await poller.tick();
+  expect(h.world.reads).toHaveLength(reads);
+  h.world.now = sentAt + WATCH.minGapMs;
+  await poller.tick();
+  expect(h.messages()).toHaveLength(2);
+  expect(h.messages()[1]?.text).toBe(GONE_TEXT);
+  expect(await h.index().list()).toEqual([]);
+});
+
+test("an archived session's watches are cleared from its record, best effort; a gone session's are not", async () => {
+  const h = harness();
+  await h.watch("ses_1", REF, "pr", ALL);
+  await h.watch("ses_1", "owner/repo#12", "issue", ["comment", "close"]);
+  // The record holds both links (watch replaces the session's record with one).
+  h.world.sessions.set("ses_1", {
+    id: "ses_1",
+    metadata: {
+      [WORK_KEY]: {
+        v: 1,
+        sessionID: "ses_1",
+        rev: 1,
+        links: [
+          { ref: REF, kind: "pr", title: "t", added: 1, watch: ALL },
+          {
+            ref: "owner/repo#12",
+            kind: "issue",
+            title: "t",
+            added: 1,
+            watch: ["comment", "close"],
+          },
+        ],
+        needs: [],
+      },
+    },
+    time: {},
+  });
+  h.see(REF, snap());
+  const poller = h.poller();
+  await poller.tick();
+  expect(await h.index().list()).toHaveLength(2);
+  h.world.sessions.get("ses_1")!.time.archived = h.world.now;
+  await poller.tick();
+  expect([...h.world.cleared].sort()).toEqual([
+    ["ses_1", "owner/repo#12"],
+    ["ses_1", REF],
+  ]);
+  expect(await h.index().list()).toEqual([]);
+  expect(await h.states().list()).toEqual([]);
+
+  // A clear that fails does not stop the entries from going.
+  const failing = harness();
+  await failing.watch("ses_1", REF, "pr", ALL);
+  failing.see(REF, snap());
+  const other = failing.poller();
+  await other.tick();
+  failing.world.sessions.get("ses_1")!.time.archived = failing.world.now;
+  failing.world.clearError = new Error("service down");
+  await other.tick();
+  expect(failing.world.cleared).toEqual([]);
+  expect(await failing.index().list()).toEqual([]);
+  expect(await failing.states().list()).toEqual([]);
+
+  // A session that is gone has no record to clear.
+  const gone = harness();
+  await gone.watch("ses_1", REF, "pr", ALL);
+  gone.see(REF, snap());
+  const third = gone.poller();
+  await third.tick();
+  gone.world.sessions.delete("ses_1");
+  await third.tick();
+  expect(gone.world.cleared).toEqual([]);
+  expect(await gone.index().list()).toEqual([]);
+
+  // Nothing resumes on an unarchive: the entries are gone, the agent re-arms with work_link.
+  h.world.sessions.get("ses_1")!.time.archived = undefined;
+  await poller.tick();
+  expect(h.world.reads).toHaveLength(1);
 });

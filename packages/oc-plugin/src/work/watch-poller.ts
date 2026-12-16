@@ -35,6 +35,8 @@ import {
 } from "./watch-state";
 import { applyWorkOps } from "./writer";
 
+/** Consecutive polls an item may be answered with null before the watch ends. */
+export const MAX_MISSES = 10;
 /** The longest the loop waits after a failure. */
 export const MAX_BACKOFF_MS = 5 * 60_000;
 /** A claim older than this belongs to a sender that died. */
@@ -164,6 +166,19 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   }
 
   /**
+   * A session was archived: its watches stop, and so does the record's claim of them, so the card does
+   * not keep showing "Watching". Best effort: the record is not worth failing a tick over. Nothing
+   * resumes on an unarchive; the agent re-arms a watch with work_link.
+   */
+  async function dropArchived(sessionID: string, refs: readonly string[], signal?: AbortSignal) {
+    for (const ref of refs)
+      await deps
+        .clearWatch(sessionID, ref, signal)
+        .catch(() => report("An archived session's watch could not be cleared from its record"));
+    await dropSession(sessionID);
+  }
+
+  /**
    * The entries whose session still holds the watch. A session that is gone or archived loses all of
    * its entries; an entry the record no longer holds, or holds with other events, is repaired from the
    * record (the record is the truth). A session that cannot be read this tick keeps its entries but
@@ -190,7 +205,11 @@ export function createWatchPoller(deps: WatchPollerDeps) {
         continue;
       }
       if (session.time.archived !== undefined) {
-        await dropSession(sessionID);
+        await dropArchived(
+          sessionID,
+          group.map((entry) => entry.ref),
+          signal,
+        );
         continue;
       }
       const record = readWork(session);
@@ -225,15 +244,31 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       await releaseClaim(states, state.sessionID, state.ref, claim, deps.now());
   }
 
-  /** Fold one reading into a ref's state: its changes wait for the send window. */
+  /**
+   * Fold one poll's answer for a ref into its state: a reading's changes wait for the send window, a
+   * definite miss (the repository answered null for it) is counted, and anything else (the read failed,
+   * the repository did not answer) leaves the state as it is.
+   */
   async function fold(entry: WatchEntry, read: WatchedRead) {
-    const reading = read.readings.get(entry.ref.toLowerCase());
-    if (!reading) return;
+    const key = entry.ref.toLowerCase();
+    const reading = read.readings.get(key);
+    if (!reading && !read.missing.has(key)) return;
     const now = deps.now();
     await states.update(entry.sessionID, entry.ref, (current) => {
       const state = current ?? emptyWatchState(entry, now);
-      // A send is in progress: its changes are the ones the claim reserved, leave them as they are.
+      // A send is in progress, or the watch is ending: leave the state as it is.
       if (state.claim || state.terminal) return undefined;
+      if (!reading) {
+        const misses = state.misses + 1;
+        if (misses < MAX_MISSES) return { ...state, misses, updated: now };
+        return {
+          ...state,
+          misses,
+          pending: mergeChanges(state.pending, { gone: true }),
+          terminal: "gone",
+          updated: now,
+        };
+      }
       const diff = diffSnapshots(state.snapshot, reading.snapshot, entry.events, read.viewer);
       return {
         ...state,
@@ -242,6 +277,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
         snapshot: reading.snapshot,
         pending: mergeChanges(state.pending, diff.changes),
         terminal: diff.terminal,
+        misses: 0,
         updated: now,
       };
     });
@@ -369,7 +405,14 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       if (after?.terminal) await end(entry, signal);
       return true;
     }
-    if (outcome === "gone" || outcome === "archived") await dropSession(entry.sessionID);
+    if (outcome === "archived") {
+      const refs = (await index.list()).filter((item) => item.sessionID === entry.sessionID);
+      await dropArchived(
+        entry.sessionID,
+        refs.map((item) => item.ref),
+        signal,
+      );
+    } else if (outcome === "gone") await dropSession(entry.sessionID);
     else if (outcome === "held" || outcome === "failed")
       await releaseClaim(states, entry.sessionID, entry.ref, claim, deps.now());
     // "unknown" keeps the claim: the next tick that finds it stale asks the session whether it landed.

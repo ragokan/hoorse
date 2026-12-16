@@ -9,7 +9,8 @@ import {
   readWatched,
   refKey,
 } from "./watch-graphql";
-import { installScriptedGh, recordedRepo } from "./watch-fixtures";
+import { installScriptedGh, notFoundError, recordedRepo } from "./watch-fixtures";
+import { REF_FIELDS } from "./graphql";
 
 let dir: string;
 const savedPath = process.env.PATH;
@@ -29,6 +30,15 @@ test("the query reads the viewer and every number of one repository in one docum
     query.startsWith('query { viewer { login } repository(owner: "Acme", name: "Widget") {'),
   ).toBe(true);
   expect(query).toContain("nameWithOwner");
+  const comments = "comments(last: 1) { totalCount nodes { author { login } } }";
+  // The link fields graphql.ts reads, then the comments on both kinds, in every alias.
+  for (const [alias, number] of [
+    ["r0", 679],
+    ["r1", 12],
+  ] as const)
+    expect(query).toContain(
+      `${alias}: issueOrPullRequest(number: ${number}) { ${REF_FIELDS} ... on Issue { ${comments} } ... on PullRequest { ${comments} } }`,
+    );
   expect(query).toContain("r0: issueOrPullRequest(number: 679)");
   expect(query).toContain("r1: issueOrPullRequest(number: 12)");
   // One document: a single query, a single viewer, a single repository.
@@ -193,6 +203,7 @@ test("one gh call reads a repository, and a second repository is a second call",
   expect(read.readings.get(refKey("acme/widget#2"))?.snapshot.comments).toBe(1);
   expect(await readWatched([])).toEqual({
     readings: new Map(),
+    missing: new Set(),
     viewer: null,
     attempted: 0,
     failures: [],
@@ -217,16 +228,23 @@ test("junk refs are skipped without a call", async () => {
   expect(gh.calls()).toEqual([]);
 });
 
-test("a ref that no longer resolves falls back to one read per ref, so the others still answer", async () => {
+test("a ref that no longer resolves is a definite miss; the others in the answer are read, in one call", async () => {
+  // gh exits 1 for the GraphQL error and still prints the partial answer.
   const gh = installScriptedGh(dir, [
     {
-      includes: ["number: 999"],
-      stderr: "gh: Could not resolve to an Issue with the number of 999.\n",
+      stdout: JSON.stringify(
+        recordedRepo(
+          "acme/widget",
+          [
+            [5, { kind: "pr", comments: 2 }],
+            [999, null],
+          ],
+          "ragokan",
+          [notFoundError(1, 999)],
+        ),
+      ),
+      stderr: "gh: Could not resolve to an issue or pull request with the number of 999.\n",
       code: 1,
-    },
-    {
-      includes: ['owner: "acme"'],
-      stdout: JSON.stringify(recordedRepo("acme/widget", [[5, { kind: "pr", comments: 2 }]])),
     },
   ]);
   process.env.PATH = gh.env.PATH;
@@ -234,12 +252,116 @@ test("a ref that no longer resolves falls back to one read per ref, so the other
   expect(result.ok).toBe(true);
   if (!result.ok) return;
   expect(result.value.readings.map((entry) => entry.number)).toEqual([5]);
+  expect(result.value.missing).toEqual([999]);
   expect(result.value.viewer).toBe("ragokan");
-  // The failed batch, then each ref alone.
-  expect(gh.calls()).toHaveLength(3);
-  // A single missing ref is just not found.
-  const alone = await queryWatchRepository({ repo: "acme/widget", numbers: [999] });
-  expect(alone).toMatchObject({ ok: false, reason: "not-found" });
+  // No per-ref fan-out: the one batched read is the only call.
+  expect(gh.calls()).toHaveLength(1);
+  const read = await readWatched(["acme/widget#5", "acme/widget#999"]);
+  expect(gh.calls()).toHaveLength(2);
+  expect([...read.readings.keys()]).toEqual(["acme/widget#5"]);
+  expect([...read.missing]).toEqual(["acme/widget#999"]);
+  expect(read.failures).toEqual([]);
+});
+
+test("a transport failure with no data is one failed read: no misses, no fan-out", async () => {
+  const gh = installScriptedGh(dir, [{ stderr: "HTTP 502: Bad Gateway\n", code: 1 }]);
+  process.env.PATH = gh.env.PATH;
+  const result = await queryWatchRepository({ repo: "acme/widget", numbers: [1, 2, 3, 4, 5, 6] });
+  expect(result).toMatchObject({ ok: false, reason: "failed" });
+  expect(gh.calls()).toHaveLength(1);
+  const read = await readWatched(["acme/widget#1", "acme/widget#2", "acme/widget#3"]);
+  expect(gh.calls()).toHaveLength(2);
+  expect(read.failures).toHaveLength(1);
+  expect(read.missing.size).toBe(0);
+  expect(read.readings.size).toBe(0);
+  // A body that is not JSON (an error page) is the same.
+  const page = installScriptedGh(dir, [
+    { stdout: "<html>bad gateway</html>", stderr: "HTTP 502\n", code: 1 },
+  ]);
+  process.env.PATH = page.env.PATH;
+  expect(await queryWatchRepository({ repo: "acme/widget", numbers: [1, 2] })).toMatchObject({
+    ok: false,
+    reason: "failed",
+  });
+  expect(page.calls()).toHaveLength(1);
+});
+
+test("a repository that does not exist is one not-found read, not a miss for each ref", async () => {
+  const gh = installScriptedGh(dir, [
+    {
+      stdout: JSON.stringify({
+        data: { viewer: { login: "ragokan" }, repository: null },
+        errors: [
+          {
+            type: "NOT_FOUND",
+            path: ["repository"],
+            message: "Could not resolve to a Repository with the name 'gone/x'.",
+          },
+        ],
+      }),
+      stderr: "gh: Could not resolve to a Repository with the name 'gone/x'.\n",
+      code: 1,
+    },
+  ]);
+  process.env.PATH = gh.env.PATH;
+  const result = await queryWatchRepository({ repo: "gone/x", numbers: [1, 2, 3] });
+  expect(result).toMatchObject({ ok: false, reason: "not-found" });
+  expect(gh.calls()).toHaveLength(1);
+  const read = await readWatched(["gone/x#1", "gone/x#2"]);
+  expect(read.missing.size).toBe(0);
+  expect(read.failures).toEqual([]);
+  expect(gh.calls()).toHaveLength(2);
+});
+
+test("only a not-found alias is a miss: a null one GitHub refused for another reason is not", () => {
+  const forbidden = {
+    type: "FORBIDDEN",
+    path: ["repository", "r0"],
+    message: "Resource protected by organization SAML enforcement.",
+  };
+  const refused = parseWatchResponse(recordedRepo("a/b", [[1, null]], "ragokan", [forbidden]), {
+    repo: "a/b",
+    numbers: [1],
+  });
+  expect(refused?.missing).toEqual([]);
+  expect(refused?.readings).toEqual([]);
+  // A null with no error at all, and one only the message calls not found, are misses.
+  expect(
+    parseWatchResponse(recordedRepo("a/b", [[1, null]]), { repo: "a/b", numbers: [1] })?.missing,
+  ).toEqual([1]);
+  const byMessage = {
+    path: ["repository", "r1"],
+    message: "Could not resolve to an issue or pull request with the number of 9.",
+  };
+  expect(
+    parseWatchResponse(
+      recordedRepo(
+        "a/b",
+        [
+          [1, { kind: "issue" }],
+          [9, null],
+        ],
+        "ragokan",
+        [byMessage],
+      ),
+      { repo: "a/b", numbers: [1, 9] },
+    )?.missing,
+  ).toEqual([9]);
+  // An error on one alias is not read as a miss of another.
+  expect(
+    parseWatchResponse(
+      recordedRepo(
+        "a/b",
+        [
+          [1, null],
+          [2, null],
+        ],
+        "ragokan",
+        [forbidden],
+      ),
+      { repo: "a/b", numbers: [1, 2] },
+    )?.missing,
+  ).toEqual([2]);
 });
 
 test("a repository that fails is reported without hiding the ones that answered; not-found is not a failure", async () => {
@@ -291,7 +413,7 @@ test("at most four repositories are read at once", async () => {
         peak = Math.max(peak, active);
         await Bun.sleep(5);
         active--;
-        return { ok: true, value: { viewer: "v", readings: [] } };
+        return { ok: true, value: { viewer: "v", readings: [], missing: [] } };
       },
     },
   );

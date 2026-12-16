@@ -298,6 +298,10 @@ test("mergeChanges keeps the newest checks and review, adds comments, and keeps 
     comments: { added: 1, by: null },
   });
   expect(mergeChanges({ closed: true }, {})).toEqual({ closed: true });
+  expect(mergeChanges({ comments: { added: 1, by: "a" } }, { gone: true })).toEqual({
+    comments: { added: 1, by: "a" },
+    gone: true,
+  });
 });
 
 test("hasChanges and limitChanges", () => {
@@ -316,4 +320,7 @@ test("hasChanges and limitChanges", () => {
   expect(limitChanges(all, [])).toEqual({});
   expect(limitChanges({ closed: true }, ["close"])).toEqual({ closed: true });
   expect(limitChanges({ closed: true }, ["merge"])).toEqual({});
+  // The watch ending for good is told whatever was subscribed, and alone it is a change.
+  expect(hasChanges({ gone: true })).toBe(true);
+  expect(limitChanges({ gone: true, review: "approved" }, ["comment"])).toEqual({ gone: true });
 });

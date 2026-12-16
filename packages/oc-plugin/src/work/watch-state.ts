@@ -42,8 +42,10 @@ export interface WatchState {
   snapshot: WatchSnapshot | null;
   /** Changes found since the last send. */
   pending: WatchChanges;
-  /** Merged or closed was seen: the watch ends once its pending changes are delivered. */
-  terminal: WatchTerminal | null;
+  /** Merged or closed was seen, or the item stayed unreadable: the watch ends once its pending changes are delivered. */
+  terminal: WatchTerminal | "gone" | null;
+  /** Consecutive polls the repository answered with null for this item. Any good reading resets it. */
+  misses: number;
   /** Epoch ms of the last send, or the reservation of one in progress; 0 when nothing was sent. */
   lastSentAt: number;
   claim: WatchClaim | null;
@@ -60,6 +62,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function text(value: unknown, max = MAX_TEXT): string | null {
   return typeof value === "string" && value !== "" ? value.slice(0, max) : null;
 }
+
+const TERMINALS = ["merged", "closed", "gone"] as const;
 
 function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0
@@ -114,6 +118,7 @@ function changesOf(value: unknown): WatchChanges {
     changes.comments = { added: count(comments.added), by: text(comments.by, 100) };
   if (value.merged === true) changes.merged = true;
   if (value.closed === true) changes.closed = true;
+  if (value.gone === true) changes.gone = true;
   return changes;
 }
 
@@ -132,8 +137,7 @@ export function readWatchState(value: unknown): WatchState | null {
   const ref = text(value.ref);
   if (!sessionID || !ref) return null;
   if (value.kind !== "issue" && value.kind !== "pr") return null;
-  const terminal =
-    value.terminal === "merged" || value.terminal === "closed" ? value.terminal : null;
+  const terminal = TERMINALS.find((end) => end === value.terminal) ?? null;
   return {
     v: 1,
     sessionID,
@@ -143,6 +147,7 @@ export function readWatchState(value: unknown): WatchState | null {
     snapshot: snapshotOf(value.snapshot),
     pending: changesOf(value.pending),
     terminal,
+    misses: count(value.misses),
     lastSentAt: time(value.lastSentAt),
     claim: claimOf(value.claim),
     updated: time(value.updated),
@@ -247,6 +252,7 @@ export function emptyWatchState(
     snapshot: null,
     pending: {},
     terminal: null,
+    misses: 0,
     lastSentAt: 0,
     claim: null,
     updated: now,

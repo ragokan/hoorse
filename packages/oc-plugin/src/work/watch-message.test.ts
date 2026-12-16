@@ -91,6 +91,28 @@ test("the order is checks, review, comments, then merged or closed, whatever the
   ]);
 });
 
+test("an item that stays unreadable ends the message, after merged or closed, with an exact phrase", () => {
+  expect(message({ gone: true })).toBe(
+    [
+      `Watch update for owner/repo#679 (pull request): no longer readable (watching stopped). ${URL679}`,
+      NOTICE,
+    ].join("\n"),
+  );
+  expect(
+    changePhrases({
+      gone: true,
+      closed: true,
+      comments: { added: 1, by: "a" },
+      checks: { state: "fail", failed: ["Lint"], passed: 1, total: 2 },
+    }),
+  ).toEqual([
+    "checks failed (Lint)",
+    "1 new comment, by @a",
+    "closed",
+    "no longer readable (watching stopped)",
+  ]);
+});
+
 test("at most three failed check names are listed", () => {
   expect(
     message({

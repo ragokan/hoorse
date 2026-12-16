@@ -71,6 +71,7 @@ export function changePhrases(changes: WatchChanges): string[] {
   if (changes.comments) phrases.push(commentsPhrase(changes.comments));
   if (changes.merged) phrases.push("merged");
   if (changes.closed) phrases.push("closed");
+  if (changes.gone) phrases.push("no longer readable (watching stopped)");
   return phrases;
 }
 

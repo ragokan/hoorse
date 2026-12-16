@@ -62,6 +62,19 @@ test("a state round-trips through storage", async () => {
   expect(await states.get("ses_1", "owner/repo#7")).toEqual(full());
 });
 
+test("the miss count and a watch that ended unreadable round-trip; a bad count reads as none", async () => {
+  const { store: states } = store();
+  const gone: WatchState = { ...full(), misses: 10, terminal: "gone", pending: { gone: true } };
+  await states.update("ses_1", entry.ref, () => gone);
+  expect(await states.get("ses_1", "owner/repo#7")).toEqual(gone);
+  expect(emptyWatchState(entry, 1).misses).toBe(0);
+  expect(readWatchState({ ...full(), misses: "many" })?.misses).toBe(0);
+  expect(readWatchState({ ...full(), misses: -3 })?.misses).toBe(0);
+  // A state written before misses existed reads with none.
+  const { misses: _omitted, ...old } = full();
+  expect(readWatchState(old)?.misses).toBe(0);
+});
+
 test("the reader drops what does not parse, part by part, and clamps what it keeps", () => {
   expect(readWatchState(null)).toBeNull();
   expect(readWatchState("x")).toBeNull();
@@ -84,7 +97,7 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
       merged: "yes",
       closed: true,
     },
-    terminal: "gone",
+    terminal: "vanished",
     lastSentAt: "later",
     claim: { owner: "o" },
   });
@@ -97,6 +110,7 @@ test("the reader drops what does not parse, part by part, and clamps what it kee
     snapshot: null,
     pending: { closed: true },
     terminal: null,
+    misses: 0,
     lastSentAt: 0,
     claim: null,
     updated: 0,
