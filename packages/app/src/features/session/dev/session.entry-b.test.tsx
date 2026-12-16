@@ -579,7 +579,7 @@ describe("session.tree-drag.test", () => {
     app.dispose();
   });
 
-  test("closing Files during a tree drag clears the preview", async () => {
+  test("closing Files during a tree drag ends it: nothing stays on screen after the release and nothing attaches", async () => {
     const app = await sessionWithFiles();
     await app.waitFor("label:README.md");
     await app.dragAndHold("label:README.md", deltaToTranscript(app));
@@ -588,6 +588,13 @@ describe("session.tree-drag.test", () => {
     await app.waitFor("id:file-explorer-pane", { state: "gone" });
     await app.waitFor("id:tree-drag-preview", { state: "gone" });
     await app.drop();
+    await app.waitFor("id:file-drop-backdrop", { state: "gone" });
+    expect(app.shows("id:composer-file-attachment-pill")).toBe(false);
+    // Opened again, Files does not bring a stale drag back.
+    await app.keyboard.press("mod+l");
+    await app.waitFor("id:file-explorer-pane");
+    expect(app.shows("id:tree-drag-preview")).toBe(false);
+    expect(app.shows("id:file-drop-backdrop")).toBe(false);
     app.dispose();
   });
 });

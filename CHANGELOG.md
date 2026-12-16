@@ -17,6 +17,11 @@ What each version changed, newest first.
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
   still sends the request gets an unsupported refusal and keeps working; a usage pin saved for Azure is
   dropped when the preferences load. Azure image models are reached through Bifrost, which has its own mark.
+- **Dragging a file from Files** uses NSH's own drag and drop. The "Drop files here" backdrop now shows only
+  while the pointer is over the session (it showed from the start of the drag), the drag preview follows
+  the pointer over the Files pane as well as the chat, a drag starts after 4 points (6 before), and holding
+  a drag at the tree's edge scrolls it. Closing Files with the keyboard mid-drag ends the drag and attaches
+  nothing.
 - **Architect provider mark removed:** the Architect Inference mark and its provider mapping are gone, as the
   `architect` provider no longer exists on a host (it is one of Bifrost's upstreams). A model that still reports
   that provider, like any provider the app has no mark for, shows OpenCode's mark.

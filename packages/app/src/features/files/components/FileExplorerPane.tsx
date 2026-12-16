@@ -8,7 +8,7 @@
 import { cleanup, computed, effect, List, untracked, View, signal, type ListRef } from "nsh";
 import { hostReadState, useCore } from "../../../core";
 import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
-import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, type SidePanelScope } from "../../../app";
+import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
 import { escapeExplorerPath } from "../logic/paths";
@@ -431,6 +431,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
                     isExpanded={row().entry.kind === "directory" && expandedPaths().has(row().entry.path)}
                     isSelected={selectedEntryPath() === row().entry.path}
                     loading={row().entry.kind === "directory" && isDirectoryLoading(row().entry.path)}
+                    shown={props.active() && sidePanelShowing(scope)}
                     onEntryPress={handleEntryPress}
                     onSelectEntry={handleSelectEntry}
                     onCollapseDirectory={handleCollapseDirectory}
@@ -492,6 +493,8 @@ interface TreeRowItemProps {
   isExpanded: boolean;
   isSelected: boolean;
   loading: boolean;
+  /** The tab is the active one and the panel is shown. */
+  shown: boolean;
   onEntryPress: (entry: ExplorerEntry) => void;
   onSelectEntry: (entry: ExplorerEntry) => void;
   onCollapseDirectory: (path: string) => void;
@@ -504,7 +507,9 @@ function TreeRowItem(props: TreeRowItemProps) {
   const isDirectory = () => entry().kind === "directory";
   const testID = () => `file-explorer-row-${props.index()}`;
   // The drag carries the file to the session, which delivers it through its drop sink. Touch keeps the Add to chat menu.
-  const canDragFolderFile = () => !isNative && entry().kind === "file" && canAddToChat(props.scope);
+  // Hiding the panel (or switching tab) mid-drag must end the drag: a hidden row gets no release, so NSH would never
+  // end it. A row that stops being a source (no dragValue) ends its drag, and nothing is dropped.
+  const canDragFolderFile = () => props.shown && !isNative && entry().kind === "file" && canAddToChat(props.scope);
   const items = () => {
     const current = entry();
     // Add to chat goes to the session showing this folder (FolderAddToChat); with none, no item.

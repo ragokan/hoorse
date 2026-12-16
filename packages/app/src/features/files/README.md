@@ -45,8 +45,11 @@ file tabs this way.
   (explorer rows and filter results, files only, while a session shows the folder), Collapse folder, Open in Zed
   for a folder row (the shell's `directoryEditorOpener`, on this Mac or over SSH), and Delete last. The
   file tab's menu (`file-tab-menu.tsx`) and the Files tree use it. Dragging a file row onto the session
-  (pointer platforms; NSH has no drag source, so an in-app pan in `../composer/folder-drag.ts` carries
-  the folder-file payload to the session's drop sink) attaches it the same way. Open in default app and Reveal in Finder run
+  (pointer platforms; the row's `dragValue` carries the folder-file payload of `../composer/folder-drag.ts`
+  to the session's `onDrop`, which hands it to the drop sink) attaches it the same way. A row is a drag
+  source only while its tab is active and the panel is shown: NSH ends a drag when its source stops being one,
+  but a source hidden mid-drag (⌘L) never ends it, and the session's backdrop and the preview would stay until
+  the next click. Open in default app and Reveal in Finder run
   only on this Mac (a local host) and refuse executables and launchers (app `openPathInDefaultApp` /
   `revealPathInFinder`); iOS and Android have neither.
 - **Filter** uses core `files.find` (OpenCode's file search): files and folders, with hidden entries shown
