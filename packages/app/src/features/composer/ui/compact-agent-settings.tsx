@@ -2,6 +2,7 @@
 import { computed, effect, Keyboard, type JSX, keymap, List, type ListRef, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { CatalogModel } from "../../../core";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { BottomSheet, cx, Icon, type IconName, MOCKUP_WEIGHT, PanelDialog, Pressable, SearchField, SettingsCard, SettingsSection, SHEET_BACKDROP_OPACITY, type SnapPoint, touchFloorSlop, UiText, useSheetHiddenBottom } from "../../../ui";
 import { agentModeIcon, effortOptions, modelProviderBrand, permissionModes } from "../logic/agent-controls";
 import {
@@ -281,7 +282,7 @@ function AgentSettingsHome(props: {
           </SettingsSection>
         )}
       </If>
-      <If when={m.showMode()}>
+      <If when={householdChrome().codingTools && m.showMode()}>
         <SettingsSection title="Mode" flush>
           <SettingsCard role="radiogroup" accessibilityLabel="Mode" testID="mode-control">
             <If when={!permissionModes.some(({ id }) => id === m.permission().id)}>

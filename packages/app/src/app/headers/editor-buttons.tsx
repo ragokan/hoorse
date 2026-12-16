@@ -3,6 +3,7 @@
 import { computed, signal, untracked, View } from "nsh";
 import { hasDesktopOpenBridge, openDesktopTarget, type OpenDesktopTargetInput } from "../desktop/editors";
 import { WorkspaceHeaderEditorSlot } from "../layout/slots";
+import { householdChrome } from "../layout/household-chrome";
 import { activeSidePanelFile, sidePanelFocus, type SidePanelScope } from "../panels/side-panel-store";
 import { toast } from "../ui";
 import { editorOpenHost, type FolderFileLocation, planEditorOpen, resolveFolderFilePaths } from "./editor-plan";
@@ -76,4 +77,7 @@ function HeaderEditorButtons(props: { scope: SidePanelScope; session: { hostId: 
   return <FolderEditorButtons hostId={props.scope.hostId} cwd={props.scope.folder} activeFile={activeFile()} />;
 }
 
-WorkspaceHeaderEditorSlot.register((props) => <HeaderEditorButtons scope={props.scope} session={props.session} />);
+// Trustme's household chats have no editor button (their chrome sets codingTools false).
+WorkspaceHeaderEditorSlot.register((props) =>
+  householdChrome().codingTools ? <HeaderEditorButtons scope={props.scope} session={props.session} /> : null,
+);

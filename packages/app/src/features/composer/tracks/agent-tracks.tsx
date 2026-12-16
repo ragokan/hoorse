@@ -5,6 +5,7 @@
 // the shell opens its route until the session feature registers the "session" tab kind.
 import { computed, effect, signal, untracked, View } from "nsh";
 import { actionErrorMessage, appDataActive, openSessionInSidePanel, usePageShown } from "../../../app";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { composerTracks, type HostStore, type SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
 import { ensureArchived } from "../../history/archived";
@@ -34,6 +35,8 @@ export function AgentTracks(props: {
   const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
   const directory = () => info()?.location.directory ?? "";
+  // Trustme's household chats show no coding chips: no MCP folder, and no git reads for the diff stat.
+  const codingFolder = () => (householdChrome().codingTools ? directory() : "");
 
   const todos = computed(() => props.host()?.sessionTodos(props.sessionId));
   // The source starts the full-history scan after first paint, seeding it from the stream.
@@ -87,7 +90,7 @@ export function AgentTracks(props: {
 
   const mcpFolder = computed(() => {
     const host = props.host();
-    const folder = directory();
+    const folder = codingFolder();
     return host && folder ? composerMcpFolder(host, folder) : null;
   });
   effect(() => {
@@ -97,7 +100,7 @@ export function AgentTracks(props: {
 
   const work = createBackgroundWork(props.host, props.sessionId, !props.readOnly);
 
-  const diffStat = useVisibleFolderDiffStat({ host: props.host, directory });
+  const diffStat = useVisibleFolderDiffStat({ host: props.host, directory: codingFolder });
 
   const visible = () =>
     props.backgroundCommandCount > 0 ||

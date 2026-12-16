@@ -72,12 +72,12 @@ test("web: Trustme Dashboard, sharing, agent conversation and side panel column"
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
   await shot(app, "agents-ui-web", "03-agent-conversation");
-  // A side chat opened from the header forks the main conversation into the side panel column.
-  await app.waitUntil(() => app.enabled("id:side-chat-availability"));
-  await app.press("id:side-chat-availability");
-  await app.waitFor("id:side-panel-column");
-  await app.waitFor("id:side-chat-session");
-  await shot(app, "agents-ui-web", "04-side-panel");
+  // The header's Files lists the agent's folder, read only, over the conversation.
+  await app.press("id:trustme-chat-files");
+  await app.waitFor("id:trustme-files-dialog");
+  await shot(app, "agents-ui-web", "04-files");
+  await app.press("id:trustme-files-dialog-close");
+  await app.waitFor("id:trustme-files-dialog", { state: "gone" });
   // Signal Lab's own icon override in the header, with the side panel still open beside it.
   await app.press("id:trustme-agent-row-signal-lab");
   await app.waitFor("id:session-header");
@@ -87,7 +87,7 @@ test("web: Trustme Dashboard, sharing, agent conversation and side panel column"
   app.dispose();
 }, 240_000);
 
-test("android: Trustme Dashboard, drawer, sharing sheet, conversation and side panel sheet", async () => {
+test("android: Trustme Dashboard, drawer, sharing sheet, conversation and chats sheet", async () => {
   const app = await start({ platform: "android" });
   if (!app) return;
   await app.waitFor("id:trustme-dashboard-agent-harbor-api", { timeout: 20_000 });
@@ -112,11 +112,9 @@ test("android: Trustme Dashboard, drawer, sharing sheet, conversation and side p
   await app.waitFor("id:user-message-author");
   await app.waitUntil(() => (app.storage()[ROUTE_NOW_KEY] ?? "").includes("ses_fx_idle"));
   await shot(app, "android", "04-agent-conversation");
-  // The header's side chat opens the side panel as a bottom sheet on the phone, with the forked side chat.
-  await app.waitUntil(() => app.enabled("id:side-chat-availability"));
-  await app.press("id:side-chat-availability");
-  await app.waitFor("id:side-panel-sheet-header");
-  await app.waitFor("id:side-chat-session");
-  await shot(app, "android", "05-side-panel-sheet");
+  // The header's chat icon opens the agent's chats as a sheet (a phone has no tab row).
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-dialog");
+  await shot(app, "android", "05-chats-sheet");
   app.dispose();
 }, 240_000);

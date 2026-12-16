@@ -1,5 +1,6 @@
 // The completion triggers and their rows: `@` files, `/` commands at the start of the message, `$` skills (skill-mention.ts).
 import { compareText } from "../../../core";
+import { householdChrome } from "../../../app/layout/household-chrome";
 import { compareMatchScores, type MatchScore, scoreTextFields } from "@hoorse/protocol/search/text-match";
 import { findActiveMention, type MentionRange } from "./mention";
 import { findActiveSkillMention } from "./skill-mention";
@@ -84,9 +85,10 @@ const FINDERS = [
   ["skill", findActiveSkillMention],
 ] as const;
 
+// Trustme's household chats offer no @file, $skill or /command lists (their chrome sets codingTools false).
 /** What the caret is typing: an @file, the message's leading /command or a $skill. */
 export function activeTrigger(text: string, caret: number | null): ActiveTrigger | null {
-  if (caret === null) return null;
+  if (!householdChrome().codingTools || caret === null) return null;
   for (const [kind, find] of FINDERS) {
     const range = find({ text, cursorIndex: caret });
     if (range) return { kind, range };

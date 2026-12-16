@@ -105,9 +105,18 @@ test("empty states: no visible agents means no inbox, schedules or runs", async 
   expect(app.texts()).toContain("Nothing is waiting for you.");
 });
 
-test("a phone width shows the same home page", async () => {
+test("a phone width shows the same home page, and an agent opens full-screen with its chats sheet", async () => {
   const app = await open(ENTRY, at("default", PHONE));
   await app.waitFor("id:trustme-inbox-card");
   await app.waitFor("id:trustme-dashboard-agent-aurora");
   expect(app.shows("id:trustme-schedules-card")).toBe(true);
+  // An agent opens full-screen; a Trustme chat has no side panel: the header's chat icon opens the agent's chats sheet.
+  await app.waitFor("id:launch-cover", { state: "gone" });
+  await app.press("id:trustme-dashboard-agent-harbor-api");
+  await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
+  await app.waitFor("id:workspace-header-agent-icon");
+  expect(app.shows("id:side-panel-toggle")).toBe(false);
+  await app.press("id:trustme-chat-switch");
+  await app.waitFor("id:trustme-chats-dialog");
+  app.dispose();
 });

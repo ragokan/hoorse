@@ -16,13 +16,14 @@ import {
   newSessionAgentControls,
   newSessionDraft,
   registerComposerActions,
-  MESSAGE_PLACEHOLDER,
+  messagePlaceholder,
   useAgentControlPalette,
   useComposerDock,
 } from "../composer";
 import { submitRoutedPrompt } from "../composer/submit";
 import type { DraftSelection, Submission } from "../composer/draft";
 import { ComposerMcpControl, composerMcpFolder, mcpState, retainComposerMcp } from "../composer/tracks/mcp";
+import { householdChrome } from "../../app/layout/household-chrome";
 import { sortedHosts } from "../hosts";
 import { NewSessionFields } from "./fields";
 import { loadNewSessionPreferences, rememberSelection, rememberedSelection, type HostSelection } from "./preferences";
@@ -269,7 +270,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   });
   const shownMcp = () => {
     const folder = mcpFolder();
-    if (!folder || !connected()) return null;
+    if (!folder || !connected() || !householdChrome().codingTools) return null;
     const state = mcpState(folder);
     return (state.rows ? state.rows.length > 0 : state.phase === "error") ? folder : null;
   };
@@ -416,7 +417,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
                 <MessageInput
                   draft={draft}
                   completions={completions}
-                  placeholder={MESSAGE_PLACEHOLDER}
+                  placeholder={messagePlaceholder()}
                   connected={connected}
                   isRunning={() => false}
                   onSend={onSend}

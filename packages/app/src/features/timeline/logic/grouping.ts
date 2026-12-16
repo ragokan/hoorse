@@ -1,9 +1,6 @@
-import { trustme } from "#trustme";
 import { isTurnTrigger, isTurnBoundary } from "./turn-membership";
-
-/** Trustme's GenUI slot predicate, or null in Hoorse and Hoorse Beta (read once at module load). */
-const genui = trustme?.genui ?? null;
 import type { ToolCallDetail } from "../../../core/index";
+import { genuiBuild } from "./genui-registry";
 import { isQuestionCard } from "./question-model";
 import {
   isAgentMessageRow,
@@ -86,7 +83,7 @@ function isGroupable(item: StreamItem): item is GroupableItem {
   }
   if (isQuestionCard(item)) return false;
   // Trustme's GenUI cards always show on their own, never folded into a tool-call group.
-  if (genui?.isTool(describeToolCall(item).name)) return false;
+  if (genuiBuild()?.isTool(describeToolCall(item).name)) return false;
   return true;
 }
 

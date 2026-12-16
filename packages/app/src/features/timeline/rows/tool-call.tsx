@@ -1,20 +1,17 @@
 import { computed } from "nsh";
-import { trustme } from "#trustme";
 import { isCompact } from "../../../app";
 import type { IconName } from "../../../ui/icons/Icon";
 import { openCodePermissionToolDetail, type ToolCallDetail } from "../../../core/index";
 import type { AgentMessage } from "../logic/agent-message-contract";
 import { resolveToolCallIconName, type ToolCallIcon } from "../logic/tool-call-icon-name";
 import { countEditLines, type EditLineCounts } from "../logic/diff";
+import { genuiBuild } from "../logic/genui-registry";
 import { buildToolCallPresentation } from "../logic/tool-presentation";
 import { createRevealedText } from "../text-reveal";
 import { type TimelineEnvironment, useTimeline } from "../view-state";
 import { ExpandableBadge, type ExpandableBadgeProps } from "./expandable-badge";
 import { ToolCallDetailsContent } from "./tool-call-details";
 import { liveShellOutputSource } from "../logic/live-shell-output";
-
-/** Trustme's GenUI slot, or null in Hoorse and Hoorse Beta (read once at module load). */
-const genui = trustme?.genui ?? null;
 
 /** The tool icons of `resolveToolCallIcon`, as `src/ui` icon names. */
 export const TOOL_CALL_ICONS: Record<ToolCallIcon, IconName> = {
@@ -105,6 +102,7 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
 
 export function ToolCall(props: ToolCallProps) {
   const env = useTimeline();
+  const genui = genuiBuild();
   if (genui?.isTool(props.toolName)) {
     // Trustme's GenUI cards replace the tool row (render_spec, show_widget, edit_widget);
     // read_me and every other tool keep the standard row. The renderer is loaded lazily.

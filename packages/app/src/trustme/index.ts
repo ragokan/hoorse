@@ -11,6 +11,9 @@ import { watchSignInLinks } from "./connect/link";
 import { buildServer } from "./connect/server";
 import { TrustmeFirstRunSlot } from "./connect/slot";
 import { genuiBuild } from "./genui/slot";
+import { registerGenui } from "../features/timeline/logic/genui-registry";
+import { householdChrome } from "../app/layout/household-chrome";
+import { TRUSTME_CHROME } from "./chrome";
 import type { TrustmeBuild } from "./types";
 
 // Trustme's UI modules are loaded when this build starts (not while the theme module evaluates this file: the dynamic
@@ -28,6 +31,10 @@ function loadRuntime(): Promise<TrustmeRuntime> {
   return loading;
 }
 void loadRuntime().catch((error) => console.warn("Trustme's UI could not load", error));
+// The household chrome from the first render: no coding tools, before the runtime registers.
+householdChrome.set(TRUSTME_CHROME);
+// The timeline's GenUI cards: its tool rows and grouping read the registry, so it is filled before any screen mounts.
+registerGenui(genuiBuild);
 
 function whenLoaded(run: (module: TrustmeRuntime) => () => void): () => void {
   let dispose: (() => void) | null = null;
@@ -138,5 +145,4 @@ export const trustme: TrustmeBuild | null = {
   registerFeatures,
   registerSidebar,
   sessionTitle,
-  genui: genuiBuild,
 };
