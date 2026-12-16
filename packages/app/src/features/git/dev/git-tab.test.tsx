@@ -105,6 +105,7 @@ test("phone: the Git tab in the sheet is compact: a 32 pt toolbar, the 44 pt pri
   const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:git-file-list");
   await app.waitFor("id:git-commit-box");
@@ -127,6 +128,7 @@ test("phone: a clean working tree is one line in the sheet, with the commit box 
   const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.host.send("git.edit", { directory: FOLDERS.aurora, files: [] });
   await app.press("id:composer-diff-stat-pill");
   await app.waitFor("id:git-clean-tree");
