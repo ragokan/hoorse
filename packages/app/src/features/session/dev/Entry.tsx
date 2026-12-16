@@ -307,7 +307,7 @@ void Promise.all([
 ]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, olderPages, windowAction, windowActionAt]) => {
   const { core } = createTimelineFixture(parseOptions(options));
   if (big) inflate(core, Number(big));
-  if (olderPages) installOlderPages(core, Number(olderPages));
+  if (olderPages) installOlderPages(core, olderPages);
   // `app.host.send("dev.indicator-report", { seq })`: the looping indicators now, into storage (headless tests read it).
   host.on("dev.indicator-report", (payload) => {
     const seq = (payload as { seq?: number } | null)?.seq ?? 0;
@@ -464,11 +464,12 @@ void Promise.all([
   navigate(parseRoute(route), { replace: true });
 });
 
-/** Older-page anchor sweep: replaces the long timeline with `turns` turns of uniquely marked, mixed-height rows. */
-function installOlderPages(core: Core, turns: number) {
+/** Older-page anchor sweep: replaces the long timeline with `turns` turns of uniquely marked, mixed-height rows ("80", or "80:runs" / "80:todos": see `olderPageMessages`). */
+function installOlderPages(core: Core, spec: string) {
+  const [turns, mode] = spec.split(":");
   const fake = fixtureTransport(core);
   const timeline = fake.timelines.get(fixtureIds.longTimeline)!;
-  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: olderPageMessages(Date.now(), turns) });
+  fake.timelines.set(fixtureIds.longTimeline, { ...timeline, messages: olderPageMessages(Date.now(), Number(turns), mode === "runs" || mode === "todos" ? mode : "plain") });
 }
 
 /** Profiling only: `count` messages: older copies of the long timeline (new ids, earlier times) before the original, untouched tail. */

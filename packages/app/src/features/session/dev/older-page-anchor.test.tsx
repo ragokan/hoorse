@@ -21,6 +21,13 @@ const DESKTOP = { platform: "macos" as const, width: 1280, height: 900, clock: {
 const DESKTOP_FAST = { ...DESKTOP, storage: storage("64", { [SIDEBAR_KEY]: "1" }) };
 const PHONE = { platform: "web" as const, width: 390, height: 844, clock: {}, storage: storage("160") };
 const PHONE_FAST = { ...PHONE, storage: storage("64") };
+// The same chat with runs of thinking and calls after each reply: a page that ends inside a run extends the run's group when it lands.
+const RUNS = { [OLDER_PAGES_KEY]: TURNS + ":runs" };
+const DESKTOP_RUNS = { ...DESKTOP, storage: storage("160", { [SIDEBAR_KEY]: "1", ...RUNS }) };
+const PHONE_RUNS = { ...PHONE, storage: storage("160", RUNS) };
+// And a task list write after each run: the first loaded one is rebuilt from the older list when its page lands.
+const TODOS = { [OLDER_PAGES_KEY]: TURNS + ":todos" };
+const DESKTOP_TODOS = { ...DESKTOP, storage: storage("160", { [SIDEBAR_KEY]: "1", ...TODOS }) };
 await warmUp(ENTRY, DESKTOP);
 await warmUp(ENTRY, PHONE);
 
@@ -100,7 +107,7 @@ function trace(scenario: string, page: number, frame: number, data: Record<strin
 }
 
 /** Slow scrolling: older pages land one after another on a still list; the reading row never moves. */
-async function slowScroll(scenario: string, options: typeof DESKTOP | typeof PHONE) {
+async function slowScroll(scenario: string, options: typeof DESKTOP | typeof PHONE, bound = 1) {
   const app = await openApp(options);
   const violations: string[] = [];
   let measured = 0;
@@ -120,7 +127,7 @@ async function slowScroll(scenario: string, options: typeof DESKTOP | typeof PHO
       const spinner = app.count(SPINNER);
       if (landed < 0 && oldestTurn(s.rows) < oldestBefore) landed = frame;
       trace(scenario, page, frame, { anchor: anchor.marker, baseY: round(anchor.y), y: now ? round(now.y) : null, dy: round(dy), hole: round(s.hole), spinner, oldest: oldestTurn(s.rows), rows: s.rows.length, measures: app.workCounts().textMeasures });
-      if (!(Math.abs(dy) <= 1)) violations.push("page " + page + " frame " + frame + ": " + anchor.marker + (now ? " moved " + round(dy) + " pt" : " left the mounted rows"));
+      if (!(Math.abs(dy) <= bound)) violations.push("page " + page + " frame " + frame + ": " + anchor.marker + (now ? " moved " + round(dy) + " pt" : " left the mounted rows"));
       if (s.hole > HOLE) violations.push("page " + page + " frame " + frame + ": a " + round(s.hole) + " pt hole between rows");
       if (landed >= 0 && spinner === 0 && ++quiet >= 4) break;
     }
@@ -275,4 +282,28 @@ test("web phone 390x844: a fling from the newest end runs through the pages that
 
 test("web phone 390x844: a fling that reaches the loaded start while its page loads goes on into the page when it lands", async () => {
   await inFlight("phone-fling-edge", PHONE, fling(160, 0.95), "older");
+}, 240_000);
+
+test("desktop 1280x900, runs of calls: slow scroll, pages that end inside a run land with the reading row held within 1 pt on every frame", async () => {
+  await slowScroll("desktop-runs-slow", DESKTOP_RUNS);
+}, 240_000);
+
+test("web phone 390x844, runs of calls: slow scroll, pages that end inside a run land with the reading row held within 1 pt on every frame", async () => {
+  await slowScroll("phone-runs-slow", PHONE_RUNS);
+}, 240_000);
+
+test("desktop 1280x900, runs of calls: a page lands while a stream of wheel notches is in flight; the reading row moves by the step alone", async () => {
+  await inFlight("desktop-runs-stream", DESKTOP_RUNS, stream(24, 22), "older");
+}, 240_000);
+
+test("desktop 1280x900, runs of calls: a fling from the newest end runs through the pages that land on its way; every frame holds", async () => {
+  await inFlight("desktop-runs-fling", DESKTOP_RUNS, fling(300, 0.97), "bottom");
+}, 240_000);
+
+// The first loaded task list is rebuilt from the older list: its rows are the changes since that list, so the rows the
+// landing adds to the view (a run's row that grows, the task rows that replace "Created 4 tasks") push the rows below them down
+// by their own height, 166 pt here. The page's height (over 1200 pt here) must not.
+const REBUILT_ROWS = 250;
+test("desktop 1280x900, runs of calls and task lists: slow scroll, pages whose first task list is rebuilt move the reading row by the rows they rebuild and no more", async () => {
+  await slowScroll("desktop-todos-slow", DESKTOP_TODOS, REBUILT_ROWS);
 }, 240_000);

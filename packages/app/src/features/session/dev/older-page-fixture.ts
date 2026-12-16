@@ -19,6 +19,10 @@ function text(value: string): AssistantContent {
   return { type: "text", text: value };
 }
 
+function reasoning(value: string): AssistantContent {
+  return { type: "reasoning", text: value } as AssistantContent;
+}
+
 function tool(id: string, name: string, state: ToolState, at: number): AssistantContent {
   return {
     type: "tool",
@@ -66,6 +70,12 @@ function idle(at: number): MessageInfo {
   return { id: createMessageID(at), type: "idle", outcome: "succeeded", time: { created: at } } as MessageInfo;
 }
 
+/** The chat's shape: plain turns, with runs of thinking and calls after each reply, or with a task list write after each run too. */
+export type OlderPageShape = "plain" | "runs" | "todos";
+
+/** Assistant messages of thinking and one call each after a turn's reply, in the "runs" and "todos" shapes. */
+const RUN = 11;
+
 const PARAGRAPH =
   "The dispatcher now applies full jitter to each retry, so deliveries that failed together no longer wake at the same instant. " +
   "This paragraph is long enough to wrap over several lines in both the desktop column and the 390 pt phone column, which gives a row a height the estimate cannot guess.";
@@ -91,8 +101,14 @@ function longReply(marker: string): string {
   return [`${marker} summary of the retry audit:`, ...paragraphs].join("\n\n");
 }
 
-/** A long session: `turns` turns (three messages each), oldest first. */
-export function olderPageMessages(now: number, turns: number): MessageInfo[] {
+/**
+ * A long session: `turns` turns, oldest first. With the "runs" shape, each turn goes on after its reply with `RUN` assistant
+ * messages of thinking and one tool call each: they form one group of calls, so a page that ends inside it extends that group
+ * when it lands, and the first loaded row (a thought, a call) is replaced by the group's row, which takes an older call's id.
+ * The "todos" shape also ends each turn with a task list write: its rows are derived from the list before it, so the first
+ * loaded one changes (one "created" row becomes the changes since the older list) when the older page lands.
+ */
+export function olderPageMessages(now: number, turns: number, shape: OlderPageShape = "plain"): MessageInfo[] {
   const start = now - 600 * MIN;
   const list: MessageInfo[] = [];
   let seq = 0;
@@ -155,6 +171,22 @@ export function olderPageMessages(now: number, turns: number): MessageInfo[] {
         ),
       );
       list.push(assistant(at + 2000, [text(`${a} Running the checks:`), ...calls]));
+    }
+    if (shape !== "plain") {
+      for (let i = 0; i < RUN; i++) {
+        const when = at + 5000 + i * 1000;
+        list.push(
+          assistant(when, [
+            reasoning(`Thinking about step ${i} of the audit.`),
+            tool(`call_pg_${turn}_run_${i}`, "shell", completed({ command: `${olderPageMarker(turn, `R${i}`)} bun test test/${i}.test.ts` }, `${i + 1} pass`), when + 100),
+          ]),
+        );
+      }
+    }
+    if (shape === "todos") {
+      const states = ["pending", "in_progress", "completed"];
+      const todos = Array.from({ length: 4 }, (_, i) => ({ content: `Audit step ${i}`, status: states[(turn + i) % 3] }));
+      list.push(assistant(at + 5000 + RUN * 1000, [tool(`call_pg_${turn}_todo`, "todowrite", completed({ todos }, "Updated the task list."), at + 5100 + RUN * 1000)]));
     }
     list.push(idle(at + 40_000));
     seq++;
