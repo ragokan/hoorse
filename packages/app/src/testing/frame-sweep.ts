@@ -16,6 +16,8 @@ export interface SweepProbe {
   counts?: Record<string, () => number>;
   /** Selectors of stable views (the first row, the composer, the header). */
   anchors?: Record<string, string>;
+  /** Anchor names whose screen y must not change in any frame, gestures included (a disclosure trigger). */
+  heldY?: string[];
   /** Texts that must stay on screen (a text gone for a frame and back is a flicker). */
   texts?: string[];
 }
@@ -161,6 +163,16 @@ export function findFlickers(frames: Frame[], probe: SweepProbe, phases: Phase[]
           if (Math.abs(first) > MOVE_TOLERANCE && Math.abs(second) > MOVE_TOLERANCE && Math.sign(first) !== Math.sign(second))
             note(i, "anchor-overshot", name, "y " + before.y + " -> " + a.y + " -> " + b.y);
         }
+      }
+    }
+
+    for (const name of probe.heldY ?? []) {
+      const seen = frames.map((f) => f.layouts[name] ?? null);
+      for (let i = from; i < end; i++) {
+        const a = seen[i - 1]!;
+        const b = seen[i]!;
+        if (!a || !b) note(i, "anchor-toggled", name, describe(a, b));
+        else if (Math.abs(a.y - b.y) > MOVE_TOLERANCE) note(i, "anchor-moved", name, describe(a, b));
       }
     }
 

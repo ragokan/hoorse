@@ -23,6 +23,13 @@ export interface DisclosureHoldRequest {
   trigger: ViewRef;
   edge: "top" | "bottom";
   apply: () => void;
+  /**
+   * How far down the screen the trigger moves in the same commit as `apply`, when the row
+   * knows it before layout (a clipped preview's whole content was already laid out): the
+   * stream view scrolls by it with the change, so the trigger holds its place in the first
+   * painted frame. Positive moves down.
+   */
+  shift?: number;
 }
 
 /** What the lightbox shows for an image. */
@@ -61,6 +68,8 @@ export function createTimelineViewState() {
   const find = signal<FindMark | null>(null);
   const lightbox = signal<LightboxState | null>(null);
   const toolSheet = signal<ToolCallSheetState | null>(null);
+  /** Disclosure holds requested and not yet settled; nested lists pause following the end while one runs. */
+  const disclosureHolds = signal(0);
   let markLayoutListener: ((layout: MarkedTextLayout) => void) | null = null;
   let disclosureListener: ((request: DisclosureHoldRequest) => void) | null = null;
 
@@ -116,9 +125,17 @@ export function createTimelineViewState() {
      * position), or applies it directly when no stream view listens (a card outside a chat).
      */
     requestDisclosureHold: (request: DisclosureHoldRequest) => {
-      if (disclosureListener) disclosureListener(request);
-      else request.apply();
+      if (!disclosureListener) {
+        request.apply();
+        return;
+      }
+      disclosureHolds.update((count) => count + 1);
+      disclosureListener(request);
     },
+    /** The hold has applied and corrected (the stream view); lists follow the end again. */
+    endDisclosureHold: () => disclosureHolds.update((count) => Math.max(0, count - 1)),
+    /** Whether a disclosure hold is in flight (tracked): a virtualized group keeps its place instead of following its end. */
+    disclosureHolding: () => disclosureHolds() > 0,
     /** Listens to `requestDisclosureHold` (the stream view); returns the removal. */
     onDisclosureHold(listener: (request: DisclosureHoldRequest) => void) {
       disclosureListener = listener;

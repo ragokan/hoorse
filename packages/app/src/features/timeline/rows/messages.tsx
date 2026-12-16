@@ -129,6 +129,8 @@ export function Notification(props: { level: "info" | "warning" | "error"; messa
 
 /** A long message shows this much until "Show more". */
 const PREVIEW_HEIGHT = 240;
+/** The gap above the Show more control once the message is open. */
+const PREVIEW_TOGGLE_GAP = 8;
 
 /**
  * The "Show more"/"Show less" control's press slop: it grows downward by the height the label drew at (`labelHeight`, measured:
@@ -149,12 +151,16 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
   const expanded = () => !!props.lifted || (env ? env.view.isUserMessageExpanded(props.itemId) : looseExpanded());
   // The control sits under the text it opens: its bottom edge holds (triggerEdge "bottom").
   let toggleNode: ViewRef | undefined;
+  const overflowing = signal(false);
+  let contentHeight = 0;
   const toggle = () => {
     const apply = () => (env ? env.view.toggleUserMessage(props.itemId) : looseExpanded.set(!looseExpanded()));
-    if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "bottom", apply });
+    // Opening reveals the content already laid out past the clip and adds the control's gap: the
+    // control moves down by that much in the same commit, so the hold can scroll it back at once.
+    const shift = overflowing() ? (expanded() ? -1 : 1) * (Math.max(0, contentHeight - PREVIEW_HEIGHT) + PREVIEW_TOGGLE_GAP) : 0;
+    if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "bottom", apply, shift });
     else apply();
   };
-  const overflowing = signal(false);
   const labelHeight = signal(0);
   return (
     <>
@@ -164,7 +170,10 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
           onLayout={(event) => {
             const height = event.bounds.size.height;
             // A hidden panel lays out at zero height, which says nothing about the message.
-            if (height > 0) overflowing.set(height > PREVIEW_HEIGHT);
+            if (height > 0) {
+              contentHeight = height;
+              overflowing.set(height > PREVIEW_HEIGHT);
+            }
           }}
         >
           {props.children as never}
@@ -179,7 +188,7 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
             toggleNode = node;
           }}
           // The label's own box: the margin of an open message stays outside it, so its height is the label's.
-          style={{ alignSelf: "flex-start", marginTop: expanded() ? 8 : 0 }}
+          style={{ alignSelf: "flex-start", marginTop: expanded() ? PREVIEW_TOGGLE_GAP : 0 }}
           onLayout={(event) => labelHeight.set(event.bounds.size.height)}
         >
           <Button

@@ -13,7 +13,7 @@ import { overviewSummaryLabel } from "../logic/overview-label";
 import type { OverviewSummary, OverviewToolCallGroup } from "../logic/overview-model";
 import type { AgentMessageEvent } from "../logic/stream-types";
 import { Pressable } from "../../../ui/controls/pressable";
-import { useOptionalTimeline } from "../view-state";
+import { useOptionalTimeline, useTimeline } from "../view-state";
 import { ExpandableBadge, TOOL_ROW_BLEED } from "./expandable-badge";
 import { rowIconHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
 import { TurnCopyButton } from "./messages";
@@ -87,6 +87,7 @@ export function InlineGroupList<T extends { id: string }>(props: {
   latestCallId: string;
   children: (call: () => T) => JSX.Element;
 }) {
+  const env = useTimeline();
   let list: ListRef | undefined;
   let revealed = "";
   effect(() => {
@@ -103,7 +104,9 @@ export function InlineGroupList<T extends { id: string }>(props: {
         each={props.calls}
         keyExtractor={(call) => call.id}
         initialScrollAtEnd
-        maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
+        // A disclosure hold inside the group keeps the tapped row in place; following the end during the
+        // commit would scroll it away as its details open.
+        maintainVisibleContentPosition={env.view.disclosureHolding() ? undefined : { autoscrollToBottomThreshold: 40 }}
         estimatedItemSize={32}
         style={{ flex: 1 }}
         contentStyle={{ paddingTop: 8, paddingHorizontal: TOOL_ROW_BLEED }}
