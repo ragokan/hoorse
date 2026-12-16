@@ -101,6 +101,31 @@ test("quota and Check answer from the in-process pool", async () => {
   expect(pool.checks).toEqual(["a1"]);
 });
 
+test("a pool in another process is read again before each answer, and one that cannot be is unavailable", async () => {
+  let reads = 0;
+  let up = true;
+  const external = {
+    ...fakePool(),
+    async refresh() {
+      reads++;
+      if (!up) throw new Error("the pool host did not answer");
+    },
+  };
+  const rpc = createCcProxyRpc(ctx(), source(external));
+  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toEqual(quota);
+  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject({
+    accountId: "a1",
+  });
+  expect(reads).toBe(2);
+  up = false;
+  expect(await rpc.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({
+    failed: { data: { code: "unavailable" } },
+  });
+  expect(await rpc.handlers["ccproxy.accounts.check"]!({ accountID: "a1" }, call)).toMatchObject({
+    failed: { data: { code: "unavailable" } },
+  });
+});
+
 test("a host without cc-proxy, and a proxy that is not running, are told apart", async () => {
   const off = createCcProxyRpc(ctx({}), source(fakePool()));
   expect(await off.handlers["ccproxy.quota.get"]!({}, call)).toMatchObject({

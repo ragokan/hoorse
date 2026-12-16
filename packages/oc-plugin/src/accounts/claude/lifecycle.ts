@@ -1,9 +1,10 @@
 import { Cause, Effect } from "effect";
 import type { Plugin } from "@opencode/plugin";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type { startApp } from "cc-proxy";
-import { assertIsolatedRoot } from "cc-proxy/control";
+import { assertIsolatedRoot, readConfigFile } from "cc-proxy/control";
 import { resolvePaths } from "cc-proxy/control";
+import { externalPool, type ProxyPool } from "./external";
 import { isBindFailure, LoopbackBindError } from "cc-proxy/control";
 import { serviceRole, type ServiceRole } from "../../runtime/service-role";
 import { pluginService } from "../../runtime/service";
@@ -23,8 +24,8 @@ const ownerKey = Symbol.for("opencode-improved.cc-proxy.owner.v1");
 interface Owner {
   root: string;
   url?: string;
-  /** The running pool, for in-process callers such as the Claude auth-error feedback. */
-  pool?: Awaited<ReturnType<typeof startApp>>["pool"];
+  /** The running pool, for callers such as the Claude auth-error feedback: this process's, or the pool host's. */
+  pool?: ProxyPool;
   status: ProxyLifecycleState;
   ready: Promise<ProxyLifecycleState>;
   warned?: boolean;
@@ -33,6 +34,8 @@ const globals = globalThis as typeof globalThis & {
   [slot]?: Owner;
   [ownerKey]?: {
     enabled: boolean;
+    /** The pool runs in a cc-proxy pool host, read over its control API (`OWNER=external`). */
+    external?: boolean;
     role?: ServiceRole;
     invalidOverride?: boolean;
     argvWarned?: boolean;
@@ -40,7 +43,8 @@ const globals = globalThis as typeof globalThis & {
   };
 };
 export function proxyOwnerFor(argv: readonly string[], override?: string): ServiceRole {
-  if (override === "0") return "non-owner";
+  // `external` owns nothing here either: the pool is a pool host's, which this process only reads.
+  if (override === "0" || override === "external") return "non-owner";
   if (override === "1") return "owner";
   return serviceRole(argv);
 }
@@ -50,8 +54,10 @@ const override = process.env.OPENCODE_IMPROVED_CC_PROXY_OWNER;
 const role = proxyOwnerFor(process.argv, override);
 const ownership = (globals[ownerKey] ??= {
   enabled: role === "owner",
+  external: override === "external",
   role,
-  invalidOverride: override !== undefined && override !== "1" && override !== "0",
+  invalidOverride:
+    override !== undefined && override !== "1" && override !== "0" && override !== "external",
 });
 unsetEnvironment(["OPENCODE_IMPROVED_CC_PROXY_OWNER"]);
 export function activeProxyRoot() {
@@ -112,6 +118,37 @@ export function reportProxyActivationFailure() {
   console.warn("cc-proxy: activation failed; continuing without an owned proxy");
 }
 
+/**
+ * This process reads the pool host's pool instead of owning one. Nothing starts here, so there is
+ * nothing to retry: a host that is down or starting makes each read fail until it answers. The
+ * control API is at `ccProxyUrl`, else the port `config.json` names; its token is in the root.
+ */
+async function startExternal(root: string, options: Record<string, unknown>) {
+  const existing = globals[slot];
+  if (existing) return existing.status === "started" ? "started" : existing.ready;
+  let url = typeof options.ccProxyUrl === "string" ? options.ccProxyUrl : undefined;
+  if (!url) {
+    try {
+      url = `http://127.0.0.1:${readConfigFile(join(root, "config.json")).port}`;
+    } catch {
+      reportProblem({
+        code: "cc-proxy.activation",
+        message: "cc-proxy: activation failed; config could not be read; set ccProxyUrl explicitly",
+      });
+      return "failed" as const;
+    }
+  }
+  globals[slot] = {
+    root,
+    url,
+    pool: externalPool({ url, tokenPath: join(root, "secrets/api-token") }),
+    status: "started",
+    ready: Promise.resolve("started" as const),
+  };
+  poolChanged();
+  return "started" as const;
+}
+
 /** One retained worker, with a fresh scoped acquisition per bind attempt, not a child per retry. */
 export async function startProxyLifecycle(
   options: Record<string, unknown>,
@@ -127,7 +164,7 @@ export async function startProxyLifecycle(
     ownership.overrideWarned = true;
     await report(
       "cc-proxy.owner_override",
-      "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1 or 0; using automatic role detection",
+      "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1, 0 or external; using automatic role detection",
     );
   }
   if (ownership.role === "unclassified" && !ownership.argvWarned) {
@@ -137,7 +174,7 @@ export async function startProxyLifecycle(
       "cc-proxy: unrecognized OpenCode argv; set OPENCODE_IMPROVED_CC_PROXY_OWNER=1 on the server",
     );
   }
-  if (!ownership.enabled) return "off";
+  if (!ownership.enabled && !ownership.external) return "off";
   if (pluginService().closed) return "failed";
   try {
     if (typeof options.ccProxyRoot !== "string" || !isAbsolute(options.ccProxyRoot))
@@ -158,6 +195,7 @@ export async function startProxyLifecycle(
     }
     return existing.status === "started" ? "started" : existing.ready;
   }
+  if (ownership.external) return startExternal(root, options);
   const first = Promise.withResolvers<ProxyLifecycleState>();
   const state: Owner = { root, status: "failed", ready: first.promise };
   globals[slot] = state;

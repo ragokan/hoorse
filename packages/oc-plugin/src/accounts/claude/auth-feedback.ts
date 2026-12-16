@@ -16,14 +16,14 @@ const CHECK_WAIT_MS = 50_000;
 
 export interface AuthFeedbackTarget {
   /** The account this process's proxy launch handed the session; null after an offline launch. */
-  launchedAccount(sessionID: string): string | null;
+  launchedAccount(sessionID: string): string | null | Promise<string | null>;
   /**
    * Check the account's login after Claude Code's own auth error there; the proxy marks it when
    * the check proves it dead (a renewal timeout on its expired login counts, given that error).
    */
   check(accountId: string): Promise<unknown>;
   /** Whether the account is held out of placement for a failed login. */
-  failed(accountId: string): boolean;
+  failed(accountId: string): boolean | Promise<boolean>;
 }
 
 interface Shared {
@@ -128,7 +128,7 @@ export async function registerClaudeAuthFeedback(ctx: Plugin.Context): Promise<v
     async (event) => {
       if (!localAuthError(event.error)) return;
       const to = currentTarget();
-      const accountId = to?.launchedAccount(event.sessionID);
+      const accountId = await to?.launchedAccount(event.sessionID);
       if (!to || !accountId) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const [, produced] = await Promise.all([
@@ -145,7 +145,7 @@ export async function registerClaudeAuthFeedback(ctx: Plugin.Context): Promise<v
       // `attempt` names the retry being decided: 2 after the first failure. One relaunch only, and
       // only for a turn that produced nothing, so it repeats no side effect. Otherwise the check
       // still benches the account and the next turn's launch moves.
-      const replay = event.attempt <= 2 && !produced && to.failed(accountId);
+      const replay = event.attempt <= 2 && !produced && (await to.failed(accountId));
       if (replay) event.decision = { retry: true, delay: 0 };
     },
     { providerID: "claude-agent" },

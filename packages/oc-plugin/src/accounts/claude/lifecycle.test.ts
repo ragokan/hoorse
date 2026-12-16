@@ -149,6 +149,64 @@ test.each([
   expect(proxyOwnerFor(argv, "0")).toBe("non-owner");
 });
 
+test("external is a non-owner role: this process reads a pool host's pool and owns none", () => {
+  expect(proxyOwnerFor(nativeArgv("serve"), "external")).toBe("non-owner");
+  expect(proxyOwnerFor(nativeArgv("serve", "--service"), "external")).toBe("non-owner");
+});
+
+test("external activation reads the pool host that ccProxyUrl or config.json names, and starts no proxy", async () => {
+  process.argv = nativeArgv("serve", "--service");
+  process.env.OPENCODE_IMPROVED_CC_PROXY_OWNER = "external";
+  writeFileSync(
+    join(root, "config.json"),
+    JSON.stringify({ port: 45678, upstream: "http://127.0.0.1:12345" }),
+  );
+  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  const lifecycle = await reloadLifecycle();
+  const deps = starter();
+  expect(lifecycle.activeProxyPool()).toBeUndefined();
+  let changes = 0;
+  lifecycle.observeProxyPool(() => changes++);
+  expect(await lifecycle.startProxyLifecycle({ ccProxyRoot: root }, deps)).toBe("started");
+  expect(await lifecycle.startProxyLifecycle({ ccProxyRoot: root }, deps)).toBe("started");
+  expect(deps.starts).toBe(0);
+  expect(changes).toBe(1);
+  expect(await lifecycle.activeProxyUrl()).toBe("http://127.0.0.1:45678");
+  const pool = lifecycle.activeProxyPool()!;
+  expect(typeof pool.refresh).toBe("function");
+  expect(await lifecycle.readyProxyPool(10)).toBe(pool);
+  expect(existsSync(join(root, "state.sqlite"))).toBe(false);
+  expect(warnings).not.toHaveBeenCalled();
+});
+
+test("external activation prefers ccProxyUrl, and fails with a problem when it has no port to read", async () => {
+  process.argv = nativeArgv("serve", "--service");
+  process.env.OPENCODE_IMPROVED_CC_PROXY_OWNER = "external";
+  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  let lifecycle = await reloadLifecycle();
+  expect(
+    await lifecycle.startProxyLifecycle(
+      { ccProxyRoot: root, ccProxyUrl: "http://127.0.0.1:45679" },
+      starter(),
+    ),
+  ).toBe("started");
+  expect(await lifecycle.activeProxyUrl()).toBe("http://127.0.0.1:45679");
+  // No config.json to read the port from.
+  delete globals[Symbol.for("opencode-improved.cc-proxy.inprocess.v1")];
+  delete globals[Symbol.for("opencode-improved.cc-proxy.owner.v1")];
+  rmSync(join(root, "config.json"));
+  const problems = captureProblems();
+  lifecycle = await reloadLifecycle();
+  expect(
+    await lifecycle.startProxyLifecycle(
+      { ccProxyRoot: root },
+      { context: memoryContext(), ...starter() },
+    ),
+  ).toBe("failed");
+  expect(lifecycle.activeProxyPool()).toBeUndefined();
+  expect(problems().map((p) => p.code)).toEqual(["cc-proxy.activation"]);
+});
+
 test("unrecognized override values retain automatic role detection", () => {
   expect(proxyOwnerFor(nativeArgv("serve"), "yes")).toBe("owner");
   expect(proxyOwnerFor(nativeArgv("serve", "--stdio"), "yes")).toBe("non-owner");
@@ -586,7 +644,7 @@ test.each(["yes", "", "false"])(
     expect(await startProxyLifecycle({ ccProxyRoot: root }, { context })).toBe("off");
     expect(await startProxyLifecycle({ ccProxyRoot: root }, { context })).toBe("off");
     const message =
-      "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1 or 0; using automatic role detection";
+      "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1, 0 or external; using automatic role detection";
     expect(warnings).toHaveBeenCalledTimes(1);
     expect(warnings).toHaveBeenCalledWith(message);
     expect(problems().map(({ code, message: text }) => ({ code, message: text }))).toEqual([

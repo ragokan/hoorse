@@ -110,7 +110,7 @@ test("a real server records an invalid override through native plugin problem st
     expect(loaded.problems[0]).toMatchObject({
       code: "cc-proxy.owner_override",
       message:
-        "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1 or 0; using automatic role detection",
+        "cc-proxy: invalid OPENCODE_IMPROVED_CC_PROXY_OWNER; expected 1, 0 or external; using automatic role detection",
     });
     expect(JSON.stringify(loaded.problems)).not.toContain("invalid-private-value");
   } finally {
