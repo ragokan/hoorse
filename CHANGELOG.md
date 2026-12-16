@@ -77,3 +77,7 @@ phone, tablet and desktop. Your code stays on your machines.
   block in the chat, and tapping a need or link jumps to its row. A session with an open need shows
   as needing input in the sidebar and sends one "Needs you" push. The OpenCode sidebar gains the same
   sections. Links are read through `gh` and repositories through `git`, and both are optional.
+- **Watches:** an agent can follow a linked pull request or issue (`work_link` with `watch`). The
+  plugin reads it from GitHub once a minute and tells the session when checks pass or fail, a review
+  decides, someone comments, or it merges or closes, at most one message per item every 5 minutes. It
+  needs `gh`.
