@@ -1,4 +1,4 @@
-// Repo-specific oxlint rules. Each rule is its own name, so its burn-down list in .oxlintrc.json
+// Repo-specific lint rules. Each rule is its own name, so its burn-down list in .oxlintrc.json
 // is one override that cannot interact with the `no-restricted-imports` burn-downs.
 
 const SYNC_IO_MODULES = new Set(["fs", "node:fs", "child_process", "node:child_process"]);
