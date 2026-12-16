@@ -35,6 +35,9 @@ const RUNTIME_ICONS = new Map([
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
+// Show more's top side stops at the 1 pt gap under the host card above (the card keeps its frame): 39 on touch.
+export const SHOW_MORE_HIT_SLOP = { top: 1, bottom: 6 } as const;
+
 export function MachineApps(props: {
   snapshot: MachineSnapshot;
   sort: MachineSort;
@@ -92,7 +95,7 @@ export function MachineApps(props: {
             </If>
             <If when={hasMore()}>
               <View class="border-b border-border">
-                <Button variant="ghost" size="sm" testID="machine-show-more" onPress={() => showAll.set(!showAll())}>
+                <Button variant="ghost" size="sm" testID="machine-show-more" hitSlop={SHOW_MORE_HIT_SLOP} onPress={() => showAll.set(!showAll())}>
                   {showAll() ? "Show fewer" : moreLabel()}
                 </Button>
               </View>

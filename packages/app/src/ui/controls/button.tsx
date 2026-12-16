@@ -3,6 +3,8 @@ import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { touchPrimaryPointer } from "../../app/platform/form-factor";
 import { type ColorToken, type TextSize, type TextWeight, UiText } from "../text";
+import { controlSizing, type ControlSizing } from "../mobile/sizing";
+import { verticalHitSlop } from "./hit-slop";
 import { CONTROL_HEIGHTS, cx, FOCUS_RING } from "./shared";
 import { Spinner } from "./spinner";
 
@@ -23,6 +25,15 @@ export const BUTTON_HEIGHT: Record<ButtonSize, number> = {
 
 /** Glyph size per button size (`buttonIconSize`): 14 / 14 / 16 (the mockup's `.btn .i` 14). */
 export const BUTTON_ICON_SIZE: Record<ButtonSize, number> = { xs: 14, sm: 14, md: 16 };
+
+/**
+ * A Button's press slop: a touch sm or xs lifts its vertical sides to the 44 pt floor (6 a side on the 32 pt sm, 7 on
+ * the 30 pt xs). md is 44 already, and the pointer's 30 / 32 frames clear its 28 pt floor, so no slop there.
+ */
+export function buttonHitSlop(size: ButtonSize, sizing: ControlSizing = controlSizing()): Partial<Edges> | undefined {
+  if (size === "md" || sizing !== "touch") return undefined;
+  return verticalHitSlop(BUTTON_HEIGHT[size], sizing);
+}
 
 // Ink & Signal (the mockup's `.btn`): radius 9 on the pointer sizes, 12 on the 44 pt ones; the glyph 6 from the label.
 // The sides are 12 on the pointer sizes, the primary's 14 (`.btn.pri`).
@@ -143,7 +154,7 @@ export function Button(props: ButtonProps) {
       busy={busy()}
       accessibilityLabel={props.accessibilityLabel ?? (typeof props.children === "string" ? props.children : undefined)}
       accessibilityHint={props.accessibilityHint}
-      hitSlop={props.hitSlop}
+      hitSlop={props.hitSlop ?? buttonHitSlop(ownGeometry() === undefined ? size() : "md")}
       testID={props.testID}
       onPress={props.onPress}
     >
