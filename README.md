@@ -19,7 +19,7 @@ git dependency.
 ## Develop
 
 You need [Bun](https://bun.sh) at the version in `scripts/bun-version.txt` and, for the app, the
-[NSH](https://nsh.dev) nightly `ec27ee3` (see [the app guide](packages/app/AGENTS.md#nsh-version)).
+[NSH](https://nsh.dev) `v0.10.0` (see [the app guide](packages/app/AGENTS.md#nsh-version)).
 
 ```bash
 bun install --frozen-lockfile
