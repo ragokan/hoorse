@@ -79,8 +79,7 @@ for (const name of FILLED) writeFileSync(join(assets, "lucide-filled", `${name}.
 
 // Imported brand marks: one-color paths, tinted like lucide icons, kept by hand in assets/icons/custom/<name>.svg.
 const CUSTOM_FILES = ["claude", "gemini", "hoorse-logo", "opencode"];
-// Generated marks: OpenDesign's own mark (/favicon.svg from open-design.ai, read 2026-12-08),
-// Architect Inference's own mark (/favicon.svg from inference.ai.exchange, read 2026-12-15), Bifrost's own mark
+// Generated marks: OpenDesign's own mark (/favicon.svg from open-design.ai, read 2026-12-08), Bifrost's own mark
 // (docs/favicon.png from github.com/maximhq/bifrost, read 2026-12-16), the
 // thinking effort's five bars, `effort-level-N` with N lit (the rest at 14 %), and the Ink & Signal mockup's own
 // glyphs (mockups/01 `<symbol id="i-…">`), `stroked` ones at BASE_STROKE like the Lucide glyphs.
@@ -111,14 +110,6 @@ const CUSTOM_LOCAL = {
   "effort-level-4": { box: "0 0 22 22", body: '<rect x="0" y="13.4" width="2" height="5.6" rx="1"/><rect x="5" y="10.8" width="2" height="8.2" rx="1"/><rect x="10" y="8.2" width="2" height="10.8" rx="1"/><rect x="15" y="5.6" width="2" height="13.4" rx="1"/><rect x="20" y="3" width="2" height="16" rx="1" fill-opacity="0.14"/>' },
   "effort-level-5": { box: "0 0 22 22", body: '<rect x="0" y="13.4" width="2" height="5.6" rx="1"/><rect x="5" y="10.8" width="2" height="8.2" rx="1"/><rect x="10" y="8.2" width="2" height="10.8" rx="1"/><rect x="15" y="5.6" width="2" height="13.4" rx="1"/><rect x="20" y="3" width="2" height="16" rx="1"/>' },
 
-  // Architect Inference's mark: the navy tile with the white prompt, drawn as one evenodd path so
-  // the theme tint fills the tile and the prompt stays open. Geometry of /favicon.svg (rounded caps).
-  architect: {
-    box: "0 0 32 32",
-    body:
-      '<!-- Architect Inference\'s own mark: https://inference.ai.exchange/favicon.svg (read 2026-12-15); see docs/design.md#provider-marks -->' +
-      '<path fill-rule="evenodd" clip-rule="evenodd" d="M7 0H25A7 7 0 0 1 32 7V25A7 7 0 0 1 25 32H7A7 7 0 0 1 0 25V7A7 7 0 0 1 7 0ZM9.919 9.581L15.419 15.081A1.3 1.3 0 0 1 15.419 16.919L9.919 22.419A1.3 1.3 0 0 1 8.081 20.581L12.662 16 8.081 11.419A1.3 1.3 0 0 1 9.919 9.581ZM17 20.7H23.5A1.3 1.3 0 0 1 23.5 23.3H17A1.3 1.3 0 0 1 17 20.7Z"/>',
-  },
   opendesign: {
     box: "0 0.726562 82 82",
     body:

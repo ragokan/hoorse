@@ -233,7 +233,7 @@ export function composerSelection(input: {
 
 // ---- the model picker ----
 
-export type ModelProviderBrand = "architect" | "bifrost" | "claude" | "gemini" | "openai" | "opencode" | "opendesign";
+export type ModelProviderBrand = "bifrost" | "claude" | "gemini" | "openai" | "opencode" | "opendesign";
 
 const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["claude-agent", "claude"],
@@ -245,8 +245,6 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["opencode-go", "opencode"],
   // OpenDesign (open-design.ai), as in `opendesign/glm-5.4`.
   ["opendesign", "opendesign"],
-  // Architect Inference (inference.ai.exchange), as in `architect/deepseek-v4.1-flash-1214`.
-  ["architect", "architect"],
   // Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`.
   ["bifrost", "bifrost"],
 ]);

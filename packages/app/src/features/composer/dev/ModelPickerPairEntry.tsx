@@ -26,11 +26,11 @@ const SHORT: PairCatalog = {
 
 const WIDE: PairCatalog = {
   providers: [
-    { id: "architect", name: "Architect Inference" },
+    { id: "bifrost", name: "Bifrost LLM Gateway" },
     { id: "opencode-api", name: "OpenCode API" },
   ],
   models: [
-    model("architect", "architect-large", "Architect Large"),
+    model("bifrost", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
     model("opencode-api", "big-pickle", "Big Pickle"),
   ],
 };
