@@ -259,6 +259,8 @@ test("Mark as done in a pinned row's menu unpins the chat: it leaves the Pinned 
   await app.waitFor(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
   await app.press(`id:sidebar-workspace-menu-mark-as-done-${IDLE}`);
   await app.waitUntil(() => app.count(PINS) === 0 && !app.shows(GROUP));
+  // Done starts collapsed and this chat is not the selected one, so its row shows once Done is opened.
+  await openDone(app);
   await app.waitUntil(() => (app.accessibility(row(IDLE))?.label ?? "").endsWith("Done"));
   app.dispose();
 });

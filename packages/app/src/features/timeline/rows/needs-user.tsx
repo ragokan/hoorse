@@ -50,6 +50,13 @@ export function needsUserContent(
   return rawDetail ? { title, detail: rawDetail } : { title };
 }
 
+/** Whether the item is a `needs_user` call by its tool name alone (true while its input still streams). */
+export function isNeedsUserItem(item: StreamItem): boolean {
+  if (item.kind !== "tool_call") return false;
+  const name = item.payload.source === "agent" ? item.payload.data.name : item.payload.data.toolName;
+  return name.trim().toLowerCase() === "needs_user";
+}
+
 /** The block of a stream item, when it is a `needs_user` call with readable input (else undefined: a generic tool row). */
 export function needsUserOfItem(item: StreamItem): NeedsUserContent | undefined {
   if (item.kind !== "tool_call") return undefined;

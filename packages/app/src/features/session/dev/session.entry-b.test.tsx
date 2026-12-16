@@ -997,7 +997,13 @@ describe("session.chat-width.test", () => {
       platform: "macos",
       width,
       height: 900,
-      storage: { [ROUTE_KEY]: fixtureIds.longTimeline, ...windowOf(width, 900), [PANEL_KEY]: JSON.stringify({ agentListOpen: false }) },
+      // The Work card column would take its 272 pt of the window: this test measures the chat column across the whole of it.
+      storage: {
+        [ROUTE_KEY]: fixtureIds.longTimeline,
+        ...windowOf(width, 900),
+        [PANEL_KEY]: JSON.stringify({ agentListOpen: false }),
+        "@hoorse:work-card/card-hidden": "true",
+      },
     });
     await app.waitFor("id:session-screen");
     await app.waitFor("id:message-input-surface");

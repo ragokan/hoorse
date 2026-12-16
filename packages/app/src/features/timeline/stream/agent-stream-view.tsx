@@ -97,7 +97,7 @@ import {
 import { QuestionAnswerCard } from "../rows/question-answer";
 import { GROUPED_TOOL_CALL_DETAIL_MAX_HEIGHT, ThoughtRow, ToolCall, type ToolCallProps } from "../rows/tool-call";
 import { ToolCallSheet } from "../rows/tool-call-sheet";
-import { NeedsUserRow, needsUserOfItem } from "../rows/needs-user";
+import { isNeedsUserItem, NeedsUserRow, needsUserOfItem } from "../rows/needs-user";
 import { isJumpMessage, isJumpToolCall, registerStreamEnd, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
@@ -141,8 +141,14 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
   if (question) {
     return <QuestionAnswerCard detail={(props.item().payload.data as { detail: Parameters<typeof QuestionAnswerCard>[0]["detail"] }).detail} />;
   }
-  // A needs_user call is the Needs you block (section 9.6) once its input reads: a call still streaming its JSON has
-  // no title yet and keeps its generic row until then. Reactive, so the row switches when the input completes.
+  // Only a needs_user call can become the Needs you block (section 9.6). Every other call returns the generic row
+  // directly: a wrapping <If> re-evaluates on every streamed chunk (the row's item is handed over as a new object)
+  // and remounts the row, and an opened tool group's calls with it.
+  if (!untracked(() => isNeedsUserItem(props.item()))) {
+    return <GenericToolCall item={props.item} maxDetailHeight={props.maxDetailHeight} standalone={props.standalone} model={props.model} />;
+  }
+  // A call still streaming its JSON has no title yet and keeps its generic row until then. Reactive, so the row
+  // switches when the input completes.
   const needs = computed(() => needsUserOfItem(props.item()));
   return (
     <If
@@ -646,6 +652,11 @@ export function AgentStreamView(props: AgentStreamViewProps) {
         while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
         let suffix = 0;
         while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
+        // A change at the start of the list (an older page loaded: the timeline drops the old top row and prepends the
+        // page) replaces the snapshot: the List's keyed splice there left the tail cell blank for a frame in the
+        // older-page flicker sweep. Changes further down (a turn's rows moving from the live head into history, a new
+        // footer) keep their cells and measurements.
+        if (prefix === 0) return undefined;
         return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
       },
     };

@@ -20,7 +20,8 @@ test("marking one session unread updates its row; the other rows keep their cell
   await app.wait(200);
   const after = app.workCounts();
   console.log(`SIDEBAR menu-open mounts=${menu.mountItems - before.mountItems}; mark-unread mounts=${after.mountItems - menu.mountItems}`);
-  // Pinned at the mounts of this update on the base commit (94): a session row moves to Ready to review and mounts again.
-  expect(after.mountItems - menu.mountItems).toBeLessThanOrEqual(94);
+  // Pinned at the mounts of this update on the base commit (94) plus the 5 of the fake daemon's
+  // session.metadata.updated event after annotations.apply (as the real daemon emits on session.update).
+  expect(after.mountItems - menu.mountItems).toBeLessThanOrEqual(99);
   app.dispose();
 });

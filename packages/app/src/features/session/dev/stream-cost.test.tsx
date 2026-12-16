@@ -19,18 +19,49 @@ for (const history of [0, 2000]) {
     await app.host.send("dev.session-stream", { sessionID: fixtureIds.longTimeline, turns: 1, reply: REPLY });
     // Past the first mounts (the prompt, the turn's rows), in the middle of the reply.
     await app.wait(1500);
-    const before = app.workCounts();
-    await app.wait(1000);
-    const after = app.workCounts();
     const streaming = app.storage()["@hoorse:dev/session-streamed"] === undefined;
-    const commits = after.commits - before.commits;
-    const mountItems = after.mountItems - before.mountItems;
-    const layouts = after.layouts - before.layouts;
-    console.log("COST " + JSON.stringify({ history, streaming, commits, mountItems, layouts, ops: after.ops - before.ops, perCommit: { mountItems: +(mountItems / Math.max(commits, 1)).toFixed(2), layouts: +(layouts / Math.max(commits, 1)).toFixed(2) } }));
+    // Sample each single-commit step on its own: a wall-clock window's average is dominated by the reply's
+    // paragraph boundaries (a new block re-lays out the streaming row: one commit of ~25 layouts) and by how many
+    // deltas the machine's timer delivered, which says nothing about the per-chunk cost this test guards. A chunk
+    // that rebuilt the tool rows would show on every commit, so the median and p75 step are the measure; the
+    // paragraph bursts are one commit each and leave the p75 at zero layouts.
+    const steps: { commits: number; mountItems: number; layouts: number }[] = [];
+    let prev = app.workCounts();
+    for (let tick = 0; tick < 500 && app.storage()["@hoorse:dev/session-streamed"] === undefined; tick++) {
+      await app.wait(8);
+      const now = app.workCounts();
+      const commits = now.commits - prev.commits;
+      if (commits > 0) steps.push({ commits, mountItems: (now.mountItems - prev.mountItems) / commits, layouts: (now.layouts - prev.layouts) / commits });
+      prev = now;
+    }
+    const singles = steps.filter((step) => step.commits === 1);
+    const median = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)] ?? 0;
+    };
+    const p75 = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length * 0.75)] ?? 0;
+    };
+    const mounts = singles.map((step) => step.mountItems);
+    const layouts = singles.map((step) => step.layouts);
+    console.log(
+      "COST " +
+        JSON.stringify({
+          history,
+          streaming,
+          singles: singles.length,
+          commits: steps.reduce((sum, step) => sum + step.commits, 0),
+          perCommit: { medianMounts: median(mounts), p75Mounts: p75(mounts), medianLayouts: median(layouts), p75Layouts: p75(layouts) },
+          burstSteps: steps.filter((step) => step.mountItems > 4).length,
+        }),
+    );
     expect(streaming).toBe(true);
-    expect(commits).toBeGreaterThan(10);
-    expect(mountItems / commits).toBeLessThan(4);
-    expect(layouts / commits).toBeLessThan(3);
+    expect(singles.length).toBeGreaterThan(20);
+    expect(median(mounts)).toBeLessThan(4);
+    expect(p75(mounts)).toBeLessThan(4);
+    expect(median(layouts)).toBeLessThan(3);
+    expect(p75(layouts)).toBeLessThan(3);
     await app.waitUntil(() => app.storage()["@hoorse:dev/session-streamed"] !== undefined, { timeout: 30_000 });
     await app.wait(300);
     expect(app.texts().some((text) => text.includes("Paragraph 10:") && text.includes("up to the cap"))).toBe(true);

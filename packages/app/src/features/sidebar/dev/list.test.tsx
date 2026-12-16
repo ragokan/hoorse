@@ -338,9 +338,10 @@ test("a collapsed status group shows its row count at the right end of the heade
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const done = "id:sidebar-status-group-done";
     const count = "id:sidebar-status-group-count-done";
-    await app.waitFor(done);
+    // Wait for the label, not just the header: the group nodes (and their count) land after the header mounts, and
+    // under gate load an assertion right on waitFor(done) read the label before the count was in it.
+    await app.waitUntil(() => app.accessibility(done)?.label === "Done group, 12 sessions");
     // "many": the fixture's two done chats plus ten added ones; all twelve are counted, not just the seven-row preview.
-    expect(app.accessibility(done)?.label).toBe("Done group, 12 sessions");
     expect(app.accessibility(count)?.name).toBe("12");
     const header = app.layout(done)!;
     const label = app.layout(`${done} >> text:Done`)!;
