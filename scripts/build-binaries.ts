@@ -51,6 +51,13 @@ for (const target of selected) {
   }
 }
 const usesAot = (target: string) => !jitFlag && (aotFlag || (target === hostTarget && canAot));
+// The Trustme daemon's entry awaits at the top level, which Bun 1.4's compile step rejects; it
+// ships as the Bun 1.5 AOT host binary (TRUSTME-SWITCH.md).
+if (trustmeFlag && !canAot) {
+  throw new Error(
+    `--trustme needs Bun 1.5 or newer (trustme/daemon/main.ts uses top-level await, which Bun 1.4's compile step cannot build); this is Bun ${Bun.version}`,
+  );
+}
 if ((trimFlag || explainFlag || hardenFlag) && !selected.some(usesAot)) {
   throw new Error(
     "--trim, --explain and --aot-harden=bounds-checks need an AOT build (Bun 1.5 on the host target, or --aot)",
