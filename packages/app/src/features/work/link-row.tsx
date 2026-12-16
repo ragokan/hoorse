@@ -1,6 +1,6 @@
 // A Links row (issue or pull request, nested ones indented and dropping their parent's shared title
 // prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, watching, and the
-// "Show in chat" / "GitHub" actions. Memory-only unfold state lives in WorkCard.
+// "Show in chat" / "GitHub" actions. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.3
 import { createMotion, Easing, reduceMotion, View, type JSX } from "nsh";
 import {

@@ -40,7 +40,7 @@ the matcher takes both.
 The card is a column only while the transcript keeps 720 pt beside it (`WORK_MIN_TRANSCRIPT` in
 `features/work/layout.ts`): the 240 pt card plus its 16 pt margins is 272 pt, so the content width
 beside the sidebar must be at least 992 pt. Below that, the header's Work button opens a popover. The
-button also hides and shows the column, and that choice is kept per device.
+button also hides and shows the column; see [Kept state](#kept-state).
 
 | Situation                    | Placement                                                                |
 | ---------------------------- | ------------------------------------------------------------------------ |
@@ -54,6 +54,24 @@ The Work button carries the count of needs while the card is not on screen. On t
 side-panel toggle carries it. Work is a fixed tab of session panels after Files and Git; it is not
 persisted, and a Work tab that disappears while selected falls back to Files. See
 [side panel](side-panel.md#tabs).
+
+## Kept state
+
+The app keeps two things per session, on this device (NSH Storage, `@hoorse:work-card/session-state`,
+`features/work/card-state.ts`): whether the user hid the column, and which Links rows are unfolded.
+A refresh, a relaunch and a switch to another session and back restore them. They are not synced to
+other devices or the daemon: the daemon has no per-session UI-state store, and device storage is where
+the app keeps UI state ([data model](data-model.md#storage-owners)).
+
+- A session with no saved choice follows the device's last choice (`@hoorse:work-card/card-hidden`,
+  written by every press of the Work button), shown until one is made.
+- The most recent 500 sessions are kept; the longest unchanged are dropped. A session left in its
+  default state, with nothing unfolded, takes no space.
+- Storage reads are asynchronous, so the shell draws no column, button or card until the saved state
+  has landed (`workCardStateReady`). The first card drawn is in its saved state; there is no jump.
+- Not kept: an open popover and the phone sheet. They are transient overlays that any press outside
+  closes. The side panel keeps its own open state and active tab (Work included).
+- Needs rows do not unfold and the Repository "more checkouts" row is not kept.
 
 A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls

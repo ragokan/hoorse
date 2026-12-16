@@ -12,6 +12,7 @@ import { controlSizing } from "../../ui/mobile/sizing";
 import { SHADOW_CLASS } from "../../ui/tokens";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage } from "../timeline";
+import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
@@ -74,15 +75,10 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const active = useRetainedPanelActive();
   // Touch sizing on the phone sheet (the mockup's .touch), and wherever touch is the primary pointer.
   const touch = () => props.variant === "sheet" || controlSizing() === "touch";
-  /** Which links are unfolded (memory only). */
-  const unfolded = signal<ReadonlySet<string>>(new Set());
+  /** Which links are unfolded: kept per session on this device (card-state.ts), so a remount keeps them. */
+  const unfolded = () => unfoldedLinks(props.hostId, props.sessionId);
   const moreOpen = signal(false);
-  const toggleLink = (ref: string) => {
-    const next = new Set(unfolded());
-    if (next.has(ref)) next.delete(ref);
-    else next.add(ref);
-    unfolded.set(next);
-  };
+  const toggleLink = (ref: string) => toggleLinkUnfolded(props.hostId, props.sessionId, ref);
   effect(() => {
     // A retained tab that is hidden does not poll `work.state`.
     if (props.variant === "tab" && !active()) return;
@@ -231,7 +227,7 @@ export function WorkCard(props: WorkCardProps): JSX.Element {
     return host ? workModel(host, props.sessionId) : emptyWork();
   };
   return (
-    <If when={model().hasContent()}>
+    <If when={model().hasContent() && workCardStateReady()}>
       <WorkBody hostId={props.hostId} sessionId={props.sessionId} variant={props.variant} onNavigate={props.onNavigate} />
     </If>
   );

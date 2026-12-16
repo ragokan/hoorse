@@ -7,7 +7,7 @@ import { emptyWorkModel, workModel, type WorkModel } from "./store";
 export { WorkCard } from "./card";
 export type { WorkCardProps, WorkVariant } from "./card";
 export type { WorkModel } from "./store";
-export { cardHidden, setCardHidden } from "./hidden";
+export { cardHidden, setCardHidden, workCardStateReady } from "./card-state";
 export {
   workPlacement,
   workButtonAction,
