@@ -1,7 +1,7 @@
 // The pill rail over the transcript's bottom edge, its pills and their panels (the mockup's `.chips`). Pointer
 // sizing (wide): the bar floats over the transcript with no background, px 16, 8 above the composer;
 // the track is the content column, a row 6 apart; a pill is 29.4 tall in both sizings (5% over the earlier 28),
-// px 10.5, radius 14.7, a 1 px
+// px 10.5, radius 8, a 1 px
 // border on surface1 (surface2 hovered, pressed or open), its label sm secondary (foreground
 // open); segments 16 apart, a mark 6 from its text; the panel opens above, start-aligned, 12 off,
 // 280 to 620 wide, at most 440 tall, scrolling; a row is min 32, inset 4, px 8, py 4, radius md,
@@ -56,7 +56,7 @@ export const pillGlyphSize = (): number => (controlSizing() === "touch" ? 12.6 :
  * composerPillStyles.body (Ink & Signal's chip, the mockup's `.chip`): its 10.5 side padding less the 1 pt
  * hairline; `bodyActive` is surface2.
  */
-export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} ${sizingClass("rounded", { touch: 14.7, pointer: 14.7 })}`;
+export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} rounded-lg`;
 export const PILL_HOVER_CLASS = "hover:bg-surface2 active:bg-surface2";
 
 const PANEL_MIN_WIDTH = 280;

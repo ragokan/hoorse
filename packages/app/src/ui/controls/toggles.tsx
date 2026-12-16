@@ -28,9 +28,9 @@ export function Switch(props: SwitchProps) {
       testID={props.testID}
       hitSlop={8}
       class={cx("min-h-8 flex-row items-center justify-center gap-2 disabled:opacity-50", FOCUS_RING)}
-      trackClass="h-5 w-[34px] justify-center rounded-full bg-surface3 p-0.5 transition-colors checked:bg-accent"
+      trackClass="h-5 w-[34px] justify-center rounded-lg bg-surface3 p-0.5 transition-colors checked:bg-accent"
       trackStyle={timing}
-      thumbClass="size-4 rounded-full bg-palette-white shadow-[0px_1px_2px_rgba(0,0,0,0.25)] transition checked:translate-x-[14px] checked:bg-accent-foreground"
+      thumbClass="size-4 rounded-lg bg-palette-white shadow-[0px_1px_2px_rgba(0,0,0,0.25)] transition checked:translate-x-[14px] checked:bg-accent-foreground"
       thumbStyle={timing}
       onChange={(e) => props.onChange?.(e.checked)}
     >

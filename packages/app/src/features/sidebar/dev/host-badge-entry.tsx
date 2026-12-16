@@ -12,7 +12,7 @@ mount(() => (
     <View class="flex-1 gap-2 p-4">
       {HOST_COLORS.map((color: HostColor) => (
         <View class="flex-row items-center gap-2">
-          <View testID={`swatch-${color}`} class={`size-4 rounded-full border border-border${color === "none" ? "" : ` bg-identity-fg-${color}`}`} />
+          <View testID={`swatch-${color}`} class={`size-4 rounded-lg border border-border${color === "none" ? "" : ` bg-identity-fg-${color}`}`} />
           <SidebarHostBadge badge={{ hostId: `side-${color}`, label: `side-${color}`, color, showLabel: true }} />
           <SidebarHostBadge badge={{ hostId: `side-icon-${color}`, label: `side-icon-${color}`, color, showLabel: false }} />
           <HostPageBadge hostId={`page-${color}`} label={`page-${color}`} color={color} showLabel={true} />

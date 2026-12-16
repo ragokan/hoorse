@@ -285,7 +285,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
         <View style={{ pointerEvents: "box-none" }}>
           <View class="flex-row items-start gap-1" style={{ minHeight: rowHeight(), pointerEvents: "box-none" }}>
             <Pressable
-              class="group min-w-0 shrink flex-row items-center gap-2 rounded-xl border border-transparent active:opacity-85 disabled:opacity-50"
+              class="group min-w-0 shrink flex-row items-center gap-2 rounded-lg border border-transparent active:opacity-85 disabled:opacity-50"
               style={{ height: rowHeight(), paddingHorizontal: 6, marginLeft: -(6 + 1) }}
               // The row is 37 pt at the base size: the touch floor above and below it (the Mac's 28 is met).
               hitSlop={verticalHitSlop(rowHeight())}

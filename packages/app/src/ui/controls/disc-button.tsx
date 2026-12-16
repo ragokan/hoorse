@@ -23,7 +23,7 @@ const DISC: Record<DiscTone, string> = {
 };
 // The pointer boxes. Stop is 2 pt taller than the 28 pt toolbar row, so its outer box takes -my-px: the row stays 28.
 const DISC_BOX: Record<DiscTone, string> = {
-  accent: "h-7 min-w-7 items-center justify-center rounded-full",
+  accent: "h-7 min-w-7 items-center justify-center rounded-lg",
   stop: "h-[30px] min-w-[30px] items-center justify-center rounded-[10px]",
 };
 const SIZES: Record<DiscTone, SizingValue> = { accent: TOOLBAR_DISC_SIZES, stop: TOOLBAR_STOP_SIZES };
@@ -135,7 +135,7 @@ function TouchDisc(props: DiscButtonProps & { tone: DiscTone }) {
   return (
     <View
       role="button"
-      class={cx("shrink-0 items-center justify-center rounded-full active:opacity-70", props.disabled && "opacity-50", props.class)}
+      class={cx("shrink-0 items-center justify-center rounded-lg active:opacity-70", props.disabled && "opacity-50", props.class)}
       style={{ minWidth: size, height: size }}
       hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
       disabled={!!props.disabled && !props.held}
@@ -155,7 +155,7 @@ function TouchDisc(props: DiscButtonProps & { tone: DiscTone }) {
       } : undefined}
     >
       <View
-        class={cx("items-center justify-center rounded-full", DISC[props.tone])}
+        class={cx("items-center justify-center rounded-lg", DISC[props.tone])}
         style={{ minWidth: size, height: size, pointerEvents: "none" }}
         testID={props.testID ? `${props.testID}-disc` : undefined}
       >

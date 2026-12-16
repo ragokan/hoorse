@@ -352,7 +352,7 @@ export function DropdownTrigger(props: DropdownTriggerProps) {
   const geometry = {
     xs: "min-h-[30px] px-3 rounded-xl",
     sm: "min-h-8 px-3 rounded-xl",
-    md: "min-h-11 px-4 rounded-2xl",
+    md: "min-h-11 px-4 rounded-xl",
   } as const;
   const iconSize = { xs: 12, sm: 14, md: 16 } as const;
   return (

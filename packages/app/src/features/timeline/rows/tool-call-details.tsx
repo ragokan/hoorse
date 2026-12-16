@@ -552,9 +552,9 @@ function ErrorSection(props: { errorText: string }) {
 function LoadingSkeleton() {
   return (
     <View class="gap-2 p-3" testID="tool-call-loading-skeleton">
-      <View class="h-3 w-full rounded-full bg-surface3" />
-      <View class="h-3 rounded-full bg-surface3" style={{ width: "72%" }} />
-      <View class="h-3 rounded-full bg-surface3" style={{ width: "48%" }} />
+      <View class="h-3 w-full rounded-lg bg-surface3" />
+      <View class="h-3 rounded-lg bg-surface3" style={{ width: "72%" }} />
+      <View class="h-3 rounded-lg bg-surface3" style={{ width: "48%" }} />
     </View>
   );
 }

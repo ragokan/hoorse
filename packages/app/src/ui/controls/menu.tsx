@@ -388,7 +388,7 @@ export function Submenu(props: SubmenuProps) {
               </UiText>
             </If>
             <If when={props.indicator}>
-              <View class="size-1.5 rounded-full bg-accent" />
+              <View class="size-1.5 rounded-lg bg-accent" />
             </If>
             <Icon name="chevron-right" size={16} color="foreground-muted" />
           </View>

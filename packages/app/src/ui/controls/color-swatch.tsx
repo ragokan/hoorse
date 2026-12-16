@@ -24,7 +24,7 @@ export function ColorSwatch(props: {
     <View
       testID={props.testID ? `${props.testID}-disc` : undefined}
       class={cx(
-        "items-center justify-center rounded-full border",
+        "items-center justify-center rounded-lg border",
         props.color ? `bg-identity-fg-${props.color}` : "border-border",
         props.selected && "border-2 border-foreground",
         // A picker's swatch rings at 40% foreground under the pointer (the selected one's ring is full strength).

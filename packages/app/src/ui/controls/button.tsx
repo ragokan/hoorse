@@ -35,12 +35,12 @@ export function buttonHitSlop(size: ButtonSize, sizing: ControlSizing = controlS
   return verticalHitSlop(BUTTON_HEIGHT[size], sizing);
 }
 
-// Ink & Signal (the mockup's `.btn`): radius 9 on the pointer sizes, 12 on the 44 pt ones; the glyph 6 from the label.
+// Ink & Signal (the mockup's `.btn`): radius 9 on the pointer sizes, 8 on the 44 pt ones; the glyph 6 from the label.
 // The sides are 12 on the pointer sizes, the primary's 14 (`.btn.pri`).
 const SIZE_CLASS: Record<ButtonSize, string> = {
   xs: "min-h-[30px] rounded-[9px]",
   sm: "min-h-8 rounded-[9px]",
-  md: "min-h-11 px-4 rounded-xl",
+  md: "min-h-11 px-4 rounded-lg",
 };
 
 function sizeClass(size: ButtonSize, variant: ButtonVariant): string {
@@ -60,11 +60,11 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 };
 
 /**
- * Geometry of the variants that set their own (action button: row, gap 12, padding-y 16, radius xl,
+ * Geometry of the variants that set their own (action button: row, gap 12, padding-y 16, radius lg,
  * 1 px border; back button: padding 8, radius lg). Plain Pressables: no press feedback.
  */
 const OWN_GEOMETRY: Partial<Record<ButtonVariant, string>> = {
-  "tile-primary": "gap-3 py-4 rounded-xl",
+  "tile-primary": "gap-3 py-4 rounded-lg",
   bare: "p-2 rounded-lg",
 };
 

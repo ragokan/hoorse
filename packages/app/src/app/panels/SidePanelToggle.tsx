@@ -34,8 +34,8 @@ export interface SidePanelToggleProps {
 /** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, 2 pt surface0 ring. */
 function ToggleCountBadge(props: { count: () => number }): JSX.Element {
   return (
-    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-full bg-surface0 p-0.5" testID="side-panel-toggle-badge-ring">
-      <View class="h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1" testID="side-panel-toggle-badge">
+    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-lg bg-surface0 p-0.5" testID="side-panel-toggle-badge-ring">
+      <View class="h-4 min-w-4 items-center justify-center rounded-lg bg-accent px-1" testID="side-panel-toggle-badge">
         <UiText control size="xs" leading="tight-xs" weight="bold" color="accent-foreground" numberOfLines={1} style={{ fontVariant: ["tabular-nums" as const] }} testID="side-panel-toggle-count">
           {String(props.count())}
         </UiText>

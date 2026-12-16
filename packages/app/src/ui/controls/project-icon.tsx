@@ -14,9 +14,9 @@ export function deriveIdentityColorName(key: string): IdentityColorName {
   return DEFAULT_IDENTITY_COLOR_NAMES[hashIdentityKey(key) % DEFAULT_IDENTITY_COLOR_NAMES.length];
 }
 
-/** Corner radius of a generated icon: a quarter of its box, rounded (`projectIconRadius`). */
+/** Corner radius of a generated icon: a quarter of its box, rounded and capped at the 12 pt radius (`projectIconRadius`). */
 export function projectIconRadius(size: number): number {
-  return Math.round(size * 0.25);
+  return Math.min(12, Math.round(size * 0.25));
 }
 
 /**

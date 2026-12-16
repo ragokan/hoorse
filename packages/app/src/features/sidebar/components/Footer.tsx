@@ -75,7 +75,7 @@ function FooterIconButton(props: {
       class={cx(
         "group items-center justify-center hover:bg-surface-sidebar-hover active:bg-interaction-highlight",
         sizingClass("size", { touch: 44, pointer: 28 }),
-        sizingClass("rounded", { touch: 12, pointer: 8 }),
+        "rounded-lg",
         PRESSABLE_FOCUS_RING.inside,
       )}
       tooltip={<TooltipContent label={props.label} keys={props.keys} placement="top" align={props.align} offset={8} delay={300} />}

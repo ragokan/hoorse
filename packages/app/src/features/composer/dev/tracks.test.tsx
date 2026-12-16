@@ -56,6 +56,27 @@ test("the bar floats 8 above the composer, the pills 29.4 tall on the Mac and 6 
   app.dispose();
 });
 
+test("the composer stays at 12 pt while its track pills are 8 pt", async () => {
+  using app = await session("ses_fx_timeline", ["ses_fx_timeline"]);
+  await app.waitFor("id:composer-mcp-pill");
+  expect(app.viewStyle("id:message-input-surface")?.cornerRadii).toEqual([12, 12, 12, 12]);
+  expect(app.viewStyle("id:composer-mcp-pill")?.cornerRadii).toEqual([8, 8, 8, 8]);
+});
+
+test("the mcp pill and the new-session host chip share the 8 pt radius", async () => {
+  const sessionApp = await session("ses_fx_timeline");
+  await sessionApp.waitFor("id:composer-mcp-pill");
+  const mcpPill = sessionApp.viewStyle("id:composer-mcp-pill")?.cornerRadii;
+  sessionApp.dispose();
+
+  const launcher = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
+  await launcher.waitFor("id:host-picker-trigger");
+  const hostChip = launcher.viewStyle("id:host-picker-trigger")?.cornerRadii;
+  expect(mcpPill).toEqual([8, 8, 8, 8]);
+  expect(hostChip).toEqual(mcpPill);
+  launcher.dispose();
+});
+
 test("every track pill takes the composer pill's press slop to 28 on the Mac and 44 on touch", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,

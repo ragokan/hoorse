@@ -55,7 +55,7 @@ function Chip(props: { label: string; onClear: () => void; testID: string }) {
       role="button"
       accessibilityLabel={`Remove filter: ${props.label}`}
       testID={props.testID}
-      class="max-w-full flex-row items-center gap-1 rounded-full bg-surface2 px-2 py-[2px] active:opacity-70"
+      class="max-w-full flex-row items-center gap-1 rounded-lg bg-surface2 px-2 py-[2px] active:opacity-70"
       onPress={props.onClear}
     >
       <UiText size="sm" color="foreground-muted" numberOfLines={1} class="shrink">

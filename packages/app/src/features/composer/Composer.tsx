@@ -567,7 +567,7 @@ function QueueButton(props: {
   return (
     <View
       role="button"
-      class={cx("items-center justify-center rounded-full", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
+      class={cx("items-center justify-center rounded-lg", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
       style={{ width: edge(), height: edge() }}
       disabled={disabled()}
       accessibilityState={{ disabled: disabled() }}

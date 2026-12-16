@@ -40,11 +40,11 @@ export function SectionHeader(props: { title: string; info?: JSX.Element; traili
   );
 }
 
-/** A group box (the Ink grpbox): `surface1`, a 16 pt radius and a 1 px `borderOverPage` ring (the line as it lands on the page, where the mockup draws it); rows after the first get a top border. Put `SettingsRow`s in it. */
+/** A group box (the Ink grpbox): `surface1`, a 12 pt radius and a 1 px `borderOverPage` ring (the line as it lands on the page, where the mockup draws it); rows after the first get a top border. Put `SettingsRow`s in it. */
 export function SettingsCard(props: { testID?: string; class?: string; role?: "radiogroup" | "image"; accessibilityLabel?: string; children?: JSX.Element }) {
   return (
     <View
-      class={cx("overflow-hidden rounded-2xl border border-border-over-page bg-surface1", props.class)}
+      class={cx("overflow-hidden rounded-xl border border-border-over-page bg-surface1", props.class)}
       testID={props.testID}
       role={props.role}
       accessibilityLabel={props.accessibilityLabel}

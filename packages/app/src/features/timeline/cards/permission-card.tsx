@@ -197,7 +197,7 @@ export function PermissionRequestCard(props: PermissionRequestCardProps) {
   };
   return (
     <View
-      class={`gap-2 overflow-hidden rounded-[18px] border border-border-accent-over-page bg-surface1 pt-2 pb-[7px] md:rounded-[14px] ${SHADOW_CLASS.lg}`}
+      class={`gap-2 overflow-hidden rounded-xl border border-border-accent-over-page bg-surface1 pt-2 pb-[7px] md:rounded-xl ${SHADOW_CLASS.lg}`}
       android={{ elevation: SHADOW_ELEVATION.lg }}
       testID="permission-request-card"
     >

@@ -14,11 +14,11 @@ export const SCROLLBAR_THEME = {
   mode: "always" as const,
   vertical: {
     class: "absolute inset-y-0 right-0 w-2 items-center",
-    thumbClass: `w-1 rounded-full bg-border-accent hover:bg-foreground-muted active:bg-foreground-muted ${THUMB_CURSOR}`,
+    thumbClass: `w-1 rounded-lg bg-border-accent hover:bg-foreground-muted active:bg-foreground-muted ${THUMB_CURSOR}`,
   },
   horizontal: {
     class: "absolute inset-x-0 bottom-0 h-2 justify-center",
-    thumbClass: `h-1 rounded-full bg-border-accent hover:bg-foreground-muted active:bg-foreground-muted ${THUMB_CURSOR}`,
+    thumbClass: `h-1 rounded-lg bg-border-accent hover:bg-foreground-muted active:bg-foreground-muted ${THUMB_CURSOR}`,
   },
 };
 
