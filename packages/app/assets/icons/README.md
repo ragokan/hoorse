@@ -14,5 +14,9 @@
   the tile with the prompt cut out. The brand kit at architect.co/brand states no licence and asks
   that marks be used as provided; "Architect Inference" and its logo belong to Architect Financial
   Technologies Inc.
+- `custom/bifrost.svg` is Bifrost's own mark, `docs/favicon.png` from
+  [github.com/maximhq/bifrost](https://github.com/maximhq/bifrost) (read 2026-12-16): the square tile with the
+  five-block glyph cut out, scaled uniformly into the 32 box. The repository's files are Apache-2.0; "Bifrost" and
+  its logo belong to its owners, Maxim AI.
 - `files/`: the Material file icons, toned by OKLab desaturation, picked by `src/ui/icons/file-icon-registry.ts`.
   See [file icons](../../../../docs/file-icons.md) for maintenance rules.

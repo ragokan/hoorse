@@ -12,7 +12,7 @@
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
 // (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
-// OpenCode Go 2, OpenDesign 2 (the picker's rail width). Core's ext fixtures answer config and MCP. Storage
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
@@ -67,6 +67,7 @@ let failCancels = 0;
 let failCreate: string | null = null;
 let failCreateDelay = 0;
 let extendedCatalog = false;
+let bifrostCatalog = false;
 let longCatalog = false;
 let manyProviders = false;
 let fiveProviders = false;
@@ -96,6 +97,18 @@ const OPENDESIGN = { id: "opendesign", name: "OpenDesign" };
 const OPENDESIGN_MODEL = {
   id: "deepseek-v4.1-flash",
   providerID: "opendesign",
+  name: "DeepSeek V4.1 Flash",
+  family: "deepseek",
+  enabled: true,
+  variants: [],
+  limit: { context: 1_048_000, output: 393_216 },
+};
+
+/** Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`: the "bifrost" catalog only. */
+const BIFROST = { id: "bifrost", name: "Bifrost" };
+const BIFROST_MODEL = {
+  id: "deepseek-v4.1-flash",
+  providerID: "bifrost",
   name: "DeepSeek V4.1 Flash",
   family: "deepseek",
   enabled: true,
@@ -259,7 +272,7 @@ function recordCalls(core: Core) {
     if ((extendedCatalog || longCatalog) && input.path === MODEL_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
       const models = extendedCatalog ? extendModels(data.output.data) : data.output.data;
-      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : models } });
+      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : bifrostCatalog ? [...models, BIFROST_MODEL] : models } });
     }
     if (extendedCatalog && input.path === AGENT_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
@@ -267,7 +280,7 @@ function recordCalls(core: Core) {
     }
     if ((extendedCatalog || longCatalog) && input.path === "/api/rpc/opencode-improved/catalog.provider.list" && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: { id: string }[] } };
-      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN] : data.output.data;
+      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(bifrostCatalog ? [BIFROST] : [])] : data.output.data;
       return json({ output: { data: longCatalog ? [...providers, BULK_PROVIDER] : manyProviders ? [...providers, ...MORE_PROVIDERS] : providers } });
     }
     return result;
@@ -610,7 +623,8 @@ const flags = Promise.all([
     .then((value) => {
       manyProviders = value === "providers";
       fiveProviders = value === "five";
-      extendedCatalog = value === "extended" || manyProviders;
+      extendedCatalog = value === "extended" || value === "bifrost" || manyProviders;
+      bifrostCatalog = value === "bifrost";
       longCatalog = value === "long";
     }),
   Storage.getItem(SESSION_ACTIONS_KEY)
