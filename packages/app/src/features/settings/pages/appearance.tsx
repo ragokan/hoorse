@@ -1,6 +1,6 @@
 // Settings › Appearance: Theme, Fonts (sizes that commit on blur or Return), and a live preview in NSH's built-in
 // code colors.
-import { effect, type JSX, signal, untracked, View } from "nsh";
+import { effect, type JSX, linkedSignal, untracked, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import {
   appearanceSettings,
@@ -171,16 +171,6 @@ function FontSizeRow(props: {
   );
 }
 
-/** A draft that follows the committed value when it changes elsewhere (another window, a reset). */
-function syncedDraft(read: () => string) {
-  const draft = signal(untracked(read));
-  effect(() => {
-    const value = read();
-    untracked(() => draft.set(value));
-  });
-  return draft;
-}
-
 type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize";
 const SIZE_BOUNDS: Record<SizeKey, { min: number; max: number }> = {
   uiBaseFontSize: { min: MIN_UI_BASE_FONT_SIZE, max: MAX_UI_BASE_FONT_SIZE },
@@ -200,9 +190,10 @@ export function AppearancePage(): JSX.Element {
   const settings = () => appearanceSettings();
   // The menus list the listed fonts installed here: the probe measures them once this page shows.
   effect(() => untracked(() => probeFontChoices()));
-  const uiSize = syncedDraft(() => String(settings().uiBaseFontSize));
-  const contentSize = syncedDraft(() => String(settings().contentFontSize));
-  const codeSize = syncedDraft(() => String(settings().codeFontSize));
+  // Each size draft follows the committed value when it changes elsewhere (another window, a reset).
+  const uiSize = linkedSignal(() => String(settings().uiBaseFontSize));
+  const contentSize = linkedSignal(() => String(settings().contentFontSize));
+  const codeSize = linkedSignal(() => String(settings().codeFontSize));
 
   const overrides = (): PreviewOverrides => ({
     contentFontSize: sizeDraftToOverride(contentSize()),
