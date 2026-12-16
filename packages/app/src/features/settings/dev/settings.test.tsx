@@ -2,6 +2,7 @@
 // the phone and iPad layouts (the compact stack, the wide split view).
 //   nsh test src/features/settings/dev/settings.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { isDeviceOptionRejection } from "../../../testing/device-options";
 import { dropdownTriggerHitSlop, resolveIconButtonHitSlop, settingsFieldHitSlop } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
@@ -644,7 +645,7 @@ async function launch(size: Record<string, unknown>, route: object, extra: Recor
   try {
     app = await open(ENTRY, { ...size, storage });
   } catch (error) {
-    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    if (!isDeviceOptionRejection(error)) throw error;
     app = await open(ENTRY, { platform: size.platform as "ios" | "android", storage });
   }
   // The launch cover takes the touches until the first screen is drawn.

@@ -5,6 +5,7 @@
 //   nsh test src/features/files/dev/mobile.test.tsx
 //   scripts/device-test.sh android src/features/files/dev/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { isDeviceOptionRejection } from "../../../testing/device-options";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -24,7 +25,7 @@ async function launch(size: typeof PHONE | typeof IPAD): Promise<App> {
   try {
     app = await open(ENTRY, { ...size, storage });
   } catch (error) {
-    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    if (!isDeviceOptionRejection(error)) throw error;
     app = await open(ENTRY, { platform: size.platform, storage });
   }
   await app.waitFor("id:placeholder-session");

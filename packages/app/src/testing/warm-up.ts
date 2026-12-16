@@ -1,4 +1,5 @@
 import { open, type OpenOptions } from "nsh/test";
+import { isDeviceOptionRejection } from "./device-options";
 
 /**
  * Opens `entry` once before the file's tests run, so its cold start (bundling the entry, its bytecode and the
@@ -15,7 +16,7 @@ export async function warmUp(entry: string, options?: OpenOptions | null): Promi
     app.dispose();
   } catch (error) {
     // NSH's device-option rejection: e.g. `width` is unsupported on --target ios (ERR_NSH_TEST_UNSUPPORTED).
-    if (/`[^`\n]+` is unsupported on --target /.test(String(error))) return;
+    if (isDeviceOptionRejection(error)) return;
     throw error;
   }
 }
