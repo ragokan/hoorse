@@ -43,20 +43,24 @@ async function openFile(app: App, name: string): Promise<void> {
 
 const sheetOpen = (app: App) => app.shows("id:side-panel-sheet-header");
 
-test("android phone: the sheet's tab row has Files, the file tabs and a 28 point +; each file tab has a close cross", async () => {
+test("android phone: the sheet's tab row has Files, Git, the file tabs and a 28 point +; each file tab has a close cross", async () => {
   using app = await openPanel(PHONE);
   expect(sheetOpen(app)).toBe(true);
   expect(app.shows("role:tab[Files]")).toBe(true);
+  expect(app.shows("role:tab[Git]")).toBe(true);
   await openFile(app, "package.json");
-  // A file tab is 28 tall with its 20 point close cross; the fixed Files tab has none.
+  // A file tab is 28 tall with its 20 point close cross; the fixed Files and Git tabs have none.
   expect(app.layout("role:tab[package.json]")?.height).toBe(28);
   expect(app.layout("label:Close package.json")?.width).toBe(20);
   expect(app.shows("label:Close Files")).toBe(false);
+  expect(app.shows("label:Close Git")).toBe(false);
   expect(box(app, "side-panel-new-tab").width).toBe(28);
   expect(box(app, "side-panel-new-tab").height).toBe(28);
-  // Tapping the cross closes the tab and the sheet shows Files again.
+  // Tapping the cross closes the tab and the sheet hands over to Git; Files brings the tree back.
   await app.press("label:Close package.json");
   await app.waitFor("role:tab[package.json]", { state: "gone" });
+  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
+  await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
 });
 

@@ -4,6 +4,11 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Git tab:** the side panel has a fixed Git tab directly after Files on desktop and phone, always
+  available: changes, commit box, history and branches for the session's folder, or "Not a Git
+  repository" outside a repository. It cannot be closed and reads Git only while selected. The
+  composer's diff pill and Repository rows focus it, and saved panels holding the old closable
+  Changes tab migrate to it.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
@@ -35,7 +40,7 @@ phone, tablet and desktop. Your code stays on your machines.
   picks the Trash or permanent dialog wording before asking; a failing Trash command reports its error without
   falling back. The tree drops the row, an open tab shows its deleted state and a toast confirms or shows the
   refusal.
-- **Changes tab:** the composer's `+N −M` pill opens a side-panel Changes tab with the changed files
+- **Git view:** the Git tab shows the changed files
   (list or tree, grouped Changes / Staged / Untracked), a virtualized unified or split diff, stage,
   unstage and discard (with confirmation), and a repository switcher for a folder that holds several
   checkouts or is a subfolder of one. `git.repos` discovers them within a bounded scan.
@@ -48,7 +53,7 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Notifications:** native on desktop, and push for Android through the Expo push service.
 - **Reading weight:** Choose host, Add project, Usage, Hosts, Settings (including per-host pages),
   Machine, Automations, History, the composer's model and agent labels, the side panel's tab labels
-  (Files, Work, Changes) and the Files panel draw their regular text at the chat's reading weight (500);
+  (Files, Git, Work) and the Files panel draw their regular text at the chat's reading weight (500);
   heavier labels, headings and buttons are unchanged, and text you type stays 400 on the Mac.
   The sidebar's Settings tooltip now ends at
   its gear button instead of crossing the sidebar's edge.

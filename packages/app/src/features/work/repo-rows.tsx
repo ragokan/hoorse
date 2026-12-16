@@ -1,6 +1,6 @@
 // The Repository / Repositories section rows: a folder of checkouts (shown checkouts, then the
 // "N more checkouts" row unfolding the rest) or one work tree (branch, uncommitted changes, PR, last
-// commit). The PR row and checkout rows open the repository's branch PR (openCheckout: the Changes tab seam, else the PR URL).
+// commit). The PR row and checkout rows open the repository's branch PR (openCheckout: the Git tab seam, else the PR URL).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { View, type JSX } from "nsh";
 import type { CheckoutState, RepoState, WorkStateResponse } from "@hoorse/protocol/work";

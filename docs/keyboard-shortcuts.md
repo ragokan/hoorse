@@ -8,7 +8,7 @@ Name actions in the [action catalog](menus.md#action-rows), not on individual bi
 
 ## Side panel keys
 
-The shell handles Files, sidebar toggles, focus mode and new-session routing. The active panel gets first refusal on close and tab navigation. Closing a fixed tab hides the panel; previous/next wraps through Files and the resource tabs. Help and hints show Cmd+Shift+[ / ] on Mac; Alt+Shift+[ / ] also works.
+The shell handles Files, sidebar toggles, focus mode and new-session routing. The active panel gets first refusal on close and tab navigation. Closing a fixed tab hides the panel; previous/next wraps through Files, Git, Work when shown and the resource tabs. Help and hints show Cmd+Shift+[ / ] on Mac; Alt+Shift+[ / ] also works.
 
 Toggle Both Sidebars opens both only when both are closed; otherwise it closes both. Cmd+N starts a session in the current folder, but opens the project chooser if the New session screen is already open. Keep session handlers with the focused route.
 

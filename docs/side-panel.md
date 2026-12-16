@@ -47,10 +47,16 @@ mode. The sheet has its own memory-only open flag and does not change focus mode
 Folder panels host Files and file tabs. Session panels also host session and Side chat tabs
 with the normal conversation content.
 
-Files is the fixed tab. A session panel has a second fixed tab, Work, after Files and before the
-closable tabs, while its session has something to show; it carries the count of needs, and a Work tab
-that disappears while selected falls back to Files. Folder panels have none. Its content is the
-[Work card](work-card.md). Targets select an existing resource when possible. A preview open replaces
+Files and Git are the fixed tabs, in that order, in every folder and session panel. Git sits
+directly after Files, is never hidden or closable, and shows the repository view (changes, commits,
+branch) for the scope folder; outside a repository it says "Not a Git repository". A session panel
+has a further fixed tab, Work, after Git and before the closable tabs, while its session has
+something to show; it carries the count of needs, and a Work tab that disappears while selected
+falls back to Files. Folder panels have no Work tab. Its content is the [Work card](work-card.md).
+The composer changes pill and Repository rows focus the Git tab rather than adding a tab, and Git
+reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Saved
+panels that held the old closable Git tab (`changes`) migrate to the fixed tab when loaded. Targets
+select an existing resource when possible. A preview open replaces
 the previous preview. The strip scrolls horizontally and keeps its scroll position when selection
 changes. A tab whose close control the strip's edge cuts does not offer it until the control is whole,
 because the visible sliver beside "+" would still take a tap.
@@ -174,7 +180,8 @@ elsewhere also removes the tab. Every device restores and follows that host list
 read-only clients. Panel visibility and selection remain local; incoming tabs do not take focus.
 
 Local panel state holds file and ordinary session tabs,
-active/preview selection, column open flag and fixed-tab state, keyed by the exact scope.
+active/preview selection, column open flag and fixed-tab state, keyed by the exact scope. Git is a
+fixed tab, not a saved closable tab; Work visibility is memory state.
 Width is global. Sheet visibility, focus and temporary question tabs are memory-only. Side chat targets are restored from the host rather than this local storage.
 Persistence is in `packages/app/src/app/panels/side-panel-store.ts`. Do not add readers for retired layouts.
 

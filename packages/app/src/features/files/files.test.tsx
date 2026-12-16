@@ -123,13 +123,15 @@ test("panel: Files follows the visible session, and a file opens in that session
   app.dispose();
 });
 
-test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the tab", async () => {
+test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the tab and hands over to Git", async () => {
   const app = await openFiles();
-  // A file tab: Cmd+W closes it and the panel stays, on Files.
+  // A file tab: Cmd+W closes it and the panel stays, selecting its previous neighbour Git.
   await app.press("label:package.json");
   await app.waitFor("role:tab[package.json]");
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("role:tab[package.json]"));
+  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
+  await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
   // The fixed Files tab cannot close: Cmd+W hides the panel instead, and Cmd+L brings it back.
   await app.keyboard.press("mod+w");
@@ -139,13 +141,14 @@ test("Cmd+W: on the Files tab it hides the panel, on a file tab it closes the ta
   app.dispose();
 });
 
-test("Cmd+W: in the side panel sheet it closes the file tab, then puts the sheet down on Files", async () => {
+test("Cmd+W: in the side panel sheet it closes the file tab, then puts the sheet down from the fixed Git tab", async () => {
   const app = await openFiles({}, { width: 700 });
   await app.waitFor("id:side-panel-sheet-header");
   await app.press("label:package.json");
   await app.waitFor("role:tab[package.json]");
   await app.keyboard.press("mod+w");
   await app.waitUntil(() => !app.shows("role:tab[package.json]"));
+  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
   expect(app.shows("id:side-panel-sheet-header")).toBe(true);
   await app.keyboard.press("mod+w");
   await app.waitFor("id:side-panel-sheet-header", { state: "gone" });
@@ -399,10 +402,12 @@ test("file tab menu: the shared file actions, and Reveal in Files shows the file
   app.dispose();
 });
 
-test("panel: Files is the only fixed tab, and the + menu offers New Side chat only", async () => {
+test("panel: Files and Git are the fixed tabs, and the + menu offers New Side chat only", async () => {
   const app = await openFiles();
   expect(app.shows("role:tab[Files]")).toBe(true);
+  expect(app.shows("role:tab[Git]")).toBe(true);
   expect(app.shows("role:tab[Changes]")).toBe(false);
+  expect(app.shows("label:Close Git")).toBe(false);
   await app.press("id:side-panel-new-tab");
   await app.waitFor("role:menu");
   expect(app.shows("role:menuitem[New terminal]")).toBe(false);

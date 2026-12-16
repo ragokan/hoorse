@@ -13,7 +13,7 @@ export interface RepositoryOpeners {
   url: (url: string | null | undefined) => void;
 }
 
-/** A checkout row (or a work tree's PR row) pressed: the Changes tab through the seam, else the branch PR URL (nothing without one). */
+/** A checkout row (or a work tree's PR row) pressed: the Git tab through the seam, else the branch PR URL (nothing without one). */
 export function openCheckout(
   scope: SidePanelScope,
   checkout: Pick<CheckoutState, "path" | "pr">,

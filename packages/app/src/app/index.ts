@@ -383,6 +383,7 @@ export {
   setSidePanelSheetOpen,
   sidePanelSheetOpen,
   FILES_TAB_ID,
+  GIT_TAB_ID,
   fixedTabIdFor,
   isFixedTabId,
   loadSidePanels,

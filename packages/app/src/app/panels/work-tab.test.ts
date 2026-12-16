@@ -1,4 +1,4 @@
-// The fixed Work tab in the side-panel store: shown after Files and before closable tabs for a
+// The fixed Work tab in the side-panel store: shown after Files and Git and before closable tabs for a
 // session scope with content, hidden for a folder scope, falling back to Files when it leaves while
 // selected, and saved panels that name Work still load.
 //   nsh test src/app/panels/work-tab.test.ts
@@ -8,6 +8,7 @@ import {
   fixedTabIdFor,
   fixedTabsShown,
   FILES_TAB_ID,
+  GIT_TAB_ID,
   isFixedTabId,
   openInSidePanel,
   orderedTabIds,
@@ -22,20 +23,21 @@ import {
 
 const scope = (folder: string, sessionId: string | null): SidePanelScope => ({ hostId: "local", folder, sessionId });
 
-test("fixedTabIdFor and isFixedTabId know Work; Work comes after Files and before closable tabs", () => {
+test("fixedTabIdFor and isFixedTabId know Work; Work comes after Files and Git and before closable tabs", () => {
   const s = scope("/work/ordering", "ses_a");
   expect(fixedTabIdFor({ kind: "work" })).toBe(WORK_TAB_ID);
   expect(fixedTabIdFor({ kind: "files" })).toBe(FILES_TAB_ID);
   expect(fixedTabIdFor({ kind: "file", path: "a.ts" })).toBeNull();
   expect(isFixedTabId(WORK_TAB_ID)).toBe(true);
   expect(isFixedTabId(FILES_TAB_ID)).toBe(true);
+  expect(isFixedTabId(GIT_TAB_ID)).toBe(true);
   expect(isFixedTabId("tab_x")).toBe(false);
   const tab = openInSidePanel({ scope: s, target: { kind: "file", path: "src/a.ts" } });
   expect(sidePanel(s).tabs.map((t) => t.id)).toEqual([tab]);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, tab]);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID, tab]);
   setFixedTabShown(s, WORK_TAB_ID, true);
   expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(true);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, WORK_TAB_ID, tab]);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID, WORK_TAB_ID, tab]);
   // Work is fixed: never in the closable list, never closable.
   selectSidePanelTab(s, WORK_TAB_ID);
   expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
@@ -49,7 +51,7 @@ test("a folder scope has no Work tab even when asked to show it", () => {
   expect(fixedTabIdFor({ kind: "work" })).toBe(WORK_TAB_ID);
   setFixedTabShown(s, WORK_TAB_ID, true);
   expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(false);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID]);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID]);
 });
 
 test("Work is per scope and can be selected only while shown", () => {
@@ -71,18 +73,22 @@ test("Work disappearing while selected falls back to Files", () => {
   expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
   setFixedTabShown(s, WORK_TAB_ID, false);
   expect(sidePanel(s).activeTabId).toBe(FILES_TAB_ID);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID]);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID]);
 });
 
-test("relative navigation goes through Work only while it is shown", () => {
+test("relative navigation goes through Git and Work only while Work is shown", () => {
   const s = scope("/work/relative", "ses_a");
   const t1 = openInSidePanel({ scope: s, target: { kind: "file", path: "src/1.ts" } });
   const t2 = openInSidePanel({ scope: s, target: { kind: "file", path: "src/2.ts" } });
   selectSidePanelTab(s, FILES_TAB_ID);
   selectRelativeSidePanelTab(s, 1);
+  expect(sidePanel(s).activeTabId).toBe(GIT_TAB_ID);
+  selectRelativeSidePanelTab(s, 1);
   expect(sidePanel(s).activeTabId).toBe(t1);
   setFixedTabShown(s, WORK_TAB_ID, true);
   selectSidePanelTab(s, FILES_TAB_ID);
+  selectRelativeSidePanelTab(s, 1);
+  expect(sidePanel(s).activeTabId).toBe(GIT_TAB_ID);
   selectRelativeSidePanelTab(s, 1);
   expect(sidePanel(s).activeTabId).toBe(WORK_TAB_ID);
   selectRelativeSidePanelTab(s, 1);
@@ -118,5 +124,5 @@ test("purging a scope forgets whether its Work tab was shown", () => {
   expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(true);
   purgeSidePanel(s);
   expect(fixedTabsShown(s).has(WORK_TAB_ID)).toBe(false);
-  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID]);
+  expect(orderedTabIds(sidePanel(s), fixedTabsShown(s))).toEqual([FILES_TAB_ID, GIT_TAB_ID]);
 });

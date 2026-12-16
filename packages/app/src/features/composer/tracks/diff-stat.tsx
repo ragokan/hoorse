@@ -64,7 +64,7 @@ export function useVisibleFolderDiffStat(input: {
     return current.read.changedRoots;
   };
   /** Where the pill's press lands: when exactly one repository has uncommitted changes, that
-   * repository; otherwise undefined (the Changes tab's own initial choice or its repo switcher). */
+   * repository; otherwise undefined (the Git tab's own initial choice or its repo switcher). */
   const pickRepoRoot = (): string | undefined => {
     const roots = repoChangedRoots();
     return roots.length === 1 ? roots[0] : undefined;
@@ -170,7 +170,7 @@ export function FolderDiffStatPill(props: { stat: FolderDiffStat | null; onPress
           role="button"
           class={cx(PILL_CLASS, PILL_HOVER_CLASS, "gap-[5px] focus-visible:outline-2 focus-visible:outline-accent-bright")}
           accessibilityLabel={`Changes: +${stat().additions} −${stat().deletions}`}
-          accessibilityHint="Opens the Changes tab"
+          accessibilityHint="Opens the Git tab"
           hitSlop={{ top: PILL_HIT_SLOP(), bottom: PILL_HIT_SLOP() }}
           testID="composer-diff-stat-pill"
           onPress={props.onPress}

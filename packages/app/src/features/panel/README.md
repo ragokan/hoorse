@@ -11,8 +11,9 @@ registerPanelFeature(); // src/features/index.ts does this
 
 ## What the panel does now
 
-- **Files is the only fixed tab.** Closable tabs follow in the order they opened. Files are read-only, so no tab is
-  ever modified: there is no modified dot and no unsaved-changes close prompt.
+- **Files and Git are the fixed tabs.** Git follows Files directly and is never closable; Work, when its session has
+  content, follows Git. Closable tabs follow in the order they opened. Files are read-only, so no tab is ever modified:
+  there is no modified dot and no unsaved-changes close prompt.
 - The "+" menu has one item, **New Side chat** (`session.side-chat`). When disabled, its description follows the
   action's `reason` even while the menu is open. If the action is absent or removed, the item is disabled and says
   "No main chat to fork". When enabled, it has no description and invokes the action with source `menu`.
@@ -20,7 +21,8 @@ registerPanelFeature(); // src/features/index.ts does this
   Files tree's shared actions (`FileTabMenuItems`, `FILE_ACTIONS_MENU_WIDTH` from the Files barrel): Reveal in Files
   shows the file in the tree; Copy path and Copy relative path are also available. Reveal in Finder and Open in
   default app are Mac-only. Tab menus offer no Rename, Delete or Duplicate, and other tab kinds have no menu.
-- Closing goes through app `requestCloseSidePanelTab`. The kind's `beforeClose` may keep the tab; Files registers none.
+- Closing goes through app `requestCloseSidePanelTab`. The kind's `beforeClose` may keep the tab; fixed tabs (Files, Git,
+  Work) register none and cannot close.
 
 ## iPad and Android
 
