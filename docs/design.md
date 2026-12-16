@@ -116,9 +116,14 @@ Resolve OpenCode provider IDs through one shared provider-to-mark map on every s
 ## Bundled fonts
 
 Settings › Appearance's Interface font menu offers Geist and Inter; the Code font menu offers Geist Mono. They ship
-as WOFF2 variable fonts in `packages/app/assets/fonts/` and are registered before the first frame by static imports, so every platform (macOS, iOS, Android and web)
-draws them without an installed-font check and at exact variable weights. The Default entry stays the platform's system face: labelled "System" on phones and tablets (the iOS,
-Android and phone/tablet browser stacks) and "Default (SF Pro)" / "Default (SF Mono)" on the desktop. Each font's
+as WOFF2 variable fonts in `packages/app/assets/fonts/`. At launch the app awaits `Storage` for the saved choice and
+registers only the chosen bundled font(s) before the root mounts; System registers none, and another bundled font is
+registered on demand when picked in Settings. The Mac (and the desktop web app) draws them without an installed-font
+check and at exact variable weights. iOS and Android bundle no font: their packages hold no font file (the
+`hoorse-no-bundled-fonts` resolve condition resolves `#bundled-font-files` to an empty module), they draw the system
+font, and Settings › Appearance shows no font rows (a saved bundled choice reads as System; a browser in the phone or
+tablet idiom behaves the same, though the web bundle still carries the files). The Default entry stays the system face:
+"Default (SF Pro)" / "Default (SF Mono)" on the Mac. Each font's
 source, version, SHA-256 and licence are recorded in
 [assets/fonts/SOURCES.md](../packages/app/assets/fonts/SOURCES.md); the OFL licence files ship beside the fonts.
 

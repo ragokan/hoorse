@@ -1,5 +1,6 @@
-// Fails when a build or package lacks one of the app's bundled fonts or its licence (assets/fonts/SOURCES.md).
-//   node scripts/check-bundled-fonts.mjs <nsh build out dir | .app | .apk>...
+// The bundled fonts ship in the macOS package only (assets/fonts/SOURCES.md); the iOS and Android packages hold none.
+//   node scripts/check-bundled-fonts.mjs <nsh build out dir | .app | .apk>...         fails when a font or licence is missing
+//   node scripts/check-bundled-fonts.mjs --none <nsh build out dir | .app | .apk>...  fails when any font or licence is there
 // A build's `.nsh/out/assets/assets/fonts/` and every package's `assets/.../assets/fonts/` keep the asset paths.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
@@ -28,27 +29,39 @@ function filesUnder(root) {
   return found;
 }
 
-/** The bundled font assets present under `path` (a directory or an APK) and the ones missing. */
+/** The bundled font assets present under `path` (a directory or an APK) and the ones missing; `extra` is any other font file. */
 export function bundledFontsIn(path) {
   const entries = path.endsWith(".apk")
     ? execFileSync("unzip", ["-Z1", path], { encoding: "utf8" }).split("\n")
     : existsSync(path) && statSync(path).isDirectory()
       ? filesUnder(path)
       : [path.replaceAll("\\", "/")];
-  const missing = BUNDLED_FONT_ASSETS.filter((name) => !entries.some((entry) => entry.endsWith(`assets/fonts/${name}`)));
-  return { missing };
+  const has = (name) => entries.some((entry) => entry.endsWith(`assets/fonts/${name}`));
+  const missing = BUNDLED_FONT_ASSETS.filter((name) => !has(name));
+  const present = BUNDLED_FONT_ASSETS.filter(has);
+  const extra = entries.filter((entry) => /\.(woff2?|ttf|otf)$/i.test(entry) && !BUNDLED_FONT_ASSETS.some((name) => entry.endsWith(`/${name}`)));
+  return { missing, present, extra };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let failed = false;
-  for (const path of process.argv.slice(2)) {
+  const none = process.argv[2] === "--none";
+  for (const path of process.argv.slice(none ? 3 : 2)) {
     if (!existsSync(path)) {
       console.error(`${path}: no such build or package`);
       failed = true;
       continue;
     }
-    const { missing } = bundledFontsIn(path);
-    if (missing.length) {
+    const { missing, present, extra } = bundledFontsIn(path);
+    if (none) {
+      const found = [...present, ...extra];
+      if (found.length) {
+        console.error(`${path}: ships bundled fonts, which only the Mac bundles: ${found.join(", ")}`);
+        failed = true;
+      } else {
+        console.log(`${path}: no bundled fonts or licences`);
+      }
+    } else if (missing.length) {
       console.error(`${path}: missing bundled fonts or licences: ${missing.join(", ")}`);
       failed = true;
     } else {

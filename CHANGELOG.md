@@ -5,12 +5,14 @@ What each version changed, newest first.
 ## 0.1.0 (unreleased)
 
 - **Bundled fonts:** Geist, Inter and Geist Mono ship as WOFF2 variable fonts (SIL OFL 1.1; sources,
-  versions and SHA-256 in `packages/app/assets/fonts/SOURCES.md`), registered before the first frame
-  on macOS, iOS, Android and the web. Settings › Appearance offers all three on every platform without
+  versions and SHA-256 in `packages/app/assets/fonts/SOURCES.md`). At launch only the saved bundled
+  choice(s) register before the root mounts; System registers none, and other choices register on demand
+  in Settings. Mac only (and the desktop web app): the iOS and Android apps bundle no font, their packages
+  hold no font file, and they draw the system font; their Settings › Appearance has no font rows, and a saved
+  Geist, Inter or Geist Mono reads as System there. On the Mac, Settings › Appearance offers all three without
   an installed-font check and draws weights 350/450/550/650 at their exact variable weights; Inter 4.1
-  registers as "Inter Variable". The Default entry stays the platform system font, labelled "System" on
-  phones and tablets and "Default (SF Pro)" / "Default (SF Mono)" on the desktop. Saved font ids
-  (`default`, `geist`, `inter`, `geist-mono`) keep working; older ones read as Default.
+  registers as "Inter Variable". The Default entry stays the system font ("Default (SF Pro)" / "Default (SF Mono)").
+  Saved font ids (`default`, `geist`, `inter`, `geist-mono`) keep working; older ones read as Default.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that

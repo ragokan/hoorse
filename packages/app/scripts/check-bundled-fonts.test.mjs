@@ -20,3 +20,19 @@ test("a build or package with every font and licence passes; a missing licence f
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a package without fonts has none present; any font or licence file is found", () => {
+  const root = mkdtempSync(join(tmpdir(), "hoorse-fonts-"));
+  try {
+    const fonts = join(root, "assets", "fonts");
+    mkdirSync(fonts, { recursive: true });
+    assert.deepEqual(bundledFontsIn(root).present, []);
+    assert.deepEqual(bundledFontsIn(root).extra, []);
+    writeFileSync(join(fonts, "OFL-Geist.txt"), "stub");
+    writeFileSync(join(fonts, "Other.ttf"), "stub");
+    assert.deepEqual(bundledFontsIn(root).present, ["OFL-Geist.txt"]);
+    assert.equal(bundledFontsIn(root).extra.length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

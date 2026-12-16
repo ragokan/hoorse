@@ -44,11 +44,10 @@ test("Settings on the device: the list or the split view, a page, Saved hosts an
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   await app.wait(300);
-  // The bundled fonts are offered on the phone and iPad too, and the Default label reads System there.
-  expect(app.count("id:appearance-ui-font-row")).toBe(1);
-  expect(app.count("id:appearance-code-font-row")).toBe(1);
-  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
-  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
+  // No bundled fonts on the phone and iPad: they draw the system font, so there is no font choice to show.
+  expect(app.count("id:appearance-ui-font-row")).toBe(0);
+  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  expect(app.count("id:appearance-ui-size-row")).toBe(1);
   await shot("appearance");
   if (compact) {
     await app.press("id:header-back-button");

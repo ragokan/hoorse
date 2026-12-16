@@ -239,23 +239,27 @@ test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family,
   const app = await open(ENTRY, base);
   await app.waitFor("id:appearance-preview-diff");
   const preview = () => app.spanStyle("text:Readable content and code preview").fontFamily;
+  expect(app.texts()).toContain("fonts:none");
   expect(preview()).not.toBe("Geist");
   await app.press("id:appearance-ui-font-trigger");
   await app.waitFor("id:appearance-ui-font-option-geist");
   await app.press("id:appearance-ui-font-option-geist");
   await app.waitUntil(() => settings(app).uiFont === "geist");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist"));
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Geist");
   expect(preview()).toBe("Geist");
   await app.press("id:appearance-ui-font-trigger");
   await app.waitFor("id:appearance-ui-font-option-inter");
   await app.press("id:appearance-ui-font-option-inter");
   await app.waitUntil(() => settings(app).uiFont === "inter");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist,inter=Inter Variable"));
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
   expect(preview()).toBe("Inter Variable");
   await app.press("id:appearance-code-font-trigger");
   await app.waitFor("id:appearance-code-font-option-geist-mono");
   await app.press("id:appearance-code-font-option-geist-mono");
   await app.waitUntil(() => settings(app).codeFont === "geist-mono");
+  await app.waitUntil(() => app.texts().includes("fonts:geist=Geist,geist-mono=Geist Mono,inter=Inter Variable"));
   expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
   expect(app.spanStyle("id:appearance-preview-diff >> text:const >> nth=0").fontFamily).toBe("Geist Mono");
   const stored = app.storage()["@hoorse:app-settings"];
@@ -263,10 +267,24 @@ test("Appearance: choosing Geist, Inter and Geist Mono sets each bundled family,
 
   const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
   await again.waitFor("id:appearance-ui-font-trigger");
+  expect(again.texts()).toContain("fonts:geist-mono=Geist Mono,inter=Inter Variable");
   expect(again.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
   expect(again.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Geist Mono");
   expect(again.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
   again.dispose();
+});
+
+test("Appearance: picking Inter in Settings registers Inter Variable and applies it", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-ui-font-trigger");
+  expect(app.texts()).toContain("fonts:none");
+  await app.press("id:appearance-ui-font-trigger");
+  await app.waitFor("id:appearance-ui-font-option-inter");
+  await app.press("id:appearance-ui-font-option-inter");
+  await app.waitUntil(() => app.texts().includes("fonts:inter=Inter Variable"));
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Inter");
+  expect(app.spanStyle("text:Readable content and code preview").fontFamily).toBe("Inter Variable");
+  app.dispose();
 });
 
 test("Appearance: an unknown saved font id reads as Default, and the other settings load as saved", async () => {
@@ -619,11 +637,9 @@ test("phone: the root is the list of islands; a page pushes over it and Back ret
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   expect(app.count("id:settings-section-general")).toBe(0);
-  // The bundled fonts are offered on the phone too, and the Default label reads System.
-  expect(app.count("id:appearance-ui-font-row")).toBe(1);
-  expect(app.count("id:appearance-code-font-row")).toBe(1);
-  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
-  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
+  // No bundled fonts on the phone: it draws the system font, so there is no font choice to show.
+  expect(app.count("id:appearance-ui-font-row")).toBe(0);
+  expect(app.count("id:appearance-code-font-row")).toBe(0);
   expect(app.shows("id:appearance-ui-size-row")).toBe(true);
   // The chat column is the whole phone width: the wide-layout Chat width row is hidden on compact.
   expect(app.count("id:appearance-chat-width-row")).toBe(0);
@@ -666,10 +682,9 @@ test("iPad: the split view with 44 pt touch rows, in both orientations", async (
     // The sidebar's Back row sits below the status bar, as the detail's header does.
     expect((app.layout("id:settings-back-to-workspace")?.y ?? 0) >= IPAD.safeArea.top).toBe(true);
     expect(app.count("id:settings-section-shortcuts")).toBe(0);
-    expect(app.count("id:appearance-ui-font-row")).toBe(1);
-    expect(app.count("id:appearance-code-font-row")).toBe(1);
-    expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
-    expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
+    // No bundled fonts on the iPad either: no font choice to show.
+    expect(app.count("id:appearance-ui-font-row")).toBe(0);
+    expect(app.count("id:appearance-code-font-row")).toBe(0);
     // Wide layouts (the Mac, the iPad at 834 / 1194) show the Chat width row.
     expect(app.shows("id:appearance-chat-width-trigger")).toBe(true);
     app.dispose();

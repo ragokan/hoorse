@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#bundled-font-files": {
+      "hoorse-no-bundled-fonts": "./src/ui/appearance/font-files-none.ts",
+      "default": "./src/ui/appearance/font-files.ts"
+    },
     "#trustme": {
       "hoorse-trustme": "./src/trustme/index.ts",
       "source": "./src/trustme/index.ts",

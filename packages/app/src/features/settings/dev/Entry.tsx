@@ -19,7 +19,7 @@
 // Storage "@hoorse:dev/settings-fonts": a JSON list of the listed fonts (Settings › Appearance's menus) the probe
 // reports as installed; the menus offer the bundled fonts regardless. Headless runs measure nothing, so unset, every
 // listed font is installed; "[]" reports none.
-import { effect, mount, platform, Storage, untracked } from "nsh";
+import { effect, mount, platform, Storage, Text, untracked, View } from "nsh";
 import { navigate, HoorseApp, route, type Route } from "../../../app";
 import { createCore, describeAuthFailure, HostProbeError, type Core } from "../../../core";
 import { withExtFixtures } from "../../../core/ext/fixtures";
@@ -29,6 +29,7 @@ import { configureHostProber, registerHostsFeature } from "../../hosts";
 import { configureNotifications, registerSystemFeature, SystemServices } from "../../system";
 import { familiesToProbe, DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "../../../ui/appearance/fonts";
 import { reportProbe } from "../../../ui/appearance/store";
+import { bundledFontRegistry } from "../../../ui/appearance/bundled-fonts";
 import { CODE_FONT_CHOICES, UI_FONT_CHOICES } from "../../../ui/appearance/settings";
 import { registerSettingsFeature } from "..";
 import { webMac } from "./web-mac";
@@ -103,6 +104,23 @@ registerHostsFeature();
 // On the Mac (the headless runs that play macOS): the fake Mac. On the web (screenshots), over the fixture
 // Core only, its stand-in: a real Core there would dial the daemon it reports, from a real browser.
 const localDaemon = await loadLocalDaemonNativeModule();
+
+/** Hidden diagnostic for tests: the bundled fonts this app instance registered, in choice-id order. */
+function fontRegistryText(): string {
+  const entries = Object.entries(bundledFontRegistry())
+    .map(([id, family]) => `${id}=${family}`)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .join(",");
+  return entries ? `fonts:${entries}` : "fonts:none";
+}
+
+function FontRegistryProbe() {
+  return (
+    <View class="pointer-events-none absolute left-0 top-0 size-px opacity-0" accessibilityElementsHidden>
+      <Text testID="settings-font-registry">{fontRegistryText()}</Text>
+    </View>
+  );
+}
 
 function DevRouter(props: { target: Route }) {
   let done = false;
@@ -181,6 +199,7 @@ void Promise.all([
       <HoorseApp core={core}>
         <SystemServices />
         <DevRouter target={target} />
+        <FontRegistryProbe />
       </HoorseApp>
     ));
   });

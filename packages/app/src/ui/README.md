@@ -53,7 +53,7 @@ mount(() => (
 ```
 
 - `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, probes the installed fonts a default stack
-  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts are statically imported before the first frame (`bundled-fonts.ts`), so they need no probe.
+  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts register on demand: `App.tsx` awaits `prepareBundledFonts()` before mounting the root, which reads the saved choice from `Storage` and registers only the selected bundled font(s) (`bundled-fonts.ts`); System registers none, and picking another bundled font registers it then. They need no probe. The bundled fonts are Mac (and desktop web) only (`BUNDLED_FONTS_SUPPORTED`, `!isMobilePlatform`): on iOS, Android and the phone/tablet idiom nothing is registered or offered, and the iOS and Android packages hold no font file (`#bundled-font-files`, `font-files-none.ts`).
 - `appearanceSettings()` (tracked) → `{ theme, uiFont, codeFont, uiBaseFontSize, contentFontSize, codeFontSize }`:
   `uiFont` and `codeFont` are ids of `UI_FONT_CHOICES` / `CODE_FONT_CHOICES` (`settings.ts`), `"default"` for the system face.
   The sizes are half points (13.5) and default by input (`DEFAULT_APPEARANCE_SETTINGS`, picked by `touchPrimaryPointer`): the
@@ -64,7 +64,7 @@ mount(() => (
   **other keys in that object are preserved**, so a general settings store may share the key (it must preserve
   these keys too). Other windows' changes are followed (`Storage.on("change")`).
 - Font menus: `uiFontOptions` / `codeFontOptions` (tracked) are Default, then every listed bundled font
-  (`UI_FONT_CHOICES`, `CODE_FONT_CHOICES` in `settings.ts`), with no installed-font check. `uiFontChoice` /
+  (`UI_FONT_CHOICES`, `CODE_FONT_CHOICES` in `settings.ts`), with no installed-font check; on a phone or tablet they are Default alone, and the font rows in Settings › Appearance are hidden. `uiFontChoice` /
   `codeFontChoice` are the one in effect (an unknown saved id is Default). Choosing a listed font resolves directly to
   the family its bundled font file registers under (`BUNDLED_FONT_FAMILIES`: Geist → `Geist`, Inter → `Inter Variable`,
   Geist Mono → `Geist Mono`); the menu label for Inter stays "Inter".
@@ -75,7 +75,7 @@ mount(() => (
   `FONT_STACK_PLATFORM`): the Mac keeps the desktop stacks (`-apple-system, …` / `SFMono-Regular, Menlo, …`), iOS
   takes `system-ui` / `ui-monospace`, Android takes `normal` (React Native's name for Roboto) / `monospace`, and a
   browser in the phone or tablet idiom takes `system-ui` / `ui-monospace`. All mobile stacks are the system faces at
-  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`) and "Default (SF Pro)"
+  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`; no other font is offered there) and "Default (SF Pro)"
   / "Default (SF Mono)" on the desktop (where the mono default still probes SF Mono, falling back to Menlo). On the
   desktop and mobile web the UI default's first entry is generic (`system-ui`), so it resolves with no probe.
   `DEFAULT_UI_FONT_STACK` / `DEFAULT_MONO_FONT_STACK` are this platform's.

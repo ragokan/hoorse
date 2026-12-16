@@ -9,6 +9,7 @@ export {
   codeFontWeight,
   fontSizes,
   monoFont,
+  prepareBundledFonts,
   scaleDeviceFontSize as scaleFontSize,
   startAppearance,
   stepLineHeight,

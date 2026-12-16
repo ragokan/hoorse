@@ -23,13 +23,14 @@ Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
 ## Bundled fonts
 
 Geist, Inter and Geist Mono ship in the app as WOFF2 variable fonts under the SIL OFL 1.1, registered
-before the first frame on every platform ([design](docs/design.md#bundled-fonts), sources and hashes in
-[assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md)). Settings › Appearance's Interface and
-Code font menus offer them everywhere with no installed-font check; the Default entry is "System" on
-phones and tablets and unchanged ("Default (SF Pro)" / "Default (SF Mono)") on the desktop. Static
-imports were chosen over lazy `registerFont`: the lazy path loaded the chosen face ~100–500 ms after the
-first frame and re-laid out the UI, with no memory saving. Package scripts check that the fonts and their
-licence files are in the macOS, iOS and Android outputs (`scripts/check-bundled-fonts.mjs`).
+before the first frame, on the Mac and the desktop web app only ([design](docs/design.md#bundled-fonts), sources and
+hashes in [assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md)). Settings › Appearance's Interface and
+Code font menus offer them with no installed-font check on the Mac; the iOS and Android apps bundle no font, draw the
+system font and show no font rows. Only the saved choice is registered before the first frame (System registers
+nothing): static imports of all three cost every launch ~20–30 ms more on the Mac, and lazy registration after the
+first frame swapped fonts visibly (~110 ms later). The package scripts check that the macOS package holds the fonts
+and their licence files and that the iOS and Android packages hold none (`scripts/check-bundled-fonts.mjs`, `--none`;
+`scripts/no-bundled-fonts.mjs` adds the `hoorse-no-bundled-fonts` resolve condition to the mobile mirrors' nsh.json).
 
 ## Trustme
 

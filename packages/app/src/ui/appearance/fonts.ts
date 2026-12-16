@@ -149,7 +149,7 @@ function findFontStack(stack: string, installed: (family: string) => boolean): R
   return undefined;
 }
 
-/** A listed bundled font's face: its family is registered before the first frame, with no installed-font check. */
+/** A listed bundled font's face: its family is registered before the first frame or on demand, with no installed-font check. */
 export function bundledFace(choice: FontChoice): ResolvedFont {
   return { family: BUNDLED_FONT_FAMILIES[choice.id] ?? parseFontStack(choice.stack)[0] };
 }

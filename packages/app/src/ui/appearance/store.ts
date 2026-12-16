@@ -20,6 +20,7 @@ import {
   TYPE_SCALE_VERSION,
   UI_FONT_CHOICES,
 } from "./settings";
+import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
 import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, type UiStep } from "./theme";
 import {
   DEFAULT_CODE_FONT_LABEL,
@@ -75,10 +76,14 @@ function isInstalled(family: string): boolean {
   return installedFamilies()[family] === true;
 }
 
-const choiceFor = <T extends FontChoice>(choices: readonly T[], id: string): T | undefined => choices.find((c) => c.id === id);
-/** The listed Interface font the saved id names (tracked): bundled, always registered. */
+/** The listed font the id names; none where the platform bundles no font (a saved choice there reads as System). */
+const choiceFor = <T extends FontChoice>(choices: readonly T[], id: string): T | undefined =>
+  BUNDLED_FONTS_SUPPORTED ? choices.find((c) => c.id === id) : undefined;
+/** The fonts a menu lists: none where the platform bundles no font, so the menu has only Default (System) and its row is hidden. */
+const listedFonts = (choices: readonly FontChoice[]): readonly FontChoice[] => (BUNDLED_FONTS_SUPPORTED ? choices : []);
+/** The listed Interface font the saved id names (tracked): bundled, registered before mount or on demand. */
 const uiChoice = computed(() => choiceFor(UI_FONT_CHOICES, settings().uiFont));
-/** The listed Code font the saved id names (tracked): bundled, always registered. */
+/** The listed Code font the saved id names (tracked): bundled, registered before mount or on demand. */
 const codeChoice = computed(() => choiceFor(CODE_FONT_CHOICES, settings().codeFont));
 
 /** The Interface font the menu shows: the saved bundled choice, else Default (tracked). */
@@ -87,14 +92,16 @@ export const uiFontChoice = computed<string>(() => uiChoice()?.id ?? DEFAULT_FON
 export const codeFontChoice = computed<string>(() => codeChoice()?.id ?? DEFAULT_FONT_ID);
 
 /** The Interface font menu: Default, then every listed bundled font (tracked). */
-export const uiFontOptions = computed(() => fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL));
+export const uiFontOptions = computed(() => fontMenuOptions(listedFonts(UI_FONT_CHOICES), DEFAULT_UI_FONT_LABEL));
 /** The Code font menu: Default, then every listed bundled font (tracked). */
-export const codeFontOptions = computed(() => fontMenuOptions(CODE_FONT_CHOICES, DEFAULT_CODE_FONT_LABEL));
+export const codeFontOptions = computed(() => fontMenuOptions(listedFonts(CODE_FONT_CHOICES), DEFAULT_CODE_FONT_LABEL));
 
 /** The UI face the theme uses (`font-sans`): the chosen bundled Interface font, or the default's stack. */
 export const uiFont = computed<ResolvedFont>(() => {
   const choice = uiChoice();
-  return choice ? bundledFace(choice) : resolveFontStack(DEFAULT_UI_FONT_STACK, isInstalled);
+  if (!choice) return resolveFontStack(DEFAULT_UI_FONT_STACK, isInstalled);
+  const family = bundledFontRegistry()[choice.id];
+  return family ? { family } : bundledFace(choice);
 });
 
 /**
@@ -105,7 +112,8 @@ export const uiFont = computed<ResolvedFont>(() => {
  */
 export const monoFont = computed<ResolvedFont>(() => {
   const choice = codeChoice();
-  const face = choice ? bundledFace(choice) : resolveFontStack(DEFAULT_MONO_FONT_STACK, isInstalled, { family: "monospace" });
+  const family = choice ? bundledFontRegistry()[choice.id] : undefined;
+  const face = choice ? (family ? { family } : bundledFace(choice)) : resolveFontStack(DEFAULT_MONO_FONT_STACK, isInstalled, { family: "monospace" });
   return drawableFace(face, platform.os);
 });
 
@@ -190,12 +198,33 @@ function stacksInUse(s: AppearanceSettings): string[] {
   return stacks;
 }
 
+/** The bundled choice ids the settings select (System/Default selects none). */
+export function selectedBundledFontIds(s: AppearanceSettings): string[] {
+  const ids: string[] = [];
+  const ui = choiceFor(UI_FONT_CHOICES, s.uiFont);
+  if (ui) ids.push(ui.id);
+  const code = choiceFor(CODE_FONT_CHOICES, s.codeFont);
+  if (code && !ids.includes(code.id)) ids.push(code.id);
+  return ids;
+}
+
+/** Registers the selected bundled fonts that are not registered yet; system choices register nothing. */
+async function ensureSelectedFonts(s: AppearanceSettings): Promise<void> {
+  const missing = selectedBundledFontIds(s).filter((id) => !(id in bundledFontRegistry()));
+  if (missing.length === 0) return;
+  await Promise.all(missing.map((id) => registerBundledFont(id)));
+}
+
 /** What the theme was last built from: the same settings and faces keep the theme as it is. */
 let appliedKey = "";
 
 function applyNow() {
   if (!loaded()) return;
   const s = settings();
+  if (selectedBundledFontIds(s).some((id) => !(id in bundledFontRegistry()))) {
+    void ensureSelectedFonts(s).then(() => applyNow());
+    return;
+  }
   const stacks = stacksInUse(s);
   if (!stacks.every(stackSettled)) {
     requestProbe(stacks);
@@ -253,8 +282,17 @@ function persist(next: AppearanceSettings) {
 }
 
 /**
+ * Registers the bundled fonts the saved settings select before the root mounts (App.tsx awaits it), so the
+ * first frame already draws in the chosen family. System/Default registers nothing.
+ */
+export async function prepareBundledFonts(): Promise<void> {
+  const { stored } = await readStored();
+  await ensureSelectedFonts(parseAppearanceSettings(stored, DEFAULTS));
+}
+
+/**
  * Reads the saved appearance and applies it. Idempotent; `AppearanceProvider` calls it.
- * Resolves once the stored settings are read (the theme follows as soon as fonts are probed).
+ * Resolves once the stored settings are read and the chosen bundled fonts are registered.
  */
 export async function startAppearance(): Promise<void> {
   if (started) return;
@@ -280,8 +318,10 @@ export async function startAppearance(): Promise<void> {
       }
     });
   }
+  const next = parseAppearanceSettings(stored, DEFAULTS);
+  await ensureSelectedFonts(next);
   batch(() => {
-    settings.set(parseAppearanceSettings(stored, DEFAULTS));
+    settings.set(next);
     loaded.set(true);
   });
   applyNow();
