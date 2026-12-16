@@ -5,7 +5,7 @@
 // A refusal is shown inline with the daemon's own error text; a success clears the message and
 // raises a success line and a toast.
 
-import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
@@ -31,33 +31,31 @@ export function CommitBox(props: CommitBoxProps) {
   const read = computed(() => matchesSource(status(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
   const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
-  const root = () => props.selectedRepoRoot();
+  // A computed: it answers to a change of the repository, not to every change of what the selection reads.
+  const root = computed(() => props.selectedRepoRoot());
   const repo = () => repoName(root());
 
-  const message = signal("");
   const pending = signal<CommitPending>("none");
-  const error = signal<string | null>(null);
-  const success = signal<string | null>(null);
+  // The selected repository is the only target: a message, error or success from the previous
+  // selection must not carry over to the new one.
+  const message = linkedSignal(() => {
+    root();
+    return "";
+  });
+  const error = linkedSignal<string | null>(() => {
+    root();
+    return null;
+  });
+  const success = linkedSignal<string | null>(() => {
+    root();
+    return null;
+  });
 
   // A disconnect makes a success line stale ("Committed" while offline reads as if the host answered);
   // an error stays so the daemon's refusal text is still readable until the next attempt.
   effect(() => {
     if (hostOnline(props.host())) return;
     untracked(() => success.set(null));
-  });
-
-  // The selected repository is the only target: a message, error or success from the previous
-  // selection must not carry over to the new one.
-  let stateRoot: string | null = null;
-  effect(() => {
-    const current = root();
-    if (current === stateRoot) return;
-    stateRoot = current;
-    untracked(() => {
-      message.set("");
-      error.set(null);
-      success.set(null);
-    });
   });
 
   const files = () => read()?.files ?? [];
