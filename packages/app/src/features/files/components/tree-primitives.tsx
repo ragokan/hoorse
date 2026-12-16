@@ -118,6 +118,8 @@ export function ToolbarButton(props: {
   disabled?: boolean;
   /** Explorer buttons pass 8: presses that land near the frame count. */
   hitSlop?: number | Partial<Edges>;
+  /** A frame side in points over the button's own (the phone sheet's 32); pass a `hitSlop` that keeps the press area. */
+  frame?: number;
   testID?: string;
   onPress: () => void;
   children?: JSX.Element;
@@ -133,6 +135,7 @@ export function ToolbarButton(props: {
       active={props.selected}
       disabled={props.disabled}
       hitSlop={props.hitSlop}
+      style={props.frame === undefined ? undefined : { width: props.frame, height: props.frame }}
       testID={props.testID}
       onPress={props.onPress}
     >

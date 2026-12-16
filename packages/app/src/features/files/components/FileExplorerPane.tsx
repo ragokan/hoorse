@@ -8,7 +8,7 @@
 import { cleanup, computed, effect, List, untracked, View, signal, type ListRef } from "nsh";
 import { hostReadState, useCore } from "../../../core";
 import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
-import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelShowing, type SidePanelScope } from "../../../app";
+import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
 import { escapeExplorerPath } from "../logic/paths";
@@ -355,39 +355,50 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
     </View>
   );
 
+  /** In the phone sheet the filter and the two buttons share one row (36 pt instead of two rows at 44 and 60). */
+  const sheet = () => sidePanelPresentation() === "sheet";
+  const SHEET_TOOL_FRAME = 32;
+  const SHEET_TOOL_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };
+  const toolbarControls = () => (
+    <ToolbarControls>
+      <ToolbarButton
+        label={showHiddenFiles() ? "Hide hidden files" : "Show hidden files"}
+        icon={showHiddenFiles() ? "eye" : "eye-off"}
+        selected={!showHiddenFiles()}
+        hitSlop={sheet() ? SHEET_TOOL_SLOP : explorerToolbarHitSlop("left")}
+        frame={sheet() ? SHEET_TOOL_FRAME : undefined}
+        testID="files-hidden-toggle"
+        onPress={handleToggleHiddenFiles}
+      />
+      <ToolbarButton
+        label={refreshing() ? "Refreshing files" : "Refresh files"}
+        icon="rotate-cw"
+        disabled={refreshing()}
+        hitSlop={sheet() ? SHEET_TOOL_SLOP : explorerToolbarHitSlop("right")}
+        frame={sheet() ? SHEET_TOOL_FRAME : undefined}
+        testID="files-refresh"
+        onPress={handleRefresh}
+      >
+        <View class="h-4 w-4 items-center justify-center">
+          <If when={refreshing()} else={<IconGlyph name="rotate-cw" size={paneContentToolbarIconSize()} />}>
+            <Spinner size={paneContentToolbarIconSize()} color="foreground-muted" />
+          </If>
+        </View>
+      </ToolbarButton>
+    </ToolbarControls>
+  );
   const tree = () => (
     <View class="relative min-w-0 flex-1">
-      <PaneContentToolbar
-        class="flex-row items-center justify-end bg-surface-sidebar"
-        style={{ paddingRight: paneContentToolbarTrailingPadding("glyph") }}
-        testID="files-pane-header"
-      >
-        <ToolbarControls>
-          <ToolbarButton
-            label={showHiddenFiles() ? "Hide hidden files" : "Show hidden files"}
-            icon={showHiddenFiles() ? "eye" : "eye-off"}
-            selected={!showHiddenFiles()}
-            hitSlop={explorerToolbarHitSlop("left")}
-            testID="files-hidden-toggle"
-            onPress={handleToggleHiddenFiles}
-          />
-          <ToolbarButton
-            label={refreshing() ? "Refreshing files" : "Refresh files"}
-            icon="rotate-cw"
-            disabled={refreshing()}
-            hitSlop={explorerToolbarHitSlop("right")}
-            testID="files-refresh"
-            onPress={handleRefresh}
-          >
-            <View class="h-4 w-4 items-center justify-center">
-              <If when={refreshing()} else={<IconGlyph name="rotate-cw" size={paneContentToolbarIconSize()} />}>
-                <Spinner size={paneContentToolbarIconSize()} color="foreground-muted" />
-              </If>
-            </View>
-          </ToolbarButton>
-        </ToolbarControls>
-      </PaneContentToolbar>
-      <View class="flex-row px-3 py-2">
+      <If when={!sheet()}>
+        <PaneContentToolbar
+          class="flex-row items-center justify-end bg-surface-sidebar"
+          style={{ paddingRight: paneContentToolbarTrailingPadding("glyph") }}
+          testID="files-pane-header"
+        >
+          {toolbarControls()}
+        </PaneContentToolbar>
+      </If>
+      <View class={sheet() ? "flex-row items-center gap-1 py-1.5 pl-3 pr-1" : "flex-row px-3 py-2"} testID={sheet() ? "files-pane-header" : undefined}>
         <SearchField
           value={filter()}
           onChange={(value) => filter.set(value)}
@@ -397,8 +408,8 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
           testID="files-filter"
           clearTestID="files-filter-clear"
         />
-      </View>
-      <If
+        <If when={sheet()}>{toolbarControls()}</If>
+      </View>      <If
         when={filter().trim() && props.active()}
         else={
           <View class="min-h-0 flex-1" testID="files-tree-area">

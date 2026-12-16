@@ -44,16 +44,18 @@ async function openFiles(size: typeof PHONE | typeof IPAD): Promise<App> {
 
 const sheetOpen = (app: App) => app.shows("id:side-panel-sheet-header");
 
-test("android phone: the panel is a sheet; the toolbar, its buttons and the tab row's + are touch-sized", async () => {
+test("android phone: the panel is a sheet; the filter and its two buttons share one row of 32 pt boxes (44 pt press areas), the + is 28", async () => {
   using app = await openFiles(PHONE);
   expect(sheetOpen(app)).toBe(true);
   expect(app.shows("id:side-panel-column")).toBe(false);
-  // The toolbar is one touch target tall (BAR_HEIGHT), its buttons 44 points square.
-  expect(box(app, "files-pane-header").height).toBe(44);
+  // The sheet draws the filter and the two buttons on one row, under 48 points, with 32 point boxes beside the field.
+  expect(box(app, "files-pane-header").height).toBeLessThanOrEqual(48);
   for (const id of ["files-hidden-toggle", "files-refresh"]) {
-    expect(box(app, id).width).toBe(44);
-    expect(box(app, id).height).toBe(44);
+    expect(box(app, id).width).toBe(32);
+    expect(box(app, id).height).toBe(32);
+    expect(box(app, id).y).toBeGreaterThanOrEqual(box(app, "files-pane-header").y);
   }
+  expect(box(app, "files-filter").y).toBeLessThan(box(app, "files-refresh").y + 32);
   // The + is as tall as a tab and square on every layout (buttonControlHeight.xs).
   expect(box(app, "side-panel-new-tab").width).toBe(28);
   expect(box(app, "side-panel-new-tab").height).toBe(28);
@@ -194,9 +196,15 @@ for (const size of [PHONE, SPLIT_VIEW]) {
 for (const size of [IPAD, IPAD_LANDSCAPE]) {
   test("ipad " + size.width + "×" + size.height + ": the toolbar is touch-sized and the file's actions follow the presentation", async () => {
     using app = await openFiles(size);
-    // A touch device keeps its 44 point controls at any width (touchPrimaryPointer).
-    expect(box(app, "files-pane-header").height).toBe(44);
-    expect(box(app, "files-hidden-toggle").width).toBe(44);
+    // The sheet (the narrower iPad) takes the phone's one-row 32 point toolbar; the column keeps the touch device's
+    // 44 point controls (touchPrimaryPointer).
+    if (sheetOpen(app)) {
+      expect(box(app, "files-pane-header").height).toBeLessThanOrEqual(48);
+      expect(box(app, "files-hidden-toggle").width).toBe(32);
+    } else {
+      expect(box(app, "files-pane-header").height).toBe(44);
+      expect(box(app, "files-hidden-toggle").width).toBe(44);
+    }
     await app.press("label:package.json");
     await app.waitFor("id:file-code-viewer");
     expect(box(app, "file-panel-bar").height).toBe(44);
