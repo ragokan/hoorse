@@ -4,7 +4,8 @@
 // disclosure, the 24 pt icon, name (`base`) and process count (`sm` muted), CPU (64 wide, `sm` muted,
 // tabular) and memory (144 wide: `sm` medium tabular over a 4 pt `surface2` bar filled `surface4`). The top
 // 15 show; "Show N more" / "Show fewer" (ghost sm) reveals the rest and Other. A row opens its processes
-// (`surface0`, padding 8, 24 left, gap 4). The note (`sm` muted, 4 above) closes the list.
+// (`surface0`, padding 8, 24 left, gap 4). The note (`sm` muted, 4 above) closes the list; it says "resident size" instead of
+// "footprint" when the snapshot carries `residentMemory` (a Mac too busy to report footprints).
 import { computed, Image, type JSX, List, signal, View } from "nsh";
 import { Progress } from "nsh/base";
 import type { MachineGroup, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
@@ -133,7 +134,9 @@ export function MachineApps(props: {
         )}
       </List>
       <UiText size="sm" color="foreground-muted" class="mt-1">
-        App CPU is measured per core. App memory adds the footprint of each process, so it does not add up to the Memory ring.
+        {props.snapshot.residentMemory
+          ? "App CPU is measured per core. App memory adds the resident size of each process (this Mac was too busy to report footprints), so it does not add up to the Memory ring."
+          : "App CPU is measured per core. App memory adds the footprint of each process, so it does not add up to the Memory ring."}
       </UiText>
     </View>
   );

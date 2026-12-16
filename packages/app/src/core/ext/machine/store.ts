@@ -11,6 +11,21 @@ import type { MachineRoute } from "./machines";
 /** How often a caller's poll reads. */
 export const SNAPSHOT_INTERVAL_MS = 3000;
 
+/**
+ * How long one route's read may take before it counts as failed. A host reading a Mac over SSH answers
+ * within about 15 s even when that Mac doesn't (connect 5 s, then its own 10 s limit); the client's own
+ * limit is a minute, which left the first read's spinner up that long.
+ */
+export const SNAPSHOT_READ_TIMEOUT_MS = 20_000;
+
+function withinMs<T>(read: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The machine read took too long")), ms);
+  });
+  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+}
+
 export type MachineReading =
   | { kind: "loading" | "unsupported" }
   | { kind: "live"; snapshot: MachineSnapshot; route: MachineRoute }
@@ -75,6 +90,7 @@ export class MachineMonitor {
     private readonly daemons: MachineDaemons,
     /** Whether the view is visible (the app's focus and app-visibility); default always. */
     private readonly visible: () => boolean = () => true,
+    private readonly readTimeoutMs = SNAPSHOT_READ_TIMEOUT_MS,
   ) {
     this.routesSignal = signal<readonly MachineRoute[]>(routes);
   }
@@ -113,7 +129,7 @@ export class MachineMonitor {
       const route = routes[index]!;
       const daemon = this.connected(route.serverId);
       if (!daemon) continue;
-      const result = await readRoute(daemon, route, sort).catch(() => null);
+      const result = await withinMs(readRoute(daemon, route, sort), this.readTimeoutMs).catch(() => null);
       if (!current()) return false;
       if (!result) {
         const reading = this.readingSignal();

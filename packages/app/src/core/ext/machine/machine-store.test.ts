@@ -162,6 +162,21 @@ describe("machine routes", () => {
       core.dispose();
     });
 
+    test("a read that never answers ends as an error reading, not a spinner, and the next read goes on", async () => {
+      const { core, box, daemons } = await twoHosts();
+      let calls = 0;
+      box.getRemoteMachineSnapshot = () => (++calls === 1 ? new Promise(() => {}) : Promise.resolve({ snapshot: null, reason: REFUSED }));
+      const monitor = new MachineMonitor("id:" + DEVBOX, [BOX_ROUTE], daemons, () => true, 30);
+      const stop = driven(monitor);
+      expect(monitor.reading().kind).toBe("loading");
+      expect(await monitor.tick()).toBe(true);
+      expect(monitor.reading()).toEqual({ kind: "error", snapshot: null, route: BOX_ROUTE });
+      expect(await monitor.tick()).toBe(true);
+      expect(monitor.reading().kind).toBe("offline");
+      stop();
+      core.dispose();
+    });
+
     test("new routes start again from the first", async () => {
       const { core, local, box, daemons } = await twoHosts();
       const monitor = new MachineMonitor("id:" + DEVBOX, [LOCAL_ROUTE, BOX_ROUTE], daemons);
