@@ -17,8 +17,10 @@ async function start(scenario: string, theme: string, width: number, height: num
       colorScheme: "dark",
       storage: { [ROUTE_KEY]: JSON.stringify(route), [SCENARIO_KEY]: scenario, "@hoorse:app-settings": JSON.stringify({ theme }) },
     });
-  } catch {
-    return null;
+  } catch (error) {
+    // Another target's test: open() refuses what this target cannot honor. Any other failure is this test's.
+    if ((error as { code?: unknown }).code === "ERR_NSH_TEST_UNSUPPORTED") return null;
+    throw error;
   }
   await app.waitUntil(() => Boolean(app.storage()["harness.platform"]), { timeout: 20_000 });
   if (app.storage()["harness.platform"] !== "web" && app.storage()["harness.platform"] !== "macos") {

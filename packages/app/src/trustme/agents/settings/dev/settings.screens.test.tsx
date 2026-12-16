@@ -25,8 +25,10 @@ async function start(platform: "macos" | "android", scenario: string, dialog: st
       platform === "macos"
         ? await open(ENTRY, { platform: "macos", width: size.width, height: size.height, storage, colorScheme: "dark" })
         : await open(ENTRY, { platform: "android", storage, colorScheme: "dark" });
-  } catch {
-    return null;
+  } catch (error) {
+    // Another target's test: open() refuses what this target cannot honor. Any other failure is this test's.
+    if ((error as { code?: unknown }).code === "ERR_NSH_TEST_UNSUPPORTED") return null;
+    throw error;
   }
   await app.waitUntil(() => Boolean(app.storage()["harness.platform"]), { timeout: 20_000 });
   const real = app.storage()["harness.platform"];
