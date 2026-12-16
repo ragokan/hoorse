@@ -22,7 +22,10 @@
 // puts the sync toasts' controls in the sidebar: slow pages (5 s from then on), drop the event stream, bring it back
 // (a reconnect), an overflow (the host's repair), the next page read ended by the connection (the host goes
 // offline with it), and the host offline or online.
-import { host, mount, platform, signal, Storage, Text, View } from "nsh";
+import { host, lifecycle, mount, platform, signal, Storage, Text, View } from "nsh";
+import { appVisible } from "../../../app/window/activity";
+import { windows } from "nsh/desktop";
+import { indicatorLoopsRunning } from "../../../ui/motion";
 import { configureDesktopEditors, configureDownloads, navigate, HoorseApp, type Route, settledMobilePanel, SidebarSlot } from "../../../app";
 import type { Core } from "../../../core";
 import { createMessageID } from "../../../core/ids";
@@ -48,6 +51,8 @@ export const EDITORS_RECORD_KEY = "@hoorse:dev/session-editors-record";
 export const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 /** Profiling: a message count; the long timeline is padded with older copies of itself up to it (see `inflate`). */
 export const BIG_KEY = "@hoorse:dev/session-big";
+export const WINDOW_ACTION_KEY = "@hoorse:dev/window-action";
+export const WINDOW_ACTION_AT_KEY = "@hoorse:dev/window-action-at";
 export const PALETTE_KEY = "@hoorse:dev/session-palette";
 export const FORMS_EXTERNAL_KEY = "@hoorse:dev/session-forms-external";
 export const FORMS_RECORD_KEY = "@hoorse:dev/session-forms-record";
@@ -293,9 +298,30 @@ void Promise.all([
   Storage.getItem(ARCHIVE_PARENT_KEY).catch(() => null),
   Storage.getItem(PROJECTS_FAIL_KEY).catch(() => null),
   Storage.getItem(BIG_KEY).catch(() => null),
-]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big]) => {
+  Storage.getItem(WINDOW_ACTION_KEY).catch(() => null),
+  Storage.getItem(WINDOW_ACTION_AT_KEY).catch(() => null),
+]).then(([route, options, drawerProbe, downloads, sync, editors, sidebar, palette, formsExternal, archiveParent, projectsFail, big, windowAction, windowActionAt]) => {
   const { core } = createTimelineFixture(parseOptions(options));
   if (big) inflate(core, Number(big));
+  // `app.host.send("dev.indicator-report", { seq })`: the looping indicators now, into storage (headless tests read it).
+  host.on("dev.indicator-report", (payload) => {
+    const seq = (payload as { seq?: number } | null)?.seq ?? 0;
+    void Storage.setItem("@hoorse:dev/indicator-loops", `${seq}:${indicatorLoopsRunning()}`);
+  });
+  // Profiling only (running-frames): the main window's minimize or hide after a delay (`@hoorse:dev/window-action`).
+  // Profiling only (running-frames): `probe` logs NSH's lifecycle, the app's visibility and the main window's state each second.
+  if (windowAction === "probe" || windowAction === "close") setInterval(() => {
+    const main = windows().find((win) => win.id === "main");
+    console.log("RF-PROBE " + JSON.stringify({ lifecycle: lifecycle(), appVisible: appVisible(), state: main?.state() ?? null }));
+  }, 1000);
+  if (windowAction && windowAction !== "probe") setTimeout(() => {
+    const main = windows().find((win) => win.id === "main");
+    if (windowAction === "minimize") main?.minimize();
+    if (windowAction === "hide") main?.hide();
+    if (windowAction === "close") main?.close();
+    console.log("RF-STATE " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() }));
+    setTimeout(() => console.log("RF-STATE-AFTER " + JSON.stringify({ action: windowAction, state: main?.state() ?? null, lifecycle: lifecycle() })), 3000);
+  }, Number(windowActionAt ?? 10000));
   // A test changes appearance as Settings does (`updateAppearance`, applied at once and saved):
   // `app.host.send("dev.session-appearance", { chatWidth: "wide" })`.
   host.on("dev.session-appearance", (payload) => {
@@ -315,8 +341,14 @@ void Promise.all([
   host.on("dev.session-stream", (payload) => {
     const { sessionID, turns = 1, reply } = payload as { sessionID: string; turns?: number; reply?: string };
     void (async () => {
-      for (let turn = 1; turn <= turns; turn++)
-        await fixtureTransport(core).streamTurn(sessionID, { prompt: `Streamed turn ${turn}`, ...(reply ? { text: reply, tool: false } : {}) });
+      const fake = fixtureTransport(core);
+      for (let turn = 1; turn <= turns; turn++) {
+        await fake.streamTurn(sessionID, { prompt: `Streamed turn ${turn}`, ...(reply ? { text: reply, tool: false } : {}) });
+        // The fixture keeps its test logs (every event, call and call signal): a soak drops them so the heap shows the app's.
+        fake.emitted.length = 0;
+        fake.calls.length = 0;
+        fake.callSignals.length = 0;
+      }
       await Storage.setItem("@hoorse:dev/session-streamed", `${sessionID}:${turns}`);
     })();
   });

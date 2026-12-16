@@ -1,5 +1,5 @@
 import { Canvas, createMotion, Easing, token, View } from "nsh";
-import { indicatorPhase, MOTION, playOnSharedClock } from "../motion";
+import { indicatorPhase, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
 import type { ColorToken } from "../text";
 
 export interface SpinnerProps {
@@ -76,13 +76,15 @@ const dotOpacity = (step: number, dot: number): number => SYNCED_LOADER_OPACITY_
  */
 function blinkingDot(dot: number) {
   const blink = createMotion();
-  const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.syncedLoaderPeriod, LOADER_STEPS);
-  const first = step + 1;
-  playOnSharedClock(blink, remainingMs, { opacity: [dotOpacity(step, dot), dotOpacity(step, dot)] }, {
-    keyframes: { opacity: [...Array.from({ length: LOADER_STEPS }, (_, k) => dotOpacity(first + k, dot)), dotOpacity(first, dot)] },
-    duration: MOTION.syncedLoaderPeriod,
-    easing: Easing.steps(1, "end"),
-    frameRate: 30,
+  whileIndicatorShown(() => {
+    const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.syncedLoaderPeriod, LOADER_STEPS);
+    const first = step + 1;
+    return playOnSharedClock(blink, remainingMs, { opacity: [dotOpacity(step, dot), dotOpacity(step, dot)] }, {
+      keyframes: { opacity: [...Array.from({ length: LOADER_STEPS }, (_, k) => dotOpacity(first + k, dot)), dotOpacity(first, dot)] },
+      duration: MOTION.syncedLoaderPeriod,
+      easing: Easing.steps(1, "end"),
+      frameRate: 30,
+    });
   });
   return blink.opacity;
 }

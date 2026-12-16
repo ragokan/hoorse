@@ -1,7 +1,7 @@
 // Hover is the nearest `group` (the row and its details): the label brightens, the icon slot shows the
 // chevron, the open-file button appears.
 // In the timeline the stream's gaps space the rows, so the badge has no margins of its own here.
-import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
+import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, lifecycle, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
 import { touchPrimaryPointer } from "../../../app";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
@@ -177,7 +177,8 @@ function Shimmer(props: {
   // object; as a computed, an unchanged "visible" does not stop and restart the sweep.
   const visible = computed(() => props.visible);
   effect(() => {
-    if (!visible()) return;
+    // Also stops in the background (minimized or hidden), as whileIndicatorShown does: no window shows its frames.
+    if (!visible() || lifecycle() === "background") return;
     cleanup(playShimmerSweep(motion, 0, 1, steps(), Date.now()));
   });
   return (
