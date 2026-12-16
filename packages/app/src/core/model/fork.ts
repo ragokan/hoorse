@@ -4,6 +4,7 @@ import { ApiError } from "../api";
 import type { AssistantTool, MessageInfo, SessionInfo } from "../types";
 import { preparePromptFile, type PreparedPromptFile } from "./prompt-files";
 import { recoverMessageContent, type ReadMessageIndex } from "./message-index";
+import { APP_NAME } from "../native/app-channel";
 
 /** The fork menu's refusal when the reply is not in the loaded messages. */
 export const FORK_REPLY_UNAVAILABLE = "That reply is no longer available. Refresh the session before forking.";
@@ -206,7 +207,7 @@ export async function buildForkTranscript(input: ForkTranscriptInput): Promise<s
   const metadata = (text: string) => text.trim().slice(0, 1000);
   const header = [
     "<chat-history-summary>",
-    "Chat history from a previous Hoorse session.",
+    `Chat history from a previous ${APP_NAME} session.`,
     `Source session: ${metadata(session.title ?? "Untitled")} (${session.id})`,
     `Source host: ${metadata(input.hostLabel)}`,
     `Source directory: ${metadata(session.location.directory)}`,

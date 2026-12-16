@@ -1,6 +1,7 @@
 // The root crash screen.
 // When rendering throws, show the error and a Reload instead of a blank window.
 import { ErrorBoundary, safeArea, View, type JSX } from "nsh";
+import { APP_NAME } from "../core/native/app-channel";
 import { isCompact } from "./platform/form-factor";
 import { formatCaughtValue } from "./root-error-details";
 import { AppWindow } from "./window/AppWindow";
@@ -72,7 +73,7 @@ function RootErrorFallback(props: { error: string; onReload: () => void }) {
       <View class="flex-1 items-center justify-center gap-6 px-6 py-8" testID={`${id}-header`}>
         <View class="w-full max-w-[420px] items-center gap-2">
           <UiText size="base" weight="medium" class="text-center">
-            Hoorse ran into a problem.
+            {APP_NAME} ran into a problem.
           </UiText>
           <UiText size="base" color="foreground-muted" leading="base" class="text-center">
             Try again to reload the app. If this keeps happening, include the details below when you report it.

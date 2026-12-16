@@ -1,5 +1,6 @@
 // Settings › Notifications: the notification permission, "Play sound", and a test notification.
 import { signal, View } from "nsh";
+import { APP_NAME } from "../../core/native/app-channel";
 import { Alert, Button, Icon, SettingsCard, SettingsRow, SettingsSection, Switch, UiText } from "../../ui";
 import { loadNotificationSettings, notificationsApi, notificationSound, setNotificationSound } from "./notifications";
 
@@ -17,7 +18,7 @@ export async function readNotificationPermission(): Promise<PermissionStatus> {
     if (permission === "default") permission = await notificationsApi().requestPermission();
     if (permission === "granted") return { state: "granted", detail: "Desktop notifications are supported." };
     if (permission === "unavailable") return { state: "unavailable", detail: "Desktop notifications are not supported on this platform." };
-    return { state: "unavailable", detail: "Notifications are turned off for Hoorse in System Settings." };
+    return { state: "unavailable", detail: `Notifications are turned off for ${APP_NAME} in System Settings.` };
   } catch {
     return { state: "unavailable", detail: "Desktop notification status is unavailable." };
   }
@@ -65,7 +66,7 @@ export function NotificationsPage() {
     try {
       const sent = await notificationsApi().show({
         id: "hoorse-test-notification",
-        title: "Hoorse notification test",
+        title: `${APP_NAME} notification test`,
         body: "If you can see this, desktop notifications work.",
         silent: !notificationSound(),
       });
@@ -122,7 +123,7 @@ export function NotificationsPage() {
             size="sm"
             variant="success"
             title="Test notification sent"
-            description="Hoorse handed the notification to the operating system."
+            description={`${APP_NAME} handed the notification to the operating system.`}
             testID="desktop-notifications-test-success"
           />
         </If>

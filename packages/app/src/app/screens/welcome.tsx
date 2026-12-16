@@ -2,6 +2,7 @@
 // host is online.
 import { appInfo, effect, openUrl, Scroll, Text, View } from "nsh";
 import { trustme } from "#trustme";
+import { APP_NAME } from "../../core/native/app-channel";
 import { runAction } from "../actions/registry";
 import { shellHosts } from "../hosts";
 import { landingRoute, navigate, toggleSettings } from "../navigation/router";
@@ -37,7 +38,7 @@ function HoorseWelcome() {
         <View class="w-full grow items-center justify-center">
           <Icon name="hoorse-logo" size={96} color="foreground" />
           <View class="mb-12 items-center gap-2">
-            <Text class={cx("text-center font-medium text-foreground", textSize.base)}>Welcome to Hoorse</Text>
+            <Text class={cx("text-center font-medium text-foreground", textSize.base)}>Welcome to {APP_NAME}</Text>
             <Text class={cx("text-center text-foreground-muted", textSize.base)}>Connect your computer to get started</Text>
             <If when={isNative}>
               <Pressable

@@ -3,6 +3,7 @@ export type { OwnerRecord } from "./owner-store";
 import { localDaemonStartArgs, localDaemonStopArgs } from "@hoorse/protocol/local-daemon";
 import { isRecord } from "@hoorse/protocol/guards";
 import { isSameDaemon, type DaemonLock } from "./daemon-lock";
+import { APP_NAME } from "../../../core/native/app-channel";
 
 /**
  * `service` is the launchd agent the user installed: another launcher's daemon that Hoorse still
@@ -169,7 +170,7 @@ export function createLocalDaemon(deps: LocalDaemonDeps): LocalDaemon {
     const candidate = await deps.resolveBinary();
     if (!candidate) {
       const name = deps.binaryName ?? "hoorse";
-      throw new Error(`Hoorse couldn't find the ${name} binary in ~/.local/bin or on your PATH.`);
+      throw new Error(`${APP_NAME} couldn't find the ${name} binary in ~/.local/bin or on your PATH.`);
     }
     const refusal = await deps.checkStartable(home);
     if (refusal) throw new Error(refusal);

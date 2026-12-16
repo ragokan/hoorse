@@ -3,6 +3,7 @@
 // ids; Remove is `host.hideProject`; edits go through `hostProjects(host)`.
 import { computed, List, Picker, signal, View, type Accessor } from "nsh";
 import { isCompact, isDesktop } from "../../app";
+import { APP_NAME } from "../../core/native/app-channel";
 import {
   importProjectIconFromUrl,
   MAX_ICON_BYTES,
@@ -178,7 +179,7 @@ function ProjectRowContent(props: {
     try {
       const confirmed = await confirmDialog({
         title: `Remove ${name()}?`,
-        message: "Remove this project from Hoorse? Its files, sessions and worktrees stay on the host.",
+        message: `Remove this project from ${APP_NAME}? Its files, sessions and worktrees stay on the host.`,
         confirmLabel: "Remove",
         cancelLabel: "Cancel",
         destructive: true,

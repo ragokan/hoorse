@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkBundles } from "../../../scripts/check-arktype-bundle.ts";
+import { hoorseWords } from "./trustme-words.mjs";
 
 // Trustme (scripts/channel.mjs trustme) is this app built with the `hoorse-trustme` resolve condition: its code is in
 // src/trustme/ behind the `#trustme` import (package.json "imports"), and every other build bundles only off.ts. A
@@ -47,11 +48,13 @@ async function check(bundle, { trustme = false } = {}) {
     if (!trustmeModules.includes("index.ts") || trustmeModules.includes("off.ts") || !marked) {
       throw new Error(`The Trustme bundle ${bundle} lacks src/trustme/index.ts or its marker (modules: ${trustmeModules.join(", ") || "none"}, marker: ${marked}); the hoorse-trustme condition no longer selects it`);
     }
+    const said = hoorseWords(text);
+    if (said.length) throw new Error(`The Trustme bundle ${bundle} says Hoorse ${said.length} time(s); use APP_NAME:\n  ${said.join("\n  ")}`);
   } else if (trustmeModules.some((module) => module !== "off.ts") || marked) {
     throw new Error(`Trustme code in ${bundle}: ${trustmeModules.filter((module) => module !== "off.ts").join(", ") || `the marker ${TRUSTME_MARKER}`}`);
   }
   const size = (statSync(bundle).size / 1024 / 1024).toFixed(2);
-  console.log(`Bundle${trustme ? " (Trustme)" : ""}: one protocol generation (${origin}), one ArkType runtime, no parser, ${trustme ? "Trustme's module" : "no Trustme code"}, ${size} MB`);
+  console.log(`Bundle${trustme ? " (Trustme)" : ""}: one protocol generation (${origin}), one ArkType runtime, no parser, ${trustme ? "Trustme's module, no Hoorse in its words" : "no Trustme code"}, ${size} MB`);
 }
 
 /** Build the app in `appDir` into a temporary folder and check it. */
