@@ -192,6 +192,16 @@ export interface ChecksSummary {
   state: ChecksState;
   /** Names of failed checks, at most 3. */
   failed?: string[];
+  /** How many checks failed (the names above are capped at 3); absent from an older plugin. */
+  failing?: number;
+}
+
+/** A pull request or issue's place on a GitHub Projects (v2) board: the item's Status field. */
+export interface ProjectStatus {
+  /** The Status option, e.g. "Ready for review". */
+  status: string;
+  /** The board's title; absent when GitHub gave none. */
+  title?: string;
 }
 
 export interface LinkState {
@@ -203,6 +213,13 @@ export interface LinkState {
   merge?: MergeState;
   /** A pull request's base: the ref of another linked pull request when its branch is one, else the branch name. */
   base?: string;
+  /** A pull request's head branch. */
+  head?: string;
+  /**
+   * The Status of the item's first project board that has one. Absent when the item is on no board, the
+   * board has no Status, or the token lacks `read:project` (`gh auth refresh -s read:project`).
+   */
+  project?: ProjectStatus;
   /** Epoch ms the value was read from GitHub. */
   fetched: number;
   /** The last read failed; the value is the previous one. */
@@ -379,10 +396,19 @@ export function shortRef(ref: string, relativeTo?: string): string {
   return other && repo.toLowerCase() === other.toLowerCase() ? ref.slice(at) : ref;
 }
 
+/** What is left of a title once references and punctuation go: empty when it names nothing. */
+function hasWords(text: string): boolean {
+  return (
+    text
+      .replace(/(?:[\w.-]+\/[\w.-]+)?#\d+/g, "")
+      .replace(/[\s()[\]{}<>:;,.\-–—·|/\\"'`]+/g, "") !== ""
+  );
+}
+
 /**
  * A nested link's title without the part it shares with its parent's: the parent's whole title (or
- * its leading words, at least two) and the separator after it. The title itself when nothing is shared
- * or nothing would be left.
+ * its leading words, at least two) and the separator after it. The title itself when nothing is shared,
+ * nothing would be left, or only a reference is ("(#691)": a pull request titled after its issue).
  */
 export function trimSharedPrefix(parentTitle: string, title: string): string {
   const parent = parentTitle.trim().split(/\s+/);
@@ -399,7 +425,7 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
     .slice(shared)
     .join(" ")
     .replace(/^[\s:\-–—·|/]+/, "");
-  return rest ? rest[0]!.toUpperCase() + rest.slice(1) : title;
+  return hasWords(rest) ? rest[0]!.toUpperCase() + rest.slice(1) : title;
 }
 
 // The composer's `#` shortcut: `work.search` and `work.resolve`.

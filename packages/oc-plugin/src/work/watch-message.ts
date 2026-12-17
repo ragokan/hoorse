@@ -68,6 +68,11 @@ export function changePhrases(changes: WatchChanges): string[] {
   if (changes.checks) phrases.push(checksPhrase(changes.checks));
   if (changes.review)
     phrases.push(changes.review === "approved" ? "review: approved" : "review: changes requested");
+  if (changes.status) {
+    // A board's Status names are its owners' text: sanitised like a check name.
+    const status = cleanCheckName(changes.status);
+    if (status) phrases.push(`project status: ${status}`);
+  }
   if (changes.comments) phrases.push(commentsPhrase(changes.comments));
   if (changes.merged) phrases.push("merged");
   if (changes.closed) phrases.push("closed");

@@ -8,9 +8,12 @@ import {
   buildWorkQuery,
   linkCacheKey,
   mapMerge,
+  isProjectScopeError,
   mapReview,
   parseRepoResponse,
+  PROJECT_DENIED_MS,
   readLiveState,
+  resetProjectScope,
   summarizeChecks,
   withBases,
   type LinkReading,
@@ -24,6 +27,7 @@ const statusKey = Symbol.for("opencode-improved.work.gh-status.v1");
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "work-graphql-"));
   clearWorkCache();
+  resetProjectScope();
   delete (globalThis as Record<symbol, unknown>)[statusKey];
 });
 
@@ -132,11 +136,13 @@ test("parseRepoResponse maps pull request fields to LinkState exactly", () => {
     review: "required",
     merge: "review",
     base: "feat/common-kinds",
+    head: "feat/link-details",
     checks: {
       passed: 2,
       total: 5,
       state: "fail",
       failed: ["unit", "e2e"],
+      failing: 2,
     },
     fetched: 1_700_000_000_000,
     stale: false,
@@ -191,11 +197,11 @@ test("summarizeChecks: passed, pending, failed and the three-name cap", () => {
       { __typename: "CheckRun", name: "d", status: "COMPLETED", conclusion: "CANCELLED" },
       { __typename: "CheckRun", name: "e", status: "COMPLETED", conclusion: "ACTION_REQUIRED" },
     ]),
-  ).toEqual({ passed: 0, total: 5, state: "fail", failed: ["b", "c", "d"] });
+  ).toEqual({ passed: 0, total: 5, state: "fail", failed: ["b", "c", "d"], failing: 4 });
   // StatusContext failures count too.
   expect(
     summarizeChecks([{ __typename: "StatusContext", context: "ci/x", state: "ERROR" }]),
-  ).toEqual({ passed: 0, total: 1, state: "fail", failed: ["ci/x"] });
+  ).toEqual({ passed: 0, total: 1, state: "fail", failed: ["ci/x"], failing: 1 });
   expect(summarizeChecks([])).toBeUndefined();
   expect(summarizeChecks(undefined)).toBeUndefined();
 });
@@ -321,4 +327,213 @@ test("a failed refresh keeps the last good link value as stale", async () => {
   // A ref never read stays absent after a failure.
   const missing = await readLiveState({ refs: ["Acme/Widget#999"] }, { now: () => now });
   expect(missing.links.size).toBe(0);
+});
+
+// ---- link status: the project board's Status, the pull request's review and failing checks ----
+
+const issueNode = (projectItems: unknown) => ({
+  __typename: "Issue",
+  title: "repository: the product moves into apps/app",
+  url: "https://github.com/Acme/Widget/issues/691",
+  state: "OPEN",
+  ...(projectItems === undefined ? {} : { projectItems }),
+});
+
+const answerOf = (node: unknown) => ({
+  data: { repository: { nameWithOwner: "Acme/Widget", r0: node } },
+});
+
+const one = { repo: "acme/widget", numbers: [691] };
+
+test("an issue on a project board reads the Status of its item and the board's title", () => {
+  const body = answerOf(
+    issueNode({
+      nodes: [
+        {
+          project: { title: "Rendair v2" },
+          fieldValueByName: { name: "Ready for review" },
+        },
+      ],
+    }),
+  );
+  const issue = parseRepoResponse(body, one, 5)!.links[0]!;
+  expect(issue.state.project).toEqual({ status: "Ready for review", title: "Rendair v2" });
+});
+
+test("an issue on no board, or on one with no Status, keeps today's state", () => {
+  const plain = {
+    title: "repository: the product moves into apps/app",
+    state: "open" as const,
+    url: "https://github.com/Acme/Widget/issues/691",
+    fetched: 5,
+    stale: false,
+  };
+  for (const items of [
+    undefined,
+    { nodes: [] },
+    // An item whose board has no Status field answers null; one with the field unset too.
+    { nodes: [{ project: { title: "Notes" }, fieldValueByName: null }] },
+    { nodes: [{ project: { title: "Notes" }, fieldValueByName: {} }] },
+  ]) {
+    const issue = parseRepoResponse(answerOf(issueNode(items)), one, 5)!.links[0]!;
+    expect(issue.state).toEqual(plain);
+  }
+});
+
+test("the first board with a Status wins, and a Status is one clipped line", () => {
+  const body = answerOf(
+    issueNode({
+      nodes: [
+        { project: { title: "Empty" }, fieldValueByName: null },
+        { project: { title: "Rendair v2" }, fieldValueByName: { name: " In\nreview  now " } },
+        { project: { title: "Other" }, fieldValueByName: { name: "Done" } },
+      ],
+    }),
+  );
+  expect(parseRepoResponse(body, one, 5)!.links[0]!.state.project).toEqual({
+    status: "In review now",
+    title: "Rendair v2",
+  });
+  const long = answerOf(
+    issueNode({ nodes: [{ project: null, fieldValueByName: { name: "x".repeat(80) } }] }),
+  );
+  const status = parseRepoResponse(long, one, 5)!.links[0]!.state.project!.status;
+  expect(Array.from(status)).toHaveLength(60);
+  expect(status.endsWith("…")).toBe(true);
+});
+
+test("a pull request with changes requested and one failing check reads both", () => {
+  const body = answerOf({
+    __typename: "PullRequest",
+    title: "repository: the product moves into apps/app (#691)",
+    url: "https://github.com/Acme/Widget/pull/702",
+    state: "OPEN",
+    isDraft: false,
+    merged: false,
+    reviewDecision: "CHANGES_REQUESTED",
+    mergeStateStatus: "BLOCKED",
+    baseRefName: "main",
+    headRefName: "feat/apps-app",
+    projectItems: { nodes: [] },
+    statusCheckRollup: {
+      contexts: {
+        nodes: [
+          ...Array.from({ length: 14 }, (_, index) => ({
+            __typename: "CheckRun",
+            name: `check ${index}`,
+            status: "COMPLETED",
+            conclusion: "SUCCESS",
+          })),
+          { __typename: "StatusContext", context: "Vercel – web", state: "FAILURE" },
+        ],
+      },
+    },
+  });
+  const pr = parseRepoResponse(body, { repo: "acme/widget", numbers: [702] }, 5)!.links[0]!;
+  expect(pr.state.review).toBe("changes");
+  expect(pr.state.checks).toEqual({
+    passed: 14,
+    total: 15,
+    state: "fail",
+    failed: ["Vercel – web"],
+    failing: 1,
+  });
+  expect(pr.state.head).toBe("feat/apps-app");
+  expect(pr.state.project).toBeUndefined();
+});
+
+test("the query asks for the project Status unless told not to", () => {
+  expect(buildWorkQuery(one)).toContain('fieldValueByName(name: "Status")');
+  expect(buildWorkQuery(one, { projects: false })).not.toContain("projectItems");
+});
+
+test("isProjectScopeError recognises GitHub refusing the project scope and nothing else", () => {
+  const scope = {
+    errors: [
+      {
+        type: "INSUFFICIENT_SCOPES",
+        path: ["repository", "r0", "projectItems"],
+        message:
+          "Your token has not been granted the required scopes to execute this query. The 'projectItems' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes.",
+      },
+    ],
+  };
+  expect(isProjectScopeError(scope)).toBe(true);
+  expect(
+    isProjectScopeError({ errors: [{ type: "NOT_FOUND", message: "Could not resolve" }] }),
+  ).toBe(false);
+  expect(isProjectScopeError({ errors: [{ message: "Resource protected by SAML" }] })).toBe(false);
+  expect(isProjectScopeError({ data: {} })).toBe(false);
+  expect(isProjectScopeError(null)).toBe(false);
+});
+
+test("a token without read:project falls back to today's reading and stops asking for ten minutes", async () => {
+  let now = 1_000_000;
+  useCacheClock({ now: () => now });
+  const refused = JSON.stringify({
+    data: { repository: { nameWithOwner: "Acme/Widget", r0: null } },
+    errors: [
+      {
+        type: "INSUFFICIENT_SCOPES",
+        path: ["repository", "r0", "projectItems"],
+        message: "The 'projectItems' field requires one of the following scopes: ['read:project']",
+      },
+    ],
+  });
+  const fake = installFakeGh(join(dir, "bin"), {
+    "api graphql": [
+      { when: "projectItems", stdout: refused, code: 1 },
+      { stdout: JSON.stringify(answerOf(issueNode(undefined))) },
+    ],
+  });
+  process.env.PATH = fake.env.PATH;
+  const key = linkCacheKey("Acme/Widget#691")!;
+  const queryOf = (call: string[] | undefined) =>
+    call?.find((arg) => arg.startsWith("query=")) ?? "";
+
+  // The first read is refused once and read again without the board: the link still has its state.
+  const first = await readLiveState({ refs: ["Acme/Widget#691"] }, { now: () => now });
+  expect(fake.calls()).toHaveLength(2);
+  expect(queryOf(fake.calls()[0])).toContain("projectItems");
+  expect(queryOf(fake.calls()[1])).not.toContain("projectItems");
+  const reading = first.links.get(key)!;
+  expect(reading.stale).toBe(false);
+  expect(reading.value.state.title).toBe("repository: the product moves into apps/app");
+  expect(reading.value.state.project).toBeUndefined();
+
+  // Later reads inside ten minutes ask for no board: one query each, as before.
+  now += LINK_CACHE_MS;
+  await readLiveState({ refs: ["Acme/Widget#691"] }, { now: () => now });
+  expect(fake.calls()).toHaveLength(3);
+  expect(queryOf(fake.calls()[2])).not.toContain("projectItems");
+
+  // After the ten minutes it asks once more, in case the user has granted the scope since.
+  now += PROJECT_DENIED_MS;
+  await readLiveState({ refs: ["Acme/Widget#691"] }, { now: () => now });
+  expect(queryOf(fake.calls()[3])).toContain("projectItems");
+});
+
+test("a granted token reads the board in the same one query", async () => {
+  let now = 1_000_000;
+  useCacheClock({ now: () => now });
+  const fake = installFakeGh(join(dir, "bin"), {
+    "api graphql": {
+      stdout: JSON.stringify(
+        answerOf(
+          issueNode({
+            nodes: [
+              { project: { title: "Rendair v2" }, fieldValueByName: { name: "Ready for review" } },
+            ],
+          }),
+        ),
+      ),
+    },
+  });
+  process.env.PATH = fake.env.PATH;
+  const live = await readLiveState({ refs: ["Acme/Widget#691"] }, { now: () => now });
+  expect(fake.calls()).toHaveLength(1);
+  expect(live.links.get(linkCacheKey("Acme/Widget#691")!)?.value.state.project).toEqual({
+    status: "Ready for review",
+    title: "Rendair v2",
+  });
 });

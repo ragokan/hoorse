@@ -10,7 +10,7 @@ import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import { isRecord } from "@hoorse/protocol/guards";
 import type { WorkResolveResponse, WorkSearchResponse } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
-import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
+import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
@@ -1998,6 +1998,14 @@ export class HostStore {
       },
       (error) => {
         if (!current()) return;
+        if (error instanceof UnsupportedPluginMethodError) {
+          batch(() => {
+            this.setHidden([]);
+            this.setProjectReadError("hidden", null);
+          });
+          this.saveReplica();
+          return;
+        }
         this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       },
     );
@@ -2531,6 +2539,7 @@ export class HostStore {
   private onStatus(status: string) {
     if (this.disposed) return;
     if (status === "online") {
+      this.api.resetUnsupportedMethods();
       this.connectionEpochSignal.update((epoch) => epoch + 1);
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);
@@ -3599,6 +3608,12 @@ export class HostStore {
     try {
       result = await this.api.hiddenProjects(signal);
     } catch (error) {
+      if (error instanceof UnsupportedPluginMethodError) {
+        if (!this.disposed) this.setHidden([]);
+        this.setProjectReadError("hidden", null);
+        this.saveReplica();
+        return { projectIDs: [], rev: 0 };
+      }
       if (!signal?.aborted) this.setProjectReadError("hidden", error ?? new Error("Couldn't read hidden projects"));
       throw error;
     }

@@ -70,11 +70,23 @@ test("a reading maps to a snapshot: draft is open, failed names are kept, issues
     checks: "fail",
     failed: ["Build", "Lint"],
     review: "changes",
+    status: null,
     comments: 4,
     lastCommentBy: "alice",
     passed: 7,
     total: 9,
   });
+  // The project Status travels on pull requests and issues alike.
+  expect(
+    readingToSnapshot(
+      reading({ kind: "issue", state: { project: { status: "Ready for review" } } }),
+    ).status,
+  ).toBe("Ready for review");
+  expect(
+    readingToSnapshot(
+      reading({ state: { project: { status: "Code Review", title: "Rendair v2" } } }),
+    ).status,
+  ).toBe("Code Review");
   expect(readingToSnapshot(reading({ state: { state: "merged" } }))).toMatchObject({
     state: "merged",
     checks: null,
@@ -176,6 +188,35 @@ test("review: only approved and changes requested report, and only when they are
   expect(diff({ review: "approved" }, { review: "required" }).changes).toEqual({});
   expect(diff({ review: "approved" }, { review: "none" }).changes).toEqual({});
   expect(diff({ review: "changes" }, { review: null }).changes).toEqual({});
+});
+
+test("project status: a move between two Statuses reports under review for a pull request and comment for an issue", () => {
+  expect(diff({ status: "Todo" }, { status: "Code Review" }).changes).toEqual({
+    status: "Code Review",
+  });
+  expect(diff({ status: "Todo" }, { status: "Code Review" }, ["review"]).changes).toEqual({
+    status: "Code Review",
+  });
+  // An issue can only watch comment and close.
+  expect(diff({ status: "Todo" }, { status: "Done" }, ["comment", "close"]).changes).toEqual({
+    status: "Done",
+  });
+  // Neither subscribed: nothing.
+  expect(
+    diff({ status: "Todo" }, { status: "Done" }, ["checks", "merge", "close"]).changes,
+  ).toEqual({});
+});
+
+test("project status: same, first seen, cleared, or from a snapshot that never kept one reports nothing", () => {
+  expect(diff({ status: "Todo" }, { status: "Todo" }).changes).toEqual({});
+  // Added to a board, or the scope granted or lost between two reads, is not a move.
+  expect(diff({ status: null }, { status: "Todo" }).changes).toEqual({});
+  expect(diff({ status: "Todo" }, { status: null }).changes).toEqual({});
+  // A snapshot an older plugin stored has no status at all.
+  const old = snap();
+  delete old.status;
+  expect(diffSnapshots(old, snap({ status: "Todo" }), ALL, null).changes).toEqual({});
+  expect(diff(null, { status: "Todo" }).changes).toEqual({});
 });
 
 test("comment: a rise by someone else reports the added count and the newest author", () => {
@@ -298,6 +339,9 @@ test("mergeChanges keeps the newest checks and review, adds comments, and keeps 
     comments: { added: 1, by: null },
   });
   expect(mergeChanges({ closed: true }, {})).toEqual({ closed: true });
+  expect(mergeChanges({ status: "Todo" }, { status: "Code Review" })).toEqual({
+    status: "Code Review",
+  });
   expect(mergeChanges({ comments: { added: 1, by: "a" } }, { gone: true })).toEqual({
     comments: { added: 1, by: "a" },
     gone: true,
@@ -308,6 +352,7 @@ test("hasChanges and limitChanges", () => {
   expect(hasChanges({})).toBe(false);
   expect(hasChanges({ review: "approved" })).toBe(true);
   expect(hasChanges({ merged: true })).toBe(true);
+  expect(hasChanges({ status: "Done" })).toBe(true);
   expect(hasChanges({ closed: true })).toBe(true);
   expect(hasChanges({ comments: { added: 1, by: null } })).toBe(true);
   const all = {
@@ -318,6 +363,9 @@ test("hasChanges and limitChanges", () => {
   };
   expect(limitChanges(all, ["review", "merge"])).toEqual({ review: "approved", merged: true });
   expect(limitChanges(all, [])).toEqual({});
+  expect(limitChanges({ status: "Done" }, ["review"])).toEqual({ status: "Done" });
+  expect(limitChanges({ status: "Done" }, ["comment"])).toEqual({ status: "Done" });
+  expect(limitChanges({ status: "Done" }, ["checks", "merge", "close"])).toEqual({});
   expect(limitChanges({ closed: true }, ["close"])).toEqual({ closed: true });
   expect(limitChanges({ closed: true }, ["merge"])).toEqual({});
   // The watch ending for good is told whatever was subscribed, and alone it is a change.

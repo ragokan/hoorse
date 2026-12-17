@@ -18,9 +18,10 @@
 // "@hoorse:dev/composer-btw" (JSON array of "empty" | { "error": string }) scripts that many session.generate
 // answers ("empty": OpenCode's 200 with no text; { "error" }: its 503 ServiceUnavailableError message) before
 // the fixture's own answer: ["empty"] empties the first /btw answer and lets a Retry answer.
-// Storage "@hoorse:dev/composer-hash" (JSON { gh?, repos?, items, complete?, resolveDelayMs? }) answers the `#` list
+// Storage "@hoorse:dev/composer-hash" (JSON { gh?, repos?, items, complete?, resolveDelayMs?, oldPlugin? }) answers the `#` list
 // (`work.search`) and a send's lookup (`work.resolve`) from `items`, newest first, as the plugin would: `repos` is how many
-// GitHub repositories the folder holds (default 1), `gh` the host's gh status, `complete` what `work.resolve` says of its read.
+// GitHub repositories the folder holds (default 1), `gh` the host's gh status, `complete` what `work.resolve` says of its read,
+// `oldPlugin` makes both methods refuse as an older plugin does.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
@@ -253,6 +254,8 @@ interface HashFixture {
   resolveDelayMs?: number;
   /** How long `work.search` takes, so a test can type on while the last answer is still awaited. */
   searchDelayMs?: number;
+  /** The plugin predates `work.search` and `work.resolve`: both refuse with OpenCode's unknown-method error. */
+  oldPlugin?: boolean;
 }
 
 /** The plugin's `work.search` and `work.resolve` over fixed items: a number's start or a title's part matches, the exact number first. */
@@ -260,6 +263,13 @@ function installHashFixture(core: Core, fixture: HashFixture) {
   const repos = fixture.repos ?? 1;
   const gh = fixture.gh ?? "ok";
   fixtureTransport(core).addRpcHandler(async (method, input) => {
+    if (fixture.oldPlugin && (method === "work.search" || method === "work.resolve")) {
+      throw new FakeCallError(400, {
+        _tag: "RpcError",
+        type: "rpc.method_not_found",
+        message: `Unknown RPC method: opencode-improved.${method}`,
+      });
+    }
     if (method === "work.search") {
       if (fixture.searchDelayMs) await new Promise((resolve) => setTimeout(resolve, fixture.searchDelayMs));
       if (gh !== "ok") return { output: { gh, repos: 0, searched: 0, failed: 0, items: [] } };

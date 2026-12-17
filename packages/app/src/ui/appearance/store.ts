@@ -2,8 +2,8 @@
 // `@hoorse:app-settings`, applied with `setTheme`.
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
-import { isNative, isPhoneIdiom } from "../../app/platform/form-factor";
-import { bindPhoneWeights, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
+import { isNative } from "../../app/platform/form-factor";
+import { bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -44,8 +44,10 @@ const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
-// The weights module reads the phone idiom through this binding: phones draw text 50 heavier, code unchanged.
-bindPhoneWeights(() => isPhoneIdiom);
+/** The saved Font weight step alone (tracked): its own computed lets one change re-run only weight readers, not every settings read. */
+const textWeightOffset = computed(() => settings().textWeightOffset);
+// The weights module reads that one bound value; code readers never call it.
+bindWeightOffset(textWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */
@@ -233,7 +235,8 @@ function applyNow() {
   }
   const uiFamily = uiFont().family;
   const monoFamily = monoFont().family;
-  const key = JSON.stringify([s, uiFamily, monoFamily]);
+  // The theme reads these settings only: a Font weight change reapplies weights without rebuilding the theme.
+  const key = JSON.stringify([s.theme, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
   if (key !== appliedKey) {
     appliedKey = key;
     setTheme(buildNshTheme({ settings: s, uiFamily, monoFamily, sizeInput: SIZE_INPUT }));

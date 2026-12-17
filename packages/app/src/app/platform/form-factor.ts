@@ -25,8 +25,6 @@ export const isMobilePlatform: boolean = !platform.desktop;
  */
 export const isMacOS: boolean = platform.os === "macos";
 
-/** The phone idiom: iPhone and Android phones (not iPad, tablets or the Mac). Decided once at startup. */
-export const isPhoneIdiom: boolean = platform.idiom === "phone";
 
 /**
  * The window is narrower than 600 pt. Reactive. The width is read in one

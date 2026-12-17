@@ -1,4 +1,4 @@
-// Frames of hiding projects: the Project picker before and after the throwaway rule, its Hide button and toast, and
+// Frames of hidden projects: the Project picker before and after the throwaway rule, and
 // Settings › Projects' Hidden projects with Show. A screenshots-only run (skipped by the headless sweep):
 //   mkdir -p artifacts/hide-temp-projects && nsh test --target web src/features/new-session/hidden-projects.screens.test.tsx
 // The phone frames are the same width-compact layout at 390 pt (`--target web` takes desktop platforms only); the
@@ -15,7 +15,6 @@ const WINDOWS = {
 };
 
 const option = (id: string) => `id:new-workspace-project-picker-option-srv_fixture:${id}`;
-const hide = (id: string) => `id:new-workspace-project-picker-hide-${id}`;
 
 async function launch(window: (typeof WINDOWS)[keyof typeof WINDOWS], mode: string, route: object) {
   const app = await open("../../../dev/HiddenProjectsApp.tsx", {
@@ -41,7 +40,7 @@ async function openPicker(app: App, ready: string) {
 }
 
 for (const [name, window] of Object.entries(WINDOWS)) {
-  test(`${name}: the Project picker before and after the throwaway rule, then Hide and Undo`, async () => {
+  test(`${name}: the Project picker before and after the throwaway rule`, async () => {
     const before = await launch(window, "before", { kind: "new", hostId: "local" });
     await openPicker(before, option("prj_hard"));
     expect(before.shows(option("prj_b20"))).toBe(true);
@@ -53,25 +52,13 @@ for (const [name, window] of Object.entries(WINDOWS)) {
 
     const after = await launch(window, "after", { kind: "new", hostId: "local" });
     await openPicker(after, option("prj_verify"));
-    // The throwaway folders are gone; b20 and verify (under ~/.local/state) stay, each with a Hide button.
+    // The throwaway folders are gone; b20 and verify (under ~/.local/state) stay, with no Hide control in the picker.
     for (const id of ["prj_hard", "prj_imgtest", "prj_smoke", "prj_scratch_1", "prj_session_dir"]) expect(after.count(option(id))).toBe(0);
-    await after.waitFor(hide("prj_b20"));
+    expect(after.count("id:new-workspace-project-picker-hide-prj_b20")).toBe(0);
     await after.screenshot(`${OUT}/${name}-2-picker-after.png`);
     await after.scroll(option("prj_b20"), 600);
     await after.wait(400);
     await after.screenshot(`${OUT}/${name}-2b-picker-after-scrolled.png`);
-    await after.press(hide("prj_verify"));
-    await after.waitUntil(() => !after.shows(option("prj_verify")));
-    await after.waitFor("text:Undo");
-    await after.wait(300);
-    await after.screenshot(`${OUT}/${name}-3-hide-and-toast.png`);
-    // Undo shows it again; the toast press closed the picker, so open it to see the project back.
-    await after.press("text:Undo");
-    await after.wait(500);
-    // The phone's sheet stays open under the toast; the desktop popover closes.
-    if (!after.shows(option("prj_b20"))) await openPicker(after, option("prj_verify"));
-    else await after.waitFor(option("prj_verify"));
-    await after.screenshot(`${OUT}/${name}-4-undo.png`);
     after.dispose();
   }, 120000);
 

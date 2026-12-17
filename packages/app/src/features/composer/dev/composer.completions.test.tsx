@@ -389,6 +389,21 @@ describe("completions.test", () => {
       app.dispose();
     });
 
+    test("an older plugin's unknown work.search shows one update line, and a second # does not ask again", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS, oldPlugin: true }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "Fix #");
+      await app.waitFor("text:Update Hoorse on this host to search issues");
+      expect(app.texts()).not.toContain("Unknown RPC method: opencode-improved.work.search");
+      expect(rpc(app, "search").length).toBe(1);
+      await app.clear("id:message-input");
+      await app.waitFor("id:composer-autocomplete", { state: "gone" });
+      await app.type("id:message-input", "#");
+      await app.waitFor("text:Update Hoorse on this host to search issues");
+      expect(rpc(app, "search").length).toBe(1);
+      app.dispose();
+    });
+
     test("on a phone the rows are 44 pt tall and a tap picks", async () => {
       const app = await open(ENTRY, withHash({ items: TWO, repos: 2 }, { platform: "android", width: 412, height: 915, safeArea: { top: 24, bottom: 24 } }));
       await app.waitFor("id:message-input");

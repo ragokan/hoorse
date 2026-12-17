@@ -213,6 +213,34 @@ worktrees have work shows even when it is clean itself. The fields (`worktrees`,
 optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
 own, still draws.
 
+## Links
+
+A link's row is its number and title, with its status after the title where it fits and under it where it does not. The
+status is what `work.state` read from GitHub, in the one query per repository:
+
+- **A pull request** says its state in words: Draft, Ready (open, no review decision), Review required, Changes requested,
+  Approved, Merged or Closed, and for an open or draft one the number of failing checks ("Changes requested · 1 failing"),
+  then the checks' dot (or ring while they run) and `passed/total`. The Repository section's PR row says the same.
+- **An issue** says its project Status when it is on a GitHub Projects (v2) board and the board has one ("Ready for review"),
+  then the merged/total count of its nested pull requests. An issue on no board, or whose board has no Status, shows what it
+  always did: the count with nested links, "Closed" when closed, else nothing. The first board item that has a Status wins; a
+  closed issue says "Closed" (alone, without children). The Status text is one line of at most 60 characters.
+- **The project Status needs the token's `read:project` scope** (`gh auth refresh -s read:project`, which the user runs). A token
+  without it makes GitHub refuse the field: the plugin reads that refusal from the answer, reads the repository again without
+  the board in that same call (the only read that is ever repeated) and leaves the board out for 10 minutes before it asks
+  again. The card then shows today's display with no hint and no error. A `project` scope includes it.
+
+The row's width decides where the status goes: a row body of 440 pt or more keeps it beside the title; a narrower one (the 240 pt
+column and popover, the 380 pt tab, the phone sheet) puts a status that has words on a second line under the title. The failing
+count leaves the words ("Changes requested", the red dot and `14/15` still say it) where an estimate of the text's width says the line
+cannot hold it; the unfolded link and the row's accessibility label always have it, and the words then give way to an ellipsis. A status with figures only ("0/1") or one word ("Closed") stays at the right. The choice is the
+body's own measured width, the same in both layouts, so it cannot flip back and forth.
+
+A nested link's title drops the part it shares with its parent's, unless only a reference or punctuation would be left: a pull
+request titled "<issue title> (#691)" shows its whole title, not "(#691)". An unfolded link lists every field it has: the project
+Status and its board, the checks (with the failing names, up to 3, and "+N" for more), the review, the merge state, the head and
+base branches, who linked it and its watches.
+
 ## Watches
 
 An item `edit_work_items` adds takes a `watch`: the events the plugin reports into the session while it
@@ -222,9 +250,13 @@ watched item with one `gh api graphql` per repository a minute and says nothing 
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
 
+A change of the project Status (from one Status to another, not from or to none: a board added or the scope granted is not a
+move) counts under `review` for a pull request and under `comment` for an issue, and reads "project status: <name>", the name
+sanitised like a check name. The Status rides on the same query as the rest.
+
 A change reaches the session as one synthetic message, at most one per item every 5 minutes. It
 queues behind a running turn, wakes an idle session and never interrupts one. The text is fixed and
-holds only what GitHub reported (logins and check names are sanitised; titles, comment bodies and
+holds only what GitHub reported (logins, check names and project Status names are sanitised; titles, comment bodies and
 branch names never appear). It says it is not from the user and approves nothing, and it is an
 automatic input, so it never renews Claude's auto-resume budget.
 

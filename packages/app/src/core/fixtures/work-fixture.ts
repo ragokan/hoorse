@@ -34,6 +34,8 @@ export const WORK_IDS = {
   long: "ses_fx_work_long",
   /** The long session's subagent, with a pending permission of its own. Seeded with `long`. */
   longChild: "ses_fx_work_long_child",
+  /** A session whose links carry what the card reads from GitHub now: a project Status, a pull request's review and failing checks. Seeded only with `status`. */
+  status: "ses_fx_work_status",
 } as const;
 
 const MIN = 60_000;
@@ -77,6 +79,13 @@ export const WORK_FIXTURE = {
   long: {
     sessionID: WORK_IDS.long,
     title: "Long rows",
+    directory: "/Users/demo/code/rendair",
+    projectID: "prj_rendair",
+    parentID: undefined as string | undefined,
+  },
+  status: {
+    sessionID: WORK_IDS.status,
+    title: "Invoice export",
     directory: "/Users/demo/code/rendair",
     projectID: "prj_rendair",
     parentID: undefined as string | undefined,
@@ -345,6 +354,108 @@ export function workLongState(now: number): WorkStateResponse {
         added: 12,
         removed: 3,
         pr: { ref: "rendair/rendair#677", number: 677, state: "merged", url: "https://github.com/rendair/rendair/pull/677", title: "Task 5: #677 hand-tested on a preview, merged with the sign-in redirect and the Turnstile test secret restored" },
+      },
+    },
+    gh: "ok",
+  };
+}
+
+/** The status session's links: an issue on a board with its pull request, an issue on no board, an approved pull request and a draft. */
+export function workStatusRecord(now: number): WorkRecord {
+  const link = (number: number, kind: "issue" | "pr", title: string, ago: number, parent?: string) => ({
+    ref: `rendair/rendair#${number}`,
+    kind,
+    title,
+    added: now - ago * MIN,
+    agent: "Build",
+    ...(parent ? { parent } : {}),
+  });
+  return {
+    v: 1,
+    sessionID: WORK_IDS.status,
+    rev: 1,
+    links: [
+      link(691, "issue", "Billing: the invoice export moves into the reports app", 40),
+      link(702, "pr", "Billing: the invoice export moves into the reports app (#691)", 32, "rendair/rendair#691"),
+      link(688, "issue", "Invoices: retry the failed email sends", 30),
+      link(699, "pr", "Reports: keep the CSV header order stable", 20),
+      link(704, "pr", "Reports: lay out the PDF with the new tax lines", 10),
+    ],
+    needs: [],
+  };
+}
+
+/** The status session's work.state: what GitHub says about those links, and a clean checkout on main. */
+export function workStatusState(now: number): WorkStateResponse {
+  const url = (kind: "issues" | "pull", number: number) => `https://github.com/rendair/rendair/${kind}/${number}`;
+  const nodes = (passed: number, failing: number, pending = 0) => ({ passed, total: passed + failing + pending });
+  return {
+    links: {
+      "rendair/rendair#691": {
+        title: "Billing: the invoice export moves into the reports app",
+        state: "open",
+        url: url("issues", 691),
+        project: { status: "Ready for review", title: "Rendair v2" },
+        fetched: now,
+        stale: false,
+      },
+      "rendair/rendair#702": {
+        title: "Billing: the invoice export moves into the reports app (#691)",
+        state: "open",
+        url: url("pull", 702),
+        review: "changes",
+        merge: "review",
+        head: "billing/reports-app",
+        base: "main",
+        checks: { ...nodes(14, 1), state: "fail", failed: ["Preview deploy – web"], failing: 1 },
+        fetched: now,
+        stale: false,
+      },
+      "rendair/rendair#688": {
+        title: "Invoices: retry the failed email sends",
+        state: "open",
+        url: url("issues", 688),
+        fetched: now,
+        stale: false,
+      },
+      "rendair/rendair#699": {
+        title: "Reports: keep the CSV header order stable",
+        state: "open",
+        url: url("pull", 699),
+        review: "approved",
+        merge: "ready",
+        head: "reports/csv-order",
+        base: "main",
+        checks: { ...nodes(9, 0), state: "pass" },
+        fetched: now,
+        stale: false,
+      },
+      "rendair/rendair#704": {
+        title: "Reports: lay out the PDF with the new tax lines",
+        state: "draft",
+        url: url("pull", 704),
+        review: "none",
+        merge: "draft",
+        head: "reports/pdf-tax",
+        base: "main",
+        checks: { ...nodes(3, 0, 6), state: "pending" },
+        fetched: now,
+        stale: false,
+      },
+    },
+    repo: {
+      kind: "tree",
+      checkout: {
+        path: "/Users/demo/code/rendair",
+        name: "rendair",
+        rel: ".",
+        branch: "main",
+        upstream: "origin/main",
+        ahead: 0,
+        behind: 0,
+        files: 0,
+        added: 0,
+        removed: 0,
       },
     },
     gh: "ok",
@@ -638,12 +749,14 @@ export interface WorkFixtureOptions {
   long?: boolean;
   /** Seeds the clip session (WORK_IDS.clip): long one-line text that truncates in the card. Default false. */
   clip?: boolean;
+  /** Seeds the status session (WORK_IDS.status): a project Status, a pull request's review and failing checks. Default false. */
+  status?: boolean;
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.nested ? [WORK_FIXTURE.nested] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.nested ? [WORK_FIXTURE.nested] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : []), ...(options.status ? [WORK_FIXTURE.status] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -699,6 +812,11 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
       const session = transport.sessions.get(id)!;
       transport.timelines.set(id, { messages: fixtureTodoTurn(minute - 2 * MIN, workTasks(options.tasks)), pending: [], info: session });
     }
+  }
+  if (options.status) {
+    const status = transport.sessions.get(WORK_IDS.status)!;
+    setMetadata(status, workStatusRecord(now));
+    transport.workStates.set(WORK_IDS.status, workStatusState(now));
   }
   if (options.clip) {
     const clip = transport.sessions.get(WORK_IDS.clip)!;

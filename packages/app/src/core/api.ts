@@ -46,9 +46,18 @@ export class ApiError extends Error {
 /** The plugin does not know the method (an older host): feature-detect with this. */
 export class UnsupportedPluginMethodError extends ApiError {
   constructor(method: string) {
-    super(`The host does not support ${method}.`, 400, "method_not_found");
+    super("Update Hoorse on this host to use this feature.", 400, "method_not_found", { method });
     this.name = "UnsupportedPluginMethodError";
   }
+}
+
+/** OpenCode's plugin RPC route answer for a method the plugin does not register. */
+function isUnknownPluginMethod(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  const data = error.data as { type?: unknown; code?: unknown; data?: { code?: unknown } } | undefined;
+  const code = data?.data?.code ?? data?.code;
+  if (data?.type === "rpc.method_not_found" || code === "method_not_found" || code === "unknown_method") return true;
+  return /unknown rpc method|method not found/i.test(error.message);
 }
 
 export function isNotFound(error: unknown): boolean {
@@ -140,7 +149,15 @@ export interface ArchiveInspection {
 }
 
 export class OpenCodeApi {
+  /** Plugin methods refused as unknown on this connection; forgotten when the host reconnects. */
+  private readonly unsupportedMethods = new Set<string>();
+
   constructor(private readonly transport: HostTransport) {}
+
+  /** Allows refused plugin methods to be asked again after the host reconnected. */
+  resetUnsupportedMethods(): void {
+    this.unsupportedMethods.clear();
+  }
 
   /** A native route. Throws ApiError on non-2xx; returns parsed JSON or undefined (204). */
   async native<T = unknown>(method: HttpMethod, path: string, options: CallOptions = {}): Promise<T> {
@@ -214,6 +231,7 @@ export class OpenCodeApi {
 
   /** An opencode-improved plugin RPC: `POST /api/rpc/opencode-improved/<method>` → `output`. */
   async rpc<T = unknown>(method: string, input: unknown, dir?: string, signal?: AbortSignal): Promise<T> {
+    if (this.unsupportedMethods.has(method)) throw new UnsupportedPluginMethodError(method);
     try {
       const envelope = await this.native<{ output: T }>("POST", `/api/rpc/opencode-improved/${method}`, {
         body: { input },
@@ -222,8 +240,10 @@ export class OpenCodeApi {
       });
       return envelope?.output as T;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && /method not found/i.test(error.message))
+      if (isUnknownPluginMethod(error)) {
+        this.unsupportedMethods.add(method);
         throw new UnsupportedPluginMethodError(method);
+      }
       throw error;
     }
   }

@@ -68,8 +68,8 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
 `scratch-*` projects are its own projectless sessions, left out of `project.list` already.
 
 - **Hidden** is the user's choice. `projects.hide` keeps the IDs in plugin storage (`projects/hidden`),
-  so every device of a host reads the same set. Hide is in the picker's rows and Settings › Projects; Show
-  is under Hidden projects there, and in the picker's Undo.
+  so every device of a host reads the same set. Hide is in Settings › Projects; Show is under Hidden
+  projects there, and opening a hidden project's folder restores it.
 - **Throwaway** is the host's call, since paths are host paths. `projects.list` marks a row `temporary`
   when its canonical directory is inside a temp root (`/tmp`, `/private`, `/var` and the host process's
   `$TMPDIR`, each also by its real path) or has a whole segment named `tmp`, `.tmp`, `temp` or `.temp`

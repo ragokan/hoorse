@@ -151,6 +151,15 @@ test("trimSharedPrefix drops the parent's shared leading words and separator", (
   expect(trimSharedPrefix("a b", "a b")).toBe("a b");
 });
 
+test("trimSharedPrefix keeps the whole title when only a reference or punctuation would be left", () => {
+  const parent = "repository: the product moves into apps/app";
+  expect(trimSharedPrefix(parent, `${parent} (#691)`)).toBe(`${parent} (#691)`);
+  expect(trimSharedPrefix(parent, `${parent} - #691`)).toBe(`${parent} - #691`);
+  expect(trimSharedPrefix(parent, `${parent} · acme/widget#12`)).toBe(`${parent} · acme/widget#12`);
+  // A reference next to words is still a rest.
+  expect(trimSharedPrefix(parent, `${parent} (#691) part 2`)).toBe("(#691) part 2");
+});
+
 test("checksLabel formats passed over total and hides absent or empty checks", () => {
   expect(checksLabel({ passed: 9, total: 9, state: "pass" })).toBe("9/9");
   expect(checksLabel({ passed: 0, total: 3, state: "fail", failed: ["e2e"] })).toBe("0/3");

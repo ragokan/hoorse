@@ -87,6 +87,8 @@ export function errorCode(error: unknown): string | undefined {
 }
 
 const ERROR_LABELS: Record<string, string> = {
+  method_not_found: "Update Hoorse on this host to use this feature.",
+  unknown_method: "Update Hoorse on this host to use this feature.",
   config_update_incomplete: "Some settings may have been saved. Reload and check them before trying again.",
   revision_conflict: "The MCP selection changed. Refresh and try again.",
   permission_denied: "You do not have permission to perform this action.",

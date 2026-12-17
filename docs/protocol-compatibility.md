@@ -65,6 +65,15 @@ call to a method that left the allowlist gets the ordinary `not_allowed` bridge 
 method is not allowlisted") and the connection keeps serving. For coordinated removals, deploy the
 daemon that stops relying on the plugin methods or events before deploying the plugin that drops them.
 
+The plugin's own RPC route answers a method it does not know with HTTP 400,
+`{ _tag: "RpcError", type: "rpc.method_not_found", message: "Unknown RPC method: opencode-improved.<method>" }`.
+The app classifies that shape (and the shorter "Method not found: <method>") once in
+`OpenCodeApi.rpc` as `UnsupportedPluginMethodError` (code `method_not_found`) and remembers the
+refused method for that host connection, forgetting it on reconnect. Surfaces keep their existing
+state instead of showing the error: the composer's `#` list says "Update Hoorse on this host to search
+issues", `projects.hidden.list` falls back to no hidden projects, and mutations show the plain update
+message. New RPCs need no per-feature capability flag.
+
 The native allowlist drifts the same way: an app that edits an automation (`experimental.automation.update`) against a
 daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open.
 

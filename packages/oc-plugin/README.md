@@ -519,7 +519,10 @@ answer the app already sent as the user's own message, sends none, and `needs_us
 
 `work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
-for every session of the process. A work tree reports its own checkout, and the checkouts nested in it
+for every session of the process. A link's state carries a pull request's review, merge state, failing
+checks (`checks.failing`) and branches, and the Status of its GitHub Projects (v2) board item (`project`),
+which needs the token's `read:project` scope: a token without it is read again once without the board and
+left that way for 10 minutes ([Links](../../docs/work-card.md#links)). A work tree reports its own checkout, and the checkouts nested in it
 (a clone of another repository, or a worktree of one) when it holds any: then the answer is the
 folder's checkouts, the tree's own first when it has a GitHub remote and last otherwise. A folder that holds checkouts is scanned (`REPO_SCAN`:
 two levels, 64 repositories, hidden folders and `node_modules` skipped, cached for 5 minutes), and each

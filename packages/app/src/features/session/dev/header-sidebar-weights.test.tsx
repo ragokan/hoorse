@@ -1,6 +1,5 @@
 // The reading weights: the session header title draws 550; its subtitle, the sidebar row's title
-// and folder/branch line, the nav rows and the host callout draw at book (400), on the Mac and on Android. Phones draw
-// text 50 heavier (the phone idiom; code is unchanged), so the Android values below are the Mac's plus 50.
+// and folder/branch line, the nav rows and the host callout draw at book (400), on the Mac and on Android.
 //   nsh test src/features/session/dev/header-sidebar-weights.test.tsx
 import { type App, expect, open, test } from "nsh/test";
 
@@ -22,32 +21,31 @@ async function openSession(platform: "android" | "macos", width: number): Promis
 }
 
 for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
-  const w = (mac: number) => (platform === "android" ? mac + 50 : mac);
-  test(`${platform}: header title ${w(550)}, subtitle, row title and folder ${w(400)}`, async () => {
+  test(platform + ": header title 550, subtitle, row title and folder 400", async () => {
     const app = await openSession(platform, width);
-    expect(app.spanStyle("id:session-header >> text:Explain the event bus >> nth=0").fontWeight).toBe(w(550));
-    expect(app.spanStyle("id:workspace-header-subtitle >> text:aurora >> nth=0").fontWeight).toBe(w(400));
-    expect(app.spanStyle("id:sidebar-session-row-ses_fx_idle >> text:Explain the event bus >> nth=0").fontWeight).toBe(w(400));
-    expect(app.spanStyle("id:sidebar-workspace-project >> text:Aurora >> nth=0").fontWeight).toBe(w(400));
-    expect(app.spanStyle("id:sidebar-workspace-branch >> text:main >> nth=0").fontWeight).toBe(w(400));
+    expect(app.spanStyle("id:session-header >> text:Explain the event bus >> nth=0").fontWeight).toBe(550);
+    expect(app.spanStyle("id:workspace-header-subtitle >> text:aurora >> nth=0").fontWeight).toBe(400);
+    expect(app.spanStyle("id:sidebar-session-row-ses_fx_idle >> text:Explain the event bus >> nth=0").fontWeight).toBe(400);
+    expect(app.spanStyle("id:sidebar-workspace-project >> text:Aurora >> nth=0").fontWeight).toBe(400);
+    expect(app.spanStyle("id:sidebar-workspace-branch >> text:main >> nth=0").fontWeight).toBe(400);
     app.dispose();
   });
 
-  test(`${platform}: the sidebar's nav rows draw at ${w(400)}`, async () => {
+  test(platform + ": the sidebar's nav rows draw at 400", async () => {
     const app = await openSession(platform, width);
     for (const [id, label] of [["sidebar-new-agent", "New session"], ["sidebar-history", "History"], ["sidebar-automations", "Automations"], ["sidebar-machine", "Machine"]]) {
-      expect([label, app.spanStyle(`id:${id} >> text:${label} >> nth=0`).fontWeight]).toEqual([label, w(400)]);
+      expect([label, app.spanStyle(`id:${id} >> text:${label} >> nth=0`).fontWeight]).toEqual([label, 400]);
     }
     app.dispose();
   });
 
-  test(`${platform}: the sidebar's status group headings draw at ${w(450)}`, async () => {
+  test(platform + ": the sidebar's status group headings draw at 450", async () => {
     const app = await openSession(platform, width);
-    expect(app.spanStyle("id:sidebar-status-group-needs_input >> text:Needs You >> nth=0").fontWeight).toBe(w(450));
+    expect(app.spanStyle("id:sidebar-status-group-needs_input >> text:Needs You >> nth=0").fontWeight).toBe(450);
     app.dispose();
   });
 
-  test(`${platform}: a row's meta line draws its host, separator, folder and branch at one weight (${w(400)}) and one size`, async () => {
+  test(platform + ": a row's meta line draws its host, separator, folder and branch at one weight (400) and one size", async () => {
     const app = await openSession(platform, width);
     const row = "id:sidebar-session-row-ses_fx_remote_a";
     await app.waitFor(`${row} >> id:host-badge-buildbox`, { timeout: 10000 });
@@ -56,11 +54,11 @@ for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
       return [span.fontWeight, span.fontSize];
     };
     const host = style("id:host-badge-buildbox >> text:Build box");
-    expect(host[0]).toBe(w(400));
+    expect(host[0]).toBe(400);
     expect(style("id:sidebar-workspace-project >> text:ingest")).toEqual(host);
     expect(style("text:·")).toEqual(host);
     // The age on the title line takes the row's book weight too.
-    expect(app.spanStyle(`${row} >> id:sidebar-workspace-timestamp >> text:/\\w/ >> nth=0`).fontWeight).toBe(w(400));
+    expect(app.spanStyle(`${row} >> id:sidebar-workspace-timestamp >> text:/\\w/ >> nth=0`).fontWeight).toBe(400);
     app.dispose();
   });
 }

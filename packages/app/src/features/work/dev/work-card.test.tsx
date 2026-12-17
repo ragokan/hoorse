@@ -452,3 +452,39 @@ test("a need shows its message under the title, two lines at most, then the suba
     for (const key of [own("need_fx_long"), own("need_fx_long_short"), child, permission]) expect(box("work-need-" + key).height).toBeGreaterThan(row - 0.5);
   }
 });
+
+test("a link row shows its status: an issue's project Status, a pull request's review and failing checks, and the full title when only (#691) would be left", async () => {
+  using app = await start("status", "column");
+  await app.waitFor("id:work-link-rendair/rendair#702");
+  expect(app.shows("text:Ready for review")).toBe(true);
+  expect(app.shows("text:0/1")).toBe(true);
+  // The 240 pt column cannot hold "· 1 failing" beside the figures: the words keep the review, the red dot and 14/15 say the rest.
+  expect(app.shows("text:Changes requested")).toBe(true);
+  expect(app.shows("text:14/15")).toBe(true);
+  expect(app.shows("text:Approved")).toBe(true);
+  expect(app.shows("text:Draft")).toBe(true);
+  // The pull request is titled after its issue: stripping the parent's title would leave "(#691)".
+  expect(app.shows("text:Billing: the invoice export moves into the reports app (#691)")).toBe(true);
+  expect(app.shows("text:(#691)")).toBe(false);
+  // An issue on no board has no status at all.
+  expect(app.shows("id:work-link-rendair/rendair#688 >> id:work-link-status")).toBe(false);
+});
+
+test("an unfolded link shows every field: board status, checks with the failing names, review, branch", async () => {
+  using app = await start("status", "column");
+  await app.press("id:work-link-rendair/rendair#702");
+  await app.waitFor("id:work-link-details-rendair/rendair#702");
+  for (const text of ["Checks", "14/15 · 1 failing", "Preview deploy – web", "Changes requested", "billing/reports-app"]) expect(app.shows(`id:work-link-details-rendair/rendair#702 >> text:${text}`)).toBe(true);
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  expect(app.shows("id:work-link-details-rendair/rendair#691 >> text:Ready for review")).toBe(true);
+  expect(app.shows("id:work-link-details-rendair/rendair#691 >> text:Rendair v2")).toBe(true);
+});
+
+test("the phone sheet has the room for the failing count in words, beside the checks", async () => {
+  using app = await start("status", "sheet", 390, 844);
+  await app.waitFor("id:work-link-rendair/rendair#702");
+  expect(app.shows("text:Changes requested · 1 failing")).toBe(true);
+  expect(app.shows("text:14/15")).toBe(true);
+  expect(app.shows("text:Ready for review")).toBe(true);
+});

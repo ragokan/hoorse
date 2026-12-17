@@ -1,6 +1,7 @@
 // Appearance settings: the keys Settings › Appearance edits (defaults, bounds, parsing).
 // Pure: no nsh imports, so `bun` can run it (theme.json generation) and tests can call it.
 
+import { parseTextWeightOffset } from "../design/weights";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from "../tokens";
 
 /** The storage key of the app settings object. */
@@ -91,6 +92,8 @@ export interface AppearanceSettings {
   codeFontSize: number;
   /** 12–21 in half points: the Work card's own `base`, and the scale of its `xs`, `meta` and `sm` (`scaleWorkFontSize`); not the shared `text-size-*` tokens. */
   workFontSize: number;
+  /** -50…50 in steps of 50, added to text weights on top of the built-ins; code is never offset. 0 is the default. */
+  textWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
@@ -126,6 +129,7 @@ export const APPEARANCE_SETTING_KEYS = [
   "contentFontSize",
   "codeFontSize",
   "workFontSize",
+  "textWeightOffset",
   "chatWidth",
   "sidebarNavItems",
 ] as const satisfies readonly (keyof AppearanceSettings)[];
@@ -139,8 +143,8 @@ export type SizeInput = "pointer" | "touch";
  * finger (the phone's own sizes). Only these differ; every step derives from them (`scaleFontSize`, `scaleWorkFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
 };
 
 /** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
@@ -253,6 +257,7 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
     workFontSize:
       parseClampedFontSize(source.workFontSize, { min: MIN_WORK_FONT_SIZE, max: MAX_WORK_FONT_SIZE }) ??
       d.workFontSize,
+    textWeightOffset: parseTextWeightOffset(source.textWeightOffset) ?? d.textWeightOffset,
     chatWidth: parseChatWidth(source.chatWidth),
     sidebarNavItems: parseSidebarNavItems(source.sidebarNavItems),
   };

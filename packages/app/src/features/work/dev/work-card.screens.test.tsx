@@ -141,3 +141,20 @@ test("14 the branch total: work tree and nested checkouts, column and phone shee
     await shot(sheet, `14-${name}-sheet`);
   }
 });
+
+// Link status (the project Status, a pull request's review and failing checks): the Mac column and the phone sheet, rendair-shaped data.
+test("09 link status: Mac column", async () => {
+  using app = await frame("status", "column", 1280, 720);
+  await shot(app, "09-status-column");
+  await app.press("id:work-link-rendair/rendair#702");
+  await app.waitFor("id:work-link-details-rendair/rendair#702");
+  await shot(app, "09b-status-column-details");
+});
+
+test("10 link status: phone sheet 390 x 844", async () => {
+  using app = await frame("status", "sheet", 390, 844);
+  await shot(app, "10-status-sheet");
+  await app.press("id:work-link-rendair/rendair#691");
+  await app.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(app, "10b-status-sheet-details");
+});

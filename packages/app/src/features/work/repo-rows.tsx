@@ -7,7 +7,7 @@ import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type BranchPr, type 
 import { Icon, Pressable, cx } from "../../ui";
 import { WorkText, WorkTooltip } from "./text";
 import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, totalLabel, totalParts, trackingSuffix, uncommittedLabel } from "./format";
-import { LinkRowStatusValue } from "./link-row";
+import { LinkRowBody } from "./link-row";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
@@ -230,15 +230,14 @@ function TreePrRow(props: { pr: BranchPr; state: WorkStateResponse | null; touch
       onPress={() => props.onPress()}
     >
       <Glyph name="git-pull-request" />
-      <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
+      <LinkRowBody status={branchPrStatus(pr(), link())} stale={link()?.stale === true}>
         <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
           {`#${pr().number}`}
         </WorkText>
         <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
           {pr().title ?? link()?.title ?? "Pull request"}
         </WorkText>
-      </View>
-      <LinkRowStatusValue status={branchPrStatus(pr(), link())} stale={link()?.stale === true} />
+      </LinkRowBody>
     </Pressable>
   );
 }
