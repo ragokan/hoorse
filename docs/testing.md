@@ -333,7 +333,8 @@ home) as two shards: Bun's `--shard` weighs the files by `packages/oc-plugin/ci-
 (per-file milliseconds from the gate's `--timings` tables; refresh it from
 `~/.local/state/hoorse-ci/timings/plugin-*.json` when files move). The app jobs are the app check, a
 release-bundle build, the headless sweep (five shards, balanced by measured file time; they start
-beside the app check, which they do not read) and experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
+beside the app check, which they do not read, and leave out `native/harness/`, whose four files the app check runs)
+and experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
 `*.screens.test.*` set, on a simulator named "Hoorse NSH iPad" like `scripts/device-test.sh`).
 Packaging and signing never run there.
 
@@ -344,18 +345,33 @@ GitHub caches, all keyed by OS and architecture and never holding secrets (deplo
 `lint` refuses) and fails when the installed Bun is not the one named. `canary` resolves the
 current build of the GitHub `canary` release tag each run, and the Bun install cache
 (`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision; the
-NSH release tarball is keyed by the pinned SHA-256, and the Cargo
-registry and git checkouts (keyed by the Rust version and the `Cargo.lock` files) save from every
-run. The cargo target dir (`CARGO_TARGET_DIR`, incremental artifacts pruned before saving) and
-the Android SDK/AVD save only on push, never from PRs, and restore with fallbacks that keep the
-same OS, Rust version and NSH release - that split protects the 10 GB per-repo quota, which the
-target dirs (roughly 1-3 GB each for macOS, Android and iOS) and the SDK (roughly 2 GB) would
-otherwise eat from both sides. PRs restore the newest push cache. sccache was rejected for the
-target dir: NSH drives cargo itself, and a warm target cache also preserves build-script and
-incremental outputs that sccache does not cache.
-The `App check + build` job warms both runners into the pushed cache, the app's in `<target>` and
-`native/harness`'s in `<target>/harness`, the same split the sweep builds in; without the second, the shard that runs
-the four harness files builds it cold on every pull request.
+NSH release tarball is keyed by the pinned SHA-256 and holds only the extracted tarball.
+The macOS app jobs keep the Cargo state in **one entry**: the Cargo registry and git checkouts, NSH's home and the
+cargo target dir (incremental artifacts pruned before saving), keyed by the Rust version, the NSH release and the hashes
+of the lock and manifest files, with a fallback to the newest entry of the same OS, Rust version and NSH release.
+It saves only on push, never from PRs - that protects the 10 GB per-repo quota, which the target dirs (roughly 1-3 GB each
+for macOS, Android and iOS) and the SDK (roughly 2 GB) would otherwise eat from both sides - and only from the app check,
+after it has built every runner; the sweep shards restore it and never save. PRs restore the newest push cache. The Android
+SDK/AVD cache saves the same way.
+
+The state is one entry because a restore that mixes entries saved by different jobs, at different times, is cold:
+cargo recompiles whatever is older than its sources. The workflow used to save the registry, NSH's home and the target
+dir as three entries, each by the first job to finish. In run 50107043213 two of the three had been evicted, and sweep
+3/5 saved new ones 22 minutes after the target. Every later beta run restored that pair, and every shard rebuilt the
+runner for 6-9 minutes; restored whole, the same state builds it in 12 seconds (runs 50131036818 and 50111083047, shard 5).
+A shard with a `native/harness` file also built that runner, a separate NSH app in its own target subdirectory, beside the
+app's: two cold runner builds on the 3-vCPU runner took 29 minutes in the app check (run 50136310885), and past the 30-minute
+limit of a shard's first files, after which every file in it timed out (50136310885 shard 4, 50111083047 shard 2).
+
+An entry is immutable once saved, so a saver must hold the whole state. The app check builds the app's runner, then the
+harness's, and runs the four `native/harness` files itself (the sweep shards set `HOORSE_SWEEP_EXCLUDE=native/harness/`).
+Its limit is 60 minutes because a cold run did not finish in 40 (50111083047). Until a branch has a Cargo state, the jobs
+restore the three earlier entries at their exact keys; delete that fallback once `main` has its own.
+
+**A job that GitHub never gives a runner** ends `cancelled` after 15-70 minutes, with no runner and no steps ("The job was
+not acquired by Runner of type hosted even after multiple attempts", macOS arm64 capacity; `runner_id` is 0 on the job).
+The workflow does not cause it. Every run of the repository shares the macOS slots, so a beta push and a manual run starve
+each other. Re-run the failed jobs (`gh run rerun <id> --failed`); the passed ones and the caches stay.
 
 **The local gate** ([scripts/ci-local.ts](../scripts/ci-local.ts)) runs every job, including the
 root workspace jobs (format, typecheck, lint, knip, scripts, the protocol/client/server/CLI units,
