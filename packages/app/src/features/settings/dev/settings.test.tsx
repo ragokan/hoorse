@@ -189,6 +189,30 @@ test("Appearance: the Chat width menu sits under the size rows, saves per device
   again.dispose();
 });
 
+test("Appearance: the Work column width menu sits under Chat width, saves per device and survives a reload", async () => {
+  const base = at("appearance");
+  const app = await open(ENTRY, base);
+  await app.waitFor("id:appearance-work-width-trigger");
+  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Standard");
+  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
+  expect(top("appearance-chat-width-row") < top("appearance-work-width-row")).toBe(true);
+  await app.press("id:appearance-work-width-trigger");
+  await app.waitFor("id:appearance-work-width-option-wide");
+  for (const label of ["Narrow", "Standard", "Wide"]) expect(app.texts()).toContain(label);
+  await app.press("id:appearance-work-width-option-wide");
+  await app.waitUntil(() => settings(app).workWidth === "wide");
+  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Wide");
+  // The chat width is its own key: it stays at its default.
+  expect(settings(app).chatWidth).toBe("standard");
+  const stored = app.storage()["@hoorse:app-settings"];
+  app.dispose();
+
+  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
+  await again.waitFor("id:appearance-work-width-trigger");
+  expect(again.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Wide");
+  again.dispose();
+});
+
 test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference and persist theirs", async () => {
   const base = at("appearance");
   const seeded = JSON.stringify({ sidebarNavItems: [{ key: "automations", visible: false }] });
@@ -507,6 +531,7 @@ test("Appearance: corrupt stored JSON falls back to defaults and is rewritten; u
         contentFontSize: 999,
         codeFontSize: -5,
         chatWidth: "huge",
+        workWidth: "huge",
       }),
     },
   });
@@ -515,6 +540,7 @@ test("Appearance: corrupt stored JSON falls back to defaults and is rewritten; u
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
   expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
   expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
+  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Standard");
   expect(app.value("id:appearance-ui-size")).toBe("15");
   expect(app.value("id:appearance-content-size")).toBe("21");
   expect(app.value("id:appearance-code-size")).toBe("9");

@@ -232,7 +232,7 @@ describe("timeline.markdown.test", () => {
     }
   });
 
-  test("weights: text 350, bold, table headers and headings 550, code at the code face's 400", async () => {
+  test("weights: text 350, strong 500, table headers and headings 550, code at the code face's 400", async () => {
     const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:page-markdown");
     const weight = (text: string) => app.spanStyle(`id:page-markdown >> text:${text} >> nth=0`).fontWeight;
@@ -241,8 +241,8 @@ describe("timeline.markdown.test", () => {
     expect(weight("emphasis")).toBe(350);
     expect(weight("First item")).toBe(350);
     expect(weight("alpha")).toBe(350);
-    // `strong`, the browser's `th` and the headings take the theme's bold (550, nsh.json).
-    expect(weight("strong")).toBe(550);
+    // Strong text takes the theme's semibold (500); the headings and table headers stay bold (550).
+    expect(weight("strong")).toBe(500);
     expect(weight("Heading one")).toBe(550);
     expect(weight("Heading six")).toBe(550);
     expect(weight("Column")).toBe(550);
@@ -251,9 +251,8 @@ describe("timeline.markdown.test", () => {
     expect(weight("const label")).toBe(400);
   });
 
-  // Inline code draws at the code weight, but in a heading, bold text or a table header it keeps their bolder weight (the
-  // browser's `code` inherits its parent's weight). The native engine draws the same (CodeRenderer.m takes a bold face where the block's font
-  // is bold, StrongRenderer.m bolds the code in its run, CodeSpan.kt keeps a bold run's bold, table headers are bold).
+  // Inline code draws at the code weight, but in a heading, bold text or a table header it takes the code face's bold (600)
+  // (`code-weight.ts`), on every platform.
   const BOLD_CODE = ["head code", "strong code", "linked strong code", "quote code", "th code"];
   const LINK = "#fce566ff";
 
@@ -284,7 +283,7 @@ describe("timeline.markdown.test", () => {
     const look = ({ fontFamily, backgroundColor, fontWeight }: ReturnType<typeof style>) => ({ fontFamily, backgroundColor, fontWeight });
     for (const key of ["Ctrl", "C"]) expect([key, look(style(key))]).toEqual([key, look(style("Keys:"))]);
     expect(look(style("Shift"))).toEqual(look(style("bold")));
-    expect(style("Shift").fontWeight).toBe(550);
+    expect(style("Shift").fontWeight).toBe(500);
     app.dispose();
   });
 
@@ -304,13 +303,13 @@ describe("timeline.markdown.test", () => {
         ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough });
       const text = look(style("Inline"));
       for (const word of INLINE_TAGS) expect([word, look(style(word))]).toEqual([word, text]);
-      expect(style("html bold").fontWeight).toBe(550);
+      expect(style("html bold").fontWeight).toBe(500);
       expect(style("html italic").italic).toBe(true);
       expect(look(style("html code"))).toEqual(look(app.spanStyle("id:page-markdown >> text:inline code >> nth=0")));
       expect(style("html link").color).toBe(LINK);
       // A block tag is a paragraph break: the heading reads as text; a summary is a bold paragraph.
       expect(look(style("Html heading"))).toEqual(text);
-      expect(style("Summary title").fontWeight).toBe(550);
+      expect(style("Summary title").fontWeight).toBe(500);
       const texts = app.texts();
       expect(texts.some((value) => value.includes("Details body"))).toBe(true);
       expect(texts.some((value) => value.includes("cell a cell b"))).toBe(true);

@@ -129,7 +129,7 @@ export async function createDelegation(ctx: Context) {
   function wrap(native: Info): Info {
     return {
       ...native,
-      description: `${native.description}\n${waitGuidance}\nChildren needing input are reported to the parent. Delegated questions are intended for the parent: answer decisions you can make, and escalate human-only requests or decisions requiring the user. When answering pendingInput, retain its sessionID as requestSessionID, while routing through the delegated root. Completion and input notices wake an idle parent. A child reporting a Claude usage-limit error ("All accounts are spent; retry in N seconds") resumes automatically once accounts recover; do not replace or re-prompt it, and check it with the same tools.`,
+      description: `${native.description}\n${waitGuidance}\nChildren needing input are reported to you, and completion and input notices wake an idle parent. Answer the decisions you can make and escalate human-only requests and decisions for the user. To answer pendingInput, retain its sessionID as requestSessionID and route through the delegated root. A child reporting a Claude usage-limit error ("All accounts are spent; retry in N seconds") resumes by itself once accounts recover: do not replace or re-prompt it, check it with the same tools.`,
       output: {
         type: "object",
         properties: {
@@ -222,7 +222,8 @@ export async function createDelegation(ctx: Context) {
   const tools: Info[] = [
     {
       name: "subagent_wait",
-      description: `Wait for a recorded child by sessionID, or every child in a group, to settle. Returns early when a child needs input. Use ${delegationNames("subagent_status")} for its latest answer. Human-only forms still require the human. ${waitGuidance}`,
+      description:
+        "Wait for a recorded child by sessionID, or every child in a group, to settle. Returns early when a child needs input. Read its latest answer with subagent_status. Human-only forms still require the human.",
       input: {
         type: "object",
         properties: {
@@ -414,7 +415,7 @@ export async function createDelegation(ctx: Context) {
     },
     {
       name: "subagent_status",
-      description: `Read a descendant's native session, latest answer, pending forms and human-only permissions. With formID, read that form's complete native definition instead (read-only, human-only forms included; answering one still needs the human) from the delegated root's native subtree: ${delegationUsage("subagent_status", "{ sessionID: delegatedRoot, formID }")}. ${waitGuidance}`,
+      description: `Read a descendant's native session, latest answer, pending forms and human-only permissions. With formID, read that form's complete native definition instead (read-only, human-only forms included; answering one still needs the human) from the delegated root's native subtree: ${delegationUsage("subagent_status", "{ sessionID: delegatedRoot, formID }")}.`,
       input: {
         ...targetInput,
         properties: {

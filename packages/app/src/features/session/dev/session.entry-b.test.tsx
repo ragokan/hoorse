@@ -1083,4 +1083,46 @@ describe("session.chat-width.test", () => {
     expect(width - (fullColumn.x + fullColumn.width)).toBe(16);
     app.dispose();
   });
+
+  test("changing the Work column width re-lays out the column on a long chat at once, without remounting the transcript or losing its place", async () => {
+    const width = 1700;
+    // The real clock, not the test one: the repaint times below are wall time.
+    const app = await open("./Entry.tsx", {
+      platform: "macos",
+      width,
+      height: 900,
+      storage: { [ROUTE_KEY]: fixtureIds.longTimeline, ...windowOf(width, 900), [PANEL_KEY]: JSON.stringify({ agentListOpen: false }) },
+    });
+    await app.waitFor("id:session-screen");
+    await app.waitFor("id:message-input-surface");
+    await app.waitFor("text:Finish the loop conversion and run the whole suite.");
+    await app.waitFor("id:work-column >> id:work-card");
+    await app.scroll("id:agent-stream-list", -900);
+    const anchor = "text:Jitter trades a little average latency for far fewer thundering herds.";
+    await app.waitFor(anchor);
+    const inView = () => {
+      const view = app.layout(anchor)!;
+      const list = app.layout("id:agent-stream-list")!;
+      return !view.hidden && view.y + view.height > list.y && view.y < list.y + list.height;
+    };
+    expect(inView()).toBe(true);
+    // Standard, 264 pt on a window this wide, is today's column; the chat keeps its 900 pt beside it.
+    expect(app.layout("id:work-card")!.width).toBe(264);
+    const timings: Record<string, number> = {};
+    const before = app.workCounts();
+    for (const [choice, card] of [["narrow", 200], ["wide", 336], ["standard", 264]] as const) {
+      const started = performance.now();
+      await app.host.send("dev.session-appearance", { workWidth: choice });
+      await app.waitUntil(() => app.layout("id:work-card")?.width === card);
+      timings[choice] = Math.round(performance.now() - started);
+      expect(app.layout("id:work-column")!.width).toBe(card + 32);
+      expect(inView()).toBe(true);
+    }
+    const after = app.workCounts();
+    console.log(`WORK_WIDTH_LIVE ${JSON.stringify({ timings, before, after })}`);
+    // One bound value: three changes cost two commits each, and the transcript's rows are laid out again, not mounted again.
+    expect(after.commits - before.commits).toBeLessThanOrEqual(9);
+    expect(after.mountItems - before.mountItems).toBeLessThan(3 * 300);
+    app.dispose();
+  });
 });

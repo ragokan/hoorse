@@ -560,7 +560,7 @@ record write, which is where the 10 per session and 100 per host limits refuse, 
 the poller only trims. A merge, a close, ten readings that find nothing, or an archived session end a
 watch. A plugin older than this one rewrites the record without `watch`.
 
-The guidance on when to call `needs_user` (only for something the user really needs to read or do, never a question, progress or a decision the agent goes ahead on) and `edit_work_items`, when to watch, and not to repeat the
+The guidance on when to call `needs_user` (only for something the user must read or do, never a question or progress) and `edit_work_items`, when to watch, and not to repeat the
 items' URLs in a reply, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
@@ -576,14 +576,20 @@ has none of them.
 ## Delegation tools
 
 These read, wait, cancel and archive tools are Code Mode tools, not direct ones. `subagent_status`,
-`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and the native
-`models` form the `delegation` namespace (`src/delegation/code-mode.ts`, declared once in
+`subagent_wait`, `subagent_list`, `subagent_cancel`, `subagent_archive` and `peer_status` form the
+`delegation` namespace (`src/delegation/code-mode.ts`, declared once in
 `src/delegation-catalog/register.ts`). An agent calls them inside `execute`, for example
 `await tools.delegation.subagent_wait({ group })`; the plugin's tools return JSON text to parse.
-Each moved tool keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
-existing deny rule still hides it and refuses it, and is `pinned`: since OpenCode 2.6.0 the catalog
-lists only pinned tools with a signature and leaves every other tool to `search`
-(`src/delegation-catalog/code-mode-catalog.e2e.test.ts`). An
+Each keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
+existing deny rule still hides it and refuses it.
+
+Only `subagent_wait` and `subagent_status` are `pinned`. Since OpenCode 2.6.0 the catalog lists a
+pinned tool's whole signature in every request and leaves every other tool to `search`, naming the
+namespace with `(more: search)`; pinning all of them cost about 4,000 characters of every request,
+a subagent's included. An agent finds the rest with `search({ namespace: "delegation" })` and calls
+the path it returns (`src/delegation/code-mode.e2e.test.ts`). OpenCode's own `models` is not part of
+the namespace: it stays `tools.opencode.models`, where OpenCode's agent docs send agents, and the
+plugin only unpins it. An
 Agent that denies `execute` is listed the same tools directly, as `delegation_subagent_wait`
 and so on, so tool descriptions and attention notices name both spellings
 (`tools.delegation.subagent_wait` inside `execute`, `delegation_subagent_wait` when `execute` is
@@ -596,7 +602,11 @@ OpenCode records each nested call in the `execute` call's metadata
 steer joins the child's running turn at its next step, a queue waits for the child's current work
 and runs as a new turn, and an idle child starts a turn either way.
 
-`subagent` keeps OpenCode's native direct placement, and `subagent_send` keeps its direct name.
+`subagent` keeps OpenCode's native direct placement, and `subagent_send` keeps its direct name. A
+request without the `subagent` tool (a child at the depth limit) has no `subagent_send` either: it
+could only refuse there, so `src/delegation/send-hide.ts` drops it in context, compaction and
+generate requests, as `work/root-only.ts` does for the Work tools. Such a child still reaches its
+parent through its final answer, the question tool and `peer_send`.
 OpenCode assigns each nested Code Mode call a distinct `id` and preserves the outer
 `messageID`. Hoorse's working pill reads the native
 session tree and recorded edges, and completion rows use native `metadata.source: "subagent"`

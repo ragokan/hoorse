@@ -92,15 +92,31 @@ the other together: never a second copy, never a gap.
 ## Where it shows
 
 The card is a column only while the transcript keeps 720 pt beside it (`WORK_MIN_TRANSCRIPT` in
-`features/work/layout.ts`): the 240 pt card plus its 16 pt margins is 272 pt, so the content width
-beside the sidebar must be at least 992 pt. Below that, the header's Work button opens a popover. The
-button also hides and shows the column; see [Kept state](#kept-state).
+`features/work/layout.ts`): the column's width plus its 16 pt margins on both sides, plus 720 pt, is the content
+width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 240 pt column that is 992 pt. Below
+it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
 
-The column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
+Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
+a phone's compact layout) picks the column's width:
+
+| Choice   | Column                                  | Fits from (content beside the sidebar) |
+| -------- | --------------------------------------- | -------------------------------------- |
+| Narrow   | 200 pt                                  | 952 pt                                 |
+| Standard | 240 pt, 264 pt on a wide window (below) | 992 pt                                 |
+| Wide     | 336 pt                                  | 1088 pt                                |
+
+Standard is the default and draws the column as before the setting existed. Narrow and Wide are fixed widths. The
+fit rule uses the chosen width, so a Wide column on a window that has less than 1088 pt beside the sidebar falls back
+to the popover under the Work button, as a Standard one does below 992 pt, and a Narrow column keeps its place a
+little longer. The choice reaches `workLayout()` in `SessionScreen` through one bound value (`workWidth`, a computed
+over the saved settings that no theme token reads), so changing it re-lays out the column in place: the transcript and
+the card do not remount and nothing reloads. The popover keeps its 240 pt, and the tab and the sheet fill their body.
+
+The Standard column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
 width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
 sidebar (1616 pt) gets 264. It is a function of the content width alone, so a window resize changes it with the
-layout and nothing animates. The popover keeps 240 pt, and the tab and the sheet fill their body. The 900 pt is the
-Standard chat width, not the Chat width setting, so a Wide or Wider chat does not move the threshold.
+layout and nothing animates. The 900 pt is the Standard chat width, not the Chat width setting, so a Wide or Wider
+chat does not move the threshold. Narrow and Wide do not take this step.
 
 | Situation                      | Placement                                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -118,7 +134,9 @@ tasks don't touch. A subagent has no card, so its tasks never make a column (Ses
 
 Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card
 size: 16 px on a pointer (a point over the Interface size's 15), 15 px, the phone's own sizes, on a touch device. The shared
-ramp is not touched, and a detail row's 21 pt height grows with the card's `xs`. See [design](design.md#components-and-hierarchy).
+ramp is not touched, and a detail row's 21 pt height grows with the card's `xs`. Its rows draw at book (400), the chat's
+reading weight; section headings stay medium (450 at 0), mono branch names keep code's 400 and row tooltips keep normal
+(300). See [design](design.md#components-and-hierarchy).
 
 The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
 leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
@@ -274,7 +292,9 @@ reads the session's `parentID` in a `session.hook`), so the model neither sees t
 OpenCode refuses a tool its request left out. A subagent that needs the user asks its parent with the
 question tool or raises a permission, and the root links its subagents' pull requests.
 The guidance below follows from that, since it is added only to requests that still have `needs_user`. A
-session lookup that fails hides the tools, because the card is the root's.
+session lookup that fails hides the tools, because the card is the root's. The block is under 1,000
+characters because every root request carries it: say a rule once, where it applies, and leave what a
+tool's description already says to the description.
 
 A tool's description says what it does, and an agent reads it only when it already means to call the
 tool. When to call `needs_user` (never for a question) and `edit_work_items`, and when to watch, is in the system prompt

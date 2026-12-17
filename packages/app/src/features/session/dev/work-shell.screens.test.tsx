@@ -104,3 +104,44 @@ test("phone 390 x 844: header toggle count, Agent actions Work item, side panel 
   await app.waitFor("id:side-panel-sheet >> text:Repositories");
   await shot(app, "08-phone-sheet-work-390x844");
 }, 120_000);
+
+// The Work column width setting (Settings › Appearance › Layout) at 1440 and 1280 pt beside the default 304 pt sidebar, and at 1340 pt, where
+// Standard's column fits and Wide's does not. Saved to artifacts/work-card/width/.
+const widthShot = createShot(500, (name: string) => `artifacts/work-card/width/${name}.png`);
+const WIDTH_FRAMES = [
+  { width: 1440, height: 900, choices: ["narrow", "standard", "wide"] },
+  { width: 1340, height: 860, choices: ["standard", "wide"] },
+  { width: 1280, height: 800, choices: ["narrow", "standard", "wide"] },
+] as const;
+
+for (const frame of WIDTH_FRAMES) {
+  for (const choice of frame.choices) {
+    test(`Work column width ${choice} at ${frame.width} x ${frame.height}`, async () => {
+      const storage = { ...CARD, ...windowAt(frame.width, frame.height), "@hoorse:app-settings": JSON.stringify({ workWidth: choice }) };
+      using app = await openWork({ platform: "macos", width: frame.width, height: frame.height, storage }, frame);
+      await app.waitFor("id:header-work-button");
+      // A column where the width fits it, else the popover under the Work button, opened for the frame.
+      if (app.count("id:work-column") > 0) await app.waitFor("id:work-column >> text:Repositories");
+      else {
+        await app.press("id:header-work-button");
+        await app.waitFor("id:work-popover >> text:Repositories");
+      }
+      await app.hover("id:workspace-header-title");
+      await widthShot(app, `${frame.width}x${frame.height}-${choice}`);
+    }, 120_000);
+  }
+}
+
+test("Settings > Appearance > Layout: the Work column width row", async () => {
+  using app = await open("../../settings/dev/Entry.tsx", {
+    colorScheme: "dark",
+    platform: "macos",
+    width: 1200,
+    height: 800,
+    storage: { "@hoorse:dev/settings-route": JSON.stringify({ kind: "settings", page: "appearance" }) },
+  });
+  await app.waitFor("id:appearance-work-width-trigger");
+  await app.press("id:appearance-work-width-trigger");
+  await app.waitFor("id:appearance-work-width-option-wide");
+  await widthShot(app, "settings-work-column-width");
+}, 120_000);

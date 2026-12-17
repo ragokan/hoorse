@@ -1,5 +1,5 @@
-// Frames of the stream's bold (text 550, code in it 600): the Markdown page (bold text, a heading, a table, code inside
-// bold) and the fixture session's reply. A screens test: the sweep skips it.
+// Frames of the stream's bold (strong text 500, headings and table headers 550, code in them 600): the Markdown page
+// (bold text, a heading, a table, code inside bold) and the fixture session's reply. A screens test: the sweep skips it.
 //   nsh test --target web --browser <chrome-headless-shell> --filter macos src/features/timeline/dev/chat-bold.screens.test.tsx
 //   sh scripts/device-test.sh android src/features/timeline/dev/chat-bold.screens.test.tsx --filter android   (saves to artifacts/mobile/android/)
 import { type App, open, test } from "nsh/test";

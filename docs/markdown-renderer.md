@@ -2,6 +2,10 @@
 
 The [NSH timeline renderer](../packages/app/src/features/timeline/markdown/markdown.tsx) uses TextView.
 
+## Weights
+
+Strong text draws semibold (500 at Font weight 0, following the setting) and is set explicitly on every platform so native engines do not fall back to their own bold face. Headings and table headers stay bold (550), body text and question cards' question text draw at the chat body's book (400, in the stream too), and inline code inside bold keeps the code face's bold (600). HTML `<b>`, `<strong>` and `<summary>` normalize to strong.
+
 ## Block spacing
 
 Use the shared block gap: 12 below `md`, 16 from `md` up. Do not add margins per block type. See [stream performance](agent-stream-performance.md) for transcript and list behavior.

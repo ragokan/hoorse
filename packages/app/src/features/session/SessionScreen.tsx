@@ -50,7 +50,7 @@ import {
 } from "../../core";
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
-import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
+import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass, workWidth } from "../../ui";
 import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, createSessionTasks, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "../composer/folder-drag";
@@ -569,6 +569,7 @@ export function SessionView(props: SessionViewProps) {
       panelShowing: current ? sidePanelShowing(current) : false,
       contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
       cardHidden: cardHidden(props.hostId, props.sessionId),
+      workWidth: workWidth(),
     };
   };
   // The session's tasks. A wide window draws them as the Work column's Tasks section, and its Composer leaves its pill out
@@ -600,7 +601,7 @@ export function SessionView(props: SessionViewProps) {
     }
     return false;
   };
-  const workColumnWidth = () => workCardWidth(workInput().contentWidth);
+  const workColumnWidth = () => workCardWidth(workInput().contentWidth, workWidth());
   const workColumnMaxHeight = () => {
     const height = workBodyHeight();
     const composer = inlineLaneHeight();

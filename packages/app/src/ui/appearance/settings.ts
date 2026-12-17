@@ -51,6 +51,24 @@ export function chatWidthToken(choice: ChatWidth): string {
   return width === null ? "100%" : `${width}px`;
 }
 
+/** A Work column width choice: its stored id and label. The widths are `features/work/layout.ts`'s (`workCardWidth`). */
+export const WORK_WIDTH_CHOICES = [
+  { id: "narrow", label: "Narrow" },
+  { id: "standard", label: "Standard" },
+  { id: "wide", label: "Wide" },
+] as const;
+
+export type WorkWidth = (typeof WORK_WIDTH_CHOICES)[number]["id"];
+
+/** The default Work column width: Beta 33's column (240 pt, 264 pt on a wide window). */
+export const DEFAULT_WORK_WIDTH: WorkWidth = "standard";
+
+/** A stored Work column width id the choices have, else Standard (unknown, missing, not a string). */
+export function parseWorkWidth(value: unknown): WorkWidth {
+  const choice = WORK_WIDTH_CHOICES.find((option) => option.id === value);
+  return choice ? choice.id : DEFAULT_WORK_WIDTH;
+}
+
 /** The stored id of Default: the platform's system face (`DEFAULT_UI_FONT_STACK`, `DEFAULT_MONO_FONT_STACK`). */
 export const DEFAULT_FONT_ID = "default";
 
@@ -96,6 +114,8 @@ export interface AppearanceSettings {
   textWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;
+  /** A `WORK_WIDTH_CHOICES` id: the width of the Work card's column beside the chat; Standard is Beta 33's. */
+  workWidth: WorkWidth;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
   sidebarNavItems: SidebarNavPreference[];
 }
@@ -131,6 +151,7 @@ export const APPEARANCE_SETTING_KEYS = [
   "workFontSize",
   "textWeightOffset",
   "chatWidth",
+  "workWidth",
   "sidebarNavItems",
 ] as const satisfies readonly (keyof AppearanceSettings)[];
 
@@ -143,8 +164,8 @@ export type SizeInput = "pointer" | "touch";
  * finger (the phone's own sizes). Only these differ; every step derives from them (`scaleFontSize`, `scaleWorkFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, textWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, workWidth: DEFAULT_WORK_WIDTH, sidebarNavItems: [] },
 };
 
 /** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
@@ -259,6 +280,7 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
       d.workFontSize,
     textWeightOffset: parseTextWeightOffset(source.textWeightOffset) ?? d.textWeightOffset,
     chatWidth: parseChatWidth(source.chatWidth),
+    workWidth: parseWorkWidth(source.workWidth),
     sidebarNavItems: parseSidebarNavItems(source.sidebarNavItems),
   };
 }

@@ -160,6 +160,56 @@ test("a wide window: the column is 264 pt, and follows a resize back to 240 pt",
   await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
 }, 60_000);
 
+// The Work column width setting reaches the column through SessionScreen. A 1280 pt window beside the 220 pt sidebar has 1060 pt of
+// content: Narrow (952) and Standard (992) fit as a column, Wide (1088) does not and is the popover.
+const appSettings = (workWidth: string) => ({ "@hoorse:app-settings": JSON.stringify({ workWidth }) });
+
+test("the Work column width: Narrow 200, Standard 240 and Wide 336 pt, and a Wide column that does not fit is the popover", async () => {
+  const widthOf = async (workWidth: string, options: Parameters<typeof open>[1] = MAC_1280) => {
+    using app = await openWork({ ...options, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...appSettings(workWidth) } }, "id:header-work-button");
+    await app.waitUntil(() => app.count("id:work-column") + app.count("id:header-work-button") > 0);
+    if (app.count("id:work-column") === 0) return { column: null, popover: true };
+    await app.waitFor("id:work-column >> id:work-card");
+    return { column: app.layout("id:work-column")!.width, card: app.layout("id:work-card")!.width, popover: false };
+  };
+  // 1280 pt window, 220 pt sidebar: 1060 pt of content.
+  expect(await widthOf("narrow")).toEqual({ column: 232, card: 200, popover: false });
+  expect(await widthOf("standard")).toEqual({ column: 272, card: 240, popover: false });
+  expect(await widthOf("wide")).toEqual({ column: null, popover: true });
+  // 1308 pt window: 1088 pt of content, the Wide column's threshold, and 336 pt wide it leaves the transcript 720 pt.
+  expect(await widthOf("wide", { ...MAC_1280, width: 1308 })).toEqual({ column: 368, card: 336, popover: false });
+  expect(await widthOf("wide", { ...MAC_1280, width: 1307 })).toEqual({ column: null, popover: true });
+}, 120_000);
+
+test("changing the Work column width re-lays out the open column at once, with the transcript and the card kept", async () => {
+  using app = await openWork({ ...MAC_1280, width: 1500, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await app.waitFor("id:work-column >> id:work-card");
+  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
+  const before = app.workCounts();
+  await app.host.send("dev.session-appearance", { workWidth: "narrow" });
+  await app.waitUntil(() => app.layout("id:work-card")?.width === 200);
+  expect(app.layout("id:work-column")!.width).toBe(232);
+  await app.host.send("dev.session-appearance", { workWidth: "wide" });
+  await app.waitUntil(() => app.layout("id:work-card")?.width === 336);
+  expect(app.layout("id:work-column")!.width).toBe(368);
+  const stream = app.layout("id:agent-stream")!;
+  expect(stream.x + stream.width).toBeLessThanOrEqual(app.layout("id:work-column")!.x + 1);
+  await app.host.send("dev.session-appearance", { workWidth: "standard" });
+  await app.waitUntil(() => app.layout("id:work-card")?.width === 264);
+  const after = app.workCounts();
+  console.log(`WORK_WIDTH_LIVE ${JSON.stringify({ before, after })}`);
+  // One bound value: three changes cost two commits each (the layout, then its settle), no cascade of renders.
+  expect(after.commits - before.commits).toBeLessThanOrEqual(9);
+  // A resize across the Wide fit line swaps the column for the popover and back.
+  await app.host.send("dev.session-appearance", { workWidth: "wide" });
+  await app.waitUntil(() => app.layout("id:work-card")?.width === 336);
+  await app.setViewport(1307, 800);
+  await app.waitUntil(() => app.count("id:work-column") === 0);
+  await app.waitFor("id:header-work-button");
+  await app.setViewport(1308, 800);
+  await app.waitFor("id:work-column");
+}, 120_000);
+
 const STATE_KEY = "@hoorse:work-card/session-state";
 
 test("1280 pt: a hidden column stays hidden after a relaunch, from the first frame, and shows again when shown", async () => {

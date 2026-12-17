@@ -97,7 +97,7 @@ const BookTextContext = context<boolean>(false);
 
 /**
  * Asks the texts inside to draw regular text (no weight, 300 or 350) at the book reading weight (400), and nothing else: a weight a text
- * set itself (450 labels, 500 headings, 550 strong text) stays, and so does every control label (buttons, menus,
+ * set itself (450 labels, 550 headings, 500 strong text) stays, and so does every control label (buttons, menus,
  * segmented controls), set or not. The settings-like views (Choose host,
  * Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
  * side panel's tab labels and the Files panel ask, so their reading text matches the chat's

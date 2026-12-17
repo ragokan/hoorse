@@ -83,9 +83,7 @@ function shortRepo(input: string): boolean {
 }
 
 const EDIT_WORK_ITEMS_DESCRIPTION =
-  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123, or a github.com issue or pull request URL), each as text or as { ref, parent, watch }; the kind and title are read with gh. parent nests an item under another linked item or one added in the same call. Adding a ref that is already linked updates its title and parent; omitting watch keeps its watch and [] stops it. watch has the plugin report changes into this session, at most every 5 minutes: checks, review, comment, merge and close for a pull request; issues take comment and close. remove unlinks refs, and every item nested under them. The result lists what was added, updated, removed and refused, each refusal with its reason; a refused item does not stop the others.";
-
-const REF_HELP = "#123, owner/repo#123, or a github.com issue or pull request URL.";
+  "Add, update and remove the GitHub issues and pull requests this session works on in its Work card, in one call. add takes refs (#123, owner/repo#123 or a GitHub URL), each as text or { ref, parent, watch }; kind and title come from gh. parent nests an item under another linked item or one added in the same call. Re-adding a ref updates its title and parent; omitting watch keeps its watch and [] stops it. watch reports changes into this session at most every 5 minutes (pull request: checks, review, comment, merge, close; issue: comment, close). remove unlinks refs and everything nested under them. The result lists what was added, updated, removed and refused, with reasons; a refusal doesn't stop the others.";
 
 /** The most items one `edit_work_items` call adds, and the most it removes. */
 const MOST_ITEMS = 20;
@@ -302,25 +300,24 @@ export function createWorkTools(ctx: Context): Info[] {
           add: {
             type: "array",
             description:
-              "Issues and pull requests to link, or to update when already linked. Each is a ref, or an object with a ref, an optional parent and an optional watch.",
+              "Issues and pull requests to link, or to update when already linked: refs, or objects with a ref, an optional parent and an optional watch.",
             maxItems: MOST_ITEMS,
             items: {
               anyOf: [
-                { type: "string", description: REF_HELP, minLength: 1 },
+                { type: "string", minLength: 1 },
                 {
                   type: "object",
                   properties: {
-                    ref: { type: "string", description: REF_HELP, minLength: 1 },
+                    ref: { type: "string", minLength: 1 },
                     parent: {
                       type: "string",
                       description:
-                        "Optional ref of an already linked item, or of one added in this call, to nest this one under.",
+                        "Ref of a linked item, or of one added in this call, to nest this one under.",
                       minLength: 1,
                     },
                     watch: {
                       type: "array",
-                      description:
-                        "Events to report into this session, at most every 5 minutes. Issues take comment and close; [] stops watching.",
+                      description: "Events to report; [] stops watching.",
                       items: { enum: [...WATCH_EVENTS] },
                       uniqueItems: true,
                     },
@@ -334,9 +331,9 @@ export function createWorkTools(ctx: Context): Info[] {
           remove: {
             type: "array",
             description:
-              "Refs to unlink, along with every item nested under them. A ref that is not linked is skipped.",
+              "Refs to unlink, with everything nested under them; a ref that is not linked is skipped.",
             maxItems: MOST_ITEMS,
-            items: { type: "string", description: REF_HELP, minLength: 1 },
+            items: { type: "string", minLength: 1 },
           },
         },
         additionalProperties: false,

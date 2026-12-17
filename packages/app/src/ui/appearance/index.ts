@@ -14,6 +14,7 @@ export {
   uiFontOptions,
   updateAppearance,
   workFontSizes,
+  workWidth,
 } from "./store";
 export {
   type AppearanceSettings,
@@ -29,8 +30,10 @@ export {
   MIN_UI_BASE_FONT_SIZE,
   MIN_WORK_FONT_SIZE,
   parseChatWidth,
+  parseWorkWidth,
   type SidebarNavPreference,
   parseClampedFontSize,
+  WORK_WIDTH_CHOICES,
 } from "./settings";
 export { lineHeightOf } from "./theme";
 export { THEME_OPTIONS, type ThemePreference } from "../tokens";

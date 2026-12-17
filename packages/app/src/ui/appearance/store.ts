@@ -68,6 +68,12 @@ export const fontSizes = computed<FontSizes>(() => {
 /** The Work card's steps now (tracked): this device's ladder at the saved Work card size (`scaleWorkFontSize`). */
 export const workFontSizes = computed<WorkFontSizes>(() => scaleWorkFontSize(settings().workFontSize, SIZE_INPUT));
 
+/**
+ * The saved Work column width (tracked), a computed of its own: the Work column reads one bound value, so a change re-lays
+ * out the column alone. It is not in the theme's key (`applyNow`): no token carries it.
+ */
+export const workWidth = computed(() => settings().workWidth);
+
 /** A UI step's line height now, in points (tracked): `lineHeightOf` its size at `ui` (1.4) or `tight` (1.25). */
 export function stepLineHeight(step: UiStep, ratio: "ui" | "tight" = "ui"): number {
   return lineHeightOf(fontSizes()[step], ratio);

@@ -78,8 +78,8 @@ export function resolvedWeightClass(resolved: string | number): string {
 /**
  * The mockup's weights as the nearest weight token: 400 and its 450 (a done to-do's verb) are `normal`, which draws 300;
  * 500 (a tool row's verb) and 550 (labels, buttons, pills, the selected row) are `medium`, which draws 450; 600 and 620
- * (the phone's title) are `semibold`, which draws 500; 650 (strong text, headings, a primary button) and 700 are `bold`,
- * which draws 550 (the heaviest text weight there is at 0).
+ * (the phone's title) are `semibold`, which draws 500; 650 (headings, a primary button) and 700 are `bold`, which draws
+ * 550 (the heaviest text weight there is at 0). Markdown strong draws semibold (500).
  */
 export const MOCKUP_WEIGHT = { 400: "normal", 450: "normal", 500: "medium", 550: "medium", 600: "semibold", 620: "semibold", 650: "bold" } as const satisfies Record<number, WeightName>;
 

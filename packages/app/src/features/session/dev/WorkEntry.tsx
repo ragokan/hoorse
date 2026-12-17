@@ -6,11 +6,12 @@
 // WORK_SUBAGENT_INPUT_ROUTE opens the card whose subagent has a pending permission and human question).
 // Storage "@hoorse:dev/work-tasks" ("open" | "done") gives the
 // card session a task list and seeds WORK_IDS.tasks (a task list and nothing else).
-import { mount, platform, Storage } from "nsh";
+import { host as appHost, mount, platform, Storage } from "nsh";
 import { HoorseApp, navigate, type Route } from "../../../app";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS } from "../../../core/fixtures";
 import { until } from "../../../core/fixtures/test-helpers";
 import { withExtFixtures } from "../../../core/ext/fixtures";
+import { type AppearanceSettings, updateAppearance } from "../../../ui/appearance";
 import { registerFeatures } from "../..";
 
 export const WORK_ROUTE_KEY = "@hoorse:dev/work-route";
@@ -25,6 +26,12 @@ export const WORK_SUBAGENT_INPUT_ROUTE = "card-subagent-input";
 
 // The platform it runs on, for work-shell.screens.test.tsx (a test cannot read it).
 void Storage.setItem("harness.platform", platform.os);
+
+// A test changes appearance as Settings does (`updateAppearance`, applied at once and saved):
+// `app.host.send("dev.session-appearance", { workWidth: "wide" })`.
+appHost.on("dev.session-appearance", (payload) => {
+  if (payload && typeof payload === "object") updateAppearance(payload as Partial<AppearanceSettings>);
+});
 
 void (async () => {
   const core = createFixtureCore({ offlineHost: false });

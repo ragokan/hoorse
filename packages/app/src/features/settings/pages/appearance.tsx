@@ -24,6 +24,7 @@ import {
   parseChatWidth,
   parseClampedFontSize,
   parseTextWeightOffset,
+  parseWorkWidth,
   SegmentedControl,
   SettingsCard,
   SettingsRow,
@@ -33,9 +34,11 @@ import {
   type ThemePreference,
   UiText,
   WEIGHT_OFFSETS,
+  WORK_WIDTH_CHOICES,
   uiFontChoice,
   uiFontOptions,
   updateAppearance,
+  workWidth,
 } from "../../../ui";
 import { AppearancePreview, type PreviewOverrides } from "./appearance-preview";
 import { SidebarNavSettingsSection } from "./sidebar-nav";
@@ -299,6 +302,14 @@ export function AppearancePage(): JSX.Element {
               options={() => CHAT_WIDTH_CHOICES}
               value={() => appearanceSettings().chatWidth}
               onSelect={(id) => updateAppearance({ chatWidth: parseChatWidth(id) })}
+            />
+            <FontChoiceRow
+              title="Work column width"
+              hint="Width of the Work card beside the chat on this device"
+              testID="appearance-work-width"
+              options={() => WORK_WIDTH_CHOICES}
+              value={workWidth}
+              onSelect={(id) => updateAppearance({ workWidth: parseWorkWidth(id) })}
             />
           </SettingsCard>
         </SettingsSection>

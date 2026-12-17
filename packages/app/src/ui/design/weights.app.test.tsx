@@ -14,7 +14,7 @@ async function page(storage: Record<string, string> = {}): Promise<App> {
 
 const weightOf = (app: App, selector: string) => app.spanStyle(selector).fontWeight;
 
-test("the default weights: text draws 50 lighter, Markdown bold and headings draw 550, and code keeps its 400 and 600", async () => {
+test("the default weights: text draws 50 lighter, Markdown strong draws 500, headings draw 550, and code keeps its 400 and 600", async () => {
   const app = await page();
   const got = {
     plain: weightOf(app, "text:Plain page text"),
@@ -36,7 +36,7 @@ test("the default weights: text draws 50 lighter, Markdown bold and headings dra
     mono: 400,
     monoBold: 600,
     heading: 550,
-    strong: 550,
+    strong: 500,
     inlineCode: 400,
     editor: 400,
   });
@@ -55,8 +55,8 @@ test("the retired fontWeightOffset key is ignored: the default weights stay the 
 });
 
 for (const [offset, tokens] of [
-  [-50, { plain: 300, normal: 250, medium: 400, bold: 500, heading: 500, strong: 500 }],
-  [50, { plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 600 }],
+  [-50, { plain: 300, normal: 250, medium: 400, bold: 500, heading: 500, strong: 450 }],
+  [50, { plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 550 }],
 ] as const) {
   test(`Font weight ${offset > 0 ? "+" : ""}${offset} moves text and Markdown, never inline code, code or the Editor`, async () => {
     const app = await page({ [APP_SETTINGS_KEY]: JSON.stringify({ textWeightOffset: offset }) });
@@ -90,7 +90,7 @@ test("a phone uses the same built-ins as the Mac, and +50 draws 400 … 600 with
     monoBold: weightOf(plain, "text:Mono bold text"),
     inlineCode: weightOf(plain, "text:inline code >> nth=0"),
     editor: weightOf(plain, "text:const edited"),
-  }).toEqual({ plain: 350, normal: 300, medium: 450, bold: 550, heading: 550, strong: 550, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
+  }).toEqual({ plain: 350, normal: 300, medium: 450, bold: 550, heading: 550, strong: 500, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
   plain.dispose();
   const plus = await open(ENTRY, {
     platform: "android",
@@ -110,6 +110,6 @@ test("a phone uses the same built-ins as the Mac, and +50 draws 400 … 600 with
     monoBold: weightOf(plus, "text:Mono bold text"),
     inlineCode: weightOf(plus, "text:inline code >> nth=0"),
     editor: weightOf(plus, "text:const edited"),
-  }).toEqual({ plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 600, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
+  }).toEqual({ plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 550, mono: 400, monoBold: 600, inlineCode: 400, editor: 400 });
   plus.dispose();
 });

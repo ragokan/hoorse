@@ -13,6 +13,8 @@ import {
   parseAppearanceSettings,
   parseChatWidth,
   parseClampedFontSize,
+  parseWorkWidth,
+  WORK_WIDTH_CHOICES,
 } from "./settings";
 
 const sizesAt = (input: "pointer" | "touch") => {
@@ -145,6 +147,27 @@ test("a stored chat width parses; an unknown or missing value reads as Standard"
   expect(DEFAULT_APPEARANCE_SETTINGS.touch.chatWidth).toBe("standard");
   expect(parseAppearanceSettings({ chatWidth: "wide" }, defaults).chatWidth).toBe("wide");
   expect(parseAppearanceSettings({ chatWidth: "bogus" }, defaults).chatWidth).toBe("standard");
+});
+
+test("Work column width choices: Narrow, Standard (the default), Wide; an unknown or missing value reads as Standard", () => {
+  expect(WORK_WIDTH_CHOICES.map((choice) => [choice.id, choice.label])).toEqual([
+    ["narrow", "Narrow"],
+    ["standard", "Standard"],
+    ["wide", "Wide"],
+  ]);
+  for (const id of ["narrow", "standard", "wide"]) expect(parseWorkWidth(id)).toBe(id);
+  for (const value of ["huge", "", 42, null, undefined, {}, "Wide"]) expect(parseWorkWidth(value)).toBe("standard");
+  expect(DEFAULT_APPEARANCE_SETTINGS.pointer.workWidth).toBe("standard");
+  expect(DEFAULT_APPEARANCE_SETTINGS.touch.workWidth).toBe("standard");
+  const defaults = DEFAULT_APPEARANCE_SETTINGS.pointer;
+  expect(parseAppearanceSettings({ workWidth: "narrow" }, defaults).workWidth).toBe("narrow");
+  expect(parseAppearanceSettings({ workWidth: "bogus" }, defaults).workWidth).toBe("standard");
+  expect(parseAppearanceSettings({}, defaults).workWidth).toBe("standard");
+});
+
+test("the theme's tokens do not carry the Work column width", () => {
+  const tokens = (workWidth: "narrow" | "wide") => buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, workWidth }, uiFamily: "system-ui", monoFamily: "Menlo" });
+  expect(tokens("narrow")).toEqual(tokens("wide"));
 });
 
 test("the theme's content and dock tokens follow the chat width setting", () => {

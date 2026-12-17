@@ -21,6 +21,7 @@ import { createCatalogRpc } from "./catalog/register";
 import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
 import { createDelegation } from "./delegation/tools";
+import { registerSendWithSubagent } from "./delegation/send-hide";
 import { createPeerTools } from "./peers/tools";
 import { registerWorkGuidance } from "./work/guidance";
 import { registerWorkRootOnly } from "./work/root-only";
@@ -60,6 +61,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     // First: the guidance reads the tools this leaves.
     cleanup.add(await registerWorkRootOnly(ctx));
     cleanup.add(await registerWorkGuidance(ctx));
+    cleanup.add(await registerSendWithSubagent(ctx));
     const catalog = await registerDelegationCatalog(ctx, { ...delegation, tools });
     cleanup.add(() => catalog.close());
     // Like the catalog transform, unloading the plugin disposes this registration.
