@@ -52,6 +52,16 @@ question's title comes from, each with its line breaks folded into spaces. A nee
 alone. The row grows with its lines and never goes under 44 pt on touch or 28 pt with a pointer. The full
 text is in the transcript block the row jumps to.
 
+An open `needs_user` item has two controls, in its row here and in its transcript block: Resolve (the ✓ on the card, a Resolve button on the block) and Answer.
+Both need `session.write`, the permission that sends a prompt in that session, so a viewer sees neither; the block also hides them while the session takes no writes.
+Resolving tells the agent: the plugin's `annotations.apply` handler (the app's and the TUI's dismiss both come through it) sends the session one note, "The user resolved: <title>",
+through the same synthetic-message path as a [watch](#watches): once per item, for a root session, queued behind a running turn and waking an idle one, saying it is an automatic note that approves
+nothing, and never renewing Claude's auto-resume budget. An item the agent clears with `needs_user_done` sends nothing.
+Answer opens a one-field form (`AnswerDialog`, a sheet with the keyboard on a phone and a dialog elsewhere) and sends `Re: "<title>" — <text>` as the user's own prompt through OpenCode's prompt route, then
+resolves the item with `answered: true`, so the message is the only thing the agent receives. The order matters: a prompt that fails leaves the item open and the error shows in the form.
+A resolved block shows no buttons and says "Resolved by you" or "Answered: <text>" from what this device kept (`work-outcomes:<session>`, the 50 newest, device storage);
+another device, a later install and an agent's own resolve say "Resolved". The block reads the item's state from the record by the id in the call's result.
+
 A need jumps to its row in the transcript. A pending question, form or permission of the card's own
 session scrolls to the dock instead, and a subagent's opens that session. A `needs_user` call draws
 as the Attention block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
@@ -144,8 +154,9 @@ the app keeps UI state ([data model](data-model.md#storage-owners)).
   closes. The side panel keeps its own open state and active tab (Work included).
 - Needs rows do not unfold and the Repository "more checkouts" row is not kept.
 
-A work tree's Repository section has up to three rows: the branch with its ahead and behind, the
-uncommitted files with their line counts, and the pull request the agent linked. The PR row is the
+A work tree's Repository section has up to three rows: the branch with its ahead and behind and,
+beside them, the branch's total change since the default branch (`+5.2k −816`), the uncommitted files
+with their line counts, and the pull request the agent linked. The PR row is the
 session's own link (`edit_work_items`) to a pull request of the checkout's GitHub repository whose head
 branch is the checkout's or not read yet (a named head branch wins, then the latest link). No linked
 pull request means no row and no placeholder: nothing looks a branch's pull request up, so a session
@@ -156,8 +167,24 @@ still draws "No pull request yet" for an absent `pr`.
 The line counts are `git diff --numstat HEAD` plus the lines of untracked files, which `git diff`
 does not list. The plugin reads those files itself, by the Git tab's rule (a file over 1 MiB, or with a
 NUL, counts none), bounded to 2000 files and 32 MiB a read; past that the count is a lower bound and the
-card does not mark it. The composer pill of a folder that is exactly one repository's root shows OpenCode's
-branch totals instead, which include commits since the merge base, so it can read higher than the card.
+card does not mark it.
+
+The branch row's total (`total`) is what the composer pill shows for a folder that is exactly one
+repository's root: the commits since the merge base with the default branch, plus the uncommitted and
+untracked lines. The plugin reads it by OpenCode's own rule for branch-mode `vcs.diff`
+(`work/branch-total.ts`), so the two agree for a single-repository folder: the default branch is
+`origin/HEAD` (else the only remote's, `init.defaultBranch`, `main`, `master`), and the lines are
+`git diff --no-renames --numstat --merge-base <default>` against the working tree, so a rename counts as a
+whole file out and in, as in the pill. It does not call `vcs.diff`: that answer carries every patch.
+A clone's `origin/HEAD` is read from its file, so a snapshot adds one git process; a repository with no
+`origin/HEAD` adds up to four more, a history with several merge bases (which fail `--merge-base`; OpenCode
+takes the one `git merge-base` names, and so does the plugin) two more, and the answer is cached with the snapshot. The figures show compactly
+(`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. The
+total is left out when there is no default branch or merge base, when it is empty, and when it equals the
+uncommitted lines (no commits since the base, which includes the default branch with nothing ahead): the
+uncommitted row already says it. A nested checkout, and a worktree with a full row, carry the total of
+their own branch. The pill also counts an untracked file over 1 MiB, which the card does not (above); the
+TUI sidebar shows no total. `branch-total.e2e.test.ts` checks the two against each other on one repository.
 
 A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
@@ -242,5 +269,5 @@ block when both apply. The tool is off by default (`experimental.todo`).
 
 The sidebar of a root session draws Attention, Links and Repository above Usage; a subagent's draws
 none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
-Clicking a `needs_user` need opens a dialog, where `d` dismisses it and `esc` closes. A new item plays no
+Clicking a `needs_user` need opens a dialog, where `d` dismisses it (the agent is told, as for the app's resolve) and `esc` closes. A new item plays no
 sound and sends no notification.

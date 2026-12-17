@@ -162,7 +162,30 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
       when={needs()}
       else={<GenericToolCall item={props.item} maxDetailHeight={props.maxDetailHeight} standalone={props.standalone} model={props.model} />}
     >
-      {(block) => <NeedsUserRow title={block().title} detail={block().detail} tinted={() => props.model.jumpTint() === props.item().id} />}
+      {(block) => {
+        // The buttons and the resolved line need the item's id, which the call's result carries once it finished.
+        const attention = props.model.env.attention;
+        const id = () => block().id;
+        return (
+          <NeedsUserRow
+            title={block().title}
+            detail={block().detail}
+            tinted={() => props.model.jumpTint() === props.item().id}
+            status={() => {
+              const needID = id();
+              return attention && needID ? attention.status(needID) : undefined;
+            }}
+            onResolve={() => {
+              const needID = id();
+              if (attention && needID) void attention.resolve(needID, block().title);
+            }}
+            onAnswer={async (text) => {
+              const needID = id();
+              if (attention && needID) await attention.answer(needID, block().title, text);
+            }}
+          />
+        );
+      }}
     </If>
   );
 }

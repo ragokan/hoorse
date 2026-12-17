@@ -52,6 +52,10 @@ test("needs_user is for what the user really needs to read or do, notifies no on
   expect(WORK_GUIDANCE).toContain("State an assumption you go ahead on in your reply instead");
   expect(WORK_GUIDANCE).toContain("Flag each thing once");
   expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
+  // The user can resolve or answer an item from the card; the agent is told, so it need not call needs_user_done.
+  expect(WORK_GUIDANCE).toContain(
+    "the user may also resolve or answer an item, and you'll be told",
+  );
   // The words people and agents read say Attention; the old section name is gone.
   expect(WORK_GUIDANCE).not.toContain("Needs You");
   expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");

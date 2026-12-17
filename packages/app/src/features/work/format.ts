@@ -6,11 +6,13 @@ import {
   WATCH_EVENTS,
   type BranchPr,
   type ChecksSummary,
+  type LineTotal,
   type LinkState,
   type RepoState,
   type WatchEvent,
   type WorkLink,
 } from "@hoorse/protocol/work";
+import { formatDiffCount } from "../composer/tracks/diff-stat";
 
 /** The branch text keeps its leading path segment and its tail ("perf/…-675-rare"). */
 export function middleTruncate(text: string, max = 15): string {
@@ -87,6 +89,17 @@ export function linkStatus(
 export function diffParts(files: number, added: number, removed: number): { added: string; removed: string } | null {
   if (files <= 0) return null;
   return { added: `+${added}`, removed: `−${removed}` };
+}
+
+/** A branch's total since the default branch as the composer's pill writes it ("+5.2k" "−816"); null without one. */
+export function totalParts(total: LineTotal | undefined): { added: string; removed: string } | null {
+  if (!total || (total.added <= 0 && total.removed <= 0)) return null;
+  return { added: `+${formatDiffCount(total.added)}`, removed: `−${formatDiffCount(total.removed)}` };
+}
+
+/** The total's tooltip and spoken label, with the exact counts. */
+export function totalLabel(total: LineTotal): string {
+  return `Since the default branch: +${total.added} −${total.removed}`;
 }
 
 /** The ahead/behind suffix of a checkout's branch line (" · ↑2", " · ↑2 ↓1" when behind). */

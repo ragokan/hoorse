@@ -27,6 +27,7 @@ export * from "./controls/cursor";
 export * from "./controls/pressable";
 export * from "./controls/radio";
 export * from "./controls/rename-dialog";
+export * from "./controls/answer-dialog";
 export * from "./controls/color-swatch";
 export * from "./controls/project-icon";
 export * from "./controls/segmented";

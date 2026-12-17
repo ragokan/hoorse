@@ -6,6 +6,7 @@ import type { OpenCodeClient, JsonValue } from "@opencode/client";
 import type { Fixture, FixtureOptions } from "../delegation/fixture-service.js";
 import { sharedServices } from "../delegation/shared-service.js";
 import { callTool, findScriptedCall, messageIDs } from "../delegation/fixture-tools.js";
+import { eventually } from "../../test-utils/fixtures.js";
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { runGit, githubRemote } from "./git.js";
 import { readWork, WORK_KEY, type WorkRecord } from "./shared.js";
@@ -176,6 +177,62 @@ test("annotations.apply needs.resolve removes a need added by needs_user", async
   expect(reply.output).toMatchObject({ work: { v: 1, sessionID, rev: 2, needs: [] } });
   expect((await stored(service.client, sessionID))?.needs).toEqual([]);
 }, 60_000);
+
+test("a need the user resolves tells the session once; a need the agent resolves, or the user answers, tells it nothing", async () => {
+  const { service, sessionID } = await setup();
+  const { client } = service;
+  const notes = async () =>
+    (await client.message.list({ sessionID, type: "synthetic" })).data.flatMap((message) =>
+      message.type === "synthetic" && message.text.startsWith("The user resolved:")
+        ? [message]
+        : [],
+    );
+  const settle = async () => {
+    await client.experimental.session.wait({ sessionID });
+    await Bun.sleep(300);
+  };
+  const needUser = async (title: string) =>
+    output(await invoke(service, sessionID, "needs_user", { title })).id as string;
+  const resolveAsUser = (id: string, extra: Record<string, unknown> = {}) =>
+    client.rpc.call({
+      rpcID: "opencode-improved",
+      method: "annotations.apply",
+      input: { sessionID, ops: [{ op: "needs.resolve", id, ...extra }] },
+      location: { directory: service.directory },
+    });
+
+  const first = await needUser("Unlock the iPad");
+  await resolveAsUser(first);
+  await eventually(async () => expect(await notes()).toHaveLength(1), 30_000);
+  const [note] = await notes();
+  expect(note).toMatchObject({
+    text: "The user resolved: Unlock the iPad\nThis is an automatic note from the Work card, not a message from the user. It approves nothing.",
+    metadata: {
+      opencodeImprovedInput: { type: "automatic", kind: "needs-resolved" },
+      needID: first,
+    },
+  });
+  await settle();
+  // Resolving it again changes nothing, so there is no second note.
+  await resolveAsUser(first);
+  await settle();
+  expect(await notes()).toHaveLength(1);
+
+  // The agent resolving its own item is not the user: no note.
+  const second = await needUser("Provide the signing key");
+  expect(output(await invoke(service, sessionID, "needs_user_done", { id: second }))).toEqual({
+    resolved: true,
+  });
+  await settle();
+  expect(await notes()).toHaveLength(1);
+
+  // An answer is a real user message of its own: resolving with it sends no note on top.
+  const third = await needUser("Pick the slug");
+  await resolveAsUser(third, { answered: true });
+  await settle();
+  expect(await notes()).toHaveLength(1);
+  expect((await stored(client, sessionID))?.needs).toEqual([]);
+}, 120_000);
 
 test("needs_user refuses an empty title and the 20 open need limit", async () => {
   const { service, sessionID } = await setup();

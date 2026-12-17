@@ -219,6 +219,12 @@ export interface BranchPr {
   checks?: ChecksSummary;
 }
 
+/** Lines added and removed. */
+export interface LineTotal {
+  added: number;
+  removed: number;
+}
+
 /** Worktrees a checkout lists at most; its `worktrees` count may be larger. */
 export const WORKTREE_LIST_MAX = 16;
 /** Worktrees a client shows before it folds the rest behind "N more". */
@@ -244,6 +250,8 @@ export interface LinkedWorktree {
   behind?: number;
   added?: number;
   removed?: number;
+  /** Its branch's total change since the default branch, as the checkout's `total`. */
+  total?: LineTotal;
   pr?: BranchPr | null;
 }
 
@@ -273,6 +281,13 @@ export interface CheckoutState {
   files: number;
   added: number;
   removed: number;
+  /**
+   * The branch's total change since its merge base with the default branch (commits, uncommitted
+   * and untracked lines): the number the composer's diff pill shows. Absent when it equals the
+   * uncommitted lines (no commits since the base), is empty, or the base is unknown, and from an
+   * older plugin.
+   */
+  total?: LineTotal;
   /**
    * The pull request the session linked for this repository and branch; absent when it linked none
    * (older plugins send null, meaning the same). Nothing looks a branch's pull request up.

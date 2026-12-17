@@ -148,7 +148,8 @@ and a work write keeps the annotations. It follows the annotation ownership rule
 `sessionID` must match, so a copy in a child or a fork reads as empty, and a write bumps its own
 revision. The writer takes the annotations lock. The reader drops entries it can't parse one at a
 time. Only the plugin writes it; the app and the TUI dismiss a need through `annotations.apply`'s
-`needs.resolve` op. Only a root session's record is read: a subagent's, if it holds one, stays in
+`needs.resolve` op. A resolved item leaves the record; what the user did with it (resolved, or answered) is
+kept per session in device storage, not here ([Work card](work-card.md#attention)). Only a root session's record is read: a subagent's, if it holds one, stays in
 the database unread. The types and the tolerant reader are in
 [`work/shared.ts`](../packages/oc-plugin/src/work/shared.ts), which `@hoorse/protocol/work`
 re-exports.

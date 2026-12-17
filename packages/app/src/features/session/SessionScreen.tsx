@@ -81,6 +81,7 @@ import {
   WORK_CARD_TOP,
   workCardWidth,
   workColumnFits,
+  workModel,
   type WorkPlacementInput,
 } from "../work";
 import {
@@ -443,6 +444,16 @@ export function SessionView(props: SessionViewProps) {
     view: createTimelineViewState(),
     cwd,
     writable,
+    // The Attention blocks' Resolve and Answer: the Work model's, shown only while the session takes writes. A subagent has no
+    // card, so its model reads nothing and its blocks stay plain.
+    attention: {
+      status: (needID) => {
+        const status = workModel(host, props.sessionId).status(needID);
+        return status?.kind === "open" ? { ...status, respond: status.respond && writable() } : status;
+      },
+      resolve: (needID, title) => workModel(host, props.sessionId).resolve({ sessionID: props.sessionId, needID, title }),
+      answer: (needID, title, text) => workModel(host, props.sessionId).answer({ sessionID: props.sessionId, needID, title }, text),
+    },
     rewind: offeredRewind,
     forkTurn: () => (actionsWritable() && forkMenuShown(pendingAction()) ? forkTurn : undefined),
     actionPending: () => pendingAction() !== null,

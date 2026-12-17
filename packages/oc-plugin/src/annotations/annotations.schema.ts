@@ -30,9 +30,11 @@ const Operation = Entry.and({ op: "'side-chat.open' | 'side-chat.close'", sessio
   )
   .or(
     // The one work op admitted over RPC: dismissing a needs_user item from the app or TUI.
-    Entry.and({ op: "'needs.resolve'", id: "string > 0" }).pipe((o) => ({
+    // `answered`: the user's answer was sent as a message of its own, so the session needs no note.
+    Entry.and({ op: "'needs.resolve'", id: "string > 0", "answered?": "boolean" }).pipe((o) => ({
       op: o.op,
       id: o.id,
+      ...(o.answered ? { answered: true as const } : {}),
     })),
   );
 

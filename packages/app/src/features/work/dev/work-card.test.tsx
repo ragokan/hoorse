@@ -182,6 +182,28 @@ test("a dismissal removes the row; a link unfolds on its own", async () => {
   await app.waitFor("id:work-link-details-rendair/rendair#680", { state: "gone" });
 });
 
+test("Answer on a need row opens the form; sending it resolves the row", async () => {
+  using app = await start("card", "column");
+  const need = "id:work-need-needs_user:ses_fx_work_card:need_fx_slug";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.press("id:work-need-answer-need_fx_slug");
+  await app.waitFor("id:work-answer-input");
+  await app.type("id:work-answer-input", "Done");
+  await app.press("id:work-answer-submit");
+  await app.waitFor(need, { state: "gone" });
+  // The other need keeps its row and both controls.
+  expect(app.shows("id:work-need-needs_user:ses_fx_work_card:need_fx_review")).toBe(true);
+});
+
+test("on the touch sheet each need has Answer beside the dismiss ✓, always visible", async () => {
+  using app = await start("card", "sheet", 390, 844);
+  await app.waitFor("id:work-need-answer-need_fx_slug");
+  expect(app.shows("id:work-need-dismiss-need_fx_slug")).toBe(true);
+  await app.press("id:work-need-answer-need_fx_slug");
+  await app.waitFor("id:work-answer-input");
+});
+
 test("more checkouts unfold", async () => {
   using app = await start("card", "column");
   await app.press("id:work-more-checkouts");
@@ -256,6 +278,11 @@ test("a work tree that holds other checkouts lists them after its own, each with
   expect(app.shows("id:work-worktree-feature-691")).toBe(true);
   expect(app.shows("text:chore/feature-691 · ↑2")).toBe(true);
   expect(app.shows("text:+798")).toBe(true);
+  // A branch row carries its branch's total since the default branch, compact like the composer's pill, beside the uncommitted lines.
+  expect(app.shows("id:work-worktree-total-feature-691 >> text:+5.2k")).toBe(true);
+  expect(app.shows("id:work-worktree-total-feature-691 >> text:−816")).toBe(true);
+  expect(app.shows("id:work-checkout-total-studio-api >> text:+134")).toBe(true);
+  expect(app.shows("id:work-checkout-total-studio-web")).toBe(false);
   expect(app.shows("id:work-tree-pr-feature-691")).toBe(true);
   expect(app.shows("text:#691")).toBe(true);
   // The clone with a pull request shows it with its checks; a clone or the tree without one shows no "No pull request yet".
@@ -269,6 +296,8 @@ test("a work tree before the card listed nested checkouts still shows its branch
   await app.waitFor("id:work-tree-branch");
   expect(app.shows("id:work-checkout-studio-web")).toBe(false);
   expect(app.shows("text:No pull request yet")).toBe(false);
+  // A plugin that sends no total draws no figures on the branch row.
+  expect(app.shows("id:work-tree-total")).toBe(false);
 });
 
 // The PR row is the pull request the session linked, nothing else: no placeholder, and no last-commit row.
@@ -277,6 +306,10 @@ test("a work tree with no linked PR shows its branch and changes only", async ()
   await app.waitFor("id:work-tree-branch");
   expect(app.shows("text:Repository")).toBe(true);
   expect(app.shows("text:3 uncommitted files")).toBe(true);
+  // The branch row's total since the default branch, next to ahead and behind; the uncommitted row keeps its own figures.
+  expect(app.shows("id:work-tree-total >> text:+5.2k")).toBe(true);
+  expect(app.shows("id:work-tree-total >> text:−816")).toBe(true);
+  expect(app.shows("id:work-tree-diff >> text:+46")).toBe(true);
   expect(app.shows("id:work-tree-pr")).toBe(false);
   expect(app.shows("text:No pull request yet")).toBe(false);
   expect(app.shows("id:work-tree-commit")).toBe(false);

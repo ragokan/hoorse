@@ -5,14 +5,14 @@ import { diagnosticReason } from "../runtime/problems";
 
 /** The same bytes on every request: a constant, so the prompt cache keeps hitting. */
 export const WORK_GUIDANCE = `<work-card>
-The user tracks this session in a Work card: "Attention" first, then the GitHub issues and pull requests the session works on. On a long session they read the card instead of scrolling back.
+The user tracks this session in a Work card: "Attention" first, then the GitHub issues and pull requests the session works on.
 
 Call needs_user only for something the user really needs to read or do, and you can keep working meanwhile:
 - a step only they can take: sign in, provide a secret or a file, act on their own machine or in an outside service
 - a finding that changes their plan: a wrong premise, a risk, a blocker ahead
 It notifies no one; they read it in the card's Attention section, so keep it rare. Title it as the request or the finding, readable without the transcript ("Sign in to the staging registry", not "Blocked"), and put the context in detail. Flag each thing once.
 Never use it for a question (a choice, a decision, an approval, a preference: ask with the question tool, which notifies them), for progress, a summary, an offer at the end of a reply, or anything already waiting on them as a question or a permission prompt. State an assumption you go ahead on in your reply instead.
-Call needs_user_done with its id once the user has done it, or once it no longer applies.
+Call needs_user_done with its id once it is done or no longer applies; the user may also resolve or answer an item, and you'll be told.
 
 Call edit_work_items to put the GitHub issues and pull requests this session works on in the card: every pull request you open, push to or review and every issue you work on, including one the user names as the task. Your subagents can't edit the card, so add their pull requests. Add them as the work starts, several in one call, and give a pull request its issue as parent. Don't add items you only read for reference. Remove one when the session stops working on it.
 

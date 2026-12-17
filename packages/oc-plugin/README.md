@@ -513,7 +513,9 @@ The record is owned like the annotations: it counts only when its `sessionID` is
 so metadata that OpenCode copies into a child or a fork reads as empty. The tools write through one
 writer under the annotations lock, which keeps every other metadata key as it was. `annotations.apply`
 admits one work op over RPC, `needs.resolve`, so the app and the TUI can dismiss a need. The other
-ops are internal.
+ops are internal. A dismissal tells a root session: it sends one synthetic note, "The user resolved: <title>"
+(`work/resolved-note.ts`, queued and waking, an automatic input), once per item; `answered: true` on the op, for an
+answer the app already sent as the user's own message, sends none, and `needs_user_done` never does.
 
 `work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute

@@ -2,6 +2,7 @@
 // or a folder that holds checkouts found by repo-scan. Pure parsers are exported for tests.
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
+import { branchTotalOf, readBranchNumstat } from "./branch-total";
 import { workCache } from "./cache";
 import { githubRemote, runGit } from "./git";
 import { canonicalPath, isGuardedFolder, scanCheckouts, type ScannedCheckout } from "./repo-scan";
@@ -17,6 +18,7 @@ import {
   REPO_SCAN,
   WORKTREE_LIST_MAX,
   type CheckoutState,
+  type LineTotal,
   type LinkedWorktree,
   type OtherCheckout,
 } from "./shared";
@@ -140,6 +142,7 @@ export interface GitSnapshot {
   files: number;
   added: number;
   removed: number;
+  total?: LineTotal;
   remote?: string;
 }
 
@@ -172,10 +175,11 @@ async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnap
   );
   if (!status.ok) return null;
   const parsed = parsePorcelainV2(status.stdout);
-  const [numstat, untracked, remote] = await Promise.all([
+  const [numstat, untracked, remote, branchNumstat] = await Promise.all([
     runGit(["diff", "--numstat", "HEAD"], { cwd: root, signal }),
     countUntrackedLines(root, parseUntracked(status.stdout), signal),
     githubRemote(root, signal),
+    readBranchNumstat(root, signal),
   ]);
   const counts = numstat.ok ? parseNumstat(numstat.stdout) : { added: 0, removed: 0 };
   const snapshot: GitSnapshot = {
@@ -190,6 +194,11 @@ async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnap
     removed: counts.removed,
   };
   if (remote) snapshot.remote = remote;
+  const total =
+    branchNumstat === undefined
+      ? undefined
+      : branchTotalOf(parseNumstat(branchNumstat), untracked, snapshot);
+  if (total) snapshot.total = total;
   return snapshot;
 }
 
@@ -273,6 +282,7 @@ export function checkoutFrom(snapshot: GitSnapshot, rel: string): CheckoutState 
     added: snapshot.added,
     removed: snapshot.removed,
   };
+  if (snapshot.total) checkout.total = snapshot.total;
   if (snapshot.remote) checkout.remote = snapshot.remote;
   return checkout;
 }
@@ -486,6 +496,7 @@ async function fillWorktrees(
     worktree.behind = snapshot.behind;
     worktree.added = snapshot.added;
     worktree.removed = snapshot.removed;
+    if (snapshot.total) worktree.total = snapshot.total;
   }
 }
 

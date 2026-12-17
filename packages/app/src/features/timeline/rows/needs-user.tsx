@@ -1,18 +1,35 @@
 // The transcript's "Attention" block (INTERFACES.md section 9.6): a `needs_user` tool call shows this
-// block in place of the generic tool row, while it runs and after it finishes (the block has no
-// resolved state). A jump landing on it tints the block `surface2` for 1.2 s (agent-stream-view.tsx).
-import { Text, View } from "nsh";
+// block in place of the generic tool row, while it runs and after it finishes. While the item is open it has
+// Resolve and Answer buttons (not for a viewer); once resolved it says so ("Resolved by you", "Answered: Done") and
+// has none. A jump landing on it tints the block `surface2` for 1.2 s (agent-stream-view.tsx).
+import { signal, Text, View } from "nsh";
 import type { ToolCallDetail } from "../../../core/index";
 import type { StreamItem } from "../logic/stream-types";
 import { fontSizes } from "../../../ui/appearance";
+import { AnswerDialog } from "../../../ui/controls/answer-dialog";
+import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
 import { Icon } from "../../../ui/icons/Icon";
 import { codeTextStyle, textClass, UiText } from "../../../ui/text";
+import type { AttentionStatus } from "../view-state";
 
 /** The input `needs_user` carries (INTERFACES.md section 4): a one-line title and an optional detail. */
 export interface NeedsUserContent {
   title: string;
   detail?: string;
+  /** The item's id, from the call's result (`{"id":"need_…"}`); absent while the call still runs. */
+  id?: string;
+}
+
+/** The id a finished `needs_user` call's result carries. */
+function resultID(output: unknown): string | undefined {
+  if (typeof output !== "string") return undefined;
+  try {
+    const id = record(JSON.parse(output))?.id;
+    return typeof id === "string" && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -47,7 +64,8 @@ export function needsUserContent(
   const title = typeof input.title === "string" ? input.title.trim() : "";
   if (!title) return undefined;
   const rawDetail = typeof input.detail === "string" ? input.detail.trim() : "";
-  return rawDetail ? { title, detail: rawDetail } : { title };
+  const id = detail?.type === "unknown" ? resultID(detail.output) : undefined;
+  return { title, ...(rawDetail ? { detail: rawDetail } : {}), ...(id ? { id } : {}) };
 }
 
 /** Whether the item is a `needs_user` call by its tool name alone (true while its input still streams). */
@@ -119,10 +137,30 @@ export interface NeedsUserRowProps {
   detail?: string;
   /** Whether a jump landed on this block (background surface2 while set). */
   tinted: () => boolean;
+  /** The item's state: the buttons while it is open, the resolved line after. Absent while it can't be told. */
+  status?: () => AttentionStatus | undefined;
+  onResolve?: () => void;
+  /** Sends the answer (it resolves the item); a rejection's message shows in the form, which stays open. */
+  onAnswer?: (text: string) => Promise<void>;
+}
+
+/** The resolved block's line: what the user did, or just that it is resolved. */
+export function resolvedLine(status: Extract<AttentionStatus, { kind: "resolved" }>): string {
+  if (status.outcome?.kind === "answered") return `Answered: ${status.outcome.text}`;
+  return status.outcome?.kind === "resolved" ? "Resolved by you" : "Resolved";
 }
 
 /** The Attention block: accent-yellow left rule, right-rounded, flag label, title, optional detail. */
 export function NeedsUserRow(props: NeedsUserRowProps) {
+  const answerOpen = signal(false);
+  const open = () => {
+    const status = props.status?.();
+    return status?.kind === "open" && status.respond;
+  };
+  const resolved = () => {
+    const status = props.status?.();
+    return status?.kind === "resolved" ? status : undefined;
+  };
   return (
     <View
       testID="needs-user-row"
@@ -145,6 +183,33 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
       <If when={!!props.detail}>
         <NeedsUserDetail detail={props.detail ?? ""} />
       </If>
+      <If when={open()}>
+        <View class="mt-2 flex-row items-center gap-2">
+          <Button size="xs" variant="secondary" leftIcon="check" testID="needs-user-resolve" onPress={() => props.onResolve?.()}>
+            Resolve
+          </Button>
+          <Button size="xs" variant="secondary" testID="needs-user-answer" onPress={() => answerOpen.set(true)}>
+            Answer
+          </Button>
+        </View>
+      </If>
+      <If when={resolved()}>
+        {(status) => (
+          <View class="mt-2 flex-row items-center gap-1.5" testID="needs-user-resolved">
+            <Icon name="check" size={14} color="foreground-muted" />
+            <UiText size="xs" weight="medium" control color="foreground-muted" numberOfLines={2}>
+              {resolvedLine(status())}
+            </UiText>
+          </View>
+        )}
+      </If>
+      <AnswerDialog
+        open={answerOpen()}
+        title={props.title}
+        onClose={() => answerOpen.set(false)}
+        onSubmit={(text) => props.onAnswer?.(text)}
+        testID="needs-user-answer-form"
+      />
     </View>
   );
 }

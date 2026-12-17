@@ -6,7 +6,7 @@ import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
 export { WorkCard } from "./card";
 export { LinkRowStatusValue } from "./link-row";
-export type { WorkModel } from "./store";
+export { workModel, type WorkModel } from "./store";
 export { cardHidden, setCardHidden, workCardStateReady } from "./card-state";
 export {
   workPlacement,

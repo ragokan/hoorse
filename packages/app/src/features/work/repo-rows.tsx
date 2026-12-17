@@ -3,10 +3,10 @@
 // checkout rows open the repository's PR (openCheckout: the Git tab seam, else the PR URL).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { signal, View, type JSX } from "nsh";
-import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type BranchPr, type CheckoutState, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
+import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type BranchPr, type CheckoutState, type LineTotal, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
 import { Icon, Pressable, cx } from "../../ui";
 import { WorkText, WorkTooltip } from "./text";
-import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, trackingSuffix, uncommittedLabel } from "./format";
+import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, totalLabel, totalParts, trackingSuffix, uncommittedLabel } from "./format";
 import { LinkRowStatusValue } from "./link-row";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
@@ -21,6 +21,20 @@ function DiffCounts(props: { added: string; removed: string }): JSX.Element {
         {props.removed}
       </WorkText>
     </View>
+  );
+}
+
+/** A branch's total change since the default branch, beside its ahead/behind: the uncommitted figures' size and colours, compact like the composer's pill. */
+function TotalCounts(props: { total: LineTotal | undefined; touch: boolean; testID: string }): JSX.Element {
+  const parts = () => totalParts(props.total);
+  return (
+    <If when={parts()}>
+      {(value) => (
+        <View class="shrink-0" testID={props.testID} accessibilityLabel={totalLabel(props.total!)} tooltip={props.touch ? undefined : <WorkTooltip label={totalLabel(props.total!)} size="xs" testID={`${props.testID}-tip`} />}>
+          <DiffCounts added={value().added} removed={value().removed} />
+        </View>
+      )}
+    </If>
   );
 }
 
@@ -48,10 +62,13 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
             {checkout().name}
           </WorkText>
         </View>
-        <View class="min-w-0" tooltip={touch() ? undefined : <WorkTooltip label={branchFull()} size="xs" testID={`work-checkout-tip-branch-${checkout().name}`} />}>
-          <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
-            {branchLine()}
-          </WorkText>
+        <View class="min-w-0 flex-row items-center gap-[6px]">
+          <View class="min-w-0 shrink" tooltip={touch() ? undefined : <WorkTooltip label={branchFull()} size="xs" testID={`work-checkout-tip-branch-${checkout().name}`} />}>
+            <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
+              {branchLine()}
+            </WorkText>
+          </View>
+          <TotalCounts total={checkout().total} touch={touch()} testID={`work-checkout-total-${checkout().name}`} />
         </View>
         <If when={checkout().worktrees}>
           {(count) => (
@@ -99,10 +116,13 @@ function WorktreeRow(props: { worktree: LinkedWorktree; state: WorkStateResponse
         <If when={branch()}>
           {(value) => (
             <View class="flex-row items-center gap-[8px]">
-              <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={`${worktree().branch ?? "detached HEAD"}${tracking()}`} size="xs" testID={`work-worktree-tip-branch-${worktree().name}`} />}>
-                <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
-                  {value()}
-                </WorkText>
+              <View class="min-w-0 flex-1 flex-row items-center gap-[6px]">
+                <View class="min-w-0 shrink" tooltip={props.touch ? undefined : <WorkTooltip label={`${worktree().branch ?? "detached HEAD"}${tracking()}`} size="xs" testID={`work-worktree-tip-branch-${worktree().name}`} />}>
+                  <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
+                    {value()}
+                  </WorkText>
+                </View>
+                <TotalCounts total={worktree().total} touch={props.touch} testID={`work-worktree-total-${worktree().name}`} />
               </View>
               <If when={counts()}>{(parts) => <DiffCounts added={parts().added} removed={parts().removed} />}</If>
             </View>
@@ -240,6 +260,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
         <WorkText size="xs" color="foreground-muted" mono style={TABULAR} numberOfLines={1} class="shrink-0">
           {`↑${checkout().ahead} ↓${checkout().behind}`}
         </WorkText>
+        <TotalCounts total={checkout().total} touch={touch()} testID="work-tree-total" />
       </View>
       <View class={row()} testID="work-tree-diff" tooltip={touch() ? undefined : <WorkTooltip label={uncommittedLabel(checkout().files)} size="sm" testID="work-tree-tip-diff" />}>
         <Glyph name="diff" />

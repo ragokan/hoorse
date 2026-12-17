@@ -131,3 +131,13 @@ test("12 needs with messages: column and phone sheet", async () => {
   using sheet = await frame("long", "sheet", 390, 844);
   await shot(sheet, "12-needs-messages-sheet");
 });
+
+// The branch row's total since the default branch, next to ahead and behind: a work tree, and the checkouts and worktree nested in one.
+test("14 the branch total: work tree and nested checkouts, column and phone sheet", async () => {
+  for (const [session, name] of [["tree", "tree"], ["nested", "nested"]] as const) {
+    using column = await frame(session, "column", 1280, 720);
+    await shot(column, `14-${name}-column`);
+    using sheet = await frame(session, "sheet", 390, 844);
+    await shot(sheet, `14-${name}-sheet`);
+  }
+});

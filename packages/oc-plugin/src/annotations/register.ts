@@ -9,7 +9,8 @@ import { AnnotationError, empty, policyErrors, revision, text } from "./policy";
 import { isRecord } from "../shared/record";
 import { annotationSchema, readAnnotation, type Annotation } from "./record";
 import { workRecordSchema } from "../work/record";
-import { applyWorkOps, applyWorkOpsTracked, WorkError } from "../work/writer";
+import { applyWorkOpsTracked, WorkError, type WorkWrite } from "../work/writer";
+import { noteUserResolved } from "../work/resolved-note";
 import type { WorkOp } from "../work/shared";
 import { createSideChats } from "./side-chats";
 import { registerSideChatContext } from "./side-chat-context";
@@ -33,7 +34,7 @@ const operation = {
       type: "object",
       additionalProperties: false,
       required: ["op", "id"],
-      properties: { op: { const: "needs.resolve" }, id: text },
+      properties: { op: { const: "needs.resolve" }, id: text, answered: { type: "boolean" } },
     },
   ],
 } as const;
@@ -111,6 +112,7 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
       const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(
         mapMissingSession,
       );
+      await tellResolved(written, workOps, signal);
       return { annotation: unchangedAnnotation(written.session), work: written.after };
     }
     const result = await locked(
@@ -119,8 +121,21 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
       signal,
     );
     if (workOps.length === 0) return result;
-    const work = await applyWorkOps(sessionID, workOps, signal);
-    return { annotation: result.annotation, work };
+    const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(mapMissingSession);
+    await tellResolved(written, workOps, signal);
+    return { annotation: result.annotation, work: written.after };
+  }
+
+  /** The user resolved these items (not the agent: its `needs_user_done` never comes through here): tell the session. */
+  async function tellResolved(written: WorkWrite, ops: ResolveOp[], signal: AbortSignal) {
+    // An answer is a message of its own; resolving with it needs no note on top.
+    const answered = new Set(ops.filter((op) => op.answered).map((op) => op.id));
+    const resolved = written.before.needs.filter(
+      (need) => !answered.has(need.id) && !written.after.needs.some((open) => open.id === need.id),
+    );
+    if (resolved.length === 0) return;
+    // The record is written; a note that can't be sent is logged by noteUserResolved and never fails the resolve.
+    await noteUserResolved(await ownService(), written.session, resolved, signal);
   }
 
   async function applyToSession(
@@ -198,7 +213,7 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
 type AnnotationOp =
   | { op: "side-chat.open" | "side-chat.close"; sessionID: string }
   | { op: "unread.set"; unread: boolean };
-type ResolveOp = Extract<WorkOp, { op: "needs.resolve" }>;
+type ResolveOp = Extract<WorkOp, { op: "needs.resolve" }> & { answered?: true };
 type ApplyOp = AnnotationOp | ResolveOp;
 
 const isWorkOp = (op: ApplyOp): op is ResolveOp => op.op === "needs.resolve";

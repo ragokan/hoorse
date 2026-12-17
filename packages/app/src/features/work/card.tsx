@@ -7,12 +7,13 @@ import { computed, effect, List, signal, View, type JSX } from "nsh";
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
 import { useRetainedPanelActive } from "../../app";
-import { Alert, Button, ScrollArea, cx } from "../../ui";
+import { Alert, AnswerDialog, Button, ScrollArea, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage, taskCompleted } from "../timeline";
 import type { SessionTasks } from "../composer";
 import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
+import type { Need } from "./needs";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
@@ -150,6 +151,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     leaves();
     jumpToNeed(props.hostId, props.sessionId, need);
   };
+  /** The item being answered, kept while the dialog closes so its title doesn't blank mid-exit. */
+  const answering = signal<Need | null>(null);
+  const answerOpen = signal(false);
+  const openAnswer = (need: Need) => {
+    answering.set(need);
+    answerOpen.set(true);
+  };
   const showLinkInChat = (link: WorkLink) => {
     leaves();
     if (link.messageID) {
@@ -188,8 +196,10 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
             <NeedRow
               need={need()}
               touch={touch()}
+              respond={model().canRespond()}
               onJump={() => jump(need())}
               onDismiss={() => void model().resolve(need())}
+              onAnswer={() => openAnswer(need())}
             />
           )}
         </List>
@@ -239,6 +249,13 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
       <If when={model().stale()}>
         <GhFooter note="Out of date, trying again" testID="work-stale-note" />
       </If>
+      <AnswerDialog
+        open={answerOpen()}
+        title={answering()?.title ?? "Answer"}
+        onClose={() => answerOpen.set(false)}
+        onSubmit={(text) => model().answer(answering()!, text)}
+        testID="work-answer"
+      />
     </ScrollArea>
   );
 }
@@ -255,6 +272,9 @@ function emptyWork(): WorkModel {
     count: () => 0,
     hasContent: () => false,
     resolve: async () => {},
+    answer: async () => {},
+    canRespond: () => false,
+    status: () => undefined,
     refresh: async () => {},
     show: () => () => {},
     visible: () => false,

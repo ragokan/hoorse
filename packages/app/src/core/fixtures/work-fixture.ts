@@ -227,6 +227,7 @@ export function workNestedRepo(shape: "before" | "after"): RepoState {
     behind: 0,
     added: 798,
     removed: 839,
+    total: { added: 5213, removed: 816 },
     pr: { ref: "demo/studio-web#691", number: 691, state: "open", url: "https://github.com/demo/studio-web/pull/691", title: "Move the product into apps", checks: { passed: 11, total: 12, state: "fail", failed: ["unit (web)"] } },
   };
   return {
@@ -237,6 +238,7 @@ export function workNestedRepo(shape: "before" | "after"): RepoState {
       repo("studio-web", "studio-web", null, 0, { pr: null, worktrees: 1, worktreeList: [worktree] }),
       repo("studio-api", "studio-api", "fix/session-cache", 2, {
         ahead: 1,
+        total: { added: 134, removed: 21 },
         pr: { ref: "demo/studio-api#412", number: 412, state: "open", url: "https://github.com/demo/studio-api/pull/412", title: "Keep the session cache across reloads", checks: { passed: 7, total: 9, state: "fail", failed: ["e2e (chromium)"] } },
       }),
     ],
@@ -491,7 +493,7 @@ export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "si
   };
   const tree: RepoState = {
     kind: "tree",
-    checkout: checkout("hoorse", "background-pill", 8, 0, 3, 46, 12),
+    checkout: { ...checkout("hoorse", "background-pill", 8, 0, 3, 46, 12), total: { added: 5213, removed: 816 } },
   };
   return {
     [WORK_IDS.card]: { links, repo: checkouts, gh },

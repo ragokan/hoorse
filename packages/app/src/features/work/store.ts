@@ -15,8 +15,9 @@
 import { signal, untracked, type Accessor } from "nsh";
 import { GH_NOTE, readWork, type WorkLink, type WorkRecord, type WorkStateResponse } from "@hoorse/protocol/work";
 import { errorMessage, isParentQuestion, type FormInfo, type HostStore, type MessageInfo, type SessionInfo } from "../../core";
+import { hostHasPermission } from "../../core/ext/daemon";
 import { toast } from "../../ui";
-import { collectNeeds, isDismissible, needKey, type FailedRun, type Need, type NeedSession } from "./needs";
+import { collectNeeds, needKey, type FailedRun, type Need, type NeedSession } from "./needs";
 
 /** How often `work.state` polls while a placement shows the card. */
 export const WORK_STATE_POLL_MS = 30_000;
@@ -28,6 +29,29 @@ export const WORK_STATE_POLL_MS = 30_000;
 export const WORK_STATE_RETRY_MS = 2_000;
 /** Reads tried again on their own after a failure; a later observation or poll starts over. */
 const WORK_STATE_RETRIES = 5;
+
+/** What the user did with a needs_user item on this device, so its transcript block can say so once it is resolved. */
+export type NeedOutcome = { kind: "resolved" } | { kind: "answered"; text: string };
+
+/** A needs_user item as the resolve and answer calls need it: the transcript block builds one from its tool call. */
+export interface NeedTarget {
+  sessionID: string;
+  needID?: string;
+  title: string;
+  kind?: Need["kind"];
+}
+
+/** The transcript block's view of one item: open (with the buttons when the user may use them) or resolved. */
+export type NeedStatus = { kind: "open"; respond: boolean } | { kind: "resolved"; outcome?: NeedOutcome };
+
+/** The answers a device remembers per session, newest last: enough for the blocks a chat still shows. */
+const OUTCOMES_KEPT = 50;
+const ANSWER_KEPT_CHARS = 200;
+
+/** The user's answer as the session reads it: the item it answers, then the text. */
+export function answerText(title: string, answer: string): string {
+  return `Re: "${title}" — ${answer.trim()}`;
+}
 
 export interface WorkModel {
   /** The session's Work record (readWork on its metadata), or null. */
@@ -47,7 +71,17 @@ export interface WorkModel {
   /** Needs, links or a repository to show. */
   hasContent: Accessor<boolean>;
   /** Dismiss a needs_user item: removes it at once, restores it and shows a toast if the call fails. */
-  resolve(need: Need): Promise<void>;
+  resolve(need: NeedTarget): Promise<void>;
+  /**
+   * Answer a needs_user item: `text` goes to the session as the user's own prompt, referencing the item, and only once
+   * that is sent the item resolves (as an answer, so the agent gets no resolved note on top). A failed prompt throws and
+   * leaves the item open.
+   */
+  answer(need: NeedTarget, text: string): Promise<void>;
+  /** The user may resolve and answer: they hold `session.write` on a connected host. A viewer's card has no buttons. */
+  canRespond: Accessor<boolean>;
+  /** An item's state for its transcript block; undefined while it can't be told (a subagent, a session not read yet). */
+  status(needID: string): NeedStatus | undefined;
   /** Reads `work.state` now; keeps the last answer on failure. */
   refresh(): Promise<void>;
   /** Marks a placement as showing the card; returns its release. Polls every 30 s while any shows, reads once on first show. */
@@ -172,6 +206,12 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   // What the device kept of the last answer: shown, dimmed as old, while the host is away or until it answers.
   void host.kept<WorkStateResponse>(keptName).then((value) => {
     if (value && !disposed && untracked(state) === null) state.set(staleState(value));
+  });
+  /** What the user did with each item, by id: kept on this device (`work-outcomes:<session>`). */
+  const outcomes = signal<Readonly<Record<string, NeedOutcome>>>({});
+  const outcomesName = `work-outcomes:${sessionId}`;
+  void host.kept<Record<string, NeedOutcome>>(outcomesName).then((value) => {
+    if (value && !disposed) outcomes.set({ ...value, ...untracked(outcomes) });
   });
   const shows = signal(0);
   let inFlight: Promise<void> | null = null;
@@ -341,8 +381,27 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     };
   };
 
-  const resolve = async (need: Need): Promise<void> => {
-    if (!isDismissible(need) || need.needID === undefined) return;
+  const canRespond = (): boolean => hostHasPermission(host, "session.write");
+  const remember = (needID: string, outcome: NeedOutcome | null): void => {
+    const next = { ...untracked(outcomes) };
+    delete next[needID];
+    if (outcome) next[needID] = outcome.kind === "answered" ? { kind: "answered", text: outcome.text.slice(0, ANSWER_KEPT_CHARS) } : outcome;
+    const ids = Object.keys(next);
+    for (const id of ids.slice(0, Math.max(0, ids.length - OUTCOMES_KEPT))) delete next[id];
+    outcomes.set(next);
+    host.keep(outcomesName, next);
+  };
+  const status = (needID: string): NeedStatus | undefined => {
+    if (!session()) return undefined;
+    const open = (record()?.needs ?? []).some((need) => need.id === needID) && !resolved().has(needKey({ sessionID: sessionId, needID }));
+    if (open) return { kind: "open", respond: canRespond() };
+    const outcome = outcomes()[needID];
+    return outcome ? { kind: "resolved", outcome } : { kind: "resolved" };
+  };
+
+  const resolveItem = async (need: NeedTarget, answered: boolean): Promise<void> => {
+    if ((need.kind !== undefined && need.kind !== "needs_user") || need.needID === undefined || !canRespond()) return;
+    const needID = need.needID;
     const key = needKey(need);
     const add = (set: ReadonlySet<string>, value: string) => new Set([...set, value]);
     const drop = (set: ReadonlySet<string>, value: string) => {
@@ -352,16 +411,29 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
       return next;
     };
     resolved.set(add(untracked(resolved), key));
+    if (!answered) remember(needID, { kind: "resolved" });
     try {
-      await host.api.rpc("annotations.apply", { sessionID: need.sessionID, ops: [{ op: "needs.resolve", id: need.needID }] });
+      await host.api.rpc("annotations.apply", { sessionID: need.sessionID, ops: [{ op: "needs.resolve", id: needID, ...(answered ? { answered: true } : {}) }] });
     } catch (error) {
       if (disposed) return;
       resolved.set(drop(untracked(resolved), key));
+      remember(needID, null);
       toast.error(errorMessage(error));
     }
   };
+  const resolve = (need: NeedTarget): Promise<void> => resolveItem(need, false);
 
-  return { record, needs, links, state, stale, ghNote, count, hasContent, resolve, refresh, show, visible, observe };
+  const answer = async (need: NeedTarget, text: string): Promise<void> => {
+    const body = text.trim();
+    if (!body || need.needID === undefined || !canRespond()) return;
+    // The user typed it: a user message of the session through OpenCode's own prompt route. A failure throws before the
+    // item is touched, so it stays open and the caller shows the error.
+    await host.sendPrompt(need.sessionID, { text: answerText(need.title, body) });
+    remember(need.needID, { kind: "answered", text: body });
+    await resolveItem(need, true);
+  };
+
+  return { record, needs, links, state, stale, ghNote, count, hasContent, resolve, answer, canRespond, status, refresh, show, visible, observe };
 }
 
 /** A kept answer as old: every link marked stale (the card dims its status). */
@@ -392,6 +464,9 @@ const EMPTY_WORK_MODEL: WorkModel = {
   count: () => 0,
   hasContent: () => false,
   resolve: async () => {},
+  answer: async () => {},
+  canRespond: () => false,
+  status: () => undefined,
   refresh: async () => {},
   show: () => () => {},
   visible: () => false,
