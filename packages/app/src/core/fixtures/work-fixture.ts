@@ -14,7 +14,7 @@ export const WORK_IDS = {
   card: "ses_fx_work_card",
   /** A native descendant (a subagent) of `card` with a needs_user item filed before subagents lost the tool: no Work card lists it. */
   child: "ses_fx_work_child",
-  /** A work-tree session: branch, changes, no PR, last commit. */
+  /** A work-tree session: branch and changes; no PR row, as the session linked none. */
   tree: "ses_fx_work_tree",
   /** A session whose work links exist but gh is missing. */
   noGh: "ses_fx_work_nogh",
@@ -22,13 +22,15 @@ export const WORK_IDS = {
   watched: "ses_fx_work_watch",
   /** A session in a folder like ~/coding: a few repositories and one with dozens of linked worktrees. Seeded only with `farm`. */
   farm: "ses_fx_work_farm",
+  /** A session in a work tree that holds a detached clone, a linked worktree of it and another clone with a pull request. Seeded only with `nested`. */
+  nested: "ses_fx_work_nested",
   /** A session whose card is taller than any window: many needs, links and checkouts (a folder like ~/coding). Seeded only with `many`. */
   many: "ses_fx_work_many",
   /** A session with a task list and nothing else for the card (no needs, links or repository). Seeded only with 'tasks'. */
   tasks: "ses_fx_work_tasks",
-  /** A session with long one-line text that truncates in the card: a need with a detail, a link title, a branch and a commit subject. Seeded only with `clip`. */
+  /** A session with long one-line text that truncates in the card: a need with a detail, a link title, a branch and a PR title. Seeded only with `clip`. */
   clip: "ses_fx_work_clip",
-  /** A work-tree session whose need title and last-commit subject are far wider than a phone, with a long multi-line message, a one-line need, a permission with a message and a subagent's pending permission with one. Seeded only with `long`. */
+  /** A work-tree session whose need title and linked PR title are far wider than a phone, with a long multi-line message, a one-line need, a permission with a message and a subagent's pending permission with one. Seeded only with `long`. */
   long: "ses_fx_work_long",
   /** The long session's subagent, with a pending permission of its own. Seeded with `long`. */
   longChild: "ses_fx_work_long_child",
@@ -100,6 +102,13 @@ export const WORK_FIXTURE = {
     projectID: "prj_coding",
     parentID: undefined as string | undefined,
   },
+  nested: {
+    sessionID: WORK_IDS.nested,
+    title: "Review #701",
+    directory: "/Users/demo/code/studio",
+    projectID: "prj_studio",
+    parentID: undefined as string | undefined,
+  },
   tasks: {
     sessionID: WORK_IDS.tasks,
     title: "Port the admin routes",
@@ -158,7 +167,6 @@ export function workFarmRepo(shape: "before" | "after", now = Date.now()): RepoS
     files,
     added: files * 3,
     removed: files,
-    last: { sha: "8789c9c", subject: "Pin Move to background to the right of the pill row", at: now - 3 * 60 * MIN },
     ...extra,
   });
   const other = (name: string, branch: string | null, rel = name) => ({ path: `/Users/demo/coding/${rel}`, name, rel, branch });
@@ -186,6 +194,53 @@ export function workFarmRepo(shape: "before" | "after", now = Date.now()): RepoS
     root: "coding",
     shown: [repo("warper", "main", 0, 9), repo("orber", "main", 0, 2), ...busy].toSorted((a, b) => b.files - a.files),
     others: [other("awake", "main"), other("godwito", "main"), other("golearn", "main"), other("gopad", "main"), other("hoorse", "beta/0.1.1"), ...quiet.map((checkout) => other(checkout.name, checkout.branch, checkout.rel))],
+  };
+}
+
+/**
+ * The nested session's repository state: a work tree ("studio") holding a clone on a detached HEAD with a
+ * linked worktree of it, and another clone with a pull request. "before" is what the plugin answered when it
+ * stopped at the work tree (its own four rows); "after" lists the nested checkouts under it.
+ */
+export function workNestedRepo(shape: "before" | "after"): RepoState {
+  const repo = (name: string, rel: string, branch: string | null, files: number, extra: Partial<CheckoutState> = {}): CheckoutState => ({
+    path: `/Users/demo/code/studio${rel === "." ? "" : `/${rel}`}`,
+    name,
+    rel,
+    branch,
+    upstream: branch ? `origin/${branch}` : null,
+    ahead: 0,
+    behind: 0,
+    files,
+    added: files * 3,
+    removed: files,
+    ...extra,
+  });
+  const own = repo("studio", ".", "main", 0, { pr: null });
+  if (shape === "before") return { kind: "tree", checkout: own };
+  const worktree: LinkedWorktree = {
+    path: "/Users/demo/code/studio/studio_worktrees/feature-691",
+    name: "feature-691",
+    branch: "chore/feature-691",
+    ahead: 2,
+    files: 214,
+    behind: 0,
+    added: 798,
+    removed: 839,
+    pr: { ref: "demo/studio-web#691", number: 691, state: "open", url: "https://github.com/demo/studio-web/pull/691", title: "Move the product into apps", checks: { passed: 11, total: 12, state: "fail", failed: ["unit (web)"] } },
+  };
+  return {
+    kind: "checkouts",
+    root: "studio",
+    shown: [
+      own,
+      repo("studio-web", "studio-web", null, 0, { pr: null, worktrees: 1, worktreeList: [worktree] }),
+      repo("studio-api", "studio-api", "fix/session-cache", 2, {
+        ahead: 1,
+        pr: { ref: "demo/studio-api#412", number: 412, state: "open", url: "https://github.com/demo/studio-api/pull/412", title: "Keep the session cache across reloads", checks: { passed: 7, total: 9, state: "fail", failed: ["e2e (chromium)"] } },
+      }),
+    ],
+    others: [],
   };
 }
 
@@ -243,7 +298,7 @@ export function workWatchState(now: number): WorkStateResponse {
 
 /**
  * The long session's needs: one whose title runs past any phone, with a message of several lines; one that is only a title; and a
- * permission (see seedWorkFixture). It sits over a work tree whose last commit subject is as long.
+ * permission (see seedWorkFixture). It sits over a work tree whose linked PR title is as long.
  */
 export function workLongRecord(now: number): WorkRecord {
   const minute = Math.floor(now / MIN) * MIN;
@@ -270,7 +325,7 @@ export function workLongRecord(now: number): WorkRecord {
   return { v: 1, sessionID: WORK_IDS.long, rev: 1, links: [], needs };
 }
 
-/** The long session's work.state: a work tree on main whose last commit subject is a whole sentence. */
+/** The long session's work.state: a work tree on main whose linked PR title is a whole sentence. */
 export function workLongState(now: number): WorkStateResponse {
   return {
     links: {},
@@ -287,8 +342,7 @@ export function workLongState(now: number): WorkStateResponse {
         files: 5,
         added: 12,
         removed: 3,
-        pr: null,
-        last: { sha: "c770d1e", subject: "Task 5: #677 hand-tested on a preview, merged with the sign-in redirect and the Turnstile test secret restored", at: now - 3 * 60 * MIN },
+        pr: { ref: "rendair/rendair#677", number: 677, state: "merged", url: "https://github.com/rendair/rendair/pull/677", title: "Task 5: #677 hand-tested on a preview, merged with the sign-in redirect and the Turnstile test secret restored" },
       },
     },
     gh: "ok",
@@ -407,7 +461,7 @@ export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "si
       stale: false,
     },
   };
-  const checkout = (name: string, branch: string, ahead: number, behind: number, files: number, added: number, removed: number, pr?: CheckoutState["pr"], last?: CheckoutState["last"]): CheckoutState => ({
+  const checkout = (name: string, branch: string, ahead: number, behind: number, files: number, added: number, removed: number, pr?: CheckoutState["pr"]): CheckoutState => ({
     path: `/Users/demo/code/rendair/${name}`,
     name,
     rel: name,
@@ -419,17 +473,12 @@ export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "si
     added,
     removed,
     ...(pr !== undefined ? { pr } : {}),
-    ...(last ? { last } : {}),
   });
   const checkouts: RepoState = {
     kind: "checkouts",
     root: "rendair",
     shown: [
-      checkout("rendair-next-v1", "perf/auth-refresh-token-rotation-675-rare", 2, 0, 24, 18, 6, null, {
-        sha: "8789c9c",
-        subject: "Pin Move to background to the right of the pill row",
-        at: now - 3 * 60 * MIN,
-      }),
+      checkout("rendair-next-v1", "perf/auth-refresh-token-rotation-675-rare", 2, 0, 24, 18, 6),
     ],
     others: [
       { path: "/Users/demo/code/rendair/docker", name: "docker", rel: "docker", branch: "main" },
@@ -442,11 +491,7 @@ export function workFixtureStates(now: number, gh: WorkStateResponse["gh"] = "si
   };
   const tree: RepoState = {
     kind: "tree",
-    checkout: checkout("hoorse", "background-pill", 8, 0, 3, 46, 12, null, {
-      sha: "8789c9c",
-      subject: "Pin Move to background to the right of the pill row",
-      at: now - 3 * 60 * MIN,
-    }),
+    checkout: checkout("hoorse", "background-pill", 8, 0, 3, 46, 12),
   };
   return {
     [WORK_IDS.card]: { links, repo: checkouts, gh },
@@ -523,7 +568,7 @@ export function workClipRecord(now: number): WorkRecord {
   );
 }
 
-/** The clip session's work.state: a work tree with a long branch and commit subject, and the long link's state. */
+/** The clip session's work.state: a work tree with a long branch and linked PR title, and the long link's state. */
 export function workClipState(now: number): WorkStateResponse {
   const states = workFixtureStates(now, "ok");
   const tree = states[WORK_IDS.tree]!;
@@ -552,11 +597,7 @@ export function workClipState(now: number): WorkStateResponse {
         files: 3,
         added: 18,
         removed: 6,
-        last: {
-          sha: "f4d9c8a",
-          subject: "Task 4: merge the Work card hover tooltip change and verify the long subject",
-          at: now - 4 * MIN,
-        },
+        pr: { ref: "rendair/rendair#677", number: 677, state: "open", url: "https://github.com/rendair/rendair/pull/677", title: "Task 4: merge the Work card hover tooltip change and verify the long subject" },
       },
     },
     gh: "ok",
@@ -575,6 +616,8 @@ export interface WorkFixtureOptions {
   longWatch?: boolean;
   /** Seeds the farm session (a folder with one repository of 46 linked worktrees) as the plugin answers now ("after") or as an older plugin did ("before"). Default: not seeded. */
   farm?: "before" | "after";
+  /** Seeds the nested session (a work tree holding other checkouts) as the plugin answers now ("after") or as it did before it listed them ("before"). Default: not seeded. */
+  nested?: "before" | "after";
   /** Seeds the many session (WORK_IDS.many): a card taller than any window. Default false. */
   many?: boolean;
   /** The card session's own needs, and none on its child (a badge frame wants 1, 8 or 12). Default: the sample's two. */
@@ -589,7 +632,7 @@ export interface WorkFixtureOptions {
    * agent: the card lists the first two under the subagent's title. Default false.
    */
   subagent?: boolean;
-  /** Seeds the long session (WORK_IDS.long): a need title and a commit subject wider than a phone. Default false. */
+  /** Seeds the long session (WORK_IDS.long): a need title and a PR title wider than a phone. Default false. */
   long?: boolean;
   /** Seeds the clip session (WORK_IDS.clip): long one-line text that truncates in the card. Default false. */
   clip?: boolean;
@@ -598,7 +641,7 @@ export interface WorkFixtureOptions {
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.nested ? [WORK_FIXTURE.nested] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -643,6 +686,7 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
     transport.workStates.set(WORK_IDS.watched, workWatchState(now));
   }
   if (options.farm) transport.workStates.set(WORK_IDS.farm, { links: {}, repo: workFarmRepo(options.farm, now), gh: "ok" });
+  if (options.nested) transport.workStates.set(WORK_IDS.nested, { links: {}, repo: workNestedRepo(options.nested), gh: "ok" });
   if (options.many) {
     const many = transport.sessions.get(WORK_IDS.many)!;
     setMetadata(many, workManyRecord(now));

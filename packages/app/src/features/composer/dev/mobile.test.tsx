@@ -218,9 +218,11 @@ test("iPad 834: the touch composer's Attach disc is 26 pt and its ring and Stop 
     const frame = box(app, id);
     expect([frame.width, frame.height]).toEqual([size, size]);
   }
-  // Touch picker labels take the reasoning picker's style: 14 pt, book (400), foreground-secondary. At this width the
-  // thinking picker collapses to its glyph; the model and access labels still match.
-  const expected = { color: "#b2b2b2ff", fontSize: 14, fontWeight: 400, letterSpacing: 0 };
+  // Touch picker labels take the reasoning picker's style: 14 pt, foreground-secondary. At this width the thinking
+  // picker collapses to its glyph; the model and access labels still match. The weight is not pinned here: the
+  // headless runner starts every iOS window in the phone idiom (it has no iPad), so it reads the phone's 450, not
+  // an iPad's 400. The Android test below and font-weight.test.tsx pin the phone weights.
+  const expected = { color: "#b2b2b2ff", fontSize: 14, letterSpacing: 0 };
   await app.waitFor("id:agent-thinking-selector");
   await app.waitFor("id:mode-control");
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
@@ -228,9 +230,9 @@ test("iPad 834: the touch composer's Attach disc is 26 pt and its ring and Stop 
   expect(app.spanStyle("id:mode-control >> text:Full access")).toEqual(model);
 });
 
-test("Android: the model label and its inline thinking label share the reasoning picker's style", async () => {
+test("Android: the model label and its inline thinking label share the reasoning picker's style (book, 450 on phones)", async () => {
   using app = await newSession(PHONE);
-  const expected = { color: "#b2b2b2ff", fontSize: 14, fontWeight: 400, letterSpacing: 0 };
+  const expected = { color: "#b2b2b2ff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
   expect(model).toMatchObject(expected);
   expect(app.spanStyle("id:combined-model-selector >> text:High")).toEqual(model);
@@ -522,12 +524,12 @@ test("the device fixture entry writes its platform to storage for the phone scre
   expect(app.storage()["harness.platform"]).toBe("android");
 });
 
-test("weights: the phone agent settings sheet's regular labels are 400; the toolbar model label stays 400", async () => {
+test("weights: the phone agent settings sheet's regular labels are 450 (the book weight, 50 heavier on phones); the toolbar model label too", async () => {
   const app = await newSession(PHONE);
-  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontWeight).toBe(400);
+  expect(app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5").fontWeight).toBe(450);
   await app.press("id:combined-model-selector");
   await app.waitFor("id:agent-settings-bottom-sheet");
-  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Model").fontWeight).toBe(400);
-  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Low").fontWeight).toBe(400);
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Model").fontWeight).toBe(450);
+  expect(app.spanStyle("id:agent-settings-bottom-sheet >> text:Low").fontWeight).toBe(450);
   app.dispose();
 });

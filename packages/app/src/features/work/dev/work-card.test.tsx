@@ -138,7 +138,7 @@ test("the dismiss ✓ still works while the need row's tooltip is open", async (
   await app.waitFor(need, { state: "gone" });
 });
 
-test("a hovered link or repository row shows its full title, branch and last commit subject", async () => {
+test("a hovered link or repository row shows its full title, branch and linked PR title", async () => {
   using app = await start("clip", "column");
   await app.waitFor("id:work-link-rendair/rendair#690");
   await app.hover("id:work-link-rendair/rendair#690");
@@ -147,9 +147,9 @@ test("a hovered link or repository row shows its full title, branch and last com
   await app.hover("id:work-tree-branch");
   await app.waitFor("id:work-tree-tip-branch");
   expect(app.shows("id:work-tree-tip-branch >> text:feature/preview-2-and-the-preview-generation-retry-pipeline")).toBe(true);
-  await app.hover("id:work-tree-commit");
-  await app.waitFor("id:work-tree-tip-commit");
-  expect(app.shows("id:work-tree-tip-commit >> text:Task 4: merge the Work card hover tooltip change and verify the long subject")).toBe(true);
+  await app.hover("id:work-tree-pr");
+  await app.waitFor("id:work-tree-tip-pr");
+  expect(app.shows("id:work-tree-tip-pr >> text:Task 4: merge the Work card hover tooltip change and verify the long subject")).toBe(true);
 });
 
 test("no tooltip on the touch sheet", async () => {
@@ -243,13 +243,53 @@ test("an older plugin's answer (every worktree its own checkout) still draws, wi
   expect(app.shows("text:31 more checkouts")).toBe(true);
 });
 
-test("a work tree shows its four rows", async () => {
+test("a work tree that holds other checkouts lists them after its own, each with its branch and pull request", async () => {
+  using app = await start("nested", "column");
+  await app.waitFor("id:work-checkout-studio-web");
+  expect(app.shows("id:work-checkout-studio")).toBe(true);
+  expect(app.shows("id:work-tree-branch")).toBe(false);
+  // The detached clone says so and has no pull request row; its linked worktree is a row under it, never a checkout of its own.
+  expect(app.shows("text:detached HEAD")).toBe(true);
+  expect(app.shows("id:work-tree-pr-studio-web")).toBe(false);
+  expect(app.shows("id:work-checkout-feature-691")).toBe(false);
+  // The worktree with work is a full row: its branch and how far it is from its upstream, its lines, and its own pull request with its checks.
+  expect(app.shows("id:work-worktree-feature-691")).toBe(true);
+  expect(app.shows("text:chore/feature-691 · ↑2")).toBe(true);
+  expect(app.shows("text:+798")).toBe(true);
+  expect(app.shows("id:work-tree-pr-feature-691")).toBe(true);
+  expect(app.shows("text:#691")).toBe(true);
+  // The clone with a pull request shows it with its checks; a clone or the tree without one shows no "No pull request yet".
+  expect(app.shows("id:work-tree-pr-studio-api")).toBe(true);
+  expect(app.shows("text:#412")).toBe(true);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+});
+
+test("a work tree before the card listed nested checkouts still shows its branch and changes", async () => {
+  using app = await start("nested-before", "column");
+  await app.waitFor("id:work-tree-branch");
+  expect(app.shows("id:work-checkout-studio-web")).toBe(false);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+});
+
+// The PR row is the pull request the session linked, nothing else: no placeholder, and no last-commit row.
+test("a work tree with no linked PR shows its branch and changes only", async () => {
   using app = await start("tree", "column");
   await app.waitFor("id:work-tree-branch");
   expect(app.shows("text:Repository")).toBe(true);
   expect(app.shows("text:3 uncommitted files")).toBe(true);
-  expect(app.shows("text:No pull request yet")).toBe(true);
-  expect(app.shows("text:8789c9c")).toBe(true);
+  expect(app.shows("id:work-tree-pr")).toBe(false);
+  expect(app.shows("text:No pull request yet")).toBe(false);
+  expect(app.shows("id:work-tree-commit")).toBe(false);
+  expect(app.shows("text:8789c9c")).toBe(false);
+});
+
+test("a work tree with a linked PR shows it with its checks, and still no last-commit row", async () => {
+  using app = await start("tree-pr", "column");
+  await app.waitFor("id:work-tree-pr");
+  expect(app.shows("id:work-tree-pr >> text:#681")).toBe(true);
+  expect(app.shows("id:work-tree-pr >> text:Move the pill to the background")).toBe(true);
+  expect(app.shows("id:work-tree-pr >> text:9/9")).toBe(true);
+  expect(app.shows("id:work-tree-commit")).toBe(false);
 });
 
 test("the tab and sheet variants show the same sections", async () => {

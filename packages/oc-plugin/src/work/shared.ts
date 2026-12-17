@@ -236,6 +236,15 @@ export interface LinkedWorktree {
   ahead: number;
   /** Uncommitted files (tracked changes and untracked); 0 when clean or not read. */
   files: number;
+  /**
+   * The rest of a full row, for the worktrees with work of a checkout nested in a work tree (the first 8):
+   * commits behind its upstream, the uncommitted lines, and the branch's pull request (null when it has none or is
+   * detached, absent when unknown). Absent from the other worktrees and from an older plugin.
+   */
+  behind?: number;
+  added?: number;
+  removed?: number;
+  pr?: BranchPr | null;
 }
 
 /** A checkout listed under "N more": no changes, no unpushed commits, no linked repository. */
@@ -264,8 +273,10 @@ export interface CheckoutState {
   files: number;
   added: number;
   removed: number;
-  last?: { sha: string; subject: string; at: number };
-  /** The branch's pull request; null when it has none, absent when unknown (no gh, no remote). */
+  /**
+   * The pull request the session linked for this repository and branch; absent when it linked none
+   * (older plugins send null, meaning the same). Nothing looks a branch's pull request up.
+   */
   pr?: BranchPr | null;
   /** `owner/repo` of the origin remote when it is on GitHub. */
   remote?: string;

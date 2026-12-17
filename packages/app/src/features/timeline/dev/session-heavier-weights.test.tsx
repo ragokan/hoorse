@@ -25,27 +25,29 @@ async function openSession(platform: "android" | "macos", width: number, session
 }
 
 for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
-  test(`${platform}: stream text at book (400), headings 550, code 400, composer label 400, header title 550`, async () => {
+  // Phones draw text 50 heavier (code is unchanged), so the Android values are the Mac's plus 50.
+  const w = (mac: number) => (platform === "android" ? mac + 50 : mac);
+  test(`${platform}: stream text at book (${w(400)}), headings ${w(550)}, code 400, composer label ${w(400)}, header title ${w(550)}`, async () => {
     const app = await openSession(platform, width);
     const weight = (selector: string) => app.spanStyle(selector).fontWeight;
     // Markdown body, a heading, strong text.
-    expect(weight("text:Here's the plan for hardening the dispatcher: >> nth=0")).toBe(400);
-    expect(weight("text:What changes >> nth=0")).toBe(550);
-    expect(weight("text:Backoff gets full jitter, so retries from many deliveries don't line up. >> nth=0")).toBe(550);
+    expect(weight("text:Here's the plan for hardening the dispatcher: >> nth=0")).toBe(w(400));
+    expect(weight("text:What changes >> nth=0")).toBe(w(550));
+    expect(weight("text:Backoff gets full jitter, so retries from many deliveries don't line up. >> nth=0")).toBe(w(550));
     // Your own message's bubble and the turn footer's meta.
-    expect(weight("text:The webhook dispatcher retries in lockstep after an outage. Add jitter and tests. >> nth=0")).toBe(400);
-    expect(weight("text:Let me look at how retries are scheduled. >> nth=0")).toBe(400);
-    expect(weight("text:Read 1 file and searched 2 times >> nth=0")).toBe(400);
+    expect(weight("text:The webhook dispatcher retries in lockstep after an outage. Add jitter and tests. >> nth=0")).toBe(w(400));
+    expect(weight("text:Let me look at how retries are scheduled. >> nth=0")).toBe(w(400));
+    expect(weight("text:Read 1 file and searched 2 times >> nth=0")).toBe(w(400));
     // A code block and inline code: the code face at its regular weight.
     const code = app.spanStyle("text:export function backoff(attempt: number): number { >> nth=0");
     expect(code.fontWeight).toBe(400);
     // The permission card at the stream's end.
-    expect(weight("text:How would you like to proceed? >> nth=0")).toBe(400);
-    expect(weight("id:permission-request-accept >> text:Accept >> nth=0")).toBe(450);
-    expect(weight("id:permission-request-deny >> text:Deny >> nth=0")).toBe(450);
+    expect(weight("text:How would you like to proceed? >> nth=0")).toBe(w(400));
+    expect(weight("id:permission-request-accept >> text:Accept >> nth=0")).toBe(w(450));
+    expect(weight("id:permission-request-deny >> text:Deny >> nth=0")).toBe(w(450));
     // Outside the stream: the composer chip takes the book weight, the header title stays bold.
-    expect(weight("text:Claude Sonnet 5.5 >> nth=0")).toBe(400);
-    expect(weight("id:session-header >> text:Harden the webhook dispatcher >> nth=0")).toBe(550);
+    expect(weight("text:Claude Sonnet 5.5 >> nth=0")).toBe(w(400));
+    expect(weight("id:session-header >> text:Harden the webhook dispatcher >> nth=0")).toBe(w(550));
     app.dispose();
   });
 }

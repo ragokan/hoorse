@@ -626,6 +626,9 @@ test("native project list omits only projects with no surviving folders", async 
     { id: "unknown", canonical: missing, sandboxes: [], vcs: "git" },
     { id: "global", canonical: missing, sandboxes: [] },
   ];
+  // The rows live in this host's temp folder, so both list paths mark them.
+  const listed = (kept: readonly (typeof rows)[number][]) =>
+    kept.map((row) => Object.assign({}, row, { temporary: true }));
   const native = nativeService({
     replies: {
       "/api/project": rows,
@@ -655,7 +658,11 @@ test("native project list omits only projects with no surviving folders", async 
       return payload.body.data;
     };
     expect(await read()).toEqual(
-      rows.filter((row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id)),
+      listed(
+        rows.filter(
+          (row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id),
+        ),
+      ),
     );
     const plugin = await bridge.call(
       VIEWER,
@@ -669,13 +676,15 @@ test("native project list omits only projects with no surviving folders", async 
     expect(plugin.payload.body).toEqual({
       encoding: "json",
       data: {
-        output: rows.filter(
-          (row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id),
+        output: listed(
+          rows.filter(
+            (row) => !["gone", "gone-git", "file-project", "file-worktree"].includes(row.id),
+          ),
         ),
       },
     });
     await mkdir(missing);
-    expect(await read()).toEqual(rows.filter((row) => row.id !== "file-project"));
+    expect(await read()).toEqual(listed(rows.filter((row) => row.id !== "file-project")));
   } finally {
     await bridge.close();
     await native.close();
@@ -700,13 +709,61 @@ test("both project list paths omit missing sandboxes from surviving projects", a
     },
     { id: "global", canonical: missing, sandboxes: [missing] },
   ];
-  const expected = [{ ...rows[0], sandboxes: [existing, looping, "unknown-relative"] }, rows[1]];
+  const expected = [
+    { ...rows[0], sandboxes: [existing, looping, "unknown-relative"], temporary: true },
+    { ...rows[1], temporary: true },
+  ];
   const native = nativeService({
     replies: {
       "/api/project": rows,
       "/api/rpc/opencode-improved/projects.list": { output: rows },
     },
   });
+  const bridge = new OpenCodeBridge({
+    endpoint: native.endpoint,
+    controlFolder: join(root, "control"),
+    rpcMethods: { "projects.list": { permissions: ["session.read"], folder: "control" } },
+  });
+  try {
+    const direct = await bridge.call(VIEWER, call({ method: "GET", path: "/api/project" }));
+    expect(direct.payload.body).toEqual({ encoding: "json", data: expected });
+    const plugin = await bridge.call(
+      VIEWER,
+      call({
+        method: "POST",
+        path: "/api/rpc/opencode-improved/projects.list",
+        body: { input: null },
+      }),
+    );
+    expect(plugin.payload.body).toEqual({ encoding: "json", data: { output: expected } });
+  } finally {
+    await bridge.close();
+    await native.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("both project list paths mark throwaway folders temporary and nothing else", async () => {
+  const throwaway = [
+    { id: "scratch", canonical: "/private/tmp/claude-501/work/scratchpad" },
+    { id: "session", canonical: "/private/var/folders/ab/cdef/T/opencode/repro/session-dir" },
+  ];
+  // No `sandboxes` list, so the projection keeps each row without probing its folder.
+  const rows = [...throwaway, { id: "app", canonical: "/Users/someone/work/app" }];
+  const expected = [
+    ...throwaway.map((row) => Object.assign({}, row, { temporary: true })),
+    rows[2],
+  ];
+  const native = nativeService({
+    replies: {
+      "/api/project": rows,
+      // A plugin that already marked a row, and one that never marks, answer alike.
+      "/api/rpc/opencode-improved/projects.list": {
+        output: [{ ...rows[0], temporary: true }, rows[1], rows[2]],
+      },
+    },
+  });
+  const root = await mkdtemp(join(tmpdir(), "project-temporary-"));
   const bridge = new OpenCodeBridge({
     endpoint: native.endpoint,
     controlFolder: join(root, "control"),

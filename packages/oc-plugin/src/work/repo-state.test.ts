@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clearWorkCache } from "./cache";
 import {
-  parseLastCommit,
+  countLines,
+  countUntrackedLines,
   parseNumstat,
   parsePorcelainV2,
+  parseUntracked,
   readRepoGit,
   workTreeRoot,
 } from "./repo-state";
@@ -72,16 +74,29 @@ test("parseNumstat sums lines and skips binary entries", () => {
   expect(parseNumstat("")).toEqual({ added: 0, removed: 0 });
 });
 
-test("parseLastCommit splits sha, subject and epoch seconds", () => {
-  expect(parseLastCommit("abc123\x00Fix the widget\x001767000000\n")).toEqual({
-    sha: "abc123",
-    subject: "Fix the widget",
-    at: 1_767_000_000_000,
-  });
-  expect(parseLastCommit("")).toBeUndefined();
+test("countLines counts lines as the Git tab does: a last partial line counts, a binary file has none", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  expect(countLines(bytes(""))).toBe(0);
+  expect(countLines(bytes("one\n"))).toBe(1);
+  expect(countLines(bytes("one\ntwo"))).toBe(2);
+  expect(countLines(bytes("\n"))).toBe(1);
+  expect(countLines(bytes("one\r\ntwo\r\n"))).toBe(2);
+  expect(countLines(new Uint8Array([0x61, 0x0a, 0x00, 0x62, 0x0a]))).toBe(0);
 });
 
-test("a work tree reports branch, upstream, ahead/behind, uncommitted files, numstat and last commit", async () => {
+test("parseUntracked lists untracked entries and skips a quoted name", () => {
+  const stdout = [
+    "# branch.head main",
+    "1 .M N... 100644 100644 100644 aaa bbb README.md",
+    "? dir/new file.txt",
+    '? "odd\\"name.txt"',
+    "? ünï.txt",
+    "",
+  ].join("\n");
+  expect(parseUntracked(stdout)).toEqual(["dir/new file.txt", "ünï.txt"]);
+});
+
+test("a work tree reports branch, upstream, ahead/behind, uncommitted files and numstat", async () => {
   const fixture = await createWorkTreeFixture(root, "work");
   const state = await readRepoGit({ folder: fixture.dir, linkedRepos: [] });
   expect(state.kind).toBe("tree");
@@ -96,15 +111,57 @@ test("a work tree reports branch, upstream, ahead/behind, uncommitted files, num
   expect(checkout.behind).toBe(1);
   // README.md modified + draft.md untracked.
   expect(checkout.files).toBe(2);
-  // README.md: 2 added lines, 1 removed. The untracked file's lines are not counted.
-  expect(checkout.added).toBe(2);
+  // README.md: 2 added lines, 1 removed; draft.md is untracked, two more added lines.
+  expect(checkout.added).toBe(4);
   expect(checkout.removed).toBe(1);
-  expect(checkout.last?.subject).toBe("Local change");
-  expect(checkout.last?.sha).toMatch(/^[0-9a-f]{7,}$/);
-  expect(checkout.last?.at).toBe(Date.UTC(2026, 0, 2, 3, 4, 5));
+  expect(checkout).not.toHaveProperty("last");
   expect(checkout.remote).toBe("acme/widget");
-  // No gh ran (gh is "ok" but no remote lookup was made here): pr is absent.
+  // Nothing looks a pull request up: pr is absent.
   expect(checkout.pr).toBeUndefined();
+});
+
+/** A `git` on PATH that logs each call's arguments, then runs the real one. */
+async function logGit(): Promise<string> {
+  const bin = join(root, "bin");
+  const log = join(root, "git-calls.log");
+  await mkdir(bin, { recursive: true });
+  const real = Bun.which("git")!;
+  await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" >> '${log}'\nexec '${real}' "$@"\n`);
+  await chmod(join(bin, "git"), 0o755);
+  process.env.PATH = `${bin}:${savedPath}`;
+  return log;
+}
+
+test("untracked files add their lines, a binary adds none, and no git log runs", async () => {
+  const dir = await createFixtureRepo(root, "lines");
+  // One modified file (+2 -0) and an untracked folder: six text files of 1, 2, 3, 4, 5 and 6
+  // lines (the last without a final newline) and one binary file.
+  await writeFile(join(dir, "README.md"), "initial\nmore\nmore\n");
+  await mkdir(join(dir, "newdir", "sub"), { recursive: true });
+  for (const count of [1, 2, 3, 4, 5, 6])
+    await writeFile(
+      join(dir, "newdir", `f${count}.txt`),
+      "line\n".repeat(count).slice(0, count === 6 ? -1 : undefined),
+    );
+  await writeFile(join(dir, "newdir", "sub", "bin.dat"), new Uint8Array([0, 1, 2, 0, 255]));
+  const log = await logGit();
+  const state = await readRepoGit({ folder: dir, linkedRepos: [] });
+  expect(state.kind).toBe("tree");
+  if (state.kind !== "tree") return;
+  expect(state.checkout.files).toBe(8);
+  expect(state.checkout.added).toBe(2 + 1 + 2 + 3 + 4 + 5 + 6);
+  expect(state.checkout.removed).toBe(0);
+  const calls = (await readFile(log, "utf8")).split("\n").filter(Boolean);
+  expect(calls.some((call) => /\bstatus\b/.test(call))).toBe(true);
+  expect(calls.filter((call) => /(^|\s)log\b/.test(call))).toEqual([]);
+});
+
+test("countUntrackedLines skips what it cannot count: over 1 MiB, missing, a directory", async () => {
+  const dir = join(root, "plain");
+  await mkdir(join(dir, "sub"), { recursive: true });
+  await writeFile(join(dir, "ok.txt"), "a\nb\n");
+  await writeFile(join(dir, "huge.txt"), "x\n".repeat(600 * 1024));
+  expect(await countUntrackedLines(dir, ["ok.txt", "huge.txt", "gone.txt", "sub"])).toBe(2);
 });
 
 test("a folder inside a work tree uses its root and the folder's rel path", async () => {
@@ -166,7 +223,8 @@ test("folder of checkouts: shown are linked or changed or ahead; the rest are ot
   expect(state.shown.map((c) => c.name)).toEqual(["changed-one", "ahead-one", "linked-one"]);
   const changed = state.shown.find((c) => c.name === "changed-one")!;
   expect(changed.files).toBe(3);
-  expect(changed.added).toBe(2);
+  // README.md +2 −1, plus the two untracked files of one line each.
+  expect(changed.added).toBe(4);
   expect(changed.removed).toBe(1);
   expect(changed.rel).toBe("changed-one");
   const ahead = state.shown.find((c) => c.name === "ahead-one")!;
@@ -499,4 +557,125 @@ test("a worktree whose folder is gone (git would prune it) is not listed or coun
   if (state.kind !== "tree") throw new Error("expected tree");
   expect(state.checkout.worktrees).toBe(2);
   expect(state.checkout.worktreeList?.map((w) => w.name)).toEqual(["main-dirty", "main-ahead"]);
+});
+
+/** A work tree holding a detached clone of another repository and a linked worktree of that clone, the way a monorepo folder holds its sibling projects. */
+async function createNestedFixture(options: { dirtyWorktree?: boolean; ownOrigin?: string } = {}) {
+  const own = await createFixtureRepo(root, "outer", {
+    subject: "Outer repository",
+    ...(options.ownOrigin ? { origin: options.ownOrigin } : {}),
+  });
+  const clone = await createFixtureRepo(own, "app-next", {
+    origin: "https://github.com/acme/app-next.git",
+    subject: "Nested clone",
+  });
+  await fixtureGit(clone, "checkout", "--detach");
+  const worktree = await addWorktree(
+    clone,
+    join(own, "app_worktrees", "feature-691"),
+    "chore/feature-691",
+  );
+  if (options.dirtyWorktree) await writeFile(join(worktree, "README.md"), "changed\nadded\n");
+  return { own, clone, worktree };
+}
+
+test("a work tree lists the checkouts nested in it, its own after them when it has no GitHub remote, with a nested linked worktree under its clone", async () => {
+  const fixture = await createNestedFixture({ dirtyWorktree: true });
+  const state = await readRepoGit({ folder: fixture.own, linkedRepos: [] });
+  if (state.kind !== "checkouts") throw new Error(`expected checkouts, got ${state.kind}`);
+  expect(state.root).toBe("outer");
+  expect(state.shown.map((checkout) => checkout.name)).toEqual(["app-next", "outer"]);
+  const [clone, own] = state.shown;
+  expect(own).toMatchObject({ path: await realpath(fixture.own), rel: ".", branch: "main" });
+  expect(clone).toMatchObject({
+    path: await realpath(fixture.clone),
+    rel: "app-next",
+    branch: null,
+    ahead: 0,
+  });
+  expect(clone?.remote).toBe("acme/app-next");
+  // The worktree is folded into its clone: a worktree row, never a checkout of its own.
+  expect(clone?.worktrees).toBe(1);
+  // A full row: its branch, how far it is from its upstream, and its uncommitted lines (README.md: 2 added, 1 removed).
+  expect(clone?.worktreeList).toEqual([
+    {
+      path: await realpath(fixture.worktree),
+      name: "feature-691",
+      branch: "chore/feature-691",
+      ahead: 0,
+      files: 1,
+      behind: 0,
+      added: 2,
+      removed: 1,
+    },
+  ]);
+  expect(state.others).toEqual([]);
+});
+
+test("a work tree that is a GitHub repository itself stays first, before the checkouts nested in it", async () => {
+  const fixture = await createNestedFixture({ ownOrigin: "https://github.com/acme/outer.git" });
+  const state = await readRepoGit({ folder: fixture.own, linkedRepos: ["acme/app-next"] });
+  if (state.kind !== "checkouts") throw new Error(`expected checkouts, got ${state.kind}`);
+  expect(state.shown.map((checkout) => checkout.name)).toEqual(["outer", "app-next"]);
+});
+
+test('a nested clone with nothing to show is behind "N more" until a linked repository matches it', async () => {
+  const fixture = await createNestedFixture();
+  const quiet = await readRepoGit({ folder: fixture.own, linkedRepos: [] });
+  if (quiet.kind !== "checkouts") throw new Error("expected checkouts");
+  expect(quiet.shown.map((checkout) => checkout.name)).toEqual(["outer"]);
+  // Nothing was read for the worktree: a clean one has no full row.
+  expect(quiet.others[0]?.worktrees).toBe(1);
+  expect(quiet.others).toEqual([
+    {
+      path: await realpath(fixture.clone),
+      name: "app-next",
+      rel: "app-next",
+      branch: null,
+      worktrees: 1,
+    },
+  ]);
+  clearWorkCache();
+  const linked = await readRepoGit({ folder: fixture.own, linkedRepos: ["acme/app-next"] });
+  if (linked.kind !== "checkouts") throw new Error("expected checkouts");
+  expect(linked.shown.map((checkout) => checkout.name)).toEqual(["app-next", "outer"]);
+  expect(linked.others).toEqual([]);
+});
+
+test("a work tree whose only nested folders are its own linked worktrees stays a plain work tree", async () => {
+  const main = await createFixtureRepo(root, "solo");
+  await addWorktree(main, join(main, "trees", "side"), "side");
+  const state = await readRepoGit({ folder: main, linkedRepos: [] });
+  if (state.kind !== "tree") throw new Error(`expected tree, got ${state.kind}`);
+  expect(state.checkout.worktrees).toBe(1);
+  expect(state.checkout.worktreeList?.map((worktree) => worktree.name)).toEqual(["side"]);
+});
+
+test("the scan bounds hold inside a work tree: hidden, node_modules and too-deep checkouts stay out", async () => {
+  const own = await createFixtureRepo(root, "bounded");
+  await createFixtureRepo(own, "visible", {
+    subject: "Visible",
+    origin: "git@github.com:acme/visible.git",
+  });
+  await createFixtureRepo(join(own, ".hidden"), "repo");
+  await createFixtureRepo(join(own, "node_modules"), "dep");
+  await createFixtureRepo(join(own, "a", "b"), "deep");
+  const state = await readRepoGit({ folder: own, linkedRepos: ["acme/visible"] });
+  if (state.kind !== "checkouts") throw new Error("expected checkouts");
+  expect(state.shown.map((checkout) => checkout.name)).toEqual(["visible", "bounded"]);
+  expect(state.others).toEqual([]);
+});
+
+test("a folder inside a work tree lists the checkouts nested below the folder, not below the root", async () => {
+  const own = await createFixtureRepo(root, "monorepo");
+  await createFixtureRepo(own, "elsewhere", { subject: "Outside the folder" });
+  const inner = join(own, "packages", "app");
+  await createFixtureRepo(inner, "vendored", { subject: "Inside the folder" });
+  const state = await readRepoGit({ folder: inner, linkedRepos: ["acme/none"] });
+  if (state.kind !== "checkouts") throw new Error("expected checkouts");
+  expect(state.root).toBe("app");
+  expect(state.shown.map((checkout) => [checkout.name, checkout.rel])).toEqual([
+    ["monorepo", "../.."],
+  ]);
+  expect(state.others.map((other) => [other.name, other.rel])).toEqual([["vendored", "vendored"]]);
 });

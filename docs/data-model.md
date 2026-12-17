@@ -75,9 +75,10 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
   `$TMPDIR`, each also by its real path) or has a whole segment named `tmp`, `.tmp`, `temp` or `.temp`
   in any case. Nothing stores the mark and nothing undoes it. A root that holds the home folder is
   dropped and, under the home folder, only the segments below it count, so a home on `/var` or a user
-  named `temp` hides nothing; a `~/tmpwork` stays visible. The mark does not reach the native
-  `/api/project` fallback the app reads when the plugin is slow, so a throwaway project can show until the
-  plugin's late answer replaces the fallback; the same late answer brings back its detected project icons.
+  named `temp` hides nothing; a `~/tmpwork` stays visible. The daemon sets the same mark (the plugin's
+  `markTemporaryProjects`, in `project-projection.ts`) on every project list it hands the app: the native
+  `/api/project` fallback the app reads when the plugin is slow, and the plugin's own `projects.list`, so a
+  plugin that predates the mark is covered too. Only the plugin's late answer brings back detected project icons.
 - **Probed once, then remembered.** `projects.list` is read at every app start and connect and each read
   used to stat every project folder and sandbox, read the worktrees of every git project whose folder is
   gone and scan every icon-less folder for an icon, in order, one await after another. A busy OpenCode

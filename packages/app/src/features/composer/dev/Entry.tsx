@@ -247,8 +247,12 @@ interface HashFixture {
   gh?: "ok" | "missing" | "signed-out";
   repos?: number;
   items: HashItem[];
+  /** Not open (closed, merged, or older than the list holds): a whole typed number finds them, as the plugin's own read does. */
+  unlisted?: HashItem[];
   complete?: boolean;
   resolveDelayMs?: number;
+  /** How long `work.search` takes, so a test can type on while the last answer is still awaited. */
+  searchDelayMs?: number;
 }
 
 /** The plugin's `work.search` and `work.resolve` over fixed items: a number's start or a title's part matches, the exact number first. */
@@ -257,10 +261,12 @@ function installHashFixture(core: Core, fixture: HashFixture) {
   const gh = fixture.gh ?? "ok";
   fixtureTransport(core).addRpcHandler(async (method, input) => {
     if (method === "work.search") {
+      if (fixture.searchDelayMs) await new Promise((resolve) => setTimeout(resolve, fixture.searchDelayMs));
       if (gh !== "ok") return { output: { gh, repos: 0, searched: 0, failed: 0, items: [] } };
       const query = String(input?.query ?? "").trim().toLowerCase();
       const whole = /^[1-9]\d*$/.test(query) ? Number(query) : undefined;
-      const items = fixture.items
+      const read = fixture.unlisted?.filter((item) => item.number === whole) ?? [];
+      const items = [...fixture.items, ...read]
         .filter((item) => (query === "" ? true : /^\d+$/.test(query) ? String(item.number).startsWith(query) : item.title.toLowerCase().includes(query)))
         .toSorted((a, b) => Number(b.number === whole) - Number(a.number === whole));
       return { output: { gh, repos, searched: repos, failed: 0, items } };
@@ -270,7 +276,7 @@ function installHashFixture(core: Core, fixture: HashFixture) {
       if (gh !== "ok") return { output: { gh, repos: 0, complete: false, refs: {} } };
       const refs: Record<string, HashItem[]> = {};
       for (const number of (input?.numbers ?? []) as number[]) {
-        const found = fixture.items.filter((item) => item.number === number);
+        const found = [...fixture.items, ...(fixture.unlisted ?? [])].filter((item) => item.number === number);
         if (found.length) refs[String(number)] = found;
       }
       return { output: { gh, repos, complete: fixture.complete !== false, refs } };

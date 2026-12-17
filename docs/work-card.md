@@ -144,9 +144,37 @@ the app keeps UI state ([data model](data-model.md#storage-owners)).
   closes. The side panel keeps its own open state and active tab (Work included).
 - Needs rows do not unfold and the Repository "more checkouts" row is not kept.
 
+A work tree's Repository section has up to three rows: the branch with its ahead and behind, the
+uncommitted files with their line counts, and the pull request the agent linked. The PR row is the
+session's own link (`edit_work_items`) to a pull request of the checkout's GitHub repository whose head
+branch is the checkout's or not read yet (a named head branch wins, then the latest link). No linked
+pull request means no row and no placeholder: nothing looks a branch's pull request up, so a session
+with no links makes no `gh` call. The card shows no last commit (the plugin does not read `git log`).
+An older plugin's `last` is ignored and its `pr: null` draws nothing; an older app against this plugin
+still draws "No pull request yet" for an absent `pr`.
+
+The line counts are `git diff --numstat HEAD` plus the lines of untracked files, which `git diff`
+does not list. The plugin reads those files itself, by the Git tab's rule (a file over 1 MiB, or with a
+NUL, counts none), bounded to 2000 files and 32 MiB a read; past that the count is a lower bound and the
+card does not mark it. The composer pill of a folder that is exactly one repository's root shows OpenCode's
+branch totals instead, which include commits since the merge base, so it can read higher than the card.
+
 A Repository row focuses the Git tab on that checkout through `openRepository`
 (`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
-back to the branch's pull request.
+back to the checkout's linked pull request.
+
+A session in a work tree that holds other checkouts (a clone of another repository, a worktree of one) lists
+them too: the plugin answers the folder's checkouts (`kind: "checkouts"`, the same scan and bounds as a folder
+that is not a work tree) instead of the tree's four rows, and the section reads "Repositories in <folder>". A
+work tree with nothing nested keeps its four rows. The tree's own repository leads when it has a GitHub remote;
+a wrapper folder with none (notes and tasks around the real projects) follows the checkouts it holds. Each shown
+checkout carries the pull request the session linked for its branch, with the CI checks (`pr`, the tree's PR
+rule: the links' own `gh` read and no other), drawn as a PR row under it only when there is one: a detached HEAD
+has none and shows "detached HEAD", and a checkout with no GitHub remote shows none. The first 8 worktrees with
+work under those checkouts get a full row of their own: branch with ahead and behind, uncommitted lines (read
+through the same snapshot a checkout is) and the pull request linked for the worktree's branch. A nested clone stays behind "N more checkouts" until it has changes,
+unpushed commits or worktrees with work, or its repository is one the session linked (a reviewed pull request,
+once the agent links it). The composer's `#` list reads the same repositories: the tree's own, then the nested ones.
 
 A repository lists its other worktrees under it, never as checkouts of their own: a folder that holds
 checkouts shows each main repository once, and the session's own repository (or the worktree the chat
@@ -185,7 +213,7 @@ The Work tools and their guidance belong to root sessions. A subagent's context,
 requests drop `needs_user`, `needs_user_done` and `edit_work_items` (`work/root-only.ts`
 reads the session's `parentID` in a `session.hook`), so the model neither sees them nor can force a call:
 OpenCode refuses a tool its request left out. A subagent that needs the user asks its parent with the
-question tool or raises a permission, and the root links the pull requests its subagents open or push to.
+question tool or raises a permission, and the root links its subagents' pull requests.
 The guidance below follows from that, since it is added only to requests that still have `needs_user`. A
 session lookup that fails hides the tools, because the card is the root's.
 
@@ -202,7 +230,7 @@ prepends the text to `claudeCodeInstructions`.
 The card holds the issues and pull requests a session works on because the agent puts them there: the
 plugin never links one it only saw in a tool's output (several sessions push to one branch and open
 pull requests side by side, so a push or a printed URL does not say whose item it is). The guidance asks
-for every pull request the session opens or pushes to and every issue it works on, in one
+for every pull request the session opens, pushes to or reviews and every issue it works on, in one
 `edit_work_items` call where it can, and tells the agent not to list those URLs in its reply: the card
 shows them, and a reply names an item by its number only where the prose needs it.
 

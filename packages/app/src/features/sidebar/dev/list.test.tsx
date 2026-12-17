@@ -40,15 +40,15 @@ test("a generated project icon takes the colour its project name alone derives",
   app.dispose();
 });
 
-test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer badge, 15.5 on the 26 pt touch one, semibold", async () => {
-  for (const [platform, width, tile, font] of [["macos", 1200, 22, 13.5], ["android", 384, 26, 15.5]] as const) {
+test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer badge, 15.5 on the 26 pt touch one, semibold (500, 550 on phones)", async () => {
+  for (const [platform, width, tile, font, weight] of [["macos", 1200, 22, 13.5, 500], ["android", 384, 26, 15.5, 550]] as const) {
     const app = await open(ENTRY, { platform, width, height: 850 });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const selector = "id:sidebar-row-project-icon-ses_fx_idle >> id:project-icon-fallback";
     expect(app.layout(selector)?.width).toBe(tile);
     const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
     expect(letter.fontSize).toBe(font);
-    expect(letter.fontWeight).toBe(500);
+    expect(letter.fontWeight).toBe(weight);
     app.dispose();
   }
 });
@@ -333,7 +333,7 @@ test("History with a Done chat remembered: the collapsed Done group keeps that c
 
 test("a collapsed status group shows its row count at the right end of the header, muted, tabular, same size as the label and never under 12 pt", async () => {
   // At the default UI size the label is sm (13 on both inputs); the count's meta step is 13 on a pointer and 12.5 on touch.
-  for (const [platform, width, height, countSize] of [["macos", 1200, 800, 13], ["android", 412, 915, 12.5]] as const) {
+  for (const [platform, width, height, countSize, countWeight] of [["macos", 1200, 800, 13, 300], ["android", 412, 915, 12.5, 350]] as const) {
     const app = await open(ENTRY, { platform, width, height, storage: { "@hoorse:dev/sidebar-scenario": "many" } });
     await app.waitFor("id:sidebar-session-row-ses_fx_idle");
     const done = "id:sidebar-status-group-done";
@@ -353,7 +353,7 @@ test("a collapsed status group shows its row count at the right end of the heade
     const style = app.spanStyle(`${count} >> text:12`);
     expect(style.color).toBe("#8e8e8eff");
     expect(style.fontSize).toBe(countSize);
-    expect(style.fontWeight).toBe(300);
+    expect(style.fontWeight).toBe(countWeight);
     const labelStyle = app.spanStyle(`${done} >> text:Done`);
     expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
     expect(style.fontSize).toBeGreaterThanOrEqual(12);

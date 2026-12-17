@@ -7,7 +7,8 @@ history keeps earlier states.
 ## 0.1.0 (2026-12-17)
 
 Hoorse 0.1.0, the first release (the app, the daemon, the CLI and Hoorse Beta), was released on 2026-12-17 and
-includes every change in the [changelog](CHANGELOG.md), up to Beta 30 on `beta/0.1.1`. There is no separate 0.1.1.
+includes the [changelog](CHANGELOG.md)'s 0.1.0 section, up to Beta 30 on `beta/0.1.1`. Later changes are in its 0.1.1
+section and reach the beta train first (Beta 31 on `beta/0.1.1`).
 Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

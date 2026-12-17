@@ -3,7 +3,29 @@
 import { describe, expect, test } from "nsh/test";
 import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";
 import { ICON_ASSETS } from "../../../ui/icons/registry";
-import { compactionShare, deriveContextUsage, windowUsage } from "./context-window";
+import { deriveContextUsage, windowUsage } from "./context-window";
+import { COMPOSER_RINGS } from "./geometry";
+import { drawContextWindowRing } from "../ui/context-window-meter";
+
+/** Records what the ring's drawing sets and draws, as NSH's context does (operations only, no pixels). */
+function ringOps(percentage: number | null) {
+  const ops: { op: string; args: unknown[] }[] = [];
+  const styles: unknown[] = [];
+  let strokeStyle: unknown = "";
+  const cx = {
+    lineWidth: 0,
+    lineCap: "",
+    get strokeStyle() { return strokeStyle; },
+    set strokeStyle(value: unknown) { strokeStyle = value; styles.push(value); },
+    beginPath: () => ops.push({ op: "beginPath", args: [] }),
+    arc: (...args: unknown[]) => ops.push({ op: "arc", args }),
+    stroke: () => ops.push({ op: "stroke", args: [] }),
+    moveTo: (...args: unknown[]) => ops.push({ op: "moveTo", args }),
+    lineTo: (...args: unknown[]) => ops.push({ op: "lineTo", args }),
+  };
+  drawContextWindowRing(cx as never, COMPOSER_RINGS.pointer.size, COMPOSER_RINGS.pointer, percentage);
+  return { ops, styles };
+}
 
 describe("agent-controls.test", () => {
   const session = { agent: "build", model: { providerID: "p", id: "alpha", variant: "high" } };
@@ -97,19 +119,27 @@ describe("context-window.test", () => {
     expect(usage).toEqual({ usedTokens: 129_600, maxTokens: 432_000, percentage: 30, compactionTrigger: 367_200 });
   });
 
-  test("the tick sits at the compaction point's share of the window", () => {
-    expect(compactionShare(windowUsage({ measured: 1, limit: 432_000, compactionTrigger: 367_200 }))).toBe(367_200 / 432_000);
-    expect(compactionShare(windowUsage({ measured: 1, limit: 400_000, compactionTrigger: 340_000 }))).toBe(0.85);
-    expect(compactionShare(windowUsage({ measured: 1, limit: 200_000, compactionTrigger: 100_000 }))).toBe(0.5);
-  });
-
-  test("no tick without a compaction point inside a known window, and an unknown prompt or window reads as no data", () => {
-    expect(compactionShare(windowUsage({ measured: 5, limit: 432_000 }))).toBeNull();
-    expect(compactionShare(windowUsage({ measured: 5, limit: 0, compactionTrigger: 100 }))).toBeNull();
-    expect(compactionShare(windowUsage({ measured: 5, limit: 100, compactionTrigger: 100 }))).toBeNull();
-    expect(compactionShare(windowUsage({ measured: 5, limit: 100, compactionTrigger: 150 }))).toBeNull();
+  test("the details' compaction point is kept only inside a known window, and an unknown prompt or window reads as no data", () => {
+    expect(windowUsage({ measured: 5, limit: 432_000 })).toMatchObject({ compactionTrigger: null });
+    expect(windowUsage({ measured: 5, limit: 0, compactionTrigger: 100 })).toMatchObject({ maxTokens: null, compactionTrigger: null });
+    expect(windowUsage({ measured: 5, limit: 100, compactionTrigger: 100 })).toMatchObject({ maxTokens: 100, compactionTrigger: null });
+    expect(windowUsage({ measured: 5, limit: 100, compactionTrigger: 150 })).toMatchObject({ maxTokens: 100, compactionTrigger: null });
     expect(windowUsage({ measured: 0, limit: 432_000, compactionTrigger: 367_200 })).toMatchObject({ usedTokens: null, percentage: null, compactionTrigger: 367_200 });
     expect(windowUsage({ measured: 9, limit: 0 })).toMatchObject({ usedTokens: 9, maxTokens: null, percentage: null });
+  });
+
+  test("the ring draws only its track and progress arc: a compaction point adds no second mark", () => {
+    // Same 30% prompt with and without a compaction trigger: the ring's drawing is identical, and neither uses a muted
+    // hairline or a line segment (the old tick) on top of the arc.
+    const withTrigger = ringOps(windowUsage({ measured: 129_600, limit: 432_000, compactionTrigger: 367_200 }).percentage);
+    const withoutTrigger = ringOps(windowUsage({ measured: 129_600, limit: 432_000 }).percentage);
+    expect(withTrigger.ops).toEqual(withoutTrigger.ops);
+    expect(withTrigger.styles).toEqual(withoutTrigger.styles);
+    expect(withTrigger.ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke", "beginPath", "arc", "stroke"]);
+    expect(withTrigger.ops.some((entry) => entry.op === "moveTo" || entry.op === "lineTo")).toBe(false);
+    // Nothing is drawn before the first reading or at 0%.
+    expect(ringOps(null).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
+    expect(ringOps(0).ops.map((entry) => entry.op)).toEqual(["beginPath", "arc", "stroke"]);
   });
 
   test("the sum from the transcript, for a host without the route, has no compaction point", () => {

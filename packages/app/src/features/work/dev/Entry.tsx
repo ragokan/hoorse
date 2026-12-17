@@ -4,7 +4,7 @@
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
-// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a last-commit subject wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips); variant "column" | "popover" | "tab" | "sheet";
+// plugin answered (every worktree its own checkout), "nested" a work tree that holds a detached clone with a linked worktree and a clone with a pull request, "nested-before" the same session before the card listed them, "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a linked PR title wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
@@ -34,6 +34,8 @@ const SESSIONS: Record<string, string> = {
   "tree-worktrees": WORK_IDS.tree,
   farm: WORK_IDS.farm,
   "farm-before": WORK_IDS.farm,
+  nested: WORK_IDS.nested,
+  "nested-before": WORK_IDS.nested,
   many: WORK_IDS.many,
   long: WORK_IDS.long,
   clip: WORK_IDS.clip,
@@ -53,6 +55,7 @@ async function start() {
     watched: session === "watch" || session === "watch-long",
     longWatch: session === "watch-long",
     farm: session === "farm" ? "after" : session === "farm-before" ? "before" : undefined,
+    nested: session === "nested" ? "after" : session === "nested-before" ? "before" : undefined,
     many: session === "many",
     long: session === "long",
     clip: session === "clip",

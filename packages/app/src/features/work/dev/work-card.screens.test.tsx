@@ -101,6 +101,21 @@ test("10 a folder with many worktrees: phone sheet before and after", async () =
   await shot(after, "10-farm-sheet-after-unfolded");
 });
 
+// A work tree that holds other checkouts: before, only its own four rows; after, its own repository first, then the nested ones.
+test("13 a work tree with nested checkouts: column before and after", async () => {
+  using before = await frame("nested-before", "column", 1280, 720);
+  await shot(before, "13-nested-column-before");
+  using after = await frame("nested", "column", 1280, 720);
+  await shot(after, "13-nested-column-after");
+});
+
+test("13b a work tree with nested checkouts: phone sheet before and after", async () => {
+  using before = await frame("nested-before", "sheet", 390, 844);
+  await shot(before, "13-nested-sheet-before");
+  using after = await frame("nested", "sheet", 390, 844);
+  await shot(after, "13-nested-sheet-after");
+});
+
 test("11 a session in a worktree lists the repository's other worktrees: column and phone sheet", async () => {
   using column = await frame("tree-worktrees", "column", 1280, 720);
   await shot(column, "11-tree-worktrees-column");

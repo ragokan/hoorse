@@ -10,8 +10,7 @@ import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
 import { text, icon, project, hidden, errors } from "./schemas";
 import { withProjectIcons } from "./icons";
-import { projectRows } from "./projection";
-import { isTemporaryPath, temporaryRoots } from "./temp";
+import { markTemporaryProjects, projectRows } from "./projection";
 
 class ProjectsPolicyError extends Error {}
 // The app lists projects on every start and connect, and each list probed every folder. A busy
@@ -124,12 +123,7 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
             const listed = await withProjectIcons(visible, context.signal);
             // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
             // app's project lists leave them out while their sessions and folder routes still work.
-            const roots = await remember("temporary-roots", () => temporaryRoots());
-            return listed.map((row) =>
-              isTemporaryPath(row.canonical, roots)
-                ? Object.assign({}, row, { temporary: true })
-                : row,
-            );
+            return markTemporaryProjects(listed, remember);
           },
           context.signal,
         ),

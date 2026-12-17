@@ -1,12 +1,11 @@
 // One GraphQL query per repository for the Work card's live state: every linked ref that needs
-// reading plus the current branch's pull request. Pure mapping is separate from the gh call so
+// reading. Pure mapping is separate from the gh call so
 // recorded-fixture tests can check every state combination without a process.
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import { workCache, type Cached } from "./cache";
 import {
   WORK_LIMITS,
-  type BranchPr,
   type ChecksSummary,
   type LinkKind,
   type LinkState,
@@ -20,8 +19,6 @@ export interface QueryTarget {
   repo: string;
   /** Issue or pull request numbers to read in that repository. */
   numbers: number[];
-  /** Head branch whose pull request the work tree's branch row shows. */
-  branch?: string;
 }
 
 /** One linked ref as the GraphQL answer describes it, with the branches base matching needs. */
@@ -36,7 +33,6 @@ export interface LinkReading {
 
 export interface RepoReading {
   links: LinkReading[];
-  branchPr: BranchPr | null;
 }
 
 export const REF_FIELDS = [
@@ -46,11 +42,6 @@ export const REF_FIELDS = [
   "  title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName",
   "  statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
   "}",
-].join(" ");
-
-const PR_FIELDS = [
-  "number title url state isDraft merged reviewDecision mergeStateStatus mergeable baseRefName headRefName",
-  "statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
 ].join(" ");
 
 export function quote(value: string): string {
@@ -65,11 +56,6 @@ export function buildWorkQuery(target: QueryTarget): string {
   const fields = target.numbers.map(
     (number, index) => `r${index}: issueOrPullRequest(number: ${number}) { ${REF_FIELDS} }`,
   );
-  if (target.branch !== undefined) {
-    fields.push(
-      `pr: pullRequests(headRefName: ${quote(target.branch)}, first: 1, states: [OPEN, MERGED], orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ${PR_FIELDS} } }`,
-    );
-  }
   return `query { repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
 }
 
@@ -78,7 +64,7 @@ function text(value: unknown): string | null {
 }
 
 /** A title within WORK_LIMITS.title characters, marked with an ellipsis when cut. */
-function clipTitle(value: string | null): string | null {
+export function clipTitle(value: string | null): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   const points = Array.from(trimmed);
@@ -247,23 +233,6 @@ function issueFields(node: Record<string, unknown>, fetched: number): LinkState 
   };
 }
 
-function branchPrOf(node: Record<string, unknown>, nameWithOwner: string): BranchPr | null {
-  const number = typeof node.number === "number" ? node.number : null;
-  const url = text(node.url);
-  if (number === null || !url) return null;
-  const pr: BranchPr = {
-    ref: `${nameWithOwner}#${number}`,
-    number,
-    state: linkedStateName(node),
-    url,
-  };
-  const title = clipTitle(text(node.title));
-  if (title) pr.title = title;
-  const checks = checksOf(node);
-  if (checks) pr.checks = checks;
-  return pr;
-}
-
 /**
  * Read a `gh api graphql` answer for one repository. Null means the response could not be used at
  * all (no repository, or GraphQL errors without one); a response where one alias is null simply
@@ -308,13 +277,7 @@ export function parseRepoResponse(
       });
     }
   });
-  let branchPr: BranchPr | null = null;
-  const prs = repository.pr;
-  if (isRecord(prs) && Array.isArray(prs.nodes)) {
-    const first = prs.nodes.find((node): node is Record<string, unknown> => isRecord(node));
-    if (first) branchPr = branchPrOf(first, nameWithOwner);
-  }
-  return { links, branchPr };
+  return { links };
 }
 
 /** The one `gh api graphql` read for a repository. */
@@ -323,8 +286,7 @@ export async function queryRepository(
   opts: { signal?: AbortSignal; now?: () => number } = {},
 ): Promise<GhOk<RepoReading> | GhFailure> {
   const numbers = [...new Set(target.numbers.filter((n) => Number.isInteger(n) && n > 0))];
-  if (numbers.length === 0 && target.branch === undefined)
-    return { ok: true, value: { links: [], branchPr: null } };
+  if (numbers.length === 0) return { ok: true, value: { links: [] } };
   const query = buildWorkQuery({ ...target, numbers });
   const result = await runGh(["api", "graphql", "-f", `query=${query}`], { signal: opts.signal });
   if (!result.ok) return result;
@@ -402,29 +364,19 @@ export function linkCacheKey(ref: string): string | null {
   return parsed ? `link:${parsed.repo.toLowerCase()}#${parsed.number}` : null;
 }
 
-/** The cache key of one branch's pull request. */
-export function branchCacheKey(repo: string, branch: string): string {
-  return `branch:${repo.toLowerCase()}:${branch}`;
-}
-
 export interface LiveInput {
   /** Linked refs to read live state for; anything unparseable is ignored. */
   refs: readonly string[];
-  /** A branch whose pull request to look up, read in the same query as its repository's refs. */
-  branch?: { repo: string; branch: string };
 }
 
 export interface LiveAnswer {
   /** Keyed by `linkCacheKey(ref)`. */
   links: Map<string, Cached<LinkReading>>;
-  /** Keyed by `branchCacheKey(repo, branch)`; the value is null when there is no pull request. */
-  branches: Map<string, Cached<BranchPr | null>>;
 }
 
 interface Wanted {
   repo: string;
   numbers: number[];
-  branch?: string;
 }
 
 /** Read live state through the process-wide cache: one gh query per repository for what is due. */
@@ -433,7 +385,7 @@ export async function readLiveState(
   opts: { now?: () => number } = {},
 ): Promise<LiveAnswer> {
   const cache = workCache();
-  const byKey = new Map<string, { repo: string; number?: number; branch?: string }>();
+  const byKey = new Map<string, { repo: string; number: number }>();
   const wanted = new Map<string, Wanted>();
   const want = (repo: string): Wanted => {
     const lower = repo.toLowerCase();
@@ -451,27 +403,17 @@ export async function readLiveState(
     if (!target.numbers.includes(parsed.number)) target.numbers.push(parsed.number);
     byKey.set(linkCacheKey(ref)!, { repo: parsed.repo, number: parsed.number });
   }
-  if (input.branch) {
-    const target = want(input.branch.repo);
-    target.branch = input.branch.branch;
-    byKey.set(branchCacheKey(input.branch.repo, input.branch.branch), {
-      repo: input.branch.repo,
-      branch: input.branch.branch,
-    });
-  }
   const keys = [...byKey.keys()];
   const links = new Map<string, Cached<LinkReading>>();
-  const branches = new Map<string, Cached<BranchPr | null>>();
-  if (keys.length === 0) return { links, branches };
+  if (keys.length === 0) return { links };
   const read = await cache.read<unknown>(keys, async (missing) => {
-    const groups = new Map<string, { repo: string; numbers: number[]; branch?: string }>();
+    const groups = new Map<string, { repo: string; numbers: number[] }>();
     for (const key of missing) {
       const info = byKey.get(key);
       if (!info) continue;
       const lower = info.repo.toLowerCase();
       const group = groups.get(lower) ?? { repo: info.repo, numbers: [] };
-      if (info.number !== undefined) group.numbers.push(info.number);
-      if (info.branch !== undefined) group.branch = info.branch;
+      group.numbers.push(info.number);
       groups.set(lower, group);
     }
     // A shared read is not tied to the caller that started it: its own gh timeout bounds it,
@@ -492,17 +434,12 @@ export async function readLiveState(
         const key = `link:${group.repo.toLowerCase()}#${parsed.number}`;
         if (byKey.has(key)) values.set(key, link);
       }
-      if (group.branch !== undefined) {
-        values.set(branchCacheKey(group.repo, group.branch), reading.branchPr);
-      }
     }
     return values;
   });
   for (const key of keys) {
     const cached = read.get(key);
-    if (!cached) continue;
-    if (key.startsWith("link:")) links.set(key, cached as Cached<LinkReading>);
-    else branches.set(key, cached as Cached<BranchPr | null>);
+    if (cached) links.set(key, cached as Cached<LinkReading>);
   }
-  return { links, branches };
+  return { links };
 }

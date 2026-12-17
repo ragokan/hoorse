@@ -53,3 +53,32 @@ test("an old saved Font weight offset is ignored: the default weights stay the s
   expect(weightOf(app, "text:Mono bold text")).toBe(600);
   app.dispose();
 });
+
+test("a phone draws the text tokens 50 heavier (400 … 600) and code unchanged at 400 and 600", async () => {
+  const app = await open(ENTRY, { platform: "android", width: 412, height: 915 });
+  await app.waitFor("text:Plain page text");
+  expect({
+    plain: weightOf(app, "text:Plain page text"),
+    normal: weightOf(app, "text:Normal text"),
+    medium: weightOf(app, "text:Medium text"),
+    bold: weightOf(app, "text:Bold text"),
+    heading: weightOf(app, "text:Heading text >> nth=0"),
+    strong: weightOf(app, "text:strong text >> nth=0"),
+    mono: weightOf(app, "text:Mono text"),
+    monoBold: weightOf(app, "text:Mono bold text"),
+    inlineCode: weightOf(app, "text:inline code >> nth=0"),
+    editor: weightOf(app, "text:const edited"),
+  }).toEqual({
+    plain: 400,
+    normal: 350,
+    medium: 500,
+    bold: 600,
+    heading: 600,
+    strong: 600,
+    mono: 400,
+    monoBold: 600,
+    inlineCode: 400,
+    editor: 400,
+  });
+  app.dispose();
+});

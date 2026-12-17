@@ -6,8 +6,9 @@
 // `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, so a weight is a number resolved in JS: `font-[400]` in
 // a class (`weightClass`) or `fontWeight: "400"` in a style (`weightValue`). Read them in JSX or a closure.
 // Text draws 50 lighter than the former design and tops out at 550 (`MAX_TEXT_WEIGHT`); code keeps its former numbers
-// (`CODE_WEIGHT_BASE`, top 600, `MAX_CODE_WEIGHT`). Pure (no nsh import), so `bun` (theme.json generation) and tests
-// can use the constants.
+// (`CODE_WEIGHT_BASE`, top 600, `MAX_CODE_WEIGHT`). On phones (the phone idiom, bound once at startup by the appearance
+// store) text draws 50 heavier: the built-ins at `PHONE_TEXT_OFFSET`, topping out at 600. Pure (no nsh import), so `bun`
+// (theme.json generation) and tests can use the constants.
 
 /** The text weight tokens (what `nsh.json` `tailwind.fontWeight` holds, kept equal by `weights.test.ts`). */
 export const WEIGHT_BASE = {
@@ -28,16 +29,41 @@ export type WeightName = keyof typeof WEIGHT_BASE;
 export const CODE_WEIGHT_BASE = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 600 } as const;
 export type CodeWeightName = keyof typeof CODE_WEIGHT_BASE;
 
-/** The text weights' bounds: nothing draws under 300, the thinnest weight legible at 12–13 pt, or over 550. */
+/** The text weights' bounds: nothing draws under 300, the thinnest weight legible at 12–13 pt, or over 550 (600 on phones). */
 export const MIN_TEXT_WEIGHT = 300;
 export const MAX_TEXT_WEIGHT = 550;
+/** Phones take the built-ins plus this offset on text (regular 400 … bold 600), topping out at 600. */
+export const PHONE_TEXT_OFFSET = 50;
+export const MAX_PHONE_TEXT_WEIGHT = MAX_TEXT_WEIGHT + PHONE_TEXT_OFFSET;
 /** Code keeps its former ceiling: nothing in the code face draws over 600. */
 export const MAX_CODE_WEIGHT = 600;
 
-/** A text weight token's number, or a base number's, rounded and clamped to `MIN_TEXT_WEIGHT`..`MAX_TEXT_WEIGHT`. */
+let readPhone: () => boolean = () => false;
+
+/** The appearance store binds the phone idiom here once at startup: phones draw text 50 heavier, code unchanged. */
+export function bindPhoneWeights(read: () => boolean): void {
+  readPhone = read;
+}
+
+/** Whether this app runs in the phone idiom (tracked once bound). */
+export function phoneWeights(): boolean {
+  return readPhone();
+}
+
+/** The text offset now: 50 on phones, 0 elsewhere. */
+export function textWeightOffset(phone: boolean = phoneWeights()): number {
+  return phone ? PHONE_TEXT_OFFSET : 0;
+}
+
+/** The text ceiling now: 600 on phones, 550 elsewhere. */
+export function maxTextWeight(phone: boolean = phoneWeights()): number {
+  return phone ? MAX_PHONE_TEXT_WEIGHT : MAX_TEXT_WEIGHT;
+}
+
+/** A text weight token's number, or a base number's, rounded, offset on phones and clamped to the platform's text bounds. */
 export function weightValue(base: WeightName | number): number {
   const weight = typeof base === "number" ? base : WEIGHT_BASE[base];
-  return Math.min(MAX_TEXT_WEIGHT, Math.max(MIN_TEXT_WEIGHT, Math.round(weight)));
+  return Math.min(maxTextWeight(), Math.max(MIN_TEXT_WEIGHT, Math.round(weight) + textWeightOffset()));
 }
 
 /** The class for a text weight token (or base number): `font-[400]`. */

@@ -1,17 +1,21 @@
-import { projectRows } from "hoorse-oc-plugin/project-projection";
+import { markTemporaryProjects, projectRows } from "hoorse-oc-plugin/project-projection";
 import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
 import { nativeResponse } from "./response.js";
 
 export { createProjectFolderProbe } from "hoorse-oc-plugin/project-projection";
 
-/** Keep unknown native shapes and unreadable worktree inventories rather than hiding user data. */
-export function projectListProjection(
+/**
+ * Keep unknown native shapes and unreadable worktree inventories rather than hiding user data. Rows
+ * in a throwaway folder come back `temporary: true`, the plugin's mark, so the app's fallback to
+ * native `/api/project` (a slow `projects.list`) and a plugin that predates the mark both stay clean.
+ */
+export async function projectListProjection(
   rows: readonly unknown[],
   connection: OpenCodeConnection,
   endpoint: OpenCodeEndpoint,
   signal?: AbortSignal,
 ): Promise<readonly unknown[]> {
-  return projectRows(
+  const projected = await projectRows(
     rows,
     async (projectID, readSignal) => {
       const response = await connection.fetch(
@@ -28,4 +32,5 @@ export function projectListProjection(
     },
     signal,
   );
+  return markTemporaryProjects(projected);
 }

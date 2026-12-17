@@ -102,35 +102,6 @@ const graphqlOk = {
         url: "https://github.com/acme/widget/issues/675",
         state: "OPEN",
       },
-      pr: {
-        nodes: [
-          {
-            number: 681,
-            title: "Branch PR",
-            url: "https://github.com/acme/widget/pull/681",
-            state: "OPEN",
-            isDraft: false,
-            merged: false,
-            reviewDecision: "APPROVED",
-            mergeStateStatus: "CLEAN",
-            mergeable: "MERGEABLE",
-            baseRefName: "main",
-            headRefName: "feature/card",
-            statusCheckRollup: {
-              contexts: {
-                nodes: [
-                  {
-                    __typename: "CheckRun",
-                    name: "lint",
-                    status: "COMPLETED",
-                    conclusion: "SUCCESS",
-                  },
-                ],
-              },
-            },
-          },
-        ],
-      },
     },
   },
 };
@@ -195,21 +166,21 @@ test("work.state answers links with live state, the work tree and its branch PR 
       ahead: 1,
       behind: 1,
       files: 2,
-      added: 2,
+      added: 4,
       removed: 1,
-      last: { sha: expect.any(String), subject: "Local change", at: expect.any(Number) },
       remote: "acme/widget",
+      // The pull request the session linked (#680, head feature/card), with its checks.
       pr: {
-        ref: "acme/widget#681",
-        number: 681,
+        ref: "acme/widget#680",
+        number: 680,
         state: "open",
-        url: "https://github.com/acme/widget/pull/681",
-        title: "Branch PR",
-        checks: { passed: 1, total: 1, state: "pass" },
+        url: "https://github.com/acme/widget/pull/680",
+        title: "Add the card",
+        checks: { passed: 1, total: 2, state: "fail", failed: ["unit"] },
       },
     },
   });
-  // One auth status check, then ONE GraphQL call for the two links and the branch PR.
+  // One auth status check, then ONE GraphQL call for the two links; no branch lookup.
   const calls = fake.calls();
   expect(calls).toHaveLength(2);
   expect(calls[0]).toEqual(["auth", "status"]);
@@ -217,7 +188,7 @@ test("work.state answers links with live state, the work tree and its branch PR 
   const query = calls[1]!.find((arg) => arg.startsWith("query=")) ?? "";
   expect(query).toContain("issueOrPullRequest(number: 680)");
   expect(query).toContain("issueOrPullRequest(number: 675)");
-  expect(query).toContain('headRefName: "feature/card"');
+  expect(query).not.toContain("pullRequests(");
 
   // After the cache TTL, gh starts failing: the last good link values stay, marked stale.
   installFakeGh(bin, {
@@ -237,7 +208,8 @@ test("work.state answers links with live state, the work tree and its branch PR 
   expect(stale.links["acme/widget#675"]).toMatchObject({ title: "Better Auth reads", stale: true });
   expect(stale.repo).toMatchObject({
     kind: "tree",
-    checkout: { pr: { ref: "acme/widget#681", number: 681 } },
+    // The linked pull request stays, from the stale link reading.
+    checkout: { pr: { ref: "acme/widget#680", number: 680 } },
   });
   // The failing refresh did attempt a GraphQL read (auth status stayed cached).
   expect(fake.calls().map((call) => call.slice(0, 2))).toEqual([["api", "graphql"]]);
@@ -302,7 +274,7 @@ test("gh missing on PATH: gh is missing, no gh process runs and links is empty w
   expect(state.repo?.kind).toBe("tree");
   if (state.repo?.kind === "tree") {
     expect(state.repo.checkout.branch).toBe("feature/card");
-    // Branch PR is unknown without a usable gh: omitted rather than null.
+    // Without a usable gh the linked PR cannot be read: no row.
     expect(state.repo.checkout.pr).toBeUndefined();
   }
   expect(offPath.calls()).toEqual([]);

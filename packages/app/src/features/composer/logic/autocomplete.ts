@@ -145,6 +145,20 @@ export function buildHashOptions(items: readonly HashItem[], showRepo: boolean):
     .reverse();
 }
 
+/**
+ * The rows of an earlier query's answer that `query` still names, by the plugin's rule (a number's start, or a part of the
+ * title) with a typed whole number first. The list shows them while the answer for `query` is awaited, so a keystroke never
+ * leaves a row the text no longer names, one that Tab would pick: `#70`'s merged pull request while `#701` is typed.
+ */
+export function narrowHashItems(items: readonly HashItem[], query: string): HashItem[] {
+  const text = query.trim().toLowerCase();
+  if (text === "") return [...items];
+  const digits = /^\d+$/.test(text);
+  return items
+    .filter((item) => (digits ? String(item.number).startsWith(text) : item.title.toLowerCase().includes(text)))
+    .toSorted((a, b) => Number(String(b.number) === text) - Number(String(a.number) === text));
+}
+
 /** The `$` list shows no empty row (it only shows with a match), so a skill reads as no mode, as `/` does. */
 export function resolveAutocompleteEmptyText(mode: CompletionKind | null): string {
   if (mode === "hash") return "No issues or pull requests found";

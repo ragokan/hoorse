@@ -6,12 +6,12 @@ test("the work guidance carries the item and watch rules in its one constant", (
   expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
   expect(WORK_GUIDANCE.endsWith("</work-card>")).toBe(true);
   expect(WORK_GUIDANCE.split("<work-card>")).toHaveLength(2);
-  // Every pull request the session opens or pushes to and every issue it works on goes in the card.
+  // Every pull request the session opens, pushes to or reviews and every issue it works on goes in the card.
   expect(WORK_GUIDANCE).toContain(
     "Call edit_work_items to put the GitHub issues and pull requests",
   );
   expect(WORK_GUIDANCE).toContain(
-    "every pull request you open or push to and every issue you work on",
+    "every pull request you open, push to or review and every issue you work on",
   );
   expect(WORK_GUIDANCE).toContain("including one the user names as the task");
   expect(WORK_GUIDANCE).toContain("several in one call");
@@ -60,7 +60,7 @@ test("needs_user is for what the user really needs to read or do, notifies no on
 
 test("the guidance is for a root session: it tells the parent to add its subagents' pull requests and says nothing to a subagent", () => {
   expect(WORK_GUIDANCE).toContain(
-    "Your subagents can't edit the card, so add the pull requests they open or push to.",
+    "Your subagents can't edit the card, so add their pull requests.",
   );
   expect(WORK_GUIDANCE).not.toContain("In a subagent");
   expect(WORK_GUIDANCE).not.toContain("ask your parent");

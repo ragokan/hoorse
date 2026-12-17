@@ -12,6 +12,7 @@ Owner: src/app (`src/app/platform/form-factor.ts`, re-exported from `src/app`). 
 
 - `isCompact()`: reactive window-width check (< 600 pt, `MD_BREAKPOINT`), not UIKit's size class.
 - `isNative`: `platform.os` is `"ios"` or `"android"`; `isDesktop` is `!isNative`. `isIOS`, `isAndroid` and `isMacOS` check for their respective OS values.
+- `isPhoneIdiom`: `platform.idiom === "phone"`, decided once at startup: iPhone and Android phones, not iPad, tablets or the Mac. Phones draw text weights 50 heavier (`src/ui/design/weights.ts`, bound by the appearance store).
 
 Rules for a platform branch:
 

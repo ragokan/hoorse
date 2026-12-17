@@ -105,7 +105,7 @@ test("on a phone, New session matches History inside the shared line, and the cl
   expect(freshLabel.color).toBe(historyLabel.color);
   expect(freshLabel.fontSize).toBe(historyLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(historyLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(400);
+  expect(freshLabel.fontWeight).toBe(450); // book, 50 heavier on phones
   const close = app.layout("id:sidebar-close")!;
   expect(close.width).toBe(44);
   expect(close.x).toBeGreaterThanOrEqual(fresh.x + fresh.width);

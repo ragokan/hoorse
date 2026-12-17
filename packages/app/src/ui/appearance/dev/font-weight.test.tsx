@@ -5,31 +5,35 @@ import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./WeightEntry.tsx";
 
-for (const platform of ["macos", "ios", "android"] as const) {
-  test(`${platform}: plain page text inherits the regular 350; normal, book, medium, semibold, bold are 300, 400, 450, 500, 550`, async () => {
+for (const [platform, regular, normal, book, medium, semibold, bold] of [
+  ["macos", 350, 300, 400, 450, 500, 550],
+  ["ios", 400, 350, 450, 500, 550, 600],
+  ["android", 400, 350, 450, 500, 550, 600],
+] as const) {
+  test(`${platform}: plain page text inherits the regular ${regular}; normal, book, medium, semibold, bold are ${normal}, ${book}, ${medium}, ${semibold}, ${bold}`, async () => {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Plain page text");
-    expect(app.spanStyle("text:Plain page text").fontWeight).toBe(350);
-    expect(app.spanStyle("text:Normal text").fontWeight).toBe(300);
-    expect(app.spanStyle("text:Book text").fontWeight).toBe(400);
-    expect(app.spanStyle("text:Medium text").fontWeight).toBe(450);
-    expect(app.spanStyle("text:Semibold text").fontWeight).toBe(500);
-    expect(app.spanStyle("text:Bold text").fontWeight).toBe(550);
+    expect(app.spanStyle("text:Plain page text").fontWeight).toBe(regular);
+    expect(app.spanStyle("text:Normal text").fontWeight).toBe(normal);
+    expect(app.spanStyle("text:Book text").fontWeight).toBe(book);
+    expect(app.spanStyle("text:Medium text").fontWeight).toBe(medium);
+    expect(app.spanStyle("text:Semibold text").fontWeight).toBe(semibold);
+    expect(app.spanStyle("text:Bold text").fontWeight).toBe(bold);
     app.dispose();
   });
 }
 
-test("the composer text takes the chat body's 400 on every platform (Mac Inputs smooth like Text under auto)", async () => {
-  for (const platform of ["macos", "ios", "android"] as const) {
+test("the composer text takes the chat body's weight: 400 on the Mac, 450 on phones (Mac Inputs smooth like Text under auto)", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 450], ["android", 450]] as const) {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Composer text");
-    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, 400]);
+    expect([platform, app.spanStyle("text:Composer text").fontWeight]).toEqual([platform, weight]);
     app.dispose();
   }
 });
 
-test("an input inside BookTextProvider takes the composer weight, 400 on every platform", async () => {
-  for (const [platform, weight] of [["macos", 400], ["ios", 400], ["android", 400]] as const) {
+test("an input inside BookTextProvider takes the composer weight: 400 on the Mac, 450 on phones", async () => {
+  for (const [platform, weight] of [["macos", 400], ["ios", 450], ["android", 450]] as const) {
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Scoped input text");
     expect([platform, app.spanStyle("text:Scoped input text").fontWeight]).toEqual([platform, weight]);
@@ -64,8 +68,8 @@ test("a button's label: the Mac's 14.5 (450, the primary 550), a touch screen's 
     const app = await open(ENTRY, { platform, width: 900, height: 700 });
     await app.waitFor("text:Primary label");
     const label = (text: string) => app.spanStyle(`text:${text}`);
-    expect([label("Primary label").fontSize, label("Primary label").fontWeight]).toEqual([size, 550]);
-    expect([label("Secondary label").fontSize, label("Secondary label").fontWeight]).toEqual([size, 450]);
+    expect([label("Primary label").fontSize, label("Primary label").fontWeight]).toEqual([size, platform === "macos" ? 550 : 600]);
+    expect([label("Secondary label").fontSize, label("Secondary label").fontWeight]).toEqual([size, platform === "macos" ? 450 : 500]);
     expect(label("Tight label").fontSize).toBe(tight);
     app.dispose();
   }

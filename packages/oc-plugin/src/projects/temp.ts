@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { withinRoot } from "../shared/path";
+import { withinRoot } from "../shared/path.js";
 
 /** `/tmp` and `/var/folders` really live in `/private` on macOS; `/var/tmp` and the like elsewhere. */
 const fixedRoots = ["/private", "/var", "/tmp"];

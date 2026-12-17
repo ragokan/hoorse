@@ -39,7 +39,7 @@ prompt's parts) are not used and cannot be left out, so the app asks for `topIte
 `includeText`, which adds verbatim prompt text. The app reads once when a session opens, again when a turn or a compaction ends, the
 model changes or a rewind moves, and between reads takes a step's own prompt from `session.step.ended`; it never polls. A host
 answering 404 (OpenCode before 2.6.0) or a daemon that refuses the route as `not_allowed` is asked once per session: the meter then
-sums the transcript's last usage against the model's `limit.context`, and shows no compaction tick.
+sums the transcript's last usage against the model's `limit.context`, and its details show no compaction point.
 
 ### Removed requests
 

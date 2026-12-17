@@ -1,6 +1,6 @@
 // Repository state for `work.state`: a work tree (or a folder inside one) read from git porcelain,
 // or a folder that holds checkouts found by repo-scan. Pure parsers are exported for tests.
-import { realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { workCache } from "./cache";
 import { githubRemote, runGit } from "./git";
@@ -76,21 +76,57 @@ export function parseNumstat(stdout: string): { added: number; removed: number }
   return { added, removed };
 }
 
-export interface LastCommit {
-  sha: string;
-  subject: string;
-  at: number;
+/** The paths of `git status --porcelain=v2`'s untracked entries; a quoted (unusual) name is skipped. */
+export function parseUntracked(stdout: string): string[] {
+  const paths: string[] = [];
+  for (const line of stdout.split(/\r?\n/))
+    if (line.startsWith("? ") && !line.startsWith('? "')) paths.push(line.slice(2));
+  return paths;
 }
 
-/** Parse `git log -1 --format=%h%x00%s%x00%ct`. */
-export function parseLastCommit(stdout: string): LastCommit | undefined {
-  const trimmed = stdout.replace(/\r?\n$/, "");
-  if (!trimmed) return undefined;
-  const [sha, subject, seconds] = trimmed.split("\0");
-  if (!sha || subject === undefined || seconds === undefined) return undefined;
-  const at = Number(seconds) * 1000;
-  if (!Number.isFinite(at)) return undefined;
-  return { sha, subject, at };
+/** Untracked files whose lines are counted; the rest add nothing, so a larger set reads as a lower bound. */
+const UNTRACKED_FILES_MAX = 2000;
+/** A larger file counts no lines, as in the Git tab. */
+const UNTRACKED_FILE_BYTES = 1024 * 1024;
+/** Bytes read for one count; files past it add nothing. */
+const UNTRACKED_TOTAL_BYTES = 32 * 1024 * 1024;
+const UNTRACKED_POOL = 16;
+
+/** The lines of one file's bytes, as the Git tab counts an untracked file: a binary file (a NUL) has none. */
+export function countLines(bytes: Uint8Array): number {
+  if (bytes.length === 0 || bytes.includes(0)) return 0;
+  let lines = 0;
+  for (let at = bytes.indexOf(10); at !== -1; at = bytes.indexOf(10, at + 1)) lines++;
+  return bytes[bytes.length - 1] === 10 ? lines : lines + 1;
+}
+
+/**
+ * The added lines of untracked files, which `git diff` does not list. Read here, not by git: one
+ * git spawn per file would cost more than the whole status. Bounded by file count, size and bytes.
+ */
+export async function countUntrackedLines(
+  root: string,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<number> {
+  let budget = UNTRACKED_TOTAL_BYTES;
+  const counts = await mapPool(
+    paths.slice(0, UNTRACKED_FILES_MAX),
+    UNTRACKED_POOL,
+    async (path) => {
+      if (signal?.aborted) return 0;
+      try {
+        const file = join(root, path);
+        const info = await stat(file);
+        if (!info.isFile() || info.size > UNTRACKED_FILE_BYTES || info.size > budget) return 0;
+        budget -= info.size;
+        return countLines(await readFile(file));
+      } catch {
+        return 0;
+      }
+    },
+  );
+  return counts.reduce((sum, count) => sum + count, 0);
 }
 
 /** The git half of a checkout: everything cached for `REPO_SCAN.statusCacheMs`. */
@@ -104,7 +140,6 @@ export interface GitSnapshot {
   files: number;
   added: number;
   removed: number;
-  last?: LastCommit;
   remote?: string;
 }
 
@@ -130,19 +165,19 @@ export async function workTreeRoot(folder: string, signal?: AbortSignal): Promis
 }
 
 async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnapshot | null> {
-  const status = await runGit(["status", "--porcelain=v2", "--branch", "--untracked-files=all"], {
-    cwd: root,
-    signal,
-  });
+  // quotepath=off: a non-ASCII file name arrives as itself, so untracked files can be read.
+  const status = await runGit(
+    ["-c", "core.quotepath=off", "status", "--porcelain=v2", "--branch", "--untracked-files=all"],
+    { cwd: root, signal },
+  );
   if (!status.ok) return null;
   const parsed = parsePorcelainV2(status.stdout);
-  const [numstat, log, remote] = await Promise.all([
+  const [numstat, untracked, remote] = await Promise.all([
     runGit(["diff", "--numstat", "HEAD"], { cwd: root, signal }),
-    runGit(["log", "-1", "--format=%h%x00%s%x00%ct"], { cwd: root, signal }),
+    countUntrackedLines(root, parseUntracked(status.stdout), signal),
     githubRemote(root, signal),
   ]);
   const counts = numstat.ok ? parseNumstat(numstat.stdout) : { added: 0, removed: 0 };
-  const last = log.ok ? parseLastCommit(log.stdout) : undefined;
   const snapshot: GitSnapshot = {
     path: root,
     name: basename(root),
@@ -151,10 +186,9 @@ async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnap
     ahead: parsed.ahead,
     behind: parsed.behind,
     files: parsed.files,
-    added: counts.added,
+    added: counts.added + untracked,
     removed: counts.removed,
   };
-  if (last) snapshot.last = last;
   if (remote) snapshot.remote = remote;
   return snapshot;
 }
@@ -239,7 +273,6 @@ export function checkoutFrom(snapshot: GitSnapshot, rel: string): CheckoutState 
     added: snapshot.added,
     removed: snapshot.removed,
   };
-  if (snapshot.last) checkout.last = snapshot.last;
   if (snapshot.remote) checkout.remote = snapshot.remote;
   return checkout;
 }
@@ -431,31 +464,54 @@ export interface RepoGitInput {
   signal?: AbortSignal;
 }
 
-/** Read the git state of the session's folder: a work tree, a folder of checkouts, or neither. */
-export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
-  const { folder, signal } = input;
-  if (!folder) return { kind: "none" };
-  // The home directory, its ancestors and `/` are never reported or scanned.
-  if (await isGuardedFolder(folder)) return { kind: "none" };
-  const tree = await workTreeRoot(folder, signal);
-  if (tree.gitMissing) return { kind: "none" };
-  if (tree.root) {
-    const snapshots = await readSnapshots([tree.root], signal);
-    const snapshot = snapshots.get(tree.root);
-    if (!snapshot) return { kind: "none" };
-    const checkout = checkoutFrom(snapshot, await relTo(folder, snapshot.path));
-    Object.assign(checkout, await otherWorktrees(tree.root, signal));
-    return { kind: "tree", checkout, branch: snapshot.branch, remote: snapshot.remote };
+/** Worktrees of the checkouts nested in a work tree that get a full row: the first 8 with work. */
+const MAX_FULL_WORKTREES = 8;
+
+/** Give those worktrees the rest of a row (behind, uncommitted lines) through the same snapshot a checkout is read with. */
+async function fillWorktrees(
+  checkouts: readonly CheckoutState[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const picked = checkouts
+    .flatMap((checkout) => checkout.worktreeList?.filter(hasWork) ?? [])
+    .slice(0, MAX_FULL_WORKTREES);
+  if (picked.length === 0) return;
+  const snapshots = await readSnapshots(
+    picked.map((worktree) => worktree.path),
+    signal,
+  );
+  for (const worktree of picked) {
+    const snapshot = snapshots.get(worktree.path);
+    if (!snapshot) continue;
+    worktree.behind = snapshot.behind;
+    worktree.added = snapshot.added;
+    worktree.removed = snapshot.removed;
   }
-  // The home directory, its ancestors and `/` are never scanned for checkouts.
-  if (await isGuardedFolder(folder)) return { kind: "none" };
-  const scanned = await scanCheckouts(folder, { signal });
-  if (scanned.length === 0) return { kind: "none" };
-  const folded = await foldWorktrees(folder, scanned);
+}
+
+interface CheckoutsInput {
+  folder: string;
+  scanned: readonly ScannedCheckout[];
+  linkedRepos: readonly string[];
+  signal?: AbortSignal;
+  /** The session's own work tree, listed first and always shown, when the folder is inside one. */
+  own?: CheckoutState;
+}
+
+/** Read the scanned checkouts of `folder`: the busy and linked ones as full rows, the rest behind "N more". */
+async function readCheckouts(input: CheckoutsInput): Promise<RepoGit> {
+  const { folder, signal, own } = input;
+  const entries: ScannedCheckout[] = own
+    ? [{ path: own.path, name: own.name, rel: own.rel }, ...input.scanned]
+    : [...input.scanned];
+  const folded = await foldWorktrees(folder, entries);
+  const isOwn = (entry: ScannedCheckout) => own !== undefined && entry.path === own.path;
   const [raws, bareRaws] = await Promise.all([
     Promise.all(
       folded.checkouts.map(async (entry) =>
-        (await readLinkedWorktrees(join(entry.path, ".git"))).toSorted(byRecent),
+        isOwn(entry)
+          ? []
+          : (await readLinkedWorktrees(join(entry.path, ".git"))).toSorted(byRecent),
       ),
     ),
     Promise.all(
@@ -464,7 +520,7 @@ export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
   ]);
   const [snapshots, states] = await Promise.all([
     readSnapshots(
-      folded.checkouts.map((entry) => entry.path),
+      folded.checkouts.filter((entry) => !isOwn(entry)).map((entry) => entry.path),
       signal,
     ),
     readWorktreeStates(pickForStatus(raws), signal),
@@ -476,6 +532,7 @@ export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
     worktrees: bareRaws[index] || entry.row.worktrees,
   }));
   folded.checkouts.forEach((entry, index) => {
+    if (isOwn(entry)) return;
     const snapshot = snapshots.get(entry.path);
     const raw = raws[index] ?? [];
     if (!snapshot) {
@@ -507,10 +564,50 @@ export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
       others.push(other);
     }
   });
-  if (shown.length === 0 && others.length === 0) return { kind: "none" };
+  if (shown.length === 0 && others.length === 0 && !own) return { kind: "none" };
   shown.sort(
     (a, b) => b.files - a.files || compareText(a.name, b.name) || compareText(a.rel, b.rel),
   );
   others.sort((a, b) => compareText(a.rel, b.rel) || compareText(a.name, b.name));
-  return { kind: "checkouts", root: basename(resolve(folder)), shown, others };
+  if (own) await fillWorktrees(shown, signal);
+  // The tree's own repository leads when it is a GitHub repository itself; a wrapper folder with no
+  // GitHub remote of its own (notes and tasks around the real projects) follows the checkouts it holds.
+  let ordered = shown;
+  if (own) ordered = own.remote ? [own, ...shown] : [...shown, own];
+  return { kind: "checkouts", root: basename(resolve(folder)), shown: ordered, others };
+}
+
+/** Read the git state of the session's folder: a work tree (with the checkouts nested in it), a folder of checkouts, or neither. */
+export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
+  const { folder, signal } = input;
+  if (!folder) return { kind: "none" };
+  // The home directory, its ancestors and `/` are never reported or scanned.
+  if (await isGuardedFolder(folder)) return { kind: "none" };
+  const tree = await workTreeRoot(folder, signal);
+  if (tree.gitMissing) return { kind: "none" };
+  if (tree.root) {
+    const snapshots = await readSnapshots([tree.root], signal);
+    const snapshot = snapshots.get(tree.root);
+    if (!snapshot) return { kind: "none" };
+    const checkout = checkoutFrom(snapshot, await relTo(folder, snapshot.path));
+    Object.assign(checkout, await otherWorktrees(tree.root, signal));
+    // Checkouts nested inside the work tree (a clone, or a worktree of another repository) show
+    // under it. The tree's own linked worktrees are its worktree rows, not nested checkouts.
+    const own = await canonicalPath(tree.root);
+    const nested = (await scanCheckouts(folder, { signal })).filter(
+      (entry) => entry.linkedTo?.root !== own,
+    );
+    if (nested.length === 0)
+      return { kind: "tree", checkout, branch: snapshot.branch, remote: snapshot.remote };
+    return readCheckouts({
+      folder,
+      scanned: nested,
+      linkedRepos: input.linkedRepos,
+      signal,
+      own: checkout,
+    });
+  }
+  const scanned = await scanCheckouts(folder, { signal });
+  if (scanned.length === 0) return { kind: "none" };
+  return readCheckouts({ folder, scanned, linkedRepos: input.linkedRepos, signal });
 }

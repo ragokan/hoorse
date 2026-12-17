@@ -301,7 +301,7 @@ function SessionComposer(props: ComposerProps) {
   };
   // The meter's window is OpenCode's own reading, read when the session opens and again when a turn or a compaction
   // ends (`core/stores/session-context-window.ts`), not while the app is in the background. A host without the route
-  // (null) gets the sum of the transcript's last usage against the selected model's limit, without a compaction tick.
+  // (null) gets the sum of the transcript's last usage against the selected model's limit.
   effect(() => {
     const read = host()?.contextWindow(sessionId);
     // Untracked: retaining reads and writes the resource's own state.

@@ -16,6 +16,7 @@ import {
   buildSkillOptions,
   type CommandEntry,
   formatQuotedFileMentionPath,
+  narrowHashItems,
 } from "./logic/autocomplete";
 import { replaceMention } from "./logic/mention";
 import {
@@ -223,8 +224,12 @@ export function createCompletions(input: {
       return entries && !entries.failed ? buildSkillOptions({ skills: entries.entries, query: current.range.query }) : [];
     }
     if (current.kind === "hash") {
-      const response = hashAnswer()?.response;
-      return response ? buildHashOptions(response.items, response.repos > 1) : [];
+      const answer = hashAnswer();
+      if (!answer?.response) return [];
+      // The last answer's rows stay while the next is awaited, narrowed to what is typed now.
+      const query = current.range.query;
+      const items = answer.key === `${input.sessionId}:${query}` ? answer.response.items : narrowHashItems(answer.response.items, query);
+      return buildHashOptions(items, answer.response.repos > 1);
     }
     const entries = fileEntries();
     if (!entries) return [];
@@ -238,7 +243,7 @@ export function createCompletions(input: {
     const answer = hashAnswer();
     const query = current.range.query;
     const waiting = answer?.key !== `${input.sessionId}:${query}`;
-    // While the next query's answer is awaited the last rows stay, as the file list's do.
+    // While the next query's answer is awaited the last rows stay, narrowed to the query (`options`).
     const note = answer ? hashNote(answer.response, answer.error, query) : null;
     return { waiting, note, number: NUMBER_QUERY.test(query) };
   });

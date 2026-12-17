@@ -106,14 +106,12 @@ function recorded(overrides: Record<string, unknown> = {}) {
 
 const target = { repo: "acme/widget", numbers: [680, 675, 12] };
 
-test("buildWorkQuery puts every ref and the branch lookup in one repository query", () => {
-  const query = buildWorkQuery({ repo: "acme/widget", numbers: [680, 675], branch: "feat/x" });
+test("buildWorkQuery puts every ref in one repository query and looks no branch up", () => {
+  const query = buildWorkQuery({ repo: "acme/widget", numbers: [680, 675] });
   expect(query).toContain('repository(owner: "acme", name: "widget")');
   expect(query).toContain("r0: issueOrPullRequest(number: 680)");
   expect(query).toContain("r1: issueOrPullRequest(number: 675)");
-  expect(query).toContain(
-    'pr: pullRequests(headRefName: "feat/x", first: 1, states: [OPEN, MERGED]',
-  );
+  expect(query).not.toContain("pullRequests(");
   expect(query).toContain("statusCheckRollup");
   expect(query).toContain("reviewDecision");
   expect(query).toContain("mergeStateStatus");
@@ -235,82 +233,6 @@ test("a GraphQL response with a missing repository alias is null, not a crash", 
   // One null alias omits only that link.
   const reading = parseRepoResponse(recorded({ r1: null }), target, 1)!;
   expect(reading.links.map((link) => link.ref)).toEqual(["Acme/Widget#680", "Acme/Widget#12"]);
-});
-
-test("the branch lookup returns the first pull request, with its number, state and checks", () => {
-  const body = recorded({
-    pr: {
-      nodes: [
-        {
-          number: 681,
-          title: "Branch PR",
-          url: "https://github.com/Acme/Widget/pull/681",
-          state: "OPEN",
-          isDraft: false,
-          merged: false,
-          reviewDecision: "APPROVED",
-          mergeStateStatus: "CLEAN",
-          mergeable: "MERGEABLE",
-          baseRefName: "main",
-          headRefName: "feat/x",
-          statusCheckRollup: {
-            contexts: {
-              nodes: [
-                {
-                  __typename: "CheckRun",
-                  name: "lint",
-                  status: "COMPLETED",
-                  conclusion: "SUCCESS",
-                },
-              ],
-            },
-          },
-        },
-      ],
-    },
-  });
-  const reading = parseRepoResponse(
-    body,
-    { repo: "acme/widget", numbers: [], branch: "feat/x" },
-    99,
-  )!;
-  expect(reading.branchPr).toEqual({
-    ref: "Acme/Widget#681",
-    number: 681,
-    state: "open",
-    url: "https://github.com/Acme/Widget/pull/681",
-    title: "Branch PR",
-    checks: { passed: 1, total: 1, state: "pass" },
-  });
-  expect(
-    parseRepoResponse(recorded({ pr: { nodes: [] } }), { repo: "acme/widget", numbers: [] }, 1)!
-      .branchPr,
-  ).toBeNull();
-});
-
-test("a branch pull request's title is cut to the link title limit and absent when GitHub gave none", () => {
-  const node = (title: unknown) => ({
-    number: 7,
-    title,
-    url: "https://github.com/Acme/Widget/pull/7",
-    state: "OPEN",
-    isDraft: false,
-    merged: false,
-    baseRefName: "main",
-    headRefName: "feat/x",
-  });
-  const read = (title: unknown) =>
-    parseRepoResponse(
-      recorded({ pr: { nodes: [node(title)] } }),
-      { repo: "acme/widget", numbers: [], branch: "feat/x" },
-      1,
-    )!.branchPr;
-  const long = read("x".repeat(200))!.title!;
-  expect(Array.from(long)).toHaveLength(120);
-  expect(long.endsWith("…")).toBe(true);
-  expect(read("  Short title  ")!.title).toBe("Short title");
-  expect(read("   ")).not.toHaveProperty("title");
-  expect(read(null)).not.toHaveProperty("title");
 });
 
 test("withBases resolves a base branch to a linked PR in the same repository and keeps branch names otherwise", () => {

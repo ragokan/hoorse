@@ -249,7 +249,7 @@ Preserve model filters, reasoning overrides and native input/output limits. Do n
 buffer settings or change output-fitting rules. Automatic compaction keeps OpenCode's existing reserve rule.
 The composer's context meter shows OpenCode's own reading, not a sum of Hoorse's: the prompt it measured, the
 window and the compaction point (`GET /api/experimental/session/:id/context/usage`, 2.6.0 and later), so the meter
-follows these windows and its tick sits where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
+follows these windows and its details say where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
 
 Context-only entries preserve input/output once catalog discovery settles.
 

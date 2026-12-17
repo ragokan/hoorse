@@ -304,13 +304,13 @@ describe("timeline.markdown.test", () => {
         ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough });
       const text = look(style("Inline"));
       for (const word of INLINE_TAGS) expect([word, look(style(word))]).toEqual([word, text]);
-      expect(style("html bold").fontWeight).toBe(550);
+      expect(style("html bold").fontWeight).toBe(platform === "macos" ? 550 : 600); // phones draw text 50 heavier
       expect(style("html italic").italic).toBe(true);
       expect(look(style("html code"))).toEqual(look(app.spanStyle("id:page-markdown >> text:inline code >> nth=0")));
       expect(style("html link").color).toBe(LINK);
       // A block tag is a paragraph break: the heading reads as text; a summary is a bold paragraph.
       expect(look(style("Html heading"))).toEqual(text);
-      expect(style("Summary title").fontWeight).toBe(550);
+      expect(style("Summary title").fontWeight).toBe(platform === "macos" ? 550 : 600);
       const texts = app.texts();
       expect(texts.some((value) => value.includes("Details body"))).toBe(true);
       expect(texts.some((value) => value.includes("cell a cell b"))).toBe(true);

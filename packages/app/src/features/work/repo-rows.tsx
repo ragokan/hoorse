@@ -1,8 +1,9 @@
-// The Repository / Repositories section rows: a folder of checkouts (shown checkouts, then the
-// commit). The PR row and checkout rows open the repository's branch PR (openCheckout: the Git tab seam, else the PR URL).
+// The Repository / Repositories section rows: a folder of checkouts (shown checkouts, each with the PR the session linked
+// for it, then the rest), or a work tree's rows. A PR row is drawn only when the session linked a pull request; the PR row and
+// checkout rows open the repository's PR (openCheckout: the Git tab seam, else the PR URL).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { signal, View, type JSX } from "nsh";
-import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type CheckoutState, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
+import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type BranchPr, type CheckoutState, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
 import { Icon, Pressable, cx } from "../../ui";
 import { WorkText, WorkTooltip } from "./text";
 import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, trackingSuffix, uncommittedLabel } from "./format";
@@ -67,44 +68,56 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
   );
 }
 
-/** One of a repository's other worktrees, indented under it: its folder name and what it has (files, ahead), and its branch when that is not the folder's name. */
-function WorktreeRow(props: { worktree: LinkedWorktree; touch: boolean }): JSX.Element {
+/** One of a repository's other worktrees, indented under it: its folder name and what it has (files, ahead), and its branch when that is not the folder's name. A worktree with a full row (the plugin read its state) always shows its branch with how far it is from its upstream, its uncommitted lines and its pull request. */
+function WorktreeRow(props: { worktree: LinkedWorktree; state: WorkStateResponse | null; touch: boolean; onOpen: () => void }): JSX.Element {
   const worktree = () => props.worktree;
   const marks = () => worktreeMarks(worktree());
-  const branch = () => (worktree().branch === worktree().name ? null : (worktree().branch ? middleTruncate(worktree().branch!, 22) : "detached HEAD"));
+  const full = () => worktree().added !== undefined;
+  const branchName = () => (worktree().branch ? middleTruncate(worktree().branch!, 22) : "detached HEAD");
+  const tracking = () => (full() ? trackingSuffix(worktree().ahead, worktree().behind ?? 0) : "");
+  const branch = () => (worktree().branch === worktree().name && !full() ? null : `${branchName()}${tracking()}`);
+  const counts = () => (full() ? diffParts(worktree().files, worktree().added ?? 0, worktree().removed ?? 0) : null);
   return (
-    <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`}>
-      <View class="flex-row items-center gap-[8px]">
-        <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().name} size="xs" testID={`work-worktree-tip-name-${worktree().name}`} />}>
-          <WorkText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0">
-            {worktree().name}
-          </WorkText>
+    <View class="flex-col">
+      <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`}>
+        <View class="flex-row items-center gap-[8px]">
+          <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().name} size="xs" testID={`work-worktree-tip-name-${worktree().name}`} />}>
+            <WorkText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0">
+              {worktree().name}
+            </WorkText>
+          </View>
+          <If when={marks()}>
+            {(value) => (
+              <View class="shrink-0" tooltip={props.touch ? undefined : <WorkTooltip label={value()} size="xs" testID={`work-worktree-tip-marks-${worktree().name}`} />}>
+                <WorkText size="xs" color="foreground-muted" numberOfLines={1} style={TABULAR}>
+                  {value()}
+                </WorkText>
+              </View>
+            )}
+          </If>
         </View>
-        <If when={marks()}>
+        <If when={branch()}>
           {(value) => (
-            <View class="shrink-0" tooltip={props.touch ? undefined : <WorkTooltip label={value()} size="xs" testID={`work-worktree-tip-marks-${worktree().name}`} />}>
-              <WorkText size="xs" color="foreground-muted" numberOfLines={1} style={TABULAR}>
-                {value()}
-              </WorkText>
+            <View class="flex-row items-center gap-[8px]">
+              <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={`${worktree().branch ?? "detached HEAD"}${tracking()}`} size="xs" testID={`work-worktree-tip-branch-${worktree().name}`} />}>
+                <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
+                  {value()}
+                </WorkText>
+              </View>
+              <If when={counts()}>{(parts) => <DiffCounts added={parts().added} removed={parts().removed} />}</If>
             </View>
           )}
         </If>
       </View>
-      <If when={branch()}>
-        {(value) => (
-          <View class="min-w-0" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().branch ?? "detached HEAD"} size="xs" testID={`work-worktree-tip-branch-${worktree().name}`} />}>
-            <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
-              {value()}
-            </WorkText>
-          </View>
-        )}
+      <If when={worktree().pr}>
+        {(pr) => <TreePrRow pr={pr()} state={props.state} touch={props.touch} name={worktree().name} indent onPress={props.onOpen} />}
       </If>
     </View>
   );
 }
 
 /** A repository's worktrees: the first few, then a toggle ("N more worktrees") unfolding the listed rest. */
-function WorktreeRows(props: { checkout: CheckoutState; touch: boolean; open: boolean; onToggle: () => void }): JSX.Element {
+function WorktreeRows(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; open: boolean; onToggle: () => void; onOpen: () => void }): JSX.Element {
   const list = () => props.checkout.worktreeList ?? [];
   const total = () => props.checkout.worktrees ?? list().length;
   const folded = () => Math.max(0, total() - WORKTREE_COLLAPSED);
@@ -113,7 +126,7 @@ function WorktreeRows(props: { checkout: CheckoutState; touch: boolean; open: bo
   return (
     <View class="flex-col">
       <Each of={visible()} key={(worktree) => worktree.path}>
-        {(worktree) => <WorktreeRow worktree={worktree()} touch={props.touch} />}
+        {(worktree) => <WorktreeRow worktree={worktree()} state={props.state} touch={props.touch} onOpen={props.onOpen} />}
       </Each>
       <If when={folded() > 0 && list().length > WORKTREE_COLLAPSED}>
         <MoreRow label={moreWorktreesLabel(folded())} open={props.open} touch={props.touch} indent testID={`work-worktrees-more-${props.checkout.name}`} onPress={props.onToggle} />
@@ -172,7 +185,7 @@ function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: 
   );
 }
 
-function Glyph(props: { name: "git-branch" | "git-pull-request" | "git-commit-horizontal" | "diff" }): JSX.Element {
+function Glyph(props: { name: "git-branch" | "git-pull-request" | "diff" }): JSX.Element {
   return (
     <View class="w-[14px] shrink-0 items-center justify-center">
       <Icon name={props.name} size={14} color="foreground-muted" />
@@ -182,51 +195,39 @@ function Glyph(props: { name: "git-branch" | "git-pull-request" | "git-commit-ho
 
 const ROW = "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px]";
 
-/** The work tree's PR row: muted "No pull request yet", or "#681 title" with its checks status. */
-function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; onPress: () => void }): JSX.Element {
-  const pr = () => props.checkout.pr ?? null;
+/** A PR row, drawn only when the session linked a pull request: "#681 title" with its checks status. A row among several (a folder's checkouts, a worktree) is told apart by its `name`; `indent` sets it under a worktree. */
+function TreePrRow(props: { pr: BranchPr; state: WorkStateResponse | null; touch: boolean; name?: string; indent?: boolean; onPress: () => void }): JSX.Element {
+  const pr = () => props.pr;
+  const suffix = () => (props.name ? `-${props.name}` : "");
+  const link = () => props.state?.links[pr().ref];
   return (
     <Pressable
-      class={cx(ROW, "hover:bg-interaction-highlight active:bg-interaction-highlight", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
+      class={cx(ROW, "hover:bg-interaction-highlight active:bg-interaction-highlight", props.indent && "pl-[30px]", props.touch ? "min-h-[44px]" : "min-h-[28px]")}
       focusRing="inside"
-      accessibilityLabel={pr() ? `Pull request #${pr()!.number}` : "No pull request yet"}
-      testID="work-tree-pr"
-      tooltip={props.touch || !pr() ? undefined : <WorkTooltip label={pr()!.title ?? props.state?.links[pr()!.ref]?.title ?? "Pull request"} size="sm" testID="work-tree-tip-pr" />}
+      accessibilityLabel={`Pull request #${pr().number}`}
+      testID={`work-tree-pr${suffix()}`}
+      tooltip={props.touch ? undefined : <WorkTooltip label={pr().title ?? link()?.title ?? "Pull request"} size="sm" testID={`work-tree-tip-pr${suffix()}`} />}
       onPress={() => props.onPress()}
     >
       <Glyph name="git-pull-request" />
-      <If
-        when={pr()}
-        else={
-          <WorkText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
-            No pull request yet
-          </WorkText>
-        }
-      >
-        {(value) => (
-          <>
-            <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
-              <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
-                {`#${value().number}`}
-              </WorkText>
-              <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
-                {value().title ?? props.state?.links[value().ref]?.title ?? "Pull request"}
-              </WorkText>
-            </View>
-            <LinkRowStatusValue status={branchPrStatus(value(), props.state?.links[value().ref])} stale={props.state?.links[value().ref]?.stale === true} />
-          </>
-        )}
-      </If>
+      <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
+        <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+          {`#${pr().number}`}
+        </WorkText>
+        <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+          {pr().title ?? link()?.title ?? "Pull request"}
+        </WorkText>
+      </View>
+      <LinkRowStatusValue status={branchPrStatus(pr(), link())} stale={link()?.stale === true} />
     </Pressable>
   );
 }
 
-/** The work tree's four rows: branch, uncommitted changes, PR, last commit. */
+/** The work tree's rows: branch, uncommitted changes, and the PR the session linked. */
 export function TreeRows(props: { checkout: CheckoutState; state: WorkStateResponse | null; touch: boolean; onOpenPr: () => void }): JSX.Element {
   const checkout = () => props.checkout;
   const touch = () => props.touch;
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
-  const last = () => checkout().last;
   const worktreesOpen = signal(false);
   const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
   return (
@@ -247,19 +248,8 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
         </WorkText>
         <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
       </View>
-      <TreePrRow checkout={checkout()} state={props.state} touch={touch()} onPress={props.onOpenPr} />
-      <If when={last()}>
-        {(commit) => (
-          <View class={row()} testID="work-tree-commit" tooltip={touch() ? undefined : <WorkTooltip label={commit().subject} size="sm" testID="work-tree-tip-commit" />}>
-            <Glyph name="git-commit-horizontal" />
-            <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
-              {commit().subject}
-            </WorkText>
-            <WorkText size="xs" color="foreground-muted" mono numberOfLines={1} class="shrink-0" testID="work-tree-sha">
-              {commit().sha.slice(0, 7)}
-            </WorkText>
-          </View>
-        )}
+      <If when={checkout().pr}>
+        {(pr) => <TreePrRow pr={pr()} state={props.state} touch={touch()} onPress={props.onOpenPr} />}
       </If>
       <If when={checkout().worktrees}>
         {(count) => (
@@ -270,7 +260,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
                 {worktreesLabel(count(), true)}
               </WorkText>
             </View>
-            <WorktreeRows checkout={checkout()} touch={touch()} open={worktreesOpen()} onToggle={() => worktreesOpen.set(!worktreesOpen())} />
+            <WorktreeRows checkout={checkout()} state={props.state} touch={touch()} open={worktreesOpen()} onToggle={() => worktreesOpen.set(!worktreesOpen())} onOpen={props.onOpenPr} />
           </>
         )}
       </If>
@@ -278,7 +268,7 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
   );
 }
 
-/** The Repository section's rows: a work tree's four rows, or the checkouts plus the unfolded rest. */
+/** The Repository section's rows: a work tree's rows, or the checkouts plus the unfolded rest. */
 export function RepoRows(props: {
   repo: () => RepoState;
   state: () => WorkStateResponse | null;
@@ -311,7 +301,10 @@ export function RepoRows(props: {
               {(checkout) => (
                 <View class="flex-col">
                   <CheckoutRow checkout={checkout()} touch={props.touch()} onPress={() => props.onOpenRepository(checkout())} />
-                  <WorktreeRows checkout={checkout()} touch={props.touch()} open={worktreesOpen(checkout().path)} onToggle={() => toggleWorktrees(checkout().path)} />
+                  <If when={checkout().pr}>
+                    {(pr) => <TreePrRow pr={pr()} state={props.state()} touch={props.touch()} name={checkout().name} onPress={() => props.onOpenRepository(checkout())} />}
+                  </If>
+                  <WorktreeRows checkout={checkout()} state={props.state()} touch={props.touch()} open={worktreesOpen(checkout().path)} onToggle={() => toggleWorktrees(checkout().path)} onOpen={() => props.onOpenRepository(checkout())} />
                 </View>
               )}
             </Each>

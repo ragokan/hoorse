@@ -2,8 +2,8 @@
 // `@hoorse:app-settings`, applied with `setTheme`.
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
-import { isNative } from "../../app/platform/form-factor";
-import { CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
+import { isNative, isPhoneIdiom } from "../../app/platform/form-factor";
+import { bindPhoneWeights, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -44,6 +44,8 @@ const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
+// The weights module reads the phone idiom through this binding: phones draw text 50 heavier, code unchanged.
+bindPhoneWeights(() => isPhoneIdiom);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */

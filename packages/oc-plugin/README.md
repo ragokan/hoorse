@@ -517,9 +517,14 @@ ops are internal.
 
 `work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
-for every session of the process. A work tree reports its own checkout. A folder that holds
-checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders and `node_modules`
-skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A linked
+for every session of the process. A work tree reports its own checkout, and the checkouts nested in it
+(a clone of another repository, or a worktree of one) when it holds any: then the answer is the
+folder's checkouts, the tree's own first when it has a GitHub remote and last otherwise. A folder that holds checkouts is scanned (`REPO_SCAN`:
+two levels, 64 repositories, hidden folders and `node_modules` skipped, cached for 5 minutes), and each
+checkout's `git status` is cached for 15 seconds. Each shown checkout carries `pr` (with its checks) when the
+session linked a pull request for its branch, matched as the tree's is (no `gh` read beyond the links'; absent for a
+detached HEAD, a branch with no linked pull request or no GitHub remote). A nested checkout's first 8 worktrees with
+work also carry `behind`, `added`, `removed` and, likewise, `pr`. A linked
 worktree (its `.git` is a file pointing into another repository's `.git/worktrees`) is not a checkout:
 the scan folds it into its main repository, and a main outside the scanned folder stays one row. Each
 repository, and the session's own, answers `worktrees` (how many other worktrees) and `worktreeList`
@@ -529,8 +534,9 @@ list is read from the repository's `.git/worktrees` files, and one `git status` 
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 `work.search` and `work.resolve` serve the composer's `#` shortcut (see [composer triggers](../../docs/composer-triggers.md#-issues-and-pull-requests)).
-Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one; any other folder is
-scanned like `work.state`'s, keeping the checkouts with a GitHub remote, `origin` first, cached 5 minutes) and answer
+Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one, then the checkouts nested
+below the folder; any other folder holds only its checkouts, scanned like `work.state`'s, keeping the checkouts
+with a GitHub remote, `origin` first, cached 5 minutes) and answer
 `gh: "missing"` or `"signed-out"` with nothing read when `gh` is not usable. `work.search` takes `query` (empty, digits or a
 word) and answers the 30 newest open issues and pull requests that match, a typed whole number first, with `repos`,
 `searched` and `failed` counts: it reads at most 24 repositories, six at a time, within 12 seconds. `work.resolve` takes up to
