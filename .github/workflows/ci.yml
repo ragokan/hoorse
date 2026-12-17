@@ -299,7 +299,7 @@ jobs:
           restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
       - name: Restore the earlier NSH home
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -307,7 +307,7 @@ jobs:
             .cache/nsh-home
           key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Restore the earlier Cargo registry and git checkouts
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -315,7 +315,7 @@ jobs:
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
       - name: Restore the earlier cargo target
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
@@ -462,7 +462,7 @@ jobs:
           restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
       - name: Restore the earlier NSH home
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -470,7 +470,7 @@ jobs:
             .cache/nsh-home
           key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Restore the earlier Cargo registry and git checkouts
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -478,7 +478,7 @@ jobs:
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
       - name: Restore the earlier cargo target
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
@@ -587,7 +587,7 @@ jobs:
           restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
       - name: Restore the earlier NSH home
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -595,7 +595,7 @@ jobs:
             .cache/nsh-home
           key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Restore the earlier Cargo registry and git checkouts
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -603,7 +603,7 @@ jobs:
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
       - name: Restore the earlier cargo target
-        if: steps.cargo-state.outputs.cache-matched-key == 'verify-cold' # verify only: never, so the run is cold
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
