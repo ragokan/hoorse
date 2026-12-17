@@ -27,7 +27,7 @@ test("createWorkTools exposes the four direct tools with their descriptions", ()
   ]);
   for (const tool of TOOLS) expect(tool.options).toEqual({ codemode: false });
   expect(byName("needs_user").description).toBe(
-    "Flag something only the user can do or decide (an approval, a choice, a credential, a manual step) and keep working. It stays in the user's Work card until resolved. If you can't continue without the answer, use the question tool instead. Call needs_user_done when it is answered or no longer applies.",
+    "Flag something only the user can do (a sign-in, a secret, an approval, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision or a preference with the question tool. Call needs_user_done when it is done or no longer applies.",
   );
   for (const tool of TOOLS) {
     expect(tool.description.trim().length).toBeGreaterThan(0);

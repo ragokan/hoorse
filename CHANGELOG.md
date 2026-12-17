@@ -4,6 +4,11 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **Needs you is for what is not a question:** agents file a need only for a step only you can take (a
+  sign-in, a secret, an approval, something on your machine) or a finding that changes your plan. Choices
+  and questions go to the question tool, which already shows in Needs you, and a decision an agent goes
+  ahead on with an assumption is stated in its reply instead of filed. The `needs_user` description and
+  the guidance say so; the tool's inputs are unchanged.
 - **First reads once on connect:** the app waits for the event stream's first `reset` or `resumed` before it
   reads the catalog, the marks and the watched folders' commands, then reads them once. It used to read
   them as the connection came online and again when the stream answered a round trip later, which threw

@@ -19,6 +19,26 @@ test("the work guidance carries the watch rules in its one constant", () => {
   expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
 });
 
+test("needs_user is for steps and findings, and questions go to the question tool", () => {
+  expect(WORK_GUIDANCE).toContain("Call needs_user for something that is not a question");
+  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
+  expect(WORK_GUIDANCE).toContain("act on their own machine or device");
+  expect(WORK_GUIDANCE).toContain("something you found that changes their plan");
+  expect(WORK_GUIDANCE).toContain(
+    "Never use it for a question: a choice, a decision, a preference",
+  );
+  expect(WORK_GUIDANCE).toContain("a pending question already shows in Needs you");
+  expect(WORK_GUIDANCE).toContain(
+    "A decision you go ahead on with an assumption is not a need: state the assumption in your reply",
+  );
+  expect(WORK_GUIDANCE).toContain("ask with the question tool");
+  expect(WORK_GUIDANCE).toContain("Flag each thing once");
+  expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
+  // The old rule filed decisions as needs.
+  expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");
+  expect(WORK_GUIDANCE).not.toContain("the user has to decide");
+});
+
 /** Runs the hooks a Plugin.Context received for one request, as OpenCode does. */
 async function hooksOf() {
   const hooks: { kind: string; providerID?: string; handler: (event: never) => void }[] = [];
