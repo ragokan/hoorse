@@ -2,9 +2,30 @@ import { until } from "../fixtures/test-helpers";
 import { describe, expect, test } from "nsh/test";
 import { buildFixture, FakeTransport, FOLDERS } from "../fixtures";
 import { OpenCodeApi } from "../api";
-import { HostConnection } from "./connection";
+import { HostConnection, toServerInfo } from "./connection";
 import { HostRegistry } from "./registry";
 import type { FileVersion } from "../transport";
+
+describe("server_info", () => {
+  test("carries deleteMovesToTrash into ServerInfo, false when the daemon does not report it", () => {
+    expect(
+      toServerInfo({
+        status: "server_info",
+        serverId: "srv_trash",
+        permissions: ["files.write"],
+        deleteMovesToTrash: true,
+      }),
+    ).toMatchObject({
+      serverId: "srv_trash",
+      permissions: ["files.write"],
+      deleteMovesToTrash: true,
+    });
+    expect(
+      toServerInfo({ status: "server_info", serverId: "srv_permanent", permissions: [] }),
+    ).toMatchObject({ serverId: "srv_permanent", deleteMovesToTrash: false });
+    expect(toServerInfo(null)).toBe(null);
+  });
+});
 
 describe("the connection facade", () => {
   /** A HostConnection whose clients' transports are fakes (the dial to port 1 is refused; the client and its transport are still built). */

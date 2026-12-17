@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { startOpenCode, type OpenCodeService } from "../../../../../test-utils/opencode.js";
 import { startFakeModel } from "../../../../../test-utils/opencode-model.js";
@@ -93,7 +93,7 @@ function attention(
 ) {
   const deliveries: PushPayload[] = [];
   const notifications = createPushNotifications({
-    logger: pino({ level: "silent" }),
+    logger: createLogger({ level: "silent" }),
     // Each consumer owns its home: a shared pending outbox would hand one case's retained
     // completions to the next case's consumer.
     filePath: join(options.home ?? mkdtempSync(join(service.root, "push-")), "push-tokens.json"),
@@ -313,6 +313,7 @@ test("a quiet native background child eventually notifies its parent without ano
 test("private daemon restart retains a quiet parent's completion for a desktop that connects later", async () => {
   const pushes: unknown[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -448,6 +449,7 @@ function startEventProxy(target: string) {
   const streams = new Set<() => void>();
   let connected = 0;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,
@@ -532,6 +534,7 @@ function startEventProxy(target: string) {
 test("a daemon catches up once on what its event stream missed", async () => {
   const pushed: { sessionID: string; title: string }[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -558,7 +561,7 @@ test("a daemon catches up once on what its event stream missed", async () => {
   const config = {
     hoorseHomeRoot: await mkdtemp(join(service.root, "catch-up-daemon-")),
     cleanup: false,
-    logger: pino(
+    logger: createLogger(
       { level: "info" },
       {
         write(line: string) {
@@ -733,6 +736,7 @@ test("a daemon catches up once on what its event stream missed", async () => {
 test("daemon bootstrap routes pushes and wire heartbeats suppress an active focused session", async () => {
   const deliveries: unknown[] = [];
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -798,6 +802,7 @@ test("closing push aborts a stalled Expo request and skips queued deliveries", a
   const blocked = Promise.withResolvers<Response>();
   let requests = 0;
   const expo = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch() {
@@ -808,7 +813,7 @@ test("closing push aborts a stalled Expo request and skips queued deliveries", a
     },
   });
   const notifications = createPushNotifications({
-    logger: pino({ level: "silent" }),
+    logger: createLogger({ level: "silent" }),
     filePath: join(await mkdtemp(join(service.root, "push-close-")), "push-tokens.json"),
     opencode: { bridge, serverId: "push-host" },
     expo: { baseUrl: `http://127.0.0.1:${expo.port}` },
@@ -1027,9 +1032,8 @@ test("routed child questions stay quiet while human input and parent escalation 
     metadata: { kind: "question" },
     fields: [{ key: "answer", type: "string" }],
   });
-  await waitFor(() =>
-    expect(input.deliveries.some((item) => item.data?.sessionID === parent.id)).toBe(true),
-  );
+  // The child's permission already paged under the parent's name; the escalation is the second.
+  await waitFor(() => expect(input.deliveries).toHaveLength(2));
   await service.client.session.form.create({
     sessionID: child.id,
     title: "Human only",
@@ -1038,11 +1042,12 @@ test("routed child questions stay quiet while human input and parent escalation 
   });
   await waitFor(() => expect(input.deliveries).toHaveLength(3));
   await input.notifications.close();
+  // A child's permission and human-only form page the user under its root's name, never its own.
   expect(input.deliveries).toEqual([
     {
-      title: "Permission requested: Child session",
+      title: "Permission requested: Parent session",
       body: "Permission requested: shell",
-      data: { serverId: "push-host", sessionID: child.id },
+      data: { serverId: "push-host", sessionID: parent.id },
     },
     {
       title: "Needs input: Parent session",
@@ -1050,9 +1055,9 @@ test("routed child questions stay quiet while human input and parent escalation 
       data: { serverId: "push-host", sessionID: parent.id },
     },
     {
-      title: "Needs input: Child session",
+      title: "Needs input: Parent session",
       body: "Question asked.",
-      data: { serverId: "push-host", sessionID: child.id },
+      data: { serverId: "push-host", sessionID: parent.id },
     },
   ]);
   await service.client.permission.reply({

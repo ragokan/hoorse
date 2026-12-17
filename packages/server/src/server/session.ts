@@ -1,4 +1,5 @@
 import { nativeFolderList } from "./file-explorer/native-list.js";
+import type { FileDeleteEnvironment } from "./file-explorer/trash.js";
 import { MachineIconCache, MACHINE_ICON_RETRY } from "../machine/icons.js";
 import { RemoteMachines } from "../machine/remote.js";
 import type { OpenDesignQuotaService } from "../opendesign/service.js";
@@ -11,7 +12,6 @@ import {
 } from "./session/server-control/server-control-session.js";
 
 import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
-import { randomUUID } from "node:crypto";
 
 import { type SessionInboundMessage, type SessionOutboundMessage } from "@hoorse/protocol/messages";
 
@@ -21,13 +21,12 @@ import { FilesSession } from "./session/files/files-session.js";
 import { DaemonSession, type DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
 import { DownloadTokenStore } from "./file-download/token-store.js";
 import type { PushNotifications } from "./push/index.js";
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 import { SessionAuthorization, type DaemonPermission } from "./authorization/index.js";
 import type { OpenCodeBridge } from "../opencode/index.js";
 import type { OpenCodeScope } from "../opencode/scope.js";
 import type { OpenCodeInbound } from "@hoorse/protocol/opencode";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
-import type { AzureCosts } from "../azure-costs/index.js";
 import { handleGitRequest } from "../git/service.js";
 
 /** The daemon's live client sessions, for the Devices page. */
@@ -53,7 +52,7 @@ export interface SessionOptions {
   onBinaryMessage?: (frame: Uint8Array) => void | Promise<void>;
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => void | Promise<void>;
   onLifecycleIntent?: ((intent: SessionLifecycleIntent) => void) | null;
-  logger: pino.Logger;
+  logger: Logger;
   downloadTokenStore: DownloadTokenStore;
   pushNotifications: PushNotifications;
   hoorseHome: string;
@@ -62,7 +61,8 @@ export interface SessionOptions {
   daemonVersion?: string;
   daemonRuntimeConfig?: DaemonRuntimeConfig;
   connectedClients?: ConnectedClientsSource;
-  azureCosts?: AzureCosts;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
 }
 
 function sessionRequestId(message: SessionInboundMessage): string | null {
@@ -73,9 +73,9 @@ function sessionRequestId(message: SessionInboundMessage): string | null {
 }
 
 export class Session {
-  private readonly sessionId = randomUUID();
+  private readonly sessionId = crypto.randomUUID();
   private readonly authorization: SessionAuthorization;
-  private readonly sessionLogger: pino.Logger;
+  private readonly sessionLogger: Logger;
   private readonly onMessage: SessionOptions["onMessage"];
   private readonly onMessageToSource: SessionOptions["onMessageToSource"];
   private readonly onBinaryMessage: SessionOptions["onBinaryMessage"];
@@ -135,6 +135,7 @@ export class Session {
       downloadTokenStore: options.downloadTokenStore,
       hoorseHome: options.hoorseHome,
       logger: this.sessionLogger,
+      fileDelete: options.fileDelete,
       listFolder:
         options.opencodeBridge &&
         nativeFolderList(options.opencodeBridge, () => this.getPermissions()),
@@ -220,7 +221,11 @@ export class Session {
       for (const owner of this.openCodeSubscriptions.values())
         owner.emit({
           type: "opencode.events.gap",
-          payload: { subscriptionId: owner.id, epoch: randomUUID(), reason: "permissions_changed" },
+          payload: {
+            subscriptionId: owner.id,
+            epoch: crypto.randomUUID(),
+            reason: "permissions_changed",
+          },
         });
       this.revokeOpenCode();
       void this.delivery
@@ -273,6 +278,8 @@ export class Session {
         return this.filesSession.handleFileSubscribeRequest(msg, this.delivery);
       case "fs.entry.create.request":
         return this.filesSession.handleFileEntryCreateRequest(msg);
+      case "fs.entry.delete.request":
+        return this.filesSession.handleFileEntryDeleteRequest(msg);
       case "file_download_token_request":
         return this.filesSession.handleFileDownloadTokenRequest(msg);
       case "file.upload.request":
@@ -383,8 +390,6 @@ export class Session {
         return this.handleRemoteMachine(msg);
       case "usage.opendesign.get.request":
         return this.handleOpenDesignUsage(msg);
-      case "azure.costs.get.request":
-        return this.handleAzureCosts(msg);
       case "daemon.clients.subscribe.request":
         return this.handleConnectedClients(msg.requestId);
       case "daemon.get_status.request":
@@ -452,18 +457,6 @@ export class Session {
     // Expected git refusals come back as the reply's error field, never as an rpc_error.
     const reply = await handleGitRequest(msg);
     this.emit(reply);
-  }
-  private async handleAzureCosts(
-    msg: Extract<SessionInboundMessage, { type: "azure.costs.get.request" }>,
-  ): Promise<void> {
-    const costs = this.options.azureCosts;
-    if (!costs) throw new Error("Azure costs are unavailable");
-    // A failed config read throws: an rpc_error the app's read source backs off from, keeping its last figure.
-    const report = await costs.get(msg.window, { refresh: msg.refresh });
-    this.emit({
-      type: "azure.costs.get.response",
-      payload: { requestId: msg.requestId, report },
-    });
   }
   private async handleConnectedClients(requestId: string): Promise<void> {
     const clients = this.options.connectedClients;
@@ -574,7 +567,7 @@ export class Session {
     if (!bridge || !source) throw new Error("OpenCode bridge is unavailable");
     let connectionID = this.openCodeConnections.get(source);
     if (!connectionID) {
-      connectionID = randomUUID();
+      connectionID = crypto.randomUUID();
       this.openCodeConnections.set(source, connectionID);
     }
     const id = connectionID;
@@ -582,7 +575,7 @@ export class Session {
       for (const previous of this.delivery.subscriptionIds(source, "opencode.events"))
         await this.delivery.release(previous);
       // A subscription has its own bridge lifetime, separate from this source's calls.
-      const subscriptionConnectionID = randomUUID();
+      const subscriptionConnectionID = crypto.randomUUID();
       const owner = this.delivery.begin("opencode.events", undefined, () => {
         if (this.openCodeSubscriptions.get(source) === owner)
           this.openCodeSubscriptions.delete(source);

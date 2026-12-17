@@ -131,6 +131,7 @@ import { buildSessionNotification, sessionAssistantPreview, type SessionAttentio
 import { SessionTimeline } from "./session-timeline";
 import { CACHE_MESSAGES, CACHE_SAVE_INTERVAL_MS, CACHE_SAVE_QUIET_MS, isSettledPage, type CachedSession, type TailStore } from "../cache/tail-store";
 import type { CachedReplica, ReplicaStore } from "../cache/replica-store";
+import type { KeptStore } from "../cache/kept-store";
 import { createRootPreload, preloadEnvironment, WARM_CHARS, WARM_ROOTS, type PreloadEnvironment, type PreloadHost } from "../cache/preload";
 import { FolderCatalog } from "./catalog-store";
 import { COMMAND_CATALOG_EVENTS, CommandCatalog } from "./command-catalog";
@@ -349,11 +350,26 @@ export class HostStore {
    * seeded before the first sync so a cold start shows them offline, or null where nothing is kept.
    */
   readonly replica: ReplicaStore | null;
+  /** The small values kept for an offline launch (cache/kept-store.ts), or null where nothing is kept. */
+  private readonly keptStore: KeptStore | null;
+  /**
+   * Who the host's answers are for (Trustme: the signed-in person), once known. What the device kept for another
+   * person is dropped, so one person's cache is never shown to the next (`setPerson`).
+   */
+  private person: string | undefined;
+  /** The person the stored replica was saved for, as loaded. */
+  private cachePerson: string | undefined;
+  private readonly cacheDropped = new Set<() => void>();
   /** Whether a real catalog sync has landed (the replica seed stops applying then). */
   private catalogSynced = false;
   private replicaInvalidated = false;
   private replicaSeed: CachedReplica | null = null;
   private replicaTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * When the data shown was last known current (tracked): the replica's save time at a cold start, then the moment
+   * the host went away, so an offline note can say how old it is. Null until a replica or a sync gives one.
+   */
+  private readonly updatedAtSignal = signal<number | null>(null);
   /** Open chats whose newest page changed since the last save. */
   private tailDirty = new Set<SessionTimeline>();
   private tailTimer: ReturnType<typeof setTimeout> | undefined;
@@ -383,10 +399,11 @@ export class HostStore {
     readonly id: string,
     readonly entry: Accessor<HostEntry>,
     readonly link: HostLink,
-    options: { tails?: TailStore | null; replica?: ReplicaStore | null } = {},
+    options: { tails?: TailStore | null; replica?: ReplicaStore | null; kept?: KeptStore | null } = {},
   ) {
     this.tails = options.tails ?? null;
     this.replica = options.replica ?? null;
+    this.keptStore = options.kept ?? null;
     this.api = new OpenCodeApi(link.transport);
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
@@ -443,6 +460,8 @@ export class HostStore {
   // ---- reads (all tracked) ----
 
   readonly phase: Accessor<HostPhase> = () => this.phaseSignal();
+  /** When the data shown was last known current, or null (tracked; see `updatedAtSignal`). */
+  readonly updatedAt: Accessor<number | null> = () => this.updatedAtSignal();
   readonly error: Accessor<string | null> = () => this.errorSignal();
   readonly connected: Accessor<boolean> = () => this.link.status() === "online";
   /**
@@ -808,6 +827,7 @@ export class HostStore {
     this.replicaTimer = undefined;
     this.replicaInvalidated = true;
     this.catalogSynced = false;
+    this.updatedAtSignal.set(null);
     this.syncSeq++;
     const seed = this.replicaSeed;
     if (seed) {
@@ -843,19 +863,58 @@ export class HostStore {
         this.clearSeededInputs();
       });
     }
-    const replicaCleared = this.replica?.clear().catch((failure: unknown) => console.warn("OpenCode stored replica could not be removed", failure)) ?? Promise.resolve();
+    this.cachePerson = undefined;
+    const replicaCleared = Promise.all([this.replica?.clear(), this.keptStore?.clear()]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored replica could not be removed", failure));
     if (!this.tails) return replicaCleared;
     return Promise.all([this.tails.clear(), replicaCleared]).then(() => undefined).catch((failure: unknown) => console.warn("OpenCode stored chat pages could not be removed", failure));
+  }
+
+  /**
+   * Who the host's answers are for. A cache saved for another person goes (pages, replica and kept values) before it
+   * can show, and everything saved from here on is theirs. Trustme calls it with the signed-in person.
+   */
+  setPerson(person: string): void {
+    if (this.person === person) return;
+    this.person = person;
+    if (this.cachePerson !== undefined && this.cachePerson !== person) this.dropOtherPersonsCache();
+  }
+
+  /** Calls `listener` when a cache saved for another person is dropped (values kept in memory go too); returns the stop. */
+  onCacheDropped(listener: () => void): () => void {
+    this.cacheDropped.add(listener);
+    return () => this.cacheDropped.delete(listener);
+  }
+
+  private dropOtherPersonsCache() {
+    void this.clearTails();
+    for (const listener of [...this.cacheDropped]) listener();
+  }
+
+  /** What `keep` stored under `name` for this person, or null. */
+  kept<Value>(name: string): Promise<Value | null> {
+    return this.keptStore ? this.keptStore.load<Value>(name, this.person) : Promise.resolve(null);
+  }
+
+  /** Keeps `value` under `name` for an offline launch (nothing happens where nothing is kept). */
+  keep(name: string, value: unknown): void {
+    void this.keptStore?.save(name, value, this.person).catch((failure: unknown) => console.warn("OpenCode kept value could not be written", failure));
   }
 
   /** Seeds the catalog, pending cards and sidebar reads from the stored replica, unless a real sync landed first. */
   private async loadReplica(): Promise<void> {
     const replica = await this.replica?.load().catch(() => null);
     if (!replica || this.disposed || this.catalogSynced || this.replicaInvalidated) return;
+    this.cachePerson = replica.person;
+    // Saved for another person: never shown, and removed.
+    if (replica.person !== undefined && this.person !== undefined && replica.person !== this.person) {
+      this.dropOtherPersonsCache();
+      return;
+    }
     this.replicaSeed = replica;
     const answers = { ...this.foldersAnsweredSignal() };
     let answersChanged = false;
     batch(() => {
+      if (replica.at !== undefined && this.updatedAtSignal() === null) this.updatedAtSignal.set(replica.at);
       if (this.sessionsSignal().size === 0 && replica.catalog.length)
         this.sessionsSignal.set(new Map(replica.catalog.map((session) => [session.id, session])));
       const permissions = new Map<string, readonly PermissionRequest[]>();
@@ -948,7 +1007,10 @@ export class HostStore {
       for (const [directory, entry] of this.foldersSignal()) {
         if (entry.identity !== undefined && named.has(directory)) folders[directory] = entry.identity;
       }
-      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder };
+      // Connected, the data is current now; away, it is as old as when the host went.
+      const at = this.connected() ? Date.now() : (this.updatedAtSignal() ?? undefined);
+      if (at !== undefined && this.connected()) this.updatedAtSignal.set(at);
+      return { catalog, pending, projects, folders, hiddenProjectIDs, controlFolder, ...(at !== undefined ? { at } : {}), ...(this.person !== undefined ? { person: this.person } : {}) };
     });
     await this.replica.save(replica).catch((failure: unknown) =>
       console.warn("OpenCode stored replica could not be written", failure),
@@ -1273,18 +1335,22 @@ export class HostStore {
    */
   settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
     const status = this.sessionStatus(session.id);
+    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's needs_user item
+    // stays on its own row and out of the Dock and folder counts (notifications.md).
+    const nested = Boolean(session.parentID && ids.has(session.parentID));
     return {
       id: session.id,
       ...(session.parentID ? { parentID: session.parentID } : {}),
       working: status?.type === "busy" || status?.type === "retry" || this.sessionRunningJobs(session.id).length > 0,
       activity: sessionActivity({
         session,
-        nested: Boolean(session.parentID && ids.has(session.parentID)),
+        nested,
         status,
         permissions: this.sessionPermissions(session.id),
         forms: this.sessionForms(session.id),
         questionAudience: this.questionAudience(session.id),
         usageLimit: this.sessionUsageLimit(session.id),
+        countNeedsUser: !nested,
       }),
     };
   }
@@ -2406,32 +2472,61 @@ export class HostStore {
       this.connectionEpochSignal.update((epoch) => epoch + 1);
       const serverId = this.link.serverInfo()?.serverId;
       if (serverId && serverId !== this.knownServerIdSignal()) this.knownServerIdSignal.set(serverId);
-      void this.sync();
+      // The stream's first `reset` or `resumed` re-reads these (onFrame), and starts them over if they
+      // were already in flight, so the stream goes first and they are read once.
+      if (this.streamAnswersNext()) {
+        if (this.phaseSignal() !== "ready") this.phaseSignal.set("syncing");
+        this.snapshotsHeld = true;
+      } else this.readSnapshots();
       const activeFolders = this.activeCatalogFolders();
       for (const [dir, catalog] of this.catalogs) if (activeFolders.has(dir)) void catalog.refresh();
-      this.refreshCommandCatalogs();
       if (!this.stopTunnel && this.link.transport.onEventsState)
         this.stopTunnel = this.link.transport.onEventsState((state) => {
           if (!this.disposed) this.tunnelSignal.set(state);
+          // A stream that will not answer leaves no frame to wait for.
+          const status = state?.events.status;
+          if (this.snapshotsHeld && (status === "failed" || status === "upstream_down")) this.readSnapshots();
         });
-      void this.refreshMarks();
     } else if (status === "offline" || status === "error") {
+      this.snapshotsHeld = false;
       this.marksRead?.abort();
       this.marksRead = null;
       // Statuses read "unknown" until the next snapshot; data is kept for display.
       if (this.phaseSignal() === "syncing") this.phaseSignal.set("disconnected");
+      // What is shown is as old as this moment; saved, so the next launch says so too.
+      if (this.catalogSynced) {
+        this.updatedAtSignal.set(Date.now());
+        this.saveReplica();
+      }
     }
+  }
+
+  /** The snapshot reads the connection came online with are waiting for the stream's first frame (see onStatus). */
+  private snapshotsHeld = false;
+
+  /** The catalog snapshot, the marks and, for watched folders, their commands and skills (a reset reads all of them again). */
+  private readSnapshots() {
+    this.snapshotsHeld = false;
+    void this.sync();
+    void this.refreshMarks();
+    // watchFolder: a restart of the folder's coverage reads its commands and skills again.
+    this.refreshCommandCatalogs();
+  }
+
+  /**
+   * Whether the event stream has yet to say `reset` or `resumed` for this connection: its subscription is
+   * not live, and has not failed or lost OpenCode. A transport that cannot say (no `eventsState`) reads at once.
+   */
+  private streamAnswersNext(): boolean {
+    const status = this.link.transport.eventsState?.()?.events.status;
+    return status === "idle" || status === "subscribing" || status === "disconnected";
   }
 
   private onFrame(frame: EventFrame) {
     if (this.disposed) return;
     if (frame.type === "event") this.handleEvent(frame.event);
-    else if (frame.type === "reset" && this.connected()) {
-      void this.sync();
-      void this.refreshMarks();
-      // watchFolder: a restart of the folder's coverage reads its commands and skills again.
-      this.refreshCommandCatalogs();
-    }
+    else if (frame.type === "reset" && this.connected()) this.readSnapshots();
+    else if (frame.type === "resumed" && this.snapshotsHeld) this.readSnapshots();
     else if (frame.type === "resumed" && frame.added?.discovery) {
       void this.sync();
       void this.refreshMarks();

@@ -1,6 +1,6 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger, type Logger } from "./logger.js";
 import { describe, expect, test } from "bun:test";
 
 import { waitFor } from "../../../../test-utils/bun.js";
@@ -105,7 +105,7 @@ describe("daemon bearer auth", () => {
 
   test("logs a request without credentials below warn and a request with a wrong password at warn", async () => {
     const lines: Array<{ level: number; msg: string; hasCredentials?: boolean }> = [];
-    const logger = pino(
+    const logger = createLogger(
       { level: "info" },
       { write: (chunk: string) => lines.push(JSON.parse(chunk)) },
     );
@@ -588,10 +588,10 @@ interface LogLine {
   [field: string]: unknown;
 }
 
-function captureLogLines(): { logger: pino.Logger; lines: LogLine[]; longestLine: () => number } {
+function captureLogLines(): { logger: Logger; lines: LogLine[]; longestLine: () => number } {
   const lines: LogLine[] = [];
   let longest = 0;
-  const logger = pino(
+  const logger = createLogger(
     { level: "info" },
     {
       write: (chunk: string) => {

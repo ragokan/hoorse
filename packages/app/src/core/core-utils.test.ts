@@ -6,6 +6,7 @@ import { MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/protocol/opencode/tool-atta
 import { OpenCodeApi, errorMessage } from "./api";
 import { FakeTransport, buildFixture, createFixtureCore, fixtureIds, fixtureTransport } from "./fixtures";
 import { loadStoredOriginal } from "./media";
+import { formatTimeOfDay, formatUpdatedAt } from "./time";
 import { isOpenCodeUnavailable } from "./model/host-availability";
 import { BETA_DATA_DIR_NAME, channelOfDataDir } from "./native/app-channel";
 import { readyFixtureCore, until } from "./fixtures/test-helpers";
@@ -410,5 +411,17 @@ describe("demand leases", () => {
     lease();
     expect(host.events.demand().sessions).not.toContain("ses_creator");
     core.dispose();
+  });
+});
+
+describe("formatUpdatedAt", () => {
+  const now = new Date(2026, 11, 16, 12, 0).getTime();
+  test("the clock time today, the weekday within a week, the date after", () => {
+    const today = new Date(2026, 11, 16, 9, 5).getTime();
+    expect(formatUpdatedAt(today, now)).toBe(formatTimeOfDay(today));
+    const lastWeek = new Date(2026, 11, 13, 9, 5).getTime();
+    expect(formatUpdatedAt(lastWeek, now)).toBe(`Sun ${formatTimeOfDay(lastWeek)}`);
+    const older = new Date(2026, 10, 2, 9, 5).getTime();
+    expect(formatUpdatedAt(older, now)).toBe(`Nov 2, ${formatTimeOfDay(older)}`);
   });
 });

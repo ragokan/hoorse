@@ -1,10 +1,11 @@
-import { appendFile, mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { describe, expect, it, onTestFinished } from "bun:test";
 import {
   createExplorerDirectory,
+  deleteExplorerEntry,
   getExplorerFileVersion,
   getDownloadableFileInfo,
   streamExplorerFile,
@@ -12,6 +13,7 @@ import {
   type ReadFileParams,
 } from "./service.js";
 import { realpath, symlink } from "node:fs/promises";
+import { trashDeletionAvailable, type FileDeleteEnvironment } from "./trash.js";
 
 interface StreamedFile extends Omit<FileExplorerFileStream, "chunks"> {
   bytes: Buffer;
@@ -253,6 +255,320 @@ describe("file explorer service", () => {
       status: "ok",
       path: "short-name",
     });
+  });
+});
+
+/** No platform Trash command: these tests cover the permanent delete fallback. */
+const PERMANENT: FileDeleteEnvironment = { platform: "win32" };
+
+describe("file explorer delete", () => {
+  it("deletes a file and a folder with everything in it", async () => {
+    const root = await createTempDir("hoorse-entry-delete-");
+    await writeFile(path.join(root, "notes.txt"), "notes\n", "utf8");
+    await mkdir(path.join(root, "docs", "nested"), { recursive: true });
+    await writeFile(path.join(root, "docs", "nested", "plan.md"), "plan\n", "utf8");
+    expect(await deleteExplorerEntry({ root, relativePath: "notes.txt" }, PERMANENT)).toMatchObject(
+      {
+        status: "ok",
+        path: "notes.txt",
+      },
+    );
+    expect(await fs.readdir(root)).toEqual(["docs"]);
+    expect(await deleteExplorerEntry({ root, relativePath: "docs" }, PERMANENT)).toMatchObject({
+      status: "ok",
+      path: "docs",
+    });
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it("refuses the project root itself, however it is spelled", async () => {
+    const root = await createTempDir("hoorse-entry-delete-root-");
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    for (const relativePath of [".", "", "./", "docs/..", root, `${root}/`]) {
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toEqual({
+        status: "error",
+        error: "Cannot delete the project root",
+      });
+    }
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+  });
+
+  it("refuses paths outside the project root and leaves them alone", async () => {
+    const directory = await createTempDir("hoorse-entry-delete-outside-");
+    const root = path.join(directory, "workspace");
+    const outside = path.join(directory, "workspace-sibling");
+    await mkdir(root);
+    await mkdir(outside);
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    await writeFile(path.join(outside, "secret.txt"), "secret\n", "utf8");
+    for (const relativePath of [
+      "../workspace-sibling/secret.txt",
+      path.join(outside, "secret.txt"),
+      "../workspace-sibling",
+    ]) {
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toEqual({
+        status: "error",
+        error: "Access outside of the folder is not allowed",
+      });
+    }
+    expect(await fs.readdir(root)).toEqual(["keep.txt"]);
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+  });
+
+  it("refuses symlink escapes; an inside link removes only the link", async () => {
+    const directory = await createTempDir("hoorse-entry-delete-symlink-");
+    const root = path.join(directory, "workspace");
+    const outside = path.join(directory, "outside");
+    await mkdir(path.join(root, "docs"), { recursive: true });
+    await mkdir(outside);
+    await writeFile(path.join(root, "docs", "plan.md"), "plan\n", "utf8");
+    await writeFile(path.join(outside, "secret.txt"), "secret\n", "utf8");
+    await symlink(outside, path.join(root, "outside-dir"));
+    await symlink(path.join(outside, "secret.txt"), path.join(root, "outside-file.txt"));
+    await symlink("docs", path.join(root, "inside-docs"));
+    for (const relativePath of ["outside-dir", "outside-dir/secret.txt", "outside-file.txt"]) {
+      expect(await deleteExplorerEntry({ root, relativePath }, PERMANENT)).toEqual({
+        status: "error",
+        error: "Access outside of the folder is not allowed",
+      });
+    }
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+    expect(
+      await deleteExplorerEntry({ root, relativePath: "inside-docs" }, PERMANENT),
+    ).toMatchObject({
+      status: "ok",
+      path: "inside-docs",
+    });
+    expect(await fs.readFile(path.join(root, "docs", "plan.md"), "utf8")).toBe("plan\n");
+    await expect(fs.lstat(path.join(root, "inside-docs"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+
+    // Deleting a folder removes a symlink inside it as a link; its outside target stays.
+    await mkdir(path.join(root, "bundle"));
+    await symlink(outside, path.join(root, "bundle", "escape"));
+    expect(await deleteExplorerEntry({ root, relativePath: "bundle" }, PERMANENT)).toMatchObject({
+      status: "ok",
+      path: "bundle",
+    });
+    expect(await fs.readdir(outside)).toEqual(["secret.txt"]);
+    await expect(fs.lstat(path.join(root, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("reports a missing entry without touching the folder", async () => {
+    const root = await createTempDir("hoorse-entry-delete-missing-");
+    expect(await deleteExplorerEntry({ root, relativePath: "gone.txt" }, PERMANENT)).toEqual({
+      status: "error",
+      error: "Requested path does not exist",
+    });
+  });
+});
+
+describe("file explorer delete to Trash", () => {
+  const MAC: FileDeleteEnvironment = {
+    platform: "darwin",
+    isExecutable: (candidate) => candidate === "/usr/bin/trash",
+  };
+
+  it("reports whether the platform's Trash command is available", async () => {
+    expect(
+      await trashDeletionAvailable({
+        platform: "darwin",
+        isExecutable: (candidate) => candidate === "/usr/bin/trash",
+      }),
+    ).toBe(true);
+    expect(await trashDeletionAvailable({ platform: "darwin", isExecutable: () => false })).toBe(
+      false,
+    );
+    expect(
+      await trashDeletionAvailable({
+        platform: "linux",
+        findOnPath: (name) => (name === "gio" ? "/usr/bin/gio" : null),
+      }),
+    ).toBe(true);
+    expect(await trashDeletionAvailable({ platform: "linux", findOnPath: () => null })).toBe(false);
+    expect(await trashDeletionAvailable({ platform: "win32" })).toBe(false);
+  });
+
+  it("moves files and folders with macOS /usr/bin/trash, one resolved path argument each", async () => {
+    const root = await createTempDir("hoorse-entry-trash-mac-");
+    const trashDir = await createTempDir("hoorse-entry-trash-mac-bin-");
+    await writeFile(path.join(root, "notes.txt"), "notes\n", "utf8");
+    await mkdir(path.join(root, "docs"));
+    await writeFile(path.join(root, "docs", "plan.md"), "plan\n", "utf8");
+    const canonicalRoot = await fs.realpath(root);
+    const calls: Array<{ executable: string; args: string[] }> = [];
+    const environment: FileDeleteEnvironment = {
+      ...MAC,
+      runCommand: async (executable, args) => {
+        calls.push({ executable, args });
+        const target = args[0]!;
+        await fs.rename(target, path.join(trashDir, path.basename(target)));
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    const notes = path.join(canonicalRoot, "notes.txt");
+    expect(await deleteExplorerEntry({ root, relativePath: "notes.txt" }, environment)).toEqual({
+      status: "ok",
+      path: "notes.txt",
+      absolutePath: notes,
+    });
+    const docs = path.join(canonicalRoot, "docs");
+    expect(await deleteExplorerEntry({ root, relativePath: "docs" }, environment)).toEqual({
+      status: "ok",
+      path: "docs",
+      absolutePath: docs,
+    });
+    expect(calls).toEqual([
+      { executable: "/usr/bin/trash", args: [notes] },
+      { executable: "/usr/bin/trash", args: [docs] },
+    ]);
+    expect(await fs.readdir(root)).toEqual([]);
+    expect((await fs.readdir(trashDir)).sort()).toEqual(["docs", "notes.txt"]);
+  });
+
+  it("moves entries with gio trash on Linux when gio is on PATH", async () => {
+    const root = await createTempDir("hoorse-entry-trash-linux-");
+    const trashDir = await createTempDir("hoorse-entry-trash-linux-bin-");
+    await writeFile(path.join(root, "notes.txt"), "notes\n", "utf8");
+    const target = path.join(await fs.realpath(root), "notes.txt");
+    const looked: string[] = [];
+    const calls: Array<{ executable: string; args: string[] }> = [];
+    const environment: FileDeleteEnvironment = {
+      platform: "linux",
+      findOnPath: (name) => {
+        looked.push(name);
+        return name === "gio" ? "/usr/bin/gio" : null;
+      },
+      runCommand: async (executable, args) => {
+        calls.push({ executable, args });
+        const moved = args[1]!;
+        await fs.rename(moved, path.join(trashDir, path.basename(moved)));
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    expect(
+      await deleteExplorerEntry({ root, relativePath: "notes.txt" }, environment),
+    ).toMatchObject({ status: "ok", absolutePath: target });
+    expect(looked).toEqual(["gio"]);
+    expect(calls).toEqual([{ executable: "/usr/bin/gio", args: ["trash", target] }]);
+    expect(await fs.readdir(root)).toEqual([]);
+    expect(await fs.readdir(trashDir)).toEqual(["notes.txt"]);
+  });
+
+  it("runs the resolved gio command without a shell, preserving a path with spaces", async () => {
+    const root = await createTempDir("hoorse-entry-trash-script-");
+    const binDir = await createTempDir("hoorse-entry-trash-script-bin-");
+    const gio = path.join(binDir, "gio");
+    const argsPath = path.join(binDir, "args");
+    const scriptTrash = path.join(binDir, "trash");
+    await fs.mkdir(scriptTrash);
+    await fs.writeFile(
+      gio,
+      `#!/bin/sh\nprintf '%s\\n' "$@" > "${argsPath}"\nmv "$2" "${scriptTrash}/"\n`,
+      "utf8",
+    );
+    await fs.chmod(gio, 0o755);
+    await writeFile(path.join(root, "notes with space.txt"), "notes\n", "utf8");
+    const target = path.join(await fs.realpath(root), "notes with space.txt");
+    const environment: FileDeleteEnvironment = {
+      platform: "linux",
+      findOnPath: (name) => (name === "gio" ? gio : null),
+    };
+    expect(
+      await deleteExplorerEntry({ root, relativePath: "notes with space.txt" }, environment),
+    ).toMatchObject({ status: "ok", absolutePath: target });
+    expect(await fs.readFile(argsPath, "utf8")).toBe(`trash\n${target}\n`);
+    expect(await fs.readdir(root)).toEqual([]);
+    expect(await fs.readdir(scriptTrash)).toEqual(["notes with space.txt"]);
+  });
+
+  it("deletes permanently when no Trash command is available, without running a command", async () => {
+    const root = await createTempDir("hoorse-entry-trash-fallback-");
+    let ran = 0;
+    const runCommand = async () => {
+      ran++;
+      return { exitCode: 0, stdout: "", stderr: "" };
+    };
+    await writeFile(path.join(root, "mac.txt"), "mac\n", "utf8");
+    expect(
+      await deleteExplorerEntry(
+        { root, relativePath: "mac.txt" },
+        { platform: "darwin", isExecutable: () => false, runCommand },
+      ),
+    ).toMatchObject({ status: "ok", path: "mac.txt" });
+    await writeFile(path.join(root, "linux.txt"), "linux\n", "utf8");
+    expect(
+      await deleteExplorerEntry(
+        { root, relativePath: "linux.txt" },
+        { platform: "linux", findOnPath: () => null, runCommand },
+      ),
+    ).toMatchObject({ status: "ok", path: "linux.txt" });
+    expect(ran).toBe(0);
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it("runs every guard before the Trash command", async () => {
+    const directory = await createTempDir("hoorse-entry-trash-guards-");
+    const root = path.join(directory, "workspace");
+    const outside = path.join(directory, "outside");
+    await mkdir(root);
+    await mkdir(outside);
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    await writeFile(path.join(outside, "secret.txt"), "secret\n", "utf8");
+    await symlink(outside, path.join(root, "outside-link"));
+    let calls = 0;
+    const environment: FileDeleteEnvironment = {
+      ...MAC,
+      runCommand: async () => {
+        calls++;
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    };
+    for (const relativePath of [
+      ".",
+      "../outside/secret.txt",
+      path.join(outside, "secret.txt"),
+      "outside-link",
+      "outside-link/secret.txt",
+      "gone.txt",
+    ]) {
+      expect((await deleteExplorerEntry({ root, relativePath }, environment)).status).toBe("error");
+    }
+    expect(calls).toBe(0);
+    expect(await fs.readFile(path.join(root, "keep.txt"), "utf8")).toBe("keep\n");
+    expect(await fs.readFile(path.join(outside, "secret.txt"), "utf8")).toBe("secret\n");
+  });
+
+  it("reports a failed Trash command and deletes nothing, never falling back permanently", async () => {
+    const root = await createTempDir("hoorse-entry-trash-failure-");
+    await writeFile(path.join(root, "keep.txt"), "keep\n", "utf8");
+    let calls = 0;
+    const failing: FileDeleteEnvironment = {
+      ...MAC,
+      runCommand: async () => {
+        calls++;
+        return { exitCode: 1, stdout: "", stderr: "trash: Permission denied\n" };
+      },
+    };
+    expect(await deleteExplorerEntry({ root, relativePath: "keep.txt" }, failing)).toEqual({
+      status: "error",
+      error: "trash: Permission denied",
+    });
+    expect(calls).toBe(1);
+    expect(await fs.readFile(path.join(root, "keep.txt"), "utf8")).toBe("keep\n");
+
+    const throwing: FileDeleteEnvironment = {
+      ...MAC,
+      runCommand: async () => {
+        throw new Error("spawn /usr/bin/trash ENOENT");
+      },
+    };
+    expect(await deleteExplorerEntry({ root, relativePath: "keep.txt" }, throwing)).toEqual({
+      status: "error",
+      error: "spawn /usr/bin/trash ENOENT",
+    });
+    expect(await fs.readFile(path.join(root, "keep.txt"), "utf8")).toBe("keep\n");
   });
 });
 

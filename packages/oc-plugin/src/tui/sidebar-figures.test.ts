@@ -3,7 +3,6 @@ import {
   cliPluginEntries,
   contextFigures,
   contextSectionDisabled,
-  formatUsd,
   openCodeSource,
   orderSources,
   poolTone,
@@ -72,16 +71,11 @@ test("OpenCode Go reads its 5-hour and weekly meters, a limited one as full, bet
     unit: "percent",
     windows: [],
   });
-  const mixed = [source("opendesign"), source("azure"), go!, source("claude")];
-  expect(orderSources(mixed).map((s) => s.id)).toEqual([
-    "claude",
-    "opencode",
-    "opendesign",
-    "azure",
-  ]);
+  const mixed = [source("opendesign"), go!, source("claude")];
+  expect(orderSources(mixed).map((s) => s.id)).toEqual(["claude", "opencode", "opendesign"]);
 });
 
-test("percent rows round and take the tone of the percent used, dollar rows keep cents under ten, and the columns line up", () => {
+test("percent rows round and take the tone of the percent used, and the columns line up", () => {
   const rows = usageRows([
     {
       id: "claude",
@@ -93,33 +87,33 @@ test("percent rows round and take the tone of the percent used, dollar rows keep
       ],
     },
     {
-      id: "azure",
-      label: "Azure",
-      unit: "usd",
+      id: "opendesign",
+      label: "OpenDesign",
+      unit: "percent",
       windows: [
-        { label: "1d", value: 0.14 },
+        { label: "5h", value: 7.6 },
         { label: "7d", value: null },
       ],
     },
   ]);
   expect(rows).toEqual([
     {
-      label: "Claude ",
+      label: "Claude     ",
       windows: [
-        { lead: "5h ", text: "%29", tail: "  ", tone: "default" },
+        { lead: "5h ", text: "%29", tail: "", tone: "default" },
         { lead: "7d ", text: "%91", tail: "", tone: "strong" },
       ],
     },
     {
-      label: "Azure  ",
+      label: "OpenDesign ",
       windows: [
-        { lead: "1d ", text: "$0.14", tail: "", tone: "default" },
-        { lead: "7d ", text: "$–", tail: "", tone: "default" },
+        { lead: "5h ", text: "%8", tail: " ", tone: "default" },
+        { lead: "7d ", text: "%–", tail: "", tone: "default" },
       ],
     },
   ]);
   // Figures start in one column, and the dividers fall in one column after the widest figure.
-  expect(rows.map(line)).toEqual(["Claude 5h %29   / 7d %91", "Azure  1d $0.14 / 7d $–"]);
+  expect(rows.map(line)).toEqual(["Claude     5h %29 / 7d %91", "OpenDesign 5h %8  / 7d %–"]);
   const unknown = usageRows([
     {
       id: "opendesign",
@@ -129,7 +123,6 @@ test("percent rows round and take the tone of the percent used, dollar rows keep
     },
   ]);
   expect(unknown[0]!.windows[0]!.text).toBe("%–");
-  expect([9.494, 9.5, 133.8, 1234.5].map(formatUsd)).toEqual(["$9.49", "$10", "$134", "$1,235"]);
 });
 
 test("the tone is the percent used, rounded: grey under 60, warning 60 to 85, bolder 86 to 99, danger at 100", () => {

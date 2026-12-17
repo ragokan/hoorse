@@ -1,7 +1,7 @@
 // Where the chat pages and replicas live (tail-store.ts, replica-store.ts):
 //
 // - every host with a data folder (the Mac, iOS and Android): one file per entry under the app's data
-//   directory (`fs/promises`), read only when its chat opens, with 16 MB per host. NSH grants native
+//   directory (`fs/promises`, a folder only its owner enters), read only when its chat opens, with 16 MB per host. NSH grants native
 //   files on iOS and Android too (access.rs `native_files`), so phones keep their pages
 //   off NSH Storage, which holds 5 MB for the whole app and shares it with settings, hosts and drafts;
 // - the web and headless runs, which have no data folder: NSH Storage with a phone's budget.
@@ -13,12 +13,27 @@ import fs from "fs/promises";
 import { platform, Storage } from "nsh";
 import process from "process";
 import { REPLICA_CHARS } from "./replica-store";
-import { TAIL_CHARS, type TailStorage } from "./tail-store";
+import { TAIL_CHARS, type Budget, type TailStorage } from "./tail-store";
 
 /** A phone's budget per host in NSH Storage (5 MB per app, shared with settings, hosts and drafts); one page is at most this too. */
 export const PHONE_TAIL_CHARS = 1024 * 1024;
 /** Replicas share the same 5 MB with every host's pages, settings and drafts. */
 export const STORAGE_REPLICA_CHARS = 256 * 1024;
+
+/**
+ * What a device keeps of all its hosts together, pages, replicas and kept values: 100 MiB of characters (about
+ * bytes, the values being JSON). A host's share is this over the number of hosts, split as below; each part is
+ * also held to its own usual cap, so one host alone keeps no more than before.
+ */
+export const CACHE_BUDGET_CHARS = 100 * 1024 * 1024;
+export const PAGES_SHARE = 0.7;
+export const REPLICA_SHARE = 0.15;
+export const KEPT_SHARE = 0.15;
+
+/** One host's `part` of the device budget while `hosts` share it (called at each save, so a host added shrinks the rest). */
+export function hostShare(usual: Budget, part: number, hosts: () => number): () => number {
+  return () => Math.min(typeof usual === "function" ? usual() : usual, Math.floor((CACHE_BUDGET_CHARS * part) / Math.max(1, hosts())));
+}
 
 /** A device's page store and the budgets it applies now: they change when the files give way to Storage. */
 export interface DeviceTails {
@@ -61,7 +76,7 @@ const missing = (error: unknown) => (error as { code?: string } | null)?.code ==
 const refused = (error: unknown) =>
   ["ERR_FEATURE_UNAVAILABLE_ON_PLATFORM", "ERR_ACCESS_DENIED"].includes((error as { code?: string } | null)?.code ?? "");
 // The keys the tail and replica stores write (their prefixes), the only ones the migration moves.
-const CACHE_KEY = /^opencode-(tails|replica):/;
+const CACHE_KEY = /^opencode-(tails|replica|kept):/;
 
 /** The `fs/promises` calls a file store makes. */
 export type TailFiles = Pick<typeof fs, "mkdir" | "readFile" | "writeFile" | "readdir" | "unlink">;
@@ -77,7 +92,7 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
   let moved: Promise<void> | undefined;
   let made: Promise<unknown> | undefined;
   const ready = () =>
-    (made ??= files.mkdir(dir, { recursive: true }).catch((error: unknown) => {
+    (made ??= files.mkdir(dir, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
       made = undefined;
       throw error;
     }));

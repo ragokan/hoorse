@@ -3,6 +3,7 @@
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
 import { touchPrimaryPointer } from "../../app/platform/form-factor";
+import { applyWeightOffset, bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, fontWeightOffset, WEIGHT_BASE } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -20,17 +21,18 @@ import {
   TYPE_SCALE_VERSION,
   UI_FONT_CHOICES,
 } from "./settings";
+import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
 import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, type UiStep } from "./theme";
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_MONO_FONT_STACK,
   DEFAULT_UI_FONT_LABEL,
   DEFAULT_UI_FONT_STACK,
+  bundledFace,
   candidateFor,
   drawableFace,
   familiesToProbe,
   fontMenuOptions,
-  installedChoice,
   parseFontStack,
   type ResolvedFont,
   resolveFontStack,
@@ -41,6 +43,8 @@ const SIZE_INPUT: SizeInput = touchPrimaryPointer ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
+// The weights module reads the saved offset through the settings signal, so a change re-runs what reads a weight.
+bindWeightOffset(() => settings().fontWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */
@@ -75,60 +79,66 @@ function isInstalled(family: string): boolean {
   return installedFamilies()[family] === true;
 }
 
-/** The listed Interface font the saved id names, when it is installed here (tracked). */
-const uiChoice = computed(() => installedChoice(UI_FONT_CHOICES, settings().uiFont, isInstalled));
-/** The listed Code font the saved id names, when it is installed here (tracked). */
-const codeChoice = computed(() => installedChoice(CODE_FONT_CHOICES, settings().codeFont, isInstalled));
+/** The listed font the id names; none where the platform bundles no font (a saved choice there reads as System). */
+const choiceFor = <T extends FontChoice>(choices: readonly T[], id: string): T | undefined =>
+  BUNDLED_FONTS_SUPPORTED ? choices.find((c) => c.id === id) : undefined;
+/** The fonts a menu lists: none where the platform bundles no font, so the menu has only Default (System) and its row is hidden. */
+const listedFonts = (choices: readonly FontChoice[]): readonly FontChoice[] => (BUNDLED_FONTS_SUPPORTED ? choices : []);
+/** The listed Interface font the saved id names (tracked): bundled, registered before mount or on demand. */
+const uiChoice = computed(() => choiceFor(UI_FONT_CHOICES, settings().uiFont));
+/** The listed Code font the saved id names (tracked): bundled, registered before mount or on demand. */
+const codeChoice = computed(() => choiceFor(CODE_FONT_CHOICES, settings().codeFont));
 
-/** The Interface font the menu shows: the saved choice when it is installed, else Default (tracked). */
+/** The Interface font the menu shows: the saved bundled choice, else Default (tracked). */
 export const uiFontChoice = computed<string>(() => uiChoice()?.id ?? DEFAULT_FONT_ID);
-/** The Code font the menu shows: the saved choice when it is installed, else Default (tracked). */
+/** The Code font the menu shows: the saved bundled choice, else Default (tracked). */
 export const codeFontChoice = computed<string>(() => codeChoice()?.id ?? DEFAULT_FONT_ID);
 
-/** The Interface font menu: Default, then the listed fonts installed here (tracked). */
-export const uiFontOptions = computed(() => fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL, isInstalled));
-/** The Code font menu: Default, then the listed fonts installed here (tracked). */
-export const codeFontOptions = computed(() => fontMenuOptions(CODE_FONT_CHOICES, DEFAULT_CODE_FONT_LABEL, isInstalled));
+/** The Interface font menu: Default, then every listed bundled font (tracked). */
+export const uiFontOptions = computed(() => fontMenuOptions(listedFonts(UI_FONT_CHOICES), DEFAULT_UI_FONT_LABEL));
+/** The Code font menu: Default, then every listed bundled font (tracked). */
+export const codeFontOptions = computed(() => fontMenuOptions(listedFonts(CODE_FONT_CHOICES), DEFAULT_CODE_FONT_LABEL));
 
-/** The UI face the theme uses (`font-sans`): the chosen Interface font, or the default's stack. */
-export const uiFont = computed<ResolvedFont>(() => resolveFontStack(uiChoice()?.stack ?? DEFAULT_UI_FONT_STACK, isInstalled));
+/** The UI face the theme uses (`font-sans`): the chosen bundled Interface font, or the default's stack. */
+export const uiFont = computed<ResolvedFont>(() => {
+  const choice = uiChoice();
+  if (!choice) return resolveFontStack(DEFAULT_UI_FONT_STACK, isInstalled);
+  const family = bundledFontRegistry()[choice.id];
+  return family ? { family } : bundledFace(choice);
+});
 
 /**
- * The code face (`font-mono`): SF Mono where it is installed, else Menlo, as the desktop convention, at the regular weight
- * (the mockup's mono is 400 everywhere). On macOS SF Mono is the system's (`ui-monospace`), which NSH draws at every
- * weight (`drawableFace`); `weight` is the face's, set only by a stack that names one (`SFMono-SemiBold` is 600).
+ * The code face (`font-mono`): the chosen bundled Code font, or the default stack (SF Mono where it is installed,
+ * else Menlo, as the desktop convention, at the regular weight; the mockup's mono is 400 everywhere). On macOS SF Mono
+ * is the system's (`ui-monospace`), which NSH draws at every weight (`drawableFace`); `weight` is the face's, set only
+ * by a stack that names one (`SFMono-SemiBold` is 600).
  */
-export const monoFont = computed<ResolvedFont>(() =>
-  drawableFace(
-    resolveFontStack(codeChoice()?.stack ?? DEFAULT_MONO_FONT_STACK, isInstalled, { family: "monospace" }),
-    platform.os,
-  ),
-);
+export const monoFont = computed<ResolvedFont>(() => {
+  const choice = codeChoice();
+  const family = choice ? bundledFontRegistry()[choice.id] : undefined;
+  const face = choice ? (family ? { family } : bundledFace(choice)) : resolveFontStack(DEFAULT_MONO_FONT_STACK, isInstalled, { family: "monospace" });
+  return drawableFace(face, platform.os);
+});
 
 /**
  * The code look as a text style: the code family and its face's weight (none for the default
  * `SFMono-Regular`: the text's own 400; 600 where a stack names `SFMono-SemiBold`). Tracked: read it in JSX.
  */
-export function codeFontStyle(): { fontFamily: string; fontWeight?: `${number}` } {
+export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}` } {
   const font = monoFont();
-  return font.weight === undefined
-    ? { fontFamily: font.family }
-    : { fontFamily: font.family, fontWeight: `${font.weight}` };
+  return { fontFamily: font.family, fontWeight: `${applyWeightOffset(font.weight ?? WEIGHT_BASE.regular, fontWeightOffset())}` };
 }
-
-/** The weight tokens as `nsh.json`'s `tailwind.fontWeight` sets them (book 500, the mockup's 550 labels and 650 strong text). */
-const WEIGHT_NUMBER = { normal: 400, book: 500, medium: 550, semibold: 600, bold: 650, extrabold: 700 } as const;
 
 /**
  * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one
  * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (550, 650); NSH needs
  * the weight as a style. `undefined` when the face has none and nothing is asked. Tracked: read it in JSX.
  */
-export function codeFontWeight(requested?: keyof typeof WEIGHT_NUMBER): `${number}` | undefined {
+export function codeFontWeight(requested?: CodeWeightName): `${number}` | undefined {
   const face = monoFont().weight;
-  const asked = requested === undefined ? undefined : WEIGHT_NUMBER[requested];
+  const asked = requested === undefined ? undefined : CODE_WEIGHT_BASE[requested];
   const weight = face === undefined ? asked : asked === undefined ? face : Math.max(face, asked);
-  return weight === undefined ? undefined : `${weight}`;
+  return weight === undefined ? undefined : `${applyWeightOffset(weight, fontWeightOffset())}`;
 }
 
 /** Whether the stack's choice is settled: some family is installed or a generic entry is reached. */
@@ -165,11 +175,6 @@ function requestProbe(stacks: string[]) {
   );
 }
 
-/** Asks the probe for every listed font's families, so the Settings menus offer the ones installed here. */
-export function probeFontChoices(): void {
-  requestFamilies([...UI_FONT_CHOICES, ...CODE_FONT_CHOICES].flatMap((c) => familiesToProbe(c.stack)));
-}
-
 /** The probe canvas reports what it measured (internal: `FontProbe`). */
 export function reportProbe(results: Record<string, boolean>) {
   batch(() => {
@@ -182,12 +187,29 @@ export function reportProbe(results: Record<string, boolean>) {
 /** Families the probe canvas should measure now (internal: `FontProbe`). */
 export const familiesPending = (): string[] => pendingFamilies();
 
-const choiceStack = (choices: readonly FontChoice[], id: string) => choices.find((c) => c.id === id)?.stack;
-
-/** The stacks the theme's faces may draw from: the platform's defaults and the saved choices, probed before they apply. */
+/** The stacks still needing the probe before they apply: a default the saved settings use (the bundled choices need none). */
 function stacksInUse(s: AppearanceSettings): string[] {
-  const chosen = [choiceStack(UI_FONT_CHOICES, s.uiFont), choiceStack(CODE_FONT_CHOICES, s.codeFont)];
-  return [DEFAULT_UI_FONT_STACK, DEFAULT_MONO_FONT_STACK, ...chosen.filter((stack): stack is string => stack !== undefined)];
+  const stacks: string[] = [];
+  if (!choiceFor(UI_FONT_CHOICES, s.uiFont)) stacks.push(DEFAULT_UI_FONT_STACK);
+  if (!choiceFor(CODE_FONT_CHOICES, s.codeFont)) stacks.push(DEFAULT_MONO_FONT_STACK);
+  return stacks;
+}
+
+/** The bundled choice ids the settings select (System/Default selects none). */
+export function selectedBundledFontIds(s: AppearanceSettings): string[] {
+  const ids: string[] = [];
+  const ui = choiceFor(UI_FONT_CHOICES, s.uiFont);
+  if (ui) ids.push(ui.id);
+  const code = choiceFor(CODE_FONT_CHOICES, s.codeFont);
+  if (code && !ids.includes(code.id)) ids.push(code.id);
+  return ids;
+}
+
+/** Registers the selected bundled fonts that are not registered yet; system choices register nothing. */
+async function ensureSelectedFonts(s: AppearanceSettings): Promise<void> {
+  const missing = selectedBundledFontIds(s).filter((id) => !(id in bundledFontRegistry()));
+  if (missing.length === 0) return;
+  await Promise.all(missing.map((id) => registerBundledFont(id)));
 }
 
 /** What the theme was last built from: the same settings and faces keep the theme as it is. */
@@ -196,6 +218,10 @@ let appliedKey = "";
 function applyNow() {
   if (!loaded()) return;
   const s = settings();
+  if (selectedBundledFontIds(s).some((id) => !(id in bundledFontRegistry()))) {
+    void ensureSelectedFonts(s).then(() => applyNow());
+    return;
+  }
   const stacks = stacksInUse(s);
   if (!stacks.every(stackSettled)) {
     requestProbe(stacks);
@@ -253,8 +279,17 @@ function persist(next: AppearanceSettings) {
 }
 
 /**
+ * Registers the bundled fonts the saved settings select before the root mounts (App.tsx awaits it), so the
+ * first frame already draws in the chosen family. System/Default registers nothing.
+ */
+export async function prepareBundledFonts(): Promise<void> {
+  const { stored } = await readStored();
+  await ensureSelectedFonts(parseAppearanceSettings(stored, DEFAULTS));
+}
+
+/**
  * Reads the saved appearance and applies it. Idempotent; `AppearanceProvider` calls it.
- * Resolves once the stored settings are read (the theme follows as soon as fonts are probed).
+ * Resolves once the stored settings are read and the chosen bundled fonts are registered.
  */
 export async function startAppearance(): Promise<void> {
   if (started) return;
@@ -280,8 +315,10 @@ export async function startAppearance(): Promise<void> {
       }
     });
   }
+  const next = parseAppearanceSettings(stored, DEFAULTS);
+  await ensureSelectedFonts(next);
   batch(() => {
-    settings.set(parseAppearanceSettings(stored, DEFAULTS));
+    settings.set(next);
     loaded.set(true);
   });
   applyNow();

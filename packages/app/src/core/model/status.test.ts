@@ -314,6 +314,16 @@ describe("status sources", () => {
       expect(nodeOwnBucket(testSession("needs", { metadata: { [WORK_KEY]: { v: 2, sessionID: "needs", rev: 1, links: [], needs: [need] } } }), false, sources())).toBe("idle");
     });
 
+    test("a nested child's needs_user item leaves a count that passes countNeedsUser: false; its own row keeps it", () => {
+      const child = testSession("child", { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } });
+      expect(sessionActivity({ session: child, nested: true, status: idle })).toBe("needs_input");
+      expect(sessionActivity({ session: child, nested: true, status: idle, countNeedsUser: false })).toBeNull();
+      // Its permission still counts, and a root's item counts without the flag.
+      expect(sessionActivity({ session: child, nested: true, status: idle, permissions: [permission], countNeedsUser: false })).toBe("needs_input");
+      const root = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
+      expect(sessionActivity({ session: root, status: idle })).toBe("needs_input");
+    });
+
     test("a record copied from another session (parent or fork) reads as no need", () => {
       const copied = testSession("fork", { metadata: { [WORK_KEY]: work("parent", [need]) } });
       expect(workNeedsUser(copied)).toBe(false);
@@ -323,16 +333,23 @@ describe("status sources", () => {
       expect(workNeedsUser(malformed)).toBe(false);
     });
 
-    test("a child's need rolls up to its parent's row and the grouped bucket as needs_input", () => {
+    test("a child's needs_user item stays on the child; a child's permission or question still rolls up", () => {
       const parent = testNode("parent", [testNode("child", [], { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } })]);
+      const child = parent.children[0]!.session;
       expect(nodeOwnBucket(parent.session, false, sources())).toBe("idle");
-      const childBucket = nodeOwnBucket(parent.children[0]!.session, true, sources());
-      expect(childBucket).toBe("needs_input");
-      expect(rollupSessionStatus("idle", [childBucket])).toBe("needs_input");
-      expect(rollupSessionStatus("done", [childBucket])).toBe("needs_input");
-      // Resolving the child's need lets the parent return to its own state.
-      parent.children[0]!.session.metadata = { [WORK_KEY]: work("child", []) };
-      expect(rollupSessionStatus("idle", [nodeOwnBucket(parent.children[0]!.session, true, sources())])).toBe("idle");
+      // The child's own row shows the need; its contribution to the parent's rollup leaves it out.
+      expect(nodeOwnBucket(child, true, sources())).toBe("needs_input");
+      const contribution = nodeOwnBucket(child, true, sources({ countNeedsUser: false }));
+      expect(contribution).toBe("idle");
+      expect(rollupSessionStatus("idle", [contribution])).toBe("idle");
+      expect(rollupSessionStatus("done", [contribution])).toBe("done");
+      // A child's permission or question still rolls up as needs_input.
+      const asked = testSession("asked", { parentID: "parent" });
+      expect(rollupSessionStatus("idle", [nodeOwnBucket(asked, true, sources({ permissions: [permission] }))])).toBe("needs_input");
+      expect(rollupSessionStatus("done", [nodeOwnBucket(asked, true, sources({ forms: [parentQuestion] }))])).toBe("needs_input");
+      // Resolving the child's need leaves nothing to roll up.
+      child.metadata = { [WORK_KEY]: work("child", []) };
+      expect(rollupSessionStatus("idle", [nodeOwnBucket(child, true, sources())])).toBe("idle");
     });
 
     test("a need makes the session not quiet, exactly like a pending question", () => {

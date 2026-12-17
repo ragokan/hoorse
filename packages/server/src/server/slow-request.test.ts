@@ -28,7 +28,7 @@ test.each([
 ] as const)("%s at %d ms logs at %s", (requestType, durationMs, level) => {
   expect(describeSlowRequest({ requestType, durationMs })?.level).toBe(level);
 });
-test.each(["machine.list.request", "machine.remote.snapshot.request", "azure.costs.get.request"])(
+test.each(["machine.list.request", "machine.remote.snapshot.request"])(
   "%s waits on another machine and stays at info however long it takes",
   (requestType) => {
     expect(describeSlowRequest({ requestType, durationMs: 5200 })?.level).toBe("info");

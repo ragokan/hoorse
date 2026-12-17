@@ -197,7 +197,7 @@ function shownAfterDelay(active: () => boolean, delayMs: () => number): () => bo
  * at once; "Updating messages" after `UPDATING_TOAST_DELAY_MS`, so a check that finds nothing never flashes; a
  * `quiet` state only once it outlasts `QUIET_TOAST_CEILING_MS`. It stays until the sync ends (no dismiss).
  * The toast is `ToastViewport` placement "panel": 12 below the chat's top, 16 from the sides, centered, 92 % wide
- * up to 480; the card `surface0`, radius 16, border, padding 12×8, gap 8, shadow md, an 18 pt spinner in
+ * up to 480; the card `surface0`, radius 12, border, padding 12×8, gap 8, shadow md, an 18 pt spinner in
  * `foreground`. Under a floating compact header it keeps below the header (`useFloatingHeaderOverlayClearance`).
  */
 export function TimelineSyncStatus(props: { sync: TimelineSyncState; /** The floating header's height. */ topInset?: number }) {
@@ -213,7 +213,7 @@ export function TimelineSyncStatus(props: { sync: TimelineSyncState; /** The flo
           <View class="w-[92%] max-w-[480px] items-center" style={{ pointerEvents: "box-none" }}>
             <View
               role="alert"
-              class="max-w-full flex-row items-center gap-2 self-center rounded-2xl border border-border bg-surface0 px-3 py-2 shadow-md"
+              class="max-w-full flex-row items-center gap-2 self-center rounded-(--radius-container) border border-border bg-surface0 px-3 py-2 shadow-md"
               testID={`agent-${kind()}-toast`}
             >
               <View class="items-center justify-center">

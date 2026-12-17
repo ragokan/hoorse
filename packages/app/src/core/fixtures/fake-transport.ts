@@ -18,6 +18,7 @@ import type {
   EventFrame,
   EventsHandle,
   FileContent,
+  FileDeleteResponse,
   FileEntryResponse,
   FileSubscription,
   FileVersion,
@@ -214,6 +215,12 @@ export class FakeTransport implements HostTransport {
   readonly failures = new Map<string, Error>();
   /** `session.generate` calls (/btw). */
   readonly generations: { sessionID: string; prompt: string }[] = [];
+  /**
+   * Scripted `session.generate` answers (/btw): each call shifts one. `"empty"` is OpenCode's 200 with
+   * `text: ""` and tokens spent (it answered without a text part: reasoning or a tool call);
+   * `{ error }` is its 503 ServiceUnavailableError body. Unset falls back to the fixture's text.
+   */
+  readonly generateScript: Array<"empty" | { error: string }> = [];
   /** `session.fork` calls: the source, its `before` and the fork's id. */
   readonly forks: { sessionID: string; before?: string; forkID: string }[] = [];
   /** `session.revert.stage` calls. */
@@ -534,6 +541,31 @@ export class FakeTransport implements HostTransport {
     if (this.exists(target)) return reply(null, `"${name}" already exists`);
     this.emptyDirs.add(target);
     return reply(this.relative(input.cwd, target), null);
+  }
+
+  /** `deleteEntry` calls, as sent. */
+  readonly fileDeletes: { cwd: string; path: string }[] = [];
+  /** When set, `deleteEntry` refuses with this message (dev/tests). */
+  deleteError: string | null = null;
+
+  /** `DaemonClient.deleteEntry` (Files' Delete): the daemon's folder-root, outside-root and missing checks. */
+  async deleteEntry(input: { cwd: string; path: string }): Promise<FileDeleteResponse> {
+    this.fileDeletes.push(input);
+    await this.fileLatency();
+    const reply = (error: string | null): FileDeleteResponse => ({
+      cwd: input.cwd,
+      path: input.path,
+      success: error === null,
+      error,
+    });
+    if (this.deleteError) return reply(this.deleteError);
+    const root = normalizeAbsolute(input.cwd);
+    const target = this.resolve(input.cwd, input.path);
+    if (target === root) return reply("Cannot delete the project root");
+    if (!target.startsWith(root === "/" ? "/" : root + "/")) return reply("Access outside of the folder is not allowed");
+    if (!this.exists(target)) return reply("Requested path does not exist");
+    this.removeTree(target);
+    return reply(null);
   }
 
   async getDirectorySuggestions(input: DirectorySuggestionsInput): Promise<DirectorySuggestions> {
@@ -1330,6 +1362,21 @@ export class FakeTransport implements HostTransport {
       const prompt = typeof body.prompt === "string" ? body.prompt : "";
       if (!prompt.trim()) throw new HttpError(400, "A prompt is required.");
       this.generations.push({ sessionID: match[1]!, prompt });
+      const scripted = this.generateScript.shift();
+      if (scripted === "empty")
+        return json({
+          data: {
+            text: "",
+            tokens: { input: 2, output: 268, reasoning: 25, cache: { read: 4091, write: 10512 } },
+            cost: 0,
+          },
+        });
+      if (scripted)
+        throw new FakeCallError(503, {
+          _tag: "ServiceUnavailableError",
+          message: scripted.error,
+          service: "session generation",
+        });
       return json({ data: { text: `(fixture) An answer to: ${prompt}` } });
     }
     if ((match = /^\/api\/session\/([^/]+)\/fork$/.exec(path)) && method === "POST")

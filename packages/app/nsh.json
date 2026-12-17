@@ -44,10 +44,13 @@
       "base": 4
     },
     "fontWeight": {
-      "book": 500,
-      "medium": 550,
-      "bold": 650,
-      "extrabold": 700
+      "regular": 400,
+      "normal": 350,
+      "book": 450,
+      "medium": 500,
+      "semibold": 550,
+      "bold": 600,
+      "extrabold": 650
     },
     "shadow": {
       "sm": "0px 2px 4px rgba(0, 0, 0, 0.25)",
@@ -99,7 +102,7 @@
   },
   "dependencies": {
     "nsh-extra": {
-      "version": "0.9.0",
+      "version": "0.10.0",
       "features": ["push", "share"],
       "targets": ["android", "ios"]
     },

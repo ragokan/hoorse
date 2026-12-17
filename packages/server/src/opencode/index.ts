@@ -23,6 +23,7 @@ import { OpenCodeEvents, type OpenCodeEventsOptions } from "./events.js";
 import {
   OpenCodePolicyFault,
   prepareCall,
+  RPC_ID,
   withholdPrivatePatches,
   isReadOnlyRpcCall,
   type PreparedCall,
@@ -79,6 +80,8 @@ const CLAUDE_QUOTA = "POST /api/rpc/opencode-improved/ccproxy.quota.get";
 const CLAUDE_CHECK = "POST /api/rpc/opencode-improved/ccproxy.accounts.check";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DELETE_DRAIN_MS = 8_000;
+// Sockets that open closer together than this share one warm-up of the control folder.
+const WARM_INTERVAL_MS = 5_000;
 
 function nativeSessionRead({ route, folder }: PreparedCall): true | undefined {
   // Folder-wide forms resolve a location.
@@ -99,6 +102,7 @@ export class OpenCodeBridge {
   private readonly folders = new FolderIndex();
   private readonly missingSessions = new Set<string>();
   private indexing: (() => void) | undefined;
+  private lastWarm = Number.NEGATIVE_INFINITY;
   constructor(private readonly options: OpenCodeBridgeOptions = {}) {
     this.connection = new OpenCodeConnection(options);
     this.events = new OpenCodeEvents(this.connection, options);
@@ -107,6 +111,32 @@ export class OpenCodeBridge {
 
   /** Keeps OpenCode Go's limits and the Claude pool's quota; without it they always reach OpenCode. */
   usageCache?: UsageCache;
+
+  /**
+   * Starts the control folder's plugin activation before a call needs it. An app that just opened
+   * its socket reads host-wide plugin RPCs first, and each waits for this Location's plugins,
+   * which take 0.4 to 1.4 s on a cold or idle-unloaded Location. Started when the socket opens,
+   * that runs beside the handshake. It is the shared wait those calls join (activation.ts), and
+   * sockets that open within a few seconds of each other share one. Nothing is reported: the
+   * first call that follows meets any failure and names it.
+   */
+  warmControlFolder(): void {
+    const now = performance.now();
+    if (now - this.lastWarm < WARM_INTERVAL_MS) return;
+    this.lastWarm = now;
+    void this.warmControl().catch(() => {
+      // Dropping the failure is correct: the call that follows meets it and names it.
+    });
+  }
+
+  private async warmControl(): Promise<void> {
+    const folder = await prepareControlFolder(this.options.controlFolder ?? defaultControlFolder());
+    const endpoint = await this.connection.endpoint();
+    await awaitLocationReady(this.connection, endpoint, folder, {
+      pluginID: RPC_ID,
+      waitMs: this.options.activationWaitMs,
+    });
+  }
 
   /** The app's call: OpenCode Go's limits and the Claude pool's quota come from the usage cache. */
   async call(...args: Parameters<OpenCodeBridge["forward"]>): Promise<OpenCodeCallResponse> {
@@ -375,38 +405,6 @@ export class OpenCodeBridge {
         "session_archived",
         "This session is archived. Unarchive it to send.",
       );
-  }
-
-  /**
-   * The base URLs OpenCode's merged config gives the named providers, as OpenCode reports them. The
-   * daemon's own read: `/api/config` carries every secret and never passes through the tunnel, so
-   * this returns the one field its callers name and nothing else. It runs in the control folder: a
-   * config read with no location activates the service's own folder, and the sidebar lists that
-   * folder as a project.
-   */
-  async providerBaseURLs(
-    providerIDs: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<(string | null)[]> {
-    const endpoint = await this.connection.endpoint();
-    const folder = await prepareControlFolder(this.options.controlFolder ?? defaultControlFolder());
-    const query = new URLSearchParams({ "location[directory]": folder });
-    const response = await this.connection.fetch(endpoint, `/api/config?${query}`, {
-      signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new OpenCodeFault("opencode_unavailable", OPENCODE_UNAVAILABLE);
-    const config: unknown = await response.json();
-    // OpenCode answers with its documents in precedence order; a later one overrides an earlier one.
-    const found = new Map<string, string>();
-    if (Array.isArray(config))
-      for (const document of config) {
-        const info = field(field(document, "info"), "providers");
-        for (const providerID of providerIDs) {
-          const settings = field(field(field(info, providerID), "settings"), "baseURL");
-          if (typeof settings === "string") found.set(providerID, settings);
-        }
-      }
-    return providerIDs.map((providerID) => found.get(providerID) ?? null);
   }
 
   // A session's diff paths are relative to its folder's worktree.

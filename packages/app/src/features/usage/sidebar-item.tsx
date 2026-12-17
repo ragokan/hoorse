@@ -3,18 +3,15 @@
 // bar resting on the line's bottom and the figure; with two or more, the pre-Ink line --- each source's mark and figure side by side,
 // 12 pt apart, no window names or bars, truncating instead of wrapping (`xs`, tabular, coloured by the
 // same usage tone as the modal), for the sidebar host. Only sources the host has show: the cc-proxy Claude pool once read, the OpenCode Go
-// usage while the host has a workspace with Go, the OpenDesign quota while the host has an account, and
-// the Azure costs while the host's daemon answers them; a host with none shows nothing. The owner's
-// strip runs Claude, OpenCode, OpenDesign, Azure in that order — each figure is its
-// pinned window's, at the weekly default (Azure 7 days) when no pin is stored — and there is no separate Azure footer item any more. Pressing it
-// opens the Usage modal.
+// usage while the host has a workspace with Go, and the OpenDesign quota while the host has an account; a host with
+// none shows nothing. The owner's strip runs Claude, OpenCode, OpenDesign in that order — each figure is its
+// pinned window's, at the weekly default when no pin is stored. Pressing it opens the Usage modal.
 // The sidebar's footer mounts `<UsageSidebarItem />` among its rows (sidebar/components/Footer.tsx).
 import { effect, untracked, View } from "nsh";
 import { useRetainedRead } from "../../app";
 import { useCore, type HostStore } from "../../core";
 import {
   claudePool,
-  extDaemon,
   openCodeMeterUsed,
   openCodeShownPercent,
   openCodeUsage,
@@ -32,8 +29,6 @@ import { cx, layoutClass, Pressable, sizingClass, UiText, USAGE_PIN, verticalHit
 import { TONE_TEXT, UsageSourceIcon, useMinuteClock, type UsageSourceId } from "./parts";
 import { openUsageModal, usageHostSelection, usagePreferences } from "./state";
 import { windowLabel, windowPercent } from "./opendesign";
-import { useAzureCostsWindow } from "./use-azure-costs";
-import { azureCostsSource, azureCostWindow, formatAzureCost } from "./azure-costs";
 
 export function UsageSidebarItem() {
   const core = useCore();
@@ -49,7 +44,7 @@ export function UsageSidebarItem() {
   );
 }
 
-/** One source in the pin: its mark, its window's name and fill (a single source shows them; azure has none), its figure and the words the pin's label gives it. */
+/** One source in the pin: its mark, its window's name and fill (a single source shows them; an OpenDesign quota with no reading has none), its figure and the words the pin's label gives it. */
 interface StripEntry {
   sourceId: UsageSourceId;
   window: string | null;
@@ -75,7 +70,7 @@ const PIN_CLASS = cx(
   pinSize("min-h", USAGE_PIN.height),
   pinSize("px", USAGE_PIN.paddingX),
   pinSize("py", USAGE_PIN.paddingY),
-  pinSize("rounded", USAGE_PIN.radius),
+  "rounded-(--radius-legacy-9)",
 );
 
 /** The bar's fill by tone, as the figure's colour: high usage warns, over 85% more strongly, at 100% danger. */
@@ -85,16 +80,6 @@ const FILL: Record<UsageTone, string> = {
   strong: "bg-status-warning-strong",
   danger: "bg-status-danger",
 };
-
-/**
- * Retains one Azure window for the strip (`azureCostWindow(preferences)`).
- * Keyed by window at the call site, so pinning another window remounts it and releases the old window's
- * read; the strip itself reads the shared source's state. Renders nothing.
- */
-function StripAzureWindow(props: { host: HostStore; window: ReturnType<typeof azureCostWindow> }) {
-  useAzureCostsWindow(props.host, props.window);
-  return null;
-}
 
 function HostUsageItem(props: { host: HostStore }) {
   const now = useMinuteClock();
@@ -113,9 +98,6 @@ function HostUsageItem(props: { host: HostStore }) {
       if (openDesign.state().phase !== "loading") void openDesign.refresh();
     });
   });
-  // The pinned window's state, over the shared source; entries() selects by pin.
-  const azureState = (window: ReturnType<typeof azureCostWindow>) =>
-    azureCostsSource(props.host, () => extDaemon(props.host), window).source.state();
   const entries = (): StripEntry[] => {
     const preferences = usagePreferences();
     const list: StripEntry[] = sidebarUsageAverages(props.host, preferences, now()).map((average) => ({
@@ -170,19 +152,10 @@ function HostUsageItem(props: { host: HostStore }) {
         });
       }
     }
-    const azureWindow = azureCostWindow(preferences);
-    const report = azureState(azureWindow).data;
-    if (report) {
-      const amount = formatAzureCost(report.totals.cost_usd);
-      list.push({ sourceId: "azure", window: null, percent: null, text: amount, tone: "default", label: `Azure: about ${amount} over ${azureWindow}` });
-    }
     return list;
   };
   return (
     <>
-      <Each of={[azureCostWindow(usagePreferences())]} key={(window) => window}>
-        {(window) => <StripAzureWindow host={props.host} window={window()} />}
-      </Each>
       <If when={entries().length > 0}>
         <Pressable
           role="button"
@@ -222,8 +195,8 @@ function HostUsageItem(props: { host: HostStore }) {
                         value={Math.min(entry().percent ?? 0, 100)}
                         accessibilityElementsHidden
                         class="h-full w-full"
-                        trackClass="h-full w-full overflow-hidden rounded-sm bg-foreground/9"
-                        indicatorClass={cx("h-full rounded-sm", FILL[entry().tone])}
+                        trackClass="h-full w-full overflow-hidden rounded-(--radius-legacy-2) bg-foreground/9"
+                        indicatorClass={cx("h-full rounded-(--radius-legacy-2)", FILL[entry().tone])}
                       />
                     </View>
                   </If>

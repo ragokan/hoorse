@@ -95,9 +95,6 @@ const SWIPE_START = 8;
 const SWIPE_DISTANCE = 0.25;
 const SWIPE_VELOCITY = 500;
 const RESET_SETTLE_MS = 360;
-/** A still tap: how far it may wander, and how long it may rest, to count as a tap beside the image. */
-const TAP_SLOP = 10;
-const TAP_MAX_MS = 600;
 
 /**
  * The direction a one-finger horizontal drag starts a gallery swipe in (1 next, -1 previous), or null.
@@ -188,8 +185,6 @@ export function ZoomableImage(props: ZoomableImageProps) {
   let motion = 0;
   let swipeCancelled = false;
   let dragging = false;
-  let tap: { id: number; x: number; y: number; time: number } | null = null;
-  let fallbackPress = false;
   let resetToken = 0;
   let resetPending = false;
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -441,55 +436,12 @@ export function ZoomableImage(props: ZoomableImageProps) {
           offset = e.offset;
         }}
         onPress={(e) => {
-          if (fallbackPress) return;
           if (e.clickCount >= 2) return reset();
           if (props.onPressOutside && !onContent(e.position)) props.onPressOutside();
         }}
         role={props.accessibilityLabel ? "image" : undefined}
         accessibilityLabel={props.accessibilityLabel}
         testID={`${id()}-canvas`}
-        // NSH's Android Scroll never reports onPress for a tap on its own surface (the app's headless and Mac runs do):
-        // a still single-finger tap is taken from the touch events here, so the same outside-press geometry still
-        // closes the lightbox when the finger lands on the dark margin. Remove when NSH #6107 is fixed: these capture
-        // handlers, `tap`, `fallbackPress` (and onPress's check of it), TAP_SLOP and TAP_MAX_MS.
-        onTouchStartCapture={(e) => {
-          if (!props.onPressOutside) return;
-          if (e.touches.length > 1) {
-            tap = null;
-            return;
-          }
-          const touch = e.changedTouches[0];
-          if (touch) tap = { id: touch.identifier, x: touch.pageX, y: touch.pageY, time: e.timestamp };
-        }}
-        onTouchMoveCapture={(e) => {
-          if (!tap) return;
-          if (e.touches.length !== 1) {
-            tap = null;
-            return;
-          }
-          const touch = e.touches.find((candidate) => candidate.identifier === tap?.id) ?? e.touches[0];
-          if (!touch || Math.hypot(touch.pageX - tap.x, touch.pageY - tap.y) > TAP_SLOP) tap = null;
-        }}
-        onTouchEndCapture={(e) => {
-          const start = tap;
-          tap = null;
-          if (!start || !props.onPressOutside) return;
-          if (e.touches.some((candidate) => candidate.identifier !== start.id)) return;
-          const touch = e.changedTouches.find((candidate) => candidate.identifier === start.id);
-          if (!touch) return;
-          if (Math.hypot(touch.pageX - start.x, touch.pageY - start.y) > TAP_SLOP) return;
-          const elapsed = e.timestamp - start.time;
-          if (!(elapsed >= 0 && elapsed <= TAP_MAX_MS)) return;
-          // The full-window lightbox's canvas starts at the window's origin, so page points are its viewport points.
-          if (!onContent({ x: touch.pageX, y: touch.pageY })) {
-            fallbackPress = true;
-            props.onPressOutside();
-            setTimeout(() => (fallbackPress = false), 0);
-          }
-        }}
-        onTouchCancelCapture={() => {
-          tap = null;
-        }}
       >
         <View class="shrink-0 items-center justify-center" style={{ width: fitted().width, height: fitted().height, marginLeft: centeredLeft(), marginRight: centeredRight() }}>
           {props.uri !== undefined ? (

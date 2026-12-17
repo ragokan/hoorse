@@ -1,16 +1,13 @@
 // The Usage modal: a dialog 640 wide titled "Usage"
 // over the current screen, the controls in its title row. The body (gap 12) shows, in the owner's order:
 // the Claude pool while the host is connected and has one, the OpenCode Go usage, the
-// OpenDesign quota, then the Azure costs card last. With no card shown, the body says "Loading
+// OpenDesign quota. With no card shown, the body says "Loading
 // usage..." while a read runs, "Unable to load usage" with Try again when every read failed, else
 // "No usage data". Its host is the sidebar host (the saved `usage.serverId`, else the first).
 import { computed, signal, View } from "nsh";
 import { retainWhileAppDataActive } from "../../app";
 import { useCore, type HostStore } from "../../core";
-import { claudePool, pinUsageWindow } from "../../core/ext";
-import { AzureCostsSection } from "./azure-costs-card";
-import { azureCostWindow, showsAzureCosts } from "./azure-costs";
-import { useAzureCosts } from "./use-azure-costs";
+import { claudePool } from "../../core/ext";
 import { Alert, BookTextProvider, Button, Dialog } from "../../ui";
 import { hostLabel } from "../hosts";
 import { ClaudePoolCard, showsClaudePool } from "./claude";
@@ -18,7 +15,7 @@ import { UsageControls, type UsageHostSelection } from "./controls";
 import { OpenDesignSection, useOpenDesignUsage } from "./opendesign";
 import { OpenCodeSection, useOpenCodeUsage } from "./opencode";
 import { UsageMessage } from "./parts";
-import { closeUsageModal, updateUsagePreferences, usageHostSelection, usageModalOpen, usagePreferences } from "./state";
+import { closeUsageModal, usageHostSelection, usageModalOpen } from "./state";
 
 /** Mounted once (an overlay); shows while `usageModalOpen()`. */
 export function UsageModal() {
@@ -67,15 +64,11 @@ function HostUsageControls(props: { host: HostStore; hostSelection?: UsageHostSe
   // The modal stays mounted after its Close button, so the read follows whether it is shown.
   const openDesign = useOpenDesignUsage(props.host, usageModalOpen);
   const openCode = useOpenCodeUsage(props.host, usageModalOpen);
-  const azure = useAzureCosts(props.host);
-  const showsAzure = () => props.host.connected() && showsAzureCosts(azure.states());
   const busy = signal(false);
   const refreshAll = async () => {
     if (busy()) return;
     busy.set(true);
-    const jobs = [openDesign.refresh().catch(() => {}), openCode.refresh().catch(() => {})];
-    if (showsAzure()) jobs.push(azure.refresh().catch(() => {}));
-    await Promise.allSettled(jobs);
+    await Promise.allSettled([openDesign.refresh().catch(() => {}), openCode.refresh().catch(() => {})]);
     busy.set(false);
   };
   return (
@@ -97,11 +90,8 @@ function HostUsageBody(props: { host: HostStore }) {
   const showsClaude = () => props.host.connected() && showsClaudePool(pool.state());
   const showsOpenCode = () => openCode.state().data?.kind === "go";
   const showsOpenDesign = () => openDesign.state().data?.kind === "quota";
-  // useAzureCosts: the host's Azure costs, read while the modal shows; the card shows once a window has a report (a failed read keeps the last one).
-  const azure = useAzureCosts(props.host);
-  const showsAzure = () => props.host.connected() && showsAzureCosts(azure.states());
-  const showsAny = () => showsClaude() || showsOpenCode() || showsOpenDesign() || showsAzure();
-  const readStates = () => [pool.state(), openCode.state(), openDesign.state(), ...azure.states()];
+  const showsAny = () => showsClaude() || showsOpenCode() || showsOpenDesign();
+  const readStates = () => [pool.state(), openCode.state(), openDesign.state()];
   // Settled means every read answered, not that it answered with data: a source starts
   // `disconnected` before its retain runs, which must count as loading, never as "no data".
   // No reads at all is a host with no sources: settled, with no failure.
@@ -110,18 +100,16 @@ function HostUsageBody(props: { host: HostStore }) {
   // A not-configured cc-proxy is a host without a Claude source, not a failed read: showsClaudePool
   // already hides it, and the other sources decide the body.
   const anyFailed = () =>
-    [openCode.state(), openDesign.state(), ...azure.states()].some((state) => state.phase === "error") ||
+    [openCode.state(), openDesign.state()].some((state) => state.phase === "error") ||
     (pool.state().phase === "error" && showsClaudePool(pool.state()));
   const failure = () => {
-    for (const state of [openCode.state(), openDesign.state(), ...azure.states()])
+    for (const state of [openCode.state(), openDesign.state()])
       if (state.phase === "error") return state.error instanceof Error ? state.error.message : "Could not read this host's usage.";
     return "Could not read this host's usage.";
   };
   const retryAll = () => {
-    void Promise.allSettled([pool.refresh(), openCode.refresh(), openDesign.refresh(), azure.refresh()]);
+    void Promise.allSettled([pool.refresh(), openCode.refresh(), openDesign.refresh()]);
   };
-  const pinAzureWindow = (window: "24h" | "7d" | "30d") =>
-    updateUsagePreferences((current) => pinUsageWindow({ preferences: current, pin: { sourceId: "azure", windowId: window } }));
   const offlineText = () => `Connect to ${hostLabel(props.host).trim() || "this host"} to see usage`;
   return (
     <View class="gap-3" testID={`usage-host-${props.host.id}`}>
@@ -131,7 +119,6 @@ function HostUsageBody(props: { host: HostStore }) {
         </If>
         <OpenCodeSection state={openCode.state} refresh={openCode.refresh} />
         <OpenDesignSection state={openDesign.state} refresh={openDesign.refresh} />
-        <AzureCostsSection states={azure.states} refresh={azure.refresh} pinned={azureCostWindow(usagePreferences())} onPin={pinAzureWindow} />
         <If when={!showsAny() && settled() && anyFailed()}>
           <Alert size="sm" variant="error" title="Unable to load usage" description={failure()} testID="usage-error">
             <Button variant="outline" size="sm" onPress={retryAll} testID="usage-retry">

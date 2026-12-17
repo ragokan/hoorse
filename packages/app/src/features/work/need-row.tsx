@@ -23,7 +23,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
   const dismissible = () => isDismissible(need());
   const rowClass = () =>
     cx(
-      "group flex-row items-center gap-[8px] rounded-[7px] px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+      "group flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
       touch()
         ? cx("min-h-[44px]", twoLine() && "py-[4px]")
         : cx("min-h-[28px]", twoLine() ? "min-h-[40px] py-[3px]" : "min-h-[28px]"),
@@ -38,7 +38,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
       onPress={() => props.onJump()}
     >
       <View class="w-[14px] shrink-0 items-center justify-center">
-        <View class="size-[6px] rounded-full bg-accent" />
+        <View class="size-[6px] rounded-(--radius-round) bg-accent" />
       </View>
       <View class="min-w-0 flex-1 flex-col">
         <UiText
@@ -74,7 +74,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
             <If when={dismissible()}>
               <View class="absolute inset-0 hidden flex-row items-center justify-end group-hover:flex group-focus-within:flex">
                 <Pressable
-                  class="size-[22px] items-center justify-center rounded-[6px] bg-surface3 hover:bg-surface4"
+                  class="size-[22px] items-center justify-center rounded-(--radius-small) bg-surface3 hover:bg-surface4"
                   focusRing="inside"
                   hitSlop={dismissHitSlop("pointer")}
                   accessibilityLabel={`Dismiss ${need().title}`}
@@ -90,7 +90,7 @@ export function NeedRow(props: { need: Need; touch: boolean; onJump: () => void;
       >
         <If when={dismissible()}>
           <Pressable
-            class="size-[30px] shrink-0 items-center justify-center rounded-[8px] bg-surface3 active:bg-surface4"
+            class="size-[30px] shrink-0 items-center justify-center rounded-(--radius-control) bg-surface3 active:bg-surface4"
             focusRing="inside"
             hitSlop={dismissHitSlop("touch")}
             accessibilityLabel={`Dismiss ${need().title}`}

@@ -17,7 +17,6 @@ import {
   LocationActivationTimeoutError,
   awaitLocationPlugins,
 } from "../../packages/oc-plugin/src/runtime/activation";
-import { randomBytes } from "node:crypto";
 import {
   Args,
   DAEMON_PORT,
@@ -234,7 +233,7 @@ function upgradeStatus(
 ): Promise<number> {
   return new Promise((resolvePromise, reject) => {
     const socket = connect(port, "127.0.0.1");
-    const key = randomBytes(16).toString("base64");
+    const key = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
     let buffer = "";
     const done = (value: number) => {
       socket.removeAllListeners();
@@ -631,7 +630,10 @@ async function classifyExtraListeners(
 function messageId(): string {
   const time = Date.now().toString(16).padStart(12, "0");
   const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-  const random = Array.from(randomBytes(14), (byte) => chars[byte % 62]).join("");
+  const random = Array.from(
+    crypto.getRandomValues(new Uint8Array(14)),
+    (byte) => chars[byte % 62],
+  ).join("");
   return `msg_${time}${random}`;
 }
 

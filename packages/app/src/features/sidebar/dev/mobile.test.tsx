@@ -128,7 +128,7 @@ test("Android phone: a group past its preview keeps its running row while the dr
   app.dispose();
 });
 
-test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the drawer's 65, the age ends the meta line", async () => {
+test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the drawer's 65, a grouped row keeps its pill, and the age ends the meta line", async () => {
   const app = await open(ENTRY, ANDROID);
   await openDrawer(app);
   const row = "id:sidebar-session-row-ses_fx_idle";
@@ -137,23 +137,25 @@ test("Android phone: no hover, so every row shows its 32 pt kebab; rows are the 
   // The drawer's `.srow`: 10.5 + two 22 pt lines + 10.5 (a 65 pitch on touch, like the pointer's).
   expect(app.layout(row)!.height).toBe(65);
   expect(app.shows("id:sidebar-session-kebab-ses_fx_review")).toBe(true);
-  // Under a status group the header and the dot say the state: no pill. The age (the Mac's compact stamp) ends the
-  // meta line at the note size, so the title has its whole line but the kebab.
-  expect(app.count(`${row} >> id:sidebar-workspace-status-chip`)).toBe(0);
+  // A status group's row keeps its pill, as the Mac's does. The age (the Mac's compact stamp) follows it at the note
+  // size and ends the meta line, so the title has its whole line but the kebab.
+  expect(app.count(`${row} >> id:sidebar-workspace-status-chip`)).toBe(1);
+  const pill = app.layout(`${row} >> id:sidebar-workspace-status-chip`)!;
   const age = app.layout(`${row} >> id:sidebar-workspace-timestamp`)!;
   const meta = app.layout(`${row} >> id:sidebar-workspace-meta-line`)!;
   const title = app.layout(`${row} >> id:sidebar-session-title-ses_fx_idle`)!;
+  expect(age.x).toBeGreaterThanOrEqual(pill.x + pill.width);
   expect(Math.abs(age.y + age.height / 2 - (meta.y + meta.height / 2))).toBeLessThan(1);
   expect(Math.abs(age.x + age.width - (meta.x + meta.width))).toBeLessThan(1);
   expect(title.x + title.width).toBeLessThanOrEqual(kebab.x);
   expect(title.x + title.width).toBeGreaterThan(kebab.x - 12);
   const stamp = app.spanStyle(`${row} >> text:3h`);
   expect(stamp.fontSize).toBe(13);
-  expect(stamp.color).toBe("#97949bff");
+  expect(stamp.color).toBe("#8e8e8eff");
   app.dispose();
 });
 
-test("Android phone: a pinned row keeps its status pill (its only status), with the age after it", async () => {
+test("Android phone: a pinned row keeps its status pill, with the age after it", async () => {
   const app = await open(ENTRY, { ...ANDROID, storage: { "@hoorse:dev/sidebar-daemon-version": "0.1.0" } });
   await openDrawer(app);
   await app.press("id:sidebar-session-kebab-ses_fx_idle");
@@ -219,6 +221,7 @@ test("iPad, portrait and landscape: the docked sidebar keeps touch rows (kebab a
     const kebab = app.layout("id:sidebar-session-kebab-ses_fx_idle")!;
     expect([kebab.width, kebab.height]).toEqual([32, 32]);
     expect(app.count("id:sidebar-workspace-timestamp")).toBeGreaterThan(0);
+    expect(app.count(`${row("ses_fx_idle")} >> id:sidebar-workspace-status-chip`)).toBe(1);
     await app.press(row("ses_fx_review"));
     await app.waitUntil(() => route(app).includes('"sessionId":"ses_fx_review"'));
     app.dispose();

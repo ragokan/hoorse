@@ -26,7 +26,7 @@ void Storage.getItem("dev-disclosure-fixture").then((value) => disclosureFixture
 const restoreFixture = signal<string | null>(null);
 void Storage.getItem("dev-restore-fixture").then((value) => {
   if (!value) return;
-  rememberReadingPosition(readingPositionKey("local", fixtureIds.longTimeline), "missing-older-message");
+  rememberReadingPosition(readingPositionKey("local", fixtureIds.longTimeline), { row: "missing-older-message", message: null, offset: 0 });
   restoreFixture.set(value);
 });
 /** The last file or session a row asked to open (tests read it). */
@@ -76,14 +76,14 @@ function Nav() {
   return (
     <View class="h-9 flex-row items-center gap-2 border-b border-border px-20">
       {PAGES.map((id) => (
-        <View testID={`nav-${id}`} class="rounded-md px-2 py-1 hover:bg-surface2" onPress={() => page.set(id)}>
+        <View testID={`nav-${id}`} class="rounded-(--radius-small) px-2 py-1 hover:bg-surface2" onPress={() => page.set(id)}>
           <Text class="text-foreground">{id}</Text>
         </View>
       ))}
-      <View testID="dev-fail-older" class="rounded-md bg-surface2 px-2 py-1" onPress={() => failOlder.set(!failOlder())}>
+      <View testID="dev-fail-older" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => failOlder.set(!failOlder())}>
         <Text class="text-foreground">{failOlder() ? "Older pages fail" : "Older pages load"}</Text>
       </View>
-      <View testID="dev-slow-history" class="rounded-md bg-surface2 px-2 py-1" onPress={() => slowHistory.set(!slowHistory())}>
+      <View testID="dev-slow-history" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => slowHistory.set(!slowHistory())}>
         <Text class="text-foreground">{slowHistory() ? "History slow" : "History fast"}</Text>
       </View>
       <Text class="ml-auto text-foreground-muted" testID="dev-opened">
@@ -323,7 +323,7 @@ function CardsPage() {
   return (
     <View class="flex-1" testID="page-cards">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="dev-fail-replies" class="rounded-md bg-surface2 px-2 py-1" onPress={() => failReplies.set(!failReplies())}>
+        <View testID="dev-fail-replies" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => failReplies.set(!failReplies())}>
           <Text class="text-foreground">{failReplies() ? "Replies fail" : "Replies succeed"}</Text>
         </View>
         <Text class="text-foreground-muted" testID="dev-replied" style={{ numberOfLines: 1 }}>
@@ -361,16 +361,16 @@ function LivePage() {
   return (
     <TimelinePage sessionID={fixtureIds.idle} testID="page-live">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="dev-hold-turns" class="rounded-md bg-surface2 px-2 py-1" onPress={hold}>
+        <View testID="dev-hold-turns" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={hold}>
           <Text class="text-foreground">Hold turns</Text>
         </View>
-        <View testID="dev-release-turns" class="rounded-md bg-surface2 px-2 py-1" onPress={releaseTurns}>
+        <View testID="dev-release-turns" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={releaseTurns}>
           <Text class="text-foreground">Release turns</Text>
         </View>
-        <View testID="dev-stream" class="rounded-md bg-surface2 px-2 py-1" onPress={prompt}>
+        <View testID="dev-stream" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={prompt}>
           <Text class="text-foreground">Send a prompt</Text>
         </View>
-        <View testID="dev-stream-fail" class="rounded-md bg-surface2 px-2 py-1" onPress={() => stream({ tool: false, fail: true })}>
+        <View testID="dev-stream-fail" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => stream({ tool: false, fail: true })}>
           <Text class="text-foreground">Stream a failure</Text>
         </View>
       </View>
@@ -388,10 +388,10 @@ function ShellPage() {
   return (
     <TimelinePage sessionID={TIMELINE_FIXTURE_IDS.liveShell} testID="page-shell">
       <View class="h-9 flex-row items-center gap-2 px-4">
-        <View testID="dev-shell-append" class="rounded-md bg-surface2 px-2 py-1" onPress={() => append(1)}>
+        <View testID="dev-shell-append" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => append(1)}>
           <Text class="text-foreground">Print a line</Text>
         </View>
-        <View testID="dev-shell-flood" class="rounded-md bg-surface2 px-2 py-1" onPress={() => append(40)}>
+        <View testID="dev-shell-flood" class="rounded-(--radius-small) bg-surface2 px-2 py-1" onPress={() => append(40)}>
           <Text class="text-foreground">Print 40 lines</Text>
         </View>
       </View>

@@ -1,25 +1,46 @@
-// Each platform's default font stacks and how they resolve.
+// Each platform's default font stacks, Default menu labels and how they resolve.
 //   nsh test src/ui/appearance/fonts.test.tsx
 import { platform } from "nsh";
 import { expect, open, test } from "nsh/test";
-import { DEFAULT_FONT_STACKS, DEFAULT_MONO_FONT_STACK, FONT_STACK_PLATFORM, resolveFontStack } from "./fonts";
+import {
+  DEFAULT_CODE_FONT_LABEL,
+  DEFAULT_FONT_STACKS,
+  DEFAULT_MONO_FONT_STACK,
+  DEFAULT_UI_FONT_LABEL,
+  FONT_STACK_PLATFORM,
+  resolveFontStack,
+} from "./fonts";
 
-test("stacks per platform; the Mac's is the desktop stack", () => {
+test("stacks per platform; the Mac's is the desktop stack and a phone/tablet browser's is the system stack", () => {
   expect(DEFAULT_FONT_STACKS.ios).toEqual({ ui: "system-ui", mono: "ui-monospace" });
   expect(DEFAULT_FONT_STACKS.android).toEqual({ ui: "normal", mono: "monospace" });
+  expect(DEFAULT_FONT_STACKS.mobile).toEqual({ ui: "system-ui", mono: "ui-monospace" });
   expect(DEFAULT_FONT_STACKS.desktop.mono.split(", ")[0]).toBe("SFMono-Regular");
   // The test runtime's own platform picks its row.
-  const expected = platform.os === "ios" ? "ios" : platform.os === "android" ? "android" : "desktop";
+  const expected =
+    platform.os === "ios" ? "ios" : platform.os === "android" ? "android" : !platform.desktop ? "mobile" : "desktop";
   expect(FONT_STACK_PLATFORM).toBe(expected);
   expect(DEFAULT_MONO_FONT_STACK).toBe(DEFAULT_FONT_STACKS[expected].mono);
 });
 
-test("the iOS and Android stacks are the system faces, at their own weight", () => {
+test("the Default label is System on phones and tablets, named on the desktop", () => {
+  if (platform.desktop) {
+    expect(DEFAULT_UI_FONT_LABEL).toBe("Default (SF Pro)");
+    expect(DEFAULT_CODE_FONT_LABEL).toBe("Default (SF Mono)");
+  } else {
+    expect(DEFAULT_UI_FONT_LABEL).toBe("System");
+    expect(DEFAULT_CODE_FONT_LABEL).toBe("System");
+  }
+});
+
+test("the iOS, Android and phone/tablet browser stacks are the system faces, at their own weight", () => {
   const none = () => false;
   expect(resolveFontStack(DEFAULT_FONT_STACKS.android.ui, none)).toEqual({ family: "system-ui" });
   expect(resolveFontStack(DEFAULT_FONT_STACKS.android.mono, none)).toEqual({ family: "monospace" });
   expect(resolveFontStack(DEFAULT_FONT_STACKS.ios.ui, none)).toEqual({ family: "system-ui" });
   expect(resolveFontStack(DEFAULT_FONT_STACKS.ios.mono, none)).toEqual({ family: "monospace" });
+  expect(resolveFontStack(DEFAULT_FONT_STACKS.mobile.ui, none)).toEqual({ family: "system-ui" });
+  expect(resolveFontStack(DEFAULT_FONT_STACKS.mobile.mono, none)).toEqual({ family: "monospace" });
 });
 
 for (const [os, stack, mono] of [["ios", "system-ui", "ui-monospace"], ["android", "normal", "monospace"]] as const) {

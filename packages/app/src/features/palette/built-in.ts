@@ -1,5 +1,5 @@
 // The palette's built-in rows: every folder and session on every host, read from the Core.
-import { computed, type Accessor } from "nsh";
+import { type Accessor } from "nsh";
 import { navigate } from "../../app";
 import {
   folderName,
@@ -122,36 +122,23 @@ export function buildBuiltInRows(core: Core, archiveDemand: boolean): BuiltInRow
 
 const FOLDER_ACTIVITY_PRIORITY: ActivityState[] = ["needs_input", "failed", "usage_limited", "running", "attention"];
 
-const folderActivities = new WeakMap<HostStore, Map<string, Accessor<ActivityState | null>>>();
-
 /**
  * The most urgent activity among a folder's live sessions, settled: attention waits as
- * running while a session's subtree still works. Reactive; the palette follows it only while open,
- * and memoizes one computed pass per host and folder across its rows.
+ * running while a session's subtree still works. Reactive (it reads the host's signals) and a plain function: a
+ * `computed` cached here would belong to whichever row first read it and be disposed with that row, then answer its
+ * last value to every later row. A row that reads it more than once memoizes it with its own `computed`.
  */
 export function folderActivity(host: HostStore | undefined, directory: string): ActivityState | null {
   if (!host) return null;
-  let byDirectory = folderActivities.get(host);
-  if (!byDirectory) {
-    byDirectory = new Map();
-    folderActivities.set(host, byDirectory);
-  }
-  let activity = byDirectory.get(directory);
-  if (!activity) {
-    activity = computed(() => {
-      const catalog = host.sessions();
-      const inFolder = catalog.filter((session) => {
-        const dir = session.location.directory;
-        return !session.time.archived && (dir === directory || dir.startsWith(`${directory}/`));
-      });
-      // Descendants in other folders hold a parent's attention here without adding their own. The Core's rule: a
-      // session works while OpenCode runs it or it owns a running job of any kind.
-      const states = new Set(host.settledActivities(host.descendants(inFolder)).slice(0, inFolder.length));
-      return FOLDER_ACTIVITY_PRIORITY.find((state) => states.has(state)) ?? null;
-    });
-    byDirectory.set(directory, activity);
-  }
-  return activity();
+  const catalog = host.sessions();
+  const inFolder = catalog.filter((session) => {
+    const dir = session.location.directory;
+    return !session.time.archived && (dir === directory || dir.startsWith(`${directory}/`));
+  });
+  // Descendants in other folders hold a parent's attention here without adding their own. The Core's rule: a
+  // session works while OpenCode runs it or it owns a running job of any kind.
+  const states = new Set(host.settledActivities(host.descendants(inFolder)).slice(0, inFolder.length));
+  return FOLDER_ACTIVITY_PRIORITY.find((state) => states.has(state)) ?? null;
 }
 
 /** What a palette row can draw of a session's rolled-up bucket. */

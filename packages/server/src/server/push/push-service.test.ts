@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { createPushNotifications } from "./index.js";
@@ -61,8 +61,6 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-const createLogger = () => pino({ level: "silent" });
-
 function tokenFor(project: string, n: number): string {
   return `ExponentPushToken[${project}-${n}]`;
 }
@@ -103,6 +101,7 @@ function ticketsByToken(tickets: Record<string, Ticket>): (token: string) => Tic
 function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo {
   const requests: RecordedRequest[] = [];
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -130,7 +129,11 @@ function startFakeExpo(reply: (messages: ExpoMessage[]) => ExpoReply): FakeExpo 
 
 function createService(options: { baseUrl: string; accessToken?: string }) {
   const revoked: string[] = [];
-  const service = new PushService(createLogger(), (token) => revoked.push(token), options);
+  const service = new PushService(
+    createLogger({ level: "silent" }),
+    (token) => revoked.push(token),
+    options,
+  );
   return { service, revoked };
 }
 
@@ -284,7 +287,10 @@ describe("PushService default endpoint", () => {
       Response.json({ data: [{ status: "ok", id: "ticket" }] }),
     );
     try {
-      await new PushService(createLogger(), () => undefined).sendPush(tokensFor("a", 1), PAYLOAD);
+      await new PushService(createLogger({ level: "silent" }), () => undefined).sendPush(
+        tokensFor("a", 1),
+        PAYLOAD,
+      );
       expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
         ["https://exp.host/--/api/v2/push/send", "POST"],
       ]);
@@ -299,6 +305,7 @@ describe("push notifications through Expo", () => {
     const blocked = Promise.withResolvers<Response>();
     let requests = 0;
     const server = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: 0,
       fetch() {
@@ -312,10 +319,14 @@ describe("push notifications through Expo", () => {
       void server.stop(true);
     });
     const revoked: string[] = [];
-    const service = new PushService(createLogger(), (token) => revoked.push(token), {
-      baseUrl: `http://127.0.0.1:${server.port}`,
-      timeoutMs: 100,
-    });
+    const service = new PushService(
+      createLogger({ level: "silent" }),
+      (token) => revoked.push(token),
+      {
+        baseUrl: `http://127.0.0.1:${server.port}`,
+        timeoutMs: 100,
+      },
+    );
     await Promise.race([
       service.sendPush(tokensFor("a", 1), PAYLOAD),
       Bun.sleep(1_000).then(() => {
@@ -335,7 +346,7 @@ describe("push notifications through Expo", () => {
     const expo = startFakeExpo(expoLike(ticketsByToken({ [stale]: STALE_TICKET })));
     try {
       const pushNotifications = createPushNotifications({
-        logger: createLogger(),
+        logger: createLogger({ level: "silent" }),
         filePath,
         expo: { baseUrl: expo.baseUrl, accessToken: "expo-secret" },
       });

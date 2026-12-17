@@ -324,10 +324,17 @@ treating a warm inventory as a complete catalog. Never tunnel `/api/plugin` to a
 raw source specs can carry secrets.
 
 The daemon shares one bounded wait per service, folder and requested plugin, including the control
-folder used by host-wide plugin RPCs and the problem log. It polls every 250 ms
-for at most 20 s. A caller can leave on its own deadline or cancellation; a timed-out wait
+folder used by host-wide plugin RPCs and the problem log. It polls every 50 ms for the first two
+seconds (a cold control Location took 0.77 s on a scratch daemon, up to 1.4 s on the live host), then every
+250 ms, for at most 20 s. A caller can leave on its own deadline or cancellation; a timed-out wait
 reports `location_not_ready` without sending the call. The following call gets its own deadline.
 Do not retry plugin RPCs on `rpc.unavailable`: a Location can close after a mutation began.
+
+The control folder's wait starts when a socket opens, not at the app's first host-wide RPC
+(`OpenCodeBridge.warmControlFolder`, called from the socket's `open`), so it runs beside the
+encrypted handshake and the hello: the first reads that wait on it then find it done or nearly
+so. The start needs no admission, because it is the same shared wait with its bound, at most
+one start every five seconds however many sockets open, and it reports nothing.
 
 The bridge e2e and `test-utils/opencode-activation.ts` exercise this on isolated OpenCode with
 local plugins. Reproduce slow activation with delayed plugin setup, not with CPU burners.

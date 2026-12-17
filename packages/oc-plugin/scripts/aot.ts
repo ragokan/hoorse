@@ -3,7 +3,6 @@
 // install` runs this as `prepare`, and CI runs it after its scripts-free install. Nothing is written
 // when the schemas and settings are unchanged, and a regeneration replaces only the files that
 // differ, because OpenCode reloads the plugin whenever a file it imports changes.
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -35,7 +34,7 @@ const sources = [
 ].sort();
 
 function inputs() {
-  const hash = createHash("sha256");
+  const hash = new Bun.CryptoHasher("sha256");
   for (const name of [...sources, "scripts/aot.ts"])
     hash
       .update(name)

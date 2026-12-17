@@ -18,6 +18,7 @@ import {
   controlSizing,
   sizedValue,
   sizingClass,
+  sizingRadius,
   stepLineHeight,
 } from "../../../ui";
 import { touchLayout } from "../touch";
@@ -40,7 +41,7 @@ import { SessionHoverCard } from "./SessionHoverCard";
  * centred on the 22 pt title line (-5 top).
  */
 const KEBAB_BOX_CLASS = cx(
-  "items-center justify-center rounded-[6px] -mr-1",
+  "items-center justify-center rounded-(--radius-small) -mr-1",
   sizingClass("size", { touch: 32, pointer: 20 }),
   sizingClass("mt", { touch: -5, pointer: 0 }).replaceAll("mt-[-", "-mt-["),
 );
@@ -66,7 +67,7 @@ const ROW_CLASS = cx(
   "justify-start active:bg-surface2",
   sizingClass("py", { touch: 10.5, pointer: 11.5 }),
   sizingClass("pr", { touch: 6, pointer: 8 }),
-  sizingClass("rounded", { touch: 12, pointer: 9 }),
+  sizingRadius({ touch: "container", pointer: "legacy-9" }),
   ROW_PAD_CLASS,
   PRESSABLE_FOCUS_RING.inside,
 );
@@ -97,11 +98,7 @@ export function keysOf(actionId: string): string[] | undefined {
 }
 
 /** A session's row. */
-/**
- * `statusGrouped`: the row sits under a status group's header (Needs input, Working, ...), not Pinned. On touch its
- * second line then drops the status pill (the header and the dot say it) and ends with the age instead.
- */
-export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }) {
+export function SessionRow(props: { node: SessionNode }) {
   const state = useSidebar();
   const prefs = state.core.sidebar;
   const node = () => props.node;
@@ -331,16 +328,11 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                           </View>
                         </If>
                         <MetaRow branch={branch()} projectName={folder()} hostBadge={hostBadge()} />
-                        <If when={!(touchLayout() && props.statusGrouped)}>
-                          <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
-                            <StatusBadge
-                              label={model().label}
-                              variant={model().variant}
-                            />
-                          </View>
-                        </If>
+                        <View class="ml-auto shrink-0" testID="sidebar-workspace-status-chip">
+                          <StatusBadge label={model().label} variant={model().variant} />
+                        </View>
                         <If when={touchLayout()}>
-                          <View class={cx("shrink-0", props.statusGrouped && "ml-auto")}>
+                          <View class="shrink-0">
                             <Timestamp node={props.node} />
                           </View>
                         </If>
@@ -350,7 +342,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
                   <If when={shortcutNumber()}>
                     {(number) => (
                       <View class="absolute top-px right-0" testID={`sidebar-session-shortcut-${id()}`}>
-                        <View class="min-w-[18px] h-[18px] px-1 shrink-0 items-center justify-center rounded-sm border border-surface2 bg-surface0">
+                        <View class="min-w-[18px] h-[18px] px-1 shrink-0 items-center justify-center rounded-(--radius-legacy-2) border border-surface2 bg-surface0">
                           <UiText size="2xs" weight="medium" color="foreground-muted" style={{ lineHeight: 14 }}>
                             {String(number())}
                           </UiText>
@@ -364,7 +356,7 @@ export function SessionRow(props: { node: SessionNode; statusGrouped?: boolean }
             {/* The selected row's edge: 2.5 pt of the session's status colour at the sidebar's inner edge (the list's inset out), inset 10 pt. */}
             <If when={selected()}>
               <View
-                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-[3px]", `bg-${dotColor(model().bucket)}`, SELECTED_EDGE_CLASS)}
+                class={cx("absolute top-2.5 bottom-2.5 w-[2.5px] rounded-r-(--radius-legacy-3)", `bg-${dotColor(model().bucket)}`, SELECTED_EDGE_CLASS)}
                 testID={`sidebar-session-selected-edge-${id()}`}
               />
             </If>
@@ -487,7 +479,7 @@ function SessionPinButton(props: { actions: SessionActions }) {
       // The painted box stays the kebab's 20; the slop lifts its height to the press floor without widening the slot (cb7863397c).
       hitSlop={sidebarPinHitSlop()}
       testID={a.pinned() ? "sidebar-session-unpin" : "sidebar-session-pin"}
-      class={cx("size-5 items-center justify-center rounded-[6px] mr-0.5", hovered() && "bg-surface2")}
+      class={cx("size-5 items-center justify-center rounded-(--radius-small) mr-0.5", hovered() && "bg-surface2")}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={a.togglePin}
@@ -598,6 +590,7 @@ function SessionMenuItems(props: {
         label={a.archiving() ? "Archiving..." : "Archive"}
         leading={leading("archive")}
         pending={a.archiving()}
+        disabled={!a.online()}
         shortcut={props.selected() ? keysOf("session.archive") : undefined}
         testID={`sidebar-workspace-menu-archive-${id()}`}
         onSelect={a.archive}

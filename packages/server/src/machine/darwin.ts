@@ -25,25 +25,17 @@ export function memoryFromVmStatistics(
   return { total, used, wired, compressed };
 }
 
-export function darwinStatfsAbi(arch: "arm64" | "x64") {
-  // The SDK selects the modern inode layout through a different symbol on Intel.
-  return {
-    symbol: arch === "x64" ? ("statfs$INODE64" as const) : ("statfs" as const),
-    blockSize: 0,
-    blocks: 8,
-    freeBlocks: 16,
-  };
-}
+// Field offsets in the SDK's struct statfs with 64-bit inodes, which Apple silicon binds as plain `statfs`.
+const STATFS = { blockSize: 0, blocks: 8, freeBlocks: 16 };
 
 function load() {
-  const diskAbi = darwinStatfsAbi(process.arch === "x64" ? "x64" : "arm64");
   const lib = dlopen("/usr/lib/libSystem.B.dylib", {
     mach_timebase_info: { returns: "i32", args: ["ptr"] },
     mach_host_self: { returns: "u32", args: [] },
     host_statistics: { returns: "i32", args: ["u32", "i32", "ptr", "ptr"] },
     host_statistics64: { returns: "i32", args: ["u32", "i32", "ptr", "ptr"] },
     sysctlbyname: { returns: "i32", args: ["ptr", "ptr", "ptr", "ptr", "u64"] },
-    [diskAbi.symbol]: { returns: "i32", args: ["ptr", "ptr"] },
+    statfs: { returns: "i32", args: ["ptr", "ptr"] },
     getpagesize: { returns: "i32", args: [] },
     getloadavg: { returns: "i32", args: ["ptr", "i32"] },
     gethostuuid: { returns: "i32", args: ["ptr", "ptr"] },
@@ -144,11 +136,11 @@ function load() {
     if (lib.symbols.host_statistics64(host, 4, vm, count) !== 0)
       throw new Error("Cannot read machine memory statistics");
     const memory = memoryFromVmStatistics(vm, pageSize, total);
-    if (lib.symbols[diskAbi.symbol](dataVolume, volume) !== 0)
+    if (lib.symbols.statfs(dataVolume, volume) !== 0)
       throw new Error("Cannot read the data volume");
-    const blockSize = volume.readUInt32LE(diskAbi.blockSize);
-    const capacity = Number(volume.readBigUInt64LE(diskAbi.blocks)) * blockSize;
-    const free = Number(volume.readBigUInt64LE(diskAbi.freeBlocks)) * blockSize;
+    const blockSize = volume.readUInt32LE(STATFS.blockSize);
+    const capacity = Number(volume.readBigUInt64LE(STATFS.blocks)) * blockSize;
+    const free = Number(volume.readBigUInt64LE(STATFS.freeBlocks)) * blockSize;
     const disk = { total: capacity, free, used: Math.max(0, capacity - free) };
     return {
       model,

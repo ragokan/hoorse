@@ -44,7 +44,7 @@ trap 'rm -rf "$sandbox"' EXIT INT TERM
 tree="$sandbox/tree"
 bin="$sandbox/bin"
 mkdir -p "$tree/scripts" "$sandbox/client/src" "$bin" "$sandbox/home"
-cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
+cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/check-bundled-fonts.mjs" "$root/scripts/no-bundled-fonts.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
 cp "$root/nsh.json" "$root/trustme-theme.json" "$tree/"
 base_build=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$tree/nsh.json")
 beta_build_default=$(cd "$tree" && node scripts/channel.mjs beta --get build)
@@ -68,11 +68,13 @@ if [ -f nsh.json ]; then
 try:
   j = json.load(open("nsh.json"))
   print("NSH_MANIFEST:", j.get("name"), j.get("id"), j.get("build"))
+  print("NSH_CONDITIONS:", ",".join(j.get("resolve", {}).get("conditions", [])))
 except Exception:
   print("NSH_MANIFEST: unreadable")'
 fi
-# Leave a fake package for the scripts' post-package check (check-package-fakes.mjs): a bundle whose
-# executable is the name the stubbed plutil reports, and for Android an APK holding libnsh.so.
+# Leave a fake package for the scripts' post-package checks (check-package-fakes.mjs, check-bundled-fonts.mjs): a bundle
+# whose executable is the name the stubbed plutil reports, and for Android an APK holding libnsh.so. Only the macOS
+# package holds the bundled fonts, as the real builds do: iOS and Android resolve them away (hoorse-no-bundled-fonts).
 out= target= prev=
 for a in "$@"; do
   case "$prev" in
@@ -81,13 +83,15 @@ for a in "$@"; do
   esac
   prev=$a
 done
+fonts='Geist-Variable.woff2 GeistMono-Variable.woff2 Inter-Variable.woff2 OFL-Geist.txt OFL-Inter.txt'
 case "$target" in
   macos)
-    mkdir -p "$out/Fake.app/Contents/MacOS"
+    mkdir -p "$out/Fake.app/Contents/MacOS" "$out/Fake.app/Contents/Resources/nsh/assets/assets/fonts"
     printf 'stub' > "$out/Fake.app/Contents/MacOS/com.example.testapp"
-    printf '<plist/>\n' > "$out/Fake.app/Contents/Info.plist" ;;
+    printf '<plist/>\n' > "$out/Fake.app/Contents/Info.plist"
+    for f in $fonts; do printf 'stub' > "$out/Fake.app/Contents/Resources/nsh/assets/assets/fonts/$f"; done ;;
   ios|ios-simulator)
-    mkdir -p "$out/Fake.app"
+    mkdir -p "$out/Fake.app/nsh/assets"
     printf 'stub' > "$out/Fake.app/com.example.testapp"
     printf '<plist/>\n' > "$out/Fake.app/Info.plist" ;;
   android)
@@ -102,16 +106,22 @@ STUB
 cat > "$bin/bun" <<'STUB'
 #!/bin/sh
 case " $* " in
+  *" --revision "*) echo "1.5.0-canary.1+test"; exit 0 ;;
   *" build:binaries "*)
+    echo "BUN_BUILD_ARGS: $*"
     target=
     for a in "$@"; do target=$a; done
     mkdir -p "$HOORSE_BINARY_OUT_DIR"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/hoorse-$target"
+    printf 'stub' > "$HOORSE_BINARY_OUT_DIR/mcp-supervise-$target"
     exit 0 ;;
   *" prepare:protocol "*) exit 0 ;;
 esac
 echo "TESTIDENTITY123"
 STUB
+mkdir -p "$sandbox/home/.bun-canary/bin"
+cp "$bin/bun" "$sandbox/home/.bun-canary/bin/bun"
+chmod +x "$sandbox/home/.bun-canary/bin/bun"
 cat > "$bin/codesign" <<'STUB'
 #!/bin/sh
 case "$1" in
@@ -152,6 +162,8 @@ run_case() {
 run_case scripts/package-macos.sh --local
 expect_rc "macos --local succeeds" zero "$rc" "$out"
 expect_contains "macos --local exports LTO=off" "$out" "LTO=off"
+expect_not_contains "macos keeps the bundled fonts: no no-fonts condition" "$out" "hoorse-no-bundled-fonts"
+expect_contains "macos package is checked for its fonts" "$out" "bundled fonts and licences present"
 expect_contains "macos --local exports CODEGEN_UNITS=16" "$out" "CGU=16"
 expect_contains "macos --local exports CARGO_INCREMENTAL=1" "$out" "INC=1"
 expect_contains "macos --local defaults to macos-local" "$out" "--out artifacts/packages/macos-local"
@@ -165,6 +177,12 @@ run_case scripts/package-macos.sh
 expect_rc "macos default succeeds" zero "$rc" "$out"
 expect_contains "macos default exports no overrides" "$out" "LTO= CGU= INC="
 expect_contains "macos default goes to macos-next" "$out" "--out artifacts/packages/macos-next"
+expect_contains "macos default signs with the identity" "$out" "--sign TESTIDENTITY123"
+
+run_case scripts/package-macos.sh --no-sign
+expect_rc "macos --no-sign succeeds" zero "$rc" "$out"
+expect_contains "macos --no-sign lets nsh leave the app unsigned" "$out" "NSH_ARGS: package --target macos --id com.ragokan.hoorse --out artifacts/packages/macos-next"
+expect_contains "macos --no-sign points at --sign-only" "$out" "sign it with --sign-only"
 
 run_case scripts/package-macos.sh --bogus
 expect_rc "macos bad argument exits 2" two "$rc" "$out"
@@ -172,10 +190,22 @@ expect_rc "macos bad argument exits 2" two "$rc" "$out"
 run_case scripts/package-macos.sh a b
 expect_rc "macos two OUTs exit 2" two "$rc" "$out"
 
+run_case scripts/package-macos.sh --beta --no-sign
+expect_rc "macos beta with canary succeeds" zero "$rc" "$out"
+expect_contains "macos beta logs bun --revision" "$out" "package-macos: bun 1.5.0-canary.1+test"
+expect_contains "macos beta builds AOT hardened host binary" "$out" "BUN_BUILD_ARGS: run build:binaries --ad-hoc --aot --aot-harden=bounds-checks darwin-"
+extra_env="BUN_CANARY=/nonexistent/bun"
+run_case scripts/package-macos.sh --beta --no-sign
+expect_nonzero "macos beta without canary fails loudly" "$rc" "$out"
+expect_contains "macos beta missing-canary message" "$out" "needs the Bun 1.5 canary at /nonexistent/bun"
+extra_env=
+
 # --- package-mobile.sh: iOS targets -------------------------------------------------------------------------
 run_case scripts/package-mobile.sh ios-simulator --local --no-install
 expect_rc "ios-simulator --local succeeds" zero "$rc" "$out"
 expect_contains "ios-simulator --local exports LTO=off" "$out" "LTO=off"
+expect_contains "ios-simulator builds without the bundled fonts" "$out" "NSH_CONDITIONS: browser,hoorse-nsh-aot,hoorse-no-bundled-fonts"
+expect_contains "ios-simulator package is checked for no fonts" "$out" "no bundled fonts or licences"
 expect_contains "ios-simulator --local exports CODEGEN_UNITS=16" "$out" "CGU=16"
 expect_contains "ios-simulator --local exports CARGO_INCREMENTAL=1" "$out" "INC=1"
 
@@ -186,6 +216,7 @@ expect_contains "ios-simulator default exports no overrides" "$out" "LTO= CGU= I
 run_case scripts/package-mobile.sh ios-device --local --no-install
 expect_rc "ios-device --local succeeds" zero "$rc" "$out"
 expect_contains "ios-device --local exports LTO=off" "$out" "LTO=off"
+expect_contains "ios-device builds without the bundled fonts" "$out" "NSH_CONDITIONS: browser,hoorse-nsh-aot,hoorse-no-bundled-fonts"
 expect_contains "ios-device --local exports CODEGEN_UNITS=16" "$out" "CGU=16"
 
 run_case scripts/package-mobile.sh ios-device --local --install
@@ -197,6 +228,8 @@ expect_not_contains "ios-device refusal happens before nsh" "$out" "NSH_ARGS:"
 run_case scripts/package-mobile.sh android --no-install --local
 expect_rc "android --local succeeds" zero "$rc" "$out"
 expect_contains "android --local exports nothing" "$out" "NSH_ENV LTO= CGU= INC="
+expect_contains "android builds without the bundled fonts" "$out" "NSH_CONDITIONS: browser,hoorse-nsh-aot,hoorse-no-bundled-fonts"
+expect_contains "android package is checked for no fonts" "$out" "no bundled fonts or licences"
 expect_contains "android --local prints the ignored note" "$out" "ignored for android"
 
 run_case scripts/package-mobile.sh all --no-install --local

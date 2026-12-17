@@ -21,11 +21,11 @@ export const SHEET_BACKDROP_OPACITY = 0.52;
 /** A content-sized sheet's cap: 80 % of the window (`maxDynamicContentSize={windowHeight * 0.8}`). */
 export const FIT_CONTENT_MAX_HEIGHT = 0.8;
 /** The handle bar: 40 × 5 pt, radius 3, `foreground` at 22 % (the mockup's handle). A menu's pinned grabber and the tool sheet's bar take it too (presentation.tsx). */
-export const SHEET_HANDLE_BAR_CLASS = "h-[5px] w-[40px] self-center rounded-[3px] bg-foreground/22";
+export const SHEET_HANDLE_BAR_CLASS = "h-[5px] w-[40px] self-center rounded-(--radius-legacy-3) bg-foreground/22";
 /** The grabber: 10 pt above and below the 5 pt bar, a 25 pt band. */
 export const SHEET_GRABBER_CLASS = `my-[10px] ${SHEET_HANDLE_BAR_CLASS}`;
-/** The sheet's panel: `surface0` under 28 pt top corners and a 1 pt top hairline (`border-accent`, the mockup's ring). Menus and pickers take it too (presentation.tsx). */
-export const SHEET_SURFACE_CLASS = "rounded-t-[28px] border-t border-border-accent bg-surface0";
+/** The sheet's panel: `surface0` under 12 pt top corners and a 1 pt top hairline (`border-accent`, the mockup's ring). Menus and pickers take it too (presentation.tsx). */
+export const SHEET_SURFACE_CLASS = "rounded-t-(--radius-container) border-t border-border-accent bg-surface0";
 
 /** A snap point's height on a window `windowHeight` tall (gorhom measures shares against its container, the window). */
 export function snapPointHeight(point: SnapPoint, windowHeight: number): number {
@@ -85,7 +85,7 @@ export interface BottomSheetProps {
   dismissible?: boolean;
   /** The drag handle (`handleComponent`, default true): a 40 × 5 pt `bg-foreground/22` bar. */
   handle?: boolean;
-  /** The `surface0` panel with 28 pt top corners (`SheetBackground`, default true); false draws none (a clear sheet). */
+  /** The `surface0` panel with 12 pt top corners (`SheetBackground`, default true); false draws none (a clear sheet). */
   surface?: boolean;
   /**
    * While true, Escape and Android Back call `onBack` and the sheet stays (a sheet showing a pushed page: the
@@ -143,7 +143,7 @@ export function useSheetHiddenBottom(): () => number {
  * frame fills the whole panel (`SheetVisibleFrame`): it follows a drag natively, with no JS height state to lag
  * behind the panel, and the part below the visible bottom at a smaller detent is hidden there. The footer goes to
  * NSH's footer slot, which stays at the bottom of what shows at every detent and while a drag moves the panel.
- * The look is the compact sheet's: `surface0`, 28 pt top corners, the 40 × 5 handle, the 0.52 black backdrop when
+ * The look is the compact sheet's: `surface0`, 12 pt top corners, the 40 × 5 handle, the 0.52 black backdrop when
  * `backdropOpacity` asks for it.
  */
 export function BottomSheet(props: BottomSheetProps) {
@@ -178,11 +178,13 @@ export function BottomSheet(props: BottomSheetProps) {
   // The content-pan claim (contentPan === false): the wrapper answers every pan itself and
   // refuses termination, so the sheet's own pan never starts from the body. The grabber and any
   // header outside the wrapper still pan it.
+  // A caller that passes `contentPan` can switch it while open (the side panel sheet frees it on a tab whose body
+  // is one scroller): the claim exists then and answers only while `contentPan` is false.
   const contentClaim =
-    props.contentPan === false
+    props.contentPan !== undefined
       ? PanResponder.create({
-          onStartShouldSetPanResponder: () => true,
-          onMoveShouldSetPanResponder: () => true,
+          onStartShouldSetPanResponder: () => props.contentPan === false,
+          onMoveShouldSetPanResponder: () => props.contentPan === false,
           onPanResponderGrant: () => {},
           onPanResponderMove: () => {},
           onPanResponderRelease: () => {},

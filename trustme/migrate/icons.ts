@@ -1,10 +1,9 @@
 // The lucide icons the trustme agents use, from lucide v1.83.0 (ISC), vendored as icon nodes so the migration
 // renders a 256×256 PNG with macOS's sips without a package install. Add an icon here when an old appearance uses one.
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 
 export type LucideNode = readonly [tag: string, attrs: Readonly<Record<string, string>>];
 
@@ -163,7 +162,7 @@ function encodeRgbaPng(width: number, height: number, rgba: Buffer): Buffer {
     out.writeUInt32BE(data.length, 0);
     out.write(type, 4, "latin1");
     data.copy(out, 8);
-    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    out.writeUInt32BE(Bun.hash.crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
     return out;
   };
   const header = Buffer.alloc(13);
@@ -186,7 +185,11 @@ export function renderLucideIconPng(name: string, color: string, size = 256): Bu
     const input = join(work, "icon.svg");
     const output = join(work, "icon.bmp");
     writeFileSync(input, svg);
-    execFileSync("sips", ["-s", "format", "bmp", input, "--out", output], { stdio: "ignore" });
+    const rendered = Bun.spawnSync(["sips", "-s", "format", "bmp", input, "--out", output], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    if (rendered.exitCode !== 0) throw new Error(`sips exited with code ${rendered.exitCode}`);
     const image = readSipsBmp(readFileSync(output));
     if (image.width !== size || image.height !== size)
       throw new Error(

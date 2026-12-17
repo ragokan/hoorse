@@ -396,6 +396,12 @@ after disconnect, so accepted replay still needs snapshot repair in that case. A
 completion read cut off by disconnect also runs again. Replayed events still cost what they cost
 live: a completed execution rereads its messages, and a rename reloads the list.
 
+A host that comes online while its stream is idle, subscribing or disconnected holds its snapshot
+reads (the catalog, the marks, the watched folders' commands) until the stream's first `reset` or
+`resumed`, and then reads them once. That frame re-reads all of them and abandons any read already
+started, so reading at once on coming online asked everything twice and used only the second answers.
+A live, failed or `upstream_down` stream sends no such frame, and the host reads at once.
+
 ### What a reconnect reads besides the chat
 
 Accepted replay is not itself a reason to refetch event-backed data. Data that can change without
@@ -438,12 +444,19 @@ The host store keeps a bounded native replica on the device in two parts, so a c
 it before admission or network reads finish.
 
 - **The envelope** is one versioned value per host that seeds up to 500 active session records and
-  pending cards before the first sync. History's archive needs a connection. A cold start parses
+  pending cards before the first sync, with the time it was saved (`at`, the offline note's "last updated") and
+  the person it was saved for (`person`: Trustme's signed-in person, set by `HostStore.setPerson`; a replica of
+  another person is dropped before it shows). History's archive needs a connection. A cold start parses
   the value whole, so `REPLICA_CHARS` caps it at 1,572,864 characters. Reject incompatible formats,
   including old envelopes that may contain permission metadata or form defaults. A saved replay
   point needs the newest page of every chat its demand names, open or lingering. If trimming drops
   an oldest page the point needs, drop the point too. Keep Android cache data out of backups
   ([security](security.md#network-and-admission)).
+- **Kept values** are small, named values of the host beside the pages, `opencode-kept:<host>:<name>`
+  (`cache/kept-store.ts`, `HostStore.keep` / `kept`): Trustme's agents, people and automations, and a session's
+  last `work.state` (only when it has links or a repository). Each carries its person. At most 64 per host and
+  4 MiB together, 512 KiB each, the least recently saved first. `ExtResource` takes one and shows it until a read
+  answers (`showKept`): it never counts as current, so the resource still reads when the host is there.
 - **Stored pages** keep the newest retained page per chat outside the envelope: what a chat no
   screen shows keeps in memory, the newest 20 messages within about 512 KB, never more. Open from disk
   only if the page validates and its saved `time.updated` matches the catalog; verify it like a
@@ -461,7 +474,10 @@ Besides the open chats, memory keeps a hot set of tails: the root chats the
 unless its catalog entry moved meanwhile; a save stores the rest. None of them goes into the
 envelope unless the replay point names its chat. A save writes the envelope and only the stored pages
 that changed; every page write takes the envelope's writer fence. Host removal and password changes
-clear both parts and fence out older queued writes from other windows. Larger catalogs render their
+clear all three parts and fence out older queued writes from other windows. The hosts share one 100 MiB budget
+(`CACHE_BUDGET_CHARS`, characters of JSON, about bytes): a host's share is that over the number of hosts, split
+70% pages, 15% replica and 15% kept values, each also held to its usual cap, so one host alone keeps what it
+always did and six hosts give pages way first, the least recently opened chats going first. Larger catalogs render their
 saved slice while fetching the full list; they cannot resume from an incomplete replica. Explicitly
 loaded older history stays in memory under its session lease, not in this disk budget.
 

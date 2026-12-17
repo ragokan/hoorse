@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import {
   E2EE_DAEMON_HANDSHAKE_CLOSE_CODE,
   E2EE_DAEMON_RECORD_CLOSE_CODE,
@@ -17,7 +17,7 @@ import {
   type EncryptedSocket,
 } from "./encrypted-socket.js";
 
-const logger = pino({ level: "silent" });
+const logger = createLogger({ level: "silent" });
 
 class FakePhysicalSocket implements EncryptablePhysicalSocket {
   onMessage: (data: string | Buffer) => void = () => undefined;

@@ -1,5 +1,5 @@
 import { waitFor } from "../../../../test-utils/bun.js";
-import pino from "pino";
+import { createLogger } from "./logger.js";
 import { afterEach, expect, test } from "bun:test";
 import { createTestHoorseDaemon, type TestHoorseDaemon } from "./test-utils/hoorse-daemon.js";
 import { BunWebSocket } from "./test-utils/bun-websocket.js";
@@ -15,7 +15,7 @@ afterEach(async () => {
 async function daemonWithRecords() {
   const records: Record<string, unknown>[] = [];
   const daemon: TestHoorseDaemon = await createTestHoorseDaemon({
-    logger: pino(
+    logger: createLogger(
       { level: "info" },
       {
         write: (line: string) =>

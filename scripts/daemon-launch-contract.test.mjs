@@ -67,6 +67,43 @@ test("dev scripts listen where HOORSE_LISTEN says", { timeout: 60_000 }, async (
 });
 
 test(
+  "the dev daemon endpoint maps IPv4 loopback listens to 127.0.0.1",
+  { timeout: 60_000 },
+  async () => {
+    const resolve = async (environment) => {
+      const result = await runGroup(
+        [
+          "bash",
+          "-c",
+          'source "$1"; resolve_dev_daemon_endpoint',
+          "fixture",
+          join(repoRoot, "scripts/dev-home.sh"),
+        ],
+        {
+          env: {
+            ...process.env,
+            HOORSE_DEV_DAEMON_ENDPOINT: "",
+            ...environment,
+          },
+        },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+
+    assert.equal(await resolve({ HOORSE_LISTEN: "0.0.0.0:7001" }), "127.0.0.1:7001");
+    assert.equal(await resolve({ HOORSE_LISTEN: "127.0.0.1:7002" }), "127.0.0.1:7002");
+    assert.equal(
+      await resolve({
+        HOORSE_LISTEN: "127.0.0.1:7002",
+        HOORSE_DEV_DAEMON_ENDPOINT: "localhost:7003",
+      }),
+      "localhost:7003",
+    );
+  },
+);
+
+test(
   "a symlinked seed config stays independent when the dev launcher configures its listener",
   { timeout: 60_000 },
   async () => {

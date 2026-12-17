@@ -1,17 +1,17 @@
 // The Work card: Needs you, Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
-// surface (the popover adds the accent ring and the floating shadow).
+// surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
-import { effect, List, signal, View, type JSX } from "nsh";
+import { computed, effect, List, signal, View, type JSX } from "nsh";
 
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
 import { useRetainedPanelActive } from "../../app";
 import { ScrollArea, UiText, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
-import { SHADOW_CLASS } from "../../ui/tokens";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
 import { jumpToMessage } from "../timeline";
+import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
@@ -46,11 +46,11 @@ function SectionHeader(props: { label: string; note?: string }): JSX.Element {
   );
 }
 
-/** The gh footer: a 6 pt dot and GH_NOTE[gh], 12 pt muted. */
-function GhFooter(props: { note: string }): JSX.Element {
+/** The gh footer: a 6 pt dot and GH_NOTE[gh], 12 pt muted. The same row says the last read failed (`stale`). */
+function GhFooter(props: { note: string; testID?: string }): JSX.Element {
   return (
-    <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID="work-gh-note">
-      <View class="size-[6px] shrink-0 rounded-full bg-foreground-muted" />
+    <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID={props.testID ?? "work-gh-note"}>
+      <View class="size-[6px] shrink-0 rounded-(--radius-round) bg-foreground-muted" />
       <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.note}
       </UiText>
@@ -74,15 +74,10 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const active = useRetainedPanelActive();
   // Touch sizing on the phone sheet (the mockup's .touch), and wherever touch is the primary pointer.
   const touch = () => props.variant === "sheet" || controlSizing() === "touch";
-  /** Which links are unfolded (memory only). */
-  const unfolded = signal<ReadonlySet<string>>(new Set());
+  /** Which links are unfolded: kept per session on this device (card-state.ts), so a remount keeps them. */
+  const unfolded = () => unfoldedLinks(props.hostId, props.sessionId);
   const moreOpen = signal(false);
-  const toggleLink = (ref: string) => {
-    const next = new Set(unfolded());
-    if (next.has(ref)) next.delete(ref);
-    else next.add(ref);
-    unfolded.set(next);
-  };
+  const toggleLink = (ref: string) => toggleLinkUnfolded(props.hostId, props.sessionId, ref);
   effect(() => {
     // A retained tab that is hidden does not poll `work.state`.
     if (props.variant === "tab" && !active()) return;
@@ -98,8 +93,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     folder: core.host(props.hostId)?.session(props.sessionId)?.location.directory ?? "",
     sessionId: props.sessionId,
   });
-  const needs = () => model().needs();
-  const links = () => model().links();
+  // Memos of this body (the shared model derives with plain accessors, store.ts).
+  const needs = computed(() => model().needs());
+  const links = computed(() => model().links());
   const state = () => model().state();
   const repo = () => state()?.repo ?? null;
   const ghNote = () => model().ghNote();
@@ -108,10 +104,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const hasRepo = () => repo() !== null;
   const surface = () => {
     if (props.variant === "tab" || props.variant === "sheet") return "grow";
-    return cx(
-      "w-[240px] shrink-0 rounded-[10px] border bg-surface1",
-      props.variant === "popover" ? cx("border-border-accent-over-page", SHADOW_CLASS.lg) : "border-border-over-page",
-    );
+    // The column sits on the page: no fill of its own, only the hairline. The popover floats over the transcript, so it
+    // keeps the lowest surface that still separates it from the page, inside the same hairline, and no shadow.
+    return cx("min-h-0 w-[240px] shrink rounded-(--radius-legacy-10) border border-border-over-page", props.variant === "popover" ? "bg-surface1" : "bg-surface0");
   };
   const padding = () => (props.variant === "tab" || props.variant === "sheet" ? "px-[10px] py-[6px]" : "p-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {
@@ -201,6 +196,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
         </View>
       </If>
       <If when={ghNote()}>{(note) => <GhFooter note={note()} />}</If>
+      <If when={model().stale()}>
+        <GhFooter note="Out of date, trying again" testID="work-stale-note" />
+      </If>
     </ScrollArea>
   );
 }
@@ -212,6 +210,7 @@ function emptyWork(): WorkModel {
     needs: () => [],
     links: () => [],
     state: () => null,
+    stale: () => false,
     ghNote: () => null,
     count: () => 0,
     hasContent: () => false,
@@ -231,7 +230,7 @@ export function WorkCard(props: WorkCardProps): JSX.Element {
     return host ? workModel(host, props.sessionId) : emptyWork();
   };
   return (
-    <If when={model().hasContent()}>
+    <If when={model().hasContent() && workCardStateReady()}>
       <WorkBody hostId={props.hostId} sessionId={props.sessionId} variant={props.variant} onNavigate={props.onNavigate} />
     </If>
   );

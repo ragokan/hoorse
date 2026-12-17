@@ -152,8 +152,8 @@ test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone i
     const app = await open(FIXTURE_APP, { platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
     await app.waitFor("id:launch-cover", { state: "gone" }).catch(() => {});
     const drawerOpen = () =>
-      app.count("id:sidebar-search") > 0 &&
-      (app.layout("id:sidebar-search")?.x ?? 999) >= 0 &&
+      app.count("id:sidebar-history") > 0 &&
+      (app.layout("id:sidebar-history")?.x ?? 999) >= 0 &&
       (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
     await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"), { timeout: 40_000 });
     if (!drawerOpen()) {
@@ -170,10 +170,10 @@ test("at Mac 1280 the Hosts picker is 309x116 at x71 on a 36 pitch; on a phone i
   }
 });
 
-test("weights: the host picker rows are 500", async () => {
+test("weights: the host picker rows are 450", async () => {
   const app = await open(FIXTURE_APP, WINDOW);
   await openPicker(app);
-  expect(app.spanStyle("id:sidebar-host-row-local >> text:studio").fontWeight).toBe(500);
-  expect(app.spanStyle("id:sidebar-host-row-local >> text:127.0.0.1:3737").fontWeight).toBe(500);
+  expect(app.spanStyle("id:sidebar-host-row-local >> text:studio").fontWeight).toBe(450);
+  expect(app.spanStyle("id:sidebar-host-row-local >> text:127.0.0.1:3737").fontWeight).toBe(450);
   app.dispose();
 });

@@ -118,7 +118,7 @@ function ClientSections(props: { clients: readonly ConnectedClient[] }) {
 function LiveDot(props: { live: boolean }) {
   return (
     <View class="size-4 items-center justify-center">
-      <View class={cx("size-2 rounded-full", props.live ? "bg-status-dot-success" : "border-[1.5px] border-foreground/30")} />
+      <View class={cx("size-2 rounded-(--radius-round)", props.live ? "bg-status-dot-success" : "border-[1.5px] border-foreground/30")} />
     </View>
   );
 }

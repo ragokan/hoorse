@@ -120,6 +120,8 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Use its own release tag for mobile behavior and the pinned OpenCode tag for the server contract.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
+- Font smoothing: macOS `auto` draws text about a third heavier than `antialiased` at the same weight (body ink, measured at 1x). The code face's stack snaps 350 and 450 to a neighbouring face where SF Mono does not resolve (Menlo on the build Mac), so its weights keep their old numbers. NSH's plain `Text` with no weight class draws 400 whatever `fontWeight.normal` says; only class-based text follows the table. Measure ink per glyph in a frame before moving a weight token.
+- Bundled fonts are Mac (and desktop web) only: `registerFont` of a `?url` asset is async, so `App.tsx` awaits `prepareBundledFonts()` before `mount`: it reads `Storage` and registers only the saved bundled choice(s) before the first frame (System registers none; Settings picks register on demand). Static imports of all fonts made every Mac launch pay for all three (46–59 ms vs 26–30 ms first frame); lazy registration after mount swaps fonts visibly. NSH names a font by its name-table family (Inter 4.1 is "Inter Variable", not "Inter"), so resolve bundled choices from the registered family. iOS and Android bundle no font: `package-mobile.sh` adds the `hoorse-no-bundled-fonts` resolve condition (`scripts/no-bundled-fonts.mjs`), so `#bundled-font-files` is `font-files-none.ts` and no asset ships; `check-bundled-fonts.mjs --none` checks it. Packages built with a bare `nsh package` (not the script) would still carry the files.
 
 - NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
   when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
@@ -130,6 +132,18 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   holds dozens of repositories, and the pill once read status plus 200 commits from each on every file
   write (about 280 s of daemon CPU a minute of writes). Coalesce file events, read only what is shown,
   gate on the app being visible, and pin the RPC count with a test (`features/git/dev/pill-reads.test.tsx`).
+
+- Message IDs do not sort in transcript order: automation prompts are `msg_aut_*` (after every `msg_2…`)
+  and a queued prompt keeps its admission ID. Order messages by their place in `timeline.messageIDs()`
+  or the index, never by comparing IDs. The chat outline rail did, and its marked tick stuck on the
+  prompt before the first automation prompt for the rest of the chat
+  (`features/timeline/outline/model.ts`, `MessagesRailEntry.tsx` holds one).
+- A notification has to name its audience, not just its event. A subagent is a session like any other
+  to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
+  `32e31cc`) paged the user for a child until it read `parentID`. Route a child's attention to its
+  root: a `needs_user` item waits in the root's Work card, a permission or human-only form pages once under
+  the root's name, a question goes to the parent agent ([notifications](docs/notifications.md)). Test a
+  new push with a child and a root side by side.
 
 ## Working with agents
 
@@ -192,9 +206,8 @@ files. Trial-merge, verify the combined tree, then land.
 Use an ephemeral daemon and private home for Machine measurements. Sampling needs macOS, not the
 installed Hoorse or OpenCode services. Match Activity Monitor totals within one refresh; its Memory
 Used is independent of App Memory, Wired and Compressed, and % CPU for a process scales to one core.
-The Darwin SDK uses the same modern statfs layout on both supported architectures but binds a
-different symbol on Intel. A local SDK cross-compile checks the layout; it does not replace a native
-or Rosetta runtime check.
+Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
+`machine/darwin.ts`); Hoorse supports Apple silicon only, so there is no Intel symbol branch.
 
 - Before building release artifacts, and after restoring or deleting shared source, delete the
   generated `packages/*/dist`, then run `bun run build:shared` and `bun run typecheck`: ordinary
@@ -380,6 +393,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 
 ## Tooling gotchas
 
+- `rb.sh --pull <path>` resolves the path from the command's directory, not the worktree root. Run from
+  `packages/app` and pull `artifacts/x.png`. A wrong path fails rsync and makes `rb.sh` exit 1 after the
+  tests passed.
 - The stash list is shared by every worktree of a repository, and `git stash push -- <path>` with
   nothing to stash creates no entry, so a following `git stash pop` applies another agent's stash.
   **Never use `git stash`** in agent work: commit, write a patch (`git diff > file.patch`), or leave
@@ -402,8 +418,11 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
-- `bun run lint` (oxlint) prints nothing on success.
+- `bun run lint` (Bun lint) prints nothing on success.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
+- The canary Bun reports version `1.5.0` for every build: key a cache on `Bun.revision` too. An AOT binary
+  ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
+  its launchd plist.
 - Use the [CI-pinned Bun](docs/development.md#prerequisites) for release builds. NSH's
   `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
   unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then

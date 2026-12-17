@@ -1,5 +1,6 @@
 // The timeline: a session's messages, Markdown, reasoning, tool calls, turn footers and the pending
 // permission and question cards. Mounted by the session frame (src/features/session). See README.md.
+export { flushReadingPositions } from "./stream/reading-memory";
 export { AgentStreamView, type AgentStreamController, type AgentStreamViewProps } from "./stream/agent-stream-view";
 export { Markdown, type MarkdownImageContext, type MarkdownProps } from "./markdown/markdown";
 export { hasPendingInputs, PendingInputs, type PendingInputsProps } from "./cards/pending-inputs";

@@ -19,6 +19,7 @@ import {
   TOOLTIP_DELAY,
   UiText,
 } from "../ui";
+import { weightClass } from "../../ui/design/weights";
 import { contentOwnsTopLeft, hasTopLeftWindowControls, headerLeadingInset } from "../window/chrome";
 import { ownsWindowChromeCorner, WindowChromeRegion, type WindowChromeCorners } from "../window/region";
 
@@ -166,7 +167,7 @@ export function SidebarToggleButton(props: SidebarToggleButtonProps) {
  * wide in a 14 × 10 box, the last 7 pt, rounded, `foreground-secondary` (the mockup's `.tbtn .i`).
  */
 function MobileMenuIcon() {
-  const line = "h-[1.5px] rounded-full bg-foreground-secondary";
+  const line = "h-[1.5px] rounded-(--radius-round) bg-foreground-secondary";
   return (
     <View class="pointer-events-none h-[10px] w-[14px] items-start justify-between">
       <View class={cx(line, "w-[14px]")} />
@@ -301,7 +302,7 @@ export function CompactHeader(props: CompactHeaderProps) {
           <View class={cx("min-w-0 flex-1 items-stretch", phone && "px-1")}>
             <If
               when={!props.loading}
-              else={<View class="h-[22px] w-[140px] max-w-full rounded-full bg-surface3 opacity-25" />}
+              else={<View class="h-[22px] w-[140px] max-w-full rounded-(--radius-control) bg-surface3 opacity-25" />}
             >
               <If when={props.leading} else={
                 <>
@@ -484,7 +485,7 @@ export function PageLayout(props: PageLayoutProps) {
   const titleRow = () =>
     !isCompact() && props.title !== undefined ? (
       <View class="mb-6 flex-row items-center justify-between gap-4" testID={props.titleTestID}>
-        <Text class={cx("ml-1 font-medium text-foreground", textSize["4xl"])} testID="page-title">
+        <Text class={cx("ml-1 text-foreground", weightClass("medium"), textSize["4xl"])} testID="page-title">
           {props.title}
         </Text>
         {props.actions}

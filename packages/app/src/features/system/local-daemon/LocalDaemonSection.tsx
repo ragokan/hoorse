@@ -5,7 +5,7 @@ import { signal, Text, View } from "nsh";
 import { pollWhileAppDataActive } from "../../../app";
 import { CoreContext } from "../../../core";
 import { extDaemon } from "../../../core/ext";
-import { Alert, bookText, Button, cx, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, textSize, toast, UiText } from "../../../ui";
+import { Alert, bookText, Button, codeFontStyle, cx, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, textSize, toast, UiText, weightClass } from "../../../ui";
 import { DESKTOP_PROFILE } from "./desktop-profile";
 import { useDesktopSettings } from "./desktop-settings-ui";
 import { describeReachability, type ReachabilityRow } from "./local-daemon-reachability";
@@ -105,7 +105,7 @@ function ExternalDaemonNotice(props: { status: LocalDaemonStatus | null }) {
           </UiText>
           <Each of={commands()}>
             {(command) => (
-              <Text style={{ userSelect: "text" }} class={cx("font-mono text-foreground", textSize.sm)}>
+              <Text style={{ ...codeFontStyle(), userSelect: "text" }} class={cx("font-mono text-foreground", textSize.sm)}>
                 {command()}
               </Text>
             )}
@@ -178,7 +178,7 @@ export function LocalDaemonSection() {
               testID={`desktop-local-daemon-reachable-${row().id}`}
               label={row().label}
               hint={
-                <Text style={{ userSelect: "text" }} class={cx("mt-1 text-foreground-muted", textSize.sm, bookText() && "font-book")}>
+                <Text style={{ userSelect: "text" }} class={cx("mt-1 text-foreground-muted", textSize.sm, bookText() && weightClass("book"))}>
                   {row().value}
                 </Text>
               }

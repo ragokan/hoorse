@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import pino from "pino";
+import { createLogger, type Logger } from "./logger.js";
 import { waitFor } from "../../../../test-utils/bun.js";
 import { createRootLogger } from "./logger.js";
 import { problemFromPinoLine } from "./problem-log/pino-line.js";
@@ -526,9 +526,9 @@ interface SessionLogLine {
 }
 
 /** The daemon's session lifecycle log lines, which are the only place a session's identity shows. */
-function captureSessionLogs(): { logger: pino.Logger; lines: SessionLogLine[] } {
+function captureSessionLogs(): { logger: Logger; lines: SessionLogLine[] } {
   const lines: SessionLogLine[] = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "trace" },
     {
       write(chunk) {
@@ -721,7 +721,7 @@ test(
 
 test("a client that stops pinging, as a suspended phone does, is closed at its lease without a problem", async () => {
   const lines: { level: number; msg: string }[] = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "info" },
     { write: (chunk: string) => void lines.push(JSON.parse(chunk)) },
   );

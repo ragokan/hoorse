@@ -19,7 +19,7 @@ export function HostStatusDot(props: { host: HostStore | undefined; testID?: str
     <View
       accessible
       accessibilityLabel={formatConnectionStatus(status())}
-      class={`size-2 rounded-full ${DOT_CLASS[status()]}`}
+      class={`size-2 rounded-(--radius-round) ${DOT_CLASS[status()]}`}
       testID={props.testID}
     />
   );

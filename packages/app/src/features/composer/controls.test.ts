@@ -235,7 +235,7 @@ test("the launcher drops a remembered model absent from the catalog, whatever th
             providers: () => [
               { id: "opendesign", name: "OpenDesign" },
               { id: "claude-agent", name: "Claude Agent" },
-              { id: "azure", name: "Azure" },
+              { id: "openai", name: "OpenAI" },
             ],
             state: () => "ready" as const,
             error: () => null,
@@ -246,7 +246,7 @@ test("the launcher drops a remembered model absent from the catalog, whatever th
         }) as never,
       directory: () => "/repo",
       disabled: () => false,
-      selection: () => ({ hostId: "h", agent: "build", model: { providerID: "azure", id: "gpt-6.2-sol" } as never }),
+      selection: () => ({ hostId: "h", agent: "build", model: { providerID: "openai", id: "gpt-6.2-sol" } as never }),
       onSelectionChange: () => {},
     });
   for (const defaultModel of [undefined, { providerID: "claude-agent", id: "claude-opus-5-5" }]) {

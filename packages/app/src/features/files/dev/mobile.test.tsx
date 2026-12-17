@@ -5,6 +5,7 @@
 //   nsh test src/features/files/dev/mobile.test.tsx
 //   scripts/device-test.sh android src/features/files/dev/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { isDeviceOptionRejection } from "../../../testing/device-options";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -24,7 +25,7 @@ async function launch(size: typeof PHONE | typeof IPAD): Promise<App> {
   try {
     app = await open(ENTRY, { ...size, storage });
   } catch (error) {
-    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    if (!isDeviceOptionRejection(error)) throw error;
     app = await open(ENTRY, { platform: size.platform, storage });
   }
   await app.waitFor("id:placeholder-session");
@@ -44,16 +45,18 @@ async function openFiles(size: typeof PHONE | typeof IPAD): Promise<App> {
 
 const sheetOpen = (app: App) => app.shows("id:side-panel-sheet-header");
 
-test("android phone: the panel is a sheet; the toolbar, its buttons and the tab row's + are touch-sized", async () => {
+test("android phone: the panel is a sheet; the filter and its two buttons share one row of 32 pt boxes (44 pt press areas), the + is 28", async () => {
   using app = await openFiles(PHONE);
   expect(sheetOpen(app)).toBe(true);
   expect(app.shows("id:side-panel-column")).toBe(false);
-  // The toolbar is one touch target tall (BAR_HEIGHT), its buttons 44 points square.
-  expect(box(app, "files-pane-header").height).toBe(44);
+  // The sheet draws the filter and the two buttons on one row, under 48 points, with 32 point boxes beside the field.
+  expect(box(app, "files-pane-header").height).toBeLessThanOrEqual(48);
   for (const id of ["files-hidden-toggle", "files-refresh"]) {
-    expect(box(app, id).width).toBe(44);
-    expect(box(app, id).height).toBe(44);
+    expect(box(app, id).width).toBe(32);
+    expect(box(app, id).height).toBe(32);
+    expect(box(app, id).y).toBeGreaterThanOrEqual(box(app, "files-pane-header").y);
   }
+  expect(box(app, "files-filter").y).toBeLessThan(box(app, "files-refresh").y + 32);
   // The + is as tall as a tab and square on every layout (buttonControlHeight.xs).
   expect(box(app, "side-panel-new-tab").width).toBe(28);
   expect(box(app, "side-panel-new-tab").height).toBe(28);
@@ -85,17 +88,20 @@ test("android phone: a file opens in the sheet with its touch toolbar; the heade
   await app.waitFor("id:file-sheet-copy-path", { state: "gone" });
 });
 
-test("android phone: a file tab has its close cross (drawn without hover on touch), and closing the tab returns to Files", async () => {
+test("android phone: a file tab has its close cross (drawn without hover on touch), and closing the tab hands over to Git", async () => {
   using app = await openFiles(PHONE);
   await app.press("label:package.json");
   await app.waitFor("role:tab[package.json]");
   // Drawn on touch without hover (tab-row.tsx showClose = closable && (isHovered || isNative || isCompact)): the
-  // device run's screenshot shows it; here it has its 20 point frame in the tab, and the fixed Files tab has none.
+  // device run's screenshot shows it; here it has its 20 point frame in the tab, and the fixed Files and Git tabs have none.
   expect(app.layout("role:tab[package.json]")?.height).toBe(28);
   expect(app.layout("label:Close package.json")?.width).toBe(20);
   expect(app.shows("label:Close Files")).toBe(false);
+  expect(app.shows("label:Close Git")).toBe(false);
   await app.press("label:Close package.json");
   await app.waitFor("role:tab[package.json]", { state: "gone" });
+  await app.waitUntil(() => app.accessibility("id:side-panel-tab-git")?.selected === true);
+  await app.press("role:tab[Files]");
   await app.waitFor("id:file-explorer-pane");
   expect(app.shows("id:file-sheet-actions")).toBe(false);
 });
@@ -109,8 +115,10 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   await app.waitFor("id:file-explorer-row-4-copy-path");
   await app.drop();
   expect(app.accessibility("id:file-explorer-row-4")?.selected).toBe(true);
-  for (const key of ["open-file", "copy-path", "copy-relative-path"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
+  for (const key of ["open-file", "copy-path", "copy-relative-path", "delete"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
   for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(false);
+  // Delete is one touch target tall (44 pt) in the sheet.
+  expect(box(app, "file-explorer-row-4-delete").height).toBe(44);
   await app.press("id:file-explorer-row-4-copy-relative-path");
   await app.waitUntil(() => app.clipboard() === "package.json");
   // A folder has no Open file, and collapses once it is open.
@@ -118,9 +126,35 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   await app.waitFor("id:file-explorer-row-2-copy-path");
   await app.drop();
   expect(app.shows("id:file-explorer-row-2-open-file")).toBe(false);
+  // Delete is offered on a folder row too, one touch target tall.
+  expect(app.shows("id:file-explorer-row-2-delete")).toBe(true);
+  expect(box(app, "file-explorer-row-2-delete").height).toBe(44);
   // Nor Zed: the editors are the Mac app's (the platform contract), though a headless phone run's
   // runtime is a Mac (`process.platform`).
   for (const key of ["open-in-zed", "reveal"]) expect(app.shows("id:file-explorer-row-2-" + key)).toBe(false);
+});
+
+test("android phone: Delete in the long-press menu asks in a sheet with the Trash wording, Cancel keeps the file, Move to Trash removes it", async () => {
+  using app = await openFiles(PHONE);
+  await app.host.send("files.delete-moves-to-trash", { enabled: true });
+  const openDelete = async () => {
+    await app.dragAndHold("id:file-explorer-row-4", { x: 0, y: 0 }, { hold: 600 });
+    await app.waitFor("id:file-explorer-row-4-delete");
+    await app.drop();
+    await app.press("id:file-explorer-row-4-delete");
+    await app.waitFor("id:confirm-dialog");
+  };
+  await openDelete();
+  expect(app.texts()).toContain("Move package.json to the Trash?");
+  expect(app.texts()).toContain("You can restore it from the Trash.");
+  expect(app.texts()).toContain("Move to Trash");
+  await app.press("id:confirm-dialog-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(app.shows("label:package.json")).toBe(true);
+  await openDelete();
+  await app.press("id:confirm-dialog-confirm");
+  await app.waitUntil(() => !app.shows("label:package.json"));
+  await app.waitFor("text:Moved package.json to the Trash");
 });
 
 test("android phone: a result of the filter opens its file in the sheet", async () => {
@@ -163,9 +197,15 @@ for (const size of [PHONE, SPLIT_VIEW]) {
 for (const size of [IPAD, IPAD_LANDSCAPE]) {
   test("ipad " + size.width + "×" + size.height + ": the toolbar is touch-sized and the file's actions follow the presentation", async () => {
     using app = await openFiles(size);
-    // A touch device keeps its 44 point controls at any width (touchPrimaryPointer).
-    expect(box(app, "files-pane-header").height).toBe(44);
-    expect(box(app, "files-hidden-toggle").width).toBe(44);
+    // The sheet (the narrower iPad) takes the phone's one-row 32 point toolbar; the column keeps the touch device's
+    // 44 point controls (touchPrimaryPointer).
+    if (sheetOpen(app)) {
+      expect(box(app, "files-pane-header").height).toBeLessThanOrEqual(48);
+      expect(box(app, "files-hidden-toggle").width).toBe(32);
+    } else {
+      expect(box(app, "files-pane-header").height).toBe(44);
+      expect(box(app, "files-hidden-toggle").width).toBe(44);
+    }
     await app.press("label:package.json");
     await app.waitFor("id:file-code-viewer");
     expect(box(app, "file-panel-bar").height).toBe(44);

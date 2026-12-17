@@ -66,9 +66,11 @@ test("the row menu, the rename sheet and the Command Center, drawn", async () =>
   await app.screenshot(`artifacts/mobile/${name}/sidebar-rename-sheet.png`);
   await app.press("id:sidebar-session-rename-modal-ses_fx_idle-cancel");
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-modal-ses_fx_idle-input"));
-  // The sheet leaves the drawer open on a phone.
-  await app.waitFor("id:sidebar-search");
-  await app.press("id:sidebar-search");
+  // The sheet leaves the drawer open on a phone; Settings' Search button opens the Command Center.
+  await app.waitFor("id:sidebar-settings");
+  await app.press("id:sidebar-settings");
+  await app.waitFor("id:settings-search");
+  await app.press("id:settings-search");
   await app.waitFor("id:command-center-input");
   await app.wait(600);
   await app.screenshot(`artifacts/mobile/${name}/command-center.png`);
@@ -101,13 +103,13 @@ test("the touch floor: a press 6 dp inside the Machine row's bottom edge opens M
 // The touch floor must not steal from a neighbour (goodie 04B fix): the 44 dp footer boxes stay clear of every other
 // pressable, and a press in a nav row's own 40 dp box opens that row (its 2 dp slop overlaps the next row's by 4 dp,
 // each tap landing on one). A press at Add project's right edge opens Add project, not Usage.
-test("the touch floor: a press in the Search row's bottom 4 dp opens Search, not History", async () => {
+test("the touch floor: a press in the History row's bottom 4 dp opens History, not Automations", async () => {
   const app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
-  const search = app.layout("id:sidebar-search")!;
-  await app.press("id:sidebar-search", { position: { x: search.width / 2, y: search.height - 4 } });
-  await app.waitFor("id:command-center-input", { timeout: 10_000 });
+  const history = app.layout("id:sidebar-history")!;
+  await app.press("id:sidebar-history", { position: { x: history.width / 2, y: history.height - 4 } });
+  await app.waitUntil(() => /"kind"\s*:\s*"history"/.test(route(app)), { timeout: 10_000 });
   app.dispose();
 });
 
@@ -134,33 +136,33 @@ test("the touch floor: a press 2 dp inside the Add project icon's right edge ope
 
 // Strip mode (a window under 600 dp tall) shows the nav as a horizontal strip of icon buttons: contiguous
 // horizontally, with clear space above and below. The strip's slop is vertical only, so a press at the
-// Search button's right edge opens Search and a press 6 dp above it reaches it. The device harness fills
+// History button's right edge opens History and a press 6 dp above it reaches it. The device harness fills
 // the screen, so strip mode needs a short wm size (the 411short runner token); at native height there is
 // no strip and these tests skip.
-async function stripSearch(app: App) {
+async function stripHistory(app: App) {
   await app.waitFor("id:sidebar-nav-strip", { timeout: 3_000 }).catch(() => undefined);
-  return app.shows("id:sidebar-nav-strip") ? app.layout("id:sidebar-search")! : null;
+  return app.shows("id:sidebar-nav-strip") ? app.layout("id:sidebar-history")! : null;
 }
 
-test("the touch floor: a press 2 dp inside the Search strip button's right edge opens Search", async () => {
+test("the touch floor: a press 2 dp inside the History strip button's right edge opens History", async () => {
   const app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
-  const search = await stripSearch(app);
-  if (!search) { app.dispose(); return; }
-  await app.press("id:sidebar-search", { position: { x: search.width - 2, y: search.height / 2 } });
-  await app.waitFor("id:command-center-input", { timeout: 10_000 });
+  const history = await stripHistory(app);
+  if (!history) { app.dispose(); return; }
+  await app.press("id:sidebar-history", { position: { x: history.width - 2, y: history.height / 2 } });
+  await app.waitUntil(() => /"kind"\s*:\s*"history"/.test(route(app)), { timeout: 10_000 });
   app.dispose();
 });
 
-test("the touch floor: a press 6 dp above the Search strip button opens Search", async () => {
+test("the touch floor: a press 6 dp above the History strip button opens History", async () => {
   const app = await open(FIXTURE_APP, { platform: "android" });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 15_000 });
   await showSidebar(app);
-  const search = await stripSearch(app);
-  if (!search) { app.dispose(); return; }
-  await app.press("id:sidebar-search", { position: { x: search.width / 2, y: -6 } });
-  await app.waitFor("id:command-center-input", { timeout: 10_000 });
+  const history = await stripHistory(app);
+  if (!history) { app.dispose(); return; }
+  await app.press("id:sidebar-history", { position: { x: history.width / 2, y: -6 } });
+  await app.waitUntil(() => /"kind"\s*:\s*"history"/.test(route(app)), { timeout: 10_000 });
   app.dispose();
 });
 

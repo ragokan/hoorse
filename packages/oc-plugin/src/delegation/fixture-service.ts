@@ -30,6 +30,8 @@ export interface FixtureOptions {
   autoArchiveAfterMs?: number;
   automations?: boolean;
   fullCodeMode?: boolean;
+  /** Turn on OpenCode's experimental `todowrite` tool (off by default). */
+  todo?: boolean;
   shadowDiscovery?: boolean;
   gateLaunchValidation?: boolean;
   gateChildPrompt?: boolean;
@@ -132,6 +134,7 @@ function fixtureConfig(base: OpenCodeConfig, options: FixtureOptions): OpenCodeC
     experimental: {
       ...(options.subagentDepth === null ? {} : { subagent_depth: options.subagentDepth ?? 8 }),
       ...(options.fullCodeMode ? { full_codemode: true } : {}),
+      ...(options.todo ? { todo: true } : {}),
       location_idle_timeout: options.idleTimeout ?? "10 minutes",
     },
   };

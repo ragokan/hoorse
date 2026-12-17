@@ -233,7 +233,7 @@ export function composerSelection(input: {
 
 // ---- the model picker ----
 
-export type ModelProviderBrand = "architect" | "azure" | "bifrost" | "claude" | "gemini" | "openai" | "opencode" | "opendesign";
+export type ModelProviderBrand = "claude" | "gateway" | "gemini" | "openai" | "opencode" | "opendesign";
 
 const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["claude-agent", "claude"],
@@ -243,18 +243,17 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   // OpenCode's free and Go providers share OpenCode's mark.
   ["opencode", "opencode"],
   ["opencode-go", "opencode"],
-  // Azure (the models.dev ID) and its deployment providers (azure-image, azure-mai, azure-westus3, azure-cognitive-services): Azure's "A".
-  ["azure", "azure"],
   // OpenDesign (open-design.ai), as in `opendesign/glm-5.4`.
   ["opendesign", "opendesign"],
-  // Architect Inference (inference.ai.exchange), as in `architect/deepseek-v4.1-flash-1214`.
-  ["architect", "architect"],
-  // Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`.
-  ["bifrost", "bifrost"],
+  // The AI Gateway: `gomodel`, and `bifrost` for old sessions (`bifrost/deepseek-v4.1-flash`).
+  ["gomodel", "gateway"],
+  ["bifrost", "gateway"],
 ]);
 
-/** The mark a provider's models show (an `Icon` name). */
-export function modelProviderBrand(providerID: string | undefined): ModelProviderBrand {
-  if (providerID?.startsWith("azure-")) return "azure";
-  return (providerID && BRAND_BY_PROVIDER.get(providerID)) || "opencode";
+/** The display name OpenCode config gives the gateway provider. */
+const GATEWAY_NAME = "AI Gateway";
+
+/** The mark a provider's models show (an `Icon` name): by provider ID, or by display name where the caller has it. */
+export function modelProviderBrand(providerID: string | undefined, providerName?: string): ModelProviderBrand {
+  return (providerID && BRAND_BY_PROVIDER.get(providerID)) || (providerName === GATEWAY_NAME ? "gateway" : "opencode");
 }

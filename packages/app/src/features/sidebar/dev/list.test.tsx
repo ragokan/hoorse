@@ -17,7 +17,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
   // The remote host's row sits well below the fold (65 pt rows); the list mounts it after the first frame.
   await app.waitUntil(() => app.texts().includes("Build box"), { timeout: 5_000 });
   const texts = app.texts();
-  for (const text of ["New session", "History", "Search", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
+  for (const text of ["New session", "History", "Automations", "Machine", "SESSIONS", "Aurora", "harbor-api"])
     expect(texts).toContain(text);
   // Rows: title, compact time and the status pill; the remote host's rows carry its badge.
   expect(texts).toContain("Explain the event bus");
@@ -48,7 +48,7 @@ test("a generated initial scales from its badge: 13.5 pt on the 22 pt pointer ba
     expect(app.layout(selector)?.width).toBe(tile);
     const letter = app.spanStyle(`${selector} >> text:/^A$/ >> nth=0`);
     expect(letter.fontSize).toBe(font);
-    expect(letter.fontWeight).toBe(600);
+    expect(letter.fontWeight).toBe(550);
     app.dispose();
   }
 });
@@ -147,10 +147,10 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("id:sidebar-session-row-ses_fx_parent");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_parent")?.selected === true);
   expect(edge("ses_fx_parent")).toBe("#5ad4e6ff");
-  // Idle: the idle dot's yellow.
+  // Idle: the neutral idle dot (Monokai Pro Darker: #b4b4b4), not the accent yellow.
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
-  expect(edge("ses_fx_idle")).toBe("#fce566ff");
+  expect(edge("ses_fx_idle")).toBe("#b4b4b4ff");
   // Done starts collapsed: open it so the row marked done stays listed.
   await app.press("id:sidebar-status-group-done");
   await app.waitFor("id:sidebar-session-row-ses_fx_done");
@@ -160,7 +160,7 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("role:menuitem[Mark as done]");
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_idle"));
   await app.waitUntil(() => (app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label ?? "").endsWith("Done"));
-  await app.waitUntil(() => edge("ses_fx_idle") === "#97949bff");
+  await app.waitUntil(() => edge("ses_fx_idle") === "#8e8e8eff");
   app.dispose();
 });
 
@@ -351,9 +351,9 @@ test("a collapsed status group shows its row count at the right end of the heade
     expect(box.x).toBeGreaterThan(label.x + label.width);
     // Muted, tabular body text, the same size as the label or one step smaller, and never under 12 pt.
     const style = app.spanStyle(`${count} >> text:12`);
-    expect(style.color).toBe("#97949bff");
+    expect(style.color).toBe("#8e8e8eff");
     expect(style.fontSize).toBe(countSize);
-    expect(style.fontWeight).toBe(400);
+    expect(style.fontWeight).toBe(350);
     const labelStyle = app.spanStyle(`${done} >> text:Done`);
     expect(style.fontSize).toBeLessThanOrEqual(labelStyle.fontSize);
     expect(style.fontSize).toBeGreaterThanOrEqual(12);

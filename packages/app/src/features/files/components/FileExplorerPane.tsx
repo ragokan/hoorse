@@ -8,7 +8,7 @@
 import { cleanup, computed, effect, List, untracked, View, signal, type ListRef } from "nsh";
 import { hostReadState, useCore } from "../../../core";
 import { BookTextProvider, ContextMenu, FileIcon, Icon, Pressable, SCROLLBAR_THEME, SearchField, type SearchFieldHandle, Spinner, toast, UiText, cx, type ColorToken, type IconName } from "../../../ui";
-import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelShowing, type SidePanelScope } from "../../../app";
+import { addFileToChat, canAddToChat, directoryEditorOpener, isNative, sidePanelPresentation, sidePanelShowing, type SidePanelScope } from "../../../app";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { releaseFilterKeyboard } from "../logic/filter-keyboard";
 import { escapeExplorerPath } from "../logic/paths";
@@ -41,7 +41,7 @@ import {
   setExpandedPathsForFolder,
   toggleExplorerShowHiddenFiles,
 } from "../state/explorer";
-import { beginTreeDrag, cancelTreeDrag, createFolderFileDragPayload, finishTreeDrag, treeDrag, type TreeDrag } from "../../composer/folder-drag";
+import { createFolderFileDragPayload } from "../../composer/folder-drag";
 import { FILE_ACTIONS_MENU_WIDTH, FileActionMenuItems, fileActions, folderFileActions } from "./file-actions-menu";
 import { FileFilterResults } from "./filter-results";
 import {
@@ -109,13 +109,6 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
   const filter = signal("");
   const refreshing = signal(false);
   let listRef: ListRef | undefined;
-  const dragSource = Symbol();
-  effect(() => {
-    // The active tab survives collapsing the column. The drag needs the panel itself to be shown.
-    if (props.active() && sidePanelShowing(scope)) return;
-    const drag = untracked(treeDrag);
-    if (drag?.source === dragSource) cancelTreeDrag(drag);
-  });
 
   const isDirectoryLoading = (path: string) => {
     const s = state();
@@ -332,13 +325,13 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
       </UiText>
       <View class="flex-row items-center gap-2">
         <If when={showBackFromError()}>
-          <Pressable class="rounded-full border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
+          <Pressable class="rounded-(--radius-control) border border-border px-3 py-1" accessibilityLabel="Back" onPress={handleBackFromError}>
             <UiText color="foreground-muted" weight="semibold">
               {"Back"}
             </UiText>
           </Pressable>
         </If>
-        <Pressable class="rounded-full border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
+        <Pressable class="rounded-(--radius-control) border border-border px-3 py-1" accessibilityLabel="Retry" testID="files-retry" onPress={handleRetry}>
           <UiText color="foreground-muted" weight="semibold">
             {"Retry"}
           </UiText>
@@ -362,39 +355,50 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
     </View>
   );
 
+  /** In the phone sheet the filter and the two buttons share one row (36 pt instead of two rows at 44 and 60). */
+  const sheet = () => sidePanelPresentation() === "sheet";
+  const SHEET_TOOL_FRAME = 32;
+  const SHEET_TOOL_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };
+  const toolbarControls = () => (
+    <ToolbarControls>
+      <ToolbarButton
+        label={showHiddenFiles() ? "Hide hidden files" : "Show hidden files"}
+        icon={showHiddenFiles() ? "eye" : "eye-off"}
+        selected={!showHiddenFiles()}
+        hitSlop={sheet() ? SHEET_TOOL_SLOP : explorerToolbarHitSlop("left")}
+        frame={sheet() ? SHEET_TOOL_FRAME : undefined}
+        testID="files-hidden-toggle"
+        onPress={handleToggleHiddenFiles}
+      />
+      <ToolbarButton
+        label={refreshing() ? "Refreshing files" : "Refresh files"}
+        icon="rotate-cw"
+        disabled={refreshing()}
+        hitSlop={sheet() ? SHEET_TOOL_SLOP : explorerToolbarHitSlop("right")}
+        frame={sheet() ? SHEET_TOOL_FRAME : undefined}
+        testID="files-refresh"
+        onPress={handleRefresh}
+      >
+        <View class="h-4 w-4 items-center justify-center">
+          <If when={refreshing()} else={<IconGlyph name="rotate-cw" size={paneContentToolbarIconSize()} />}>
+            <Spinner size={paneContentToolbarIconSize()} color="foreground-muted" />
+          </If>
+        </View>
+      </ToolbarButton>
+    </ToolbarControls>
+  );
   const tree = () => (
     <View class="relative min-w-0 flex-1">
-      <PaneContentToolbar
-        class="flex-row items-center justify-end bg-surface-sidebar"
-        style={{ paddingRight: paneContentToolbarTrailingPadding("glyph") }}
-        testID="files-pane-header"
-      >
-        <ToolbarControls>
-          <ToolbarButton
-            label={showHiddenFiles() ? "Hide hidden files" : "Show hidden files"}
-            icon={showHiddenFiles() ? "eye" : "eye-off"}
-            selected={!showHiddenFiles()}
-            hitSlop={explorerToolbarHitSlop("left")}
-            testID="files-hidden-toggle"
-            onPress={handleToggleHiddenFiles}
-          />
-          <ToolbarButton
-            label={refreshing() ? "Refreshing files" : "Refresh files"}
-            icon="rotate-cw"
-            disabled={refreshing()}
-            hitSlop={explorerToolbarHitSlop("right")}
-            testID="files-refresh"
-            onPress={handleRefresh}
-          >
-            <View class="h-4 w-4 items-center justify-center">
-              <If when={refreshing()} else={<IconGlyph name="rotate-cw" size={paneContentToolbarIconSize()} />}>
-                <Spinner size={paneContentToolbarIconSize()} color="foreground-muted" />
-              </If>
-            </View>
-          </ToolbarButton>
-        </ToolbarControls>
-      </PaneContentToolbar>
-      <View class="flex-row px-3 py-2">
+      <If when={!sheet()}>
+        <PaneContentToolbar
+          class="flex-row items-center justify-end bg-surface-sidebar"
+          style={{ paddingRight: paneContentToolbarTrailingPadding("glyph") }}
+          testID="files-pane-header"
+        >
+          {toolbarControls()}
+        </PaneContentToolbar>
+      </If>
+      <View class={sheet() ? "flex-row items-center gap-1 py-1.5 pl-3 pr-1" : "flex-row px-3 py-2"} testID={sheet() ? "files-pane-header" : undefined}>
         <SearchField
           value={filter()}
           onChange={(value) => filter.set(value)}
@@ -404,8 +408,8 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
           testID="files-filter"
           clearTestID="files-filter-clear"
         />
-      </View>
-      <If
+        <If when={sheet()}>{toolbarControls()}</If>
+      </View>      <If
         when={filter().trim() && props.active()}
         else={
           <View class="min-h-0 flex-1" testID="files-tree-area">
@@ -438,7 +442,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps) {
                     isExpanded={row().entry.kind === "directory" && expandedPaths().has(row().entry.path)}
                     isSelected={selectedEntryPath() === row().entry.path}
                     loading={row().entry.kind === "directory" && isDirectoryLoading(row().entry.path)}
-                    dragSource={dragSource}
+                    shown={props.active() && sidePanelShowing(scope)}
                     onEntryPress={handleEntryPress}
                     onSelectEntry={handleSelectEntry}
                     onCollapseDirectory={handleCollapseDirectory}
@@ -494,13 +498,14 @@ function IconGlyph(props: { name: IconName; size?: number; color?: ColorToken })
 }
 
 interface TreeRowItemProps {
-  dragSource: symbol;
   scope: SidePanelScope;
   row: () => ExplorerTreeRow;
   index: () => number;
   isExpanded: boolean;
   isSelected: boolean;
   loading: boolean;
+  /** The tab is the active one and the panel is shown. */
+  shown: boolean;
   onEntryPress: (entry: ExplorerEntry) => void;
   onSelectEntry: (entry: ExplorerEntry) => void;
   onCollapseDirectory: (path: string) => void;
@@ -512,15 +517,10 @@ function TreeRowItem(props: TreeRowItemProps) {
   const depth = () => props.row().depth;
   const isDirectory = () => entry().kind === "directory";
   const testID = () => `file-explorer-row-${props.index()}`;
-  // The pan drives the session's drag preview and delivers the file through its drop sink.
-  // Touch keeps the Add to chat menu.
-  let drag: TreeDrag | null = null;
-  function cancelDrag() {
-    if (drag) cancelTreeDrag(drag);
-    drag = null;
-  }
-  cleanup(cancelDrag);
-  const canDragFolderFile = () => !isNative && entry().kind === "file" && canAddToChat(props.scope);
+  // The drag carries the file to the session, which delivers it through its drop sink. Touch keeps the Add to chat menu.
+  // Hiding the panel (or switching tab) mid-drag must end the drag: a hidden row gets no release, so NSH would never
+  // end it. A row that stops being a source (no dragValue) ends its drag, and nothing is dropped.
+  const canDragFolderFile = () => props.shown && !isNative && entry().kind === "file" && canAddToChat(props.scope);
   const items = () => {
     const current = entry();
     // Add to chat goes to the session showing this folder (FolderAddToChat); with none, no item.
@@ -547,32 +547,17 @@ function TreeRowItem(props: TreeRowItemProps) {
     >
       <View
         class="min-w-0"
-        onMoveShouldSetResponderCapture={(_, gesture) =>
-          canDragFolderFile() && (Math.abs(gesture.dx) > 6 || Math.abs(gesture.dy) > 6)}
-        onResponderGrant={(e) => {
-          if (!canDragFolderFile()) return;
-          drag = beginTreeDrag({
-            source: props.dragSource,
-            payload: createFolderFileDragPayload({
-              serverId: props.scope.hostId,
-              folderId: props.scope.folder,
-              path: entry().path,
-            }),
-            name: entry().name,
-            origin: { x: e.pageX, y: e.pageY },
-          });
-          return true;
-        }}
-        onResponderMove={(e) => {
-          if (!drag) return;
-          drag.panX.set(e.pageX - drag.origin.x);
-          drag.panY.set(e.pageY - drag.origin.y);
-        }}
-        onResponderRelease={(e) => {
-          if (drag) finishTreeDrag({ x: e.pageX, y: e.pageY }, drag);
-          drag = null;
-        }}
-        onResponderTerminate={cancelDrag}
+        dragValue={
+          canDragFolderFile()
+            ? createFolderFileDragPayload({ serverId: props.scope.hostId, folderId: props.scope.folder, path: entry().path })
+            : undefined
+        }
+        dragPreview={
+          <View class="flex-row items-center gap-1.5 rounded-(--radius-small) border border-border bg-surface2 px-2 py-1" testID="tree-drag-preview">
+            <FileIcon fileName={entry().name} size={14} />
+            <UiText size="sm">{entry().name}</UiText>
+          </View>
+        }
       >
         <Pressable
           highlight="sidebar"

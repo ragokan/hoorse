@@ -107,7 +107,7 @@ const NOTIFICATION: Record<"info" | "warning" | "error", { tone: string; icon: I
 export function Notification(props: { level: "info" | "warning" | "error"; message: string }) {
   const config = () => NOTIFICATION[props.level];
   return (
-    <View class={cx("overflow-hidden rounded-[10px] border", config().tone)} testID="notification">
+    <View class={cx("overflow-hidden rounded-(--radius-legacy-10) border", config().tone)} testID="notification">
       <View class="px-[11px] py-2">
         <View class="flex-row items-start gap-2">
           <View class="mt-0.5 shrink-0">
@@ -129,6 +129,8 @@ export function Notification(props: { level: "info" | "warning" | "error"; messa
 
 /** A long message shows this much until "Show more". */
 const PREVIEW_HEIGHT = 240;
+/** The gap above the Show more control once the message is open. */
+const PREVIEW_TOGGLE_GAP = 8;
 
 /**
  * The "Show more"/"Show less" control's press slop: it grows downward by the height the label drew at (`labelHeight`, measured:
@@ -149,12 +151,16 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
   const expanded = () => !!props.lifted || (env ? env.view.isUserMessageExpanded(props.itemId) : looseExpanded());
   // The control sits under the text it opens: its bottom edge holds (triggerEdge "bottom").
   let toggleNode: ViewRef | undefined;
+  const overflowing = signal(false);
+  let contentHeight = 0;
   const toggle = () => {
     const apply = () => (env ? env.view.toggleUserMessage(props.itemId) : looseExpanded.set(!looseExpanded()));
-    if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "bottom", apply });
+    // Opening reveals the content already laid out past the clip and adds the control's gap: the
+    // control moves down by that much in the same commit, so the hold can scroll it back at once.
+    const shift = overflowing() ? (expanded() ? -1 : 1) * (Math.max(0, contentHeight - PREVIEW_HEIGHT) + PREVIEW_TOGGLE_GAP) : 0;
+    if (env && toggleNode) env.view.requestDisclosureHold({ trigger: toggleNode, edge: "bottom", apply, shift });
     else apply();
   };
-  const overflowing = signal(false);
   const labelHeight = signal(0);
   return (
     <>
@@ -164,7 +170,10 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
           onLayout={(event) => {
             const height = event.bounds.size.height;
             // A hidden panel lays out at zero height, which says nothing about the message.
-            if (height > 0) overflowing.set(height > PREVIEW_HEIGHT);
+            if (height > 0) {
+              contentHeight = height;
+              overflowing.set(height > PREVIEW_HEIGHT);
+            }
           }}
         >
           {props.children as never}
@@ -179,7 +188,7 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
             toggleNode = node;
           }}
           // The label's own box: the margin of an open message stays outside it, so its height is the label's.
-          style={{ alignSelf: "flex-start", marginTop: expanded() ? 8 : 0 }}
+          style={{ alignSelf: "flex-start", marginTop: expanded() ? PREVIEW_TOGGLE_GAP : 0 }}
           onLayout={(event) => labelHeight.set(event.bounds.size.height)}
         >
           <Button
@@ -199,7 +208,7 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
 }
 
 /** `AttachmentFrame`: an image's preview: radius 10, 1 pt `borderAccentOverPage` like a file chip, clipped, dimmed while pressed. */
-const ATTACHMENT_FRAME = "overflow-hidden rounded-[10px] border border-border-accent-over-page active:opacity-80";
+const ATTACHMENT_FRAME = "overflow-hidden rounded-(--radius-legacy-10) border border-border-accent-over-page active:opacity-80";
 
 function attachmentPill(attachment: UserMessageAttachment): { icon: IconName; title: string; subtitle: string } {
   switch (attachment.type) {
@@ -218,8 +227,8 @@ function attachmentPill(attachment: UserMessageAttachment): { icon: IconName; ti
 function AttachmentLabel(props: { attachment: UserMessageAttachment }) {
   const content = () => attachmentPill(props.attachment);
   return (
-    <View class="min-h-[34px] max-w-full flex-row items-center gap-2 rounded-[10px] border border-border-accent-over-page bg-surface1 py-[4px] pl-[5px] pr-3">
-      <View class="size-6 items-center justify-center rounded-md bg-surface3">
+    <View class="min-h-[34px] max-w-full flex-row items-center gap-2 rounded-(--radius-legacy-10) border border-border-accent-over-page bg-surface1 py-[4px] pl-[5px] pr-3">
+      <View class="size-6 items-center justify-center rounded-(--radius-small) bg-surface3">
         <Icon name={content().icon} size={14} color="foreground-secondary" />
       </View>
       <UiText size="note" class="min-w-0 shrink" numberOfLines={1}>
@@ -292,7 +301,7 @@ export function UserMessage(props: UserMessageProps) {
           </View>
         ) : null}
         {hasText() ? (
-          <View class={automation() ? "min-w-0 shrink rounded-md bg-surface2 p-3" : "min-w-0 shrink rounded-2xl rounded-br-[5px] bg-surface2 px-[14px] py-2"}>
+          <View class={automation() ? "min-w-0 shrink rounded-(--radius-small) bg-surface2 p-3" : "min-w-0 shrink rounded-(--radius-container) rounded-br-(--radius-legacy-5) bg-surface2 px-[14px] py-2"}>
             <MessagePreview itemId={props.itemId} lifted={findMark() !== null}>
               {/* `UiText size="content" selectable` (the bubble's line, 1.55, on every platform), with the text's layout: while Find's mark is in it, the stream view scrolls the mark's lines into view (`revealTextRange`). */}
               <Text

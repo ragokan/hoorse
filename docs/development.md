@@ -2,13 +2,30 @@
 
 ## Prerequisites
 
-Use the Bun and Node versions CI pins in [scripts/ci-local.ts](../scripts/ci-local.ts)
-(`BUN` and `NODE`). Install dependencies with `bun install --frozen-lockfile`, then run
+Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
+pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the Bun 1.5 build
+recorded in [scripts/bun-canary.json](../scripts/bun-canary.json) (`bun --revision`): CI installs it
+under `~/.cache/hoorse/tools`, and release packaging uses `~/.bun-canary/bin/bun`. A package script
+runs the first `bun` on PATH, so put the canary's directory ahead of `~/.bun/bin` in a shell that builds,
+lints or typechecks this repo. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
-[test runners](testing.md#runners), Knip, Oxlint and the client and protocol TypeScript watchers:
-Node uses less memory for lint and TypeScript watch. The NSH app installs separately in
+[test runners](testing.md#runners), Knip and the client and protocol TypeScript watchers:
+Node uses less memory for TypeScript watch. The NSH app installs separately in
 `packages/app` (`bun install` there) and needs the `nsh` toolchain; see `packages/app/AGENTS.md`.
+
+### Which Bun runs what
+
+What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
+and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
+
+- **Code inside OpenCode.** OpenCode 2.5.1, the latest release, embeds Bun 1.4.4
+  (`BUN_BE_BUN=1 opencode --revision`), so the oc-plugin's in-process code runs there. Its `@types/bun`
+  stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
+  (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
+  `packages/protocol` and `packages/client` use no Bun APIs: the app, the browser and OpenCode load them.
+- **`packages/server`'s types.** `@types/bun` has no 1.5 release (`bun-types` publishes daily canaries,
+  which would be a new dependency), so the server typechecks against 1.4.4.
 
 Run `bun run update-deps:check` to preview current releases and `bun run update-deps` to
 update the workspace manifests, including overrides, and install them. Taze's
@@ -144,6 +161,9 @@ instance's local credential. Put an admission password in `HOORSE_PASSWORD`, nev
 bun run build:binaries -- darwin-arm64
 bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64
 ```
+
+`darwin-arm64` is the only release target: Hoorse ships for Apple silicon Macs, and Bun 1.5 compiles only
+the platform it runs on. `build-binaries.ts` rejects any other target.
 
 Release builds need a signing identity; isolated smoke builds use `--ad-hoc`. CI's `daemon-e2e` job
 runs [smoke-binary.test.ts](../scripts/smoke-binary.test.ts), which builds the host's binary that way

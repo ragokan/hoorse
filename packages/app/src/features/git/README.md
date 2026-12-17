@@ -1,10 +1,13 @@
 # Git
 
-The side panel's **Changes** tab: a closable tab kind (`registerPanelTabKind`, kind `changes`, one
-per panel through `CHANGES_RESOURCE_KEY`), opened by the composer's `+N −M` pill (or by a caller
-through `openChangesTab` / `openRepository`). It shows the repositories in or around the session
-folder, the selected repository's uncommitted files grouped Staged / Changes / Untracked, and the
-selected file's diff. Commit box, branch button, sync actions, history and commit diff are
+The side panel's fixed **Git** tab: the `changes` tab kind (`registerPanelTabKind`, kind `changes`)
+that the shell maps to the fixed `git` tab after Files (`GIT_TAB_ID`), so it is always present, not
+closable and shown on every folder and session panel. The composer's `+N −M` pill and the Work
+card's Repository rows focus it through `openChangesTab` / `openRepository` instead of adding a
+closable tab; a saved panel holding the old closable `changes` tab migrates to the fixed tab on
+load. It shows the repositories in or around the session folder (or "Not a Git repository"), the
+selected repository's uncommitted files grouped Staged / Changes / Untracked, and the selected
+file's diff. Commit box, branch button, sync actions, history and commit diff are
 **Track C's** components, mounted through the slots in `contracts.ts`; when they are not
 registered the tab shows a compact commits-ahead list and leaves the toolbar to the repo switcher.
 
@@ -14,12 +17,13 @@ registerGitFeature(); // src/features/index.ts, after the fixed tabs
 
 ## Files
 
-- `register.tsx` — registers the `changes` tab kind (title "Changes", icon `git-branch`, resource
-  key `CHANGES_RESOURCE_KEY`, persisted, closable).
+- `register.tsx` — registers the `changes` tab kind (title "Git", icon `git-branch`, tooltip
+  "Changes, commits and branches"; the fixed tab after Files).
 - `changes-tab.tsx` — the one owner of the selected repository (`state.ts` per panel scope). Reads
   `git.repos` for the folder, `git.status` for the selected root, `git.commits` for the commits
-  ahead (the "ahead" part of the pill's numbers). Applies an explicit `target.repoRoot` once (from
-  the pill or `openRepository`); the repo switcher can then choose another repository. Re-reads on
+  ahead (the "ahead" part of the pill's numbers). An explicit repository root (from the pill or
+  `openRepository`) is set as the scope's selection before the tab focuses; the repo switcher can
+  then choose another repository. Reads only while the tab is active and the app is visible. Re-reads on
   host events and reconnects (`refetch` keeps the current value on screen, so a list does not blank
   on each event).
 - `changes-body.tsx` — toolbar, repo switcher (UI `Select` when several repos), the branch-mode
@@ -56,8 +60,8 @@ session scope and lands on the only repository with changes when discovery says 
 OpenCode's native `vcs.diff` single-folder read stays for a folder that is exactly one repository's
 root. For a folder holding repositories (or a subfolder of one) a reader (`logic/pill.ts`) sums the
 repositories' **uncommitted** lines from `git.status`; the pill never reads commits, so commits ahead
-of the base count in the single-repo pill but not in a folder-of-repositories sum (the open Changes
-tab shows them, labelled). A folder with no git provider at all (a parent of checkouts) therefore
+of the base count in the single-repo pill but not in a folder-of-repositories sum (the open Git tab
+shows them, labelled). A folder with no git provider at all (a parent of checkouts) therefore
 still gets a pill.
 
 The reader is bounded because a folder like `~/coding` holds dozens of repositories and the pill
@@ -70,7 +74,7 @@ is live in every visible folder:
 - File writes (`filesystem.changed`) are coalesced: one `git.status` sweep 2 s after the last write
   and at most 10 s into an unbroken stream. A sweep reads the repositories known to be dirty, then a
   rotating slice of at most six clean ones (16 reads a sweep, four at a time, 32 repositories a folder).
-- The Changes tab and Track C's components (`shared.ts` `useGitEvents`/`gitSource`) read only while the
+- The Git tab and Track C's components (`shared.ts` `useGitEvents`/`gitSource`) read only while the
   tab is shown and the app is visible. File writes re-read the working tree's status after a burst
   (1 s / 5 s: the tab, the commit box, the sync actions) and the commits on a slower beat (5 s / 30 s:
   the tab's ahead summary and the history section; a commit made outside the app shows no event of its
@@ -82,7 +86,10 @@ Run from `packages/app` with `nsh test`:
 
 - `src/features/git/dev/logic.test.ts` — parsePatch, unified/split rows, hideWhitespace, groupFiles,
   tree rows, repo totals, initial repo choice.
-- `src/features/git/dev/changes.test.tsx` — pill → Changes tab, list and diff, stage/unstage/discard
+- `src/features/git/dev/git-tab.test.tsx` — the fixed Git tab row (Files, Git, +), no close control,
+  the pill focusing it without a duplicate, the non-repository empty state and no git reads while
+  unselected.
+- `src/features/git/dev/changes.test.tsx` — pill → Git tab, list and diff, stage/unstage/discard
   with confirmation, diff controls, nested repositories with switcher and summed pill, explicit
   repo root, offline, not-a-repository, phone drill-in, stage/unstage all by section, tree
   presentation, binary / too-large / empty / error diff states, repository and status errors with

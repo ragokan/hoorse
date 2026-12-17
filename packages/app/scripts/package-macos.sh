@@ -21,20 +21,15 @@
 # condition. Its nsh.json is made by scripts/channel.mjs from nsh.json for the build only, as the beta's is. It carries
 # Hoorse's version and build unless --beta-build N puts it on the beta train. Trustme has no bundled hoorse-beta CLI.
 #
-# A host with no Developer ID builds with --no-sign (an ad hoc signature) and the app is signed where the identity is:
+# A host with no Developer ID builds with --no-sign and the app is signed where the identity is. NSH 0.9 signs the app
+# ad hoc without --sign; NSH 0.10 leaves it unsigned (the channel builds below still sign ad hoc themselves), and
+# --sign-only adds the Developer ID signature:
 #   scripts/package-macos.sh --sign-only "Hoorse Beta.app"
 #   scripts/package-macos.sh --sign-only "Trustme.app"
 #
 # --local (opt-in, for local rebuilds only): package with CARGO_PROFILE_RUNNER_LTO=off,
 # CARGO_PROFILE_RUNNER_CODEGEN_UNITS=16 and CARGO_INCREMENTAL=1, which rebuild much faster than the
 # default fat LTO over one codegen unit. The result is not the build that gets installed or benchmarked.
-#
-# A warm release package (no --local) still relinks the fat-LTO runner: ~100 s here and for the iOS simulator. The nsh
-# CLI rewrites .nsh/rust-describe/*/main.rs with the same bytes on every package, and cargo's freshness check is
-# mtime-based (https://github.com/longbridge/nsh/issues/5362). Content fingerprints would skip the relink, but they
-# need unstable cargo flags, they change every crate's metadata hash, and byte identity with a normal build can't be
-# proven anyway, because six of nsh's own crates build nondeterministically from scratch. Revisit when an nsh release
-# writes main.rs only when it changes.
 #
 # It signs with the keychain's one Developer ID Application identity, taken by SHA-1: its
 # designated requirement names the team, not the certificate's common name, so a renewed certificate keeps the
@@ -104,6 +99,11 @@ sign_app() {
     codesign --force --sign "$identity" --identifier com.ragokan.hoorse.daemon.beta \
       --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$helper"
   fi
+  supervise="$1/Contents/MacOS/mcp-supervise"
+  if [ -f "$supervise" ]; then
+    codesign --force --sign "$identity" --identifier com.ragokan.hoorse.mcp-supervise.beta \
+      --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$supervise"
+  fi
   codesign --force --sign "$identity" --options runtime --timestamp "$1"
 }
 if [ -n "$sign_only" ]; then
@@ -146,6 +146,7 @@ else
 fi
 app=$(ls -d "$out"/*.app | head -1)
 node scripts/check-package-fakes.mjs "$app"
+node scripts/check-bundled-fonts.mjs "$app"
 if [ -n "$channel" ]; then
   # The tile is also an Icon Composer icon of the channel's colour and mark, or macOS's Dark icon style draws the .icns tile black (app-icon.mjs).
   node scripts/app-icon.mjs "$app" "$(node scripts/channel.mjs "$channel" --get iconFill)" "$(node scripts/channel.mjs "$channel" --get iconMark)"
@@ -153,9 +154,18 @@ if [ -n "$channel" ]; then
     bin_dir=$(cd "$app/Contents/MacOS" && pwd)
     target=darwin-$(node -p 'process.arch')
     version=$(node scripts/channel.mjs beta --get version)
-    (cd ../.. && HOORSE_BETA_BINARY_VERSION="$version" HOORSE_BINARY_OUT_DIR="$bin_dir" \
-      bun run build:binaries --ad-hoc "$target")
+    # Beta ships the Bun 1.5 AOT host binary (hardened); a missing canary must fail loudly here.
+    BUN_CANARY=${BUN_CANARY:-$HOME/.bun-canary/bin/bun}
+    if [ ! -x "$BUN_CANARY" ]; then
+      echo "package-macos: Hoorse Beta needs the Bun 1.5 canary at $BUN_CANARY (missing or not executable); install it there or set BUN_CANARY" >&2
+      exit 1
+    fi
+    echo "package-macos: bun $("$BUN_CANARY" --revision) ($BUN_CANARY)"
+    (cd ../.. && PATH="$(dirname "$BUN_CANARY"):$PATH" HOORSE_BETA_BINARY_VERSION="$version" \
+      HOORSE_BINARY_OUT_DIR="$bin_dir" \
+      "$BUN_CANARY" run build:binaries --ad-hoc --aot --aot-harden=bounds-checks "$target")
     mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
+    mv "$bin_dir/mcp-supervise-$target" "$bin_dir/mcp-supervise"
   fi
   if [ -n "$identity" ]; then sign_app "$app"; else codesign --force --sign - "$app"; fi
 fi

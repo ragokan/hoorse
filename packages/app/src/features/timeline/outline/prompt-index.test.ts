@@ -39,6 +39,15 @@ describe("visiblePromptIndex", () => {
     expect(ids(value)).toEqual(["msg_0000", "msg_0001"]);
   });
 
+  // The boundary is an older reply the transcript has not loaded. Every loaded message follows it, whatever
+  // its ID sorts like: a queued prompt keeps its admission ID (lower than the boundary's) and an automation
+  // prompt is msg_aut_*, which sorts before a boundary ID that starts with a letter after "a".
+  test("a loaded prompt follows a boundary the transcript has not loaded, whatever its ID sorts like", () => {
+    const transcript = ["msg_0100", "msg_aut_1", "msg_0300"];
+    const value = visiblePromptIndex(index(["msg_0001", "msg_0100", "msg_aut_1", "msg_0300"]), [], { messageID: "msg_b0200" }, transcript);
+    expect(ids(value)).toEqual(["msg_0001"]);
+  });
+
   test("a boundary outside the index falls back to ID order", () => {
     const value = visiblePromptIndex(index(["msg_1", "msg_2", "msg_4", "msg_3", "msg_5"]), [], { messageID: "msg_25" });
     expect(ids(value)).toEqual(["msg_1", "msg_2"]);

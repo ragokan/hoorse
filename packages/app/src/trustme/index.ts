@@ -72,8 +72,7 @@ export const trustme: TrustmeBuild | null = {
   // The old app's Ink (dark) palette with the logo's blue as the accent: the fill under white labels, and its light
   // glyph blue as the mark (rings, checks, the selected row's edge).
   ink: {
-    background: "#1b1c1e",
-    backgroundDark: "#151618",
+    background: "#151618",
     text: "#eceae6",
     dimmed: "#a2a5ab",
     red: "#f89c92",

@@ -15,9 +15,6 @@ describe("ext daemon", () => {
       getMachineSnapshot: async () => replies.snapshot as never,
       listMachines: async () => replies.list as never,
       getOpenDesignUsage: async () => replies.opendesign as never,
-      getAzureCosts: async () => {
-        throw refused();
-      },
     };
     return liveExtDaemon(() => client as unknown as DaemonClient);
   }
@@ -38,7 +35,6 @@ describe("ext daemon", () => {
         getMachineSnapshot: async () => { throw refused(); },
         listMachines: async () => { throw refused(); },
         getOpenDesignUsage: async () => { throw refused(); },
-        getAzureCosts: async () => { throw refused(); },
       };
       const daemon = liveExtDaemon(() => client as unknown as DaemonClient);
       expect(await thrownCode(daemon.getMachineSnapshot("memory"))).toBe("unknown_schema");
@@ -55,11 +51,6 @@ describe("ext daemon", () => {
       expect(await daemon.getMachineSnapshot("memory")).toEqual({ kind: "snapshot", snapshot: null });
       expect(await daemon.listMachines()).toEqual({ kind: "machines", machines: [] });
       expect(await daemon.getOpenDesignUsage()).toEqual({ kind: "quota", quota: null });
-    });
-
-    test("lets an Azure refusal propagate instead of answering null", async () => {
-      const daemon = daemonWith({ snapshot: null, list: null, opendesign: null });
-      expect(await thrownCode(daemon.getAzureCosts("24h"))).toBe("unknown_schema");
     });
   });
 });
@@ -82,6 +73,56 @@ describe("ext resource", () => {
       resource.invalidate();
       await sleep(20);
       expect(reads).toBe(2);
+    });
+
+    test("a kept value shows at once, even while the host is away, and the first answer replaces and keeps it", async () => {
+      const saved: number[] = [];
+      let dropped: (() => void) | undefined;
+      const kept = {
+        load: async () => 7,
+        save: (value: number) => void saved.push(value),
+        dropped: (listener: () => void) => ((dropped = listener), () => {}),
+      };
+      let reads = 0;
+      const resource = new ExtResource("probe", async () => 100 + ++reads, kept);
+      await until(() => resource.data() === 7, "the kept value");
+      // Offline: shown, not current, never read.
+      expect(resource.state()).toEqual({ phase: "disconnected", data: 7 });
+      resource.setConnected(true);
+      const release = resource.retain();
+      await until(() => resource.phase() === "ready", "the first answer");
+      expect(resource.data()).toBe(101);
+      expect(saved).toEqual([101]);
+      // An answer is not taken back when the cache is dropped.
+      dropped!();
+      expect(resource.data()).toBe(101);
+      release();
+    });
+
+    test("a warm start shows the kept value while the read is still pending, then reconciles to the answer", async () => {
+      const reply = deferred<string>();
+      const resource = new ExtResource<string>("probe", () => reply.promise, { load: async () => "kept", save: () => {} });
+      resource.setConnected(true);
+      const release = resource.retain();
+      await until(() => resource.data() === "kept", "the kept value");
+      // The host has not answered: the value is on screen and a read is running.
+      expect(resource.phase()).toBe("loading");
+      reply.resolve("fresh");
+      await until(() => resource.phase() === "ready", "the answer");
+      expect(resource.data()).toBe("fresh");
+      release();
+    });
+
+    test("a kept value nobody has answered for is taken off the screen when the cache is dropped", async () => {
+      let dropped: (() => void) | undefined;
+      const resource = new ExtResource<string>("probe", async () => "fresh", {
+        load: async () => "alex's",
+        save: () => {},
+        dropped: (listener) => ((dropped = listener), () => {}),
+      });
+      await until(() => resource.data() === "alex's", "the kept value");
+      dropped!();
+      expect(resource.data()).toBeUndefined();
     });
 
     test("an invalidation during a read runs it again instead of publishing a stale value", async () => {

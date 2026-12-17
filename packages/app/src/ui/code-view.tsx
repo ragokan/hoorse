@@ -1,9 +1,9 @@
 // The read-only code view over nsh's native Editor (nsh/base `Editor`, readOnly): a file's Source
-// view and a tool call's read/write details draw their code through it, with the built-in syntax
-// colours (nsh's fixed palette, shared with TextView's code blocks) instead of the app's JS grammars.
+// view and a tool call's read/write details draw their code through it, with the theme's syntax
+// colours (nsh #6065, shared with TextView's code blocks and DiffView) instead of the app's JS grammars.
 // The Editor's own chrome the TSX views never had stays off - folding markers, indent guides and
 // the active-line band - and its keys, selection and copy are the Editor's. Line numbers run from
-// 1 within the text shown: the Editor has no first-line offset in 0.9.
+// 1 within the text shown: the Editor has no first-line offset.
 //
 // The Editor shows no menu of its own, and its rows take the secondary click, so a menu around
 // it never hears a right-click on the text. The view opens the app's menu from the Editor's own
@@ -15,6 +15,7 @@ import { Editor, type EditorRef, type EditorStyles } from "nsh/base";
 import { isNative } from "../app/platform/form-factor";
 import { registerHorizontalScrollOffset, unregisterHorizontalScrollOffset } from "../app/layout/mobile-panels";
 import { appearanceSettings, codeFontStyle, lineHeightOf } from "./appearance";
+import { resolvedWeightClass } from "./design/weights";
 import { MENU_POPUP_CLASS, MenuItem } from "./controls/menu";
 import { Popover } from "./controls/popover";
 
@@ -44,11 +45,6 @@ export interface ReadOnlyCodeViewProps {
   accessibilityLabel?: string;
   class?: string;
 }
-
-/** The code face's weight as a class for the Editor's text rows: the Editor measures its font by
- * family/size/line only (no weight prop), and a monospace's advance widths do not change with
- * weight, so the class draws the face's weight (regular by default) without moving the text. */
-const WEIGHT_CLASSES: Record<string, string> = { "400": "font-normal", "500": "font-medium", "600": "font-semibold", "700": "font-bold" };
 
 /** The Editor's parts: the caret is off; with line numbers the gutter's numbers end 12 pt short of the code, at the view's own edge, in tabular figures. */
 const CARET_STYLES: EditorStyles = { caret: { backgroundColor: "transparent" } };
@@ -92,12 +88,12 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
   };
   // The copy menu, anchored to the pointer: the Editor's rows take the secondary click, so the
   // menu opens from the Editor's own onContextMenu, placed against the point it reports (in the
-  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor in nsh 0.9
+  // root view). Popover, not Menu/ContextMenu: only the popover takes a point anchor in nsh 0.10
   // (neither menu takes an anchor), and a long-press opens during the touch, where the dropdown's
   // sheet would take the touch-up as an outside press and close. Its surface is the context menu's
   // own (`MENU_POPUP_CLASS`, the same `MenuItem` rows), so the two look identical, and it opens at
   // the pointer with no gap (`offset={0}`, the context menu's own). Pointer-only: outside a `Menu`
-  // its items take no arrow keys or Return (nsh 0.9 `MenuItem` registers keys only in a menu).
+  // its items take no arrow keys or Return (nsh `MenuItem` registers keys only in a menu).
   const menuOpen = signal(false);
   const menuPoint = signal({ x: 0, y: 0 });
   const openMenuAt = (event: { x: number; y: number }) => {
@@ -142,7 +138,7 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
         fontFamily={codeFontStyle().fontFamily}
         fontSize={props.fontSize}
         lineHeight={props.lineHeight}
-        classes={{ line: codeFontStyle().fontWeight ? WEIGHT_CLASSES[codeFontStyle().fontWeight!] : undefined, lineNumber: props.lineNumbers ? "text-foreground-muted" : undefined }}
+        classes={{ line: resolvedWeightClass(codeFontStyle().fontWeight), lineNumber: props.lineNumbers ? "text-foreground-muted" : undefined }}
         class={props.class ?? "flex-1"}
         onContextMenu={(event) => openMenuAt(event)}
         onScroll={onScroll}

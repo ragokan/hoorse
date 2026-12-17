@@ -4,6 +4,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { CONTENT_MAX_WIDTH, DEFAULT_APPEARANCE_SETTINGS } from "../../ui/appearance/settings";
 import { scaleFontSize } from "../../ui/appearance/theme";
+import { RADIUS } from "../../ui";
 import { composerToolbarGeometry } from "../composer/logic/geometry";
 import { callLog } from "../composer/dev/call-log";
 
@@ -32,7 +33,7 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   const projectInitial = app.spanStyle("id:new-workspace-project-picker-trigger >> id:project-icon-fallback >> text:A");
   // 16 pt tile: 16 × 0.5 + 2.5 = 10.5, lifted to the 12 pt type floor.
   expect(projectInitial.fontSize).toBe(12);
-  expect(projectInitial.fontWeight).toBe(600);
+  expect(projectInitial.fontWeight).toBe(550);
   await app.waitFor("id:new-session-title-input");
   await app.waitFor("id:mode-control");
   expect(app.count("label:Workspace isolation")).toBe(0);
@@ -50,7 +51,7 @@ test("on the Mac the launcher's picker labels take the composer input's content 
   // The input and its placeholder use the content step (BareInput size="content"); the labels take the same token.
   const content = scaleFontSize(DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.contentFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.codeFontSize, "pointer").content;
   expect(content).toBe(15.5);
-  const expected = { color: "#b6b2bcff", fontSize: content, fontWeight: 500, letterSpacing: 0 };
+  const expected = { color: "#b2b2b2ff", fontSize: content, fontWeight: 450, letterSpacing: 0 };
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
   const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
   const access = app.spanStyle("id:mode-control >> text:Full access");
@@ -119,15 +120,15 @@ test("the wide launcher's Host and Project triggers rest as quiet boxes: surface
   const app = await openNew();
   for (const id of ["host-picker-trigger", "new-workspace-project-picker-trigger"]) {
     expect(app.layout(`id:${id}`)!.height).toBe(28);
-    expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#272627ff");
-    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual([8, 8, 8, 8]);
+    expect(app.viewStyle(`id:${id}`)?.backgroundColor).toBe("#202020ff");
+    expect(app.viewStyle(`id:${id}`)?.cornerRadii).toEqual(Array(4).fill(RADIUS.control));
   }
   const normalize = (color: string) => {
     const hex = color.toLowerCase();
     return hex.length === 9 ? hex.slice(0, 7) : hex;
   };
-  expect(normalize(app.spanStyle("id:host-picker-trigger >> text:studio").color)).toBe("#b6b2bc");
-  expect(normalize(app.spanStyle("id:new-workspace-project-picker-trigger >> text:Aurora").color)).toBe("#b6b2bc");
+  expect(normalize(app.spanStyle("id:host-picker-trigger >> text:studio").color)).toBe("#b2b2b2");
+  expect(normalize(app.spanStyle("id:new-workspace-project-picker-trigger >> text:Aurora").color)).toBe("#b2b2b2");
   app.dispose();
 });
 
@@ -371,7 +372,7 @@ test("the optional title is trimmed; Return takes the focus to the composer", as
   expect(field.x).toBe(row.x);
   expect(app.layout("id:new-workspace-ref-picker-row")!.y - (row.y + row.height)).toBe(8);
   await app.type(title, "  Retry plan  ");
-  expect(app.viewStyle(title)?.backgroundColor).toBe("#272627ff");
+  expect(app.viewStyle(title)?.backgroundColor).toBe("#202020ff");
   await app.keyboard.press("enter");
   await app.waitFor("id:message-input-focus-hint", { state: "gone" });
   expect(find(app, "POST", "/api/session")).toEqual([]);

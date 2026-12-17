@@ -34,8 +34,8 @@ function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; 
     <View
       class={cx(
         "flex-row items-center overflow-hidden hover:bg-surface2",
-        "max-md:h-14 max-md:w-full max-md:gap-2 max-md:rounded-xl max-md:bg-surface1 max-md:px-3 max-md:active:bg-surface2",
-        "md:h-7 md:max-w-[240px] md:gap-1 md:rounded-lg md:border md:border-border md:bg-surface1 md:px-2 md:active:bg-surface0",
+        "max-md:h-14 max-md:w-full max-md:gap-2 max-md:rounded-(--radius-control) max-md:bg-surface1 max-md:px-3 max-md:active:bg-surface2",
+        "md:h-7 md:max-w-[240px] md:gap-1 md:rounded-(--radius-control) md:border md:border-border md:bg-surface1 md:px-2 md:active:bg-surface0",
         props.disabled && "opacity-60",
       )}
       testID={props.testID}

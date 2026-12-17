@@ -208,13 +208,12 @@ describe("auto listen mode on this machine's interfaces", () => {
       unbound.map(async (entry) => [entry.address, await tcpConnect(entry.address, daemon.port)]),
     );
     // Darwin rejects some VM bridge self-routes before it can reach a listener.
+    // A VPN tunnel can swallow SYNs to its own address (ETIMEDOUT), so accept it alongside refusals.
     // The status test above checks the listener set for those addresses too.
-    expect(results).toEqual(
-      unbound.map((entry) => [
-        entry.address,
-        expect.stringMatching(/^(ECONNREFUSED|EADDRNOTAVAIL)$/),
-      ]),
-    );
+    for (const [, result] of results) {
+      expect(result).not.toBe("connected");
+      expect(result).toMatch(/^(ECONNREFUSED|EADDRNOTAVAIL|ETIMEDOUT)$/);
+    }
   });
 });
 

@@ -160,6 +160,30 @@ saved address. A foreground handshake that fails before admission gets one retry
 jitter, then returns to the normal ladder. Terminal rejections and hidden windows skip that fast
 retry. Network availability prompts a check but never gates one.
 
+## Offline: the last data
+
+A host that cannot be reached shows what the device kept of it, in the same screens, instead of empty states.
+A cold start with no connection and a connection lost in the middle of use look alike: the session list (titles
+and times; every status reads Unknown, [design](design.md#states)), the open chat's newest page, a Trustme
+Dashboard's agents, Coming up and Today ([Trustme](trustme.md#offline)), and a Work card's last answer. A warm
+start with the network renders the same data at once and replaces it when the host answers.
+
+Where the data shows, one muted line says it is old: "Offline · last updated 18:46" (`HostOfflineNote`). It reads
+"Connecting" after a moment, so a healthy launch does not flash it, and `HostStore.updatedAt()` is its time: the
+replica's save time at a cold start, then the moment the host went away. The sidebar shows it above the list (with
+the host's name when there are several hosts), the chat above the composer and the Dashboard under the greeting.
+The note is not an error: an offline host comes back by itself.
+
+What needs the host stays off. Send is disabled with the note's "Send is off" (the draft stays in the input;
+drafts are device storage); there is no outgoing queue. A session row's menu drops Rename and Pin,
+disables Archive and keeps Copy session ID, and the Archive and Rename shortcuts wait. History's archive is not persisted
+([history](history.md)). An agent opens its known conversation read-only, and one with no known conversation
+stays off.
+
+The data is the device's own cache ([persisted cache](timeline-sync.md#persisted-cache)): OpenCode's shapes
+as the host answered them, never a mirror the app maintains. Removing a host, or changing its address, password
+or `serverId`, deletes all of it; so does a different person on the same host ([security](security.md#cached-data)).
+
 ## App wake
 
 OS wake is separate from window focus and visibility. Only visible windows bypass offline backoff

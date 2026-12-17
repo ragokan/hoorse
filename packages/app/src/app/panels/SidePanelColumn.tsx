@@ -11,6 +11,7 @@ import { requestCloseSidePanelTab } from "./close";
 import {
   FILES_TAB_ID,
   fixedTabsShown,
+  GIT_TAB_ID,
   isFixedTabId,
   orderedTabIds,
   selectSidePanelTab,
@@ -30,12 +31,13 @@ import { panelTabKind, tabIcon, tabTitle, tabTooltip } from "./tab-kinds";
 
 export function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === GIT_TAB_ID) return { kind: "changes" };
   if (tabId === WORK_TAB_ID) return { kind: "work" };
   return sidePanel(scope).tabs.find((t) => t.id === tabId)?.target ?? null;
 }
 
 /**
- * The default tab row (through the ui `Tabs`): Files, then the closable tabs
+ * The default tab row (through the ui `Tabs`): Files, Git, then the closable tabs
  * in the order they opened. A feature replaces it by registering on `SidePanelTabRowSlot` (unread
  * dots, context menus, the "+" menu).
  */

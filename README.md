@@ -19,7 +19,7 @@ git dependency.
 ## Develop
 
 You need [Bun](https://bun.sh) at the version in `scripts/bun-version.txt` and, for the app, the
-[NSH](https://nsh.dev) nightly `ec27ee3` (see [the app guide](packages/app/AGENTS.md#nsh-version)).
+[NSH](https://nsh.dev) `v0.10.0` (see [the app guide](packages/app/AGENTS.md#nsh-version)).
 
 ```bash
 bun install --frozen-lockfile
@@ -54,4 +54,6 @@ local gate, `bun scripts/ci-local.ts`; see [testing](docs/testing.md#ci).
 ## License
 
 Apache-2.0. Hoorse contains portions of software licensed under the Apache License 2.0; see
-[LICENSE](LICENSE).
+[LICENSE](LICENSE). The Mac app (and the desktop web app) bundles the Geist, Geist Mono and Inter variable fonts under the SIL Open Font
+License 1.1 (the iOS and Android apps bundle none); their sources, versions and hashes are in
+[packages/app/assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md).

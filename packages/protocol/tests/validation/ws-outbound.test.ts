@@ -41,6 +41,29 @@ describe("WS outbound ArkType validation", () => {
       expect(WSOutboundMessageSchema(value)).toMatchObject(value);
     }
   });
+  it("keeps a remote Mac's resident-memory flag, and a snapshot without it stays valid", () => {
+    const snapshot = {
+      model: "Mac mini",
+      cores: 12,
+      uptime: 10,
+      cpu: { total: null, user: null, system: null, load: [1, 1, 1] },
+      memory: { used: 1, total: 2, wired: 1, compressed: 0 },
+      disk: { used: 1, total: 2, free: 1 },
+      swap: { used: 0, total: 0 },
+      groups: [],
+      other: null,
+    };
+    const frame = (extra: object) => ({
+      type: "session",
+      message: {
+        type: "machine.remote.snapshot.response",
+        payload: { requestId: "request", snapshot: { ...snapshot, ...extra }, reason: null },
+      },
+    });
+    for (const value of [frame({}), frame({ residentMemory: true })]) {
+      expect(validateWSOutboundMessage(value)).toMatchObject({ success: true, data: value });
+    }
+  });
   it("keeps a status payload's additional fields", () => {
     const frame = {
       type: "session" as const,

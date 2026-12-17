@@ -1,5 +1,5 @@
 import "@hoorse/protocol/arktype.config";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Service, type Endpoint } from "@opencode/client/service";
@@ -38,7 +38,7 @@ export async function privateRegistration(file: string) {
     throw new Error("Native OpenCode registration must be private");
   if (process.getuid && metadata.uid !== process.getuid())
     throw new Error("Native OpenCode registration belongs to another user");
-  return readFile(file, "utf8");
+  return Bun.file(file).text();
 }
 
 // The SDK's health proof gives `/api/info` a fixed 2 s (`Service.discover` takes no timing option)
@@ -114,7 +114,8 @@ function nativeSettingsFile(environment: NodeJS.ProcessEnv): string {
 /** The port OpenCode's own settings name, when they name one. */
 async function nativeSettingsPort(env: NodeJS.ProcessEnv): Promise<number | undefined> {
   return (
-    readFile(nativeSettingsFile(env), "utf8")
+    Bun.file(nativeSettingsFile(env))
+      .text()
       .then((text) => NativeSettings.assert(JSON.parse(text)).port)
       // No settings file, or no valid port in it: OpenCode uses its default port.
       .catch(() => undefined)

@@ -41,7 +41,7 @@ export async function adoptBootstrap(core: Core, options: AdoptBootstrapOptions 
   const bootstrap = options.bootstrap ?? (await fetchBootstrap(options));
   const pageUrl = options.pageUrl !== undefined ? options.pageUrl : UrlScheme.url();
   const url = hostUrlForPage(pageUrl);
-  await core.registry.upsertHost(
+  const { entry } = await core.registry.upsertHost(
     {
       serverId: bootstrap.serverId,
       url,
@@ -50,5 +50,7 @@ export async function adoptBootstrap(core: Core, options: AdoptBootstrapOptions 
     },
     { moveSavedHost: true },
   );
+  // Who is signed in is known before the first frame: what this browser kept for anyone else goes before it shows.
+  core.host(entry.id)?.setPerson(bootstrap.me.id);
   return bootstrap;
 }

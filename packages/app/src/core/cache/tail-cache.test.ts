@@ -76,6 +76,22 @@ describe("kept chat pages", () => {
     expect(phoneStore.stored("ok")).toBe(2);
   });
 
+  test("the data folder is created for its owner alone", async () => {
+    const made: unknown[] = [];
+    const files = {
+      mkdir: async (path: string, options: unknown) => void made.push([path, options]),
+      readFile: async () => {
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+      writeFile: async () => {},
+      readdir: async () => [],
+      unlink: async () => {},
+    } as unknown as TailFiles;
+    const device = fileTails({ dir: "/data/opencode-tails", storage: memoryTailStorage(), files });
+    await device.storage.setMany({ "opencode-kept:h:a": "{}" });
+    expect(made).toEqual([["/data/opencode-tails", { recursive: true, mode: 0o700 }]]);
+  });
+
   test("the file store keeps the 16 MB host budget and 20-entry bound at the larger page cap", async () => {
     const storage = memoryTailStorage();
     const dir = "/data/opencode-tails";

@@ -192,7 +192,7 @@ test("phone: a drag down on the sheet's header or its handle closes it", async (
 
 test("phone: a drag down on the sheet's body does not close it", async () => {
   const app = await openSheet();
-  await app.drag("id:side-panel-tab-row", { x: 0, y: 500 }, { hold: 0 });
+  await app.drag("id:side-panel-body", { x: 0, y: 500 }, { hold: 0 });
   await app.wait(300);
   await app.waitFor("id:side-panel-sheet-header");
   app.dispose();

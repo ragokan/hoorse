@@ -20,6 +20,7 @@ import {
   Pressable,
   ScrollArea,
   sizingClass,
+  sizingRadius,
   Spinner,
   STATUS_PRESENTATION,
   StatusIndicator,
@@ -40,7 +41,7 @@ const ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 44, pointer: 30 }),
   "max-md:min-h-[40px]",
-  sizingClass("rounded", { touch: 12, pointer: 8 }),
+  sizingRadius({ touch: "container", pointer: "control" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 const ROW_CONTENT_CLASS = cx(

@@ -13,7 +13,7 @@ import { overviewSummaryLabel } from "../logic/overview-label";
 import type { OverviewSummary, OverviewToolCallGroup } from "../logic/overview-model";
 import type { AgentMessageEvent } from "../logic/stream-types";
 import { Pressable } from "../../../ui/controls/pressable";
-import { useOptionalTimeline } from "../view-state";
+import { useOptionalTimeline, useTimeline } from "../view-state";
 import { ExpandableBadge, TOOL_ROW_BLEED } from "./expandable-badge";
 import { rowIconHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
 import { TurnCopyButton } from "./messages";
@@ -87,6 +87,7 @@ export function InlineGroupList<T extends { id: string }>(props: {
   latestCallId: string;
   children: (call: () => T) => JSX.Element;
 }) {
+  const env = useTimeline();
   let list: ListRef | undefined;
   let revealed = "";
   effect(() => {
@@ -103,7 +104,9 @@ export function InlineGroupList<T extends { id: string }>(props: {
         each={props.calls}
         keyExtractor={(call) => call.id}
         initialScrollAtEnd
-        maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 40 }}
+        // A disclosure hold inside the group keeps the tapped row in place; following the end during the
+        // commit would scroll it away as its details open.
+        maintainVisibleContentPosition={env.view.disclosureHolding() ? undefined : { autoscrollToBottomThreshold: 40 }}
         estimatedItemSize={32}
         style={{ flex: 1 }}
         contentStyle={{ paddingTop: 8, paddingHorizontal: TOOL_ROW_BLEED }}
@@ -269,13 +272,13 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
   const openSender = () => (sender().opens && env?.openSession ? () => env.openSession!(props.sender.id) : undefined);
   return (
     <View testID="agent-message-row" class={cx("self-stretch", !props.nested && "mb-4 mt-2")} style={{ marginHorizontal: -TOOL_ROW_BLEED }}>
-      <View class={cx("rounded-lg", model().collapsible && "hover:bg-interaction-highlight")} style={{ paddingHorizontal: TOOL_ROW_BLEED }}>
+      <View class={cx("rounded-(--radius-control)", model().collapsible && "hover:bg-interaction-highlight")} style={{ paddingHorizontal: TOOL_ROW_BLEED }}>
         {model().collapsible ? (
           <Pressable
             ref={(node) => {
               toggleNode = node;
             }}
-            class="absolute inset-0 rounded-lg active:bg-interaction-highlight"
+            class="absolute inset-0 rounded-(--radius-control) active:bg-interaction-highlight"
             expanded={isOpen()}
             accessibilityLabel={toggleLabel()}
             testID="agent-message-toggle"
@@ -285,7 +288,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
         <View style={{ pointerEvents: "box-none" }}>
           <View class="flex-row items-start gap-1" style={{ minHeight: rowHeight(), pointerEvents: "box-none" }}>
             <Pressable
-              class="group min-w-0 shrink flex-row items-center gap-2 rounded-xl border border-transparent active:opacity-85 disabled:opacity-50"
+              class="group min-w-0 shrink flex-row items-center gap-2 rounded-(--radius-control) border border-transparent active:opacity-85 disabled:opacity-50"
               style={{ height: rowHeight(), paddingHorizontal: 6, marginLeft: -(6 + 1) }}
               // The row is 37 pt at the base size: the touch floor above and below it (the Mac's 28 is met).
               hitSlop={verticalHitSlop(rowHeight())}

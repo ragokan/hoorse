@@ -1,6 +1,5 @@
 // The sidebar's footer: the footer rows (Usage) and one line of icon buttons under a hairline: Add project, Usage, Hosts,
-// then Settings. The Usage line is the usage feature's (src/features/usage); Azure's figure rides
-// in it as the strip's last source (there is no separate Azure footer item any more).
+// then Settings. The Usage line is the usage feature's (src/features/usage).
 import { View, type ViewRef } from "nsh";
 import { toggleSettings } from "../../../app";
 import { densityIconSize, Icon, PRESSABLE_FOCUS_RING, TooltipContent, type IconName, cx, sizingClass } from "../../../ui";
@@ -76,7 +75,7 @@ function FooterIconButton(props: {
       class={cx(
         "group items-center justify-center hover:bg-surface-sidebar-hover active:bg-interaction-highlight",
         sizingClass("size", { touch: 44, pointer: 28 }),
-        sizingClass("rounded", { touch: 12, pointer: 8 }),
+        "rounded-(--radius-control)",
         PRESSABLE_FOCUS_RING.inside,
       )}
       tooltip={<TooltipContent label={props.label} keys={props.keys} placement="top" align={props.align} offset={8} delay={300} />}

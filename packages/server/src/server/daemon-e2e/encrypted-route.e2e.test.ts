@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import {
   createEncryptedTransportFactory,
   decodeDaemonPublicKey,
@@ -88,7 +88,7 @@ beforeAll(async () => {
     // Any Host, so the encrypted-only rule alone keeps the backup name off the plain routes.
     hostnames: true,
     encryptedHostnames: [BACKUP_HOST],
-    logger: pino(
+    logger: createLogger(
       { level: "info" },
       { write: (line: string) => void records.push(JSON.parse(line)) },
     ),

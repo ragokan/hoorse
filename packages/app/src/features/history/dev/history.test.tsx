@@ -525,10 +525,10 @@ test("on a phone the History host filter rows are 44 pt tall", async () => {
 });
 
 
-test("weights: history regular text is 500; the date header stays 550", async () => {
+test("weights: history regular text is 450; the date header stays 500", async () => {
   const app = await open(ENTRY, WINDOW);
   await openHistory(app);
-  expect(app.spanStyle("text:3 of 4 sessions").fontWeight).toBe(500);
-  expect(app.spanStyle("text:This week").fontWeight).toBe(550);
+  expect(app.spanStyle("text:3 of 4 sessions").fontWeight).toBe(450);
+  expect(app.spanStyle("text:This week").fontWeight).toBe(500);
   app.dispose();
 });

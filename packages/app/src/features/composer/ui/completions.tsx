@@ -26,7 +26,7 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
     <If when={c.open()}>
       <room.Probe />
       <View
-        class="absolute inset-x-0 bottom-full z-10 mb-3 min-h-[46px] overflow-hidden rounded-lg border border-border bg-surface1 shadow-md"
+        class="absolute inset-x-0 bottom-full z-10 mb-3 min-h-[46px] overflow-hidden rounded-(--radius-legacy-8) border border-border bg-surface1 shadow-md"
         style={{ maxHeight: Math.min(cap(), room.maxHeight() ?? cap()) }}
         testID="composer-autocomplete"
       >

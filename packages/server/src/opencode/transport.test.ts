@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type } from "arktype";
-import pino from "pino";
+import { createLogger } from "../server/logger.js";
 import { OpenCodeBridge, type OpenCodeBridgeOptions, type OpenCodePermission } from "./index.js";
 import { OpenCodeConnection, OpenCodeFault, type OpenCodeLogger } from "./connection.js";
 import { awaitLocationReady } from "./activation.js";
@@ -448,6 +448,7 @@ function nativeService(options: NativeOptions = {}) {
   let version = options.version ?? TESTED_OPENCODE_VERSION;
   let pid = process.pid;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -789,6 +790,7 @@ test("readiness timeouts stay distinct from missing registration and allow fresh
   let infoReads = 0;
   const gate = Promise.withResolvers<void>();
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -847,6 +849,7 @@ test("non-timeout discovery failures keep generic redacted wording", async () =>
   const root = await mkdtemp(join(tmpdir(), "readiness-refused-"));
   const file = join(root, "service.json");
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch: () => new Response("private-auth-body", { status: 401 }),
@@ -882,7 +885,12 @@ test("non-timeout discovery failures keep generic redacted wording", async () =>
 
 test("an OpenCode that is not answering reports what is down, for reads and for changes", async () => {
   // A port that was just free and has nobody listening: the connection is refused.
-  const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const closed = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
   const url = closed.url.origin;
   await closed.stop(true);
   const bridge = new OpenCodeBridge({ endpoint: { url, password: "private-fixture" } });
@@ -910,7 +918,12 @@ test("an OpenCode that is not answering reports what is down, for reads and for 
 });
 
 test("an unavailable call keeps only a fixed cause category, for diagnostics", async () => {
-  const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const closed = Bun.serve({
+    development: true,
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
   const url = closed.url.origin;
   await closed.stop(true);
   const root = await mkdtemp(join(tmpdir(), "fault-cause-"));
@@ -954,7 +967,15 @@ test("an unavailable call keeps only a fixed cause category, for diagnostics", a
     });
     expect(Object.keys(fault)).not.toContain("cause");
     expect(fault.cause).toEqual({ stage: "call", kind: "reset" });
-    const logged = JSON.stringify(pino.stdSerializers.err(fault));
+    let logged = "";
+    createLogger(
+      { level: "error" },
+      {
+        write: (line) => {
+          logged = line;
+        },
+      },
+    ).error({ err: fault }, "x");
     expect(logged).toContain("opencode_unavailable");
     expect(logged).not.toContain("kind");
   } finally {
@@ -2123,13 +2144,64 @@ test("readiness asks are paced and concurrent waiters share them per Location", 
     expect(ready.every((answer) => answer === true)).toBe(true);
     expect(ready).toHaveLength(9);
     // Eight waiters for one folder share its asks; another folder paces its own.
-    expect(asked.get("/project")).toEqual([0, 250, 500]);
-    expect(asked.get("/other")).toEqual([0, 250, 500]);
+    expect(asked.get("/project")).toEqual([0, 50, 100]);
+    expect(asked.get("/other")).toEqual([0, 50, 100]);
     expect(paths(native)).toHaveLength(6);
   } finally {
     await native.close();
   }
 });
+
+test("a socket opening starts the control folder's activation before any call or hello, once for sockets close together", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "warm-control-")));
+  const native = nativeService();
+  const daemon = await createTestHoorseDaemon({
+    opencodeBridge: { endpoint: native.endpoint, controlFolder: join(root, "control") },
+  });
+  const sockets: WebSocket[] = [];
+  try {
+    for (let index = 0; index < 3; index++) {
+      const socket = new WebSocket(`ws://127.0.0.1:${daemon.port}/ws`);
+      sockets.push(socket);
+      await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+    }
+    // No hello and no call: the inventory read of the control Location is the daemon's own. (The
+    // daemon's own event stream lists sessions too; only the readiness reads count here.)
+    const reads = () => native.seen.filter((entry) => entry.path === READY);
+    await waitFor(() => expect(reads()).toHaveLength(1));
+    expect(reads()[0]!.search.get("location[directory]")).toBe(join(root, "control"));
+    await Bun.sleep(100);
+    expect(reads()).toHaveLength(1);
+  } finally {
+    for (const socket of sockets) socket.close();
+    await daemon.close();
+    await native.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a control-folder call that follows the warm-up joins its wait instead of polling again", async () => {
+  await withBridge(
+    async ({ native, bridge }) => {
+      bridge.warmControlFolder();
+      await waitFor(() => expect(paths(native)).toEqual([READY]));
+      const reply = await bridge.call(
+        OWNER,
+        call({
+          method: "POST",
+          path: "/api/rpc/opencode-improved/info.get",
+          body: { input: null },
+        }),
+      );
+      expect(reply.payload.error).toBeNull();
+      // Three inventory reads in all, the warm-up's; the call asked for none of its own.
+      expect(paths(native)).toEqual([READY, READY, READY, "/api/rpc/opencode-improved/info.get"]);
+    },
+    {
+      script: (path, count) => (path === READY && count < 3 ? activating() : undefined),
+    },
+  );
+}, 10_000);
 
 test("a bound with no room for another poll ends with a named error", async () => {
   const clock = controlledClock();
@@ -2149,7 +2221,32 @@ test("a bound with no room for another poll ends with a named error", async () =
       code: "location_not_ready",
       message: "OpenCode is still activating this folder's plugins. Try again in a moment.",
     });
-    expect(asked).toEqual([0, 250]);
+    // Fifty milliseconds apart through the bound; the poll at 500 would leave no room.
+    expect(asked).toEqual(Array.from({ length: 10 }, (_, index) => index * 50));
+  } finally {
+    await native.close();
+  }
+});
+
+test("readiness is read every 50 ms for two seconds, then every 250 ms", async () => {
+  const clock = controlledClock();
+  const asked: number[] = [];
+  const native = nativeService({
+    script: (path) => {
+      if (path !== READY) return;
+      asked.push(clock.now());
+      return activating();
+    },
+  });
+  try {
+    const connection = new OpenCodeConnection({ endpoint: native.endpoint });
+    await expect(
+      awaitLocationReady(connection, native.endpoint, "/project", { waitMs: 3_000, clock }),
+    ).rejects.toMatchObject({ code: "location_not_ready" });
+    expect(asked.filter((at) => at < 2_000)).toEqual(
+      Array.from({ length: 40 }, (_, index) => index * 50),
+    );
+    expect(asked.filter((at) => at >= 2_000)).toEqual([2_000, 2_250, 2_500, 2_750]);
   } finally {
     await native.close();
   }
@@ -3235,6 +3332,7 @@ test("an event stream whose headers never come is retried; a talking stream stay
   // wait for headers as well as silence after them.
   let attempts = 0;
   const stalled = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {

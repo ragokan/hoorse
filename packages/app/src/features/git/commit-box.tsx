@@ -5,7 +5,7 @@
 // A refusal is shown inline with the daemon's own error text; a success clears the message and
 // raises a success line and a toast.
 
-import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
@@ -15,11 +15,15 @@ import {
   errorText,
   gitSource,
   hostOnline,
+  inSheet,
   matchesSource,
   repoName,
   useGitEvents,
   WORKTREE_REFRESH,
 } from "./shared";
+
+/** The two secondary commit buttons share a row at the compact control height (32 pt, press area 44) in the sheet. */
+const secondarySize = (): "md" | "sm" => (inSheet() ? "sm" : buttonSize());
 
 export function CommitBox(props: CommitBoxProps) {
   const tick = useGitEvents(props, { writes: WORKTREE_REFRESH });
@@ -31,33 +35,31 @@ export function CommitBox(props: CommitBoxProps) {
   const read = computed(() => matchesSource(status(), props)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `status.error()`. */
   const readError = () => (status.error() !== undefined ? errorText(status.error()) : (read()?.error ?? null));
-  const root = () => props.selectedRepoRoot();
+  // A computed: it answers to a change of the repository, not to every change of what the selection reads.
+  const root = computed(() => props.selectedRepoRoot());
   const repo = () => repoName(root());
 
-  const message = signal("");
   const pending = signal<CommitPending>("none");
-  const error = signal<string | null>(null);
-  const success = signal<string | null>(null);
+  // The selected repository is the only target: a message, error or success from the previous
+  // selection must not carry over to the new one.
+  const message = linkedSignal(() => {
+    root();
+    return "";
+  });
+  const error = linkedSignal<string | null>(() => {
+    root();
+    return null;
+  });
+  const success = linkedSignal<string | null>(() => {
+    root();
+    return null;
+  });
 
   // A disconnect makes a success line stale ("Committed" while offline reads as if the host answered);
   // an error stays so the daemon's refusal text is still readable until the next attempt.
   effect(() => {
     if (hostOnline(props.host())) return;
     untracked(() => success.set(null));
-  });
-
-  // The selected repository is the only target: a message, error or success from the previous
-  // selection must not carry over to the new one.
-  let stateRoot: string | null = null;
-  effect(() => {
-    const current = root();
-    if (current === stateRoot) return;
-    stateRoot = current;
-    untracked(() => {
-      message.set("");
-      error.set(null);
-      success.set(null);
-    });
   });
 
   const files = () => read()?.files ?? [];
@@ -149,7 +151,9 @@ export function CommitBox(props: CommitBoxProps) {
   };
 
   return (
-    <View class="gap-3 bg-surface0 px-3 py-3 md:px-4" testID="git-commit-box">
+    <View class={`bg-surface0 px-3 md:px-4 ${inSheet() ? "gap-2 py-2" : "gap-3 py-3"}`} testID="git-commit-box">
+      {/* The sheet's toolbar, just above, already names the repository and its branch. */}
+      <If when={!inSheet()}>
       <View class="flex-row items-center gap-1.5" testID="git-commit-repo-row">
         <Icon name="folder-git-2" size="xs" color="foreground-muted" />
         <UiText
@@ -167,6 +171,7 @@ export function CommitBox(props: CommitBoxProps) {
           </UiText>
         </If>
       </View>
+      </If>
       <If when={!online()}>
         <Alert variant="default" size="sm" description="Host is not connected" testID="git-commit-offline" />
       </If>
@@ -185,6 +190,8 @@ export function CommitBox(props: CommitBoxProps) {
         placeholder="Commit message"
         accessibilityLabel="Commit message"
         multiline
+        // Two lines in the sheet; the field grows with the text.
+        style={inSheet() ? { minHeight: 64 } : undefined}
         disabled={busy() || !online()}
         testID="git-commit-message"
       />
@@ -223,7 +230,7 @@ export function CommitBox(props: CommitBoxProps) {
         <View class="flex-row flex-wrap gap-2">
           <Button
             variant="secondary"
-            size={buttonSize()}
+            size={secondarySize()}
             loading={pending() === "stage-all"}
             disabled={!canStageAll()}
             class="grow"
@@ -239,7 +246,7 @@ export function CommitBox(props: CommitBoxProps) {
           </Button>
           <Button
             variant="outline"
-            size={buttonSize()}
+            size={secondarySize()}
             loading={pending() === "push"}
             disabled={!canPush()}
             leftIcon="upload"

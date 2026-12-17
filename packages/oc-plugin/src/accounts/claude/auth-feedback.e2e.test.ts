@@ -24,6 +24,20 @@ test("a local Claude auth error checks the launched account once and relaunches 
   }
 }, 90_000);
 
+test("a pool host in another process answers the launched account and the failed login late, and the turn still relaunches once", async () => {
+  const service = await fixture({ authFeedback: "async" });
+  try {
+    await Bun.write(service.env.S1_RESULT_ERROR!, AUTH_EXPIRED);
+    const id = await service.create();
+    await service.call(`/api/session/${id}/prompt`, { text: "Use a dead login" });
+    await service.call(`/api/experimental/session/${id}/wait`, {});
+    expect(await service.records(".auth-checks")).toEqual(["fixture-account"]);
+    expect(await service.records(".prompts")).toHaveLength(2);
+  } finally {
+    await service.cleanup();
+  }
+}, 90_000);
+
 test("ordinary Claude errors never check an account", async () => {
   const service = await fixture({ authFeedback: true });
   try {

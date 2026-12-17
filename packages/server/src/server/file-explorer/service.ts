@@ -7,6 +7,7 @@ import {
   type FileExplorerErrorCode,
 } from "@hoorse/protocol/file-explorer-error-codes";
 import { expandUserPath, resolvePathFromBase } from "../path-utils.js";
+import { resolveTrashCommand, trashEntry, type FileDeleteEnvironment } from "./trash.js";
 
 type ExplorerEntryKind = "file" | "directory";
 type ExplorerFileKind = "text" | "image" | "binary";
@@ -358,6 +359,64 @@ export async function createExplorerDirectory({
       return { status: "error", error: `"${trimmedName}" already exists` };
     }
     return { status: "error", error: entryMutationErrorMessage(error) };
+  }
+}
+
+/**
+ * Files' Delete: moves a file, symlink or folder (with everything in it) to the Trash when the
+ * platform's command is available, else deletes it permanently; never the root or outside it.
+ */
+export interface ExplorerDeleteEntryParams {
+  root: string;
+  relativePath: string;
+}
+
+export type ExplorerEntryDeleteResult =
+  | { status: "ok"; path: string; absolutePath: string }
+  | { status: "error"; error: string };
+
+export async function deleteExplorerEntry(
+  { root, relativePath }: ExplorerDeleteEntryParams,
+  environment: FileDeleteEnvironment = {},
+): Promise<ExplorerEntryDeleteResult> {
+  try {
+    const workspacePath = expandUserPath(root);
+    const canonicalRoot = await fs.realpath(workspacePath);
+    const requestedPath = resolvePathFromBase(workspacePath, relativePath);
+    assertWithinWorkspace(workspacePath, requestedPath);
+    if (requestedPath === workspacePath) throw new Error("Cannot delete the project root");
+    const parentPath = path.dirname(requestedPath);
+    assertWithinWorkspace(workspacePath, parentPath);
+    const canonicalParent = await fs.realpath(parentPath);
+    assertWithinWorkspace(canonicalRoot, canonicalParent);
+    const targetPath = path.join(canonicalParent, path.basename(requestedPath));
+    if (targetPath === canonicalRoot) throw new Error("Cannot delete the project root");
+    const stats = await fs.lstat(targetPath);
+    if (stats.isSymbolicLink()) {
+      // A link that points outside the folder is refused; one that stays inside is removed as a link.
+      const linkedPath = await fs.realpath(targetPath);
+      assertWithinWorkspace(canonicalRoot, linkedPath);
+    } else {
+      const canonicalTarget = await fs.realpath(targetPath);
+      if (canonicalTarget === canonicalRoot) throw new Error("Cannot delete the project root");
+      assertWithinWorkspace(canonicalRoot, canonicalTarget);
+    }
+    const trashCommand = await resolveTrashCommand(environment);
+    if (trashCommand) {
+      const failure = await trashEntry(trashCommand, targetPath, environment);
+      if (failure) return { status: "error", error: failure };
+    } else {
+      await fs.rm(targetPath, { recursive: true, force: false });
+    }
+    return {
+      status: "ok",
+      path: normalizeRelativePath({ root: workspacePath, targetPath: requestedPath }),
+      absolutePath: targetPath,
+    };
+  } catch (error) {
+    if (isMissingEntryError(error))
+      return { status: "error", error: "Requested path does not exist" };
+    return { status: "error", error: error instanceof Error ? error.message : String(error) };
   }
 }
 

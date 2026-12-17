@@ -15,7 +15,9 @@ const MAC_940 = { platform: "macos" as const, width: 940, height: 640 };
 const PHONE = { platform: "ios" as const, width: 390, height: 844, safeArea: { top: 47, bottom: 34 } };
 /** The mockup's 220 pt sidebar: content width 1060 pt at 1280 leaves room for the 240 pt card column. */
 const SIDEBAR_220 = { "@hoorse:app/panel-state": JSON.stringify({ agentListOpen: true, focusModeEnabled: false, sidebarWidth: 220 }) };
-const SURFACE2 = "#2e2e2fff";
+const SURFACE0 = "#171717ff";
+const SURFACE1 = "#202020ff";
+const SURFACE2 = "#282828ff";
 const near = (a: number, b: number, slack = 1) => Math.abs(a - b) <= slack;
 
 await warmUp(ENTRY, { ...MAC_1200, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
@@ -71,6 +73,32 @@ test("1200 pt with the sidebar open: the card is a popover, the Work button sits
   await app.waitFor("id:header-work-badge");
 }, 60_000);
 
+test("a resize that takes the card out of the popover closes it, and it stays closed on the way back", async () => {
+  using app = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await app.waitFor("id:header-work-button");
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-popover");
+  // 1280 pt: the card is its own column and the popover is gone.
+  await app.setViewport(MAC_1280.width, MAC_1280.height);
+  await app.waitFor("id:work-column");
+  expect(app.count("id:work-popover")).toBe(0);
+  // Back at 1200 pt the popover is not open again: the Work button shows its count.
+  await app.setViewport(MAC_1200.width, MAC_1200.height);
+  await app.waitUntil(() => app.count("id:work-column") === 0);
+  await app.waitFor("id:header-work-badge");
+  expect(app.count("id:work-popover")).toBe(0);
+}, 60_000);
+
+test("a resize that keeps the popover as the card's place leaves it open", async () => {
+  using app = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await app.waitFor("id:header-work-button");
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-popover");
+  await app.setViewport(MAC_1200.width - 60, MAC_1200.height);
+  await app.waitFor("id:work-popover >> id:work-card");
+  expect(app.count("id:work-column")).toBe(0);
+}, 60_000);
+
 test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work button toggles cardHidden", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
   await app.waitFor("id:work-column");
@@ -105,6 +133,49 @@ test("1280 pt beside a 220 pt sidebar: the card is its own column, the Work butt
   await app.waitFor("id:work-column");
   expect(app.shows("id:header-work-badge")).toBe(false);
 }, 60_000);
+
+const STATE_KEY = "@hoorse:work-card/session-state";
+const CARD_KEY = "local\u0000" + WORK_IDS.card;
+
+test("1280 pt: a hidden column stays hidden after a relaunch, from the first frame, and shows again when shown", async () => {
+  let saved: Record<string, string>;
+  {
+    using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+    await app.waitFor("id:work-column");
+    await app.press("id:header-work-button");
+    await app.waitUntil(() => app.count("id:work-column") === 0);
+    await app.waitUntil(() => (app.storage()[STATE_KEY] ?? "").includes('"hidden":true'));
+    saved = { [STATE_KEY]: app.storage()[STATE_KEY]! };
+  }
+  // Relaunch over the same storage. The Work button only draws once the saved state is in, and the column never drew before it.
+  using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  expect(app.count("id:work-column")).toBe(0);
+  await app.waitFor("id:header-work-badge >> text:2");
+  expect(app.count("id:work-column")).toBe(0);
+  await app.press("id:header-work-button");
+  await app.waitFor("id:work-column");
+  await app.waitUntil(() => (app.storage()[STATE_KEY] ?? "").includes('"hidden":false'));
+  using shown = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, [STATE_KEY]: app.storage()[STATE_KEY]! } });
+  await shown.waitFor("id:work-column");
+}, 90_000);
+
+test("1280 pt: a column hidden for one session leaves another session's column showing", async () => {
+  // The device default is not set: only the card session has a saved choice.
+  const saved = { [STATE_KEY]: JSON.stringify({ version: 1, entries: [[CARD_KEY, { hidden: true }]] }) };
+  using hiddenCard = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  await hiddenCard.waitFor("id:header-work-badge");
+  expect(hiddenCard.count("id:work-column")).toBe(0);
+  using other = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.noGh, ...SIDEBAR_220, ...saved } }, "id:header-work-button");
+  await other.waitFor("id:work-column");
+  // A session that has no saved choice follows the per-device one.
+  using device = await openWork(
+    { ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.noGh, ...SIDEBAR_220, ...saved, "@hoorse:work-card/card-hidden": "true" } },
+    "id:header-work-button",
+  );
+  // This session has no needs, so no count; the button is unpressed because the column is hidden.
+  expect(device.viewStyle("id:header-work-button")?.backgroundColor ?? null).toBe(null);
+  expect(device.count("id:work-column")).toBe(0);
+}, 90_000);
 
 test("side panel open: the Work column yields to the Work tab, and the Work button selects it", async () => {
   using app = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
@@ -161,6 +232,36 @@ test("phone: the toggle carries the count, Agent actions starts with Work, and W
   await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
 }, 60_000);
 
+test("phone: the header button opens the sheet on Work, whichever tab was open last; the column keeps its tab", async () => {
+  using phone = await openWork({ ...PHONE, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await phone.waitFor("id:session-header >> id:compact-header");
+  const selected = (app: App, tab: string) => app.accessibility(`id:side-panel-tab-${tab}`)?.selected === true;
+  await phone.press("id:side-panel-toggle");
+  await phone.waitFor("id:side-panel-sheet >> id:work-card");
+  expect(selected(phone, "work")).toBe(true);
+  // Switching inside the open sheet works as before.
+  await phone.press("id:side-panel-tab-git");
+  await phone.waitUntil(() => selected(phone, "git"));
+  await phone.press("id:side-panel-sheet-close");
+  await phone.waitUntil(() => !phone.shows("id:side-panel-sheet"));
+  // The next press lands on Work again, not on Git.
+  await phone.press("id:side-panel-toggle");
+  await phone.waitFor("id:side-panel-sheet");
+  await phone.waitUntil(() => selected(phone, "work"));
+  expect(selected(phone, "git")).toBe(false);
+
+  // The column (desktop, iPad) keeps the tab it had.
+  using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await mac.press("id:side-panel-toggle");
+  await mac.waitFor("id:side-panel-tab-git");
+  await mac.press("id:side-panel-tab-git");
+  await mac.waitUntil(() => selected(mac, "git"));
+  await mac.press("id:side-panel-toggle");
+  await mac.waitUntil(() => !mac.shows("id:side-panel-tab-git"));
+  await mac.press("id:side-panel-toggle");
+  await mac.waitFor("id:side-panel-tab-git");
+  expect(selected(mac, "git")).toBe(true);
+}, 60_000);
 test("no content: no Work button, no Work tab, no phone count and no Work menu item", async () => {
   using mac = await openWork({ storage: { [WORK_ROUTE_KEY]: "ses_fx_idle" } });
   await mac.waitFor("id:session-header");
@@ -197,4 +298,14 @@ test("940 x 640: the popover stays under its anchor, right-aligned and inside th
   expect(popover.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
   expect(popover.y + popover.height).toBeLessThanOrEqual(640);
   expect(Math.abs(popover.x + popover.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(1.5);
+}, 60_000);
+
+test("the column card sits on the page (no fill of its own), the popover keeps the lowest surface fill", async () => {
+  using column = await openWork({ ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.card, ...SIDEBAR_220 } });
+  await column.waitFor("id:work-column >> id:work-card");
+  expect(column.viewStyle("id:work-column >> id:work-card")?.backgroundColor).toBe(SURFACE0);
+  using popover = await openWork({ storage: { [WORK_ROUTE_KEY]: WORK_IDS.card } });
+  await popover.press("id:header-work-button");
+  await popover.waitFor("id:work-popover >> id:work-card");
+  expect(popover.viewStyle("id:work-popover >> id:work-card")?.backgroundColor).toBe(SURFACE1);
 }, 60_000);

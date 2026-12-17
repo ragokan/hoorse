@@ -13,6 +13,7 @@ import {
   errorText,
   gitSource,
   HISTORY_REFRESH,
+  inSheet,
   hostOnline,
   matchesSource,
   repoName,
@@ -92,13 +93,14 @@ export function HistorySection(props: HistorySectionProps) {
             </Button>
           </View>
         </If>
-        <If when={empty()}>
+        {/* The heading's "0 ahead of main" says it already; the sheet keeps the room for the files above. */}
+        <If when={empty() && !inSheet()}>
           <UiText size="sm" color="foreground-muted" class="px-3 pb-3 md:px-4" testID="git-history-empty">
             {`No commits ahead of ${read()?.baseRef ?? "the base branch"} in ${repo()}.`}
           </UiText>
         </If>
         <If when={list().length > 0}>
-          <Scroll class="max-h-[360px]" testID="git-history-scroll">
+          <Scroll class={inSheet() ? "max-h-[176px]" : "max-h-[360px]"} testID="git-history-scroll">
             <List
               viewport="parent"
               each={list()}
@@ -129,7 +131,7 @@ function CommitRow(props: { commit: GitCommit; onPress: () => void }) {
       onPress={props.onPress}
     >
       <View class="w-[10px] items-center pt-1.5">
-        <View class="h-[10px] w-[10px] rounded-full border-2 border-accent bg-surface0" />
+        <View class="h-[10px] w-[10px] rounded-(--radius-round) border-2 border-accent bg-surface0" />
       </View>
       <View class="min-w-0 flex-1 gap-0.5">
         <UiText size="base" numberOfLines={1} testID={`git-commit-subject-${props.commit.sha}`}>

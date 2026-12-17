@@ -16,7 +16,7 @@ export function toolbarLabelSize(labelSize: ToolbarLabelSize = "picker"): "picke
 
 /**
  * The toolbar pickers' one shared label style (the reasoning picker's): the picker label step (`picker` 14 pt, or
- * `content` 15.5 pt on the pointer New session screen), book weight (500), `foreground-secondary`, untracked.
+ * `content` 15.5 pt on the pointer New session screen), book weight (450), `foreground-secondary`, untracked.
  * Model, reasoning and access values all take it, so none stands out or looks heavier than another.
  */
 export function toolbarLabelProps(labelSize: ToolbarLabelSize = "picker"): Pick<UiTextProps, "size" | "color" | "weight"> {
@@ -27,7 +27,7 @@ export function toolbarLabelProps(labelSize: ToolbarLabelSize = "picker"): Pick<
  * The toolbar control (toolbarControl, the mockup's `.pk`): 28 tall pointer-sized, 32 touch-sized, 8 px label padding,
  * gap 6, radius 8, `surface2` while hovered, pressed or open; the glyph 15 pointer picker / 17 pointer content / 16
  * touch `foreground-muted` (Claude's mark in the orange), the value and its thinking suffix in `toolbarLabelProps()`
- * (the shared picker style: `foreground-secondary`, book (500), the picker label step), the caret 13 pointer picker /
+ * (the shared picker style: `foreground-secondary`, book (450), the picker label step), the caret 13 pointer picker /
  * 14 pointer content / 12 touch `foreground-muted`. It takes its press from the Select or
  * Popover unless it opens the compact dialog itself. Its touch press area is 44 pt tall (6 pt of slop above and below);
  * no side slop, so neighbouring pills' slops stay clear.
@@ -58,7 +58,7 @@ export function ToolbarPill(props: {
     <View
       ref={props.ref}
       class={cx(
-        "group min-w-0 shrink flex-row items-center rounded-lg px-2",
+        "group min-w-0 shrink flex-row items-center rounded-(--radius-control) px-2",
         "hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2 disabled:opacity-50",
         props.open && "bg-surface2",
         props.disabled && "opacity-50",

@@ -1,4 +1,3 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "url";
 import { existsSync } from "node:fs";
 import { DAEMON_RESTART_EXIT_CODE } from "../src/server/runtime.js";
@@ -32,10 +31,10 @@ const daemonArgs = [
   ...process.argv.slice(2),
 ];
 
-let daemon: ChildProcess;
+let daemon: Bun.Subprocess<"inherit", "inherit", "inherit">;
 let stopping = false;
 
-function exitCodeForSignal(signal: NodeJS.Signals): number {
+function exitCodeForSignal(signal: NodeJS.Signals | number): number {
   return signal === "SIGINT" ? 130 : 1;
 }
 
@@ -43,11 +42,14 @@ function exitCodeForSignal(signal: NodeJS.Signals): number {
 // service, and after a crash once it had been running.
 function launch(): void {
   const startedAt = Date.now();
-  daemon = spawn(process.execPath, daemonArgs, { stdio: "inherit" });
-  daemon.on("error", (error) => {
-    throw error;
+  const child = Bun.spawn([process.execPath, ...daemonArgs], {
+    stdio: ["inherit", "inherit", "inherit"],
   });
-  daemon.on("exit", (code, signal) => {
+  daemon = child;
+  void (async () => {
+    await child.exited;
+    const code = child.exitCode;
+    const signal = child.signalCode;
     if (!stopping && code === DAEMON_RESTART_EXIT_CODE) {
       launch();
       return;
@@ -59,7 +61,7 @@ function launch(): void {
       return;
     }
     process.exit(code ?? (signal ? exitCodeForSignal(signal) : 1));
-  });
+  })();
 }
 
 // The daemon handles SIGINT/SIGTERM itself and needs time to drain. Keep the dev launcher alive

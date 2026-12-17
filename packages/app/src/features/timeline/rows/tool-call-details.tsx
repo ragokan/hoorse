@@ -1,6 +1,6 @@
 // The body of an expanded tool call (inline in the timeline, at most `maxHeight` tall, scrolling inside).
-import { cleanup, computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
-import { isCompact, isNative, pollWhileAppDataActive } from "../../../app";
+import { computed, effect, Image, keymap, Scroll, type ScrollEvent, type ScrollRef, signal, Text, untracked, View } from "nsh";
+import { isCompact, pollWhileAppDataActive } from "../../../app";
 import { appearanceSettings, codeFontStyle, ReadOnlyCodeView, textSize, UiText, pressCursor, cx } from "../../../ui";
 import { lineHeightOf, stepLineHeight } from "../../../ui/appearance";
 import { lineHeight, textRole } from "../../../ui/text";
@@ -18,7 +18,6 @@ import { hasMeaningfulToolCallDetail } from "../logic/tool-call-detail-state";
 import { isQuestionCard } from "../logic/question-model";
 import { Markdown } from "../markdown/markdown";
 import { CHROMIUM_WHEEL_LINE } from "../../../ui/controls/layout";
-import { codeFenceLanguage, fencedCode } from "../../files/logic/code-fence";
 import { CodeScroll } from "./code-scroll";
 import { useSheetHiddenBottom } from "../../../ui/mobile/bottom-sheet";
 import { DiffViewer } from "./diff-viewer";
@@ -30,7 +29,7 @@ const SCROLL_TEXT = `${CODE_TEXT} text-foreground`;
 /** A command's text: secondary, under its green prompt. */
 const SHELL_TEXT = `${CODE_TEXT} text-foreground-secondary`;
 /** The frame of every boxed section: the line as it lands on the page, radius 11 (the code block's, the answered question's). */
-const BOX = "rounded-[11px] border border-border-over-page";
+const BOX = "rounded-(--radius-legacy-11) border border-border-over-page";
 /** A box of prose (plain text, reasoning): `surface2`. */
 const SCROLL_AREA = `${BOX} bg-surface2`;
 /** A box of code (a file's text, a search's lines, JSON): the well. */
@@ -118,10 +117,9 @@ export type PaneScrollKey = "up" | "down" | "pageup" | "pagedown" | "home" | "en
 const toolPaneLine = () => lineHeightOf(appearanceSettings().codeFontSize, "code");
 
 /**
- * A read or write's code in nsh's native read-only Editor (desktop; phones render
- * HighlightedLinesMobile below): syntax colors from the file's name, long lines
- * scrolling sideways inside the view, and - when
- * `startLine` is set (a read) - the file's own line numbers. The Editor has no first-line offset
+ * A read or write's code in nsh's native read-only Editor on every platform (a tap raises no soft
+ * keyboard): syntax colors from the file's name, long lines scrolling sideways inside the view, and
+ * - when `startLine` is set (a read) - the file's own line numbers. The Editor has no first-line offset
  * (it numbers from 1 within the text shown), so inside the cap a TSX gutter column beside
  * the Editor carries them: one right-aligned text of the numbers joined by newlines at the same
  * code-line rows (tool code does not wrap and folding is off, so gutter and Editor rows match 1:1, and
@@ -196,30 +194,6 @@ function HighlightedLinesEditor(props: {
   );
 }
 
-/**
- * A read or write's code on iOS/Android: a fenced code block in NSH's built-in code colors (TextView, as the file
- * view draws it), without line numbers. A tap on the read-only Editor raises the soft keyboard there, so the Editor
- * stays on desktop; `ScrollableTextSection` wraps it in `CodeScroll`.
- */
-function HighlightedLinesMobile(props: { content: string; filePath?: string | null }) {
-  const markdown = () => fencedCode(props.content, codeFenceLanguage(props.filePath ?? "", "native"));
-  return <Markdown text={markdown()} testID="tool-code-block" />;
-}
-
-/** Tool code: the Editor on desktop, the built-in code block on iOS/Android (`isNative`). */
-function HighlightedLines(props: {
-  content: string;
-  filePath?: string | null;
-  startLine?: number;
-  codeFontSize: number;
-  onPaneKey?: (key: PaneScrollKey) => void;
-}) {
-  if (isNative) {
-    return <HighlightedLinesMobile content={props.content} filePath={props.filePath} />;
-  }
-  return <HighlightedLinesEditor content={props.content} filePath={props.filePath} startLine={props.startLine} codeFontSize={props.codeFontSize} onPaneKey={props.onPaneKey} />;
-}
-
 function ShellDetailSection(props: { command: string; output: string | null | undefined; wrap?: boolean; boxed: boolean }) {
   const command = () => showHiddenCharacters(props.command.replace(/\n+$/, ""));
   const output = () => showHiddenCharacters((props.output ?? "").replace(/^\n+/, ""));
@@ -254,32 +228,21 @@ function ScrollableTextSection(props: {
   boxed: boolean;
   onPaneKey?: (key: PaneScrollKey) => void;
 }) {
-  // Desktop: the Editor scrolls its long lines sideways itself (and, past TOOL_CODE_MAX_ROWS rows, its
-  // text inside its 400-row window); inside the cap the box grows with its text and the
-  // surrounding details scroll reaches the rest, as before. iOS/Android: CodeScroll over the
-  // built-in code block, as before the Editor (it also reports the sideways scroll to the drawer).
+  // The Editor scrolls its long lines sideways itself (and, past TOOL_CODE_MAX_ROWS rows, its text
+  // inside its 400-row window); inside the cap the box grows with its text and the surrounding
+  // details scroll reaches the rest, as before. On a phone `ReadOnlyCodeView` reports the sideways
+  // scroll to the drawer.
   return (
     <View class="gap-2">
       <View class={wellClass(props.boxed)}>
         <View class={WELL_PADDING}>
-          {isNative ? (
-            <CodeScroll>
-              <HighlightedLines
-                content={showHiddenCharacters(props.content)}
-                filePath={props.filePath}
-                startLine={props.startLine}
-                codeFontSize={props.codeFontSize}
-              />
-            </CodeScroll>
-          ) : (
-            <HighlightedLines
-              content={showHiddenCharacters(props.content)}
-              filePath={props.filePath}
-              startLine={props.startLine}
-              codeFontSize={props.codeFontSize}
-              onPaneKey={props.onPaneKey}
-            />
-          )}
+          <HighlightedLinesEditor
+            content={showHiddenCharacters(props.content)}
+            filePath={props.filePath}
+            startLine={props.startLine}
+            codeFontSize={props.codeFontSize}
+            onPaneKey={props.onPaneKey}
+          />
         </View>
       </View>
     </View>
@@ -460,17 +423,13 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const stored = file.uri.startsWith("media:");
   const image = file.mime.startsWith("image/") && (file.uri.startsWith("data:image/") || (stored && !!env));
   // A stored image's preview, read from the host (its original again when opened).
-  const preview = signal<string | "failed" | undefined>(undefined);
-  effect(() => {
-    if (!image || !stored || !env) return;
-    let active = true;
-    void loadStoredOriginal(env.host.api, file.uri, file.mime).then((original) => {
-      if (active) preview.set(original.type === "uri" ? original.uri : "failed");
-    });
-    cleanup(() => (active = false));
+  const preview = computed(async (): Promise<string | undefined> => {
+    if (!image || !stored || !env) return undefined;
+    const original = await loadStoredOriginal(env.host.api, file.uri, file.mime);
+    return original.type === "uri" ? original.uri : "failed";
   });
   const pill = (
-    <View class="rounded-lg border border-border-over-page bg-surface1 px-3 py-2">
+    <View class="rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 px-3 py-2">
       <UiText size="sm" numberOfLines={1}>
         {file.name || file.mime}
       </UiText>
@@ -484,7 +443,7 @@ function ToolResultFile(props: { file: NonNullable<ToolCallDetail["files"]>[numb
   const picture = (
     <If when={shown()} else={pill}>
       {(url) => (
-        <Image src={url() as string} class="rounded-lg" style={{ maxWidth: 320, maxHeight: 320 }} accessibilityLabel={file.name || file.mime} />
+        <Image src={url() as string} class="rounded-(--radius-legacy-8)" style={{ maxWidth: 320, maxHeight: 320 }} accessibilityLabel={file.name || file.mime} />
       )}
     </If>
   );
@@ -542,7 +501,7 @@ function ErrorSection(props: { errorText: string }) {
       <UiText {...textRole("section")} color="status-danger-text" class="uppercase">
         Error
       </UiText>
-      <View class="rounded-[10px] border border-status-danger/22 bg-status-danger/8 px-[11px] py-2">
+      <View class="rounded-(--radius-legacy-10) border border-status-danger/22 bg-status-danger/8 px-[11px] py-2">
         <Text class={`${CODE_TEXT} text-status-danger-text`} style={codeFontStyle()}>{showHiddenCharacters(props.errorText)}</Text>
       </View>
     </View>
@@ -552,9 +511,9 @@ function ErrorSection(props: { errorText: string }) {
 function LoadingSkeleton() {
   return (
     <View class="gap-2 p-3" testID="tool-call-loading-skeleton">
-      <View class="h-3 w-full rounded-full bg-surface3" />
-      <View class="h-3 rounded-full bg-surface3" style={{ width: "72%" }} />
-      <View class="h-3 rounded-full bg-surface3" style={{ width: "48%" }} />
+      <View class="h-3 w-full rounded-(--radius-round) bg-surface3" />
+      <View class="h-3 rounded-(--radius-round) bg-surface3" style={{ width: "72%" }} />
+      <View class="h-3 rounded-(--radius-round) bg-surface3" style={{ width: "48%" }} />
     </View>
   );
 }

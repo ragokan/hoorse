@@ -24,7 +24,7 @@ function figures(app: App, expected: readonly string[]): boolean {
 
 // Monokai Pro Darker (the default theme): the usage tone colours, as the modal rows, averages card and strip draw them.
 const TONE_COLOURS = {
-  low: "#eae4f2ff", // foreground
+  low: "#e7e7e7ff", // foreground
   warning: "#fd9353ff", // status-warning
   strong: "#fe9510ff", // status-warning-strong-text
   danger: "#fc618dff", // status-danger-text
@@ -83,7 +83,7 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   // The quota indicator is about 10% smaller: a 32 pt pin (from 36), a 12 pt mark and 3.5 pt bar; its window
   // and figure stay readable at xs (12.5 or 12, never below 12). The bar's bottom alignment is checked on the
   // sidebar's full-width pin (nav.test.tsx), where the bar takes its slack.
-  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.radius, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 9, 8]);
+  expect([USAGE_PIN.height, USAGE_PIN.mark, USAGE_PIN.barHeight, USAGE_PIN.paddingX, USAGE_PIN.paddingY, USAGE_PIN.gap]).toEqual([32, 12, 3.5, 10, 6, 8]);
   expect(app.layout("id:sidebar-usage")?.height).toBe(32);
   expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontSize).toBe(12.5);
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12.5);
@@ -113,15 +113,15 @@ test("the sidebar line shows the Claude pool figure; pressing it opens Usage", a
   app.dispose();
 });
 
-test("the strip runs Claude, OpenDesign, Azure, each mark and figure, at the default windows", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-azure": "reports", "@hoorse:dev/usage-opendesign": "quota" }));
+test("the strip runs Claude, OpenDesign, each mark and figure, at the default windows", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
   // Defaults (no stored pins): Claude Weekly (52% and 44%, averaged), OpenDesign Weekly
-  // (3,379/150,000 = 2%), Azure 7d ($210.13 → $210). Each source sits 12 right of the previous, on one line.
-  await app.waitUntil(() => figures(app, ["48%", "2%", "$210"]));
-  const sources = [0, 1, 2].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
+  // (3,379/150,000 = 2%). Each source sits 12 right of the previous, on one line.
+  await app.waitUntil(() => figures(app, ["48%", "2%"]));
+  const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
   for (let n = 1; n < sources.length; n++) expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
-    "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign Weekly: 2% used, Azure: about $210 over 7d",
+    "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign Weekly: 2% used",
   );
   app.dispose();
 });
@@ -133,19 +133,19 @@ test("the sidebar pin rests on the sidebar with only its ring; hover keeps its f
   const background = () => app.viewStyle("id:sidebar-usage")?.backgroundColor ?? null;
   // At rest the pin has no fill of its own: it sits on the sidebar's surface.
   expect(background()).toBe(null);
-  // On hover it takes Monokai Pro Darker's sidebar selection fill (#272627), as before.
+  // On hover it takes Monokai Pro Darker's sidebar selection fill (#262626), as before.
   await app.hover("id:sidebar-usage");
-  await app.waitUntil(() => background() === "#272627ff");
-  expect(background()).toBe("#272627ff");
+  await app.waitUntil(() => background() === "#262626ff");
+  expect(background()).toBe("#262626ff");
   app.dispose();
 });
 
-test("three sources stay on one line at the constant pin height", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-azure": "reports", "@hoorse:dev/usage-opendesign": "quota" }));
-  await app.waitUntil(() => figures(app, ["48%", "2%", "$210"]));
+test("two sources stay on one line at the constant pin height", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "quota" }));
+  await app.waitUntil(() => figures(app, ["48%", "2%"]));
   // One shared line: every source at the same y, in the 32 pt pin, whatever the count.
   expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  const sources = [0, 1, 2].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
+  const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
   for (let n = 1; n < sources.length; n++) {
     expect(sources[n]!.y).toBe(sources[0]!.y);
     expect(sources[n]!.x - (sources[n - 1]!.x + sources[n - 1]!.width)).toBe(12);
@@ -153,39 +153,64 @@ test("three sources stay on one line at the constant pin height", async () => {
   app.dispose();
 });
 
-test("pinning OpenDesign's 5-hour and Azure's 24h moves the strip; pressing the pinned row keeps its pin", async () => {
-  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-azure": "reports", "@hoorse:dev/usage-opendesign": "quota" }));
-  await app.waitUntil(() => figures(app, ["48%", "2%", "$210"]));
+test("pinning OpenDesign's 5-hour moves the strip; pressing the pinned row keeps its pin", async () => {
+  const app = await open(ENTRY, at({ ...MODAL, "@hoorse:dev/usage-opendesign": "quota" }));
+  await app.waitUntil(() => figures(app, ["48%", "2%"]));
   await app.press("id:usage-pin-opendesign-5h");
-  await app.waitUntil(() => figures(app, ["48%", "7%", "$210"]));
+  await app.waitUntil(() => figures(app, ["48%", "7%"]));
   expect(app.accessibility("id:sidebar-usage")?.label).toContain("OpenDesign 5-hour: 7% used");
   expect(app.shows("id:usage-pin-opendesign-5h >> id:usage-pin-glyph-pinned")).toBe(true);
-  await app.press("id:usage-azure-costs-24h");
-  await app.waitUntil(() => figures(app, ["48%", "7%", "$50"]));
-  expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $50 over 24h");
   // No unpin, as with Claude: pressing the pinned row pins the same window again.
   await app.press("id:usage-pin-opendesign-5h");
   await app.wait(200);
-  expect(figures(app, ["48%", "7%", "$50"])).toBe(true);
+  expect(figures(app, ["48%", "7%"])).toBe(true);
   const pins = JSON.parse(app.storage()["@hoorse:app/device-settings"] ?? "{}").usage?.pins ?? [];
   expect(pins).toContainEqual({ sourceId: "opendesign", windowId: "5h" });
-  expect(pins).toContainEqual({ sourceId: "azure", windowId: "24h" });
   // Pinning OpenDesign's Weekly puts 2% back.
   await app.press("id:usage-pin-opendesign-7d");
-  await app.waitUntil(() => figures(app, ["48%", "2%", "$50"]));
+  await app.waitUntil(() => figures(app, ["48%", "2%"]));
   app.dispose();
 });
 
-test("OpenDesign and Azure stay out of the strip while they have no data", async () => {
-  const app = await open(ENTRY, at({ "@hoorse:dev/usage-azure": "none", "@hoorse:dev/usage-opendesign": "hidden" }));
+test("OpenDesign stays out of the strip while it has no data", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/usage-opendesign": "hidden" }));
   await app.waitFor("id:sidebar-usage");
   await app.waitUntil(() => figures(app, ["48%"]));
   await app.wait(300);
   expect(figures(app, ["48%"])).toBe(true);
-  expect(app.texts().some((text) => text.startsWith("$"))).toBe(false);
   expect(app.accessibility("id:sidebar-usage")?.label).toBe(
     "Usage: Claude Weekly: 48% used (average of 2 accounts)",
   );
+  app.dispose();
+});
+
+/** The device settings the app saved, with a pin for the removed Azure source in them. */
+const savedPins = (pins: unknown[]) => ({ "@hoorse:app/device-settings": JSON.stringify({ usage: { pins } }) });
+
+test("a saved Azure pin is dropped: the strip keeps the other sources, with no gap, and the modal shows no Azure", async () => {
+  const stored = savedPins([{ sourceId: "azure", windowId: "30d" }, { sourceId: "opendesign", windowId: "5h" }]);
+  const app = await open(ENTRY, at({ ...MODAL, ...stored, "@hoorse:dev/usage-opendesign": "quota" }));
+  await app.waitUntil(() => figures(app, ["48%", "7%"]));
+  expect(app.accessibility("id:sidebar-usage")?.label).toBe(
+    "Usage: Claude Weekly: 48% used (average of 2 accounts), OpenDesign 5-hour: 7% used",
+  );
+  const sources = [0, 1].map((n) => app.layout(`id:sidebar-usage-source >> nth=${n}`)!);
+  expect(app.count("id:sidebar-usage-source")).toBe(2);
+  expect(sources[1]!.x - (sources[0]!.x + sources[0]!.width)).toBe(12);
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
+  await app.waitFor("id:usage-modal-body");
+  expect(app.shows("id:usage-error")).toBe(false);
+  expect(app.texts().some((text) => /azure/i.test(text))).toBe(false);
+  app.dispose();
+});
+
+test("a saved Azure pin alone leaves the one-source strip as it was, with no empty slot", async () => {
+  const app = await open(ENTRY, at(savedPins([{ sourceId: "azure", windowId: "7d" }])));
+  await app.waitFor("id:sidebar-usage");
+  await app.waitUntil(() => figures(app, ["48%"]));
+  expect(app.count("id:sidebar-usage-source")).toBe(1);
+  expect(app.accessibility("id:sidebar-usage")?.label).toBe("Usage: Claude Weekly: 48% used (average of 2 accounts)");
+  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
   app.dispose();
 });
 
@@ -419,7 +444,7 @@ test("iPad wide (portrait 834 & landscape 1194): 44 pt touch buttons, inline nat
   }
 });
 
-test("touch: the OpenCode, OpenDesign and Azure cards' Refresh buttons are 44 pt on phone and iPad", async () => {
+test("touch: the OpenCode and OpenDesign cards' Refresh buttons are 44 pt on phone and iPad", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT, IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
     const app = await open(ENTRY, {
       ...viewport,
@@ -427,12 +452,11 @@ test("touch: the OpenCode, OpenDesign and Azure cards' Refresh buttons are 44 pt
         "@hoorse:dev/usage-open": "modal",
         "@hoorse:dev/usage-opencode": "go",
         "@hoorse:dev/usage-opendesign": "quota",
-        "@hoorse:dev/usage-azure": "reports",
       },
     });
     await launched(app);
     await app.waitFor("id:usage-modal");
-    for (const card of ["usage-opencode", "usage-opendesign", "usage-azure"]) {
+    for (const card of ["usage-opencode", "usage-opendesign"]) {
       await app.waitFor(`id:${card}-refresh`);
       expect(app.layout(`id:${card}-refresh`)?.width).toBe(44);
       expect(app.layout(`id:${card}-refresh`)?.height).toBe(44);
@@ -442,12 +466,12 @@ test("touch: the OpenCode, OpenDesign and Azure cards' Refresh buttons are 44 pt
 });
 
 
-test("weights: modal regular text and reset lines are 500; the sidebar strip stays 400", async () => {
+test("weights: modal regular text and reset lines are 450; the sidebar strip stays 350", async () => {
   const app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-modal-body");
   await app.waitFor("text:Weekly · average of 2 accounts");
-  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(500);
-  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(500);
-  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(400);
+  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(450);
+  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(450);
+  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(350);
   app.dispose();
 });

@@ -25,6 +25,7 @@ import { type QueueCleanupSnapshot, type QueueFirst, queueCleanup, queueFirstAdm
 import { QUEUE_FIRST_COMMAND_ERROR, submitRoutedPrompt } from "./submit";
 import { AgentTracks } from "./tracks/agent-tracks";
 import { type ClientSlashCommand, type ResolvedClientSlashCommand, resolveClientSlashCommand } from "./logic/client-commands";
+import { COMPOSER_PILL_CLEARANCE } from "./logic/geometry";
 import { runClientCommand } from "./client-commands";
 
 export interface ComposerProps {
@@ -83,6 +84,8 @@ const POOL_RESUME_CANCELED = "Automatic resume canceled. An already-starting tur
 
 /** The dock's flexShrink weight: far above the input's 1, so the input keeps its height until the dock is gone. */
 const DOCK_SHRINK_WEIGHT = 1000;
+/** The composer column's gap between its children (`gap-3`). */
+const COLUMN_GAP = 12;
 
 function errorMessage(error: unknown): string | undefined {
   if (error === undefined || error === null) return undefined;
@@ -383,6 +386,11 @@ function SessionComposer(props: ComposerProps) {
     }),
   );
 
+  // The dock slot keeps the pills' clearance over the input when it holds a card; an empty dock cancels all of
+  // the column's gap, so the input still meets the pills directly.
+  const dockHeight = signal(0);
+  const dockMargin = () => (dockHeight() > 0 ? COMPOSER_PILL_CLEARANCE - COLUMN_GAP : -COLUMN_GAP);
+
   return (
     <View
       class={cx("relative w-full items-center", fullscreen() ? "min-h-0 flex-1" : "shrink")}
@@ -407,11 +415,19 @@ function SessionComposer(props: ComposerProps) {
       <View class={cx("z-20 w-full min-h-0", fullscreen() ? "flex-1" : "max-w-(--dock-max-width) shrink gap-3", draft.submission().kind === "sending" && "opacity-60")}>
         <If when={!fullscreen()}>
           <If when={props.dock}>
-            {/* The source's column has no dock: screen.tsx puts the notices above the composer
-                (`renderSessionComposerFeedback` in `inputAreaWrapper`), outside this column's gap 12
-                (`inputAreaContent`), so the dock takes none of it, empty or not: an empty dock leaves the input 10 under
-                the pills. It gives up its height before the input does (Yoga shares an overflow by flexShrink × size). */}
-            <View class="min-h-0" style={{ flexShrink: DOCK_SHRINK_WEIGHT, marginBottom: -12 }} testID="composer-dock">
+            {/* The dock slot's cards keep the track pills' clearance over the input (`COMPOSER_PILL_CLEARANCE`),
+                canceling the rest of this column's gap; an empty slot cancels all of it, so the input still meets
+                the pills directly. It gives up its height before the input does (Yoga shares an overflow by
+                flexShrink × size). */}
+            <View
+              class="min-h-0"
+              style={{ flexShrink: DOCK_SHRINK_WEIGHT, marginBottom: dockMargin() }}
+              onLayout={(event) => {
+                const height = event.bounds.size.height;
+                if (height !== untracked(dockHeight)) dockHeight.set(height);
+              }}
+              testID="composer-dock"
+            >
               {props.dock}
             </View>
           </If>
@@ -463,7 +479,7 @@ function SessionComposer(props: ComposerProps) {
             fullscreenError={<SendError message={sendError()} />}
             inlineCapacity={props.inlineCapacity}
             error={() => errorMessage(draft.attachmentError())}
-            submitDisabledReason={() => (!connected() ? "The session is not writable. Reconnect to the host." : undefined)}
+            submitDisabledReason={() => (!connected() ? "Offline. Send works when the host is back." : undefined)}
             autoFocus={props.autoFocus}
             handle={(handle) => (input = handle)}
             caret={{ get: caret, set: (value) => caret.set(value) }}
@@ -529,7 +545,7 @@ function QueueTrack(props: { items: readonly { id: string; text: string }[]; dis
         <Each of={props.items as { id: string; text: string }[]} key={(item) => item.id}>
           {(item) => (
             <View
-              class="flex-row items-center justify-between gap-2 rounded-lg border border-border-over-page bg-surface1 px-3 py-2"
+              class="flex-row items-center justify-between gap-2 rounded-(--radius-legacy-8) border border-border-over-page bg-surface1 px-3 py-2"
               testID={`composer-queued-message-${item().id}`}
             >
               <UiText size="base" numberOfLines={2} class="flex-1">
@@ -567,7 +583,7 @@ function QueueButton(props: {
   return (
     <View
       role="button"
-      class={cx("items-center justify-center rounded-full", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
+      class={cx("items-center justify-center rounded-(--radius-control)", props.accent ? "bg-accent" : "bg-surface2", disabled() && "opacity-50")}
       style={{ width: edge(), height: edge() }}
       disabled={disabled()}
       accessibilityState={{ disabled: disabled() }}

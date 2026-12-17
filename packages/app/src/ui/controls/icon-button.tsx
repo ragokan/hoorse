@@ -11,18 +11,18 @@ import {
   ICON_BUTTON_SIZING,
   layoutValue,
   type SizingValue,
-  sizingClass,
+  sizingRadius,
   TOUCH_ICON_SIZE,
 } from "../mobile/sizing";
 import { TooltipContent } from "./tooltip";
 
 export type IconButtonSize = "large" | "small" | "overlay";
 
-/** A `large` frame's corners: 8 on the Mac, 12 touch-sized (the mockup's `.ibtn` and drawer `.ibtn`). */
-const LARGE_RADIUS_CLASS = sizingClass("rounded", { touch: 12, pointer: 8 });
+/** A `large` frame's corners: 8 on every input (the mockup's `.ibtn` and drawer `.ibtn`). */
+const LARGE_RADIUS_CLASS = "rounded-(--radius-control)";
 
-/** An `overlay` frame's corners: 12 on a pointer for the larger 40 pt frame; touch keeps the small frame's 6. */
-const OVERLAY_RADIUS_CLASS = sizingClass("rounded", { touch: 6, pointer: 12 });
+/** An `overlay` frame's corners: 8 on a pointer for the larger 40 pt frame; touch keeps the small frame's 6. */
+const OVERLAY_RADIUS_CLASS = sizingRadius({ touch: "small", pointer: "control" });
 
 /**
  * The chrome the icon buttons under it take (`IconButtonChromeContext`): `header-island`
@@ -144,7 +144,7 @@ export interface IconButtonProps {
 
 /**
  * Icon-only header and toolbar control: a 40 (`overlay`), 28 (`large`) or 20 (`small`) pt frame (44 touch-sized),
- * radius 12 for `overlay` on a pointer (6 touch-sized), 8 for `large` (12 touch-sized, the mockup's `.ibtn`) and 6 for `small`, the
+ * radius 8 for `overlay` on a pointer (6 touch-sized), 8 for `large` (the mockup's `.ibtn`) and 6 for `small`, the
  * `interaction-highlight` fill (the surface's next step) while hovered, pressed or active, the glyph `foreground`
  * then, half opacity disabled, and the keyboard ring (`accent-bright`) drawn inside the frame. The glyph carries the
  * `<testID>-icon` test id.
@@ -160,12 +160,12 @@ export function IconButton(props: IconButtonProps) {
         props.hasPopup && "aria-expanded:bg-interaction-highlight",
         "focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
         island || props.round
-          ? "rounded-full"
+          ? "rounded-(--radius-control)"
           : size() === "large"
             ? LARGE_RADIUS_CLASS
             : size() === "overlay"
               ? OVERLAY_RADIUS_CLASS
-              : "rounded-md",
+              : "rounded-(--radius-small)",
         props.active && "bg-interaction-highlight",
         props.class,
       )}

@@ -110,7 +110,7 @@ export function AutomationListRow(props: {
               accessibilityLabel={`Actions for ${automation().name}`}
               testID={`automation-menu-${automation().id}`}
               hitSlop={automationActionHitSlop(isCompact())}
-              class="mr-2 mt-2 size-11 items-center justify-center rounded-md sm:size-8"
+              class="mr-2 mt-2 size-11 items-center justify-center rounded-(--radius-small) sm:size-8"
             >
               <Icon name="dots" size={18} color="foreground-muted" />
             </View>

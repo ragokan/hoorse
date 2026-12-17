@@ -2,6 +2,7 @@
 // both orientations and iPad Split View narrower than 600 pt. Real rendering runs on the devices:
 //   scripts/device-test.sh android src/app/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { isDeviceOptionRejection } from "../testing/device-options";
 import { warmUp } from "../testing/warm-up";
 
 const ENTRY = "./testing/mobile-app.tsx";
@@ -23,7 +24,7 @@ async function launch(size: Record<string, unknown>, storage: Record<string, str
   try {
     app = await open(ENTRY, { ...size, storage });
   } catch (error) {
-    if (!/UNSUPPORTED/.test(String(error))) throw error;
+    if (!isDeviceOptionRejection(error)) throw error;
     app = await open(ENTRY, { platform: size.platform as "ios" | "android", storage });
   }
   // The launch cover takes the touches until the first screen is drawn.

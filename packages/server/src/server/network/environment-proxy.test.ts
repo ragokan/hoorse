@@ -38,6 +38,7 @@ async function proxy() {
 }
 async function directServer() {
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch() {
@@ -113,14 +114,21 @@ test("NO_PROXY and absent variables keep matching traffic direct", async () => {
   expect(recorder.tunnels).toEqual([]);
 });
 
-test.each(["127.0.0.1", "localhost"])("scheme-less %s proxies work for fetch", async (host) => {
+test("scheme-less 127.0.0.1 proxy works for fetch", async () => {
   const recorder = await proxy();
   const address = new URL(recorder.url);
-  initializeEnvironmentProxy({ https_proxy: `${host}:${address.port}` });
+  initializeEnvironmentProxy({ https_proxy: `127.0.0.1:${address.port}` });
   await expect(
     fetch("https://vendor.invalid", { signal: AbortSignal.timeout(500) }),
   ).rejects.toThrow();
   expect(recorder.tunnels).toEqual(["vendor.invalid:443"]);
+});
+
+test("a scheme-less proxy hostname is parsed without a network dial", async () => {
+  const recorder = await proxy();
+  const address = new URL(recorder.url);
+  initializeEnvironmentProxy({ https_proxy: `localhost:${address.port}` });
+  expect(proxyForUrl("https://vendor.invalid")).toBe(`http://localhost:${address.port}/`);
 });
 
 test.each([

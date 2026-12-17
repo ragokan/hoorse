@@ -11,14 +11,17 @@
 // the model picker does not list). = "long" adds a "Bulk" provider of 300 models (the picker's long-list
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
-// (the picker's height). = "five" is the user's own list: Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
-// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "bifrost" is "extended" with Bifrost's gateway, `bifrost/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
+// (the picker's height). = "five" is the user's own list: AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "ai-gateway" is "extended" with the AI Gateway, `gomodel/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
+// "@hoorse:dev/composer-btw" (JSON array of "empty" | { "error": string }) scripts that many session.generate
+// answers ("empty": OpenCode's 200 with no text; { "error" }: its 503 ServiceUnavailableError message) before
+// the fixture's own answer: ["empty"] empties the first /btw answer and lets a Retry answer.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
-// codeLines?, outputLines?, outputTotal? }) runs a Code Mode script in that session: the execute call that started it, `after`
-// replies after it, its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
+// codeLines?, outputLines?, outputTotal?, readFails? }) runs a Code Mode script in that session: the execute call that started it, `after`
+// replies after it (`readFails`: the history reads that page back for it fail), its running job; a button ends it with the notice OpenCode adds (outputLines log lines; with outputTotal
 // the notice ends as OpenCode's does when it cuts a long output: the line that names the file the whole output went to).
 // Storage "@hoorse:dev/composer-subagent-models" (JSON [{ title?, agent?, model: { providerID, id, variant? } }])
 // replaces the parent session's fixture subagents with those rows (each a real fixture child on that model).
@@ -50,6 +53,7 @@ const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
 // with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
+const BTW_KEY = "@hoorse:dev/composer-btw";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
@@ -67,7 +71,7 @@ let failCancels = 0;
 let failCreate: string | null = null;
 let failCreateDelay = 0;
 let extendedCatalog = false;
-let bifrostCatalog = false;
+let aiGatewayCatalog = false;
 let longCatalog = false;
 let manyProviders = false;
 let fiveProviders = false;
@@ -104,11 +108,11 @@ const OPENDESIGN_MODEL = {
   limit: { context: 1_048_000, output: 393_216 },
 };
 
-/** Bifrost (github.com/maximhq/bifrost), the LLM gateway, as in `bifrost/deepseek-v4.1-flash`: the "bifrost" catalog only. */
-const BIFROST = { id: "bifrost", name: "Bifrost" };
-const BIFROST_MODEL = {
+/** The AI Gateway, as in `gomodel/deepseek-v4.1-flash` (the OpenCode config's provider name): the "ai-gateway" catalog only. */
+const AI_GATEWAY = { id: "gomodel", name: "AI Gateway" };
+const AI_GATEWAY_MODEL = {
   id: "deepseek-v4.1-flash",
-  providerID: "bifrost",
+  providerID: "gomodel",
   name: "DeepSeek V4.1 Flash",
   family: "deepseek",
   enabled: true,
@@ -139,13 +143,13 @@ const MORE_MODELS = [
 
 /** "five": the user's providers (see above); Anthropic shows as Claude Agent. */
 const FIVE_PROVIDERS = [
-  { id: "architect", name: "Architect Inference" },
+  AI_GATEWAY,
   { id: "opencode-api", name: "OpenCode API" },
   { id: "opencode-go", name: "OpenCode Go" },
   OPENDESIGN,
 ];
 const FIVE_MODELS = [
-  ["architect", "architect-large", "Architect Large"],
+  ["gomodel", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
   ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
   ["opencode-api", "big-pickle", "Big Pickle"],
   ["opencode-go", "kimi-k3", "Kimi K3"],
@@ -227,7 +231,8 @@ function devFailure(input: OpenCodeCall): OpenCodeCallResult | null {
 }
 
 function cut(value: unknown): unknown {
-  if (typeof value === "string") return value.length > 160 ? `${value.slice(0, 160)}…` : value;
+  // 320 keeps a framed /btw prompt (the no-tools side-question instruction and its question) whole.
+  if (typeof value === "string") return value.length > 320 ? `${value.slice(0, 320)}…` : value;
   if (Array.isArray(value)) return value.map(cut);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cut(entry)]));
   return value;
@@ -272,7 +277,7 @@ function recordCalls(core: Core) {
     if ((extendedCatalog || longCatalog) && input.path === MODEL_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
       const models = extendedCatalog ? extendModels(data.output.data) : data.output.data;
-      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : bifrostCatalog ? [...models, BIFROST_MODEL] : models } });
+      return json({ output: { data: longCatalog ? [...models, ...BULK_MODELS] : manyProviders ? [...models, ...MORE_MODELS] : aiGatewayCatalog ? [...models, AI_GATEWAY_MODEL] : models } });
     }
     if (extendedCatalog && input.path === AGENT_CATALOG && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: Record<string, unknown>[] } };
@@ -280,7 +285,7 @@ function recordCalls(core: Core) {
     }
     if ((extendedCatalog || longCatalog) && input.path === "/api/rpc/opencode-improved/catalog.provider.list" && result.body?.encoding === "json") {
       const data = result.body.data as { output: { data: { id: string }[] } };
-      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(bifrostCatalog ? [BIFROST] : [])] : data.output.data;
+      const providers = extendedCatalog ? [...data.output.data, OPENDESIGN, ...(aiGatewayCatalog ? [AI_GATEWAY] : [])] : data.output.data;
       return json({ output: { data: longCatalog ? [...providers, BULK_PROVIDER] : manyProviders ? [...providers, ...MORE_PROVIDERS] : providers } });
     }
     return result;
@@ -430,7 +435,7 @@ function DevSessionScreen(props: ScreenProps<"session">) {
           hostId={props.route.hostId}
           sessionId={props.route.sessionId}
           dock={
-            <View class="rounded-lg border border-border bg-surface1 px-3 py-2" testID="dev-dock">
+            <View class="rounded-(--radius-legacy-8) border border-border bg-surface1 px-3 py-2" testID="dev-dock">
               <Text class="text-foreground-muted">Dock slot (the timeline's permission and question cards)</Text>
             </View>
           }
@@ -484,6 +489,11 @@ const flags = Promise.all([
     } });
   }),
   Storage.getItem(FAIL_CREATE_KEY).then((value) => (failCreate = value)),
+  Storage.getItem(BTW_KEY)
+    .catch(() => null)
+    .then((value) => {
+      if (value) fixtureTransport(core).generateScript.push(...(JSON.parse(value) as Array<"empty" | { error: string }>));
+    }),
   Storage.getItem(FAIL_CREATE_DELAY_KEY).then((value) => (failCreateDelay = Number(value ?? 0))),
   Storage.getItem(SUBAGENT_JOB_KEY).then((sessionID) => {
     if (!sessionID) return;
@@ -532,8 +542,15 @@ const flags = Promise.all([
   }),
   Storage.getItem(SCRIPT_JOB_KEY).then((value) => {
     if (!value) return;
-    const { sessionID, after = 0, codeLines = 6, outputLines = 3, outputTotal } = JSON.parse(value) as { sessionID: string; after?: number; codeLines?: number; outputLines?: number; outputTotal?: number };
+    const { sessionID, after = 0, codeLines = 6, outputLines = 3, outputTotal, readFails } = JSON.parse(value) as { sessionID: string; after?: number; codeLines?: number; outputLines?: number; outputTotal?: number; readFails?: boolean };
     const fake = fixtureTransport(core);
+    if (readFails) {
+      fake.addRoute((call) => {
+        if (call.method === "GET" && call.query?.limit === "100" && /^\/api\/session\/[^/]+\/message$/.test(call.path))
+          throw new FakeCallError(503, { error: { code: "unavailable", message: "History unavailable." } });
+        return undefined;
+      });
+    }
     const timeline = fake.timelines.get(sessionID);
     if (!timeline) return;
     const added: MessageInfo[] = [];
@@ -623,8 +640,8 @@ const flags = Promise.all([
     .then((value) => {
       manyProviders = value === "providers";
       fiveProviders = value === "five";
-      extendedCatalog = value === "extended" || value === "bifrost" || manyProviders;
-      bifrostCatalog = value === "bifrost";
+      extendedCatalog = value === "extended" || value === "ai-gateway" || manyProviders;
+      aiGatewayCatalog = value === "ai-gateway";
       longCatalog = value === "long";
     }),
   Storage.getItem(SESSION_ACTIONS_KEY)

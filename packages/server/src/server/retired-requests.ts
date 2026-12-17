@@ -36,9 +36,13 @@ const SESSION_MARK_REQUESTS = new Set([
   "sessions.pins.move.request",
 ]);
 
+const AZURE_COSTS_REQUESTS = new Set(["azure.costs.get.request"]);
+
 export function retiredRequestMessage(type: string): string | undefined {
   if (SESSION_MARK_REQUESTS.has(type))
     return "Session pins and Done now use OpenCode. Update the app.";
+  if (AZURE_COSTS_REQUESTS.has(type))
+    return "Hoorse no longer reads Azure usage costs. Update the app.";
   return OPENCODE_SERVICE_REQUESTS.has(type)
     ? "Hoorse no longer manages OpenCode. Restart it with opencode service restart."
     : undefined;

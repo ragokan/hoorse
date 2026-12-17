@@ -1,7 +1,8 @@
 // The type scale: the mockup's sizes at each input's defaults, half-point rounding and the line heights.
 //   nsh test src/ui/appearance/type-scale.test.ts
 import { expect, test } from "nsh/test";
-import { MOCKUP_WEIGHT, textRole } from "../text";
+import { MOCKUP_WEIGHT } from "../design/weights";
+import { textRole } from "../text";
 import { buildThemeTokens, lineHeightOf, scaleFontSize } from "./theme";
 import {
   CHAT_WIDTH_CHOICES,

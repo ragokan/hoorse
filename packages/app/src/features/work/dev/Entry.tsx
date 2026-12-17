@@ -2,13 +2,15 @@
 // Storage "@hoorse:dev/work-card" holds JSON { session, variant, sidebar? }: session "card" is the mockup's data (two needs, four links,
 // a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
-// request with checks, review and merge, an issue with comment and close, an unwatched pull request); variant "column" | "popover" | "tab" | "sheet";
+// request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
+// on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
+// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { CoreContext } from "../../../core";
-import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workTreeWithPr } from "../../../core/fixtures";
+import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { WorkCard, type WorkVariant } from "../card";
 import { workModel } from "../store";
@@ -27,6 +29,11 @@ const SESSIONS: Record<string, string> = {
   "tree-pr": WORK_IDS.tree,
   "no-gh": WORK_IDS.noGh,
   watch: WORK_IDS.watched,
+  "watch-long": WORK_IDS.watched,
+  "tree-worktrees": WORK_IDS.tree,
+  farm: WORK_IDS.farm,
+  "farm-before": WORK_IDS.farm,
+  many: WORK_IDS.many,
 };
 
 async function start() {
@@ -37,11 +44,15 @@ async function start() {
   const fake = fixtureTransport(core);
   const session = config().session;
   seedWorkFixture(fake, Date.now(), {
-    permission: session === "card-3" || session === "tree" || session === "tree-pr" || session === "no-gh",
+    permission: session === "card-3" || session === "tree" || session === "tree-pr" || session === "tree-worktrees" || session === "no-gh",
     gh: session === "gh-footer" ? "signed-out" : "ok",
-    watched: session === "watch",
+    watched: session === "watch" || session === "watch-long",
+    longWatch: session === "watch-long",
+    farm: session === "farm" ? "after" : session === "farm-before" ? "before" : undefined,
+    many: session === "many",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
+  if (config().session === "tree-worktrees") fake.workStates.set(WORK_IDS.tree, workTreeWithWorktrees());
   await host.sync();
   // A session without a record learns it has a repository from its first work.state read.
   await workModel(host, SESSIONS[config().session] ?? WORK_IDS.card).refresh();

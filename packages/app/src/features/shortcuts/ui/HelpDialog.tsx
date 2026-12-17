@@ -40,7 +40,7 @@ export function ShortcutHelpDialog() {
               <UiText size="sm" weight="medium" color="foreground-muted">
                 {section().title}
               </UiText>
-              <View class="overflow-hidden rounded-lg border border-border">
+              <View class="overflow-hidden rounded-(--radius-legacy-8) border border-border">
                 <Each of={section().rows} key={(row) => row.id}>
                   {(row) => (
                     <View

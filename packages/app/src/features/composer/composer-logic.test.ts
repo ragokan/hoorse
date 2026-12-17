@@ -7,7 +7,7 @@ import { activeTrigger } from "./logic/autocomplete";
 import { signal } from "nsh";
 import { sessionAgentControls } from "./controls";
 import { effortDescription, effortOptions, permissionMode, permissionModes } from "./logic/agent-controls";
-import { beginTreeDrag, cancelTreeDrag, createFolderFileDragPayload, finishTreeDrag, registerTreeDragDrop, resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag";
+import { createFolderFileDragPayload, resolveFolderFileDrop } from "./folder-drag";
 
 describe("completions-state.test", () => {
   function withoutDirectory(text: string, launcher: boolean) {
@@ -179,70 +179,6 @@ describe("folder-drag.test", () => {
     expect(resolveFolderFileDrop(payload, { serverId: "local", folderId: "/repo" })).toEqual(payload.attachment);
     expect(resolveFolderFileDrop(payload, { serverId: "other", folderId: "/repo" })).toBe(null);
     expect(resolveFolderFileDrop(payload, { serverId: "local", folderId: "/elsewhere" })).toBe(null);
-  });
-
-  const startDrag = () => beginTreeDrag({ payload, name: "a.ts", origin: { x: 50, y: 50 } });
-  const chatBounds = { x: 100, y: 600, width: 400, height: 150 };
-  const inChat = { x: 150, y: 700 };
-
-  test("finishing over a session delivers the payload; elsewhere or cancelled does not", () => {
-    const delivered: FolderFileDragPayload[] = [];
-    const target = registerTreeDragDrop({ canDrop: () => true, drop: (next) => delivered.push(next) });
-    try {
-      target.setBounds(startDrag(), chatBounds);
-      expect(finishTreeDrag(inChat)).toEqual(payload);
-
-      target.setBounds(startDrag(), chatBounds);
-      expect(finishTreeDrag({ x: 50, y: 700 })).toBe(null);
-
-      const cancelled = startDrag();
-      target.setBounds(cancelled, chatBounds);
-      cancelTreeDrag(cancelled);
-      expect(finishTreeDrag(inChat)).toBe(null);
-      expect(delivered).toEqual([payload]);
-    } finally {
-      target.dispose();
-    }
-  });
-
-  test("a new drag cannot hit the previous drag's measured rectangle", () => {
-    const delivered: FolderFileDragPayload[] = [];
-    const target = registerTreeDragDrop({ canDrop: () => true, drop: (next) => delivered.push(next) });
-    try {
-      const initial = startDrag();
-      target.setBounds(initial, chatBounds);
-      expect(finishTreeDrag(inChat)).toEqual(payload);
-
-      const next = startDrag();
-      target.setBounds(initial, chatBounds); // The prior drag's late measurement must be ignored.
-      expect(finishTreeDrag(inChat, next)).toBe(null);
-      expect(delivered).toEqual([payload]);
-    } finally {
-      target.dispose();
-    }
-  });
-
-  test("each session view drops only inside its own bounds; unmounting cannot restore a removed target", () => {
-    const delivered: string[] = [];
-    const main = registerTreeDragDrop({ canDrop: () => true, drop: () => delivered.push("main") });
-    const side = registerTreeDragDrop({ canDrop: () => true, drop: () => delivered.push("side") });
-    const sideBounds = { ...chatBounds, x: 600 };
-    try {
-      const first = startDrag();
-      side.setBounds(first, sideBounds);
-      main.setBounds(first, chatBounds); // Arrives last despite side being the last listener registered.
-      expect(finishTreeDrag(inChat)).toEqual(payload);
-
-      const second = startDrag();
-      side.setBounds(second, sideBounds);
-      side.dispose();
-      side.setBounds(second, sideBounds);
-      expect(finishTreeDrag({ ...inChat, x: 650 })).toBe(null);
-      expect(delivered).toEqual(["main"]);
-    } finally {
-      main.dispose();
-      side.dispose();
-    }
   });
 });
 

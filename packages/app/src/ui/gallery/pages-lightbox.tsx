@@ -114,7 +114,7 @@ function RevealDemo() {
         </Button>
         <Caption testID="demo-reveal-where">{where()}</Caption>
       </Row>
-      <View class="h-[240px] w-[480px] overflow-hidden rounded-lg border border-border">
+      <View class="h-[240px] w-[480px] overflow-hidden rounded-(--radius-legacy-8) border border-border">
         <List ref={(node) => (list = node)} each={REVEAL_ROWS} keyExtractor={(row) => row.slice(0, 12)} estimatedItemSize={40} class="flex-1" testID="demo-reveal-list">
           {(row, index) => (
             <View class="border-b border-border px-3 py-2">

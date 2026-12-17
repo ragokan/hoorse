@@ -152,7 +152,7 @@ function AgentSettingsPages(props: Parameters<typeof CompactAgentSettings>[0] & 
   return (
     <If when={isCompact()} else={
       <PanelDialog open={m.modelPickerOpen()} onClose={props.close} accessibilityLabel="Select model" placement="center" width={520} height={640}>
-        <View class="min-h-0 shrink grow overflow-hidden rounded-xl border border-border-accent-over-page bg-surface1" testID={id()}>
+        <View class="min-h-0 shrink grow overflow-hidden rounded-(--radius-container) border border-border-accent-over-page bg-surface1" testID={id()}>
           {pages()}
           <If when={modelPage()}>{search()}</If>
         </View>
@@ -182,7 +182,7 @@ function DialogButton(props: { icon: IconName; label: string; testID: string; on
     <Pressable
       highlight="surface3"
       focusRing="inside"
-      class="group size-[34px] items-center justify-center rounded-full bg-surface2"
+      class="group size-[34px] items-center justify-center rounded-(--radius-control) bg-surface2"
       accessibilityLabel={props.label}
       testID={props.testID}
       hitSlop={touchFloorSlop(34)}
@@ -321,7 +321,7 @@ function ChoiceRow(props: {
   disabled: boolean;
   onPress?: () => void;
 }) {
-  // The chosen row takes the accent tint, a medium label and the accent check. A warning row (Full access) is orange only while it is chosen, and stays unfilled.
+  // The chosen row takes `choice-tint` (the accent at 6 %, neutral in Pro Dark), a medium label and the accent check. A warning row (Full access) is orange only while it is chosen, and stays unfilled.
   // A row stays mounted while the choice moves, so its tint and colour are computed, not read once at mount.
   const tinted = computed(() => props.selected && !props.warning);
   const warningOn = computed(() => props.warning && props.selected);
@@ -330,7 +330,7 @@ function ChoiceRow(props: {
       role="radio"
       highlight="surface2"
       focusRing="inside"
-      class={cx(HOME_ROW, props.divided && "border-t border-border", tinted() && "bg-accent/6")}
+      class={cx(HOME_ROW, props.divided && "border-t border-border", tinted() && "bg-choice-tint")}
       accessibilityLabel={props.label}
       accessibilityHint={props.hint}
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}
@@ -532,7 +532,7 @@ function SectionTrigger(props: { section: PhoneSection; onToggle: () => void; on
     >
       <View class="w-4 items-center justify-center">
         <Icon
-          name={modelProviderBrand(props.section.providerID)}
+          name={modelProviderBrand(props.section.providerID, props.section.label)}
           size={14}
           color={props.section.expanded ? "foreground" : "foreground-muted"}
         />

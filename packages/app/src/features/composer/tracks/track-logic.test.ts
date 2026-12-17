@@ -111,7 +111,7 @@ describe("subagents.test", () => {
       title: "Modeled child",
       parentID: parent.id,
       agent: "general",
-      model: { providerID: "architect", id: "deepseek-v4.1-flash-1214-cheapest", variant: "max" },
+      model: { providerID: "bifrost", id: "deepseek-v4.1-flash-1214", variant: "max" },
     });
     const modelSessions = [parent, modeled];
     const modelHost = {
@@ -127,14 +127,14 @@ describe("subagents.test", () => {
     } as unknown as HostStore;
 
     let rows = subagentRows(modelHost, parent.id);
-    expect(rows[0]?.facts).toBe("general · architect/deepseek-v4.1-flash-1214-cheapest · max");
+    expect(rows[0]?.facts).toBe("general · bifrost/deepseek-v4.1-flash-1214 · max");
     expect(rows[0]?.factsParts).toEqual({
-      text: "general · architect/deepseek-v4.1-flash-1214-cheapest · max",
-      prefix: "general · architect/",
-      modelID: "deepseek-v4.1-flash-1214-cheapest",
+      text: "general · bifrost/deepseek-v4.1-flash-1214 · max",
+      prefix: "general · bifrost/",
+      modelID: "deepseek-v4.1-flash-1214",
       suffix: "\u00a0·\u00a0max",
     });
-    expect(rows[0]?.providerID).toBe("architect");
+    expect(rows[0]?.providerID).toBe("bifrost");
 
     // OpenCode's provider fallback moves the session: the row follows session.model (what OpenCode reports), not the requested provider.
     modeled.model = { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "high" };

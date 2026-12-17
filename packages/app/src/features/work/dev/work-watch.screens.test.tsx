@@ -8,12 +8,12 @@ import { type App, open, test } from "nsh/test";
 const KEY = "@hoorse:dev/work-card";
 const PULL_REQUEST = "rendair/rendair#677";
 
-async function unfoldWatched(width: number, height: number, variant: string): Promise<App> {
+async function unfoldWatched(width: number, height: number, variant: string, session = "watch"): Promise<App> {
   const app = await open("./Entry.tsx", {
     platform: "macos",
     width,
     height,
-    storage: { [KEY]: JSON.stringify({ session: "watch", variant }) },
+    storage: { [KEY]: JSON.stringify({ session, variant }) },
   });
   // The Entry's window opens at its own default size; the viewport makes it the frame's size.
   await app.setViewport(width, height);
@@ -32,4 +32,14 @@ test("desktop: the watched pull request unfolded at 1200 x 800", async () => {
 test("phone: the watched pull request unfolded at 390 x 844", async () => {
   using app = await unfoldWatched(390, 844, "sheet");
   await app.screenshot("artifacts/watch/02-phone-link-details-watching.png");
+});
+
+test("desktop: a long watch set unfolded at 1200 x 800", async () => {
+  using app = await unfoldWatched(1200, 800, "column", "watch-long");
+  await app.screenshot("artifacts/watch/03-desktop-watching-long.png");
+});
+
+test("phone: a long watch set unfolded at 390 x 844", async () => {
+  using app = await unfoldWatched(390, 844, "sheet", "watch-long");
+  await app.screenshot("artifacts/watch/04-phone-watching-long.png");
 });

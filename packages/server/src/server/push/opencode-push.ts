@@ -7,7 +7,7 @@ import {
   type SessionInfo,
 } from "@opencode/client";
 import { setTimeout as delay } from "node:timers/promises";
-import pLimit from "p-limit";
+import { createLimit } from "../../utils/limit.js";
 import { PendingCompletions } from "./pending-completions.js";
 import {
   MAX_OBSERVED_REQUESTS,
@@ -19,7 +19,7 @@ import { isParentQuestion } from "@hoorse/protocol/question-audience";
 import type { CompletionNotificationMessage } from "@hoorse/protocol/messages";
 import type { OpenCodeNativeEvent } from "@hoorse/protocol/opencode";
 import { activePoolResumeRows } from "@hoorse/protocol/pool-resume";
-import type pino from "pino";
+import type { Logger } from "../logger.js";
 import { type } from "arktype";
 import type { ClientHeartbeatMessageSchema } from "@hoorse/protocol/messages";
 import {
@@ -55,6 +55,8 @@ const CATCH_UP_MARGIN_MS = 10_000;
 const CATCH_UP_WINDOW_MS = 15 * 60 * 1_000;
 const CATCH_UP_READ_CONCURRENCY = 4;
 const SETTLED_REQUESTS_KEPT = 2_048;
+// A child's ancestry is walked this far at most; a deeper tree stops at the last session read.
+const MAX_ANCESTRY = 16;
 
 export type PushHeartbeat = Pick<
   typeof ClientHeartbeatMessageSchema.infer,
@@ -81,7 +83,7 @@ function needsReply(push: SessionAttention): boolean {
 export interface OpenCodePushOptions {
   bridge: Pick<OpenCodeBridge, "observeEvents" | "call">;
   serverId: string;
-  logger: pino.Logger;
+  logger: Logger;
   send: (payload: PushPayload, signal?: AbortSignal, allowed?: Allowed) => Promise<boolean>;
   now: () => number;
   hasTokens: (allowed?: Allowed) => boolean;
@@ -264,6 +266,11 @@ export class OpenCodePush {
     const session = await this.readSession(sessionID, signal);
     signal.throwIfAborted();
     if (!session || session.time?.archived || this.focused(sessionID)) return;
+    // A subagent's item waits in its root session's Work card, which lists its descendants' items;
+    // only the root's own items page the user. A child whose parent is gone has no card to wait in.
+    const quiet = await this.hasLiveParent(session, signal);
+    signal.throwIfAborted();
+    if (quiet) return;
     const payload = buildNeedsPush({
       serverId: this.options.serverId,
       sessionID,
@@ -395,7 +402,7 @@ export class OpenCodePush {
     const abortBatch = () => batch.abort(signal.reason);
     if (signal.aborted) abortBatch();
     else signal.addEventListener("abort", abortBatch, { once: true });
-    const read = pLimit(CATCH_UP_READ_CONCURRENCY);
+    const read = createLimit(CATCH_UP_READ_CONCURRENCY);
     try {
       const turns = await Promise.all(
         candidates.map((session) =>
@@ -658,14 +665,31 @@ export class OpenCodePush {
     const delivered = ready
       ? await this.desktopCompletion(attention, session, assistantText, signal)
       : false;
+    return await this.phonePush(attention, session, delivered, ready, signal);
+  }
+
+  private async phonePush(
+    attention: SessionAttention,
+    session: PushSession,
+    delivered: boolean,
+    ready: ReadyCompletion | undefined,
+    signal: AbortSignal,
+  ): Promise<"done" | "retry"> {
+    const { sessionID } = attention;
+    // A child's permission or human-only form pages the user once, under its root session's name
+    // (the root's Work card lists it): the child's own title never reaches the phone.
+    const subject =
+      needsReply(attention) && session.parentID ? await this.rootOf(session, signal) : session;
+    signal.throwIfAborted();
     // Inactivity controls phone preference, never whether the live OS sender is usable.
-    if (this.hasRecipient(sessionID)) return delivered ? "done" : "retry";
+    if (this.hasRecipient(sessionID) || (subject !== session && this.hasRecipient(subject.id)))
+      return delivered ? "done" : "retry";
     signal.throwIfAborted();
     if (!this.hasTokens(sessionID)) return delivered ? "done" : "retry";
     const payload = buildSessionPushNotification({
       serverId: this.options.serverId,
-      attention,
-      session,
+      attention: subject === session ? attention : { ...attention, sessionID: subject.id },
+      session: subject,
     });
     if (payload) {
       const accepted = await this.options.send(payload, signal, this.allowed(sessionID));
@@ -754,24 +778,53 @@ export class OpenCodePush {
     if (needsReply(attention)) return false;
     const cached = this.proofs.get(attention);
     if (cached !== undefined) return cached;
-    let proof = false;
-    if (session.parentID && session.parentID !== session.id) {
-      try {
-        proof =
-          (await this.readSession(
-            session.parentID,
-            AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
-          )) !== null;
-      } catch {
-        // A timeout or failed read cannot promote an ordinary child to an orphan.
-        proof = true;
-      }
-    }
+    const proof = await this.hasLiveParent(session, signal);
     // Settlement and delivery share the same ancestry result for this attention.
     // An invalidated attempt has no answer. The next attempt must read the proof again.
     signal.throwIfAborted();
     this.proofs.set(attention, proof);
     return proof;
+  }
+
+  /** Whether the session is a native child whose parent is not proved missing. */
+  private async hasLiveParent(session: PushSession, signal: AbortSignal): Promise<boolean> {
+    if (!session.parentID || session.parentID === session.id) return false;
+    try {
+      return (
+        (await this.readSession(
+          session.parentID,
+          AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+        )) !== null
+      );
+    } catch {
+      // A timeout or failed read cannot promote an ordinary child to an orphan.
+      return true;
+    }
+  }
+
+  /**
+   * The session a child's permission or human-only form is attributed to: the top of its native
+   * ancestry. An ancestor that cannot be read (missing, failed or slow) ends the walk where it is.
+   */
+  private async rootOf(session: PushSession, signal: AbortSignal): Promise<PushSession> {
+    const visited = new Set([session.id]);
+    let top = session;
+    while (top.parentID && !visited.has(top.parentID) && visited.size < MAX_ANCESTRY) {
+      let parent: PushSession | null | undefined;
+      try {
+        parent = await this.readSession(
+          top.parentID,
+          AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+        );
+      } catch {
+        signal.throwIfAborted();
+        break;
+      }
+      if (!parent) break;
+      visited.add(parent.id);
+      top = parent;
+    }
+    return top;
   }
 
   private async scheduledPoolResume(

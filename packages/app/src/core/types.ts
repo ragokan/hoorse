@@ -458,4 +458,6 @@ export interface ServerInfo {
   permissions: string[];
   /** The daemon's X25519 key for encrypted routes, as unpadded base64url. */
   e2eePublicKey?: string;
+  /** Files' Delete moves entries to the Trash instead of deleting them permanently. */
+  deleteMovesToTrash?: boolean;
 }

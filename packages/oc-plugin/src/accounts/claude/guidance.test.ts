@@ -55,7 +55,39 @@ test("two steps of one Claude turn carry identical guidance bytes", async () => 
   }
 }, 120_000);
 
-test("a Claude agent without needs_user gets none, and compaction and title requests get none", async () => {
+async function compact(service: Service, sessionID: string) {
+  await service.call(`/api/session/${sessionID}/compact`, {});
+  await service.call(`/api/experimental/session/${sessionID}/wait`, {});
+}
+
+// Claude's prompt cache reads a request's prefix: tools, then these instructions, then the
+// messages. OpenCode's background summary is the main turn's request plus one more message, so it
+// only reads the main turn's cache while its instructions are the same bytes up to the routing
+// marker (cc-proxy strips that marker before the request goes upstream).
+test("a Claude compaction request carries the context request's instructions up to the routing marker", async () => {
+  const service = await startIsolated();
+  try {
+    await service.claudeReady();
+    const session = await service.claudeSession();
+    await turn(service, session);
+    await compact(service, session);
+    const context = (await hooks(service, "context", session)).at(-1);
+    const [compaction] = await hooks(service, "compaction", session);
+    expect(context.tools).toContain("needs_user");
+    expect(compaction.tools).toEqual(context.tools);
+    expect(compaction.instructions).toMatch(routing);
+    expect(stripMarkers([], compaction.instructions).routing?.sessionID).toBe(session);
+    expect(compaction.instructions.replace(routing, "")).toBe(
+      context.instructions.replace(routing, ""),
+    );
+    expect(compaction.instructions.startsWith(WORK_GUIDANCE + "\n\n")).toBe(true);
+    expect(compaction.system).toEqual(context.system);
+  } finally {
+    await service.cleanup();
+  }
+}, 120_000);
+
+test("a Claude agent without needs_user gets none, in context and compaction requests, and title requests get none", async () => {
   const service = await startIsolated({
     config: {
       agents: {
@@ -70,20 +102,18 @@ test("a Claude agent without needs_user gets none, and compaction and title requ
     await service.claudeReady();
     const session = await service.claudeSession({ agent: "quiet", title: "Quiet" });
     await turn(service, session);
+    await compact(service, session);
     const [quiet] = await hooks(service, "context", session);
     expect(quiet.tools).not.toContain("needs_user");
     expect(quiet.instructions).not.toContain("<work-card>");
     expect(quiet.instructions).toMatch(routing);
-    const loud = await service.claudeSession();
-    await turn(service, loud);
-    await service.call(`/api/session/${loud}/compact`, {});
-    await service.call(`/api/experimental/session/${loud}/wait`, {});
-    const compaction = await hooks(service, "compaction", loud);
-    expect(compaction.length).toBeGreaterThan(0);
-    for (const hook of compaction) {
-      expect(hook.instructions).not.toContain("<work-card>");
-      expect(JSON.stringify(hook.system)).not.toContain("<work-card>");
-    }
+    const [compaction] = await hooks(service, "compaction", session);
+    expect(compaction.tools).not.toContain("needs_user");
+    expect(compaction.instructions).not.toContain("<work-card>");
+    expect(JSON.stringify(compaction.system)).not.toContain("<work-card>");
+    expect(compaction.instructions.replace(routing, "")).toBe(
+      quiet.instructions.replace(routing, ""),
+    );
     const untitled = await service.claudeSession();
     await turn(service, untitled);
     await until(async () => (await hooks(service, "title", untitled)).length > 0);

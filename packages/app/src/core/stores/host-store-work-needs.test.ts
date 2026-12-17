@@ -9,6 +9,7 @@ import { createSidebarModel, rollupBuckets, sessionTree } from "./sidebar";
 import { sidebarRowSource, type SessionNode } from "../model/tree";
 import type { Core } from "../core";
 import type { HostStore } from "./host-store";
+import { dockBadgeCount } from "../model/status";
 
 const NOW = Date.now();
 
@@ -77,7 +78,7 @@ describe("needs_user attention in the sidebar", () => {
     core.dispose();
   });
 
-  test("a subagent's need rolls up to its parent's sidebar row and status group", async () => {
+  test("a subagent's needs_user item stays on its own row; its permission still rolls up to the parent's row and group", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
     const parent = fixtureIds.parent;
@@ -89,22 +90,58 @@ describe("needs_user attention in the sidebar", () => {
     expect(host.sessionBucket(parent)).toBe("idle");
     const before = model.bucket(row(model, parent)!);
     expect(before).toBe("waiting");
+    const inNeedsGroup = () =>
+      (model.statusGroups().find((group) => group.key === "needs_input")?.nodes ?? []).some((node) => node.session.id === parent);
+    const treeBucket = (id: string) => {
+      const node = findNode(sessionTree(core.hosts()), id)!;
+      return rollupBuckets(core.hosts(), [sidebarRowSource(node)]).get(sidebarRowSource(node));
+    };
 
-    // The need lives on the child's own record (its own sessionID).
+    // The need lives on the child's own record: the child's row shows it; the parent's row and group do not.
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
     await until(() => host.sessionBucket(child) === "needs_input", "the child's attention");
-    expect(model.bucket(row(model, parent)!)).toBe("needs_input");
-    expect(model.model(row(model, parent)!).label).toBe("Needs input");
-    await until(
-      () => (model.statusGroups().find((group) => group.key === "needs_input")?.nodes ?? []).some((node) => node.session.id === parent),
-      "the parent in the needs_input group",
-    );
-    // The parent's tree node rolls up from the child through the sidebar rows' status source.
-    const treeParent = findNode(sessionTree(core.hosts()), parent)!;
-    expect(rollupBuckets(core.hosts(), [sidebarRowSource(treeParent)]).get(sidebarRowSource(treeParent))).toBe("needs_input");
+    expect(host.sessionStatusModel(child).bucket).toBe("needs_input");
+    expect(treeBucket(child)).toBe("needs_input");
+    expect(model.bucket(row(model, parent)!)).toBe(before);
+    expect(inNeedsGroup()).toBe(false);
+    expect(treeBucket(parent)).toBe(before);
 
+    // A permission on the child still rolls up to the parent's row, its tree node and the needs_input group.
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, []) });
+    await until(() => host.sessionBucket(child) !== "needs_input", "the child's need resolved");
+    fake.emit("permission.asked", { id: "per_child", sessionID: child, action: "edit", resources: [] });
+    await until(() => host.sessionBucket(child) === "needs_input", "the child's permission");
+    await until(() => model.bucket(row(model, parent)!) === "needs_input", "the parent's row");
+    await until(() => inNeedsGroup(), "the parent in the needs_input group");
+    expect(treeBucket(parent)).toBe("needs_input");
+
+    fake.emit("permission.replied", { sessionID: child, requestID: "per_child", reply: "once" });
     await until(() => model.bucket(row(model, parent)!) === before, "the parent cleared");
+    core.dispose();
+  });
+
+  test("a subagent's need stays on its own row, out of its parent's row and the Dock count", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    const parent = fixtureIds.parent;
+    const child = fixtureIds.childDone;
+    await until(() => core.sidebar.ready(), "the sidebar prefs");
+    const model = createSidebarModel(core);
+    await until(() => row(model, parent) !== undefined, "the parent row");
+    const dock = () => dockBadgeCount(host.settledActivities()) ?? 0;
+    const before = dock();
+    const rowBefore = model.bucket(row(model, parent)!);
+
+    fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
+    await until(() => host.sessionBucket(child) === "needs_input", "the child's attention");
+    expect(host.sessionStatusModel(child).bucket).toBe("needs_input");
+    expect(model.bucket(row(model, parent)!)).toBe(rowBefore);
+    expect(dock()).toBe(before);
+
+    // A root's own need still counts.
+    fake.emit("session.metadata.updated", { sessionID: parent, metadata: metadata(parent, [need("need_parent")]) });
+    await until(() => host.sessionBucket(parent) === "needs_input", "the root's attention");
+    expect(dock()).toBe(before + 1);
     core.dispose();
   });
 

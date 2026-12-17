@@ -1,4 +1,4 @@
-import { mkdir, open, readFile } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -106,7 +106,9 @@ export async function spawnDetachedDaemon(input: {
 /** A failed start, with the end of the daemon log it wrote. */
 async function startFailed(home: string, reason: string): Promise<DaemonInstanceError> {
   const logPath = daemonLogPath(home);
-  const log = await readFile(logPath, "utf8").catch(() => "");
+  const log = await Bun.file(logPath)
+    .text()
+    .catch(() => "");
   return new DaemonInstanceError(
     "DAEMON_START_FAILED",
     `Daemon failed to start (${reason}). Logs: ${logPath}\n${log.split("\n").slice(-30).join("\n")}`,

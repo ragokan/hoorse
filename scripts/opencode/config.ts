@@ -1,11 +1,6 @@
-import { execFile } from "node:child_process";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
 
 /** The host's live Hoorse checkout, under its home: OpenCode loads oc-plugin from it. */
 const LIVE_CHECKOUT = "coding/hoorse-live";
@@ -17,7 +12,7 @@ const CC_PROXY_PIN =
 /** cc-proxy installed at the root lock's pin where oc-plugin resolves it, and the plugin's validators generated. */
 async function verifyInstall(checkout: string): Promise<void> {
   try {
-    const lock: unknown = Bun.JSONC.parse(await readFile(join(checkout, "bun.lock"), "utf8"));
+    const lock: unknown = Bun.JSONC.parse(await Bun.file(join(checkout, "bun.lock")).text());
     const packages = lock && typeof lock === "object" && "packages" in lock ? lock.packages : null;
     const entry =
       packages && typeof packages === "object" && "cc-proxy" in packages
@@ -27,18 +22,19 @@ async function verifyInstall(checkout: string): Promise<void> {
       Array.isArray(entry) && typeof entry[0] === "string"
         ? CC_PROXY_PIN.exec(entry[0])?.[1]
         : undefined;
-    const { resolve } = createRequire(join(checkout, PLUGIN, "package.json"));
-    const manifest = await realpath(resolve("cc-proxy/package.json"));
+    const resolveFromPlugin = (id: string) =>
+      Bun.resolveSync(id, join(checkout, PLUGIN, "package.json"));
+    const manifest = await realpath(resolveFromPlugin("cc-proxy/package.json"));
     const root = dirname(manifest);
     const installed = await realpath(join(checkout, "node_modules/cc-proxy"));
     if (
       !pin ||
       root !== installed ||
-      (await readFile(join(root, ".bun-tag"), "utf8")).trim() !== pin
+      (await Bun.file(join(root, ".bun-tag")).text()).trim() !== pin
     )
       throw new Error("cc-proxy does not match the lock pin");
     for (const name of ["cc-proxy", "cc-proxy/control"]) {
-      const entryPath = await realpath(resolve(name));
+      const entryPath = await realpath(resolveFromPlugin(name));
       const path = relative(root, entryPath);
       if (
         !path ||
@@ -71,16 +67,27 @@ export async function pluginCheckout(home: string, sha?: string): Promise<string
   const directory = join(home, LIVE_CHECKOUT);
   const remote = /github\.com[:/]ragokan\/hoorse(\.git)?\/?$/;
   const git = async (...args: string[]) => {
+    const argv = ["git", "--no-optional-locks", "-C", directory, ...args];
+    let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
-      const { stdout } = await run("git", ["--no-optional-locks", "-C", directory, ...args], {
-        encoding: "utf8",
-      });
-      return stdout.trim();
+      child = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     } catch (error) {
       throw new Error(`${directory} is not a usable Git checkout: ${(error as Error).message}`, {
         cause: error,
       });
     }
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (exitCode !== 0) {
+      const error = new Error(`Command failed: ${argv.join(" ")}\n${stderr}`);
+      throw new Error(`${directory} is not a usable Git checkout: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return stdout.trim();
   };
   if ((await git("rev-parse", "--show-toplevel")) !== (await realpath(directory)))
     throw new Error(`${directory} is not the top of a Git checkout`);
@@ -104,7 +111,7 @@ export async function pluginCheckout(home: string, sha?: string): Promise<string
 export async function openCodeConfig(home: string, sha?: string) {
   if (!isAbsolute(home)) throw new Error("Home must be an absolute path");
   const template = JSON.parse(
-    (await readFile(new URL("./opencode.jsonc.in", import.meta.url), "utf8")).replaceAll(
+    (await Bun.file(new URL("./opencode.jsonc.in", import.meta.url)).text()).replaceAll(
       "{home}",
       JSON.stringify(home).slice(1, -1),
     ),

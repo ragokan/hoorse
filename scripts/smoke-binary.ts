@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DaemonClient } from "@hoorse/client/internal/daemon-client";
@@ -57,7 +57,13 @@ export async function assertRefusesCodeGeneration(
 ): Promise<void> {
   const preload = path.join(directory, "preload.js");
   const marker = path.join(directory, "preload-ran");
-  await writeFile(preload, `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
+  await Bun.write(
+    preload,
+    `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`,
+    {
+      createPath: false,
+    },
+  );
   const { stdout, stderr, code } = await collect([binary, "--version"], {
     env: { ...env, BUN_OPTIONS: `--preload=${preload}` },
     cwd: directory,
@@ -105,11 +111,11 @@ async function assertBetaInstallName(
     },
     opencode: { service: { mode: "external", url: "http://127.0.0.1:4096" } },
   });
-  await writeFile(path.join(productionHome, "config.json"), production);
+  await Bun.write(path.join(productionHome, "config.json"), production, { createPath: false });
   // HOORSE_HOME names production's home here; the beta's first write lands in its own.
   const edit = await run(["daemon", "config", "set", "log.level", "info"]);
   assert.equal(edit.code, 0, `hoorse-beta daemon config set: ${edit.stderr}\n${edit.stdout}`);
-  assert.deepEqual(JSON.parse(await readFile(path.join(betaHome, "config.json"), "utf8")), {
+  assert.deepEqual(JSON.parse(await Bun.file(path.join(betaHome, "config.json")).text()), {
     version: 1,
     daemon: { listen: "127.0.0.1:3738" },
     opencode: {
@@ -117,7 +123,7 @@ async function assertBetaInstallName(
     },
     log: { level: "info" },
   });
-  assert.equal(await readFile(path.join(productionHome, "config.json"), "utf8"), production);
+  assert.equal(await Bun.file(path.join(productionHome, "config.json")).text(), production);
 }
 
 async function main(): Promise<void> {
@@ -153,13 +159,14 @@ async function main(): Promise<void> {
   // service on its port, so it names a closed loopback URL, with a password so it reads no native
   // registration either.
   const openCodeUrl = `http://127.0.0.1:${await closedLoopbackPort()}`;
-  await writeFile(
+  await Bun.write(
     path.join(home, "config.json"),
     JSON.stringify({
       version: 1,
       daemon: { listen: "127.0.0.1:0" },
       opencode: { service: { mode: "external", url: openCodeUrl, password: "smoke-no-opencode" } },
     }),
+    { createPath: false },
   );
 
   const spawnCli = (executable: string, args: string[]) =>
@@ -185,13 +192,14 @@ async function main(): Promise<void> {
     await mkdir(betaHome);
     await copyFile(binary, betaBinary);
     await chmod(betaBinary, 0o755);
-    await writeFile(
+    await Bun.write(
       path.join(betaHome, "config.json"),
       JSON.stringify({
         version: 1,
         daemon: { listen: "127.0.0.1:0", encryptedHostnames: ["hoorse.example.test"] },
         opencode: { service: { mode: "external", url: openCodeUrl, passwordSource: "native" } },
       }),
+      { createPath: false },
     );
     const start = await spawnCli(betaBinary, [
       "daemon",
@@ -205,7 +213,7 @@ async function main(): Promise<void> {
     assert.equal(await getPidLockInfo(betaHome), null);
     const advice = `\`hoorse-beta daemon set-password --home ${betaHome}\``;
     // The daemon describes its own refusal into daemon.log, so this is the daemon's identity.
-    const log = await readFile(path.join(betaHome, "daemon.log"), "utf8");
+    const log = await Bun.file(path.join(betaHome, "daemon.log")).text();
     assert.ok(log.includes(advice), log.slice(-2_000));
     assert.ok(!log.includes("`hoorse daemon set-password"), log.slice(-2_000));
     const status = JSON.parse(
@@ -220,9 +228,10 @@ async function main(): Promise<void> {
     await assertRefusesCodeGeneration(binary, root, env);
     // launchd reads the printed agent as a property list, so parse it the same way.
     const plist = path.join(root, "hoorse.plist");
-    await writeFile(
+    await Bun.write(
       plist,
       `${await cli(["daemon", "service", "--binary", binary, "--home", home])}\n`,
+      { createPath: false },
     );
     await plutil(["-lint", plist]);
     const agent = JSON.parse(await plutil(["-convert", "json", "-o", "-", plist]));
@@ -230,7 +239,10 @@ async function main(): Promise<void> {
     assert.deepEqual(agent.ProgramArguments.slice(0, 2), ["/bin/bash", "-c"]);
     assert.match(agent.ProgramArguments[2], /exec "\$0" daemon run --home "\$1"/);
     assert.deepEqual(agent.ProgramArguments.slice(3), [binary, home]);
-    assert.deepEqual(agent.EnvironmentVariables, { PATH: env.PATH });
+    assert.deepEqual(agent.EnvironmentVariables, {
+      PATH: env.PATH,
+      BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS: "0",
+    });
     const started = JSON.parse(
       await cli(["daemon", "start", "--home", home, "--timeout", "30", "--json"]),
     );
@@ -251,7 +263,7 @@ async function main(): Promise<void> {
     assert.equal((await fetch(http + "/api/health")).status, 200);
     assert.equal((await fetch(http + "/mcp/agents", { method: "POST" })).status, 404);
     const content = "compiled-download-ok\n";
-    await writeFile(path.join(root, "download.txt"), content);
+    await Bun.write(path.join(root, "download.txt"), content, { createPath: false });
     const download = await raw.requestDownloadToken(root, "download.txt");
     assert.equal(download.error, null);
     assert.equal(
@@ -263,7 +275,7 @@ async function main(): Promise<void> {
     const stopped = JSON.parse(await cli(["daemon", "stop", "--home", home, "--json"]));
     assert.equal(stopped.action, "stopped");
     assert.equal(await getPidLockInfo(home), null);
-    const daemonLog = await readFile(path.join(home, "daemon.log"), "utf8");
+    const daemonLog = await Bun.file(path.join(home, "daemon.log")).text();
     assert.ok(
       !daemonLog.includes(String(OPENCODE_SERVER_PORT)),
       `the smoke daemon looked at the default OpenCode port: ${daemonLog.slice(-2_000)}`,
@@ -274,7 +286,9 @@ async function main(): Promise<void> {
       `PASS ${process.platform}-${process.arch}: version, strict code generation, service output, CLI lifecycle, client hosts/config, OpenCode-less listing refusal, HTTP/downloads, beta refusal advice, beta install name\n`,
     );
   } catch (error) {
-    const log = await readFile(path.join(home, "daemon.log"), "utf8").catch(() => "");
+    const log = await Bun.file(path.join(home, "daemon.log"))
+      .text()
+      .catch(() => "");
     process.stderr.write(log.split("\n").slice(-35).join("\n") + "\n");
     throw error;
   } finally {

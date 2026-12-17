@@ -4,7 +4,8 @@
 // disclosure, the 24 pt icon, name (`base`) and process count (`sm` muted), CPU (64 wide, `sm` muted,
 // tabular) and memory (144 wide: `sm` medium tabular over a 4 pt `surface2` bar filled `surface4`). The top
 // 15 show; "Show N more" / "Show fewer" (ghost sm) reveals the rest and Other. A row opens its processes
-// (`surface0`, padding 8, 24 left, gap 4). The note (`sm` muted, 4 above) closes the list.
+// (`surface0`, padding 8, 24 left, gap 4). The note (`sm` muted, 4 above) closes the list; it says "resident size" instead of
+// "footprint" when the snapshot carries `residentMemory` (a Mac too busy to report footprints).
 import { computed, Image, type JSX, List, signal, View } from "nsh";
 import { Progress } from "nsh/base";
 import type { MachineGroup, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
@@ -51,7 +52,7 @@ export function MachineApps(props: {
   const expanded = signal<ReadonlySet<string>>(new Set());
   // A poll brings new objects for the same apps. An app whose figures did not change keeps its last object, so its row
   // is not updated: only the rows of the apps that changed are (their rows are keyed by MachineGroup.id, below).
-  const groups = computed<readonly MachineGroup[]>((previous) => {
+  const groups = computed<readonly MachineGroup[]>((previous: readonly MachineGroup[] | undefined) => {
     const last = new Map((previous ?? []).map((group) => [group.id, group] as const));
     const next = props.snapshot.groups.map((group) => {
       const kept = last.get(group.id);
@@ -86,7 +87,7 @@ export function MachineApps(props: {
         each={shown() as MachineGroup[]}
         keyExtractor={(group: MachineGroup) => group.id}
         estimatedItemSize={53}
-        class="overflow-hidden rounded-xl border border-border-over-page bg-surface1"
+        class="overflow-hidden rounded-(--radius-container) border border-border-over-page bg-surface1"
         testID="machine-apps"
         footer={
           <View>
@@ -133,7 +134,9 @@ export function MachineApps(props: {
         )}
       </List>
       <UiText size="sm" color="foreground-muted" class="mt-1">
-        App CPU is measured per core. App memory adds the footprint of each process, so it does not add up to the Memory ring.
+        {props.snapshot.residentMemory
+          ? "App CPU is measured per core. App memory adds the resident size of each process (this Mac was too busy to report footprints), so it does not add up to the Memory ring."
+          : "App CPU is measured per core. App memory adds the footprint of each process, so it does not add up to the Memory ring."}
       </UiText>
     </View>
   );
@@ -215,8 +218,8 @@ function Stats(props: { cpu: number | null; memory: number; maxMemory: number })
         <Progress
           value={(props.memory / props.maxMemory) * 100}
           accessibilityLabel="Memory"
-          trackClass="h-1 w-full rounded-full bg-surface2"
-          indicatorClass="h-full rounded-full bg-surface4"
+          trackClass="h-1 w-full rounded-(--radius-round) bg-surface2"
+          indicatorClass="h-full rounded-(--radius-round) bg-surface4"
         />
       </View>
     </>
@@ -254,7 +257,7 @@ function GroupIcon(props: { id: string; name: string; png: string | undefined })
 
 function Avatar(props: { children?: JSX.Element | string }) {
   return (
-    <View class="size-6 items-center justify-center rounded-md bg-surface4">
+    <View class="size-6 items-center justify-center rounded-(--radius-small) bg-surface4">
       <If when={typeof props.children === "string"} else={props.children as JSX.Element}>
         <UiText size="sm" weight="bold">
           {props.children as string}

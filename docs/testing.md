@@ -195,7 +195,7 @@ separate from the installed user runtime.
 
 ```bash
 bun test-utils/opencode-binary.ts
-bun check -p tsconfig.harness.json
+bun check -i -p tsconfig.harness.json
 bun test --isolate ./test-utils/opencode.test.ts
 ```
 
@@ -283,11 +283,11 @@ Packaging and signing never run there.
 
 GitHub caches, all keyed by OS and architecture and never holding secrets (deploy keys live in
 `~/.ssh`, outside every cached path): the Bun install cache (`~/.cache/hoorse/bun-install-cache`,
-where `bunfig.toml` puts it), the NSH nightly tarball (keyed by the pinned SHA-256), and the Cargo
+where `bunfig.toml` puts it), the NSH release tarball (keyed by the pinned SHA-256), and the Cargo
 registry and git checkouts (keyed by the Rust version and the `Cargo.lock` files) save from every
 run. The cargo target dir (`CARGO_TARGET_DIR`, incremental artifacts pruned before saving) and
 the Android SDK/AVD save only on push, never from PRs, and restore with fallbacks that keep the
-same OS, Rust version and NSH nightly - that split protects the 10 GB per-repo quota, which the
+same OS, Rust version and NSH release - that split protects the 10 GB per-repo quota, which the
 target dirs (roughly 1-3 GB each for macOS, Android and iOS) and the SDK (roughly 2 GB) would
 otherwise eat from both sides. PRs restore the newest push cache. sccache was rejected for the
 target dir: NSH drives cargo itself, and a warm target cache also preserves build-script and
@@ -472,7 +472,7 @@ OpenCode. Agent shells carry `NODE_ENV=production`, provider keys, `OPENCODE_*` 
 private plugin dependency installs over HTTPS through the existing credential helper. The script
 pins Bun and Node (`BUN` in `scripts/bun-version.txt`, `NODE` in `scripts/ci-local.ts`) and
 downloads them, checksum-verified, into the shared cache. The NSH binary is symlinked from this
-machine's `~/.nsh/bin/nsh` when one exists. With `rb.sh` on the nightly, the gate uses the
+machine's `~/.nsh/bin/nsh` when one exists. With `rb.sh` on the side-by-side NSH, the gate uses the
 launcher-selected `nsh` and `NSH_HOME`. `nsh check` also needs cargo, hence `~/.cargo/bin` on
 the job PATH; the app job fails without an NSH install.
 

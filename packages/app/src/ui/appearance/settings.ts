@@ -1,6 +1,7 @@
 // Appearance settings: the four keys Settings › Appearance edits (defaults, bounds, parsing).
 // Pure: no nsh imports, so `bun` can run it (theme.json generation) and tests can call it.
 
+import { parseFontWeightOffset } from "../design/weights";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from "../tokens";
 
 /** The storage key of the app settings object. */
@@ -60,7 +61,8 @@ export interface FontChoice {
 /** The Interface font choices, in menu order (Default comes first, added by the menu). */
 export const UI_FONT_CHOICES: readonly FontChoice[] = [
   { id: "geist", label: "Geist", stack: `"Geist"` },
-  { id: "inter", label: "Inter", stack: `"Inter"` },
+  // Inter 4.1's variable font registers under the family "Inter Variable" (its name table), not "Inter".
+  { id: "inter", label: "Inter", stack: `"Inter Variable"` },
 ];
 
 /** The Code font choices, in menu order. */
@@ -85,6 +87,8 @@ export interface AppearanceSettings {
   contentFontSize: number;
   /** 9–22 in half points: `text-size-code`. */
   codeFontSize: number;
+  /** -100…100 in steps of 50, added to every text weight (`ui/design/weights.ts`); 0 is the weights as designed. */
+  fontWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;
   /** The sidebar nav items the user hid (the pre-drop sidebarNavItems key, restored): an item with no entry, or visible true, shows. */
@@ -119,6 +123,7 @@ export const APPEARANCE_SETTING_KEYS = [
   "uiBaseFontSize",
   "contentFontSize",
   "codeFontSize",
+  "fontWeightOffset",
   "chatWidth",
   "sidebarNavItems",
 ] as const satisfies readonly (keyof AppearanceSettings)[];
@@ -131,8 +136,8 @@ export type SizeInput = "pointer" | "touch";
  * UI 15, chat text 15.5 and code 13 (the phone's width). Only these differ; every step derives from them (`scaleFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
 };
 
 /** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
@@ -242,6 +247,7 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
     codeFontSize:
       parseClampedFontSize(source.codeFontSize, { min: MIN_CODE_FONT_SIZE, max: MAX_CODE_FONT_SIZE }) ??
       d.codeFontSize,
+    fontWeightOffset: parseFontWeightOffset(source.fontWeightOffset) ?? d.fontWeightOffset,
     chatWidth: parseChatWidth(source.chatWidth),
     sidebarNavItems: parseSidebarNavItems(source.sidebarNavItems),
   };

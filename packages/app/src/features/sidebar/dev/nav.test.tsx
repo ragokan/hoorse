@@ -25,15 +25,15 @@ test("nav rows navigate and mark the active one", async () => {
   app.dispose();
 });
 
-test("the nav rows read New session, Search, History, Automations, Machine, top to bottom and in Tab order", async () => {
+test("the nav rows read New session, History, Automations, Machine, top to bottom and in Tab order", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-history");
-  const ids = ["sidebar-new-agent", "sidebar-search", "sidebar-history", "sidebar-automations", "sidebar-machine"];
+  const ids = ["sidebar-new-agent", "sidebar-history", "sidebar-automations", "sidebar-machine"];
   const tops = ids.map((id) => app.layout(`id:${id}`)!.y);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   expect(new Set(tops).size).toBe(ids.length);
   // Tab walks the views in tree order, and the rows are the only focus stops here, so the texts read in that order too.
-  const labels = ["New session", "Search", "History", "Automations", "Machine"];
+  const labels = ["New session", "History", "Automations", "Machine"];
   const at = labels.map((label) => app.texts().indexOf(label));
   expect(at.every((index) => index >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((x, y) => x - y));
@@ -47,46 +47,46 @@ test("a phone's drawer shows the same nav order", async () => {
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
   if (!drawerOpen()) await app.press("id:header-menu-button");
-  await app.waitFor("id:sidebar-search");
-  const ids = ["sidebar-new-agent", "sidebar-search", "sidebar-history", "sidebar-automations", "sidebar-machine"];
+  await app.waitFor("id:sidebar-history");
+  const ids = ["sidebar-new-agent", "sidebar-history", "sidebar-automations", "sidebar-machine"];
   const tops = ids.map((id) => app.layout(`id:${id}`)!.y);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   expect(new Set(tops).size).toBe(ids.length);
   app.dispose();
 });
 
-test("the New session row is styled exactly like Search's: same height, inset, glyph gap, type and hover", async () => {
+test("the New session row is styled exactly like History's: same height, inset, glyph gap, type and hover", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-new-agent");
   const fresh = app.layout("id:sidebar-new-agent")!;
-  const search = app.layout("id:sidebar-search")!;
-  expect(fresh.height).toBe(search.height);
-  expect(fresh.x).toBe(search.x);
+  const history = app.layout("id:sidebar-history")!;
+  expect(fresh.height).toBe(history.height);
+  expect(fresh.x).toBe(history.x);
   // The label's inset from the row's edge carries the row padding, the glyph's box and the gap to the text.
   const inset = (row: string, label: string) => app.layout(`id:${row} >> text:${label}`)!.x - app.layout(`id:${row}`)!.x;
-  expect(Math.abs(inset("sidebar-new-agent", "New session") - inset("sidebar-search", "Search"))).toBeLessThan(0.5);
-  // The same vertical rhythm: one point (the nav's gap-px) between rows, here and below Search.
-  const history = app.layout("id:sidebar-history")!;
-  expect(Math.abs(search.y - (fresh.y + fresh.height) - 1)).toBeLessThan(0.5);
-  expect(Math.abs(history.y - (search.y + search.height) - 1)).toBeLessThan(0.5);
+  expect(Math.abs(inset("sidebar-new-agent", "New session") - inset("sidebar-history", "History"))).toBeLessThan(0.5);
+  // The same vertical rhythm: one point (the nav's gap-px) between rows, here and below History.
+  const automations = app.layout("id:sidebar-automations")!;
+  expect(Math.abs(history.y - (fresh.y + fresh.height) - 1)).toBeLessThan(0.5);
+  expect(Math.abs(automations.y - (history.y + history.height) - 1)).toBeLessThan(0.5);
   const labelStyle = (row: string, label: string) => app.spanStyle(`id:${row} >> text:${label}`);
   const freshLabel = labelStyle("sidebar-new-agent", "New session");
-  const searchLabel = labelStyle("sidebar-search", "Search");
-  expect(freshLabel.color).toBe(searchLabel.color);
-  expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
-  expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(500);
+  const historyLabel = labelStyle("sidebar-history", "History");
+  expect(freshLabel.color).toBe(historyLabel.color);
+  expect(freshLabel.fontSize).toBe(historyLabel.fontSize);
+  expect(freshLabel.fontWeight).toBe(historyLabel.fontWeight);
+  expect(freshLabel.fontWeight).toBe(450);
   // Hovered, both brighten the same way.
   await app.hover("id:sidebar-new-agent");
   await app.waitUntil(() => labelStyle("sidebar-new-agent", "New session").color !== freshLabel.color);
   const hoveredFresh = labelStyle("sidebar-new-agent", "New session").color;
-  await app.hover("id:sidebar-search");
-  await app.waitUntil(() => labelStyle("sidebar-search", "Search").color !== searchLabel.color);
-  expect(hoveredFresh).toBe(labelStyle("sidebar-search", "Search").color);
+  await app.hover("id:sidebar-history");
+  await app.waitUntil(() => labelStyle("sidebar-history", "History").color !== historyLabel.color);
+  expect(hoveredFresh).toBe(labelStyle("sidebar-history", "History").color);
   app.dispose();
 });
 
-test("on a phone, New session matches Search inside the shared line, and the close X keeps its 44 pt target", async () => {
+test("on a phone, New session matches History inside the shared line, and the close X keeps its 44 pt target", async () => {
   const app = await open(ENTRY, { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
@@ -95,17 +95,17 @@ test("on a phone, New session matches Search inside the shared line, and the clo
   await app.waitFor("id:sidebar-new-agent");
   await app.waitUntil(() => drawerOpen());
   const fresh = app.layout("id:sidebar-new-agent")!;
-  const search = app.layout("id:sidebar-search")!;
-  expect(fresh.height).toBe(search.height);
-  expect(fresh.x).toBe(search.x);
+  const history = app.layout("id:sidebar-history")!;
+  expect(fresh.height).toBe(history.height);
+  expect(fresh.x).toBe(history.x);
   const inset = (row: string, label: string) => app.layout(`id:${row} >> text:${label}`)!.x - app.layout(`id:${row}`)!.x;
-  expect(Math.abs(inset("sidebar-new-agent", "New session") - inset("sidebar-search", "Search"))).toBeLessThan(0.5);
+  expect(Math.abs(inset("sidebar-new-agent", "New session") - inset("sidebar-history", "History"))).toBeLessThan(0.5);
   const freshLabel = app.spanStyle("id:sidebar-new-agent >> text:New session");
-  const searchLabel = app.spanStyle("id:sidebar-search >> text:Search");
-  expect(freshLabel.color).toBe(searchLabel.color);
-  expect(freshLabel.fontSize).toBe(searchLabel.fontSize);
-  expect(freshLabel.fontWeight).toBe(searchLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(500);
+  const historyLabel = app.spanStyle("id:sidebar-history >> text:History");
+  expect(freshLabel.color).toBe(historyLabel.color);
+  expect(freshLabel.fontSize).toBe(historyLabel.fontSize);
+  expect(freshLabel.fontWeight).toBe(historyLabel.fontWeight);
+  expect(freshLabel.fontWeight).toBe(450);
   const close = app.layout("id:sidebar-close")!;
   expect(close.width).toBe(44);
   expect(close.x).toBeGreaterThanOrEqual(fresh.x + fresh.width);
@@ -121,7 +121,7 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   if (!drawerOpen()) await app.press("id:header-menu-button");
   await app.waitFor("id:sidebar-new-agent");
   await app.waitUntil(() => drawerOpen());
-  const ids = ["sidebar-new-agent", "sidebar-search", "sidebar-history", "sidebar-automations", "sidebar-machine"];
+  const ids = ["sidebar-new-agent", "sidebar-history", "sidebar-automations", "sidebar-machine"];
   const boxes = ids.map((id) => app.layout(`id:${id}`)!);
   for (const box of boxes) expect(box.height).toBe(40);
   for (let n = 1; n < boxes.length; n++) expect(Math.abs(boxes[n]!.y - boxes[n - 1]!.y - 40)).toBeLessThan(0.5);
@@ -133,24 +133,27 @@ test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the 
   expect(Math.abs(close.y + close.height / 2 - (fresh.y + fresh.height / 2))).toBeLessThan(0.5);
   // Last row centre to the divider line, and the divider to the SESSIONS label's centre.
   const nav = app.layout("id:sidebar-nav-rows")!;
-  const machine = boxes[4]!;
+  const machine = boxes[3]!;
   expect(Math.abs(nav.y + nav.height - 1 - (machine.y + machine.height / 2) - 24)).toBeLessThan(0.5);
+  // The fixture's unreachable host puts its offline note between the divider and SESSIONS (Sidebar.tsx).
+  await app.waitFor("id:sidebar-offline-note");
   const sessions = app.layout("text:SESSIONS")!;
-  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18)).toBeLessThan(0.5);
+  const note = app.layout("id:sidebar-offline-note")!.height;
+  expect(Math.abs(sessions.y + sessions.height / 2 - (nav.y + nav.height) - 18 - note)).toBeLessThan(0.5);
   app.dispose();
 });
 
 test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on the Mac, 44 on 45 on the iPad", async () => {
   const mac = await open(ENTRY, WINDOW);
   await mac.waitFor("id:sidebar-history");
-  const macRows = ["sidebar-new-agent", "sidebar-search", "sidebar-history"].map((id) => mac.layout(`id:${id}`)!);
+  const macRows = ["sidebar-new-agent", "sidebar-history", "sidebar-automations"].map((id) => mac.layout(`id:${id}`)!);
   expect(macRows.map((box) => box.height)).toEqual([30, 30, 30]);
   expect(Math.abs(macRows[1]!.y - macRows[0]!.y - 31)).toBeLessThan(0.5);
   expect(Math.abs(macRows[2]!.y - macRows[1]!.y - 31)).toBeLessThan(0.5);
   mac.dispose();
   const ipad = await open(ENTRY, { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } });
   await ipad.waitFor("id:sidebar-history");
-  const ipadRows = ["sidebar-new-agent", "sidebar-search", "sidebar-history"].map((id) => ipad.layout(`id:${id}`)!);
+  const ipadRows = ["sidebar-new-agent", "sidebar-history", "sidebar-automations"].map((id) => ipad.layout(`id:${id}`)!);
   expect(ipadRows.map((box) => box.height)).toEqual([44, 44, 44]);
   expect(Math.abs(ipadRows[1]!.y - ipadRows[0]!.y - 45)).toBeLessThan(0.5);
   expect(Math.abs(ipadRows[2]!.y - ipadRows[1]!.y - 45)).toBeLessThan(0.5);
@@ -163,14 +166,14 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
     width: 384,
     height: 832,
     safeArea: { top: 24, bottom: 24 },
-    storage: { "@hoorse:dev/sidebar-scenario": "azure-costs", "@hoorse:dev/sidebar-opendesign": "quota" },
+    storage: { "@hoorse:dev/sidebar-opendesign": "quota" },
   });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
   if (!drawerOpen()) await app.press("id:header-menu-button");
   await app.waitFor("id:sidebar-usage");
-  await app.waitUntil(() => drawerOpen() && app.count("id:sidebar-usage-source") === 3);
+  await app.waitUntil(() => drawerOpen() && app.count("id:sidebar-usage-source") === 2);
   const pin = app.layout("id:sidebar-usage")!;
   const rows = app.layout("id:sidebar-footer-rows")!;
   const icons = app.layout("id:sidebar-footer-bottom-line")!;
@@ -181,8 +184,8 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
   expect(icons.y - (pin.y + pin.height)).toBe(6);
   // The figure takes the xs step on touch: 12 pt at the floor, never below it.
   expect(app.spanStyle("id:sidebar-usage >> text:48%")?.fontSize).toBe(12);
-  // Three sources stay inside the one line at 384 pt.
-  for (let n = 0; n < 3; n++) {
+  // Two sources stay inside the one line at 384 pt.
+  for (let n = 0; n < 2; n++) {
     const source = app.layout(`id:sidebar-usage-source >> nth=${n}`)!;
     expect(source.x).toBeGreaterThanOrEqual(pin.x);
     expect(source.x + source.width).toBeLessThanOrEqual(pin.x + pin.width);
@@ -200,13 +203,14 @@ test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above
   app.dispose();
 });
 
-test("Search opens the Command Center (session shortcuts stand down while it is open)", async () => {
+test("Cmd+P opens the Command Center (session shortcuts stand down while it is open)", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   await app.keyboard.press("mod+2");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected === true);
   // No feature fills the Command Center yet; its open state is what turns these shortcuts off.
-  await app.press("id:sidebar-search");
+  await app.keyboard.press("mod+p");
+  await app.waitFor("id:command-center-input");
   await app.keyboard.press("mod+1");
   await app.wait(100);
   expect(app.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected).toBe(true);
@@ -229,8 +233,8 @@ test("a short window shows the nav as a strip of icon buttons", async () => {
   expect(app.accessibility("id:sidebar-history")?.label).toBe("History");
   // The strip's 28 pt buttons sit edge to edge (the strip style has no gap).
   const first = app.layout("id:sidebar-new-agent");
-  const second = app.layout("id:sidebar-search");
-  const third = app.layout("id:sidebar-history");
+  const second = app.layout("id:sidebar-history");
+  const third = app.layout("id:sidebar-automations");
   expect(first?.width).toBe(28);
   expect((second?.x ?? 0) - (first?.x ?? 0)).toBe(28);
   expect((third?.x ?? 0) - (second?.x ?? 0)).toBe(28);
@@ -260,28 +264,6 @@ test("the footer's Usage line shows the host's usage and opens the Usage modal, 
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count("id:usage-modal") === 0);
   await app.press("id:sidebar-usage-icon");
-  await app.waitFor("id:usage-modal");
-  app.dispose();
-});
-
-test("Azure rides in the Usage strip, not as the footer's last item; it hides on a host without a proxy", async () => {
-  // The default fixture host has no usage proxy: the strip has no Azure figure.
-  const refusing = await open(ENTRY, WINDOW);
-  await refusing.waitFor("id:sidebar-footer-bottom-line");
-  await refusing.wait(300);
-  expect(refusing.shows("id:sidebar-azure-costs")).toBe(false);
-  expect(refusing.shows("id:sidebar-usage >> text:$111")).toBe(false);
-  refusing.dispose();
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/sidebar-scenario": "azure-costs" } });
-  await app.waitFor("id:sidebar-usage");
-  // "$111.05" rounds to "$111" (7d, the default window), as the strip's last source.
-  await app.waitUntil(() => app.shows("id:sidebar-usage >> text:$111"));
-  expect(app.accessibility("id:sidebar-usage")?.label).toContain("Azure: about $111 over 7d");
-  expect(app.shows("id:sidebar-azure-costs")).toBe(false);
-  // Claude and Azure share the pin's one line: 32 pt for two sources as for one.
-  expect(app.layout("id:sidebar-usage")!.height).toBe(32);
-  // The strip opens Usage, where the window is chosen.
-  await app.press("id:sidebar-usage");
   await app.waitFor("id:usage-modal");
   app.dispose();
 });
@@ -431,11 +413,9 @@ const navHiddenStorage = (hidden: readonly string[]) => ({
 });
 
 test("hidden nav items are not rendered and leave no gap", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: navHiddenStorage(["search", "history"]) });
+  const app = await open(ENTRY, { ...WINDOW, storage: navHiddenStorage(["history"]) });
   await app.waitFor("id:sidebar-machine");
-  expect(app.count("id:sidebar-search")).toBe(0);
   expect(app.count("id:sidebar-history")).toBe(0);
-  expect(app.texts()).not.toContain("Search");
   expect(app.texts()).not.toContain("History");
   const fresh = app.layout("id:sidebar-new-agent")!;
   const automations = app.layout("id:sidebar-automations")!;
@@ -446,7 +426,7 @@ test("hidden nav items are not rendered and leave no gap", async () => {
 test("hiding every nav item collapses the section", async () => {
   const app = await open(ENTRY, {
     ...WINDOW,
-    storage: navHiddenStorage(["new-workspace", "search", "history", "automations", "machine-snapshot"]),
+    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot"]),
   });
   await app.waitFor("id:sidebar-footer");
   expect(app.count("id:sidebar-nav-rows")).toBe(0);
@@ -460,7 +440,7 @@ test("a phone drawer with every nav item hidden keeps its close button", async (
     width: 384,
     height: 832,
     safeArea: { top: 24, bottom: 24 },
-    storage: navHiddenStorage(["new-workspace", "search", "history", "automations", "machine-snapshot"]),
+    storage: navHiddenStorage(["new-workspace", "history", "automations", "machine-snapshot"]),
   });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
@@ -469,12 +449,11 @@ test("a phone drawer with every nav item hidden keeps its close button", async (
   await app.waitUntil(() => drawerOpen());
   await app.waitFor("id:sidebar-close");
   expect(app.count("id:sidebar-new-agent")).toBe(0);
-  expect(app.count("id:sidebar-search")).toBe(0);
   app.dispose();
 });
 
-test("hiding New session and Search does not take their shortcuts away", async () => {
-  const hidden = navHiddenStorage(["new-workspace", "search"]);
+test("hiding New session does not take its shortcuts away", async () => {
+  const hidden = navHiddenStorage(["new-workspace"]);
   const fresh = await open(ENTRY, { ...WINDOW, storage: hidden });
   await fresh.waitFor("id:sidebar-history");
   expect(fresh.count("id:sidebar-new-agent")).toBe(0);
@@ -482,16 +461,17 @@ test("hiding New session and Search does not take their shortcuts away", async (
   await fresh.waitUntil(() => shown(fresh, newRoute("local")));
   fresh.dispose();
 
-  const search = await open(ENTRY, { ...WINDOW, storage: hidden });
-  await search.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await search.keyboard.press("mod+2");
-  await search.waitUntil(() => search.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected === true);
-  // Cmd+P opens the Command Center with Search hidden; session shortcuts stand down while it is open.
-  await search.keyboard.press("mod+p");
-  await search.keyboard.press("mod+1");
-  await search.wait(150);
-  expect(search.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected).toBe(true);
-  search.dispose();
+  // Cmd+P still opens the Command Center with New session hidden; session shortcuts stand down while it is open.
+  const palette = await open(ENTRY, { ...WINDOW, storage: hidden });
+  await palette.waitFor("id:sidebar-session-row-ses_fx_idle");
+  await palette.keyboard.press("mod+2");
+  await palette.waitUntil(() => palette.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected === true);
+  await palette.keyboard.press("mod+p");
+  await palette.waitFor("id:command-center-input");
+  await palette.keyboard.press("mod+1");
+  await palette.wait(150);
+  expect(palette.accessibility("id:sidebar-session-row-ses_fx_permission")?.selected).toBe(true);
+  palette.dispose();
 });
 
 test("the nav strip hides items too", async () => {
@@ -499,8 +479,8 @@ test("the nav strip hides items too", async () => {
   await app.waitFor("id:sidebar-nav-strip");
   expect(app.count("id:sidebar-history")).toBe(0);
   const fresh = app.layout("id:sidebar-new-agent");
-  const search = app.layout("id:sidebar-search");
-  expect(Math.abs((search?.x ?? 0) - (fresh?.x ?? 0) - 28)).toBeLessThan(0.5);
+  const automations = app.layout("id:sidebar-automations");
+  expect(Math.abs((automations?.x ?? 0) - (fresh?.x ?? 0) - 28)).toBeLessThan(0.5);
   app.dispose();
 });
 

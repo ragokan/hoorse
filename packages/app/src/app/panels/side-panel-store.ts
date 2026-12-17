@@ -1,4 +1,4 @@
-// Per-session side panel state (FolderSidePanel: closable tabs after the fixed Files tab, the active tab, the preview
+// Per-session side panel state (FolderSidePanel: closable tabs after the fixed Files and Git tabs, the active tab, the preview
 // tab, whether the column is open) and one width for every folder. Stored under
 // STORAGE_KEYS.sidePanel. The scope is the exact {hostId, folder, sessionId} (docs/side-panel.md):
 // sessions sharing a folder never share a panel, and a folder screen's panel has sessionId null.
@@ -41,9 +41,9 @@ export interface FixedTabStates {
 }
 
 export interface FolderSidePanel {
-  /** The closable tabs, in the order they opened (Files comes first and is not here). */
+  /** The closable tabs, in the order they opened (Files and Git come first and are not here). */
   tabs: readonly PanelTab[];
-  /** `files` or the id of one of `tabs`. */
+  /** `files`, `git` or the id of one of `tabs`. */
   activeTabId: string;
   /** The tab the next look-up from Files replaces. */
   previewTabId: string | null;
@@ -54,6 +54,7 @@ export interface FolderSidePanel {
 }
 
 export const FILES_TAB_ID = "files";
+export const GIT_TAB_ID = "git";
 export const WORK_TAB_ID = "work";
 
 export const EMPTY_SIDE_PANEL: FolderSidePanel = { tabs: [], activeTabId: FILES_TAB_ID, previewTabId: null, open: false };
@@ -69,21 +70,21 @@ export function scopeKey(scope: SidePanelScope): string {
   return `${scope.hostId}\u0000${scope.folder}\u0000${scope.sessionId ?? ""}`;
 }
 
-/** The fixed tab a target stands for (`fixedTabIdFor`): Files or Work. */
+/** The fixed tab a target stands for (`fixedTabIdFor`): Files, Git (the Changes kind) or Work. */
 export function fixedTabIdFor(target: PanelTarget): string | null {
-  return target.kind === "files" ? FILES_TAB_ID : target.kind === "work" ? WORK_TAB_ID : null;
+  return target.kind === "files" ? FILES_TAB_ID : target.kind === "changes" ? GIT_TAB_ID : target.kind === "work" ? WORK_TAB_ID : null;
 }
 
 export function isFixedTabId(tabId: string): boolean {
-  return tabId === FILES_TAB_ID || tabId === WORK_TAB_ID;
+  return tabId === FILES_TAB_ID || tabId === GIT_TAB_ID || tabId === WORK_TAB_ID;
 }
 
 /**
- * Every tab in order: Files, Work when it is shown for the scope, then the closable tabs.
+ * Every tab in order: Files, Git, Work when it is shown for the scope, then the closable tabs.
  * `shownFixedTabs` is the scope's shown fixed tabs (`fixedTabsShown`).
  */
 export function orderedTabIds(panel: FolderSidePanel, shownFixedTabs: ReadonlySet<string> = NO_FIXED_TABS): string[] {
-  return [FILES_TAB_ID, ...(shownFixedTabs.has(WORK_TAB_ID) ? [WORK_TAB_ID] : []), ...panel.tabs.map((t) => t.id)];
+  return [FILES_TAB_ID, GIT_TAB_ID, ...(shownFixedTabs.has(WORK_TAB_ID) ? [WORK_TAB_ID] : []), ...panel.tabs.map((t) => t.id)];
 }
 
 function createTabId(): string {
@@ -153,7 +154,7 @@ function createSidePanelStore(): SidePanelStore {
     const s = state();
     const panels: Record<string, FolderSidePanel> = {};
     for (const [key, panel] of Object.entries(s.panels)) {
-      const tabs = panel.tabs.filter((t) => panelTabKind(t.target.kind)?.persist !== false);
+      const tabs = panel.tabs.filter((t) => fixedTabIdFor(t.target) === null && panelTabKind(t.target.kind)?.persist !== false);
       const ids = new Set(tabs.map((t) => t.id));
       panels[key] = {
         tabs,
@@ -265,7 +266,7 @@ function createSidePanelStore(): SidePanelStore {
       const open = panel.open;
       const fixed = fixedTabIdFor(input.target);
       if (fixed) {
-        const visible = fixed === FILES_TAB_ID || shownFixedForUntracked(input.scope).has(fixed);
+        const visible = fixed === FILES_TAB_ID || fixed === GIT_TAB_ID || shownFixedForUntracked(input.scope).has(fixed);
         shown = visible ? fixed : FILES_TAB_ID;
         return { ...panel, activeTabId: shown, open };
       }
@@ -394,7 +395,7 @@ function createSidePanelStore(): SidePanelStore {
     if (closedSelected) setSidePanelFocus(scope, "chat");
   }
 
-  /** Moves the selection `delta` tabs along Files, Work (when shown), then the closable tabs, wrapping around. */
+  /** Moves the selection `delta` tabs along Files, Git, Work (when shown), then the closable tabs, wrapping around. */
   function selectRelativeSidePanelTab(scope: SidePanelScope, delta: number): void {
     setPanel(scope, (panel) => {
       const order = orderedTabIds(panel, shownFixedForUntracked(scope));
@@ -474,7 +475,7 @@ function createSidePanelStore(): SidePanelStore {
     const panels: Record<string, FolderSidePanel> = {};
     for (const [key, panel] of Object.entries(saved.panels)) {
       const active = panel.activeTabId;
-      const hiddenFixed = shown.has(key) && isFixedTabId(active) && active !== FILES_TAB_ID && !shown.get(key)!.has(active);
+      const hiddenFixed = active === WORK_TAB_ID && shown.has(key) && !shown.get(key)!.has(WORK_TAB_ID);
       panels[key] = hiddenFixed ? { ...panel, activeTabId: FILES_TAB_ID } : panel;
     }
     batch(() => state.set({ panels: { ...panels, ...state().panels }, width: saved.width }));
@@ -569,6 +570,9 @@ function parsePanel(value: unknown): FolderSidePanel | null {
   )
     return null;
   const tabs: PanelTab[] = [];
+  // An old build saved Git as a closable `changes` tab. It is a fixed tab now: drop the saved tab
+  // so the panel does not hold two Git tabs, and keep it selected through the fixed id.
+  let migratedActive = value.activeTabId;
   for (const t of value.tabs) {
     if (
       isRecord(t) &&
@@ -576,16 +580,20 @@ function parsePanel(value: unknown): FolderSidePanel | null {
       isRecord(t.target) &&
       typeof t.target.kind === "string"
     ) {
+      const fixed = fixedTabIdFor(t.target as PanelTarget);
+      if (fixed) {
+        if (t.id === value.activeTabId) migratedActive = fixed;
+        continue;
+      }
       const tab: PanelTab = { id: t.id, target: t.target as PanelTarget };
       if (t.state !== undefined) tab.state = t.state as JsonValue;
       tabs.push(tab);
     }
   }
   const ids = new Set(tabs.map((t) => t.id));
-  const active = value.activeTabId;
   return {
     tabs,
-    activeTabId: isFixedTabId(active) || ids.has(active) ? active : FILES_TAB_ID,
+    activeTabId: isFixedTabId(migratedActive) || ids.has(migratedActive) ? migratedActive : FILES_TAB_ID,
     previewTabId: value.previewTabId !== null && ids.has(value.previewTabId) ? value.previewTabId : null,
     open: value.open,
     ...(fixedTabStatesOf(value.fixedTabStates) ?? {}),

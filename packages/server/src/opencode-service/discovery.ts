@@ -1,5 +1,4 @@
 import "@hoorse/protocol/arktype.config";
-import { readFile } from "node:fs/promises";
 import { type } from "arktype";
 import { Service, type Endpoint } from "@opencode/client/service";
 
@@ -40,14 +39,14 @@ export function headers(endpoint: { password: string } | Endpoint): Headers {
 }
 
 export async function discover(file: string): Promise<Registration> {
-  const registration = Registration.assert(JSON.parse(await readFile(file, "utf8")));
+  const registration = Registration.assert(JSON.parse(await Bun.file(file).text()));
   const response = await fetch(new URL("/api/info", registration.url), {
     headers: headers(registration),
     signal: AbortSignal.timeout(2000),
   });
   if (!response.ok) throw new ProbeError(response.status);
   const info = Info.assert(await response.json());
-  const current = Registration.assert(JSON.parse(await readFile(file, "utf8")));
+  const current = Registration.assert(JSON.parse(await Bun.file(file).text()));
   const identityMatches = info.pid === registration.pid && info.version === registration.version;
   const recordMatches =
     current.id === registration.id &&

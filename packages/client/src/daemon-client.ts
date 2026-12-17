@@ -1,5 +1,4 @@
 import type { MachineSort } from "@hoorse/protocol/machine";
-import type { AzureCostWindow } from "@hoorse/protocol/azure-costs";
 import type { GitDiffResponse, GitStatusResponse } from "@hoorse/protocol/git";
 export type { TimelineReadKind } from "./opencode/tunnel.js";
 import { BinaryFileReads, type FileReadResult } from "./file-reads.js";
@@ -1804,15 +1803,6 @@ export class DaemonClient {
     });
     return result;
   }
-  /** One window of the host's Azure costs; null when the host has no usage proxy to read. */
-  async getAzureCosts(window: AzureCostWindow, options: { refresh?: boolean } = {}) {
-    const { report } = await this.call({
-      type: "azure.costs.get.request",
-      window,
-      refresh: options.refresh === true,
-    });
-    return report;
-  }
   async getMachineIcon(key: string) {
     const { requestId: _requestId, ...icon } = await this.call({
       type: "machine.icon.request",
@@ -2327,6 +2317,13 @@ export class DaemonClient {
     name: string;
   }): Promise<CorrelatedResponsePayload<"fs.entry.create.response">> {
     return this.call({ type: "fs.entry.create.request", ...input, kind: "directory" });
+  }
+  /** Deletes a file or folder under `cwd` (folder-relative or absolute). */
+  async deleteEntry(input: {
+    cwd: string;
+    path: string;
+  }): Promise<CorrelatedResponsePayload<"fs.entry.delete.response">> {
+    return this.call({ type: "fs.entry.delete.request", ...input });
   }
   async uploadFile(input: FileUploadInput): Promise<FileUploadResult> {
     const bytes = asUint8Array(input.bytes);

@@ -58,7 +58,7 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
           return (
             // The slot is the pressable itself (two views per tick, not three): same box, same alignment.
             <Pressable
-              class="items-start justify-center rounded pl-1"
+              class="items-start justify-center rounded-(--radius-legacy-2) pl-1"
               style={{ width: CHAT_OUTLINE_RAIL_WIDTH, flexBasis: SLOT_HEIGHT, flexShrink: 1 }}
               focusRing="inside"
               role="tab"
@@ -74,7 +74,7 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
               }}
             >
               <View
-                class={`rounded-full transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
+                class={`rounded-(--radius-round) transition-all duration-150 ease-out ${hasAttention() ? "bg-foreground" : active() ? "bg-foreground-muted" : "bg-border-accent"}`}
                 style={{
                   width: resting() + magnification() * (MAGNIFIED_PILL_WIDTH - resting()),
                   height: RESTING_PILL_HEIGHT + magnification() * (MAGNIFIED_PILL_HEIGHT - RESTING_PILL_HEIGHT),
@@ -83,7 +83,7 @@ export function ChatOutlineRail(props: ChatOutlineRailProps) {
               />
               <If when={hasAttention()}>
                 <View
-                  class="pointer-events-none absolute justify-center rounded-lg border border-border bg-surface2 px-3 shadow-md"
+                  class="pointer-events-none absolute justify-center rounded-(--radius-legacy-8) border border-border bg-surface2 px-3 shadow-md"
                   style={{ left: CHAT_OUTLINE_RAIL_WIDTH + PREVIEW_GAP, top: "50%", marginTop: -PREVIEW_HEIGHT / 2, width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT }}
                   accessibilityElementsHidden
                   testID="chat-outline-preview"

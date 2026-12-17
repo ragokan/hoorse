@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { ClientSocketPath } from "../connected-clients/index.js";
 
 export interface WebSocketConnectionIdentity {
@@ -31,7 +30,7 @@ export function createWebSocketConnectionIdentity(
   requestMetadata: SocketRequestMetadata,
 ): WebSocketConnectionIdentity {
   return {
-    connectionId: `conn_${randomUUID().replaceAll("-", "")}`,
+    connectionId: `conn_${crypto.randomUUID().replaceAll("-", "")}`,
     openedAt: Date.now(),
     peer: resolveConnectionPeer(requestMetadata),
     browserOrigin: requestMetadata.origin !== undefined,

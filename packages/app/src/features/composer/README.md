@@ -16,7 +16,7 @@ import { Composer } from "../composer";
 | Prop | |
 |---|---|
 | `hostId`, `sessionId` | The session. Changing either remounts the composer with that session's draft. |
-| `dock?` | Rendered above the queued prompts and the input, outside the column's 12 gap (session/screen.tsx puts its notices above the composer). |
+| `dock?` | Rendered above the queued prompts and the input with the track pills' clearance (`COMPOSER_PILL_CLEARANCE`, 8) when it holds content; empty, it cancels the column's 12 gap and takes no room (session/screen.tsx puts its notices here). |
 | `autoFocus?` | Focus the input on mount. |
 | `onSent?` | Called after a prompt goes out (the timeline follows to the bottom). |
 | `onTracksChange?` | Reports whether the track rail above the editor shows. The stream uses `composerTrackTailClearance()` (52 wide, 60 compact) and `composerTrackControlClearance()` (40 wide, 44 compact; a pill is 24 tall, 28 on touch) for its tail and Scroll to bottom control. |

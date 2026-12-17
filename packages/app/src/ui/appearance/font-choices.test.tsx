@@ -1,64 +1,91 @@
-// Settings › Appearance's Interface and Code font choices: the listed fonts, the installed ones the menus offer,
-// a saved id that is unknown or not installed reads as Default, and the faces the theme and code text draw in.
+// Settings › Appearance's Interface and Code font choices: the Mac offers the bundled fonts without an
+// installed-font check, registers the chosen ones before the first frame, and draws them; iOS and Android bundle none.
+// Saved ids (old and new) parse.
 //   nsh test src/ui/appearance/font-choices.test.tsx
-import { expect, test } from "nsh/test";
-import { DEFAULT_CODE_FONT_LABEL, DEFAULT_UI_FONT_LABEL, fontMenuOptions, installedChoice } from "./fonts";
-import { CODE_FONT_CHOICES, parseFontChoice, UI_FONT_CHOICES } from "./settings";
-import { codeFontChoice, codeFontStyle, reportProbe, uiFont, uiFontChoice, updateAppearance } from "./store";
-
-const onlyInter = (family: string) => family === "Inter";
-const everything = () => true;
+import { expect, open, test } from "nsh/test";
+import { BUNDLED_FONT_FAMILIES } from "./bundled-fonts";
+import { DEFAULT_CODE_FONT_LABEL, DEFAULT_UI_FONT_LABEL, fontMenuOptions, parseFontStack } from "./fonts";
+import { CODE_FONT_CHOICES, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings, parseFontChoice, UI_FONT_CHOICES } from "./settings";
 
 test("the listed fonts, in Settings' order: Interface has Geist and Inter, Code has Geist Mono", () => {
   expect(UI_FONT_CHOICES.map((c) => c.label)).toEqual(["Geist", "Inter"]);
   expect(UI_FONT_CHOICES.find((c) => c.id === "geist")?.stack).toBe(`"Geist"`);
+  expect(UI_FONT_CHOICES.find((c) => c.id === "inter")?.stack).toBe(`"Inter Variable"`);
   expect(CODE_FONT_CHOICES.map((c) => c.label)).toEqual(["Geist Mono"]);
   expect(CODE_FONT_CHOICES.find((c) => c.id === "geist-mono")?.stack).toBe(`"Geist Mono"`);
 });
 
-test("a menu offers Default first, then only the listed fonts installed here, in list order", () => {
-  expect(fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL, everything).map((o) => o.label)).toEqual([
+test("the choices' stacks name the families the bundled font files register under", () => {
+  for (const choice of [...UI_FONT_CHOICES, ...CODE_FONT_CHOICES]) {
+    expect(BUNDLED_FONT_FAMILIES[choice.id]).toBe(parseFontStack(choice.stack)[0]);
+  }
+  expect(BUNDLED_FONT_FAMILIES).toEqual({ geist: "Geist", inter: "Inter Variable", "geist-mono": "Geist Mono" });
+});
+
+test("a menu offers Default first, then every listed font, with no installed-font check", () => {
+  expect(fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL).map((o) => o.label)).toEqual([
     DEFAULT_UI_FONT_LABEL,
     "Geist",
     "Inter",
   ]);
-  expect(fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL, onlyInter).map((o) => o.id)).toEqual(["default", "inter"]);
-  expect(fontMenuOptions(CODE_FONT_CHOICES, DEFAULT_CODE_FONT_LABEL, () => false).map((o) => o.id)).toEqual(["default"]);
+  expect(fontMenuOptions(UI_FONT_CHOICES, DEFAULT_UI_FONT_LABEL).map((o) => o.id)).toEqual(["default", "geist", "inter"]);
+  expect(fontMenuOptions(CODE_FONT_CHOICES, DEFAULT_CODE_FONT_LABEL).map((o) => o.id)).toEqual(["default", "geist-mono"]);
 });
 
-test("a saved id of a removed font reads as Default", () => {
-  for (const id of ["avenir-next", "menlo"]) expect(parseFontChoice(id, UI_FONT_CHOICES)).toBe("default");
-  for (const id of ["menlo", "fira-code", "jetbrains-mono", "monaco"]) expect(parseFontChoice(id, CODE_FONT_CHOICES)).toBe("default");
-});
-
-test("an unknown saved id is Default; a listed one stays; a listed font not installed is not offered", () => {
-  expect(parseFontChoice("comic-sans", CODE_FONT_CHOICES)).toBe("default");
-  expect(parseFontChoice(undefined, CODE_FONT_CHOICES)).toBe("default");
+test("old and current saved choices parse; unknown or removed ids read as Default", () => {
+  expect(parseFontChoice("geist", UI_FONT_CHOICES)).toBe("geist");
+  expect(parseFontChoice("inter", UI_FONT_CHOICES)).toBe("inter");
   expect(parseFontChoice("geist-mono", CODE_FONT_CHOICES)).toBe("geist-mono");
-  expect(installedChoice(UI_FONT_CHOICES, "inter", onlyInter)?.id).toBe("inter");
-  expect(installedChoice(UI_FONT_CHOICES, "geist", onlyInter)).toBeUndefined();
-  expect(installedChoice(CODE_FONT_CHOICES, "geist-mono", everything)?.id).toBe("geist-mono");
-  expect(installedChoice(CODE_FONT_CHOICES, "comic-sans", everything)).toBeUndefined();
+  const parsed = parseAppearanceSettings({ uiFont: "inter", codeFont: "geist-mono" }, DEFAULT_APPEARANCE_SETTINGS.pointer);
+  expect([parsed.uiFont, parsed.codeFont]).toEqual(["inter", "geist-mono"]);
+  for (const id of ["avenir-next", "menlo", "comic-sans", undefined, 42]) expect(parseFontChoice(id, UI_FONT_CHOICES)).toBe("default");
+  for (const id of ["menlo", "fira-code", "jetbrains-mono", "monaco", undefined]) expect(parseFontChoice(id, CODE_FONT_CHOICES)).toBe("default");
 });
 
-test("Inter is the Interface face and Geist Mono the code face, in the theme's and in codeFontStyle()", () => {
-  reportProbe({ Inter: true, "Geist Mono": true, Geist: false });
-  updateAppearance({ uiFont: "inter", codeFont: "geist-mono" });
-  expect(uiFontChoice()).toBe("inter");
-  expect(uiFont().family).toBe("Inter");
-  expect(codeFontChoice()).toBe("geist-mono");
-  expect(codeFontStyle().fontFamily).toBe("Geist Mono");
-  expect(codeFontStyle().fontWeight).toBeUndefined();
+test("the chosen bundled font registers before the root mounts; System registers nothing", async () => {
+  const saved = (choices: Record<string, string>) => ({ "@hoorse:app-settings": JSON.stringify(choices) });
+  const mac = { platform: "macos" } as const;
+  const inter = await open("./dev/ChosenFontsEntry.tsx", { ...mac, storage: saved({ uiFont: "inter", codeFont: "default" }) });
+  await inter.waitFor("id:chosen-registry");
+  expect(inter.texts()).toContain("inter=Inter Variable");
+  expect(inter.texts()).toContain("selected=inter");
+  expect(inter.spanStyle("text:The quick brown fox").fontFamily).toBe("Inter Variable");
+  expect(inter.spanStyle("text:const value = 1;").fontFamily).not.toBe("Geist Mono");
+  inter.dispose();
+
+  const geist = await open("./dev/ChosenFontsEntry.tsx", { ...mac, storage: saved({ uiFont: "geist", codeFont: "geist-mono" }) });
+  await geist.waitFor("id:chosen-registry");
+  expect(geist.texts()).toContain("geist=Geist,geist-mono=Geist Mono");
+  expect(geist.texts()).toContain("selected=geist,geist-mono");
+  expect(geist.spanStyle("text:The quick brown fox").fontFamily).toBe("Geist");
+  expect(geist.spanStyle("text:const value = 1;").fontFamily).toBe("Geist Mono");
+  expect(geist.spanStyle("text:const value = 1;").fontWeight).toBe(400);
+  geist.dispose();
+
+  const system = await open("./dev/ChosenFontsEntry.tsx", { ...mac, storage: saved({ uiFont: "default", codeFont: "default" }) });
+  await system.waitFor("id:chosen-registry");
+  expect(system.texts()).toContain("none");
+  expect(system.texts()).toContain("selected=");
+  expect(system.spanStyle("text:The quick brown fox").fontFamily).not.toBe("Geist");
+  system.dispose();
 });
 
-test("an uninstalled saved choice draws exactly as Default does", () => {
-  reportProbe({ Geist: false, "Geist Mono": false });
-  updateAppearance({ uiFont: "default", codeFont: "default" });
-  const ui = uiFont();
-  const code = codeFontStyle();
-  updateAppearance({ uiFont: "geist", codeFont: "geist-mono" });
-  expect(uiFontChoice()).toBe("default");
-  expect(codeFontChoice()).toBe("default");
-  expect(uiFont()).toEqual(ui);
-  expect(codeFontStyle()).toEqual(code);
+test("the Mac menus offer every bundled font", async () => {
+  const app = await open("./dev/ChosenFontsEntry.tsx", { platform: "macos" });
+  await app.waitFor("id:chosen-options");
+  expect(app.texts()).toContain("ui=default,geist,inter code=default,geist-mono");
+  app.dispose();
+});
+
+test("iOS and Android ship no bundled fonts: nothing is offered, registered or drawn, and a saved choice reads as System", async () => {
+  const saved = { "@hoorse:app-settings": JSON.stringify({ uiFont: "inter", codeFont: "geist-mono" }) };
+  for (const platform of ["ios", "android"] as const) {
+    const app = await open("./dev/ChosenFontsEntry.tsx", { platform, storage: saved });
+    await app.waitFor("id:chosen-registry");
+    expect(app.texts()).toContain("none");
+    expect(app.texts()).toContain("ui=default code=default");
+    expect(app.spanStyle("text:The quick brown fox").fontFamily).not.toBe("Inter Variable");
+    expect(app.spanStyle("text:const value = 1;").fontFamily).not.toBe("Geist Mono");
+    app.dispose();
+  }
 });

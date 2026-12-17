@@ -6,6 +6,7 @@ import { View } from "nsh";
 import { Icon, Select, sizingClass, UiText, cx } from "../../ui";
 import type { GitRepo } from "@hoorse/protocol/git";
 import { sortReposForSwitcher, repoDisplayLabel } from "./logic/repos";
+import { inSheet, SHEET_ROW_SLOP } from "./shared";
 
 export interface RepoSwitcherProps {
   repos: readonly GitRepo[];
@@ -51,10 +52,11 @@ export function RepoSwitcher(props: RepoSwitcherProps) {
             accessibilityLabel={`Repository: ${label()}, branch ${branch()}, ${changed()} changed`}
             accessibilityHint="Switch repository"
             class={cx(
-              sizingClass("min-h", { touch: 44, pointer: 32 }),
-              "max-w-full flex-row items-center gap-1.5 rounded-md px-2",
+              inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 32 }),
+              "max-w-full flex-row items-center gap-1.5 rounded-(--radius-small) px-2",
               "hover:bg-surface2 active:bg-surface2 focus-visible:outline-2 focus-visible:outline-accent-bright",
             )}
+            hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
             testID="git-repo-switcher-trigger"
           >
             <Icon name="folder-git-2" size={14} color="foreground-muted" />

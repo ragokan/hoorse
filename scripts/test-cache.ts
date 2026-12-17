@@ -3,11 +3,9 @@
 // global input (nsh.json/nsh.lock, theme.json, protocol AOT digest, Rust sources, harness/fixtures) and the exact
 // toolchain/target. Unknown dynamic constructs fail closed: the test always runs and is never cached.
 
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import { cacheRoot } from "./cache-root.ts";
 
 export const CACHE_VERSION = "test-cache-2";
@@ -54,7 +52,8 @@ const exists = (path: string) => {
   }
 };
 
-const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+const sha256 = (data: string | Uint8Array) =>
+  new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 /** nsh rewrites the generated `dir` of locked packages in nsh.lock; the other fields carry the pin. */
 function inputDigest(rel: string, bytes: Uint8Array | string) {
@@ -217,6 +216,12 @@ export async function closureHashOf(
   return sha256(parts.join("\n"));
 }
 
+/**
+ * The running Bun build for cache keys. Bun.version alone is "1.5.0" for every canary, so a canary
+ * bump would keep serving results from the old build; Bun.revision (the commit) tells them apart.
+ */
+export const BUN_BUILD = `${Bun.version}+${Bun.revision}`;
+
 export interface GlobalsOptions {
   nshVersion: string;
   nshSha?: string;
@@ -291,7 +296,7 @@ async function globalsHash(repoRoot: string, o: GlobalsOptions): Promise<string>
     ["version", CACHE_VERSION],
     ["nshVersion", o.nshVersion],
     ["nshSha", o.nshSha ?? ""],
-    ["bun", o.bunVersion ?? Bun.version],
+    ["bun", o.bunVersion ?? BUN_BUILD],
     ["node", o.nodeVersion ?? DEFAULT_NODE],
     ["platform", o.platform ?? process.platform],
     ["arch", o.arch ?? process.arch],
@@ -424,7 +429,7 @@ export function resultKey(o: ResultKeyOptions) {
       o.nshVersion,
       o.nshSha ?? "",
       "bun",
-      o.bunVersion ?? Bun.version,
+      o.bunVersion ?? BUN_BUILD,
       "node",
       o.nodeVersion ?? DEFAULT_NODE,
       "host",
@@ -659,7 +664,7 @@ export function watchBundleMaps(appDir: string, repoRoot: string, pid: number, i
 
 export function bundledEntries(stdout: string, appDir: string, repoRoot: string) {
   const out = new Set<string>();
-  for (const match of stripVTControlCharacters(stdout).matchAll(/^✓ bundled (\S+) \(/gm)) {
+  for (const match of Bun.stripANSI(stdout).matchAll(/^✓ bundled (\S+) \(/gm)) {
     const raw = match[1]!;
     const abs = [resolve(appDir, raw), resolve(repoRoot, raw), raw].find(
       (path) => exists(path) && (path.startsWith("/") || exists(resolve(appDir, path))),
@@ -671,7 +676,7 @@ export function bundledEntries(stdout: string, appDir: string, repoRoot: string)
 }
 
 export function greenSummary(stdout: string): { tests: number } | null {
-  const clean = stripVTControlCharacters(stdout);
+  const clean = Bun.stripANSI(stdout);
   let last: { tests: number; passed: number; failed: number } | undefined;
   for (const match of clean.matchAll(/^✓ (\d+) tests?: (\d+) passed, (\d+) failed \(/gm))
     last = { tests: Number(match[1]), passed: Number(match[2]), failed: Number(match[3]) };
@@ -741,7 +746,7 @@ function hashTestInputs(inputs: readonly string[], hashFile: HashFile) {
 }
 
 const firstFailure = (stdout: string, stderr: string) => {
-  const lines = stripVTControlCharacters(stderr + "\n" + stdout)
+  const lines = Bun.stripANSI(stderr + "\n" + stdout)
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);

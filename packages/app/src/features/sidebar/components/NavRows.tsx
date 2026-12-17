@@ -1,4 +1,4 @@
-// The sidebar's top navigation: New session, Search, History, Automations and Machine in a fixed order
+// The sidebar's top navigation: New session, History, Automations and Machine in a fixed order
 // (items the user hid in Settings > Appearance > Sidebar, or with a row's Hide menu, are absent),
 // as rows, or as a strip of icon buttons when the window is too short for rows.
 import { computed, signal, View, type Edges, type JSX } from "nsh";
@@ -18,9 +18,10 @@ import {
   type IconName,
   PRESSABLE_FOCUS_RING,
   sizingClass,
+  sizingRadius,
   touchFloorSlop,
 } from "../../../ui";
-import { newSessionFromRoute, openSearch } from "../actions";
+import { newSessionFromRoute } from "../actions";
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_LABELS, type SidebarNavId } from "../nav-visibility";
 import { useSidebar } from "../state";
 import { keysOf } from "./SessionRow";
@@ -28,11 +29,10 @@ import { keysOf } from "./SessionRow";
 /** The rows in their fixed order and their labels (nav-visibility.ts, shared with Settings > Appearance > Sidebar). */
 const NAV_LABELS = SIDEBAR_NAV_LABELS;
 
-/** The shortcut each row shows (`useShortcutKeys`): New session's and the Command Center's. */
+/** The shortcut each row shows (`useShortcutKeys`): New session's. */
 const NAV_SHORTCUT_ACTIONS: Record<SidebarNavId, string | null> = {
   "new-workspace": "session.new",
   history: null,
-  search: "command-center.toggle",
   automations: null,
   "machine-snapshot": null,
 };
@@ -40,7 +40,6 @@ const NAV_SHORTCUT_ACTIONS: Record<SidebarNavId, string | null> = {
 const NAV_ICONS: Record<SidebarNavId, IconName> = {
   "new-workspace": "plus",
   history: "rotate-ccw-clock",
-  search: "search",
   automations: "calendar-clock",
   "machine-snapshot": "monitor",
 };
@@ -48,7 +47,6 @@ const NAV_ICONS: Record<SidebarNavId, IconName> = {
 const NAV_TEST_IDS: Record<SidebarNavId, string> = {
   "new-workspace": "sidebar-new-agent",
   history: "sidebar-history",
-  search: "sidebar-search",
   automations: "sidebar-automations",
   "machine-snapshot": "sidebar-machine",
 };
@@ -63,7 +61,7 @@ function navActive(id: SidebarNavId): boolean {
 
 /**
  * `firstRowTrailing` sits at the end of the first row (the strip's end): the compact drawer's close button.
- * `onBeforeNavigate` runs before every row but Search navigates (the drawer closes first).
+ * `onBeforeNavigate` runs before every row navigates (the drawer closes first).
  */
 export function SidebarNavRows(props: {
   layout: "rows" | "strip";
@@ -72,10 +70,9 @@ export function SidebarNavRows(props: {
 }) {
   const state = useSidebar();
   const press = (id: SidebarNavId) => {
-    if (id !== "search") props.onBeforeNavigate?.();
+    props.onBeforeNavigate?.();
     if (id === "new-workspace") newSessionFromRoute(state);
     else if (id === "history") navigate({ kind: "history" });
-    else if (id === "search") openSearch();
     else if (id === "automations") navigate({ kind: "automations" });
     else navigate({ kind: "machine" });
   };
@@ -155,7 +152,7 @@ const NAV_ROW_CLASS = cx(
   "flex-row items-center active:bg-surface2",
   sizingClass("min-h", { touch: 44, pointer: 30 }),
   "max-md:min-h-[40px]",
-  sizingClass("rounded", { touch: 12, pointer: 8 }),
+  sizingRadius({ touch: "container", pointer: "control" }),
   PRESSABLE_FOCUS_RING.inside,
 );
 const NAV_ROW_CONTENT_CLASS = cx(
@@ -164,7 +161,7 @@ const NAV_ROW_CONTENT_CLASS = cx(
   sizingClass("px", { touch: 12, pointer: 10 }),
 );
 
-/** A nav row: book (500), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
+/** A nav row: book (450), `foreground-secondary` with a muted icon, `foreground` while hovered or active. New session is no exception. */
 /**
  * A nav row's press slop: its 2 pt above and below, on the outer sides only. The rows are 40 pt and stacked with no gap, so an
  * inner side would reach the neighbour's frame: the shared side takes none. No slop without the compact floor (`undefined`).
@@ -241,7 +238,7 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       accessibilityState={{ selected: active() }}
       testID={NAV_TEST_IDS[props.id]}
       class={cx(
-        "group size-7 shrink-0 items-center justify-center rounded-lg hover:bg-surface-sidebar-hover active:bg-surface2",
+        "group size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-surface-sidebar-hover active:bg-surface2",
         PRESSABLE_FOCUS_RING.inside,
         active() && "bg-surface-sidebar-hover",
       )}

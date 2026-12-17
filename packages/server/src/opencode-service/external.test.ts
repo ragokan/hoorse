@@ -64,6 +64,7 @@ test("native discovery never falls back to a configured endpoint without a regis
   const root = await mkdtemp(join(tmpdir(), "hoorse-native-missing-"));
   let requests = 0;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch() {
@@ -113,6 +114,7 @@ test.each(["missing", "different"] as const)(
   async (registration) => {
     const fixture = await createIsolatedService();
     const holder = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: fixture.port,
       fetch: () => new Response(null, { status: 401 }),
@@ -156,6 +158,7 @@ test("outage diagnostics distinguish an unresponsive OpenCode process from a for
   const fixture = await createIsolatedService();
   let healthy = false;
   const holder = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: fixture.port,
     fetch: () =>
@@ -213,6 +216,7 @@ test.each([
     let requests = 0;
     let invalid = false;
     const server = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: 0,
       async fetch() {
@@ -286,6 +290,7 @@ test.each(["0.0.0", "unrecognized", "99.0.0"])(
     let current = TESTED_OPENCODE_VERSION;
     let reads = 0;
     const server = Bun.serve({
+      development: true,
       hostname: "127.0.0.1",
       port: 0,
       fetch() {
@@ -331,6 +336,7 @@ test("native registration credentials are resolved afresh and require private mo
   const root = await mkdtemp(join(tmpdir(), "hoorse-native-source-"));
   let password = "first-fixture";
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -382,6 +388,7 @@ test("a changed native credential invalidates the cached instance version", asyn
   let version = TESTED_OPENCODE_VERSION;
   let reads = 0;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
@@ -423,6 +430,7 @@ test("a native server that stalls past the proof's 2 s window is proven on the n
   const root = await mkdtemp(join(tmpdir(), "hoorse-native-stall-"));
   let requests = 0;
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch() {

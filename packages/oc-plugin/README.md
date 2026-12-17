@@ -139,10 +139,9 @@ one column, and the `/` dividers line up after the widest figure. A percent's si
 
 ```
 Usage
-Claude     5h %28   / 7d %73
-OpenCode   5h %0    / 7d %0
-OpenDesign 5h %34   / 7d %16
-Azure      1d $0.14 / 7d $134
+Claude     5h %28 / 7d %73
+OpenCode   5h %0  / 7d %0
+OpenDesign 5h %34 / 7d %16
 ```
 
 - **Claude**: the cc-proxy pool's mean percent used over its enabled accounts, as Hoorse computes
@@ -152,16 +151,12 @@ Azure      1d $0.14 / 7d $134
   out, since a third window does not fit the sidebar's 42 columns.
 - **OpenDesign**: the coding plan's 5-hour and 7-day credits, read with the control key of
   `~/.amr/config.json`, which is sent only to `amr-api.open-design.ai`.
-- **Azure**: azure-usage-proxy's dollar estimate for the last 24 hours (`1d`) and 7 days, found from
-  the base URLs of the `azure` and `azure-*` providers. Proxies are summed once each, as the Hoorse
-  daemon does.
 
 A source the host lacks has no line, and a section without lines is hidden. From 70% used a figure
 shows in the theme's warning color, and above 90% in its error color. The server part answers
-`usage.sidebar.get` on the `opencode-improved` RPC. Azure is cached for 5 minutes and OpenDesign for
-a minute, and both keep their last figure through a failed read. The TUI asks for both
-`usage.sidebar.get` and the Go meters once a minute, and keeps each one's last answer while the
-server does not reply.
+`usage.sidebar.get` on the `opencode-improved` RPC. OpenDesign is cached for a minute and keeps its last
+figure through a failed read. The TUI asks for both `usage.sidebar.get` and the Go meters once a
+minute, and keeps each one's last answer while the server does not reply.
 
 OpenCode draws plugin claims after its own sidebar sections (Context, Limit, MCP, Todo), so Usage
 lands under them. To put it right under Context, turn off the built-in Context section in `cli.json`:
@@ -289,6 +284,15 @@ standalone stdio supervisor, not part of the plugin; put it in front of the serv
 
 OpenCode starts a local server in the session's folder, where plain `bun` would load that folder's
 `.env` into the server's environment and run its `bunfig.toml` preload; the two flags prevent both.
+
+The plugin's folder MCP transform rewrites such a local command to the compiled `mcp-supervise`
+binary when one is installed: `HOORSE_MCP_SUPERVISE_BINARY` if set (authoritative; a missing
+file falls back to source), else `~/.local/bin/mcp-supervise`, the `Hoorse Beta.app` / `Hoorse.app`
+bundle's `Contents/MacOS/mcp-supervise` (or `mcp-supervise-<platform>-<arch>`), or the checkout's
+`artifacts/mcp-supervise-<platform>-<arch>`. The spawned command becomes
+`[binary, ...args after mcp-supervise.ts]`; the choice is logged once per server as
+`[mcp-supervise] <name>: using binary <path>` or `using source fallback <source> (binary missing)`.
+Only when no binary exists does it leave the original `bun ... mcp-supervise.ts` command in place.
 
 When the server exits while OpenCode is connected, the supervisor answers every request the server
 left unanswered with an error asking for a retry (a GUI action may already have happened, so none
@@ -488,6 +492,11 @@ instead of throwing:
 | `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`; an optional `watch` has the plugin report its changes into the session. |
 | `work_unlink`     | Removes a link and every link nested under it.                                                                                                                          |
 
+The tools are for root sessions. `work/root-only.ts` hooks `context`, `compaction` and `generate` and
+removes the four from a session that has a `parentID`, so a subagent neither sees them nor can force a
+call (OpenCode answers "Tool is not available for this request"); it asks its parent with the question
+tool instead. It must be registered before the guidance, which reads the tools it leaves.
+
 `work_link` resolves the ref through `gh` and says `gh` is missing or signed out when it is. A
 record holds 50 links and 20 open needs, a title is at most 120 characters and a detail 1,000.
 
@@ -501,7 +510,13 @@ ops are internal.
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
 for every session of the process. A work tree reports its own checkout. A folder that holds
 checkouts is scanned (`REPO_SCAN`: two levels, 64 repositories, hidden folders and `node_modules`
-skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A folder
+skipped, cached for 5 minutes), and each checkout's `git status` is cached for 15 seconds. A linked
+worktree (its `.git` is a file pointing into another repository's `.git/worktrees`) is not a checkout:
+the scan folds it into its main repository, and a main outside the scanned folder stays one row. Each
+repository, and the session's own, answers `worktrees` (how many other worktrees) and `worktreeList`
+(at most 16: those with uncommitted files or unpushed commits first, then the most recently used). The
+list is read from the repository's `.git/worktrees` files, and one `git status` per listed worktree
+(at most 48 per read) is cached for 15 seconds. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 A `watch` names events: a pull request takes `checks`, `review`, `comment`, `merge` and `close`, an issue
@@ -516,8 +531,11 @@ watch. A plugin older than this one rewrites the record without `watch`.
 
 The guidance on when to call `needs_user` and `work_link`, and when to watch, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
-description only when it already means to call the tool. Compaction, generate and title requests
-get none.
+description only when it already means to call the tool. Context and compaction requests carry the
+same bytes in the same place, so OpenCode's background summary keeps reading the main turn's prompt
+cache; generate and title requests get none. The same hooks add the task line ("Tasks (todowrite): Keep
+task items short and plain. Update regularly.") to every request that has OpenCode's `todowrite` tool,
+subagents included.
 
 The TUI part adds Needs you, Links and Repository sections to the session sidebar, polling
 `work.state` every 30 seconds while it shows a session with links or a repository.
@@ -651,6 +669,16 @@ export it in a shell profile. Capture and scrub it before spawning children. An 
 or unclassified argv with a configured root is reported once. The owner retries an unavailable
 loopback bind or busy SQLite startup without taking over a listener. Only the owning process
 uses the pool for Claude auth feedback.
+
+OPENCODE_IMPROVED_CC_PROXY_OWNER=external makes the process read the pool of a cc-proxy pool
+host, a separate process that owns the pool and its listener (cc-proxy's `host/`; `bun
+scripts/pool-host.ts` compiles it with the image budget the in-process pool gets from the
+plugin). The plugin starts no pool: it reads the host's control API at `ccProxyUrl` (else the
+port in `config.json`) with the token in `<ccProxyRoot>/secrets/api-token`, and an OpenCode
+restart leaves the pool and its streams running. Quota and Check ask the host on each read and are
+unavailable when it does not answer; the launched-account and failed-login reads behind Claude
+auth feedback give no verdict then, so nothing is checked or replayed. The host's own problems go
+to its stderr, not OpenCode's problem log.
 
 A host whose cc-proxy `config.json` sets `remotePool` uses another host's pool and runs nothing
 of cc-proxy ([remote pool host](https://github.com/ragokan/cc-proxy#remote-pool-host)). The

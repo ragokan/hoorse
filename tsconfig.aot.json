@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "noCheck": true,
+    "allowImportingTsExtensions": true,
+    "module": "preserve",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "types": ["bun", "node"],
+    "customConditions": ["bun"]
+  },
+  "include": ["scripts/hoorse.ts"]
+}

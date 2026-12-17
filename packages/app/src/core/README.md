@@ -53,7 +53,7 @@ component body is `createSidebarModel`.
 | `hosts/registry.ts` | `HostRegistry`: local host + saved remotes (probe/upsert by serverId, remove incl. local; `HostIdentityClaimRefusedError`) (Storage `core.hosts.v1`), per-host clientIds (`core.clientIds.v1`), per-host color/badge/local name on this device (`core.hostAppearance.v1`) |
 | `hosts/probe.ts` | Add host's probe: `probeHost`, `HostProbeError`, `HostProber`, `ProbeClient`, `describeAuthFailure`, `pickProbeReason` (the app's `test-daemon-connection.ts`) |
 | `hosts/appearance.ts` | `HostAppearance`, `HostColor`, `HostBadgeDisplay`, `HOST_COLORS`, `HOST_BADGE_DISPLAYS`, `HOST_COLOR_LABELS`, `HOST_BADGE_DISPLAY_LABELS`, `defaultHostAppearance`, `parseHostAppearance`, `resolveHostBadgeDisplay`, `selectHostBadges`, `HostBadgeModel` (the app's `hosts/appearance.ts`) |
-| `hosts/connection.ts` | `HostLink` (interface), `HostConnection` (one DaemonClient per host over its routes: `activeRoute()`, `activeRouteIndex()`, `routeKeyFaults()`, `addBackupRoute`, `setVisible`, `appOpened`, `resume`, `retryOffline`, `onServerInfo`), `HostConnectionOptions` (`connectingWindowMs`), `ConnectionStatus` |
+| `hosts/connection.ts` | `HostLink` (interface), `HostConnection` (one DaemonClient per host over its routes: `activeRoute()`, `activeRouteIndex()`, `routeKeyFaults()`, `addBackupRoute`, `setVisible`, `appOpened`, `resume`, `retryOffline`, `onServerInfo`), `toServerInfo` (normalizes `server_info`, including `deleteMovesToTrash`), `HostConnectionOptions` (`connectingWindowMs`), `ConnectionStatus` |
 | `hosts/routes.ts` | Backup addresses: the route model (`entryRoutes`, `planHostRoutes`, `routedClientOptions`, `LAN_ROUTE_STAGGER_MS`), encrypted/LAN routes (`createEncryptedRoute`, `isEncryptedRoute`, `isLanConnection`), the Addresses rows (`formatRouteAddress`, `formatRouteKind`, `withBackupRoute`, `withoutBackupRoute`, `withRouteMovedUp`, `moveRouteUpIssue`), adding one (`parseBackupAddress`, `backupAddressIssue`, `backupTokenIssue`, `backupRouteFor`, `BackupRouteError`, `BackupRouteMismatchError`, `describeBackupRouteFailure`), key changes (`RouteKeyFault`, `noteRouteAttempt`, `confirmRouteKeys`) |
 | `hosts/client-info.ts` | The hello's `clientInfo` (the Mac: `platform: "desktop"`, its name, macOS version; iOS: "iPad"/"iPhone", `ios`, the OS version; Android: `android`, the release): `clientInfoOf`, `helloClientInfo`, `platformLabel`, `setMachineNameReader` |
 | `hosts/text-frames.ts` | `textFrameReaders()`: a connection's compressed text frame reader, inflated one frame at a time by `hoorse-crypto` (`useNativeTextFrames`; no `DecompressionStream`), or undefined without the module |
@@ -87,6 +87,7 @@ component body is `createSidebarModel`.
 | `model/sync-status.ts` | The chat's sync toast: `resolveTimelineSyncState`, `TimelineSyncState`, `SyncCause`, `TIMELINE_SYNC_LABELS`, `UPDATING_TOAST_DELAY_MS`, `QUIET_TOAST_CEILING_MS` (read it as `SessionTimeline.syncState()`) |
 | `stores/session-timeline.ts` | `SessionTimeline`: one open session's messages, rows, paging, live events |
 | `cache/tail-store.ts` | The chat cache's kept pages: `createTailStore`, `sweepTails`, `CachedSession`, `TailStorage`, `TAIL_*`, `CACHE_MESSAGES`, `CACHE_SAVE_INTERVAL_MS` (Chat cache) |
+| `cache/kept-store.ts` | The small values of a host kept beside the pages: `createKeptStore`, `sweepKept`, `KEPT_*`; `HostStore.keep` / `kept` / `setPerson`; `ExtResource`'s `kept` argument (Chat cache) |
 | `cache/tail-storage.ts` | Where they live: `deviceTailStorage` (one file per entry under the data folder, NSH Storage on the web and on phones without one), `fileTails` (files with NSH Storage as the fallback), `storageTailStorage`, `memoryTailStorage`, `PHONE_TAIL_CHARS` |
 | `cache/preload.ts` | The phone preload: `createRootPreload`, `PreloadHost`, `PreloadEnvironment`, `PRELOAD_*` |
 | `cache/interaction.ts` | `noteInteraction` (the app shell's touches and scrolls), `lastInteraction`, `onInteraction` |
@@ -152,7 +153,7 @@ What the features read from core:
 - **Visibility and reconnects.** Call `watchAppState(core)` once in the app's root component; see
   "Phone connectivity". `HostConnection.setVisible(visible)` pauses route checks and suspend detection.
 - **Not in core:** terminals (`TerminalsApi`, `attachTerminal`), file writes
-  (`FilesApi.write`, `create`, `rename`, `duplicate`, `delete`), worktree reads (`projectWorktrees`),
+  (`FilesApi.write`, `create`, `rename`, `duplicate`), worktree reads (`projectWorktrees`),
   review-base, Clone, `readShellOutput` (whole tail),
   `problem-log/` and the client-log listing (`clients`, `describeClientLabel`, the client filter),
   the automation form, `create` and cron validation, the plugin's `accounts.list` (`Accounts`),
@@ -669,6 +670,16 @@ The chat cache (app `opencode/cache.ts`, `replica-cache.ts`, `tail-store.ts`, `p
   and the files fall back to it with that budget when a file call is refused. Pages Storage kept move
   to the files on first use. A desktop with no data folder (headless tests) keeps none, quietly. `createCore({ tails })`
   takes another store (`memoryTailStorage()` in tests); null, or `persist: false`, keeps none.
+- **Kept values** (`cache/kept-store.ts`): Trustme's agents, people and automations and a session's last
+  `work.state`, one entry each under `opencode-kept:<host>:<name>` in the same files, stamped with the person
+  they were read for (`HostStore.setPerson`; the replica carries it too). `ExtResource(label, read, hostKept(host, name))`
+  shows its kept value (`showKept`) until a read answers and saves each changed answer; `HostStore.onCacheDropped`
+  takes an unanswered kept value off screen when another person's cache is dropped. 64 entries and 4 MiB per host.
+- **The device budget** (`cache/tail-storage.ts` `CACHE_BUDGET_CHARS`, `hostShare`): 100 MiB for every host's
+  pages, replica and kept values. `createCore` gives each host 70% / 15% / 15% of its share (the budget over the
+  number of hosts), held to the usual caps (`TAIL_CHARS`, `REPLICA_CHARS`, `KEPT_TOTAL_CHARS`). The data folder is
+  created 0700. `features/hosts/offline-note.tsx` shows `HostStore.updatedAt()` as "Offline · last updated" (the
+  replica's `at`, then the moment the host went away); [offline](../../../../docs/connected-hosts.md#offline-the-last-data).
 - **Idle preload** (`cache/preload.ts`; `HostStore.startPreload`, started by `createCore` on iOS
   and Android for every host, and on macOS, Windows and Linux for remote hosts only: `preloadsHost`
   skips the local daemon, which opens in about 10 ms; never on the web, and the `preload` option
@@ -880,8 +891,8 @@ const averages = sidebarUsageAverages(host, deviceSettings().usage);  // tracked
 hostClaudePool(host);                            // ReadState<CcProxyQuota>
 ```
 
-- **Order.** The Claude pool is this row's only figure (the sidebar strip adds OpenCode, OpenDesign
-  and Azure itself). A failed pool read shows "Claude: cc-proxy not running" (or the reason).
+- **Order.** The Claude pool is this row's only figure (the sidebar strip adds OpenCode and OpenDesign
+  itself). A failed pool read shows "Claude: cc-proxy not running" (or the reason).
 - **Claude pool path.** The newest deployed app reads it through the plugin
   (`ccproxy.quota.get`), made stale by `rpc.opencode-improved.ccproxy.event`. While it reports
   `unavailable`/`timeout` it reads again after 5 s, doubling up to 60 s. The installed daemon refuses
@@ -1024,6 +1035,7 @@ interface FilesApi {
   text(content): string;
   find(cwd, query, { limit = 100, includeFiles = true, includeDirectories = true, matchMode? }?): Promise<FoundEntry[]>;   // cwd sent only when given (none: the home folder, absolute paths)
   downloadToken(cwd, path): Promise<FileDownload>;   // { token, fileName, mimeType, size, path, url | null }
+  delete(cwd, path): Promise<void>;                  // fs.entry.delete; throws the daemon's refusal
   watch(cwd, path, onVersion): Promise<FileWatch>;   // { initial: FileVersion, stop() }
   onTreeChange(listener: (change: FileTreeChange) => void): () => void;   // written | appeared | disappeared
 }
@@ -1065,10 +1077,12 @@ File API notes:
   NULs, read as `binary` (`application/octet-stream`). `.json` reads as `application/json`, and
   other text as `text/plain`.
 - **Paths starting with `~`** are escaped (`./~x`), as the app does: the daemon reserves `~` for home.
-- **Read-only.** Files are read-only: there is no write, create, rename, duplicate or
-  delete (Add project's New directory is `host.createProjectDirectory`, the daemon's
-  `createDirectory`). Every transport provides them: the daemon always serves file search,
-  download tokens, file subscriptions, folder creation and uploads, so their errors reach the caller as they are.
+- **Read-only apart from Delete.** Files have no write, create, rename or duplicate (Add project's New
+  directory is `host.createProjectDirectory`, the daemon's `createDirectory`); `delete` moves a file or
+  folder to the daemon's Trash when it has a Trash command and deletes permanently otherwise (`fs.entry.delete`;
+  the daemon advertises the choice in `server_info.deleteMovesToTrash`; it refuses the folder root, paths
+  outside it and symlink escapes). Every transport provides them: the daemon always serves file search, download tokens, file
+  subscriptions, folder creation, deletion and uploads, so their errors reach the caller as they are.
 - **There is no directory watch.** `onTreeChange` reports watched files that appear, change or
   disappear (each carries `directories` to re-list, the way the app re-lists the parent). `watch` survives reconnects: it re-subscribes and delivers
   the new initial version as an update.
@@ -1360,7 +1374,7 @@ costs about a second of runner build, so related cases live in one file:
   stale pid file is caught by the connect failing, not up front.
 - **Question audience reads are simpler.** One read per change of a session's parent-routable
   questions, with a 3 s timeout. There is no shared layer that refcounts observers and retries.
-- **`downloadToken` and `createDirectory` are unverified live**, because the smoke test stays
+- **`downloadToken`, `createDirectory` and `deleteEntry` are unverified live**, because the smoke test stays
   read-only. `list`, `read`, `find` and `watch` were checked live.
 - **Host callouts map from core's phases.** `syncing` reads `loading`, `disconnected` reads
   `connecting`, and `error` keeps the failed read's own error for its code. The app's per-session

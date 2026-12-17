@@ -47,10 +47,16 @@ mode. The sheet has its own memory-only open flag and does not change focus mode
 Folder panels host Files and file tabs. Session panels also host session and Side chat tabs
 with the normal conversation content.
 
-Files is the fixed tab. A session panel has a second fixed tab, Work, after Files and before the
-closable tabs, while its session has something to show; it carries the count of needs, and a Work tab
-that disappears while selected falls back to Files. Folder panels have none. Its content is the
-[Work card](work-card.md). Targets select an existing resource when possible. A preview open replaces
+Files and Git are the fixed tabs, in that order, in every folder and session panel. Git sits
+directly after Files, is never hidden or closable, and shows the repository view (changes, commits,
+branch) for the scope folder; outside a repository it says "Not a Git repository". A session panel
+has a further fixed tab, Work, after Git and before the closable tabs, while its session has
+something to show; it carries the count of needs, and a Work tab that disappears while selected
+falls back to Files. Folder panels have no Work tab. Its content is the [Work card](work-card.md).
+The composer changes pill and Repository rows focus the Git tab rather than adding a tab, and Git
+reads only while it is selected, so an unselected or never-opened tab starts no Git reads. Saved
+panels that held the old closable Git tab (`changes`) migrate to the fixed tab when loaded. Targets
+select an existing resource when possible. A preview open replaces
 the previous preview. The strip scrolls horizontally and keeps its scroll position when selection
 changes. A tab whose close control the strip's edge cuts does not offer it until the control is whole,
 because the visible sliver beside "+" would still take a tap.
@@ -87,6 +93,11 @@ the original bytes; [Markdown](markdown-renderer.md) describes hidden-character 
 Pass the owning scope and resource target to `openInSidePanel`; callers do not choose a column or sheet.
 The opener selects it and reveals the current presentation. Side chat and temporary
 question opens focus the panel; file lookups preserve focus.
+
+The header's side-panel button is not an opener: on the phone it shows the sheet on the Work tab, whichever
+tab was last used (`pressSidePanelToggle`; a session without a Work tab keeps its tab, folders have none),
+because Work is what someone opening the panel from the chat header is looking for. Every opener keeps the
+tab it names, and the column's button keeps the tab the column had.
 
 The Subagents pill uses the sidebar's current filtered/grouped tree. A child behind an expandable
 ancestor opens in the main conversation and selects that row. A child outside that tree opens in
@@ -157,6 +168,19 @@ Keyboard ownership and focus arbitration are in
 
 ## The sheet
 
+The sheet opens at 65 % of the window, whichever tab shows, and a drag on its top (the handle and the tab row)
+takes it to 92 % for a long tree or a diff. The Git tab's commit box and a few changed files fit at 65 %; the
+list scrolls above the commit box. The panel is as tall as the 92 % detent even when it rests lower, so the body pads its bottom by
+the part that hangs below the visible sheet (`useSheetHiddenBottom`), as every scroller in such a sheet does.
+
+The tab row is the sheet's header: it names the open panel, so the sheet has no title row. The active tab's
+actions (an open file's "…") and the close X sit at its end, as 28 pt boxes whose press areas reach 44 pt
+vertically, like the "+". Tabs inside the sheet follow the phone's density, not the column's: a 32 pt toolbar
+button keeps a 44 pt press area, an empty state that has no next step is one line, and a form starts small and
+grows (the Git commit message starts at two lines). Gate that on the sheet presentation (`inSheet()` in
+`packages/app/src/features/git/shared.ts`), not on the touch sizing: the column on an iPad is touch-sized and
+keeps its controls.
+
 The header owns dragging and content panning is off, so code viewer touches stay with their surface.
 If the sheet already pads for the keyboard, report that padding through `KeyboardContainerInsetScope`
 so `contentKeyboardShift` subtracts it and descendants apply only the remaining clearance.
@@ -174,7 +198,8 @@ elsewhere also removes the tab. Every device restores and follows that host list
 read-only clients. Panel visibility and selection remain local; incoming tabs do not take focus.
 
 Local panel state holds file and ordinary session tabs,
-active/preview selection, column open flag and fixed-tab state, keyed by the exact scope.
+active/preview selection, column open flag and fixed-tab state, keyed by the exact scope. Git is a
+fixed tab, not a saved closable tab; Work visibility is memory state.
 Width is global. Sheet visibility, focus and temporary question tabs are memory-only. Side chat targets are restored from the host rather than this local storage.
 Persistence is in `packages/app/src/app/panels/side-panel-store.ts`. Do not add readers for retired layouts.
 

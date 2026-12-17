@@ -18,11 +18,9 @@
 // --force ignores job-level passes only. A red on an identical key deletes that key's green and appends to
 // ~/.cache/hoorse/test-results/flakes.log.
 
-import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import { DAEMON_E2E_FILES } from "../test-utils/opencode-ci";
 import { CI_CACHE, cacheRoot } from "./cache-root";
 import {
@@ -65,7 +63,7 @@ const RUNS = join(CACHE, "runs");
 const runTime = (now: Date) => now.toISOString().replace(/[-:.]/g, "");
 
 export function reserveRunDirectory(dir: string, now = new Date()) {
-  const runId = `${runTime(now)}-${process.pid}-${randomBytes(8).toString("hex")}`;
+  const runId = `${runTime(now)}-${process.pid}-${Buffer.from(crypto.getRandomValues(new Uint8Array(8))).toString("hex")}`;
   const out = join(dir, runId);
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(out);
@@ -84,15 +82,32 @@ export function recordRunInputs(out: string, sha: string) {
 
 /** The pinned tools: CI's job PATH, and `bun run t`'s (scripts/cached.ts). */
 const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();
+// The canary release tag is mutable, so the canary channel pins the build it resolved to on
+// 2026-12-16 (scripts/bun-canary.json, which Trustme's refresh reads too): `bun --revision` and the
+// SHA-256 of .../releases/download/canary/bun-darwin-aarch64.zip.
+const BUN_CANARY: { revision: string; sha256: string } = JSON.parse(
+  fs.readFileSync(new URL("./bun-canary.json", import.meta.url), "utf8"),
+);
 // From the releases' SHASUMS256.txt (github.com/oven-sh/bun/releases/tag/bun-v1.4.4 and
 // nodejs.org/dist/v22.23.4/): bun-darwin-aarch64.zip and node-v22.23.4-darwin-arm64.tar.gz.
-const BUN_SHA256 = "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";
+const BUN_SHA256 =
+  BUN === "canary"
+    ? BUN_CANARY.sha256
+    : "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";
 const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428";
+// Bun.Archive reads zip and Bun.file inputs from 1.5; 1.4 falls back to the system tools.
+const NATIVE_ARCHIVES = Bun.semver.satisfies(Bun.version, ">=1.5.0");
+const BUN_ID = BUN === "canary" ? BUN_CANARY.revision : BUN;
+const BUN_RELEASE_URL =
+  BUN === "canary"
+    ? "https://github.com/oven-sh/bun/releases/download/canary"
+    : `https://github.com/oven-sh/bun/releases/download/bun-v${BUN}`;
+const BUN_VERSION_FLAG = BUN === "canary" ? "--revision" : "--version";
 
 // rb.sh sets NSH_HOME and puts its selected nightly on PATH.
 const selectedNsh = process.env.NSH_HOME ? Bun.which("nsh") : null;
 export const TOOL_DIRS = {
-  bun: join(SHARED, `tools/bun-${BUN}`),
+  bun: join(SHARED, `tools/bun-${BUN_ID}`),
   node: join(SHARED, `tools/node-v${NODE}-darwin-arm64`),
   // The NSH toolchain the app job runs: a symlink to this machine's own install, made by
   // ensureTools() when one exists (studio and buildbox have it; laptop does not).
@@ -104,10 +119,9 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("the pinned tools are macOS arm64");
   const [root, dirs] = [SHARED, TOOL_DIRS];
-  const github = `https://github.com/oven-sh/bun/releases/download/bun-v${BUN}`;
   // prettier-ignore
   const tools = [
-    { dir: dirs.bun, url: `${github}/bun-darwin-aarch64.zip`, sha256: BUN_SHA256, unpack: ["unzip", "-q", "FILE", "-d", "DIR"], unpacked: "bun-darwin-aarch64" },
+    { dir: dirs.bun, url: `${BUN_RELEASE_URL}/bun-darwin-aarch64.zip`, sha256: BUN_SHA256, unpack: ["unzip", "-q", "FILE", "-d", "DIR"], unpacked: "bun-darwin-aarch64" },
     { dir: dirs.node, url: `https://nodejs.org/dist/v${NODE}/${basename(dirs.node)}.tar.gz`, sha256: NODE_SHA256, unpack: ["tar", "-xzf", "FILE", "-C", "DIR"], unpacked: basename(dirs.node) },
   ];
   for (const tool of tools) {
@@ -117,12 +131,19 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
     const stage = fs.mkdtempSync(join(root, ".stage-"));
     try {
       const bytes = new Uint8Array(await (await fetch(tool.url)).arrayBuffer());
-      if (createHash("sha256").update(bytes).digest("hex") !== tool.sha256)
+      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== tool.sha256)
         throw new Error(`${tool.url} fails its SHA-256`);
-      fs.writeFileSync(join(stage, "download"), bytes);
-      const argv = tool.unpack.map((arg) => (arg === "FILE" ? join(stage, "download") : arg));
-      if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
-        throw new Error(`cannot unpack ${tool.url}`);
+      const download = join(stage, "download");
+      fs.writeFileSync(download, bytes);
+      if (NATIVE_ARCHIVES) {
+        await new Bun.Archive(Bun.file(download)).extract(stage).catch((error: unknown) => {
+          throw new Error(`cannot unpack ${tool.url}`, { cause: error });
+        });
+      } else {
+        const argv = tool.unpack.map((arg) => (arg === "FILE" ? download : arg));
+        if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
+          throw new Error(`cannot unpack ${tool.url}`);
+      }
       fs.mkdirSync(dirname(tool.dir), { recursive: true });
       try {
         fs.renameSync(join(stage, tool.unpacked), tool.dir);
@@ -152,8 +173,8 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
       } catch {}
     }
   }
-  if (output([join(dirs.bun, "bun"), "--version"]) !== BUN)
-    throw new Error(`Bun ${BUN} is missing`);
+  if (output([join(dirs.bun, "bun"), BUN_VERSION_FLAG]) !== BUN_ID)
+    throw new Error(`Bun ${BUN_ID} is missing`);
   if (output([join(dirs.node, "bin/node"), "--version"]) !== `v${NODE}`)
     throw new Error(`Node ${NODE} is missing`);
   return dirs;
@@ -306,7 +327,7 @@ export const JOBS: Job[] = [
     name: "harness",
     inputs: [...SERVER, "test-utils/", "trustme/"],
     steps: [
-      ["harness types", "", 0, "bun check -p tsconfig.harness.json"],
+      ["harness types", "", 0, "bun check -i -p tsconfig.harness.json"],
       ["OpenCode harness", "", 1, HARNESS],
     ],
   },
@@ -361,7 +382,7 @@ export function cargoTargetKey(tree: string, nshVersion: string | undefined) {
     }
   };
   walk(app, "", 0);
-  const hash = createHash("sha256");
+  const hash = new Bun.CryptoHasher("sha256");
   for (const rel of files.sort()) {
     hash.update(`== ./${rel}\n`);
     try {
@@ -385,7 +406,7 @@ export function cargoTargetDir(tree: string, nshVersion: string | undefined) {
 // Unit keys.
 
 /** CI's pinned tools, as keys name them. */
-const TOOLS = `bun ${BUN}, node ${NODE}, ${process.platform}-${process.arch}`;
+const TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
 /** The job a unit (a job name) runs as. */
 const unitOf = (unit: string) => JOBS.find((job) => job.name === unit)!;
 
@@ -437,7 +458,7 @@ function hashEntries(
   entries: readonly string[],
   include: (path: string) => boolean,
 ) {
-  const hash = createHash("sha256").update(definition);
+  const hash = new Bun.CryptoHasher("sha256").update(definition);
   for (const entry of entries) if (include(pathOf(entry))) hash.update(`\0${entry}`);
   return hash.digest("hex").slice(0, 32);
 }
@@ -585,14 +606,14 @@ const isBunSuite = (command: string) => command.startsWith("bun test ") || comma
  * file the run counted. Undefined reruns the whole step: a crashed worker's file has no suite.
  */
 export function bunRetry(xml: string, log: string) {
-  const ran = /^Ran \d+ tests? across (\d+) files?\./m.exec(stripVTControlCharacters(log))?.[1];
+  const ran = /^Ran \d+ tests? across (\d+) files?\./m.exec(Bun.stripANSI(log))?.[1];
   const failures = junitFailures(xml);
   return ran && Number(ran) === junitFiles(xml).length && failures.length ? failures : undefined;
 }
 
-/** A Bun suite's command for some of its files: they replace its path arguments. */
-export const retry = (command: string, files: readonly string[]) =>
-  `${command.replaceAll(/ \.\/\S+/g, "")} ${files.map((file) => `./${file}`).join(" ")}`;
+/** A Bun suite's command for some of its files: a file list replaces its path arguments. */
+export const retry = (command: string, listFile: string) =>
+  `${command.replaceAll(/ \.\/\S+/g, "")} --files-from=${listFile}`;
 
 // ---------------------------------------------------------------------------------------------
 // Helpers.
@@ -884,7 +905,9 @@ async function bunSuite(j: JobRun, [label, cwd, slots, command]: Step) {
   const [prior, log] = [j.prior[label], join(j.run.out, `${j.job.name}.log`)];
   const from = fs.statSync(log).size;
   const junit = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.xml`);
-  const reported = `${prior ? retry(full, prior) : full} --reporter=junit --reporter-outfile=${junit}`;
+  const retryList = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.files`);
+  if (prior) fs.writeFileSync(retryList, prior.map((file) => `./${file}\n`).join(""));
+  const reported = `${prior ? retry(full, retryList) : full} --reporter=junit --reporter-outfile=${junit}`;
   const ok = await j.step(label, reported, cwd, slots);
   if (ok) j.outcome[label] = [];
   const [text, xml] = [fs.readFileSync(log).subarray(from).toString(), read(junit) ?? ""];

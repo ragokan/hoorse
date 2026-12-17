@@ -35,6 +35,7 @@ function serverInfoPayload(overrides: Record<string, unknown> = {}) {
     hostname: "wirehost",
     version: "0.8.19",
     permissions: ["daemon.read", "daemon.manage", "session.read", "files.read"],
+    deleteMovesToTrash: true,
     completionNotifications: true,
     features: { connectedClients: true, sessionPins: true },
     ...overrides,
@@ -424,6 +425,7 @@ test("hello: dial, frame, server_info, connection states, getters, on('status') 
   expect(client.incompatibleProtocol).toBe(false);
   expect(client.lastError).toBe(null);
   expect(client.getLastServerInfoMessage()).toEqual(serverInfoPayload());
+  expect(client.getLastServerInfoMessage()?.deleteMovesToTrash).toBe(true);
   expect(statusPayloads).toEqual([serverInfoPayload()]);
   expect(states).toEqual([
     { status: "idle" },
@@ -610,7 +612,7 @@ const SNAPSHOT = {
   other: { processCount: 0, cpu: null, memory: 0, groupCount: 0 },
 };
 
-test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign quota, Azure costs", async () => {
+test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign quota", async () => {
   const harness = new Harness();
   const client = await connectedClient(harness);
 
@@ -681,17 +683,6 @@ test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign
     "usage.opendesign.get.response",
     { quota },
   );
-
-  const report = { window: "7d", totals: { requests: 10, errors: 1, cost_usd: 2.5 }, readAt: 1700000000000 };
-  const costs = await rpc(
-    harness,
-    0,
-    () => client.getAzureCosts("7d", { refresh: true }),
-    { type: "azure.costs.get.request", window: "7d", refresh: true },
-    "azure.costs.get.response",
-    { report },
-  );
-  expect(costs).toEqual(report);
 
   // The daemon git RPCs: status, per-file diff, stage, commit and sync frames and results.
   const gitStatus = await rpc(
@@ -766,24 +757,24 @@ test("machine and usage calls: snapshot, list, remote snapshot, icon, OpenDesign
   await closeQuietly(client);
 });
 
-test("rpc_error kinds: a refused Azure read and an unknown_schema machine snapshot", async () => {
+test("rpc_error kinds: a refused usage read and an unknown_schema machine snapshot", async () => {
   const harness = new Harness();
   const client = await connectedClient(harness);
 
   const refused = await rpcError(
     harness,
     0,
-    () => client.getAzureCosts("24h"),
-    { type: "azure.costs.get.request", window: "24h", refresh: false },
-    { requestType: "azure.costs.get.request", error: "Azure proxy unavailable", code: "azure_unavailable" },
+    () => client.getOpenDesignUsage(),
+    { type: "usage.opendesign.get.request", refresh: false },
+    { requestType: "usage.opendesign.get.request", error: "OpenDesign usage unavailable", code: "opendesign_unavailable" },
   );
   expect(refused.error.name).toBe("DaemonRpcError");
   expect(refused.error.message).toBe(
-    "Azure proxy unavailable requestType=azure.costs.get.request code=azure_unavailable",
+    "OpenDesign usage unavailable requestType=usage.opendesign.get.request code=opendesign_unavailable",
   );
-  expect(refused.error.code).toBe("azure_unavailable");
-  expect(refused.error.requestType).toBe("azure.costs.get.request");
-  expect(refused.error.userMessage).toBe("Azure proxy unavailable");
+  expect(refused.error.code).toBe("opendesign_unavailable");
+  expect(refused.error.requestType).toBe("usage.opendesign.get.request");
+  expect(refused.error.userMessage).toBe("OpenDesign usage unavailable");
   expect(refused.error.requestId).toBe(requestIdOf(refused.frame));
 
   // An older daemon answers an unknown request type with unknown_schema; the
@@ -1015,6 +1006,22 @@ test("files: list, read over binary frames, create a directory, suggestions and 
     cwd: "/repo",
     parentPath: ".",
     path: "/repo/new-folder",
+    success: true,
+    error: null,
+    requestId: "<requestId>",
+  });
+
+  const deleted = await rpc(
+    harness,
+    0,
+    () => client.deleteEntry({ cwd: "/repo", path: "old.txt" }),
+    { type: "fs.entry.delete.request", cwd: "/repo", path: "old.txt" },
+    "fs.entry.delete.response",
+    { cwd: "/repo", path: "old.txt", success: true, error: null },
+  );
+  expect(normalize(deleted)).toEqual({
+    cwd: "/repo",
+    path: "old.txt",
     success: true,
     error: null,
     requestId: "<requestId>",

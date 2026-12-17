@@ -1,6 +1,7 @@
 // Hoorse UI: the public API features import. See src/ui/README.md.
 //   import { Button, Icon, Menu, MenuItem, UiText, toast } from "../ui";
 export * from "./appearance";
+export * from "./design/weights";
 export * from "./code-view";
 export * from "./controls/alert";
 export * from "./controls/button";
@@ -43,6 +44,7 @@ export * from "./icons/FileIcon";
 export * from "./icons/Icon";
 export * from "./mobile";
 export * from "./motion";
+export { RADIUS, type RadiusName } from "./design/radius";
 export * from "./svg-color-scheme";
 export * from "./text";
 export {

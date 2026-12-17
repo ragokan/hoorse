@@ -8,7 +8,7 @@
 // uses the same store. `register-c.tsx` registers `DirtySwitchHost` as an app-wide overlay so the
 // dialog shows above the Changes tab (and above the branch sheet) wherever it was asked from.
 
-import { effect, signal, untracked, View } from "nsh";
+import { linkedSignal, signal, View } from "nsh";
 import type { SidePanelScope } from "../../app";
 import { Button, confirmDialog, Dialog, TextField, UiText } from "../../ui";
 import type { DiscardConfirmation, GitDialogs } from "./contracts";
@@ -94,26 +94,21 @@ export function cancelDirtySwitch(): void {
  * the dev entry). Renders nothing while no request is pending.
  */
 export function DirtySwitchHost() {
-  const step = signal<"choice" | "commit">("choice");
-  const message = signal("");
-  const messageError = signal<string | null>(null);
-  // A new request always starts on the three-way choice with an empty message.
-  effect(() => {
-    if (!pending()) return;
-    untracked(() => {
-      step.set("choice");
-      message.set("");
-      messageError.set(null);
-    });
+  // A new request always starts on the three-way choice with an empty message; an answer takes the dialog
+  // back there while it leaves.
+  const step = linkedSignal<"choice" | "commit">(() => {
+    pending();
+    return "choice";
   });
-  const close = () => {
-    if (step() === "commit") {
-      step.set("choice");
-      message.set("");
-      messageError.set(null);
-    }
-    settle({ choice: "cancel" });
-  };
+  const message = linkedSignal(() => {
+    pending();
+    return "";
+  });
+  const messageError = linkedSignal<string | null>(() => {
+    pending();
+    return null;
+  });
+  const close = () => settle({ choice: "cancel" });
   const openCommit = () => {
     message.set("");
     messageError.set(null);
@@ -125,11 +120,7 @@ export function DirtySwitchHost() {
       messageError.set(problem);
       return;
     }
-    const value = message();
-    step.set("choice");
-    message.set("");
-    messageError.set(null);
-    settle({ choice: "commit", message: value.trim() });
+    settle({ choice: "commit", message: message().trim() });
   };
   const request = () => pending();
   return (

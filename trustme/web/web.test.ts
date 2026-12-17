@@ -487,13 +487,17 @@ async function launchBrowser(
   const decoder = new TextDecoder();
   let browserLog = "";
   let devtoolsUrl: string | null = null;
-  const deadline = Date.now() + 20_000;
+  // A cold Chrome start under gate load can be slow to print its DevTools line.
+  const deadline = Date.now() + 60_000;
+  // One read stays pending until it returns: a read dropped when the 200 ms timer wins still takes the
+  // next chunk, so a Chrome slower than 200 ms to print lost its DevTools line (the gate's flake).
+  let pending = reader.read();
   while (!devtoolsUrl && Date.now() < deadline) {
-    const chunk = await Promise.race([
-      reader.read(),
-      Bun.sleep(200).then(() => ({ value: undefined, done: false })),
-    ]);
-    if (chunk.value) browserLog += decoder.decode(chunk.value, { stream: true });
+    const chunk = await Promise.race([pending, Bun.sleep(200).then(() => undefined)]);
+    if (!chunk) continue;
+    if (chunk.done) break;
+    browserLog += decoder.decode(chunk.value, { stream: true });
+    pending = reader.read();
     const match = /DevTools listening on (ws:\/\/\S+)/.exec(browserLog);
     if (match) devtoolsUrl = match[1];
   }
@@ -501,10 +505,7 @@ async function launchBrowser(
   // Keep draining the diagnostics so the browser's pipe cannot block.
   void (async () => {
     try {
-      for (;;) {
-        const next = await reader.read();
-        if (next.done) break;
-      }
+      for (let next = await pending; !next.done; next = await reader.read());
     } catch {}
   })();
   const debugPort = new URL(devtoolsUrl).port;

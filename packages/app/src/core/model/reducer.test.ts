@@ -215,6 +215,21 @@ describe("paging merges", () => {
     expect(replaceLatest(current, [msg("msg_2"), msg("msg_3")])).toBe(current);
   });
 
+  test("replaceLatest, when the page starts past what is loaded, keeps what was created before it whatever its id sorts like", () => {
+    // Automation prompts are msg_aut_* and queued prompts keep admission IDs: IDs do not sort in transcript order.
+    const at = (id: string, created: number) => ({ id, type: "user", text: id, time: { created } }) as MessageInfo;
+    const current = [at("msg_100", 100), at("msg_aut_1", 200), at("msg_300", 300)];
+    expect(replaceLatest(current, [at("msg_500", 500), at("msg_600", 600)]).map((m) => m.id)).toEqual([
+      "msg_100",
+      "msg_aut_1",
+      "msg_300",
+      "msg_500",
+      "msg_600",
+    ]);
+    // A loaded message created after the page's first one, and not in the page, is gone (a revert or a delete), however its id sorts.
+    expect(replaceLatest([at("msg_100", 100), at("msg_050", 700)], [at("msg_500", 500)]).map((m) => m.id)).toEqual(["msg_100", "msg_500"]);
+  });
+
   test("prependOlder puts an older page first and skips duplicates", () => {
     const current = [msg("msg_3"), msg("msg_4")];
     expect(prependOlder(current, [msg("msg_1"), msg("msg_2"), msg("msg_3")]).map((m) => m.id)).toEqual([

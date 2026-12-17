@@ -10,8 +10,8 @@
 // Related pieces: the queued-prompt filter, Find in chat (chat-find/), the chat
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, type ReadonlyListSource, reduceMotion, signal, untracked, View } from "nsh";
-import { chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
+import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
 import { CHROMIUM_WHEEL_LINE, SCROLLBAR_THEME } from "../../../ui/controls/layout";
@@ -23,6 +23,7 @@ import { Icon } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import type { GroupableItem } from "../logic/grouping";
 import { layoutStream, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
+import type { ReadingRowReplacements } from "../logic/reading-anchor";
 import { isQuestionCard } from "../logic/question-model";
 import { createStreamPresentation, type StreamPresentation } from "../logic/stream-presentation";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
@@ -68,9 +69,14 @@ import {
   type ViewableIndexLike,
 } from "./scroll-reading";
 import {
+  flushReadingPositions,
+  readingPositionsLoaded,
   recallReadingPosition,
+  type ReadingPosition,
+  registerReadingSource,
   rememberReadingPosition,
   readingPositionKey,
+  whenReadingPositionsLoaded,
 } from "./reading-memory";
 import {
   CHAT_OUTLINE_MIN_PANEL_WIDTH,
@@ -101,6 +107,7 @@ import { isNeedsUserItem, NeedsUserRow, needsUserOfItem } from "../rows/needs-us
 import { isJumpMessage, isJumpToolCall, registerStreamEnd, registerStreamJumper } from "../jump";
 import { TimelineSyncErrorCallout } from "./sync-error-callout";
 import { createTurnStats, type TurnStatsSource } from "../logic/turn-stats";
+import { COMPOSER_PILL_CLEARANCE } from "../../composer/logic/geometry";
 import { TurnStatsButton } from "../rows/turn-stats";
 
 /** The chat column: as wide as the window up to the content width setting, centered. */
@@ -111,8 +118,8 @@ const SCROLL_TO_BOTTOM_OFFSET = 16;
 const jumpButtonSize = () => (isCompact() ? 40 : touchPrimaryPointer ? 44 : 32);
 const jumpButtonClass = () => (isCompact() ? "size-[40px]" : touchPrimaryPointer ? "size-11" : "size-8");
 const jumpButtonGlyph = () => (touchPrimaryPointer ? (isCompact() ? 18 : 20) : 16);
-/** Pending cards that end the transcript end this far above the composer or its pills: the mockup's `.dock` padding. */
-const DOCK_GAP = 10;
+/** Pending cards that end the transcript keep the track pills' clearance above the composer or its pills, like the composer's dock slot. */
+const DOCK_GAP = COMPOSER_PILL_CLEARANCE;
 
 /** `resolveBottomOverlayTailInset`: what the tail still needs past the spacing it already has. */
 export function bottomOverlayTailInset(requiredTailClearance: number, existingTailSpacing: number): number {
@@ -557,6 +564,8 @@ export interface AgentStreamViewProps {
 /** `PROMPT_JUMP_TOP_INSET_PX`: a jumped-to prompt lands this far below the viewport's top. */
 const PROMPT_JUMP_TOP_INSET = 8;
 const READING_RESTORE_MS = 1500;
+/** How often a scrolling reader's place is committed. */
+const READING_CAPTURE_MS = 250;
 const READING_RESTORE_PAGES = 8;
 
 function delay(ms: number) {
@@ -620,49 +629,29 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       timingByItemId: timing(),
     }),
   );
-  type RowSource = ReadonlyListSource<StreamLayoutItem>;
-  const rowParts = new WeakMap<RowSource, { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[] }>();
-  const rows = computed((previous?: RowSource): RowSource => {
+  // The List's rows, as an array: the List matches the rows of an array by key (`keyExtractor` below), so rows that were
+  // rebuilt keep their cells and measurements, and the row the reader is on keeps its place when rows come in above it.
+  let shown: { history: readonly StreamLayoutItem[]; head: readonly StreamLayoutItem[]; rows: readonly StreamLayoutItem[] } | undefined;
+  const rows = computed((): readonly StreamLayoutItem[] => {
     const history = layout().history;
     const head = layout().liveHead;
-    const prior = previous ? rowParts.get(previous) : undefined;
-    if (previous && prior && prior.history === history && sameElements(prior.head, head)) return previous;
-    const length = history.length + head.length;
-    const source: RowSource = {
-      length,
-      at: (index) => {
-        const offset = index < 0 ? index + length : index;
-        return offset < history.length ? history[offset]! : head[offset - history.length]!;
-      },
-      spliceFrom: (before) => {
-        if (!before.length) return undefined;
-        const parts = rowParts.get(before as RowSource);
-        if (!parts) return undefined;
-        // Rows are matched by key (row.item.id, the List's keyExtractor), as an array of rows would be:
-        // a row whose layout item was rebuilt is still the same row, so it keeps its cell and its
-        // measurement. Returning undefined made the List replace every row whenever history was
-        // rebuilt, clearing measurements and the end pin: a pinned transcript jumped and a sent
-        // prompt's scroll stopped short. A row at the same key ([offset, 0, 0]) only refreshes in place.
-        const oldLength = parts.history.length + parts.head.length;
-        const oldId = (index: number) =>
-          index < parts.history.length ? parts.history[index]!.item.id : parts.head[index - parts.history.length]!.item.id;
-        const newId = (index: number) => (index < history.length ? history[index]!.item.id : head[index - history.length]!.item.id);
-        const shared = Math.min(oldLength, length);
-        let prefix = 0;
-        while (prefix < shared && oldId(prefix) === newId(prefix)) prefix++;
-        let suffix = 0;
-        while (suffix < shared - prefix && oldId(oldLength - 1 - suffix) === newId(length - 1 - suffix)) suffix++;
-        // A change at the start of the list (an older page loaded: the timeline drops the old top row and prepends the
-        // page) replaces the snapshot: the List's keyed splice there left the tail cell blank for a frame in the
-        // older-page flicker sweep. Changes further down (a turn's rows moving from the live head into history, a new
-        // footer) keep their cells and measurements.
-        if (prefix === 0) return undefined;
-        return [prefix, oldLength - prefix - suffix, length - prefix - suffix];
-      },
-    };
-    rowParts.set(source, { history, head });
-    return source;
+    if (shown && shown.history === history && sameElements(shown.head, head)) return shown.rows;
+    const next = head.length === 0 ? history : [...history, ...head];
+    if (shown && shown.rows[0]?.item.id !== next[0]?.item.id) keepRunKeys(shown.rows, presentation().readingRowReplacements);
+    shown = { history, head, rows: next };
+    return next;
   });
+  // The row of a run of calls takes the id of its first call. An older page that extends the run at the start of the loaded
+  // history gives it an older first call, so the row at the start would be a new row to the List (and the reader's row
+  // gone). It keeps the key it had instead: the replaced id is the run's row now (`readingRowReplacements`).
+  const runKeys = new Map<string, string>();
+  const rowKey = (row: StreamLayoutItem) => runKeys.get(row.item.id) ?? row.item.id;
+  function keepRunKeys(before: readonly StreamLayoutItem[], replacements: ReadingRowReplacements) {
+    for (const row of before) {
+      const run = replacements.get(row.item.id);
+      if (run) runKeys.set(run, rowKey(row));
+    }
+  }
   const rowIndex = (match: (row: StreamLayoutItem) => boolean): number => {
     const source = rows();
     for (let index = 0; index < source.length; index++) {
@@ -694,14 +683,15 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const paneWidth = signal(0);
   const ready = () => timeline.state() === "ready";
   const restoreKey = readingPositionKey(env.host.id, timeline.sessionID);
-  const restoreTarget = recallReadingPosition(restoreKey);
+  // The stored places are read when the app starts: a chat that mounts before that waits for them (below).
+  const restoreTarget = signal(recallReadingPosition(restoreKey));
   // The timeline keeps the range from the reading place down while no screen shows it (SessionTimeline.trim).
-  const remember = (messageID: string | null) => {
-    rememberReadingPosition(restoreKey, messageID);
-    timeline.keepReadingFrom(messageID);
+  const remember = (position: ReadingPosition | null) => {
+    rememberReadingPosition(restoreKey, position);
+    timeline.keepReadingFrom(position?.message ?? null);
   };
-  timeline.keepReadingFrom(restoreTarget);
-  const restoring = signal(restoreTarget !== null);
+  timeline.keepReadingFrom(restoreTarget()?.message ?? null);
+  const restoring = signal(restoreTarget() !== null || !readingPositionsLoaded());
   const requestsShown = () => props.pendingRequests?.shown() ?? false;
   const footerShown = () => props.footer?.shown() ?? false;
   // Empty only when there is nothing at the tail either (no turn footer, no pending card).
@@ -1080,6 +1070,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const onReadingScroll = (viewportHeight: number) => {
     readingViewportHeight = viewportHeight;
     if (railShown()) measureReading();
+    scheduleCapture();
   };
   model.onRowLayout = onRowLayout;
   const activePromptID = computed(() => {
@@ -1087,18 +1078,19 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     if (!allPrompts.length) return null;
     return nearBottom()
       ? allPrompts[allPrompts.length - 1]!.messageID
-      : resolveActivePromptID(allPrompts, readingLineMessageID());
+      : resolveActivePromptID(allPrompts, readingLineMessageID(), timeline.messageIDs());
   });
   effect(() => {
     if (railShown()) untracked(measureReading);
   });
 
   // ---- Reading position ----
-  const restoreRow = computed(
-    () =>
-      restoring() &&
-      findRow((row) => row.item.messageId === restoreTarget || row.item.id === restoreTarget),
-  );
+  // The stored row, else (its id changed: a run of calls that grew) the first row of its message, placed as a jump is.
+  const restoreRow = computed(() => {
+    const target = restoreTarget();
+    if (!restoring() || !target) return false;
+    return findRow((row) => row.item.id === target.row) ?? (target.message ? findRow((row) => row.item.messageId === target.message) : undefined);
+  });
   let restoreStarted = false;
   let restoreDeadline: ReturnType<typeof setTimeout> | undefined;
   const finishRestore = () => {
@@ -1110,10 +1102,68 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     finishRestore();
     remember(null);
   };
-  if (restoreTarget) restoreDeadline = setTimeout(cancelRestore, READING_RESTORE_MS);
+  const armRestoreDeadline = () => {
+    clearTimeout(restoreDeadline);
+    restoreDeadline = setTimeout(cancelRestore, READING_RESTORE_MS);
+  };
+  if (restoreTarget()) armRestoreDeadline();
+  else if (!readingPositionsLoaded())
+    void whenReadingPositionsLoaded().then(() => {
+      if (readingDisposed || !untracked(restoring)) return;
+      const target = recallReadingPosition(restoreKey);
+      if (!target) {
+        finishRestore();
+        return;
+      }
+      timeline.keepReadingFrom(target.message);
+      restoreTarget.set(target);
+      armRestoreDeadline();
+    });
+  // The place as the reader leaves it is committed from the list's own measure, not per scroll event: while the reader
+  // scrolls, one sample every READING_CAPTURE_MS (the timer runs from a scroll event to the first quiet tick); at rest, none.
+  let captureTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrolledSinceCapture = false;
+  let committed: ReadingPosition | null = null;
+  const capture = async () => {
+    if (!list || readingDisposed || untracked(restoring)) return;
+    const position = await list.measureScrollPosition();
+    if (!position || readingDisposed || untracked(restoring)) return;
+    const source = untracked(rows);
+    const row = source.at(position.index);
+    committed =
+      untracked(nearBottom) || !row?.item.id
+        ? null
+        : {
+            row: row.item.id,
+            message: row.item.messageId ?? readingMessageIDAtOrBefore(source, position.index),
+            // Before the first row (a header, padding) the viewport's top is at that row's start.
+            offset: Math.max(0, position.offset),
+          };
+    remember(committed);
+  };
+  const removeReadingSource = registerReadingSource(capture);
+  const captureTick = () => {
+    captureTimer = undefined;
+    if (!scrolledSinceCapture || readingDisposed) return;
+    scrolledSinceCapture = false;
+    void capture();
+    captureTimer = setTimeout(captureTick, READING_CAPTURE_MS);
+  };
+  const scheduleCapture = () => {
+    scrolledSinceCapture = true;
+    if (captureTimer === undefined) captureTimer = setTimeout(captureTick, READING_CAPTURE_MS);
+  };
+  // Leaving: the last committed place while it still names the reading message, else that message's first row.
+  const leavingPosition = (): ReadingPosition | null => {
+    if (untracked(nearBottom)) return null;
+    const message = untracked(readingMessageID);
+    if (committed && committed.message === message) return committed;
+    return message ? { row: message, message, offset: PROMPT_JUMP_TOP_INSET } : null;
+  };
   const noteReading = (messageId: string | null) => {
     if (!messageId || untracked(restoring)) return;
-    remember(untracked(nearBottom) ? null : messageId);
+    timeline.keepReadingFrom(untracked(nearBottom) ? null : messageId);
+    scheduleCapture();
   };
   const placeReadingPosition = async () => {
     for (let pages = 0; untracked(restoring) && !restoreRow() && timeline.hasOlder();) {
@@ -1124,6 +1174,8 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       }
       pages++;
       await timeline.loadOlder();
+      // A page that landed is progress: the wait is READING_RESTORE_MS for the next one, not for all of them.
+      if (untracked(restoring)) armRestoreDeadline();
     }
     // A jump starts from estimated heights: the target is placed once, after a frame, and a frame after that lets it paint.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -1131,9 +1183,18 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const row = restoreRow();
     if (row) revealItem(row.item.id, 0, -PROMPT_JUMP_TOP_INSET);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    // The jump went by estimated heights, and the row is measured now: the viewport's top goes the stored distance past
+    // its start, as the reader left it (a view offset moves the row the other way). A row of the message that is not the
+    // stored one stays placed as a jump is.
+    const target = restoreTarget();
+    const placed = untracked(restoring) ? restoreRow() : false;
+    if (placed && target && placed.item.id === target.row && target.offset > 0) {
+      revealItem(placed.item.id, 0, -target.offset);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
   };
   effect(() => {
-    if (!restoring() || restoreStarted) return;
+    if (!restoring() || restoreStarted || !restoreTarget()) return;
     if (!restoreRow() && timeline.state() === "error") {
       cancelRestore();
       return;
@@ -1145,10 +1206,15 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     });
   });
   cleanup(() => {
-    if (!untracked(restoring)) {
-      remember(untracked(nearBottom) ? null : untracked(readingMessageID));
-    }
+    clearTimeout(captureTimer);
+    removeReadingSource();
+    if (!untracked(restoring)) remember(leavingPosition());
     finishRestore();
+  });
+  // The app leaves the foreground (a phone's task switch, a quit that follows): the place goes to Storage now, not 500 ms on.
+  effect(() => {
+    if (appLifecycle() === "active") return;
+    untracked(() => void flushReadingPositions());
   });
 
   // ---- Disclosure hold (agent-stream-disclosure.md) ----
@@ -1186,8 +1252,13 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const edgeY = (box: { pagePosition: { y: number }; bounds: { size: { height: number } } }) =>
       box.pagePosition.y + (request.edge === "bottom" ? box.bounds.size.height : 0);
     try {
-      const before = await measure(() => request.trigger.measure());
+      const initial = await measure(() => Promise.all([request.trigger.measure(), viewport.measureScrollPosition()]));
+      const before = initial?.[0];
+      const start = initial?.[1];
       request.apply();
+      // Correct in the commit that applies the change (the List handles the command after it
+      // measures this commit's rows), so the first painted frame holds the trigger in place.
+      if (before && start && !stopped) viewport.scrollToIndex({ index: start.index, viewOffset: -(start.offset + (request.shift ?? 0)), animated: false });
       if (!before || stopped) return;
 
       // Correct as soon as the trigger moves, then give late layout at most a few frames.
@@ -1220,9 +1291,12 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   cleanup(env.view.onDisclosureHold((request) => {
     cancelRestore();
     const epoch = disclosureEpoch;
-    queuedDisclosure = queuedDisclosure.then(() => holdDisclosure(request, epoch)).catch((error: unknown) => {
-      console.warn("Disclosure toggle failed", error);
-    });
+    queuedDisclosure = queuedDisclosure
+      .then(() => holdDisclosure(request, epoch))
+      .catch((error: unknown) => {
+        console.warn("Disclosure toggle failed", error);
+      })
+      .finally(() => env.view.endDisclosureHold());
   }));
   cleanup(cancelDisclosure);
 
@@ -1334,7 +1408,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
         <List
           ref={(node) => (list = node)}
           each={rows()}
-          keyExtractor={(row) => row.item.id}
+          keyExtractor={rowKey}
           alignment="bottom"
           estimatedItemSize={72}
           // The desktop's forward list pads 18 above and below; the native list pads none but the floating
@@ -1481,7 +1555,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           testID="scroll-to-bottom-container"
         >
           <Pressable
-            class={cx("items-center justify-center rounded-full border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
+            class={cx("items-center justify-center rounded-(--radius-control) border border-border-accent-over-page bg-surface2 hover:bg-surface3 active:bg-surface3", jumpButtonClass())}
             hitSlop={rowIconHitSlop(jumpButtonSize())}
             accessibilityLabel="Scroll to bottom"
             testID="scroll-to-bottom-button"

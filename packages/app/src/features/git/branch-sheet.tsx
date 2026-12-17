@@ -42,6 +42,9 @@ import {
   matchesSource,
   repoName,
   ROW_MIN_HEIGHT_CLASS,
+  inSheet,
+  SHEET_ROW_SLOP,
+  toolbarRowMinHeight,
   useGitEvents,
 } from "./shared";
 
@@ -74,7 +77,8 @@ export function BranchButton(props: BranchButtonProps) {
       <Pressable
         role="button"
         highlight="interaction"
-        class={`${ROW_MIN_HEIGHT_CLASS} min-w-0 max-w-[200px] shrink flex-row items-center gap-1.5 rounded-md px-2`}
+        class={`${toolbarRowMinHeight()} min-w-0 max-w-[200px] shrink flex-row items-center gap-1.5 rounded-(--radius-small) px-2`}
+        hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
         accessibilityLabel={`Branch ${label()} in ${repo()}`}
         accessibilityHint="Opens the branch list to switch or create a branch"
         testID="git-branch-button"

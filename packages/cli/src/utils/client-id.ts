@@ -1,5 +1,5 @@
 import { ensurePrivateDirectory } from "@hoorse/server/daemon-control";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 function normalizeClientId(value: string): string | null {
@@ -15,7 +15,7 @@ export async function getOrCreateCliClientId(home: string): Promise<string> {
   const clientSessionKeyFile = join(home, "cli-client-id");
 
   try {
-    const existing = normalizeClientId(await readFile(clientSessionKeyFile, "utf8"));
+    const existing = normalizeClientId(await Bun.file(clientSessionKeyFile).text());
     if (existing) {
       return existing;
     }

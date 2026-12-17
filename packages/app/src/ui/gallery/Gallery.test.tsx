@@ -231,8 +231,8 @@ test("IconButton expanded: a panel toggle is announced, not highlighted; a popup
   expect(app.accessibility("id:iconbtn-expanded")?.expanded).toBe(true);
   expect(app.viewStyle("id:iconbtn-expanded")?.backgroundColor ?? null).toBe(null);
   expect(app.accessibility("id:iconbtn-popup-open")?.expanded).toBe(true);
-  // `interaction-highlight`: the theme's text at 4 %.
-  expect(app.viewStyle("id:iconbtn-popup-open")?.backgroundColor).toBe("#f7f1ff0a");
+  // `interaction-highlight`: the theme's text at 4 % (Darker's neutral #f4f4f4 at 4 % = 0x0a).
+  expect(app.viewStyle("id:iconbtn-popup-open")?.backgroundColor).toBe("#f4f4f40a");
 });
 
 test("IconButton tooltipDelay holds the tooltip for 300 ms", async () => {
@@ -324,7 +324,7 @@ test("ProjectIcon sizes the initial from its tile: size × 0.5 + 2.5 pt, at leas
     expect(app.layout(fallback)?.width).toBe(row.tile);
     const span = app.spanStyle(`${fallback} >> text:${row.text}`);
     expect(span.fontSize).toBe(row.font);
-    expect(span.fontWeight).toBe(600);
+    expect(span.fontWeight).toBe(550);
     expect(span.fontSize).toBeGreaterThanOrEqual(12);
     expect(span.fontSize).toBeLessThanOrEqual(row.tile * 0.9);
   }

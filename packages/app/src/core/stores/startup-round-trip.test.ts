@@ -64,3 +64,88 @@ describe("startup round-trip depth", () => {
     }
   });
 });
+
+// The stream answers its subscription with a `reset`, and a reset re-reads every snapshot. A host that
+// had already read them when it came online read each twice, and the first reads' answers were dropped.
+describe("first reads and the event stream", () => {
+  const hiddenReads = (fake: FakeTransport) => fake.calls.filter((call) => call.path === RPC + "projects.hidden.list").length;
+  const infoReads = (fake: FakeTransport) => fake.calls.filter((call) => call.path === RPC + "info.get").length;
+  function connect(events: Parameters<FakeTransport["setEventsState"]>[0]) {
+    const fake = new FakeTransport(buildFixture(1_700_000_000_000), { streamDelayMs: 1 });
+    const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
+    const link = new FakeLink(fake, { status: "offline", localServerId: fake.serverId });
+    const host = new HostStore("local", () => entry, link);
+    fake.setEventsState(events);
+    return { fake, link, host };
+  }
+
+  test("a subscribing stream goes first: the reads wait for its reset and run once", async () => {
+    const { fake, link, host } = connect({ status: "subscribing" });
+    try {
+      link.setStatus("online");
+      await sleep(50);
+      expect(infoReads(fake)).toBe(0);
+      expect(hiddenReads(fake)).toBe(0);
+      expect(fake.calls.some((call) => call.path === "/api/session")).toBe(false);
+      expect(host.phase()).toBe("syncing");
+      fake.setEventsState({ status: "live" });
+      fake.frame({ type: "reset", reason: "reconnect" });
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      await sleep(50);
+      expect(infoReads(fake)).toBe(1);
+      expect(hiddenReads(fake)).toBe(1);
+      expect(fake.calls.filter((call) => call.path === "/api/session" && call.query?.archived !== "true")).toHaveLength(1);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("a stream that fails or loses OpenCode leaves no frame to wait for: the reads go at once", async () => {
+    for (const events of [{ status: "failed", error: { code: "bad_request", message: "refused" } }, { status: "upstream_down" }] as const) {
+      const { fake, link, host } = connect({ status: "subscribing" });
+      try {
+        link.setStatus("online");
+        await sleep(20);
+        expect(infoReads(fake)).toBe(0);
+        fake.setEventsState(events);
+        await until(() => host.phase() === "ready", "the sync after the stream failed", 2000);
+        expect(infoReads(fake)).toBe(1);
+      } finally {
+        host.dispose();
+      }
+    }
+  });
+
+  test("a live stream has no reset coming: the reads go at once, and a later reset reads again", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      expect(infoReads(fake)).toBe(1);
+      fake.frame({ type: "reset", reason: "reconnect" });
+      await until(() => infoReads(fake) === 2, "the reset's read", 2000);
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test("after a drop the new stream's resumed frame releases the reads, once", async () => {
+    const { fake, link, host } = connect({ status: "live" });
+    try {
+      link.setStatus("online");
+      await until(() => host.phase() === "ready", "the first sync", 2000);
+      link.setStatus("offline");
+      fake.setEventsState({ status: "disconnected" });
+      link.setStatus("online");
+      await sleep(50);
+      expect(infoReads(fake)).toBe(1);
+      fake.setEventsState({ status: "live" });
+      fake.frame({ type: "resumed" });
+      await until(() => infoReads(fake) === 2, "the read after the stream resumed", 2000);
+      await sleep(50);
+      expect(infoReads(fake)).toBe(2);
+    } finally {
+      host.dispose();
+    }
+  });
+});

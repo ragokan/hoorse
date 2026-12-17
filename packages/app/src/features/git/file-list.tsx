@@ -6,6 +6,7 @@ import { computed, List, signal, View } from "nsh";
 import { cx, Icon, Pressable, sizingClass, UiText, type ColorToken } from "../../ui";
 import type { FileGroup, GitListFile } from "./logic/files";
 import { flatFileRows, treeFileRows, type FlatFileRow, type TreeFileRow } from "./logic/files";
+import { inSheet, SHEET_ROW_SLOP } from "./shared";
 import type { GitFileSection } from "./state";
 
 export interface FileListProps {
@@ -53,7 +54,7 @@ function SectionHeader(props: {
   onUnstageAll: () => void;
 }) {
   return (
-    <View class={cx(sizingClass("min-h", { touch: 44, pointer: 32 }), "flex-row items-center gap-1 bg-surface1 px-2 py-1")} testID={"git-group-" + props.section}>
+    <View class={cx(inSheet() ? "min-h-8 py-0" : cx(sizingClass("min-h", { touch: 44, pointer: 32 }), "py-1"), "flex-row items-center gap-1 bg-surface1 px-2")} testID={"git-group-" + props.section}>
       <UiText size="xs" weight="semibold" color="foreground-muted" tracking="wide" numberOfLines={1} class="min-w-0 shrink">
         {`${props.title} · ${props.count}`.toUpperCase()}
       </UiText>
@@ -66,7 +67,8 @@ function SectionHeader(props: {
               highlight="interaction"
               accessibilityLabel="Stage all changes"
               disabled={props.busy}
-              class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-md px-1.5")}
+              class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
+              hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
               onPress={() => props.onStageAll()}
               testID={"git-stage-all-" + props.section}
             >
@@ -80,7 +82,8 @@ function SectionHeader(props: {
             highlight="interaction"
             accessibilityLabel="Unstage all changes"
             disabled={props.busy}
-            class={cx(sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-md px-1.5")}
+            class={cx(inSheet() ? "min-h-8" : sizingClass("min-h", { touch: 44, pointer: 28 }), "flex-row items-center gap-1 rounded-(--radius-small) px-1.5")}
+              hitSlop={inSheet() ? SHEET_ROW_SLOP : undefined}
             onPress={() => props.onUnstageAll()}
             testID={"git-unstage-all-" + props.section}
           >

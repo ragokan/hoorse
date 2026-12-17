@@ -38,7 +38,7 @@ test("welcome's action: 420 × 52 (py 16, an 18 pt glyph), accent; Remote SSH is
   expect(app.spanStyle("id:welcome-direct-connection >> text:Direct connection")).toMatchObject({
     color: "#171717ff",
     fontSize: 15,
-    fontWeight: 550,
+    fontWeight: 500,
   });
   expect(app.accessibility("id:welcome-direct-connection")).toMatchObject({ role: "button", name: "Direct connection", disabled: false });
   await shot(app, "button-welcome");

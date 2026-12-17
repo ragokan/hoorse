@@ -1,14 +1,14 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import pino from "pino";
+import { createLogger } from "../logger.js";
 import { expect, test } from "bun:test";
 import { ObservedCompletions } from "./observed-completions.js";
 import { PendingCompletions } from "./pending-completions.js";
 
 function captureLogger() {
   const lines: Array<{ level: number; msg: string }> = [];
-  const logger = pino(
+  const logger = createLogger(
     { level: "debug" },
     { write: (line: string) => lines.push(JSON.parse(line)) },
   );

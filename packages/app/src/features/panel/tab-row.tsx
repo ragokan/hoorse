@@ -1,4 +1,4 @@
-// The tab row: Files, then the closable tabs in the order they opened, then "+" (the "+" menu: New Side
+// The tab row: Files, Git, then the closable tabs in the order they opened, then "+" (the "+" menu: New Side
 // chat). A file tab has a context menu, a Material icon, its name as the label and its path as the
 // tooltip. The row
 // is the ui `Tabs`; a tab kind's own presentation comes from the shell's tab-kind registry, and
@@ -7,6 +7,7 @@ import { signal, View, type JSX } from "nsh";
 import {
   action,
   FILES_TAB_ID,
+  GIT_TAB_ID,
   isCompact,
   isFixedTabId,
   orderedTabIds,
@@ -33,7 +34,7 @@ import { useWorkSummary } from "../work";
 /** PanelTabIcon's size. */
 const TAB_ICON_SIZE = 14;
 /** buttonControlHeight.xs: "+" is as tall as a tab, and square. */
-const NEW_TAB_SIZE = 28;
+export const NEW_TAB_SIZE = 28;
 
 /**
  * The "+" is a 28 pt square (its style overrides the IconButton's touch frame). On touch its top and bottom reach 44 (8 a side);
@@ -47,6 +48,7 @@ const MENU_ICON_SIZE = 14;
 
 function targetOf(scope: SidePanelScope, tabId: string): PanelTarget | null {
   if (tabId === FILES_TAB_ID) return { kind: "files" };
+  if (tabId === GIT_TAB_ID) return { kind: "changes" };
   if (tabId === WORK_TAB_ID) return { kind: "work" };
   return sidePanel(scope).tabs.find((tab) => tab.id === tabId)?.target ?? null;
 }

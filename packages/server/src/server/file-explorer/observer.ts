@@ -7,7 +7,7 @@ import {
   statExplorerFileVersion,
   type ExplorerFileStat,
 } from "./service.js";
-import type { Logger } from "pino";
+import type { Logger } from "../logger.js";
 
 interface FileWatch {
   close(): void;
@@ -115,6 +115,14 @@ export class FileObserver {
         }
       },
     };
+  }
+
+  /** Re-checks watched files at or under a removed path (a parent folder's removal may not reach their watcher). */
+  recheckRemoved(targetPath: string): void {
+    const prefix = targetPath.endsWith(path.sep) ? targetPath : `${targetPath}${path.sep}`;
+    for (const [target, observed] of this.observed) {
+      if (target === targetPath || target.startsWith(prefix)) void this.restate(target, observed);
+    }
   }
 
   dispose(): void {

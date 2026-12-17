@@ -270,16 +270,19 @@ export default Plugin.define({
     });
     if (process.env.S1_DUPLICATE_RECOVERY_HOOK) await registerClaudeAutoResume(ctx);
     // Stands in for the owning proxy: every session was launched on `fixture-account`, and a
-    // check records itself and benches the account.
+    // check records itself and benches the account. `async` answers the two reads as a pool host
+    // in another process does, after a request.
     if (process.env.S1_AUTH_FEEDBACK) {
       const benched = new Set<string>();
+      const later = process.env.S1_AUTH_FEEDBACK === "async";
+      const answer = <T>(value: T) => (later ? Bun.sleep(5).then(() => value) : value);
       setAuthFeedbackTarget({
-        launchedAccount: () => "fixture-account",
+        launchedAccount: () => answer("fixture-account"),
         async check(accountId) {
           appendFileSync(process.env.S1_LOG! + ".auth-checks", JSON.stringify(accountId) + "\n");
           benched.add(accountId);
         },
-        failed: (accountId) => benched.has(accountId),
+        failed: (accountId) => answer(benched.has(accountId)),
       });
     }
     if (process.env.S1_FAKE_SEARCH) {

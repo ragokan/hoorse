@@ -1,4 +1,5 @@
 import { colorScheme, computed, effect, Image, View } from "nsh";
+import { RADIUS } from "../design/radius";
 import { svgDataUriForScheme } from "../svg-color-scheme";
 import { DEFAULT_IDENTITY_COLOR_NAMES, type IdentityColorName } from "../tokens";
 import { UiText } from "../text";
@@ -14,9 +15,9 @@ export function deriveIdentityColorName(key: string): IdentityColorName {
   return DEFAULT_IDENTITY_COLOR_NAMES[hashIdentityKey(key) % DEFAULT_IDENTITY_COLOR_NAMES.length];
 }
 
-/** Corner radius of a generated icon: a quarter of its box, rounded (`projectIconRadius`). */
+/** Corner radius of a generated icon: a quarter of its box, rounded and capped at the container radius (`projectIconRadius`). */
 export function projectIconRadius(size: number): number {
-  return Math.round(size * 0.25);
+  return Math.min(RADIUS.container, Math.round(size * 0.25));
 }
 
 /**

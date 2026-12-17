@@ -78,3 +78,32 @@ test("08 gh footer (signed out)", async () => {
   await app.waitFor("id:work-gh-note");
   await shot(app, "08-gh-footer");
 });
+
+// Before and after worktrees are listed under their repository: a session in a folder like ~/coding with 46 linked worktrees.
+// "farm-before" is what an older plugin answered (every worktree its own checkout), "farm" what it answers now.
+test("09 a folder with many worktrees: column before and after", async () => {
+  using before = await frame("farm-before", "column", 1280, 900);
+  await shot(before, "09-farm-column-before");
+  using after = await frame("farm", "column", 1280, 900);
+  await shot(after, "09-farm-column-after");
+  await after.press("id:work-worktrees-more-hoorse");
+  await after.waitFor("id:work-worktree-bun-15");
+  await shot(after, "09-farm-column-after-unfolded");
+});
+
+test("10 a folder with many worktrees: phone sheet before and after", async () => {
+  using before = await frame("farm-before", "sheet", 390, 844);
+  await shot(before, "10-farm-sheet-before");
+  using after = await frame("farm", "sheet", 390, 844);
+  await shot(after, "10-farm-sheet-after");
+  await after.press("id:work-worktrees-more-hoorse");
+  await after.waitFor("id:work-worktree-bun-15");
+  await shot(after, "10-farm-sheet-after-unfolded");
+});
+
+test("11 a session in a worktree lists the repository's other worktrees: column and phone sheet", async () => {
+  using column = await frame("tree-worktrees", "column", 1280, 720);
+  await shot(column, "11-tree-worktrees-column");
+  using sheet = await frame("tree-worktrees", "sheet", 390, 844);
+  await shot(sheet, "11-tree-worktrees-sheet");
+});

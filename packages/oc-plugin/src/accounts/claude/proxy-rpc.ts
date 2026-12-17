@@ -2,6 +2,7 @@ import type { Plugin, Rpc } from "@opencode/plugin";
 import type { RpcCallContext, RpcHandlers, RpcRegistration } from "@opencode/plugin/promise/rpc";
 import { reportProblem } from "../../runtime/problems";
 import { activeProxyPool, observeProxyPool, readyProxyPool } from "./lifecycle";
+import type { ProxyPool } from "./external";
 import { followRemotePool, readRemotePool, remotePoolOf } from "./remote";
 import { CcProxyCheckOutput, CcProxyQuotaOutput } from "#aot/src/accounts/claude/ccproxy.schema.js";
 
@@ -9,7 +10,7 @@ import { CcProxyCheckOutput, CcProxyQuotaOutput } from "#aot/src/accounts/claude
 // cc-proxy's own `/cc/v1/quota` and `/cc/v1/accounts/:id/check` replies (cc-proxy `api.ts`),
 // declared once in ccproxy.schema.ts, which Hoorse's protocol re-exports.
 
-type Pool = Pick<NonNullable<ReturnType<typeof activeProxyPool>>, "quota" | "check" | "subscribe">;
+type Pool = Pick<ProxyPool, "quota" | "check" | "subscribe" | "refresh">;
 type PoolEvent = Parameters<Parameters<Pool["subscribe"]>[0]>[0];
 
 type RemotePool = Pick<Pool, "quota" | "check">;
@@ -154,7 +155,14 @@ export async function resolvePool(
   // A remote pool host has no pool or events of its own: each read asks the pool host.
   const remote = root === undefined ? undefined : source.remote?.(root);
   const running = remote ? await remote : await source.ready(STARTING_WAIT_MS);
-  return typeof running === "string" ? "unavailable" : running;
+  if (typeof running === "string") return "unavailable";
+  // A pool in another process is read each time, so its quota is as new as the read.
+  try {
+    await (running as Pool).refresh?.();
+  } catch {
+    return "unavailable";
+  }
+  return running;
 }
 
 export function createCcProxyRpc(ctx: Plugin.Context, source = ownedPool) {

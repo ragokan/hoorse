@@ -1,6 +1,6 @@
 // A Links row (issue or pull request, nested ones indented and dropping their parent's shared title
 // prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, watching, and the
-// "Show in chat" / "GitHub" actions. Memory-only unfold state lives in WorkCard.
+// "Show in chat" / "GitHub" actions. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.3
 import { createMotion, Easing, reduceMotion, View, type JSX } from "nsh";
 import {
@@ -31,7 +31,7 @@ export function refNumber(ref: string): string {
 
 /** The status dot colors of checks: pass green, fail red. */
 function ChecksDot(props: { state: "pass" | "fail" }) {
-  return <View class={cx("size-[6px] shrink-0 rounded-full", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
+  return <View class={cx("size-[6px] shrink-0 rounded-(--radius-round)", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
 }
 
 const RING_STEPS = indicatorSteps(MOTION.statusRingPeriod);
@@ -41,7 +41,7 @@ const RING_STROKE = 1.5;
 /** The pending checks spinner: a 9 pt ring, 1.5 pt stroke, cyan head turning once per 900 ms in 27 steps; static with Reduce Motion. */
 function ChecksRing() {
   if (reduceMotion()) {
-    return <View class="shrink-0 rounded-full border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
+    return <View class="shrink-0 rounded-(--radius-round) border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
   }
   const turn = createMotion();
   const { step, remainingMs } = indicatorPhase(Date.now(), MOTION.statusRingPeriod, RING_STEPS);
@@ -54,9 +54,9 @@ function ChecksRing() {
   });
   return (
     <View class="relative shrink-0 items-center justify-center" style={{ width: RING_SIZE, height: RING_SIZE }}>
-      <View class="absolute rounded-full border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
+      <View class="absolute rounded-(--radius-round) border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.22 }} />
       <View style={{ position: "absolute", width: RING_SIZE, height: RING_SIZE, transform: turn.transform }}>
-        <View class="rounded-full border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
+        <View class="rounded-(--radius-round) border-transparent border-t-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE }} />
       </View>
     </View>
   );
@@ -132,7 +132,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   const title = () => (nested() && props.parentTitle ? trimSharedPrefix(props.parentTitle, link().title) : link().title);
   const rowClass = () =>
     cx(
-      "flex-row items-center gap-[8px] rounded-[7px] pr-[8px]",
+      "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) pr-[8px]",
       nested() ? (touch() ? "pl-[34px]" : "pl-[30px]") : "pl-[8px]",
       touch() ? "min-h-[44px]" : "min-h-[28px]",
       props.open ? "bg-interaction-highlight" : "hover:bg-interaction-highlight active:bg-interaction-highlight",
@@ -176,11 +176,20 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   );
 }
 
-/** One key/value line of the unfolded block. */
-function DetailRow(props: { label: string; children?: JSX.Element }): JSX.Element {
+/**
+ * One key/value line of the unfolded block, 21 pt with its one-line text centred. A value of two lines (the Watching row on
+ * the desktop card) keeps that inset, (21 - 15) / 2 = 3 pt top and bottom, so the key stays on its first line where a
+ * one-line row's text sits, and the row grows by one 15 pt line.
+ */
+function DetailRow(props: { label: string; lines?: number; testID?: string; children?: JSX.Element }): JSX.Element {
+  const wrap = (props.lines ?? 1) > 1;
   return (
-    <View class="flex-row items-center gap-[10px]" style={{ height: 21 }}>
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0">
+    <View
+      class={cx("flex-row gap-[10px]", wrap ? "items-start py-[3px]" : "items-center")}
+      style={wrap ? { minHeight: 21 } : { height: 21 }}
+      testID={props.testID}
+    >
+      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0" testID={props.testID && props.testID + "-key"}>
         {props.label}
       </UiText>
       <View class="min-w-0 flex-1 flex-row items-center gap-[5px]">{props.children}</View>
@@ -188,9 +197,9 @@ function DetailRow(props: { label: string; children?: JSX.Element }): JSX.Elemen
   );
 }
 
-function DetailValue(props: { text: string }): JSX.Element {
+function DetailValue(props: { text: string; lines?: number; testID?: string }): JSX.Element {
   return (
-    <UiText size="xs" color="foreground-secondary" numberOfLines={1} class="min-w-0 flex-1">
+    <UiText size="xs" color="foreground-secondary" numberOfLines={props.lines ?? 1} class="min-w-0 flex-1" testID={props.testID}>
       {props.text}
     </UiText>
   );
@@ -212,6 +221,7 @@ function LinkDetails(props: {
     const checks = live()?.checks;
     return checks?.state === "fail" && checks.failed && checks.failed.length > 0 ? checks.failed[0] : undefined;
   };
+  const watchLines = () => (props.touch ? 1 : 2);
   const base = () => {
     const value = live()?.base;
     return value ? shortRef(value, props.link.ref) : undefined;
@@ -251,13 +261,13 @@ function LinkDetails(props: {
           </DetailRow>
         )}
       </If>
-      <DetailRow label="Linked">
+      <DetailRow label="Linked" testID={`work-link-row-linked-${props.link.ref}`}>
         <DetailValue text={linkedLabel(props.link)} />
       </DetailRow>
       <If when={watchLabel(props.link.watch)}>
         {(value) => (
-          <DetailRow label="Watching">
-            <DetailValue text={value()} />
+          <DetailRow label="Watching" lines={watchLines()} testID={`work-link-row-watching-${props.link.ref}`}>
+            <DetailValue text={value()} lines={watchLines()} testID={`work-link-watching-${props.link.ref}`} />
           </DetailRow>
         )}
       </If>

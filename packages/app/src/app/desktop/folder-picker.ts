@@ -1,4 +1,5 @@
-// A native folder picker on this Mac. NSH's Picker picks files only, so this runs AppleScript's
+// A native folder picker on this Mac. NSH's `Picker.pickFolder` (v0.10) reads the folder's files (at most 100,
+// else it rejects), returns no path to the folder and has no prompt or start folder, so this runs AppleScript's
 // `choose folder` through `osascript` (capabilities.process.execute), whose panel has New Folder.
 // The prompt and the default folder are arguments of the script's `run` handler, after `--`: no
 // shell and no AppleScript quoting. It picks on the machine the app runs on, so offer it for the

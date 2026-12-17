@@ -48,11 +48,18 @@ function readText(path: string) {
 }
 
 function isSource(value: unknown): value is UsageSource {
-  return typeof value === "object" && value !== null && "label" in value && "windows" in value;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    (value.id === "claude" || value.id === "opendesign") &&
+    "label" in value &&
+    "windows" in value
+  );
 }
 
 /**
- * The sidebar's Usage section: Hoorse's usage figures (Claude pool, OpenDesign, Azure) from
+ * The sidebar's Usage section: Hoorse's usage figures (Claude pool, OpenDesign) from
  * `usage.sidebar.get` and OpenCode Go's from `experimental.usage.limits`, each read every minute
  * and kept through a failed read. OpenCode places plugin claims after its own sections, so
  * when `cli.json` turns off `opencode.sidebar.context`, this draws Context itself, then Usage, first

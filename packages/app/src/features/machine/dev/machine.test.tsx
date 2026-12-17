@@ -226,6 +226,50 @@ test("a Mac no host reaches is offline, with each host's reason", async () => {
   app.dispose();
 });
 
+test("a Mac that answers with a timeout shows the error in place of the spinner, and keeps retrying", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-timeout" }));
+  await app.waitFor(DEVBOX);
+  await app.waitFor("id:machine-option-host:buildbox");
+  await app.press(DEVBOX);
+  await app.waitFor("id:machine-offline", { timeout: 15_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.texts()).toContain("devbox is offline");
+  const reads = () => remoteReads(app).local! + remoteReads(app).buildbox!;
+  const before = reads();
+  // The error stays while the next read is out, and the next read comes.
+  await app.waitUntil(() => reads() > before, { timeout: 8_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.shows("id:machine-offline")).toBe(true);
+  app.dispose();
+});
+
+test("a Mac whose read never answers ends the spinner with the error row", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-hung" }));
+  await app.waitFor(DEVBOX);
+  await app.press(DEVBOX);
+  await app.waitFor("id:machine-loading");
+  // The read is given up on after 20 s.
+  await app.waitFor("id:machine-error", { timeout: 30_000 });
+  expect(app.shows("id:machine-loading")).toBe(false);
+  expect(app.texts()).toContain("Could not read Machine data. Retrying…");
+  app.dispose();
+}, 60_000);
+
+test("a Mac too busy to report footprints says its memory figures are resident sizes", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/machine-hosts": "remote-resident" }));
+  await app.waitFor(DEVBOX);
+  await app.press(DEVBOX);
+  await app.waitUntil(() => metadata(app).startsWith("Mac mini (M6) · "));
+  const note = (text: string) => app.texts().some((line) => line.includes(text));
+  expect(note("adds the resident size of each process")).toBe(true);
+  expect(note("adds the footprint of each process")).toBe(false);
+  // Its own Mac still reports footprints.
+  await app.press("id:machine-option-host:local");
+  await app.waitUntil(() => metadata(app).startsWith("MacBook Pro (M4 Max) · "));
+  expect(note("adds the footprint of each process")).toBe(true);
+  app.dispose();
+});
+
 test("before the first machine.list answers, the host shows with the spinner and reads in parallel; the selection is kept when the list arrives", async () => {
   const app = await open(
     ENTRY,
@@ -369,15 +413,15 @@ test("an expanded group stays open when its row is recycled, and folds on its ow
 });
 
 
-test("weights: machine regular text is 500; the title stays 650 and a button label stays 550", async () => {
+test("weights: machine regular text is 450; the title stays 600 and a button label stays 500", async () => {
   const app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
   await app.waitFor("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
-  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(650);
-  // A button label inside the wrapped view keeps its weight (the ghost variant's medium, 550).
-  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(550);
+  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(600);
+  // A button label inside the wrapped view keeps its weight (the ghost variant's medium, 500).
+  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(500);
   await app.press("id:machine-show-more");
   await app.waitFor("id:machine-other");
-  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(500);
+  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(450);
   app.dispose();
 });

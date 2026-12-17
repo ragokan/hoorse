@@ -9,7 +9,15 @@ import { WATCH_EVENTS, WORK_LIMITS, type WatchEvent, type WorkOp } from "./share
 import { applyWorkOpsTracked } from "./writer.js";
 
 const NEEDS_USER_DESCRIPTION =
-  "Flag something only the user can do or decide (an approval, a choice, a credential, a manual step) and keep working. It stays in the user's Work card until resolved. If you can't continue without the answer, use the question tool instead. Call needs_user_done when it is answered or no longer applies.";
+  "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.";
+
+/** The tools `createWorkTools` defines; a subagent's requests drop them (`registerWorkRootOnly`). */
+export const WORK_TOOL_NAMES = [
+  "needs_user",
+  "needs_user_done",
+  "work_link",
+  "work_unlink",
+] as const;
 
 function refuse(message: string): never {
   throw new ToolError({ message });
@@ -113,7 +121,8 @@ export function createWorkTools(ctx: Context): Info[] {
         properties: {
           title: {
             type: "string",
-            description: "What only the user can do or decide, one line.",
+            description:
+              "What only the user can do, or what you found that changes their plan, one line. Not a question.",
             minLength: 1,
             maxLength: WORK_LIMITS.title,
           },

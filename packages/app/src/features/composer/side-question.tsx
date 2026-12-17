@@ -40,6 +40,18 @@ const requests = new Map<string, AbortController>();
 let nextQuestion = 1;
 let kindRegistered = false;
 
+// OpenCode's `session.generate` keeps the session's tools in a history call: a bare question can make the
+// model call a tool (or answer with reasoning alone), and the response is then a 200 whose `text` is "".
+// Frame the question as OpenCode's own /btw does: answer from what the model knows, without tools.
+const SIDE_QUESTION_INSTRUCTION =
+  "The user is asking a quick side question about the conversation so far.\n\n" +
+  "Answer directly and concisely in markdown from what you already know.\n\n" +
+  "Do not call any tools and do not take any actions.";
+
+function sideQuestionPrompt(question: string): string {
+  return `${SIDE_QUESTION_INSTRUCTION}\n\n${question}`;
+}
+
 function setAnswer(questionID: string, answer: BtwAnswer | null) {
   const next = new Map(untracked(answers));
   if (answer) next.set(questionID, answer);
@@ -56,20 +68,40 @@ export function btwAnswer(questionID: string): BtwAnswer | null {
 export function askSideQuestion(question: BtwQuestion): string {
   ensureBtwKind();
   const questionID = `btw_${Date.now().toString(36)}_${nextQuestion++}`;
+  ask(questionID, question);
+  openInSidePanel({ scope: question.scope, target: { kind: BTW_KIND, questionID } satisfies BtwTarget });
+  return questionID;
+}
+
+/** Asks the question again after an empty answer or a failure: the panel goes back to "Answering…". */
+function retrySideQuestion(questionID: string): void {
+  const current = untracked(answers).get(questionID);
+  if (!current || current.status === "pending") return;
+  requests.get(questionID)?.abort();
+  ask(questionID, {
+    scope: current.scope,
+    hostId: current.hostId,
+    sessionId: current.sessionId,
+    host: current.host,
+    prompt: current.prompt,
+  });
+}
+
+function ask(questionID: string, question: BtwQuestion) {
   const abort = new AbortController();
   requests.set(questionID, abort);
   setAnswer(questionID, { ...question, status: "pending" });
   const finish = (answer: BtwAnswer) => {
+    // A superseded request (Retry, or the tab closed) must not overwrite the answer now showing.
+    if (requests.get(questionID) !== abort) return;
     requests.delete(questionID);
     if (!untracked(answers).has(questionID)) return;
     setAnswer(questionID, answer);
   };
-  question.host.generate(question.sessionId, question.prompt, abort.signal).then(
+  question.host.generate(question.sessionId, sideQuestionPrompt(question.prompt), abort.signal).then(
     (text) => finish({ ...question, status: "success", text, unread: true }),
     (error: unknown) => finish({ ...question, status: "error", message: error instanceof Error ? error.message : String(error) }),
   );
-  openInSidePanel({ scope: question.scope, target: { kind: BTW_KIND, questionID } satisfies BtwTarget });
-  return questionID;
 }
 
 /** Drops the question and stops its request (its tab closed). */
@@ -141,7 +173,7 @@ function SideQuestionPanel(props: { scope: SidePanelScope; questionID: string; a
               <UiText size="base" weight="semibold" selectable>
                 {current().prompt}
               </UiText>
-              <If when={current().status === "success" ? (current() as { text: string }).text : null}>
+              <If when={current().status === "success" && (current() as { text: string }).text.trim() ? (current() as { text: string }).text : null}>
                 {(text) => (
                   <View testID="side-answer">
                     <Markdown text={text()} selectable />
@@ -160,6 +192,18 @@ function SideQuestionPanel(props: { scope: SidePanelScope; questionID: string; a
                     {message()}
                   </UiText>
                 )}
+              </If>
+              <If when={current().status === "success" && !(current() as { text: string }).text.trim()}>
+                <UiText size="sm" color="foreground-muted">
+                  No answer came back.
+                </UiText>
+              </If>
+              <If when={current().status === "error" || (current().status === "success" && !(current() as { text: string }).text.trim())}>
+                <View class="flex-row">
+                  <Button size="sm" variant="outline" onPress={() => retrySideQuestion(props.questionID)} testID="side-retry">
+                    Retry
+                  </Button>
+                </View>
               </If>
             </>
           )}

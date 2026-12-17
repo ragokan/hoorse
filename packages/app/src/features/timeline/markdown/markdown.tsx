@@ -16,7 +16,8 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { CHAT_BODY_WEIGHT_CLASS, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
+import { weightClass } from "../../../ui/design/weights";
+import { chatBodyWeightClass, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
 import { hasDesktopOpenBridge, isNative } from "../../../app";
@@ -68,7 +69,7 @@ export interface MarkdownProps {
   text: string;
   /**
    * Base size instead of the content size (cards, details); `"compact"` the `compact` step (13, a phone's 14: the answered
-   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (500, 550 in the stream), its line).
+   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (450, 500 in the stream), its line).
    */
   compact?: boolean | "compact" | "question";
   /** Muted text color (`"secondary"`: one step under the text, the answered question's). Compact surfaces only. */
@@ -245,7 +246,7 @@ function typography(compact: boolean | "compact" | "question", muted: boolean | 
     headingSizes: { h1: sizes.h1, h2: sizes.h2, h3: sizes.h3, h4: sizes.h4 },
     sizeClass: compact ? textSize[step] : textSize.content,
     leadingClass: compact ? lineHeight[role?.leading ?? "base"] : lineHeight.content,
-    weightClass: role?.weight === "book" ? (heavier ? "font-medium" : CHAT_BODY_WEIGHT_CLASS) : heavier ? CHAT_BODY_WEIGHT_CLASS : undefined,
+    weightClass: role?.weight === "book" ? (heavier ? weightClass("medium") : chatBodyWeightClass()) : heavier ? chatBodyWeightClass() : weightClass("regular"),
     heavier,
     colorClass: muted === "secondary" ? "text-foreground-secondary" : muted ? "text-foreground-muted" : "text-foreground",
   };
@@ -295,7 +296,7 @@ function bulletClasses(fontSize: number): string | null {
   return `text-[${size}px] leading-[${leading}px]`;
 }
 
-/** A heading: its size, the content line and the `tight` tracking (−0.01 em); the weight is the class's (bold, 650). */
+/** A heading: its size, the content line and the `tight` tracking (−0.01 em); the weight is the class's (bold, 600). */
 function heading(fontSize: number) {
   return { fontSize, lineHeight: lineHeightOf(fontSize, "content"), letterSpacing: fontSize * TRACKING.tight };
 }
@@ -308,12 +309,12 @@ function heading(fontSize: number) {
 function partClasses(t: Typography, codeInherits = true): TextViewClasses {
   const text = `${t.sizeClass} ${t.leadingClass}`;
   const bullet = bulletClasses(t.fontSize);
-  const code = cx(`font-mono ${textSize.code} rounded-[5px] border border-border bg-surface2 px-[5px] py-[1.5px]`, !codeInherits && "text-foreground");
+  const code = cx(`font-mono ${textSize.code} rounded-(--radius-legacy-5) border border-border bg-surface2 px-[5px] py-[1.5px]`, !codeInherits && "text-foreground");
   return {
     root: cx(text, t.colorClass, t.weightClass, BLOCK_GAP_CLASS, "selection:bg-terminal-selection-background"),
     paragraph: text,
     // 6 over the block gap puts a heading 14 under what precedes it.
-    heading: cx("mt-[6px]", t.heavier ? "font-extrabold" : "font-bold"),
+    heading: cx("mt-[6px]", weightClass(t.heavier ? "extrabold" : "bold")),
     heading6: "text-foreground-muted",
     list: cx(text, "gap-[2px]"),
     unorderedList: bullet,
@@ -321,35 +322,35 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     // The markers are muted on every platform, as the mockup's are (the browser's own `<ol>`/`<ul>` markers take the text's).
     // The marker keeps the regular weight `BULLET_GLYPH` was measured at: the stream's book `•` drew a 4 pt disc at 16 px,
     // under Chromium's 5. TextView has no bullet-only marker class, so the stream's numbers keep it too.
-    listMarker: cx("text-foreground-muted", bullet && t.heavier && "font-normal"),
-    taskMarker: "h-[14px] w-[14px] rounded-[3px] border border-foreground/30",
+    listMarker: cx("text-foreground-muted", bullet && t.heavier && weightClass("normal")),
+    taskMarker: "h-[14px] w-[14px] rounded-(--radius-legacy-3) border border-foreground/30",
     taskMarkerChecked: "border-accent bg-accent text-accent-foreground",
     // A paragraph in an item is a span on the web (no block margin): an item's blocks sit together.
     listItemContent: "gap-0",
     // Code blocks: TextView's native frame (its built-in highlighting) dressed as Ink & Signal's well (`surface-well`,
     // a hairline, radius 11, padding 11 and 14; the copy actions float over the top trailing corner, 8 in).
-    codeBlock: "rounded-[11px] border border-border-over-page bg-surface-well",
+    codeBlock: "rounded-(--radius-legacy-11) border border-border-over-page bg-surface-well",
     codeBlockHeader: "top-2 right-2",
     codeBlockCode: `font-mono ${textSize.code} text-foreground ${CODE_BLOCK_PADDING}`,
     // web/styles.js `codeStyle`: padding 1px 4px inside a 1px transparent border, which the fill extends under.
     code,
     // Inline code in a heading, bold text or a table header (code-weight.ts): the same, at that bolder weight.
     keyboard: code,
-    strong: t.heavier ? "font-extrabold" : "font-bold",
+    strong: weightClass(t.heavier ? "extrabold" : "bold"),
     // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in).
     highlight: FIND_MARK_CLASS,
     link: "text-accent-bright no-underline hover:underline",
     table: text,
     // Opaque and visible on the header and both stripes (`tableGridColor` in ui/tokens.ts).
-    tableGrid: "rounded-md border-table-grid",
+    tableGrid: "rounded-(--radius-small) border-table-grid",
     // The source stripes body rows (surface0, surface1). TextView's position variants read a block's
     // place among blocks, not a row's among rows, so every row takes the first row's fill.
     tableRow: "bg-surface0",
     tableHead: "bg-surface2",
     tableCell: cx(text, "border-table-grid px-3 py-2"),
-    tableHeaderCell: cx(t.sizeClass, t.heavier ? "font-extrabold" : "font-bold", "text-foreground"),
+    tableHeaderCell: cx(t.sizeClass, weightClass(t.heavier ? "extrabold" : "bold"), "text-foreground"),
     rule: "my-0 border-t border-border",
-    image: "rounded-lg",
+    image: "rounded-(--radius-legacy-8)",
     // GitHub alerts: NSH draws the box, glyph and title. The box takes the app's surface, and each kind its theme tint.
     alert: "bg-surface2",
     alertNote: "border-accent-bright",

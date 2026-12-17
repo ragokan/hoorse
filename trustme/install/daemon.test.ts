@@ -76,6 +76,7 @@ function optionsFor(
     checkout,
     entry: join(checkout, "trustme/daemon/main.ts"),
     bun: "",
+    binary: "",
     hostname: "app.example.test",
     port: 3739,
     passwordFile: join(root, "trustme/daemon/password"),
@@ -142,6 +143,7 @@ describe("trustme daemon install", () => {
           join(f.checkout, "packages", "server") +
           "</string>",
       );
+      expect(plist).toContain("<key>BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS</key><string>0</string>");
       expect(plist).toContain("<key>Umask</key><integer>63</integer>");
       expect(plist).toContain("<key>RunAtLoad</key><true/>");
       expect(plist).toContain("<key>KeepAlive</key><true/>");
@@ -175,6 +177,36 @@ describe("trustme daemon install", () => {
         true,
       );
       expect(parseDaemonArgs(["--hostname", "app.example.test"], f.home).network).toBe(false);
+    } finally {
+      process.env.PATH = savedPath;
+      delete process.env.FAKE_LAUNCHCTL_DIR;
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("--binary runs the compiled daemon without Bun or the checkout entry", async () => {
+    const f = fixture();
+    const savedPath = process.env.PATH;
+    process.env.PATH = f.fake.env.PATH;
+    process.env.FAKE_LAUNCHCTL_DIR = f.fake.stateDir;
+    try {
+      const binary = join(f.root, "trustme-daemon");
+      writeFileSync(binary, "#!/bin/sh\nexit 0\n");
+      chmodSync(binary, 0o755);
+      const parsed = parseDaemonArgs(
+        ["--hostname", "app.example.test", "--binary", binary],
+        f.home,
+      );
+      expect(parsed.binary).toBe(binary);
+      const opts = optionsFor(f.root, f.fake, f.checkout, f.home, { binary });
+      expect((await installDaemon(opts)).code).toBe(0);
+      const plist = readFileSync(daemonPaths(opts).agentPlist, "utf8");
+      expect(plist).toContain(
+        "<key>ProgramArguments</key><array>\n  <string>" + binary + "</string>\n</array>",
+      );
+      expect(plist).not.toContain("main.ts");
+      expect(plist).toContain("<key>BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS</key><string>0</string>");
+      expect(run(["plutil", "-lint", daemonPaths(opts).agentPlist]).code).toBe(0);
     } finally {
       process.env.PATH = savedPath;
       delete process.env.FAKE_LAUNCHCTL_DIR;

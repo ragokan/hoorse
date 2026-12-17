@@ -28,7 +28,7 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
     return (
     <View
       class={cx(
-        "group shrink-0 items-center justify-center rounded-full border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
+        "group shrink-0 items-center justify-center rounded-(--radius-control) border border-border-accent hover:bg-surface2 active:bg-surface2 aria-expanded:bg-surface2",
         props.disabled && "opacity-50",
       )}
       style={{ width: geometry().attachDisc, height: geometry().attachDisc, marginRight: geometry().attachGap }}
@@ -69,7 +69,7 @@ export function AttachButton(props: { items: readonly AttachmentMenuItem[]; disa
           <Each of={props.items as AttachmentMenuItem[]} key={(item) => item.id}>
             {(item) => (
               <View
-                class="mx-1 min-h-11 flex-row items-center gap-2 rounded-md px-2 py-2 active:bg-surface2 disabled:opacity-50"
+                class="mx-1 min-h-11 flex-row items-center gap-2 rounded-(--radius-small) px-2 py-2 active:bg-surface2 disabled:opacity-50"
                 role="menuitem"
                 disabled={item().disabled || props.disabled}
                 testID={`message-input-attach-${item().id}`}
@@ -125,7 +125,7 @@ export function AttachmentTray(props: { files: readonly ComposerFile[]; pending?
           </Each>
           <Each of={[...(props.pending ?? [])]} key={(file) => file.id}>
             {(file) => (
-              <View class="overflow-hidden rounded-md border border-border-accent" testID="composer-pending-file-attachment">
+              <View class="overflow-hidden rounded-(--radius-small) border border-border-accent" testID="composer-pending-file-attachment">
                 <FileAttachmentLabel name={file().name} pending />
               </View>
             )}
@@ -145,7 +145,7 @@ function AttachmentPill(props: { file: ComposerFile; disabled: boolean; onOpen: 
   return (
     <View class="group relative" testID={image() ? "composer-image-attachment-pill" : "composer-file-attachment-pill"}>
       <View
-        class="overflow-hidden rounded-md border border-border-accent"
+        class="overflow-hidden rounded-(--radius-small) border border-border-accent"
         role={image() ? "button" : undefined}
         disabled={image() ? props.disabled : undefined}
         accessibilityLabel={image() ? "Open image attachment" : props.file.name}
@@ -163,7 +163,7 @@ function AttachmentPill(props: { file: ComposerFile; disabled: boolean; onOpen: 
       </View>
       <View
         role="button"
-        class={cx("absolute -left-2 -top-2 z-10 size-6 items-center justify-center rounded-full border border-border bg-surface2",
+        class={cx("absolute -left-2 -top-2 z-10 size-6 items-center justify-center rounded-(--radius-control) border border-border bg-surface2",
           !isNative && "md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:hover:opacity-100 md:hover:pointer-events-auto md:focus-visible:opacity-100 md:focus-visible:pointer-events-auto")}
         disabled={props.disabled}
         hitSlop={8}

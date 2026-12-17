@@ -22,6 +22,7 @@ import { createInfoRpc } from "./info/register";
 import { createDelegation } from "./delegation/tools";
 import { createPeerTools } from "./peers/tools";
 import { registerWorkGuidance } from "./work/guidance";
+import { registerWorkRootOnly } from "./work/root-only";
 import { createWorkTools } from "./work/tools";
 import { startWatchPoller } from "./work/watch-poller";
 import { startPeerCleanup } from "./peers/cleanup";
@@ -55,6 +56,8 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     const delegation: DelegationCatalog = contributions.delegation ?? (await createDelegation(ctx));
     cleanup.add(() => delegation.close?.());
     const tools = [...delegation.tools, ...createPeerTools(ctx), ...createWorkTools(ctx)];
+    // First: the guidance reads the tools this leaves.
+    cleanup.add(await registerWorkRootOnly(ctx));
     cleanup.add(await registerWorkGuidance(ctx));
     const catalog = await registerDelegationCatalog(ctx, { ...delegation, tools });
     cleanup.add(() => catalog.close());

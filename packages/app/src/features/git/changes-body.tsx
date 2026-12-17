@@ -28,7 +28,7 @@ import {
 import { DiffView } from "./diff-view";
 import { FileList } from "./file-list";
 import { RepoSwitcher } from "./repo-switcher";
-import { GitToolbarWidth } from "./shared";
+import { GitToolbarWidth, inSheet, sheetToolProps } from "./shared";
 import type { FileGroup, GitListFile } from "./logic/files";
 import type { RepoBranchTotals } from "./logic/repos";
 import type { GitFileSection } from "./state";
@@ -81,6 +81,7 @@ export interface ChangesBodyProps {
 
 const TOP_BAR = "shrink-0 flex-row items-center gap-1 border-b border-border bg-surface0 px-2 py-1";
 const CENTER = "flex-1 items-center justify-center gap-2 p-4";
+const SHEET_EMPTY = "shrink-0 items-center justify-center gap-2 px-4 py-3";
 
 function ToolButton(props: { label: string; icon: IconName; disabled?: boolean; active?: boolean; testID?: string; onPress: () => void }) {
   return (
@@ -93,6 +94,7 @@ function ToolButton(props: { label: string; icon: IconName; disabled?: boolean; 
       tooltipDelay={TOOLTIP_DELAY.toolbar}
       active={props.active}
       disabled={props.disabled}
+      {...sheetToolProps()}
       testID={props.testID}
       onPress={props.onPress}
     />
@@ -106,7 +108,7 @@ function SummaryLine(props: { totals: () => RepoBranchTotals }) {
   // sum of the parts shown. A computed boolean, not a numeric `<If when>`.
   const hasAhead = computed(() => props.totals().ahead.commits > 0);
   return (
-    <View class="shrink-0 gap-0.5 border-b border-border bg-surface0 px-2 py-2" testID="git-summary">
+    <View class={cx("shrink-0 gap-0.5 border-b border-border bg-surface0 px-2", inSheet() ? "py-1.5" : "py-2")} testID="git-summary">
       <View class="flex-row items-center gap-2">
         <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink">Uncommitted changes</UiText>
         <UiText mono size="xs" color="diff-addition" testID="git-summary-uncommitted-additions">{`+${props.totals().uncommitted.additions}`}</UiText>
@@ -168,11 +170,16 @@ function CommitsFallback(props: { commits: () => { baseRef: string | null; commi
   );
 }
 
-function EmptyState(props: { title: string; detail?: string; testID?: string; action?: JSX.Element }) {
+/**
+ * A state's message. `oneLine` (the clean tree) is one line in the phone sheet, not a centred block that fills the
+ * rest of the tab: "No uncommitted changes" and nothing else. Other states keep their reason.
+ */
+function EmptyState(props: { title: string; detail?: string; testID?: string; action?: JSX.Element; oneLine?: boolean }) {
+  const compact = () => props.oneLine === true && inSheet();
   return (
-    <View class={CENTER} testID={props.testID}>
+    <View class={compact() ? SHEET_EMPTY : CENTER} testID={props.testID}>
       <UiText size="sm" color="foreground-muted" class="text-center">{props.title}</UiText>
-      <If when={props.detail}>
+      <If when={props.detail && !compact()}>
         <UiText size="xs" color="foreground-muted" class="text-center">{props.detail ?? ""}</UiText>
       </If>
       {props.action}
@@ -291,7 +298,8 @@ export function ChangesBody(props: ChangesBodyProps) {
 
   const listPane = () => (
     <View class={cx("min-h-0", wide() ? "w-[260px] shrink-0 border-r border-border" : "flex-1")} testID="git-list-pane">
-      <View class="min-h-0 flex-1">
+      {/* A clean tree in the sheet is one line: the commit box follows it directly. */}
+      <View class={statusState() === "clean" && inSheet() ? "shrink-0" : "min-h-0 flex-1"}>
         <If when={statusState() === "error"}>
           <EmptyState
             title="Could not read this repository"
@@ -308,6 +316,7 @@ export function ChangesBody(props: ChangesBodyProps) {
             title="No uncommitted changes"
             detail="This repository's working tree is clean."
             testID="git-clean-tree"
+            oneLine
           />
         </If>
         <If when={statusState() === "files"}>

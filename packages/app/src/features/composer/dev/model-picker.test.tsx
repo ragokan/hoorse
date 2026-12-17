@@ -235,15 +235,15 @@ test("an OpenDesign model's rail and row show its mark", async () => {
   app.dispose();
 });
 
-test("a Bifrost model's rail and row show Bifrost's mark", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "bifrost" } });
+test("the AI Gateway model's rail and row show the gateway mark", async () => {
+  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "ai-gateway" } });
   await openPicker(app);
-  await app.waitFor("id:model-picker-rail-provider-bifrost");
-  // The icon's testID names the brand it draws: OpenCode before the mapping, Bifrost's mark after it.
-  expect(app.shows("id:model-picker-rail-provider-icon-bifrost")).toBe(true);
-  await app.press("id:model-picker-rail-provider-bifrost");
-  await app.waitFor("id:model-row-bifrost-deepseek-v4.1-flash");
-  expect(app.shows("id:model-row-provider-icon-bifrost")).toBe(true);
+  await app.waitFor("id:model-picker-rail-provider-gomodel");
+  // The icon's testID names the brand it draws: OpenCode before the mapping, the gateway mark after it.
+  expect(app.shows("id:model-picker-rail-provider-icon-gateway")).toBe(true);
+  await app.press("id:model-picker-rail-provider-gomodel");
+  await app.waitFor("id:model-row-gomodel-deepseek-v4.1-flash");
+  expect(app.shows("id:model-row-provider-icon-gateway")).toBe(true);
   app.dispose();
 });
 
@@ -287,20 +287,20 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
   expect(picker.y + picker.height).toBeLessThanOrEqual(chip.y);
 });
 
-// The user's own list ("five"): Architect Inference 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
+// The user's own list ("five"): AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
 const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
-const FIVE_RAIL = ["anthropic", "architect", "openai", "opencode-api", "opencode-go", "opendesign"];
+const FIVE_RAIL = ["anthropic", "gomodel", "openai", "opencode-api", "opencode-go", "opendesign"];
 
-test("the rail widens to its longest provider name and the popover with it; every row of both panes shows whole", async () => {
+test("the rail sits between its floor and cap and the popover grows with it; every row of both panes shows whole", async () => {
   using app = await open(ENTRY, FIVE);
   await openPicker(app);
-  await app.waitFor(railRow("architect"));
+  await app.waitFor(railRow("gomodel"));
   await app.wait(200);
   const picker = app.layout("id:model-picker")!;
   const rail = app.layout("id:model-picker-rail")!;
   const list = app.layout("id:model-picker-list")!;
-  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): under the cap, so "Architect Inference" is whole.
-  expect(rail.width > 192 && rail.width < 256).toBe(true);
+  // Sized to its content between 192 (min-w-48) and 256 (max-w-64): the user's names are all short now, so it keeps the floor (the next test widens it).
+  expect(rail.width >= 192 && rail.width < 256).toBe(true);
   // The list keeps its 368; the popover grows by the rail's growth.
   expect(list.width).toBe(368);
   expect(picker.width).toBe(rail.width + 368);
@@ -309,23 +309,12 @@ test("the rail widens to its longest provider name and the popover with it; ever
   expect(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"].filter((id) => !whole(app.layout(row(id))!, list))).toEqual([]);
 });
 
-test("Architect Inference's rail entry and model row show its own mark", async () => {
-  using app = await open(ENTRY, FIVE);
-  await openPicker(app);
-  await app.waitFor(railRow("architect"));
-  // The icon's testID names the brand it draws: OpenCode before the mapping, Architect Inference's mark after it.
-  expect(app.shows("id:model-picker-rail-provider-icon-architect")).toBe(true);
-  await app.press(railRow("architect"));
-  await app.waitFor("id:model-row-architect-architect-large");
-  expect(app.shows("id:model-row-provider-icon-architect")).toBe(true);
-});
-
 test("two mounted pickers whose provider names differ keep their own rail and popover widths", async () => {
   using app = await open("./ModelPickerPairEntry.tsx", WINDOW);
   const picker = (id: string) => app.layout(`id:${id} >> id:model-picker`)!;
   const rail = (id: string) => app.layout(`id:${id} >> id:model-picker-rail`)!;
   const list = (id: string) => app.layout(`id:${id} >> id:model-picker-list`)!;
-  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-architect");
+  await app.waitFor("id:picker-wide >> id:model-picker-rail-provider-example-gateway");
   await app.wait(200);
   const shortRail = rail("picker-short");
   const wideRail = rail("picker-wide");
@@ -445,30 +434,47 @@ function reducePhone(source: ModelPickerInput, action: PhoneModelPageAction) {
   return reducePhoneModelPage(createPhoneModelPageState(source), action);
 }
 
-test("the view logic: a two-pane picker sizes to its longer list, the rail or the largest provider, floored and capped to its room", () => {
+/** The picker's height for providers with these model counts, as drawn (an 80 chrome and 36 rows by default). */
+function sizedPicker(counts: number[], metrics: { chrome: number; row: number; room?: number } = { chrome: 80, row: 36 }) {
   const many = (n: number) => Array.from({ length: n }, (_, i) => model("p", `m${i}`));
-  const sized = (counts: number[], metrics: { chrome: number; row: number; room?: number } = { chrome: 80, row: 36 }) =>
-    resolveModelPickerHeight(
-      {
-        providers: counts.map((n, i) => ({ id: `p${i}`, label: `P${i}`, models: many(n).map((m) => ({ ...m, providerID: `p${i}`, key: `p${i}/${m.modelId}` })) })),
-        agents: [],
-        selectedKey: null,
-      },
-      metrics,
-    );
-  // Chrome (80 as drawn) + rows x 36 (as drawn) + 16, floored at 220.
-  expect(sized([1, 2])).toBe(220);
-  expect(sized([1, 5, 2])).toBe(96 + 5 * 36);
-  expect(sized([20, 1])).toBe(96 + 20 * 36);
+  return resolveModelPickerHeight(
+    {
+      providers: counts.map((n, i) => ({ id: `p${i}`, label: `P${i}`, models: many(n).map((m) => ({ ...m, providerID: `p${i}`, key: `p${i}/${m.modelId}` })) })),
+      agents: [],
+      selectedKey: null,
+    },
+    metrics,
+  );
+}
+
+test("the view logic: a two-pane picker sizes to its longer list, the rail or the largest provider, floored and capped to its room", () => {
+  // Chrome (80 as drawn) + rows x 36 (as drawn) + 16, floored at 360.
+  expect(sizedPicker([1, 2])).toBe(360);
+  // Five rows (276 pt) fall under the floor; eight (384 pt) clear it.
+  expect(sizedPicker([1, 5, 2])).toBe(360);
+  expect(sizedPicker([1, 8, 2])).toBe(96 + 8 * 36);
+  expect(sizedPicker([20, 1])).toBe(96 + 20 * 36);
   // The rail counts: 8 providers of 1 to 3 models are 8 rows (the user's picker sized to 3).
-  expect(sized([3, 2, 2, 2, 2, 2, 1, 1])).toBe(96 + 8 * 36);
+  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1])).toBe(96 + 8 * 36);
   // Larger type: its rows and chrome as drawn.
-  expect(sized([3, 2, 2, 2, 2, 2, 1, 1], { chrome: 88, row: 40 })).toBe(88 + 8 * 40 + 16);
+  expect(sizedPicker([3, 2, 2, 2, 2, 2, 1, 1], { chrome: 88, row: 40 })).toBe(88 + 8 * 40 + 16);
   // Capped to its room: a part row shows at the bottom of the scroll (the rail's 4 pt top, whole rows, half a row).
-  const capped = sized([20, 1], { chrome: 80, row: 36, room: 400 });
+  const capped = sizedPicker([20, 1], { chrome: 80, row: 36, room: 400 });
   expect(capped).toBeLessThanOrEqual(400);
   expect((capped - 80 - 4) % 36).toBe(18);
-  expect(sized([1, 2], { chrome: 80, row: 36, room: 600 })).toBe(220);
+  expect(sizedPicker([1, 2], { chrome: 80, row: 36, room: 600 })).toBe(360);
+});
+
+test("the view logic: a picker with three providers is at least 360 pt, however few models, and a short window still caps it", () => {
+  // The user's shape: three providers (2, 3 and 2 models). Its rows make 204 pt, under the floor.
+  expect(sizedPicker([2, 3, 2])).toBeGreaterThanOrEqual(360);
+  expect(sizedPicker([1, 1, 1])).toBeGreaterThanOrEqual(360);
+  // Nothing to list yet is the same minimum.
+  expect(sizedPicker([])).toBe(360);
+  // Still clamped to the room when it is smaller: 282 pt here, a part row shown at the bottom of the scroll.
+  const short = sizedPicker([2, 3, 2], { chrome: 80, row: 36, room: 300 });
+  expect(short).toBeLessThanOrEqual(300);
+  expect(short).toBe(282);
 });
 
 test("the view logic: moving the cursor keeps the same pane and items", () => {

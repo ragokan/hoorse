@@ -1,6 +1,5 @@
 import { retiredRequestMessage } from "./retired-requests.js";
 import { MachineIconCache } from "../machine/icons.js";
-import { AzureCosts } from "../azure-costs/index.js";
 import { RemoteMachines } from "../machine/remote.js";
 import { OpenDesignQuotaService } from "../opendesign/service.js";
 import { UsageCache } from "../utils/usage-cache.js";
@@ -9,8 +8,9 @@ import { extractWsBearerProtocol } from "./auth.js";
 import { join } from "path";
 import { getHostName } from "./host-name.js";
 import type { DownloadTokenStore } from "./file-download/token-store.js";
+import { trashDeletionAvailable, type FileDeleteEnvironment } from "./file-explorer/trash.js";
 
-import type pino from "pino";
+import type { Logger } from "./logger.js";
 import { type, type ArkErrors } from "arktype";
 import { type DaemonConfigStore } from "./daemon-config-store.js";
 import {
@@ -85,7 +85,7 @@ const knownRequestTypes: ReadonlySet<string> = new Set(SESSION_INBOUND_MESSAGE_T
 const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
 
 interface PendingConnection {
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   helloTimeout: ReturnType<typeof setTimeout> | null;
   identity: WebSocketConnectionIdentity;
   admission: SessionAdmission | null;
@@ -117,6 +117,8 @@ interface WebSocketServerConfig {
   openCodeScope?: (principalId: string) => OpenCodeScope | undefined;
   /** Who may hear about a session when the daemon serves several people; absent, every device does. */
   pushAudience?: PushAudience;
+  /** Files' Delete's Trash detection and runner; tests inject stand-ins. */
+  fileDelete?: FileDeleteEnvironment;
 }
 
 function logRejectedHello(
@@ -213,7 +215,7 @@ interface SessionConnectionBase {
   connectedAt: number;
   /** Where the latest socket came from, kept while the session waits for its client. */
   lastPath: ClientSocketPath;
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   sockets: Set<WebSocketLike>;
 }
 
@@ -225,7 +227,7 @@ interface SocketSessionOptions {
   clientId: string;
   principalId: string;
   permissions: readonly DaemonPermission[];
-  connectionLogger: pino.Logger;
+  connectionLogger: Logger;
   onMessage: (message: SessionOutboundMessage) => void;
   onMessageToSource?: (source: object, message: SessionOutboundMessage) => void | Promise<void>;
   onBinaryMessage?: (frame: Uint8Array) => void;
@@ -274,11 +276,10 @@ class MissingDaemonVersionError extends Error {
 
 export class HoorseWebSocketServer {
   private readonly machineIcons: MachineIconCache;
-  private readonly azureCosts: AzureCosts | undefined;
   private readonly remoteMachines: RemoteMachines;
   private readonly openDesignQuota: OpenDesignQuotaService;
   private readonly usageCache: UsageCache;
-  private readonly logger: pino.Logger;
+  private readonly logger: Logger;
   private readonly originRejections = new OriginRejections();
   private readonly allowSlowRequest = createSlowRequestLimiter();
   private readonly pendingConnections: Map<WebSocketLike, PendingConnection> = new Map();
@@ -305,7 +306,7 @@ export class HoorseWebSocketServer {
   private readonly applicationSocketLease = new ApplicationSocketLease<WebSocketLike>();
   private connectionLifecycle: "accepting" | "stopping" = "accepting";
   constructor(
-    logger: pino.Logger,
+    logger: Logger,
     serverId: string,
     downloadTokenStore: DownloadTokenStore,
     hoorseHome: string,
@@ -340,15 +341,6 @@ export class HoorseWebSocketServer {
         return machines;
       },
     });
-    this.azureCosts = wsConfig.opencodeBridge
-      ? new AzureCosts({
-          cache: this.usageCache,
-          providerBaseURLs: (providerIDs, signal) =>
-            wsConfig.opencodeBridge!.providerBaseURLs(providerIDs, signal),
-          // Debug, not warn: a warn becomes a problem-log entry, and an outage is one line here.
-          onOutage: (message) => this.logger.debug(message),
-        })
-      : undefined;
     this.daemonConfigStore = daemonConfigStore;
     this.e2eePublicKey = wsConfig.e2eeKeyPair
       ? encodeDaemonPublicKey(wsConfig.e2eeKeyPair.publicKey)
@@ -366,6 +358,8 @@ export class HoorseWebSocketServer {
     open: (raw) => {
       const socket = new BunPhysicalSocket(raw);
       raw.data.socket = socket;
+      // The app's first reads wait for the control folder's plugins; let them activate during the handshake.
+      this.wsConfig.opencodeBridge?.warmControlFolder();
       if (raw.data.metadata.encrypted) this.acceptEncrypted(socket, raw.data.metadata);
       else void this.attachSocket(socket, raw.data.metadata);
     },
@@ -750,7 +744,7 @@ export class HoorseWebSocketServer {
     clientId: string;
     hello: WSHelloMessage;
     path: ClientSocketPath;
-    connectionLogger: pino.Logger;
+    connectionLogger: Logger;
     admission: SessionAdmission;
   }): SessionConnection {
     const { ws, clientId, hello, path, connectionLogger, admission } = params;
@@ -814,7 +808,6 @@ export class HoorseWebSocketServer {
       machineIcons: this.machineIcons,
       remoteMachines: this.remoteMachines,
       openDesignQuota: this.openDesignQuota,
-      azureCosts: this.azureCosts,
       opencodeBridge: this.wsConfig.opencodeBridge,
       ...(this.wsConfig.openCodeScope
         ? { opencodeScope: this.wsConfig.openCodeScope(options.principalId) }
@@ -836,6 +829,7 @@ export class HoorseWebSocketServer {
       daemonVersion: this.daemonVersion,
       daemonRuntimeConfig: this.daemonRuntimeConfig,
       connectedClients: this.connectedClients,
+      fileDelete: this.wsConfig.fileDelete,
     });
   }
   private listConnectedClients(current: Session) {
@@ -926,7 +920,7 @@ export class HoorseWebSocketServer {
     const sessionKey = sessionConnectionKey(admitted.principalId, clientId);
     const existing = this.externalSessionsByKey.get(sessionKey);
     if (existing) {
-      this.resumeSession({ ws, message, pending, existing });
+      await this.resumeSession({ ws, message, pending, existing });
       return;
     }
 
@@ -944,7 +938,7 @@ export class HoorseWebSocketServer {
     this.externalSessionsByKey.set(sessionKey, connection);
     pending.identity.sessionId = connection.session.getSessionId();
     this.startTextCompression(ws, message);
-    this.sendToClient(ws, this.createServerInfoMessage(connection.session));
+    this.sendToClient(ws, await this.createServerInfoMessage(connection.session));
     this.connectedClientsNotifier.notify();
     this.logConnected(connection.connectionLogger, pending, false);
   }
@@ -959,7 +953,7 @@ export class HoorseWebSocketServer {
     if (!hello.compression?.includes(TEXT_COMPRESSION_ENCODING)) return;
     ws.compressText();
   }
-  private logConnected(logger: pino.Logger, pending: PendingConnection, resumed: boolean): void {
+  private logConnected(logger: Logger, pending: PendingConnection, resumed: boolean): void {
     const helloAt = pending.helloAt ?? pending.acceptedAt;
     const timings = {
       helloWaitMs: helloAt - pending.acceptedAt,
@@ -1063,12 +1057,12 @@ export class HoorseWebSocketServer {
       closeReason,
     );
   }
-  private resumeSession(params: {
+  private async resumeSession(params: {
     ws: WebSocketLike;
     message: WSHelloMessage;
     pending: PendingConnection;
     existing: SessionConnection;
-  }): void {
+  }): Promise<void> {
     const { ws, message, pending, existing } = params;
     if (existing.externalDisconnectCleanupTimeout) {
       clearTimeout(existing.externalDisconnectCleanupTimeout);
@@ -1090,11 +1084,11 @@ export class HoorseWebSocketServer {
     this.sessions.set(ws, existing);
     pending.identity.sessionId = existing.session.getSessionId();
     this.startTextCompression(ws, message);
-    this.sendToClient(ws, this.createServerInfoMessage(existing.session));
+    this.sendToClient(ws, await this.createServerInfoMessage(existing.session));
     this.connectedClientsNotifier.notify();
     this.logConnected(pending.connectionLogger, pending, true);
   }
-  private buildServerInfoStatusPayload(session: Session): ServerInfoStatusPayload {
+  private async buildServerInfoStatusPayload(session: Session): Promise<ServerInfoStatusPayload> {
     return {
       status: "server_info",
       serverId: this.serverId,
@@ -1102,14 +1096,15 @@ export class HoorseWebSocketServer {
       version: this.daemonVersion,
       permissions: session.getPermissions(),
       ...(this.e2eePublicKey ? { e2eePublicKey: this.e2eePublicKey } : {}),
+      deleteMovesToTrash: await trashDeletionAvailable(this.wsConfig.fileDelete),
     };
   }
-  private createServerInfoMessage(session: Session): WSOutboundMessage {
+  private async createServerInfoMessage(session: Session): Promise<WSOutboundMessage> {
     return {
       type: "session",
       message: {
         type: "status",
-        payload: this.buildServerInfoStatusPayload(session),
+        payload: await this.buildServerInfoStatusPayload(session),
       },
     };
   }
@@ -1255,7 +1250,7 @@ export class HoorseWebSocketServer {
     parsed: unknown;
     error: ArkErrors;
     activeConnection: SessionConnection | undefined;
-    log: pino.Logger;
+    log: Logger;
   }): void {
     const { ws, parsed, error, activeConnection, log } = args;
     const requestInfo = extractRequestInfoFromUnknownWsInbound(parsed);
@@ -1303,7 +1298,7 @@ export class HoorseWebSocketServer {
     ws: WebSocketLike;
     buffer: Buffer;
     activeConnection: SessionConnection | undefined;
-    log: pino.Logger;
+    log: Logger;
   }): boolean {
     const { ws, buffer, activeConnection, log } = params;
     const asBytes = asUint8Array(buffer);
@@ -1497,7 +1492,7 @@ export class HoorseWebSocketServer {
     ws: WebSocketLike;
     data: Buffer | string;
     error: unknown;
-    log: pino.Logger;
+    log: Logger;
   }): void {
     const { ws, data, error, log } = params;
     // Annotated, so ArkType's precompiler can tell no Type is read.

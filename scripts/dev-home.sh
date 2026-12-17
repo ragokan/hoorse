@@ -45,8 +45,8 @@ resolve_dev_daemon_endpoint() {
   fi
 
   case "${HOORSE_LISTEN:-127.0.0.1:6869}" in
-    0.0.0.0:*) echo "localhost:${HOORSE_LISTEN#0.0.0.0:}" ;;
-    127.0.0.1:*) echo "localhost:${HOORSE_LISTEN#127.0.0.1:}" ;;
+    0.0.0.0:*) echo "127.0.0.1:${HOORSE_LISTEN#0.0.0.0:}" ;;
+    127.0.0.1:*) echo "127.0.0.1:${HOORSE_LISTEN#127.0.0.1:}" ;;
     *) echo "$HOORSE_LISTEN" ;;
   esac
 }

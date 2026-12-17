@@ -54,6 +54,7 @@ function nativeService() {
     ses_private1: session("ses_private1", hidden),
   };
   const server = Bun.serve({
+    development: true,
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {

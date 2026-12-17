@@ -12,7 +12,8 @@ import { createFixtureCore, fixtureTransport } from "../../core/fixtures";
 import { withExtFixtures } from "../../core/ext/fixtures";
 import { registerFeatures } from "../../features";
 import { flushComposerDrafts } from "../../features/composer/draft";
-import { createCoreReloader, registerReloadFlush, reloadGeneration } from "../lifecycle/reload";
+import { flushReadingPositions } from "../../features/timeline";
+import { createCoreReloader, registerReloadFlush, reloadApp, reloadGeneration } from "../lifecycle/reload";
 import { Button } from "../../ui";
 import { navigate, route } from "../navigation/router";
 import { HoorseApp } from "../root";
@@ -29,9 +30,13 @@ const seqByCore = new WeakMap<Core, number>();
 let made = 0;
 let failNextRegister = false;
 
+// Every Core is built at one clock, so its chats keep their message ids across a reload, as a daemon's do (a kept
+// reading place names its rows by id).
+const FIXTURE_NOW = Date.now();
+
 function makeCore(): Core {
   const seq = ++made;
-  const core = createFixtureCore();
+  const core = createFixtureCore({ now: FIXTURE_NOW });
   seqByCore.set(core, seq);
   withExtFixtures(core);
   // The session views this Core's daemon was sent (OpenSessionRead acknowledges the open chat).
@@ -58,6 +63,7 @@ registerReloadFlush(async () => {
   flushes.set(flushes() + 1);
   await flushComposerDrafts();
 });
+registerReloadFlush(flushReadingPositions);
 
 const reloader = createCoreReloader({
   makeCore,
@@ -83,6 +89,8 @@ function Probe() {
     <View class="absolute bottom-2 left-2 gap-1 bg-surface1 p-2">
       <Text>{`cores:${currentSeq()} flushes:${flushes()} gen:${reloadGeneration()} route:${routeText()}`}</Text>
       <Button onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_working" })}>Go working</Button>
+      {/* A phone has no Cmd+R: the device tests reload through the same reloadApp the shortcut and the error boundary call. */}
+      <Button testID="reload-now" onPress={() => void reloadApp()}>Reload now</Button>
       <Button testID="reload-go-review" onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_review" })}>Go review</Button>
       <Button testID="reload-go-archived" onPress={() => navigate({ kind: "session", hostId: "local", sessionId: "ses_fx_review", archived: true })}>Go archived</Button>
       <Button testID="reload-clear-route" onPress={() => void Storage.removeItem(LAST_ROUTE_KEY)}>Clear route</Button>

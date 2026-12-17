@@ -148,7 +148,7 @@ function DocumentImage(props: {
     const current = state();
     return current.status === "ready" ? current.url : null;
   };
-  const box = () => (props.context.inline ? "" : "w-full h-80 rounded-lg");
+  const box = () => (props.context.inline ? "" : "w-full h-80 rounded-(--radius-legacy-8)");
   const size = () => (props.context.inline ? { width: props.context.lineHeight, height: props.context.lineHeight } : undefined);
   return (
     <If
@@ -221,7 +221,7 @@ export function MarkdownPreview(props: { text: string; path: string; scope: Side
     <ScrollArea class="min-h-0 flex-1" contentClass="w-full px-3 py-4 md:px-4">
       <View class="w-full max-w-(--content-max-width) self-center px-2" testID="markdown-preview-frame">
         <If when={document().frontMatter.length > 0}>
-          <View class="mb-6 overflow-hidden rounded-lg border border-border" testID="markdown-front-matter">
+          <View class="mb-6 overflow-hidden rounded-(--radius-legacy-8) border border-border" testID="markdown-front-matter">
             {document().frontMatter.map((row, index) => (
               <View class={index > 0 ? "flex-row items-stretch border-t border-border" : "flex-row items-stretch"}>
                 <View class="max-w-[180px] basis-[30%] bg-surface2 px-3 py-2">

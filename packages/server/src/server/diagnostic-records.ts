@@ -1,4 +1,3 @@
-import { stripVTControlCharacters } from "node:util";
 import { redactText } from "@hoorse/protocol/problem-log";
 
 export interface DiagnosticMetadata {
@@ -100,7 +99,7 @@ export function captureDiagnosticRecords(options: {
     if (count === 1) emit({ code: `${options.code}.omitted`, reason, count: 1 });
   }
   function finishRecord() {
-    const original = stripVTControlCharacters(record).trim();
+    const original = Bun.stripANSI(record).trim();
     record = "";
     if (oversized) {
       oversized = false;
@@ -128,8 +127,7 @@ export function captureDiagnosticRecords(options: {
       return;
     }
     // An oversized drop empties `record` but leaves its omission open, so it also ends here.
-    if ((record || oversized) && options.describe(stripVTControlCharacters(next).trimEnd()))
-      finishRecord();
+    if ((record || oversized) && options.describe(Bun.stripANSI(next).trimEnd())) finishRecord();
     if (record.length + next.length > 8192) {
       oversized = true;
       record = "";
@@ -148,9 +146,7 @@ export function captureDiagnosticRecords(options: {
           if (
             record &&
             !oversized &&
-            options.describe(
-              stripVTControlCharacters(line + part.slice(0, 4096 - line.length)).trimEnd(),
-            )
+            options.describe(Bun.stripANSI(line + part.slice(0, 4096 - line.length)).trimEnd())
           )
             finishRecord();
           oversized = true;

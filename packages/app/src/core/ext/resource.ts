@@ -69,6 +69,19 @@ export function retainWhileMounted<T extends Retainable>(target: T): T {
   return target;
 }
 
+/** What the device keeps of a resource's value, so an offline launch has it (`HostStore.keep`). */
+export interface KeptValue<Value> {
+  load(): Promise<Value | null>;
+  save(value: Value): void;
+  /** Calls `listener` when the device drops what it kept (another person is here); returns the stop. */
+  dropped?(listener: () => void): () => void;
+}
+
+/** A resource's kept value under `name` in the host's kept store. */
+export function hostKept<Value>(host: HostStore, name: string): KeptValue<Value> {
+  return { load: () => host.kept<Value>(name), save: (value) => host.keep(name, value), dropped: (listener) => host.onCacheDropped(listener) };
+}
+
 export class ExtResource<Value> implements Retainable {
   private readonly stateSignal = signal<ReadState<Value>>({ phase: "disconnected", data: undefined });
   private consumers = 0;
@@ -81,11 +94,23 @@ export class ExtResource<Value> implements Retainable {
   private quiet: ReturnType<typeof setTimeout> | undefined;
   private settlingError: RecoveryError | undefined;
   private retryDelay = RECOVERY_QUIET_MS;
+  /** Whether the value on show is the device's own copy: no read has answered since. */
+  private keptShown = false;
 
+  /**
+   * `kept`: the value this device kept the last time, shown until a read answers (`showKept`) and written when one
+   * does. A value it holds is never taken for current.
+   */
   constructor(
     readonly label: string,
     private readonly read: (signal: AbortSignal) => Promise<Value>,
-  ) {}
+    private readonly kept?: KeptValue<Value>,
+  ) {
+    if (kept) {
+      void kept.load().then((value) => value !== null && this.showKept(value)).catch(() => {});
+      kept.dropped?.(() => this.dropKept());
+    }
+  }
 
   /** The whole read state (tracked). */
   readonly state: Accessor<ReadState<Value>> = () => this.stateSignal();
@@ -141,7 +166,10 @@ export class ExtResource<Value> implements Retainable {
         this.retryDelay = RECOVERY_QUIET_MS;
         const previous = this.stateSignal().data;
         const same = previous !== undefined && JSON.stringify(value) === JSON.stringify(previous);
+        this.keptShown = false;
         this.publish({ phase: "ready", data: same ? (previous as Value) : value });
+        // A value that came from the device's own copy is kept again by its first answer, not by every one.
+        if (!same) this.kept?.save(value);
         return;
       }
       throw new RecoveryError(this.label, attempts, "overlap");
@@ -199,6 +227,25 @@ export class ExtResource<Value> implements Retainable {
     this.dirty = false;
     this.resumable = !this.connected;
     this.publish({ phase: "ready", data: value });
+  }
+
+  /**
+   * The value the device kept: shown while the host is away or a read runs, and replaced by the first answer. It
+   * does not count as current: the resource still reads when the host is there.
+   */
+  showKept(value: Value) {
+    const state = this.stateSignal();
+    if (this.disposed || state.data !== undefined) return;
+    this.keptShown = true;
+    this.publish({ ...state, data: value } as ReadState<Value>);
+  }
+
+  /** Takes the kept value off the screen when no read has answered since (the cache was another person's). */
+  private dropKept() {
+    const state = this.stateSignal();
+    if (!this.keptShown || state.phase === "ready") return;
+    this.keptShown = false;
+    this.publish({ ...state, data: undefined } as ReadState<Value>);
   }
 
   /** A resumed stream replays what was missed: keep a current value instead of reading again. */

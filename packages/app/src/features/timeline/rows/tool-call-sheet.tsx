@@ -14,7 +14,7 @@ import { ToolCallDetailsContent } from "./tool-call-details";
 const SNAP_POINTS: SnapPoint[] = ["60%", "95%"];
 
 /**
- * The sheet: `surface2` with 16 pt top corners and gorhom's handle, resting at 60 % or 95 % of the window, a
+ * The sheet: `surface2` with 12 pt top corners and gorhom's handle, resting at 60 % or 95 % of the window, a
  * 0.52 black backdrop (the app's scrim), a drag down closes it. `BottomSheet` draws `surface0`, so the sheet draws its own panel
  * (`surface={false}`) and the handle on it.
  */
@@ -84,7 +84,7 @@ function ToolCallSheetContent(props: { call: () => ToolCallProps; onClose: () =>
     return open ? (path: string) => props.onOpenFile(() => open(path)) : undefined;
   };
   return (
-    <View class="min-h-0 flex-1 rounded-t-2xl bg-surface2" testID="tool-call-sheet">
+    <View class="min-h-0 flex-1 rounded-t-(--radius-container) bg-surface2" testID="tool-call-sheet">
       <SheetHandleBar />
       <View class="flex-row items-center justify-between border-b border-border px-4 py-3">
         <View class="flex-1 flex-row items-center gap-2">
@@ -131,7 +131,7 @@ export function ToolCallGroupSheet(props: { open: boolean; summary: string; onCl
       handle={false}
       padBottom={false}
     >
-      <View class="min-h-0 flex-1 rounded-t-2xl bg-surface2" testID="tool-call-group-sheet">
+      <View class="min-h-0 flex-1 rounded-t-(--radius-container) bg-surface2" testID="tool-call-group-sheet">
         <SheetHandleBar />
         <View class="flex-row items-center justify-between border-b border-border px-4 py-3">
           <View class="flex-1 flex-row items-center gap-2">

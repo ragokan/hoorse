@@ -11,6 +11,9 @@ import {
   type WorkNeed,
   type WorkRecord,
   type WorkStateResponse,
+  WORKTREE_COLLAPSED,
+  worktreeMarks,
+  worktreesLabel,
 } from "../work/shared";
 
 /**
@@ -287,6 +290,41 @@ function checkoutRow(checkout: CheckoutState, key: string): Row {
   };
 }
 
+/** Under a checkout: "3 worktrees", the first few of them, and "N more". Nothing for an older plugin's data. */
+function worktreeRows(checkout: CheckoutState, key: string, other: boolean): Row[] {
+  if (!checkout.worktrees) return [];
+  const rows: Row[] = [
+    {
+      key: `${key}:worktrees`,
+      segments: [
+        {
+          text: truncate(`  ${worktreesLabel(checkout.worktrees, other)}`, ROW_WIDTH),
+          tone: "muted",
+        },
+      ],
+    },
+  ];
+  const list = checkout.worktreeList ?? [];
+  for (const worktree of list.slice(0, WORKTREE_COLLAPSED)) {
+    const marks = worktreeMarks(worktree);
+    const room = Math.max(1, ROW_WIDTH - displayWidth(marks) - 1);
+    rows.push({
+      key: `${key}:worktrees:${worktree.path}`,
+      segments: justified(
+        [{ text: truncate(`  ${worktree.name}`, room), tone: "muted" }],
+        marks ? [{ text: marks, tone: "muted" }] : [],
+      ),
+    });
+  }
+  const hidden = checkout.worktrees - Math.min(list.length, WORKTREE_COLLAPSED);
+  if (hidden > 0)
+    rows.push({
+      key: `${key}:worktrees:more`,
+      segments: [{ text: `  ${hidden} more`, tone: "muted" }],
+    });
+  return rows;
+}
+
 function prRow(pr: BranchPr, key: string, title: string | undefined): Row {
   // "#681 title ● 9/9": the number and title muted, the checks glyph coloured, the count muted.
   const label = checksLabel(pr.checks);
@@ -374,9 +412,13 @@ function repoSection(state: WorkStateResponse | null): Section | null {
         ),
       });
     }
+    rows.push(...worktreeRows(checkout, "repo", true));
     return { id: "repo", title: "Repository", rows };
   }
-  const rows: Row[] = repo.shown.map((checkout) => checkoutRow(checkout, `repo:${checkout.path}`));
+  const rows: Row[] = repo.shown.flatMap((checkout) => [
+    checkoutRow(checkout, `repo:${checkout.path}`),
+    ...worktreeRows(checkout, `repo:${checkout.path}`, false),
+  ]);
   if (repo.others.length > 0) {
     rows.push({
       key: "repo:more",

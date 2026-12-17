@@ -66,12 +66,22 @@ const proPalette: MonokaiPalette = {
   purple: "#ab9df2",
 };
 
+const darkerPalette: MonokaiPalette = {
+  ...spectrum,
+  background: "#1e1e1e",
+  // Spectrum's #f7f1ff neutralised at the same OKLab lightness (#f7f1ff L 0.96682, #f4f4f4 L 0.96715), so
+  // Darker's near-white text, tones, lines and surfaces turn neutral while Even Darker/Darkest keep Spectrum's lavender.
+  text: "#f4f4f4",
+};
+
 const MONOKAI_PALETTES = {
   pro: proPalette,
-  // Monokai Pro Dark (Hoorse): Pro's palette on a page midway between Pro's #2d2a2e and Darker's #1e1e1e; every
-  // surface then derives as the other Monokai themes' do (no other colour is its own).
-  proDark: { ...proPalette, background: "#262426" },
-  darker: { ...spectrum, background: "#1e1e1e" },
+  // Monokai Pro Dark (Hoorse): Pro's palette on a neutral #222222 with neutral #fcfcfc text, four steps brighter
+  // than Darker's #1e1e1e; every surface, text tone, line and guide then derives neutral from the page and text.
+  // A theme's page is its background a quarter to black (`monokaiInk`), so the chat and the sidebar share it.
+  // Monokai syntax and status signals stay Pro's own (the syntax comment keeps the palette's #939293).
+  proDark: { ...proPalette, background: "#222222", text: "#fcfcfc" },
+  darker: darkerPalette,
   // Hoorse's Even Darker (the owner's Warp theme): Spectrum on #1b1b1b.
   evenDarker: { ...spectrum, background: "#1b1b1b" },
   darkest: { ...spectrum, background: "#191919" },
@@ -90,11 +100,10 @@ function mixColor(from: string, to: string, amount: number): string {
     .join("")}`;
 }
 
-/** What a theme's colours are mixed from: its page, the darker side surface, its text tones and six signal colours. */
+/** What a theme's colours are mixed from: its page, its text tones and six signal colours. */
 export interface InkPalette {
+  /** The page: the chat, the sidebar, the phone drawer and the side panel share it; the raised surfaces mix from it. */
   background: string;
-  /** The sidebar, the phone drawer and the side panel, darker than the chat. */
-  backgroundDark: string;
   text: string;
   /** `foregroundMuted` (lifted to AA on surface2): meta lines, ages, placeholders' neighbours. */
   dimmed: string;
@@ -110,6 +119,18 @@ export interface InkPalette {
   accentForeground: string;
   /** The fill of a destructive confirmation's button. */
   destructive: string;
+  /**
+   * The syntax comment's colour when it differs from `dimmed` (Darker keeps Spectrum's #8b888f comment while its
+   * muted text input is neutral #8a8a8a); without it comments use `dimmed`.
+   */
+  syntaxComment?: string;
+  /**
+   * When set (Pro, Even Darker, Darkest, Pro Dark, Darker), the idle status uses this text-mixed signal and its pill a
+   * text tint (7 %) instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
+   */
+  idleSignal?: string;
+  /** When true (Pro, Even Darker, Darkest, Pro Dark, Darker), selected option rows and chosen settings rows take the theme's own text tints and rings, not the accent's. */
+  neutralSelection?: boolean;
 }
 
 /** How far a status pill's label is mixed toward the pill's own tinted fill: a little dimmer than the status dot. */
@@ -132,6 +153,10 @@ function pillText(signal: string, tint: string, background: string, foreground: 
 // fill and on the side panel's surface, and every theme draws it equally.
 const TREE_GUIDE_CONTRAST = 1.35;
 
+// How far a code well is mixed from the page toward black. The page is the sidebar's colour, so the well steps
+// down from it (Darker: #171717 to #121212, about the step the well kept under the old #1e1e1e page).
+const WELL_DEPTH = 0.2;
+
 /**
  * A theme's tokens from its palette (mockup 01's `--s1`…`--t3`, `--line`, `--well`): surfaces are the text mixed
  * into the page (4, 7.5, 11 and 20 %), lines the text at 7.5 % (`border`) and 13 % (`borderAccent`), text levels
@@ -140,7 +165,7 @@ const TREE_GUIDE_CONTRAST = 1.35;
  */
 export function buildInkColors(ink: InkPalette) {
   const tone = (amount: number) => mixColor(ink.background, ink.text, amount);
-  const side = (amount: number) => mixColor(ink.backgroundDark, ink.text, amount);
+  const side = (amount: number) => mixColor(ink.background, ink.text, amount);
   const alpha = hexColorWithAlpha;
   const foreground = tone(0.94);
   const surface1 = tone(0.04);
@@ -170,21 +195,27 @@ export function buildInkColors(ink: InkPalette) {
   const dangerTint = alpha(ink.red, 0.13);
   const warningTint = alpha(ink.orange, 0.13);
   const runningTint = alpha(ink.cyan, 0.12);
-  const idleTint = alpha(ink.yellow, 0.11);
+  const idleSignal = ink.idleSignal ?? ink.yellow;
+  const idleTint = ink.idleSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
   const mutedTint = alpha(ink.text, 0.07);
+  // Selected option rows (radio / checkbox) and chosen settings rows: the accent's fill and ring normally;
+  // the theme's own text tints in Pro, Even Darker, Darkest, Pro Dark and Darker, where yellow is only the accent.
+  const selectionTint = ink.neutralSelection ? alpha(ink.text, 0.08) : alpha(ink.accent, 0.08);
+  const selectionBorder = ink.neutralSelection ? alpha(ink.text, 0.35) : alpha(ink.accent, 0.35);
+  const choiceTint = ink.neutralSelection ? alpha(ink.text, 0.06) : alpha(ink.accent, 0.06);
   return {
     surface0: ink.background,
     surface1,
     surface2,
     surface3,
     surface4: tone(0.2),
-    surfaceSidebar: ink.backgroundDark,
+    surfaceSidebar: ink.background,
     surfaceSidebarHover: side(0.04),
     surfaceSidebarSelected: side(0.07),
     surfaceFolder: surface1,
-    /** Code blocks, diffs and command output: the page mixed 70 % toward the side surface. */
-    surfaceWell: mixColor(ink.background, ink.backgroundDark, 0.7),
-    treeGuide: translucentStep(ink.backgroundDark, ink.text, TREE_GUIDE_CONTRAST),
+    /** Code blocks, diffs and command output: the page mixed `WELL_DEPTH` toward black, a recess under the page. */
+    surfaceWell: mixColor(ink.background, "#000000", WELL_DEPTH),
+    treeGuide: translucentStep(ink.background, ink.text, TREE_GUIDE_CONTRAST),
     /** Hover and press fills over any surface: the text at 4 %, the surface's next step (the mockup's `:hover` `--s1`). */
     interactionHighlight: alpha(ink.text, 0.04),
 
@@ -203,7 +234,7 @@ export function buildInkColors(ink: InkPalette) {
     // box's own lighter fill, where the same 7.5 or 13 % reads up to twice as strong.
     borderOverPage: flattenColorOver(ink.background, border),
     borderAccentOverPage: flattenColorOver(ink.background, borderAccent),
-    borderOverSidebar: flattenColorOver(ink.backgroundDark, border),
+    borderOverSidebar: flattenColorOver(ink.background, border),
     // Markdown tables: opaque, because iOS strokes each cell's outline and a translucent line's coats brighten
     // where grid lines cross; the line over the header's surface2, the lightest surface it crosses.
     tableGrid: flattenColorOver(surface2, border),
@@ -211,6 +242,10 @@ export function buildInkColors(ink: InkPalette) {
     accent: ink.accent,
     accentBright: ink.accentBright,
     accentForeground: ink.accentForeground,
+    /** A selected option row's fill (8 %) and ring (35 %), and a chosen settings row's fill (6 %). */
+    selectionTint,
+    selectionBorder,
+    choiceTint,
 
     destructive: ink.destructive,
     destructiveText,
@@ -234,7 +269,7 @@ export function buildInkColors(ink: InkPalette) {
     statusWarningStrong,
     statusWarningStrongText,
     statusMerged: ink.purple,
-    statusIdle: ink.yellow,
+    statusIdle: idleSignal,
     statusRunning: ink.cyan,
     statusWarningTint: alpha(ink.orange, 0.16),
 
@@ -244,7 +279,7 @@ export function buildInkColors(ink: InkPalette) {
     statusPillWarning: pillText(ink.orange, warningTint, surface2, foreground),
     statusPillRunning: pillText(ink.cyan, runningTint, surface2, foreground),
     statusPillWaiting: pillText(ink.cyan, runningTint, surface2, foreground),
-    statusPillIdle: pillText(ink.yellow, idleTint, surface2, foreground),
+    statusPillIdle: pillText(idleSignal, idleTint, surface2, foreground),
     statusPillSuccessTint: successTint,
     statusPillDangerTint: dangerTint,
     statusPillWarningTint: warningTint,
@@ -269,7 +304,7 @@ export function buildInkColors(ink: InkPalette) {
     // lines or storage-type keywords, so a diff's added lines take string (yellow), its removed lines keep NSH's
     // built-in red, and word operators follow keyword when `operator` is unset.
     syntax: {
-      comment: { color: ink.dimmed, font_style: "italic" as const },
+      comment: { color: ink.syntaxComment ?? ink.dimmed, font_style: "italic" as const },
       keyword: { color: ink.red },
       string: { color: ink.yellow },
       number: { color: ink.purple },
@@ -292,12 +327,11 @@ export type SyntaxColors = Record<"comment" | "keyword" | "string" | "number" | 
 
 export type SemanticColors = ReturnType<typeof buildInkColors>;
 
-/** A Monokai Pro filter's inputs: its side surface is the page a quarter of the way to black (Pro's `#221f22`). */
+/** A Monokai Pro filter's inputs: its page is the filter's own a quarter of the way to black (Pro's `#221f22`), the colour its sidebar has always had. */
 function monokaiInk(palette: MonokaiPalette): InkPalette {
-  const backgroundDark = mixColor(palette.background, "#000000", 0.25);
+  const background = mixColor(palette.background, "#000000", 0.25);
   return {
-    background: palette.background,
-    backgroundDark,
+    background,
     text: palette.text,
     dimmed: palette.dimmed2,
     red: palette.red,
@@ -308,15 +342,28 @@ function monokaiInk(palette: MonokaiPalette): InkPalette {
     purple: palette.purple,
     accent: palette.yellow,
     accentBright: palette.yellow,
-    accentForeground: backgroundDark,
+    accentForeground: background,
     destructive: "#d8847b",
+  };
+}
+
+/**
+ * A Monokai preset with text-tinted idle and selection chrome: the idle status/pill/dots use the theme's own text
+ * mixed 70 % into its page, and selectionTint/selectionBorder/choiceTint use its text colour. Its background, surfaces
+ * and text tint stay the theme's own (no neutral text or surfaces).
+ */
+function textChromeInk(palette: MonokaiPalette): InkPalette {
+  const ink = monokaiInk(palette);
+  return {
+    ...ink,
+    idleSignal: mixColor(ink.background, ink.text, 0.7),
+    neutralSelection: true,
   };
 }
 
 /** Hoorse Dark: subtle teal-green tint; its signals are its status-dot colours, its primary the green fill. */
 const hoorseDarkInk: InkPalette = {
-  background: "#181B1A",
-  backgroundDark: "#141716",
+  background: "#141716",
   text: "#fafafa",
   dimmed: "#A1A5A4",
   red: "#f7796d",
@@ -329,6 +376,41 @@ const hoorseDarkInk: InkPalette = {
   accentBright: "#7ccba0",
   accentForeground: "#ffffff",
   destructive: "#c64f43",
+};
+
+/**
+ * Monokai Pro Dark: Pro's palette on the neutral #222222 page with neutral #fcfcfc text. Its chrome stays neutral:
+ * the idle status and pill are greys (not the yellow accent) and selected-option rows take neutral fills/rings;
+ * yellow stays only as the accent (primary fills, active toggles, focus, links, brand tick).
+ */
+const proDarkInk: InkPalette = {
+  ...monokaiInk(MONOKAI_PALETTES.proDark),
+  idleSignal: mixColor(MONOKAI_PALETTES.proDark.background, MONOKAI_PALETTES.proDark.text, 0.7),
+  neutralSelection: true,
+};
+
+/**
+ * Monokai Pro Darker (the app default): Spectrum on #1e1e1e with neutral #f4f4f4 text, neutral #8a8a8a muted
+ * text and neutral idle/selection chrome; syntax comments keep Spectrum's #8b888f and yellow stays only the accent.
+ */
+const darkerInk: InkPalette = {
+  ...monokaiInk(MONOKAI_PALETTES.darker),
+  dimmed: "#8a8a8a",
+  syntaxComment: MONOKAI_PALETTES.darker.dimmed2,
+  idleSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
+  neutralSelection: true,
+};
+
+/** Monokai Pro, Even Darker and Darkest: own tint and surfaces, text-tinted idle and selection chrome. */
+const proInk = textChromeInk(MONOKAI_PALETTES.pro);
+const evenDarkerInk = textChromeInk(MONOKAI_PALETTES.evenDarker);
+/**
+ * Monokai Pro Darkest's idle mix is one step lighter than the other two (0.74, not 0.7): its idle pill label keeps
+ * 4.6 : 1 on surface2, the lightest surface it sits on (4.5 : 1 at 0.7).
+ */
+const darkestInk: InkPalette = {
+  ...textChromeInk(MONOKAI_PALETTES.darkest),
+  idleSignal: mixColor(MONOKAI_PALETTES.darkest.background, MONOKAI_PALETTES.darkest.text, 0.74),
 };
 
 export type ThemePreference =
@@ -353,11 +435,11 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
   // A Trustme build's own theme (src/trustme/): none in Hoorse's.
   ...(trustme ? [{ name: "trustme", label: "Trustme", group: "primary", colors: buildInkColors(trustme.ink) } as const] : []),
   { name: "dark", label: "Dark", group: "primary", colors: buildInkColors(hoorseDarkInk) },
-  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.pro)) },
-  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.proDark)) },
-  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darker)) },
-  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.evenDarker)) },
-  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(monokaiInk(MONOKAI_PALETTES.darkest)) },
+  { name: "monokaiPro", label: "Monokai Pro", group: "variant", colors: buildInkColors(proInk) },
+  { name: "monokaiProDark", label: "Monokai Pro Dark", group: "variant", colors: buildInkColors(proDarkInk) },
+  { name: "monokaiDarker", label: "Monokai Pro Darker", group: "variant", colors: buildInkColors(darkerInk) },
+  { name: "monokaiEvenDarker", label: "Monokai Pro Even Darker", group: "variant", colors: buildInkColors(evenDarkerInk) },
+  { name: "monokaiDarkest", label: "Monokai Pro Darkest", group: "variant", colors: buildInkColors(darkestInk) },
 ];
 
 /** New installs and invalid saved choices. */

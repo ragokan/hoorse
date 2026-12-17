@@ -44,7 +44,6 @@ import {
 export interface ChangesTabProps {
   scope: SidePanelScope;
   active: () => boolean;
-  target: () => { kind: "changes"; repoRoot?: string };
   state?: () => unknown;
   setState?: (next: unknown) => void;
 }
@@ -114,20 +113,13 @@ export function ChangesTab(props: ChangesTabProps) {
   const notRepo = () => Boolean(repos() && repos()?.folder === folder() && repoList().length === 0 && !repoError() && !repos.loading());
 
   // Keep the selection valid and pick the initial repository (own repo with changes, else first
-  // with changes, else own, else first). An explicit target repoRoot (openRepository from the Work
-  // card, or the pill landing on the only repo with changes) is applied once, when it arrives: a
-  // later switch through the repo switcher is not bounced back by the still-present target.
-  let appliedTarget: string | undefined;
+  // with changes, else own, else first). An explicit repository root (openRepository from the Work
+  // card, or the pill landing on the only repo with changes) is set as the scope's selection before
+  // the tab focuses, so a valid selection stays; a later switch through the repo switcher is kept.
   effect(() => {
     const list = repoList();
-    const targetRoot = props.target().repoRoot;
     if (list.length === 0) return;
     const current = untracked(selectedRoot);
-    if (targetRoot && targetRoot !== appliedTarget && list.some((repo) => repo.root === targetRoot)) {
-      appliedTarget = targetRoot;
-      if (current !== targetRoot) setSelectedRepoRoot(scope, targetRoot);
-      return;
-    }
     if (!current || !list.some((repo) => repo.root === current)) {
       const initial = pickInitialRepo(list);
       if (initial) setSelectedRepoRoot(scope, initial.root);

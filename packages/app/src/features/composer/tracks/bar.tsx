@@ -1,13 +1,14 @@
 // The pill rail over the transcript's bottom edge, its pills and their panels (the mockup's `.chips`). Pointer
-// sizing (wide): the bar floats over the transcript with no background, px 16, 8 above the composer;
+// sizing (wide): the bar floats over the transcript with no background, between the composer box's edges (its side
+// padding: 8 on a phone, 16 wide), 8 above the composer;
 // the track is the content column, a row 6 apart; a pill is 29.4 tall in both sizings (5% over the earlier 28),
-// px 10.5, radius 14.7, a 1 px
+// px 10.5, radius 8, a 1 px
 // border on surface1 (surface2 hovered, pressed or open), its label sm secondary (foreground
 // open); segments 16 apart, a mark 6 from its text; the panel opens above, start-aligned, 12 off,
 // 280 to 620 wide, at most 440 tall, scrolling; a row is min 32, inset 4, px 8, py 4, radius md,
 // surface2 hovered or pressed.
 import { cleanup, context, type JSX, Scroll, signal, View, windowSize } from "nsh";
-import { blockMobilePanelOpen, isCompact, isNative } from "../../../app";
+import { blockMobilePanelOpen, chatColumnSidePadding, isCompact, isNative } from "../../../app";
 import type { ActivityState } from "../../../core";
 import {
   controlSizing,
@@ -27,9 +28,8 @@ import {
   UiText,
 } from "../../../ui";
 import { ComposerMenuSheet } from "../ui/composer-sheet";
+import { COMPOSER_PILL_CLEARANCE } from "../logic/geometry";
 
-/** Gap between the pill row and the composer: 8 (`.chips` margin-bottom), on every width. */
-const COMPOSER_PILL_CLEARANCE = 8;
 /** How far the pill rail's fade runs past the pills' top, dissolving the transcript text behind it. */
 export const COMPOSER_PILL_FADE_OVERHANG = 24;
 /** A pill's height: 29.4 pt in both sizings (`PILL_CLASS`), 5% over 28. */
@@ -56,7 +56,7 @@ export const pillGlyphSize = (): number => (controlSizing() === "touch" ? 12.6 :
  * composerPillStyles.body (Ink & Signal's chip, the mockup's `.chip`): its 10.5 side padding less the 1 pt
  * hairline; `bodyActive` is surface2.
  */
-export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} ${sizingClass("rounded", { touch: 14.7, pointer: 14.7 })}`;
+export const PILL_CLASS = `flex-row items-center border border-border-over-page bg-surface1 ${sizingClass("px", { touch: 10.5, pointer: 10.5 })} ${sizingClass("min-h", PILL_HEIGHT)} rounded-(--radius-control)`;
 export const PILL_HOVER_CLASS = "hover:bg-surface2 active:bg-surface2";
 
 const PANEL_MIN_WIDTH = 280;
@@ -65,12 +65,13 @@ const PANEL_MAX_HEIGHT = 440;
 const PANEL_OFFSET = 12;
 
 /** The pill rail: absolutely over the transcript's bottom edge, passing presses through around the pills.
- * `trailing` is pinned at the right end of the row, outside the compact scroll. */
+ * The row runs between the composer box's edges (`chatColumnSidePadding` on both sides), so the first and the last
+ * pill line up with them. `trailing` is pinned at the right end of the row, outside the compact scroll. */
 export function ComposerTrackBar(props: { children: JSX.Element; trailing?: JSX.Element }) {
   return (
     <View
-      class="absolute bottom-full left-0 right-0 z-10 items-center px-4"
-      style={{ paddingBottom: COMPOSER_PILL_CLEARANCE, pointerEvents: "box-none" }}
+      class="absolute bottom-full left-0 right-0 z-10 items-center"
+      style={{ paddingBottom: COMPOSER_PILL_CLEARANCE, paddingHorizontal: chatColumnSidePadding(isCompact()), pointerEvents: "box-none" }}
       testID="composer-track-bar"
     >
       {/* The fade behind the pills (`EdgeFade` at the transcript's bottom edge): transparent over the pills'
@@ -223,7 +224,7 @@ export function ComposerTrackActions(props: { children: JSX.Element; divided?: b
   );
 }
 
-const ROW_CLASS = "flex-row items-center gap-2 mx-1 px-2 rounded-md";
+const ROW_CLASS = "flex-row items-center gap-2 mx-1 px-2 rounded-(--radius-small)";
 const rowGeometry = () => ({ minHeight: sizedValue({ touch: TOUCH_TARGET, pointer: 32 }), paddingVertical: sizedValue({ touch: 8, pointer: 4 }) });
 
 /**

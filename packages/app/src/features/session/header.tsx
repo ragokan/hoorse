@@ -43,8 +43,8 @@ export interface WorkHeaderChrome {
 /** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, a 2 pt surface0 ring. */
 function WorkCountBadge(props: { count: () => number }): JSX.Element {
   return (
-    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-full bg-surface0 p-0.5" testID="header-work-badge-ring">
-      <View class="h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1" testID="header-work-badge">
+    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-(--radius-round) bg-surface0 p-0.5" testID="header-work-badge-ring">
+      <View class="h-4 min-w-4 items-center justify-center rounded-(--radius-round) bg-accent px-1" testID="header-work-badge">
         <UiText
           control
           size="xs"
@@ -78,7 +78,7 @@ export function WorkHeaderButton(props: { work: WorkHeaderChrome }): JSX.Element
         tooltip={<TooltipContent label="Work" placement="bottom" offset={8} delay={0} labelSize="base" />}
         testID="header-work-button"
         class={cx(
-          "size-7 shrink-0 items-center justify-center rounded-lg hover:bg-interaction-highlight active:bg-interaction-highlight focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
+          "size-7 shrink-0 items-center justify-center rounded-(--radius-control) hover:bg-interaction-highlight active:bg-interaction-highlight focus-visible:outline-2 focus-visible:outline-accent-bright focus-visible:-outline-offset-2",
           pressed() && "bg-surface2",
         )}
         onPress={() => props.work.press()}
@@ -429,7 +429,7 @@ function DesktopHeader(props: WorkspaceHeaderProps) {
               when={!props.loading}
               else={
                 <View class="min-w-0 shrink overflow-hidden">
-                  <View class="h-[22px] w-[220px] max-w-full rounded-full bg-surface3 opacity-25" testID="workspace-header-skeleton" />
+                  <View class="h-[22px] w-[220px] max-w-full rounded-(--radius-control) bg-surface3 opacity-25" testID="workspace-header-skeleton" />
                 </View>
               }
             >

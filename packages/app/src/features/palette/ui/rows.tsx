@@ -1,6 +1,6 @@
 // The Command Center's rows: result content, session result content, folder result icon, subtitle with
 // timestamp, and query-highlighted text. Heights come from list-metrics; content centers in them.
-import { Text, View, type JSX } from "nsh";
+import { computed, Text, View, type JSX } from "nsh";
 import { describeTimeAgo, nowMinute, projectColorName, projectIdentityKey, type ActivityState, type Core } from "../../../core";
 import {
   FileIcon,
@@ -98,7 +98,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
           testID="command-center-status-running"
         >
           {/* The ring's frame knocks out in the row's backdrop; it follows the highlight below. */}
-          <View class="rounded-full bg-surface0 group-focus:bg-surface1">
+          <View class="rounded-(--radius-round) bg-surface0 group-focus:bg-surface1">
             <StatusRing />
           </View>
         </View>
@@ -106,7 +106,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
       <If when={dot()}>
         {(color) => (
           <View
-            class={cx("absolute rounded-full border border-surface0 group-focus:border-surface1", color())}
+            class={cx("absolute rounded-(--radius-round) border border-surface0 group-focus:border-surface1", color())}
             style={{ right: STATUS_DOT_OFFSET, bottom: STATUS_DOT_OFFSET, width: STATUS_GEOMETRY.dot, height: STATUS_GEOMETRY.dot }}
             testID={`command-center-status-${props.bucket}`}
           />
@@ -114,7 +114,7 @@ export function StatusIcon(props: { bucket: ActivityState | null; size: number; 
       </If>
       <If when={props.bucket === "needs_input"}>
         <View
-          class="absolute items-center justify-center rounded-full bg-status-dot-warning"
+          class="absolute items-center justify-center rounded-(--radius-round) bg-status-dot-warning"
           style={{ right: STATUS_ALERT_OFFSET, bottom: STATUS_ALERT_OFFSET, width: STATUS_GEOMETRY.alert, height: STATUS_GEOMETRY.alert }}
           testID="command-center-status-needs_input"
         >
@@ -231,7 +231,8 @@ function SessionIdContent(props: { result: CommandCenterSessionIdResult }) {
 
 function FolderContent(props: { core: Core; result: CommandCenterFolderResult; query: string }) {
   const project = () => props.result.project;
-  const bucket = () => folderActivity(props.core.host(props.result.serverId), props.result.directory);
+  // The row's own memo (owned by the row): one settled pass per change, however often the row reads it.
+  const bucket = computed(() => folderActivity(props.core.host(props.result.serverId), props.result.directory));
   return (
     <View
       class="flex-row items-center justify-between gap-3"

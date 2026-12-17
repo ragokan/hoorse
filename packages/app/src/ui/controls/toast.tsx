@@ -136,7 +136,7 @@ const DEFAULT_ICON: Record<ToastVariant, { name: IconName; color: ColorToken } |
 
 /**
  * Where toasts show: at the top, 8 pt below `topOffset`, 16 pt from the sides, centered,
- * 92 % wide up to 480. The toast: `surface0`, radius 16, 1 px border (`border`; blue 300 info, amber 500 warning,
+ * 92 % wide up to 480. The toast: `surface0`, radius 12, 1 px border (`border`; blue 300 info, amber 500 warning,
  * destructive error at 22 %, the mockup's `.errbox` ring), padding 12×8, gap 8, shadow md, an 18 pt glyph and the message `base`; 140 ms fades.
  * Mount once over the app's content (an absolutely positioned layer).
  */
@@ -152,7 +152,7 @@ export function ToastHost(props: { topOffset?: number }) {
               accessibilityLabel={typeof t().message === "string" ? (t().message as string) : undefined}
               testID={t().testID ?? "toast"}
               class={cx(
-                "max-w-full flex-row items-center gap-2 self-center rounded-2xl border bg-surface0 px-3 py-2 shadow-md transition-opacity",
+                "max-w-full flex-row items-center gap-2 self-center rounded-(--radius-container) border bg-surface0 px-3 py-2 shadow-md transition-opacity",
                 BORDER[t().variant],
               )}
               style={{ transitionDuration: FADE_MS }}

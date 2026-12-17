@@ -113,6 +113,26 @@ export function quietChild(attention: SessionAttention, session: SessionInfo | u
   return !!parent && parent !== session?.id && !!host.session(parent);
 }
 
+/** A child's ancestry is walked this far at most (the daemon's `MAX_ANCESTRY`). */
+const MAX_ANCESTRY = 16;
+
+/**
+ * The session a subagent's permission or human-only question is attributed to: the top of its
+ * ancestry in the host's catalog (the root's Work card lists it). A parent the catalog doesn't
+ * hold ends the walk where it is.
+ */
+export function attributedSession(session: SessionInfo, host: HostStore): SessionInfo {
+  const visited = new Set([session.id]);
+  let top = session;
+  while (top.parentID && !visited.has(top.parentID) && visited.size < MAX_ANCESTRY) {
+    const parent = host.session(top.parentID);
+    if (!parent) break;
+    visited.add(parent.id);
+    top = parent;
+  }
+  return top;
+}
+
 /** Survives a host reconnect, never persisted. */
 const seen = new Set<string>();
 function remember(id: string): boolean {
@@ -190,11 +210,11 @@ export async function notificationFor(
   // The daemon owns successful completions (settled, viewed-checked) and sends them as
   // notifications.completion; the native succeeded event never notifies here.
   if (attention.type === "session.execution.succeeded") return null;
-  const onScreen = () => {
+  const onScreen = (...sessionIDs: string[]) => {
     const target = typeof focused === "function" ? focused() : focused;
-    return !!target && target.hostId === host.id && target.sessionId === attention.sessionID;
+    return !!target && target.hostId === host.id && sessionIDs.includes(target.sessionId);
   };
-  if (onScreen()) return null;
+  if (onScreen(attention.sessionID)) return null;
   const session = host.session(attention.sessionID);
   if (quietChild(attention, session, host)) return null;
   // A question the plugin routes to the parent agent does not notify from the child, and a
@@ -203,9 +223,13 @@ export async function notificationFor(
   if (attention.type === "session.execution.failed" && (await scheduledPoolResume(host, attention.sessionID))) return null;
   const dedupe = JSON.stringify([host.id, attention.sessionID, attention.type, attention.eventID ?? event.id ?? ""]);
   if ((attention.eventID || event.id) && !remember(dedupe)) return null;
-  const built = await host.sessionNotification(attention).catch(() => null);
-  if (!built || onScreen()) return null;
-  return { id: notificationId({ hostId: host.id, sessionId: attention.sessionID }, attention.type), title: built.title, body: built.body };
+  // A subagent's permission or human-only question notifies once, under its root session's name
+  // (the root's Work card lists it); the daemon's push reads the same rule (notifications.md).
+  const subject = session?.parentID && needsReply(attention) ? attributedSession(session, host) : session;
+  const target = subject && subject.id !== attention.sessionID ? { ...attention, sessionID: subject.id } : attention;
+  const built = await host.sessionNotification(target).catch(() => null);
+  if (!built || onScreen(attention.sessionID, target.sessionID)) return null;
+  return { id: notificationId({ hostId: host.id, sessionId: target.sessionID }, attention.type), title: built.title, body: built.body };
 }
 
 /**

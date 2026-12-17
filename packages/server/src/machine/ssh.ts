@@ -1,4 +1,4 @@
-import pLimit from "p-limit";
+import { createLimit } from "../utils/limit.js";
 // One SSH session to a Mac the daemon reads remotely. The remote side runs REMOTE_SCRIPT, a
 // fixed loop that answers two fixed words; nothing a client sends reaches a shell.
 
@@ -14,9 +14,26 @@ export type SshSpawn = (destination: string) => SshChild;
 // daemon closes stdin, after a minute without a request, or on any other word, so a lost
 // connection leaves nothing running there. A sample costs about 0.14 s of CPU there, most of it
 // top, which alone reports the footprint Activity Monitor shows; -F and -R skip its framework and
-// memory-map walks.
+// memory-map walks. On a loaded Mac top can wait ten seconds or more on the kernel (it walks
+// every process's memory regions, which swap slows), so it runs in the background for at most
+// four seconds of the shell's clock (three to four, whole seconds). When it doesn't finish it
+// is stopped, its section stays empty (the daemon then reads each process's resident size from
+// ps and says so) and the next twenty samples skip it, about a minute at the app's pace.
+// Its output goes to a file that is removed as soon as it is read, and on exit.
 export const REMOTE_SCRIPT = `exec 2>/dev/null
 export LC_ALL=C
+skip=0; job=; tmp=
+trap '[ -n "$job" ] && kill "$job"; [ -n "$tmp" ] && /bin/rm -f "$tmp"' EXIT
+footprints() {
+tmp=$(/usr/bin/mktemp -t hoorse) || return 1
+/usr/bin/top -l 1 -F -R -n 4096 -stats pid,mem >"$tmp" </dev/null &
+job=$!; began=$SECONDS
+while kill -0 "$job"; do
+if [ $((SECONDS-began)) -ge 4 ]; then kill "$job"; job=; /bin/rm -f "$tmp"; tmp=; skip=20; return 1; fi
+/bin/sleep 0.1
+done
+job=; /bin/cat "$tmp"; /bin/rm -f "$tmp"; tmp=
+}
 while read -r -t 60 request; do case "$request" in identity) {
 echo @@uname; /usr/bin/uname -s
 echo @@uuid; /usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | /usr/bin/grep '"IOPlatformUUID"'
@@ -28,7 +45,7 @@ echo @@sysctl; /usr/sbin/sysctl kern.boottime vm.loadavg vm.swapusage hw.memsize
 echo @@vm; /usr/bin/vm_stat
 echo @@df; /bin/df -k -P /System/Volumes/Data
 echo @@ps; /bin/ps -axww -o pid=,rss=,utime=,stime=,lstart=,comm=
-echo @@top; /usr/bin/top -l 1 -F -R -n 4096 -stats pid,mem
+echo @@top; if [ "$skip" -gt 0 ]; then skip=$((skip-1)); else footprints; fi
 } </dev/null ;; *) exit 0 ;; esac; echo @@end; done; exit 0
 `;
 
@@ -57,7 +74,7 @@ export class SshSession {
   private output = "";
   private errors = "";
   private waiting: ((answer: string | Error) => void) | undefined;
-  private readonly queue = pLimit(1);
+  private readonly queue = createLimit(1);
   private failure: Error | undefined;
 
   constructor(
