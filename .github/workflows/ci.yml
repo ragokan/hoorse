@@ -209,9 +209,10 @@ jobs:
     needs: [deps-access, plan]
     if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
     runs-on: macos-15
-    # A cold run builds the app crates (about 9 min), then the two runners one after the other (about 10 and 13 min)
-    # on top of the check and the release bundle: 40 minutes were not enough (run 50111083047).
-    timeout-minutes: 60
+    # A cold run takes about an hour: 7 min of checks, then the app's crates (5 min) and runner (16 min), the harness's
+    # crates (6 min) and runner (still building at minute 38, run 50165867908). 40 minutes were not enough (50111083047),
+    # and a job cancelled by its timeout saves no state, so every later run would be cold too.
+    timeout-minutes: 90
     outputs:
       ios_sdk: ${{ steps.ios_sdk.outputs.available }}
     steps:
