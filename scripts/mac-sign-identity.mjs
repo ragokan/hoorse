@@ -15,7 +15,6 @@
 // last. Two different names of the chosen type stop the build, since switching between them would
 // reset the grants; set the variable then.
 import { X509Certificate } from "node:crypto";
-import { fileURLToPath } from "node:url";
 
 export const SIGN_IDENTITY_ENV = "HOORSE_MAC_SIGN_IDENTITY";
 const IDENTITY_TYPES = ["Developer ID Application", "Apple Development"];
@@ -127,7 +126,7 @@ export function describeMacSignIdentity(identity) {
   return `signing with "${identity.name}" (${identity.hash.slice(0, 8)}…${expires})`;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && Bun.fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const identity = resolveMacSignIdentity();
     process.stderr.write(`${describeMacSignIdentity(identity)}\n`);

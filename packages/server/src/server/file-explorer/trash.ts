@@ -1,5 +1,4 @@
-import { access, constants, stat } from "node:fs/promises";
-import path from "node:path";
+import { access, constants } from "node:fs/promises";
 
 /** What a Trash command wrote; `exitCode` is null when a signal ended it. */
 interface TrashCommandResult {
@@ -35,7 +34,7 @@ export interface TrashCommand {
 
 async function defaultIsExecutable(absolutePath: string): Promise<boolean> {
   try {
-    if (!(await stat(absolutePath)).isFile()) return false;
+    if (!(await Bun.file(absolutePath).stat()).isFile()) return false;
     await access(absolutePath, constants.X_OK);
     return true;
   } catch {
@@ -44,11 +43,7 @@ async function defaultIsExecutable(absolutePath: string): Promise<boolean> {
 }
 
 function defaultFindOnPath(name: string): string | null {
-  const searchPath = process.env.PATH;
-  if (!searchPath) return null;
-  const directories = searchPath.split(path.delimiter).filter(Boolean);
-  if (!directories.length) return null;
-  return Bun.which(name, { PATH: directories.join(path.delimiter) });
+  return Bun.which(name, { PATH: process.env.PATH ?? "" });
 }
 
 async function defaultRunCommand(executable: string, args: string[]): Promise<TrashCommandResult> {

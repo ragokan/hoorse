@@ -1,4 +1,3 @@
-import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { GitFileChangeKind, GitFileDiff } from "@hoorse/protocol/git";
 import { resolveRepository, runGit, safeRepoPath } from "./run.js";
@@ -75,9 +74,9 @@ async function isTracked(root: string, filePath: string): Promise<boolean> {
 
 async function buildUntracked(root: string, filePath: string): Promise<GitFileDiff> {
   const full = path.join(root, filePath);
-  let info: Awaited<ReturnType<typeof stat>>;
+  let info: Awaited<ReturnType<ReturnType<typeof Bun.file>["stat"]>>;
   try {
-    info = await stat(full);
+    info = await Bun.file(full).stat();
   } catch {
     return {
       path: filePath,

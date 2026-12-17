@@ -1,7 +1,6 @@
 import "@hoorse/protocol/arktype.config";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { type } from "arktype";
 
 declare const HOORSE_VERSION: string;
@@ -53,7 +52,7 @@ function readMatchingPackageVersion(
 export function resolvePackageVersion(params: ResolvePackageVersionParams): string {
   if (typeof HOORSE_VERSION !== "undefined") return HOORSE_VERSION;
   const moduleUrl = params.moduleUrl ?? import.meta.url;
-  let currentDir = path.dirname(fileURLToPath(moduleUrl));
+  let currentDir = path.dirname(Bun.fileURLToPath(moduleUrl));
 
   while (true) {
     const packageJsonPath = path.join(currentDir, "package.json");

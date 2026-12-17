@@ -232,7 +232,7 @@ async function stopGroup(pid: number) {
   const deadline = Date.now() + 2000;
   while (Date.now() < deadline) {
     if (!isProcessRunning(pid)) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Bun.sleep(20);
   }
   signalGroup(pid, "SIGKILL");
 }

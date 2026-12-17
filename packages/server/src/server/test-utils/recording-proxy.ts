@@ -1,6 +1,3 @@
-import { createServer } from "node:http";
-import { once } from "node:events";
-
 export interface RecordingProxy {
   /** `http://127.0.0.1:<port>`, for `HTTP_PROXY` and `HTTPS_PROXY`. */
   url: string;
@@ -15,25 +12,18 @@ export interface RecordingProxy {
  */
 export async function startRecordingProxy(): Promise<RecordingProxy> {
   const tunnels: string[] = [];
-  const server = createServer((request, response) => {
-    tunnels.push(request.url!);
-    response.writeHead(502).end();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      tunnels.push(request.url);
+      return new Response(null, { status: 502 });
+    },
   });
-  server.on("connect", (request, socket) => {
-    tunnels.push(request.url!);
-    socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Missing address");
+  if (server.port === undefined) throw new Error("Missing address");
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${server.port}`,
     tunnels,
-    stop: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
+    stop: () => server.stop(true),
   };
 }

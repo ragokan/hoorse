@@ -1,7 +1,7 @@
 // A small argv-only Git runner for the daemon's git RPCs. No shell, no config changes:
 // every command is an argv array with the repository folder as cwd and
 // GIT_TERMINAL_PROMPT=0 so a missing credential fails instead of waiting for input.
-import { realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -118,7 +118,7 @@ export async function findRepositoryRoot(directory: string): Promise<string | nu
   let resolved: string;
   try {
     resolved = await realpath(directory);
-    if (!(await stat(resolved)).isDirectory()) return null;
+    if (!(await Bun.file(resolved).stat()).isDirectory()) return null;
   } catch {
     return null;
   }

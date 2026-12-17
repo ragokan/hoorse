@@ -11,7 +11,6 @@
 //
 // The merged JUnit report and a combined "Ran N tests across M files." line go where the command's own would,
 // so the gate's retry of failed files (bunSuite) works as for a local run.
-import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -112,12 +111,14 @@ function here(command: readonly string[], bunVersion: string) {
     };
     mkdirSync(identity.HOORSE_HOME, { recursive: true });
     const envFile = join(tmp, "opencode.env");
-    const installed = spawnSync(
-      process.execPath,
-      ["../../test-utils/opencode-binary.ts", "--env-file", envFile],
-      { env: { ...identity, PATH: process.env.PATH ?? "" }, stdio: "inherit" },
+    const installed = Bun.spawnSync(
+      [process.execPath, "../../test-utils/opencode-binary.ts", "--env-file", envFile],
+      {
+        env: { ...identity, PATH: process.env.PATH ?? "" },
+        stdio: ["inherit", "inherit", "inherit"],
+      },
     );
-    if (installed.status !== 0) return installed.status ?? 1;
+    if (installed.exitCode !== 0) return installed.exitCode ?? 1;
     const opencode = Object.fromEntries(
       [...readFileSync(envFile, "utf8").matchAll(/^(\w+)=(.*)$/gm)].map((match) => [
         match[1]!,
@@ -129,7 +130,12 @@ function here(command: readonly string[], bunVersion: string) {
       ...privateHome(join(tmp, "private"), process.execPath),
       ...opencode,
     };
-    return spawnSync(process.execPath, command.slice(1), { env, stdio: "inherit" }).status ?? 1;
+    return (
+      Bun.spawnSync([process.execPath, ...command.slice(1)], {
+        env,
+        stdio: ["inherit", "inherit", "inherit"],
+      }).exitCode ?? 1
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -145,7 +151,9 @@ if (import.meta.main) {
     .slice("--timings=".length);
   const report = command.find((word) => word.startsWith("--reporter-outfile="))!.split("=")[1]!;
   const alone = () =>
-    spawnSync(process.execPath, command.slice(1), { stdio: "inherit" }).status ?? 1;
+    Bun.spawnSync([process.execPath, ...command.slice(1)], {
+      stdio: ["inherit", "inherit", "inherit"],
+    }).exitCode ?? 1;
 
   // The step runs under oc-plugin's private home, where ssh and rb.sh find neither keys nor the owner's settings:
   // they get the real home, and the shard that runs here keeps the private one.
