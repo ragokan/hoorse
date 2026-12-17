@@ -182,6 +182,180 @@ describe("completions.test", () => {
     expect(app.value("id:message-input")).toBe("$front");
     app.dispose();
   });
+  describe("# issues and pull requests", () => {
+    const HASH_KEY = "@hoorse:dev/composer-hash";
+    const API = "https://github.com/acme/api";
+    const WEB = "https://github.com/acme/web";
+    const item = (repo: string, number: number, kind: "issue" | "pr", state: "open" | "draft", title: string) => ({
+      repo,
+      number,
+      kind,
+      state,
+      title,
+      url: `https://github.com/${repo}/${kind === "pr" ? "pull" : "issues"}/${number}`,
+    });
+    // As the plugin lists them: newest first.
+    const ITEMS = [
+      item("acme/api", 672, "issue", "open", "Retry the scheduler when a run is lost"),
+      item("acme/api", 671, "pr", "open", "Fix the login redirect"),
+      item("acme/api", 650, "pr", "draft", "Cache the folder scan"),
+      item("acme/api", 12, "issue", "open", "Old report"),
+    ];
+    const TWO = [item("acme/api", 671, "pr", "open", "Fix the login redirect"), item("acme/web", 671, "issue", "open", "Redirect loops on sign-in")];
+    const withHash = (fixture: object, window: object = WINDOW) => ({ ...window, storage: { [HASH_KEY]: JSON.stringify(fixture) } });
+    const rpc = (app: App, method: "search" | "resolve") => find(app, "POST", `/api/rpc/opencode-improved/work.${method}`);
+    const row = (id: string) => `id:composer-autocomplete-option-${id}`;
+    const sent = async (app: App) => (await waitForCall(app, "POST", "/api/session/ses_fx_idle/prompt")).body?.text;
+
+    test("# lists the open issues and pull requests; digits narrow by number; picking inserts #N; the send adds its address", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "Fix #");
+      await app.waitFor(row("acme/api#672"));
+      await app.waitFor(row("acme/api#12"));
+      expect(app.texts()).toContain("#671");
+      expect(app.texts()).toContain("Fix the login redirect");
+      // One repository: no repository name on the rows. A draft says so.
+      expect(app.count("id:composer-autocomplete-repo-acme/api#671")).toBe(0);
+      expect(app.texts()).toContain("Draft");
+      expect(rpc(app, "search")[0]?.body).toMatchObject({ input: { sessionID: "ses_fx_idle", query: "" } });
+      await app.type("id:message-input", "67");
+      await app.waitFor(row("acme/api#650"), { state: "gone" });
+      await app.waitFor(row("acme/api#671"));
+      await app.waitFor(row("acme/api#672"));
+      await app.press(row("acme/api#671"));
+      await app.waitUntil(() => app.value("id:message-input") === "Fix #671 ");
+      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      await app.type("id:message-input", "please");
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe(`Fix #671 (${API}/pull/671) please`);
+      // A pick carries its address: nothing is looked up.
+      expect(rpc(app, "resolve").length).toBe(0);
+      app.dispose();
+    });
+
+    test("a word matches the title; the keyboard picks; Escape closes the list and keeps the text", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "see #login");
+      await app.waitFor(row("acme/api#671"));
+      expect(app.count(row("acme/api#672"))).toBe(0);
+      await app.keyboard.press("tab");
+      await app.waitUntil(() => app.value("id:message-input") === "see #671 ");
+      await app.type("id:message-input", "and #sched");
+      await app.waitFor(row("acme/api#672"));
+      await app.keyboard.press("escape");
+      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      expect(app.value("id:message-input")).toBe("see #671 and #sched");
+      app.dispose();
+    });
+
+    test("a typed #N is linked when exactly one repository has it, and the lookup is asked for it once", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "Look at #672 and #672 again, not C#12");
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe(`Look at #672 (${API}/issues/672) and #672 (${API}/issues/672) again, not C#12`);
+      expect(rpc(app, "resolve").length).toBe(1);
+      expect(rpc(app, "resolve")[0]?.body).toMatchObject({ input: { sessionID: "ses_fx_idle", numbers: [672] } });
+      app.dispose();
+    });
+
+    for (const [name, fixture] of [
+      ["two repositories have it", { items: TWO, repos: 2 }],
+      ["no repository has it", { items: ITEMS }],
+      ["the lookup is not sure", { items: ITEMS, complete: false }],
+      ["gh is not signed in", { items: ITEMS, gh: "signed-out" }],
+    ] as const) {
+      test(`a typed #N goes out as typed when ${name}`, async () => {
+        const app = await open(ENTRY, withHash(fixture));
+        await app.waitFor("id:message-input");
+        await app.type("id:message-input", `Look at #${name === "no repository has it" ? 999 : name === "two repositories have it" ? 671 : 672} now`);
+        await app.keyboard.press("enter");
+        expect(await sent(app)).toMatch(/^Look at #\d+ now$/);
+        expect(rpc(app, "resolve").length).toBe(1);
+        app.dispose();
+      });
+    }
+
+    test("a # that is a heading, C#, inside a word, a URL fragment or code is text: no list, no lookup", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "# Title");
+      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe("# Title");
+      app.dispose();
+
+      const second = await open(ENTRY, withHash({ items: ITEMS }));
+      await second.waitFor("id:message-input");
+      await second.type("id:message-input", "C#672 a#672 `#672` https://example.com/page#672 end");
+      await second.waitUntil(() => second.value("id:message-input") === "C#672 a#672 `#672` https://example.com/page#672 end");
+      expect(second.count("id:composer-autocomplete-list")).toBe(0);
+      await second.keyboard.press("enter");
+      expect(await sent(second)).toBe("C#672 a#672 `#672` https://example.com/page#672 end");
+      expect(rpc(second, "resolve").length).toBe(0);
+      second.dispose();
+    });
+
+    test("with two repositories the rows name theirs; the same number picked from each keeps its own address", async () => {
+      const app = await open(ENTRY, withHash({ items: TWO, repos: 2 }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "#671");
+      await app.waitFor(row("acme/api#671"));
+      await app.waitFor(row("acme/web#671"));
+      expect(app.texts()).toContain("api");
+      expect(app.texts()).toContain("web");
+      await app.press(row("acme/api#671"));
+      await app.waitUntil(() => app.value("id:message-input") === "#671 ");
+      await app.type("id:message-input", "and #671");
+      await app.waitFor(row("acme/web#671"));
+      await app.press(row("acme/web#671"));
+      await app.waitUntil(() => app.value("id:message-input") === "#671 and acme/web#671 ");
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe(`#671 (${API}/pull/671) and acme/web#671 (${WEB}/issues/671)`);
+      expect(rpc(app, "resolve").length).toBe(0);
+      app.dispose();
+    });
+
+    test("without gh the list says so, and the # stays text", async () => {
+      const app = await open(ENTRY, withHash({ items: ITEMS, gh: "missing" }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "#6");
+      await app.waitFor("text:gh isn't installed on this host");
+      expect(app.count(row("acme/api#671"))).toBe(0);
+      await app.type("id:message-input", " now");
+      await app.waitFor("id:composer-autocomplete-list", { state: "gone" });
+      await app.keyboard.press("enter");
+      expect(await sent(app)).toBe("#6 now");
+      app.dispose();
+    });
+
+    test("a folder with no GitHub repository and a number nobody has say so", async () => {
+      const none = await open(ENTRY, withHash({ items: [], repos: 0 }));
+      await none.waitFor("id:message-input");
+      await none.type("id:message-input", "#");
+      await none.waitFor("text:No GitHub repository in this folder");
+      none.dispose();
+      const app = await open(ENTRY, withHash({ items: ITEMS }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "#999");
+      await app.waitFor("text:No issue or pull request with that number");
+      app.dispose();
+    });
+
+    test("on a phone the rows are 44 pt tall and a tap picks", async () => {
+      const app = await open(ENTRY, withHash({ items: TWO, repos: 2 }, { platform: "android", width: 412, height: 915, safeArea: { top: 24, bottom: 24 } }));
+      await app.waitFor("id:message-input");
+      await app.type("id:message-input", "#6");
+      await app.waitFor(row("acme/api#671"));
+      expect(app.layout(row("acme/api#671"))!.height).toBeGreaterThanOrEqual(44);
+      expect(app.layout(row("acme/web#671"))!.height).toBeGreaterThanOrEqual(44);
+      await app.press(row("acme/web#671"));
+      await app.waitUntil(() => app.value("id:message-input") === "#671 ");
+      app.dispose();
+    });
+  });
   test("@ searches the session's files; picking one inserts its path and attaches it", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:message-input");

@@ -8,7 +8,18 @@ Android 17 (API 37) is the minimum.
 
 ## Hardware Back
 
-A Back the app doesn't consume backgrounds the task instead of finishing it, however the task started. NSH's own default for that press, `BackHandler.exitApp()`, calls `Activity.onBackPressed()`, and on Android 12 and later that keeps a root activity alive only when its task's base intent is the launcher's: a task started from a notification, a link or `am start -n` finishes, and reopening it starts a new activity with the state gone. `packages/app/native/hoorse-android-task` calls `moveTaskToBack(true)` instead, for every unconsumed Back, whichever screen it comes from. Check Back on a device after a notification start as well as a launcher start. The compact chain that consumes Back is in [mobile panels](mobile-panels.md).
+A Back the app doesn't consume leaves the task in the background, however the task started. Which path does it depends on how the task started, because Android finishes a root activity on Back unless the home process launched it with a main intent (`ActivityClientController.shouldMoveTaskToBack`): a task started from a notification, a link or `am start` finishes, and reopening it starts a new activity with the state gone. A shell `am start` with the launcher's own intent and flags finishes too; the launch source decides, not the intent.
+
+- **A task the home app started** has no app Back listener at the root of Back, so Android's own Back moves it to the background with the system's back-to-home animation. `hoorse-android-task`'s `startedFromHome()` tells the app (the activity's referrer is the default home app; the crate declares the `<queries>` entry that read needs).
+- **Any other start** keeps the app root's catch-all, which calls `moveTaskToBack(true)` (`leaveApp`, `platform/leave-app.ts`) and plays no animation: `moveTaskToBack` has none.
+
+Check Back on a device after a notification start as well as a launcher start. The compact chain that consumes Back is in [mobile panels](mobile-panels.md).
+
+### Predictive back
+
+NSH's Android host already declares `android:enableOnBackInvokedCallback="true"`; there is no toggle to add. It keeps an `OnBackInvokedCallback` in the window for as long as the app has any `BackHandler` `"press"` listener or a `NavPage`/`NavStack` that can pop or prevents back (`Mounter.wantsBack`), and a modal keeps its own while it shows. The system plays its back-to-home animation only while the window has no such callback, which is why opting in alone showed nothing: the root catch-all, the mobile panels' listener and the main column's `NavPage` (`popOnBack={false}`) always held one.
+
+So at the root of Back the app registers nothing: `MobilePanels.tsx` registers its listener only while `androidBackAction()` has work (a list to close or open, the dock, route history), `MainSlot` lets its lone page pop on Android, and `root.tsx` drops the catch-all once `startedFromHome()` answers yes. Above the root the listener exists and NSH delivers the press as before. The app has one activity, so there is no cross-activity animation to show.
 
 ## Local network permission
 

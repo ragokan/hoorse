@@ -10,7 +10,7 @@
         "@noble/hashes": "2.4.0",
       },
       "devDependencies": {
-        "@opencode/client": "2.5.1",
+        "@opencode/client": "2.6.1",
         "fast-png": "8.0.0",
         "lucide": "1.83.0",
       },
@@ -25,11 +25,11 @@
 
     "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 
-    "@opencode/client": ["@opencode/client@2.5.1", "", { "dependencies": { "@opencode/protocol": "2.5.1", "@opencode/schema": "2.5.1" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-BjRH9kN2Tazqr0Vr/dJE4NWzkxJTWodoBaBwLdfUC7AOn3NyMocRaQggEFrDyWHdXBpwg/1Uywt0d6JSVFKZ1w=="],
+    "@opencode/client": ["@opencode/client@2.6.1", "", { "dependencies": { "@opencode/protocol": "2.6.1", "@opencode/schema": "2.6.1" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-qCLwqgv7wtEEot9AAagLPiQwivx0I+De1ICOcPxMEOG1/QFoQ6j7R9aU3x1Dhy3A5d9PaH8/3mZgHTCL48uoBA=="],
 
-    "@opencode/protocol": ["@opencode/protocol@2.5.1", "", { "dependencies": { "@opencode/schema": "2.5.1", "effect": "4.1.0" } }, "sha512-r6DUVq/WBs4JgldGWiOBpjs1/cMrKzfXtUjkevtsDvYzG9XURJahYu7f4rDd1Tl4j+YE6x/H9EgQG35ZM2EcXw=="],
+    "@opencode/protocol": ["@opencode/protocol@2.6.1", "", { "dependencies": { "@opencode/schema": "2.6.1", "effect": "4.1.0" } }, "sha512-rdmGuZu2TzGsG4tSxXgj2nZKMnwUm6ePjHlL9tLQIegUWa4NmhvhuKMf7AmEfRm26tUPoSgHZjLzM8u++LMckw=="],
 
-    "@opencode/schema": ["@opencode/schema@2.5.1", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-kiyhL+hGlK6gH1Tq7hSgGo+CYibDKUPVEHAr6tsQOAuzWppLC5BNVlxbr2RsXO8lXD2EykgGrcWtAOCcz5HSfA=="],
+    "@opencode/schema": ["@opencode/schema@2.6.1", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-SWx0h7iJUaDL3OhL3/zsGKFxWq+bVBgMD6hJPpqTvX4ABCh4Dz4o2ANDbSrql2qe4WDxslZAp8iiCt1pNVMCZQ=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

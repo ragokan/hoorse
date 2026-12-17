@@ -35,6 +35,9 @@ execution, and [data model](data-model.md) for persistence.
 OpenCode owns native Promise registrations and event iterators. The plugin runs its workers and
 resources on the host's Effect runtime. OpenCode remaps plugin imports to host modules, so keep
 source exports: bundling another Effect runtime breaks that identity.
+The daemon and the app never load Effect, which alone costs about 44 ms and 27 MB at import:
+`scripts/build-binaries.ts` and `packages/app/scripts/check-release-bundle.mjs` fail on a bundle
+that holds it, so a plugin sub-path they import must not pull it in.
 
 Location cleanup releases folder resources and rolls back partial setup. Process coordinators
 own separate service scopes so folder eviction cannot stop cc-proxy, admitted Git

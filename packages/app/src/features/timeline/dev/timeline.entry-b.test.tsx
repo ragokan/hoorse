@@ -12,7 +12,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
  */
 const span = (text: string) => `text:/^\\x{FFFC}?\\x{2060}?${escape(text)}\\x{2060}?\\x{FFFC}?$/`;
 async function links(): Promise<App> {
-  const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+  const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
   await app.press("id:nav-links");
   await app.waitFor("id:page-links");
   return app;
@@ -197,7 +197,7 @@ describe("timeline.link-menu.test", () => {
   });
 
   test("a touch platform's links get no menu (a long press is NSH's, #6030)", async () => {
-    const app = await open("./Entry.tsx", { platform: "android", width: 1100, height: 900 });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "android", width: 1100, height: 900 });
     await app.press("id:nav-links");
     await app.waitFor("id:page-links");
     await app.wait(300);
@@ -210,7 +210,7 @@ describe("timeline.markdown.test", () => {
   const MUTED = "#8e8e8eff";
 
   test("list numbers and bullets are muted, as the mockup draws them", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:page-markdown");
     // `listMarker`: the muted foreground on every platform (the browser's own markers would take the text's).
     expect(app.spanStyle("id:page-markdown >> text:1. >> nth=0").color).toBe(MUTED);
@@ -218,7 +218,7 @@ describe("timeline.markdown.test", () => {
   });
 
   test("a bullet takes the size of Chromium's disc; items and numbers keep the text's size", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:page-markdown");
     const item = app.spanStyle("id:page-markdown >> text:First item");
     // BULLET_GLYPH beside 15.5 px text (where it draws, timeline.bullets.screens.test.tsx checks on a real window).
@@ -232,20 +232,20 @@ describe("timeline.markdown.test", () => {
     }
   });
 
-  test("weights: text 400, bold, table headers and headings 600, code at the code face's weight", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+  test("weights: text 350, bold, table headers and headings 550, code at the code face's 400", async () => {
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:page-markdown");
     const weight = (text: string) => app.spanStyle(`id:page-markdown >> text:${text} >> nth=0`).fontWeight;
-    // markdownBodyText's `fontWeight.normal`: the platform's regular weight.
-    expect(weight("A paragraph with")).toBe(400);
-    expect(weight("emphasis")).toBe(400);
-    expect(weight("First item")).toBe(400);
-    expect(weight("alpha")).toBe(400);
-    // `strong`, the browser's `th` and the headings take the theme's bold (600, nsh.json).
-    expect(weight("strong")).toBe(600);
-    expect(weight("Heading one")).toBe(600);
-    expect(weight("Heading six")).toBe(600);
-    expect(weight("Column")).toBe(600);
+    // markdownBodyText's text weight class: the regular 350.
+    expect(weight("A paragraph with")).toBe(350);
+    expect(weight("emphasis")).toBe(350);
+    expect(weight("First item")).toBe(350);
+    expect(weight("alpha")).toBe(350);
+    // `strong`, the browser's `th` and the headings take the theme's bold (550, nsh.json).
+    expect(weight("strong")).toBe(550);
+    expect(weight("Heading one")).toBe(550);
+    expect(weight("Heading six")).toBe(550);
+    expect(weight("Column")).toBe(550);
     // Code draws at the default SF Mono Regular face's 400.
     expect(weight("inline code")).toBe(400);
     expect(weight("const label")).toBe(400);
@@ -259,7 +259,7 @@ describe("timeline.markdown.test", () => {
 
   for (const platform of ["macos", "ios", "android"] as const) {
     test(`${platform}: inline code in a heading, bold text or a table header takes their weight, elsewhere the code weight`, async () => {
-      const app = await open("./Entry.tsx", { platform, width: 1100, height: 900 });
+      const app = await open("./Entry.tsx", { clock: {}, platform, width: 1100, height: 900 });
       await app.waitFor("id:markdown-bold-code");
       const style = (text: string) => app.spanStyle(`id:markdown-bold-code >> text:${text} >> nth=0`);
       // The code weight, the regular 400 on every platform; emphasis and body cells keep it.
@@ -278,13 +278,13 @@ describe("timeline.markdown.test", () => {
   // `<kbd>` tags are dropped before the engine reads the text, so keys read as the text around them:
   // no code font, fill or weight.
   test("<kbd> keys read as the text around them, as the tags are dropped", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.waitFor("id:markdown-bold-code");
     const style = (text: string) => app.spanStyle(`id:markdown-bold-code >> text:${text} >> nth=0`);
     const look = ({ fontFamily, backgroundColor, fontWeight }: ReturnType<typeof style>) => ({ fontFamily, backgroundColor, fontWeight });
     for (const key of ["Ctrl", "C"]) expect([key, look(style(key))]).toEqual([key, look(style("Keys:"))]);
     expect(look(style("Shift"))).toEqual(look(style("bold")));
-    expect(style("Shift").fontWeight).toBe(600);
+    expect(style("Shift").fontWeight).toBe(550);
     app.dispose();
   });
 
@@ -297,20 +297,20 @@ describe("timeline.markdown.test", () => {
 
   for (const platform of ["macos", "ios", "android"] as const) {
     test(`${platform}: HTML is turned into Markdown; other tags go, their text staying`, async () => {
-      const app = await open("./Entry.tsx", { platform, width: 1100, height: 900 });
+      const app = await open("./Entry.tsx", { clock: {}, platform, width: 1100, height: 900 });
       await app.waitFor("id:markdown-html");
       const style = (text: string) => app.spanStyle(`id:markdown-html >> text:${text} >> nth=0`);
       const look = ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough }: ReturnType<typeof style>) =>
         ({ color, backgroundColor, fontSize, fontWeight, fontFamily, italic, underline, lineThrough });
       const text = look(style("Inline"));
       for (const word of INLINE_TAGS) expect([word, look(style(word))]).toEqual([word, text]);
-      expect(style("html bold").fontWeight).toBe(600);
+      expect(style("html bold").fontWeight).toBe(550);
       expect(style("html italic").italic).toBe(true);
       expect(look(style("html code"))).toEqual(look(app.spanStyle("id:page-markdown >> text:inline code >> nth=0")));
       expect(style("html link").color).toBe(LINK);
       // A block tag is a paragraph break: the heading reads as text; a summary is a bold paragraph.
       expect(look(style("Html heading"))).toEqual(text);
-      expect(style("Summary title").fontWeight).toBe(600);
+      expect(style("Summary title").fontWeight).toBe(550);
       const texts = app.texts();
       expect(texts.some((value) => value.includes("Details body"))).toBe(true);
       expect(texts.some((value) => value.includes("cell a cell b"))).toBe(true);
@@ -323,7 +323,7 @@ describe("timeline.markdown.test", () => {
 
 describe("timeline.reply-images.test", () => {
   async function images(height = 900): Promise<App> {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height });
     await app.press("id:nav-images");
     await app.waitFor("id:page-images");
     return app;
@@ -474,7 +474,7 @@ describe("timeline.find.test", () => {
   const FIRST_REPLY = "/^Here are the dashboard screenshots/";
 
   test("Find typed before the initial history loads waits, then shows matches without retyping", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1100, height: 900 });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1100, height: 900 });
     await app.press("id:dev-slow-history");
     await app.press("id:nav-timeline");
     await app.waitFor("id:agent-stream-list");
@@ -487,7 +487,7 @@ describe("timeline.find.test", () => {
   });
 
   test("Find reports an initial history error instead of no matches", async () => {
-    const app = await open("./Entry.tsx", {
+    const app = await open("./Entry.tsx", { clock: {},
       platform: "macos",
       width: 1100,
       height: 900,

@@ -136,8 +136,8 @@ test("repeats for a form or permission wait for the reply, and cleanup unsubscri
   t.emit("permission.replied", { requestID: "per_1" });
   ask();
   expect(t.alerts).toEqual([
-    "permission Open: Permission needs input+notify",
-    "permission Open: Permission needs input+notify",
+    "permission Open: Permission needs you+notify",
+    "permission Open: Permission needs you+notify",
   ]);
 
   t.dispose();

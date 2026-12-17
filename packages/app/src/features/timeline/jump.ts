@@ -15,7 +15,7 @@ export interface JumpTarget {
 export type StreamJumper = (messageID: string, callID?: string) => Promise<boolean>;
 
 /**
- * Whether a tool call's id names `callID`. A `needs_user` or `work_link` record stores the tool
+ * Whether a tool call's id names `callID`. A `needs_user` or `edit_work_items` record stores the tool
  * part's own id (`context.id`, e.g. `call_abc`); the stream's `AgentToolCallData.callId` is the
  * row id `<messageID>:tool:<part id>` (core/model/rows.ts), so both spellings match.
  */

@@ -13,13 +13,3 @@ export { MIN_DAEMON_VERSION } from "../core/version";
 export function appVersion(): string | null {
   return appInfo().version;
 }
-
-/** The build number (nsh.json `build`); null when nothing gives one. */
-export function appBuild(): number | null {
-  return appInfo().build;
-}
-
-/** A development build (`nsh run`, `nsh dev`, `nsh test`, `nsh build` without `--release`). */
-export function isDevelopmentBuild(): boolean {
-  return appInfo().development;
-}

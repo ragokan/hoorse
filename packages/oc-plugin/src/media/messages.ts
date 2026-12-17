@@ -4,7 +4,8 @@ import { downscale, type InlineImage } from "./downscale";
 
 type Part = Record<string, unknown> & { type?: unknown };
 interface Asset {
-  inline?: () => { mime: string; base64: string } | undefined;
+  /** `mediaType` since OpenCode 2.6.0 (`mime` before). */
+  inline?: () => { mediaType: string; base64: string } | undefined;
   info?: unknown;
   native?: unknown;
   constructor: new (input: { source: unknown; info?: unknown; native?: unknown }) => unknown;
@@ -26,8 +27,8 @@ function attached(part: Part): InlineImage | undefined {
   if (part.type !== "media") return;
   const media = part.media as Asset | undefined;
   const inline = typeof media?.inline === "function" ? media.inline() : undefined;
-  return inline?.mime.startsWith("image/")
-    ? { mime: inline.mime, base64: inline.base64 }
+  return inline?.mediaType.startsWith("image/")
+    ? { mime: inline.mediaType, base64: inline.base64 }
     : undefined;
 }
 

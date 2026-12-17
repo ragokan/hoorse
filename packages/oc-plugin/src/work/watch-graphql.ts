@@ -1,8 +1,9 @@
 // One `gh api graphql` per repository for every watched ref: the fields the Work card's live state
 // reads (graphql.ts) plus the comment count, the newest comment's author and the viewer's login.
 // Mapping is separate from the process so recorded fixtures can test it.
+import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
-import { parseRepoResponse, REF_FIELDS } from "./graphql";
+import { parseRepoResponse, quote, REF_FIELDS } from "./graphql";
 import type { LinkKind } from "./shared";
 import { readingToSnapshot, type WatchSnapshot } from "./watch-diff";
 
@@ -39,10 +40,6 @@ const COMMENTS = "comments(last: 1) { totalCount nodes { author { login } } }";
 // The fields graphql.ts reads for a link, plus the comments on both kinds.
 const WATCH_FIELDS = `${REF_FIELDS} ... on Issue { ${COMMENTS} } ... on PullRequest { ${COMMENTS} }`;
 
-function quote(value: string): string {
-  return JSON.stringify(value);
-}
-
 /** The query text for one repository: `viewer` and one alias per number. Numbers are positive integers. */
 export function buildWatchQuery(target: WatchTarget): string {
   const slash = target.repo.indexOf("/");
@@ -52,10 +49,6 @@ export function buildWatchQuery(target: WatchTarget): string {
     (number, index) => `r${index}: issueOrPullRequest(number: ${number}) { ${WATCH_FIELDS} }`,
   );
   return `query { viewer { login } repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown): string | null {

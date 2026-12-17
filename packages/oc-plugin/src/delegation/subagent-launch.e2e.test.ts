@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
@@ -17,11 +17,22 @@ import {
   toolStates,
 } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
+/**
+ * The plugin keeps every case's edges in one store when cases share a service, so a case reads the
+ * edges of its own tree: its root, and the children that could have launched something.
+ */
+async function treeEdges(service: Parameters<typeof childrenOf>[0], rootID: string) {
+  const children = await childrenOf(service, rootID);
+  return edgeListing(service, [rootID, ...children.map((child) => child.id)]);
+}
+
 // Production sets `experimental.subagent_depth` to 1, so these run at 1 unless a case needs a
 // deeper tree.
 
 test("every supported launch returns immediately and records policy and a notice", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const launch = (input: Record<string, unknown>) =>
@@ -108,12 +119,12 @@ test("every supported launch returns immediately and records policy and a notice
       [ordinary, second, ...squad].map((child) => child.id).toSorted(),
     );
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 120_000);
 
 test("parallel launches in one turn each get their own child, edge and notice", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const launches = [
@@ -168,14 +179,14 @@ test("parallel launches in one turn each get their own child, edge and notice", 
       expect(await completionNotices(service, parent.id, child.id)).toHaveLength(1);
     expect(await activeIDs(service)).toEqual([]);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
-test.each([1, null])(
-  "the depth limit (%p) refuses a launch from a child and keeps the tree flat",
+test.each([1])(
+  "the depth limit (%p) hides subagent from a child and keeps the tree flat",
   async (depth) => {
-    const service = await startService({ subagentDepth: depth });
+    const service = await shared({ subagentDepth: depth });
     try {
       const parent = await rootSession(service);
       {
@@ -203,13 +214,14 @@ test.each([1, null])(
         ).toBe("completed");
         const child = await childTitled(service, parent.id, "Depth one");
         await settled(service, child.id);
+        // Since OpenCode 2.6.0 a session at the limit is not offered the tool at all.
         const attempts = await toolStates(service, child.id, "subagent");
         expect(attempts).toHaveLength(1);
         expect(attempts[0]).toMatchObject({ status: "error" });
-        expect(JSON.stringify(attempts[0])).toContain("Subagent depth limit reached (1)");
+        expect(JSON.stringify(attempts[0])).toContain('No tool named \\"subagent\\"');
         expect(await childrenOf(service, child.id)).toEqual([]);
       }
-      const { edges } = await edgeListing(service);
+      const { edges } = await treeEdges(service, parent.id);
       // Only the depth-one launches exist; none of the refused ones left a record.
       expect(edges).toHaveLength(1);
       expect(edges.every((edge) => edge.parentSessionID === parent.id)).toBe(true);
@@ -235,58 +247,63 @@ test.each([1, null])(
         JSON.stringify(await service.client.session.context({ sessionID: first.id })),
       ).toContain("Continued at depth zero");
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   },
   120_000,
 );
 
-test("a limit of 2 allows one grandchild and refuses the next level", async () => {
-  const service = await startService({ subagentDepth: 2 });
-  try {
-    const parent = await rootSession(service);
-    const base = modelRequests(service, "worker");
-    const launch = (description: string) => ({
-      name: "subagent",
-      args: { agent: "worker", description, prompt: "Go deeper" },
-    });
-    // child -> grandchild -> great-grandchild attempt, then each returns its answer.
-    service.worker[base] = { toolCalls: [launch("Grandchild")] };
-    service.worker[base + 1] = { toolCalls: [launch("Great-grandchild")] };
-    service.worker[base + 2] = { text: "Grandchild done" };
-    service.worker[base + 3] = { text: "Child done" };
-    expect(
-      (
-        await callTool(service.client, parent.id, "subagent", {
-          agent: "worker",
-          description: "Child",
-          prompt: "Start",
-        })
-      ).status,
-    ).toBe("completed");
-    const child = await childTitled(service, parent.id, "Child");
-    await settled(service, child.id);
-    await eventually(async () => expect(await childrenOf(service, child.id)).toHaveLength(1));
-    const grandchild = await childTitled(service, child.id, "Grandchild");
-    await settled(service, grandchild.id);
-    expect(await childrenOf(service, grandchild.id)).toEqual([]);
-    const refused = await toolStates(service, grandchild.id, "subagent");
-    expect(refused).toHaveLength(1);
-    expect(JSON.stringify(refused[0])).toContain("Subagent depth limit reached (2)");
-    const { edges } = await edgeListing(service);
-    expect(edges.map((edge) => [edge.sessionID, edge.logicalDepth]).toSorted()).toEqual(
-      [
-        [child.id, 1],
-        [grandchild.id, 2],
-      ].toSorted(),
-    );
-  } finally {
-    await service.close();
-  }
-}, 60_000);
+// No configured limit is OpenCode 2.6.0's default of 2.
+test.each([2, null])(
+  "a limit of %p allows one grandchild and refuses the next level",
+  async (depth) => {
+    const service = await shared({ subagentDepth: depth });
+    try {
+      const parent = await rootSession(service);
+      const base = modelRequests(service, "worker");
+      const launch = (description: string) => ({
+        name: "subagent",
+        args: { agent: "worker", description, prompt: "Go deeper" },
+      });
+      // child -> grandchild -> great-grandchild attempt, then each returns its answer.
+      service.worker[base] = { toolCalls: [launch("Grandchild")] };
+      service.worker[base + 1] = { toolCalls: [launch("Great-grandchild")] };
+      service.worker[base + 2] = { text: "Grandchild done" };
+      service.worker[base + 3] = { text: "Child done" };
+      expect(
+        (
+          await callTool(service.client, parent.id, "subagent", {
+            agent: "worker",
+            description: "Child",
+            prompt: "Start",
+          })
+        ).status,
+      ).toBe("completed");
+      const child = await childTitled(service, parent.id, "Child");
+      await settled(service, child.id);
+      await eventually(async () => expect(await childrenOf(service, child.id)).toHaveLength(1));
+      const grandchild = await childTitled(service, child.id, "Grandchild");
+      await settled(service, grandchild.id);
+      expect(await childrenOf(service, grandchild.id)).toEqual([]);
+      const refused = await toolStates(service, grandchild.id, "subagent");
+      expect(refused).toHaveLength(1);
+      expect(JSON.stringify(refused[0])).toContain('No tool named \\"subagent\\"');
+      const { edges } = await edgeListing(service, [parent.id, child.id, grandchild.id]);
+      expect(edges.map((edge) => [edge.sessionID, edge.logicalDepth]).toSorted()).toEqual(
+        [
+          [child.id, 1],
+          [grandchild.id, 2],
+        ].toSorted(),
+      );
+    } finally {
+      await shared.release(service);
+    }
+  },
+  60_000,
+);
 
 test("a rejected local model leaves no orphan edge, session or reservation", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     {
@@ -300,7 +317,7 @@ test("a rejected local model leaves no orphan edge, session or reservation", asy
       expect(JSON.stringify(rejected)).toContain("Invalid model");
     }
     expect(await childrenOf(service, parent.id)).toEqual([]);
-    expect((await edgeListing(service)).edges).toEqual([]);
+    expect((await treeEdges(service, parent.id)).edges).toEqual([]);
     expect(modelRequests(service, "worker")).toBe(0);
     // The rejected launch must not poison a group the caller then waits on.
     const rejected = await callTool(service.client, parent.id, "subagent", {
@@ -322,14 +339,14 @@ test("a rejected local model leaves no orphan edge, session or reservation", asy
     );
     expect(waited).toMatchObject({ group: "mixed", status: "completed" });
     expect(waited.sessions).toHaveLength(1);
-    expect((await edgeListing(service)).edges).toHaveLength(1);
+    expect((await treeEdges(service, parent.id)).edges).toHaveLength(1);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a child's model comes from the caller, then its Agent, then the parent", async () => {
-  const service = await startService({
+  const service = await shared({
     subagentDepth: 1,
     agents: { inherit: { mode: "all" } },
   });
@@ -407,14 +424,14 @@ test("a child's model comes from the caller, then its Agent, then the parent", a
     await settled(service, explicit.id);
     expect(await modelOf(explicit.id)).toBe("worker");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test.each(["general", "explore"] as const)(
   "native %s inherits the parent model when unconfigured and honors overrides",
   async (agent) => {
-    const service = await startService({
+    const service = await shared({
       subagentDepth: 1,
       nativeAgents: true,
       agents: { general: { model: "hoorse-test/relay" } },
@@ -456,7 +473,7 @@ test.each(["general", "explore"] as const)(
       const { edges } = await edgeListing(service, [parent.id]);
       expect(edges).toHaveLength(2);
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   },
   120_000,
@@ -464,7 +481,7 @@ test.each(["general", "explore"] as const)(
 
 test("a disabled Agent refuses a launch and leaves no child or edge", async () => {
   // The fixture disables native General and Explore through native config.
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     for (const agent of ["general", "explore", "no-such-agent"]) {
@@ -476,7 +493,7 @@ test("a disabled Agent refuses a launch and leaves no child or edge", async () =
       expect(refused.status).toBe("error");
     }
     expect(await childrenOf(service, parent.id)).toEqual([]);
-    expect((await edgeListing(service)).edges).toEqual([]);
+    expect((await treeEdges(service, parent.id)).edges).toEqual([]);
     // A primary Agent never runs as a subagent either.
     const primary = await callTool(service.client, parent.id, "subagent", {
       agent: "build",
@@ -487,6 +504,6 @@ test("a disabled Agent refuses a launch and leaves no child or edge", async () =
     expect(JSON.stringify(primary)).toContain("cannot run as a subagent");
     expect(await childrenOf(service, parent.id)).toEqual([]);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);

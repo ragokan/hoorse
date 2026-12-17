@@ -2,14 +2,19 @@
 //   nsh test src/ui/appearance/fonts.test.tsx
 import { platform } from "nsh";
 import { expect, open, test } from "nsh/test";
+import { codeTextStyle } from "../text";
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_FONT_STACKS,
   DEFAULT_MONO_FONT_STACK,
   DEFAULT_UI_FONT_LABEL,
   FONT_STACK_PLATFORM,
+  NO_LIGATURES,
+  NO_LIGATURES_CLASS,
+  NO_LIGATURES_STYLE,
   resolveFontStack,
 } from "./fonts";
+import { codeFontStyle } from "./store";
 
 test("stacks per platform; the Mac's is the desktop stack and a phone/tablet browser's is the system stack", () => {
   expect(DEFAULT_FONT_STACKS.ios).toEqual({ ui: "system-ui", mono: "ui-monospace" });
@@ -53,6 +58,14 @@ for (const [os, stack, mono] of [["ios", "system-ui", "ui-monospace"], ["android
     expect(code.fontWeight).toBe(400);
   });
 }
+
+test("ligatures and contextual alternates are off in the shared text and code styles", () => {
+  expect(NO_LIGATURES).toBe('"liga" 0, "clig" 0, "calt" 0, "dlig" 0');
+  expect(NO_LIGATURES_STYLE.fontFeatureSettings).toBe(NO_LIGATURES);
+  expect(codeFontStyle().fontFeatureSettings).toBe(NO_LIGATURES);
+  expect(codeTextStyle().fontFeatureSettings).toBe(NO_LIGATURES);
+  for (const tag of ["liga", "clig", "calt", "dlig"]) expect(NO_LIGATURES_CLASS).toContain(`'${tag}'_0`);
+});
 
 test("macos: the Mac keeps the web file's stacks", async () => {
   const app = await open("../gallery/entry.tsx", { platform: "macos", width: 1200, height: 800 });

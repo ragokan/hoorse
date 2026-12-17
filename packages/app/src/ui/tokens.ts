@@ -125,12 +125,32 @@ export interface InkPalette {
    */
   syntaxComment?: string;
   /**
-   * When set (Pro, Even Darker, Darkest, Pro Dark, Darker), the idle status uses this text-mixed signal and its pill a
-   * text tint (7 %) instead of the palette's yellow; without it yellow is the idle signal as in the other themes.
+   * When set (the Monokai themes), the idle status, its dot and pill use this soft yellow (`idleYellow`) instead of the
+   * palette's yellow, so idle reads as resting next to the saturated warning orange and stays apart from Done's grey;
+   * without it the palette's yellow is the idle signal (Hoorse Dark, Trustme).
    */
   idleSignal?: string;
+  /**
+   * The grey of the idle-or-neutral tokens (`statusNeutral`, `statusPillNeutral`: the Work count, the "Attention" row,
+   * the machine Swap ring) in the Monokai themes: the theme's text mixed into its page, what idle was before it took
+   * `idleSignal`'s yellow. Without it they use the palette's yellow on its 11 % tint (Hoorse Dark, Trustme), as idle did.
+   */
+  neutralSignal?: string;
   /** When true (Pro, Even Darker, Darkest, Pro Dark, Darker), selected option rows and chosen settings rows take the theme's own text tints and rings, not the accent's. */
   neutralSelection?: boolean;
+}
+
+/** How far `idleYellow` settles the palette's yellow toward the theme's resting grey. */
+const IDLE_YELLOW_SETTLE = 0.25;
+
+/**
+ * Idle's soft yellow: the Monokai palette's yellow settled 25 % toward the grey that was idle's signal (the theme's text
+ * mixed `greyMix` into its background). Less saturated than the status colours (Monokai Pro's #ffd866 keeps about
+ * 0.7 of its saturation, the orange warning 0.96), so it reads as at rest, not as a warning, and it differs from
+ * Done's grey by hue as well as lightness.
+ */
+function idleYellow(palette: MonokaiPalette, greyMix = 0.7): string {
+  return mixColor(palette.yellow, mixColor(palette.background, palette.text, greyMix), IDLE_YELLOW_SETTLE);
 }
 
 /** How far a status pill's label is mixed toward the pill's own tinted fill: a little dimmer than the status dot. */
@@ -196,7 +216,9 @@ export function buildInkColors(ink: InkPalette) {
   const warningTint = alpha(ink.orange, 0.13);
   const runningTint = alpha(ink.cyan, 0.12);
   const idleSignal = ink.idleSignal ?? ink.yellow;
-  const idleTint = ink.idleSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
+  const idleTint = alpha(idleSignal, 0.11);
+  const neutralSignal = ink.neutralSignal ?? ink.yellow;
+  const neutralTint = ink.neutralSignal ? alpha(ink.text, 0.07) : alpha(ink.yellow, 0.11);
   const mutedTint = alpha(ink.text, 0.07);
   // Selected option rows (radio / checkbox) and chosen settings rows: the accent's fill and ring normally;
   // the theme's own text tints in Pro, Even Darker, Darkest, Pro Dark and Darker, where yellow is only the accent.
@@ -270,6 +292,7 @@ export function buildInkColors(ink: InkPalette) {
     statusWarningStrongText,
     statusMerged: ink.purple,
     statusIdle: idleSignal,
+    statusNeutral: neutralSignal,
     statusRunning: ink.cyan,
     statusWarningTint: alpha(ink.orange, 0.16),
 
@@ -280,6 +303,7 @@ export function buildInkColors(ink: InkPalette) {
     statusPillRunning: pillText(ink.cyan, runningTint, surface2, foreground),
     statusPillWaiting: pillText(ink.cyan, runningTint, surface2, foreground),
     statusPillIdle: pillText(idleSignal, idleTint, surface2, foreground),
+    statusPillNeutral: pillText(neutralSignal, neutralTint, surface2, foreground),
     statusPillSuccessTint: successTint,
     statusPillDangerTint: dangerTint,
     statusPillWarningTint: warningTint,
@@ -348,15 +372,16 @@ function monokaiInk(palette: MonokaiPalette): InkPalette {
 }
 
 /**
- * A Monokai preset with text-tinted idle and selection chrome: the idle status/pill/dots use the theme's own text
- * mixed 70 % into its page, and selectionTint/selectionBorder/choiceTint use its text colour. Its background, surfaces
+ * A Monokai preset with a soft-yellow idle and text-tinted selection chrome: the idle status/pill/dots use
+ * `idleYellow`, and selectionTint/selectionBorder/choiceTint use the theme's text colour. Its background, surfaces
  * and text tint stay the theme's own (no neutral text or surfaces).
  */
 function textChromeInk(palette: MonokaiPalette): InkPalette {
   const ink = monokaiInk(palette);
   return {
     ...ink,
-    idleSignal: mixColor(ink.background, ink.text, 0.7),
+    idleSignal: idleYellow(palette),
+    neutralSignal: mixColor(ink.background, ink.text, 0.7),
     neutralSelection: true,
   };
 }
@@ -380,37 +405,39 @@ const hoorseDarkInk: InkPalette = {
 
 /**
  * Monokai Pro Dark: Pro's palette on the neutral #222222 page with neutral #fcfcfc text. Its chrome stays neutral:
- * the idle status and pill are greys (not the yellow accent) and selected-option rows take neutral fills/rings;
- * yellow stays only as the accent (primary fills, active toggles, focus, links, brand tick).
+ * selected-option rows take neutral fills/rings, and the idle status is the soft `idleYellow`, not the accent's full
+ * yellow (the accent stays on primary fills, active toggles, focus, links, brand tick).
  */
 const proDarkInk: InkPalette = {
   ...monokaiInk(MONOKAI_PALETTES.proDark),
-  idleSignal: mixColor(MONOKAI_PALETTES.proDark.background, MONOKAI_PALETTES.proDark.text, 0.7),
+  idleSignal: idleYellow(MONOKAI_PALETTES.proDark),
+  neutralSignal: mixColor(MONOKAI_PALETTES.proDark.background, MONOKAI_PALETTES.proDark.text, 0.7),
   neutralSelection: true,
 };
 
 /**
  * Monokai Pro Darker (the app default): Spectrum on #1e1e1e with neutral #f4f4f4 text, neutral #8a8a8a muted
- * text and neutral idle/selection chrome; syntax comments keep Spectrum's #8b888f and yellow stays only the accent.
+ * text and neutral selection chrome; syntax comments keep Spectrum's #8b888f and yellow stays only the accent.
  */
 const darkerInk: InkPalette = {
   ...monokaiInk(MONOKAI_PALETTES.darker),
   dimmed: "#8a8a8a",
   syntaxComment: MONOKAI_PALETTES.darker.dimmed2,
-  idleSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
+  idleSignal: idleYellow(MONOKAI_PALETTES.darker),
+  neutralSignal: mixColor(MONOKAI_PALETTES.darker.background, MONOKAI_PALETTES.darker.text, 0.7),
   neutralSelection: true,
 };
 
-/** Monokai Pro, Even Darker and Darkest: own tint and surfaces, text-tinted idle and selection chrome. */
+/** Monokai Pro, Even Darker and Darkest: own tint and surfaces, soft-yellow idle and text-tinted selection chrome. */
 const proInk = textChromeInk(MONOKAI_PALETTES.pro);
 const evenDarkerInk = textChromeInk(MONOKAI_PALETTES.evenDarker);
 /**
- * Monokai Pro Darkest's idle mix is one step lighter than the other two (0.74, not 0.7): its idle pill label keeps
- * 4.6 : 1 on surface2, the lightest surface it sits on (4.5 : 1 at 0.7).
+ * Monokai Pro Darkest's neutral grey is one step lighter than the other two (0.74, not 0.7): the Work count's label
+ * keeps 4.6 : 1 on surface2, the lightest surface it sits on (4.5 : 1 at 0.7).
  */
 const darkestInk: InkPalette = {
   ...textChromeInk(MONOKAI_PALETTES.darkest),
-  idleSignal: mixColor(MONOKAI_PALETTES.darkest.background, MONOKAI_PALETTES.darkest.text, 0.74),
+  neutralSignal: mixColor(MONOKAI_PALETTES.darkest.background, MONOKAI_PALETTES.darkest.text, 0.74),
 };
 
 export type ThemePreference =
@@ -454,7 +481,7 @@ export function isThemePreference(value: unknown): value is ThemePreference {
 // ---------------------------------------------------------------------------
 
 // The names live in core so the host palette uses the same list; the colours stay here (theme tokens).
-export { DEFAULT_IDENTITY_COLOR_NAMES, IDENTITY_COLOR_NAMES, type DefaultIdentityColorName, type IdentityColorName } from "../core/model/identity-colors";
+export { DEFAULT_IDENTITY_COLOR_NAMES, IDENTITY_COLOR_NAMES, type IdentityColorName } from "../core/model/identity-colors";
 
 export const IDENTITY_FOREGROUND_DARK: Record<IdentityColorName, string> = {
   // Exact colours kept as-is: stored host colours and projects name them.

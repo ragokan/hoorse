@@ -7,7 +7,7 @@ import { warmUp } from "../../testing/warm-up";
 await warmUp("./entry.tsx", { platform: "macos", width: 1200, height: 800 });
 
 async function openGallery(page: string): Promise<App> {
-  const app = await open("./entry.tsx", { platform: "macos", width: 1200, height: 800 });
+  const app = await open("./entry.tsx", { clock: {}, platform: "macos", width: 1200, height: 800 });
   await app.waitFor("id:page-typography");
   await app.press(`id:nav-${page}`);
   await app.waitFor(`id:page-${page}`);

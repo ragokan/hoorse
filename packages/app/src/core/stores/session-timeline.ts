@@ -512,13 +512,14 @@ export class SessionTimeline {
   }
 
   /**
-   * The composer's "Move to background" offer, tracked: the shells the running assistant message
-   * waits on, once the first has run for 3 seconds by the host's execution clock, or after at most
-   * 3 seconds here when the host's clock is ahead. Null otherwise. The app reads it only while the
-   * session runs and is writable; `host.moveToBackground` acts on it.
+   * The composer's "Move to background" offer, tracked: the shells and Code Mode scripts the running
+   * assistant message waits on, once the first has run for 3 seconds by the host's execution clock, or
+   * after at most 3 seconds here when the host's clock is ahead (a script waits out a pending
+   * permission). Null otherwise. The app reads it only while the session runs and is writable;
+   * `host.moveToBackground` acts on it.
    */
   readonly backgroundCommand: Accessor<BlockingCommand | null> = () => {
-    const command = blockingCommand(this.messages());
+    const command = blockingCommand(this.messages(), { permissionPending: this.permissions().length > 0 });
     const ready = this.commandReady();
     if (!command) {
       if (this.commandKey !== null) {
@@ -936,10 +937,16 @@ export class SessionTimeline {
     }
   }
 
-  /** Shows a prompt the client just sent before its event arrives (idempotent by id). */
+  /**
+   * Shows a prompt the client just sent before its event arrives (idempotent by id). A prompt that is
+   * a loaded message but no longer pending was already delivered (its events beat the send's reply, as
+   * they can over a phone link): queuing it again would leave it queued, where rewind skips it.
+   */
   admit(item: InboxItem) {
     if (this.disposed) return;
-    this.setState(admitInboxItem(this.stateSignal(), item));
+    const state = this.stateSignal();
+    if (!state.pending.some((entry) => entry.id === item.id) && state.messages.some((message) => message.id === item.id)) return;
+    this.setState(admitInboxItem(state, item));
   }
 
   /** Applies one event (exported for tests and fixtures). */

@@ -226,41 +226,19 @@ test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference 
   again.dispose();
 });
 
-test("Appearance: Font weight sits under the sizes with 0 chosen, saves its step and survives a reload", async () => {
+test("Appearance: no Font weight row; an old saved offset is ignored and other saved settings stay", async () => {
   const base = at("appearance");
-  const app = await open(ENTRY, base);
-  await app.waitFor("id:appearance-weight");
-  const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
-  expect(top("appearance-code-size-row") < top("appearance-weight-row")).toBe(true);
-  expect(app.texts()).toContain("Font weight");
-  for (const id of ["minus100", "minus50", "zero", "plus50", "plus100"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(1);
-  expect(settings(app).fontWeightOffset).toBeUndefined();
-  await app.press("id:appearance-weight-plus50");
-  await app.waitUntil(() => settings(app).fontWeightOffset === 50);
-  await app.press("id:appearance-weight-minus100");
-  await app.waitUntil(() => settings(app).fontWeightOffset === -100);
-  const stored = app.storage()["@hoorse:app-settings"];
+  const saved = JSON.stringify({ fontWeightOffset: -100, uiBaseFontSize: 16, theme: "monokaiDarker" });
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": saved } });
+  await app.waitFor("id:appearance-theme-row");
+  expect(app.texts()).not.toContain("Font weight");
+  expect(app.count("id:appearance-weight")).toBe(0);
+  expect(app.count("id:appearance-weight-row")).toBe(0);
+  // The old saved offset changes no weight: the theme row's book label draws 400, the default.
+  expect(app.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(400);
+  expect(app.spanStyle("text:Used for navigation, controls, and labels").fontWeight).toBe(400);
+  expect(settings(app)).toMatchObject({ uiBaseFontSize: 16, theme: "monokaiDarker" });
   app.dispose();
-
-  const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
-  await again.waitFor("id:appearance-weight");
-  expect(JSON.parse(stored!).fontWeightOffset).toBe(-100);
-  expect(again.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(350);
-  await again.press("id:appearance-weight-zero");
-  await again.waitUntil(() => settings(again).fontWeightOffset === 0);
-  again.dispose();
-});
-
-test("Appearance: a saved weight off a step rounds to one, and junk reads as 0", async () => {
-  const base = at("appearance");
-  const open1 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ fontWeightOffset: 30 }) } });
-  await open1.waitFor("id:appearance-weight");
-  expect(open1.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(500);
-  open1.dispose();
-  const open2 = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": JSON.stringify({ fontWeightOffset: "heavy" }) } });
-  await open2.waitFor("id:appearance-weight");
-  expect(open2.spanStyle("text:Font weight >> nth=0").fontWeight).toBe(450);
-  open2.dispose();
 });
 
 test("Appearance: an unknown saved chat width reads as Standard", async () => {
@@ -381,6 +359,36 @@ test("Appearance: sizes commit on Return, clamped; junk goes back", async () => 
   await app.submit("id:appearance-content-size");
   expect(app.value("id:appearance-content-size")).toBe("15.5");
   app.dispose();
+});
+
+test("Appearance: the Work card size follows the Code size row, 16 on the Mac, clamped to 12 to 21 and saved", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-work-size");
+  expect(app.shows("text:Work card size")).toBe(true);
+  expect(app.shows("text:Used for the Work card: needs, links and repositories")).toBe(true);
+  // It sits right after Code size, the last size row in Fonts.
+  const y = (id: string) => app.layout(id)?.y ?? 0;
+  expect(y("id:appearance-work-size-row")).toBeGreaterThan(y("id:appearance-code-size-row"));
+  expect(y("id:appearance-work-size-row")).toBeGreaterThan(y("id:appearance-content-size-row"));
+  expect(app.value("id:appearance-work-size")).toBe("16");
+  await app.clear("id:appearance-work-size");
+  await app.type("id:appearance-work-size", "30");
+  await app.submit("id:appearance-work-size");
+  await app.waitUntil(() => app.value("id:appearance-work-size") === "21");
+  await app.waitUntil(() => settings(app).workFontSize === 21);
+  await app.clear("id:appearance-work-size");
+  await app.type("id:appearance-work-size", "8");
+  await app.submit("id:appearance-work-size");
+  await app.waitUntil(() => settings(app).workFontSize === 12);
+  // The other sizes did not move.
+  expect(app.value("id:appearance-ui-size")).toBe("15");
+  expect(app.value("id:appearance-code-size")).toBe("15");
+  app.dispose();
+  // The phone's default is 15.
+  const phone = await open(ENTRY, { ...at("appearance"), platform: "android" });
+  await phone.waitFor("id:appearance-work-size");
+  expect(phone.value("id:appearance-work-size")).toBe("15");
+  phone.dispose();
 });
 
 test("Appearance: a comma decimal separator enters half sizes in the size fields", async () => {
@@ -674,9 +682,11 @@ test("phone: the root is the list of islands; a page pushes over it and Back ret
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   expect(app.count("id:settings-section-general")).toBe(0);
-  // No bundled fonts on the phone: it draws the system font, so there is no font choice to show.
-  expect(app.count("id:appearance-ui-font-row")).toBe(0);
-  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  // Android ships the bundled fonts: the font rows show with the Default label "System".
+  expect(app.count("id:appearance-ui-font-row")).toBe(1);
+  expect(app.count("id:appearance-code-font-row")).toBe(1);
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
   expect(app.shows("id:appearance-ui-size-row")).toBe(true);
   // The chat column is the whole phone width: the wide-layout Chat width row is hidden on compact.
   expect(app.count("id:appearance-chat-width-row")).toBe(0);
@@ -812,11 +822,11 @@ test("the Mac's host picker menu keeps its 36 pt rows on a 36 pitch, 116 tall, f
 });
 
 
-test("weights: appearance labels and hints are 450, section labels stay 550", async () => {
+test("weights: appearance labels and hints are 400, section labels are 500", async () => {
   const app = await open(ENTRY, at("appearance"));
   await app.waitFor("id:appearance-theme-row");
-  expect(app.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(450);
-  expect(app.spanStyle("text:Used for navigation, controls, and labels").fontWeight).toBe(450);
-  expect(app.spanStyle("text:THEME").fontWeight).toBe(550);
+  expect(app.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight).toBe(400);
+  expect(app.spanStyle("text:Used for navigation, controls, and labels").fontWeight).toBe(400);
+  expect(app.spanStyle("text:THEME").fontWeight).toBe(500);
   app.dispose();
 });

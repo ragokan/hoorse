@@ -1,7 +1,6 @@
 // Session status, attention and rollup. The per-node bucket logic (display and quietness) is
 // `nodeOwnBucket` / `nodeOwnQuietness` below; the rollup is in stores/sidebar.ts.
 import { isParentQuestion } from "@hoorse/protocol/question-audience";
-import { readWork } from "@hoorse/protocol/work";
 import type { FormInfo, PermissionRequest, SessionInfo, SessionStatus } from "../types";
 
 export type ActivityState = "needs_input" | "running" | "usage_limited" | "failed" | "attention";
@@ -30,7 +29,7 @@ export interface StatusModel {
 
 /** The app's status badge model: bucket, label ("Working", "Waiting", "Done"…), icon and tone. */
 const STATUS_MODEL_BY_BUCKET: Record<StatusBucket, StatusModel> = {
-  needs_input: { bucket: "needs_input", label: "Needs input", variant: "warning", icon: "alert", tone: "warning" },
+  needs_input: { bucket: "needs_input", label: "Needs You", variant: "warning", icon: "alert", tone: "warning" },
   failed: { bucket: "failed", label: "Failed", variant: "error", icon: "x", tone: "danger" },
   usage_limited: { bucket: "usage_limited", label: "Usage limited", variant: "warning", icon: "alert", tone: "warning" },
   attention: { bucket: "attention", label: "Ready to review", variant: "success", icon: "check", tone: "success" },
@@ -73,7 +72,7 @@ export const STATUS_GROUP_ORDER: readonly StatusBucket[] = [
 ];
 
 export const STATUS_LABELS: Record<StatusBucket, string> = {
-  needs_input: "Needs input",
+  needs_input: "Needs You",
   failed: "Failed",
   usage_limited: "Usage limited",
   attention: "Ready to review",
@@ -191,11 +190,6 @@ export function questionInput(forms: readonly FormInfo[] | undefined, delegated:
   return { human: (forms?.length ?? 0) - routed, waitingForParent: routed > 0 };
 }
 
-/** Whether the session's own work record (owner-gated; a copied record reads as none) holds an open needs_user item. */
-export function workNeedsUser(session: Pick<SessionInfo, "id" | "metadata">): boolean {
-  return (readWork(session)?.needs.length ?? 0) > 0;
-}
-
 /** A failed session's pool usage limit; `retryAt` when the pool said. */
 export interface SessionUsageLimit {
   retryAt: number | null;
@@ -214,12 +208,9 @@ export function sessionActivity(input: {
   questionAudience?: QuestionAudience;
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
-  /** `false` leaves an open needs_user item out: a nested child's item is its own, not the Dock's or a folder's count. */
-  countNeedsUser?: boolean;
 }): ActivityState | null {
   const forms = questionInput(input.forms, input.questionAudience);
-  const needsUser = input.countNeedsUser !== false && workNeedsUser(input.session);
-  if (input.permissions?.length || forms.human || needsUser) return "needs_input";
+  if (input.permissions?.length || forms.human) return "needs_input";
   if (forms.waitingForParent) return "running";
   if (input.status?.type === "busy" || input.status?.type === "retry") return "running";
   if (input.session.outcome === "failed" && (input.usageLimited || input.usageLimit)) return "usage_limited";
@@ -351,11 +342,6 @@ export interface StatusSources {
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
   questionAudience?: QuestionAudience;
-  /**
-   * `false` leaves an open needs_user item out of the bucket a parent rolls up (`rollupBuckets`). The session's
-   * own row still shows it.
-   */
-  countNeedsUser?: boolean;
 }
 
 /**
@@ -374,7 +360,6 @@ export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, source
     questionAudience: sources.questionAudience,
     usageLimited: quiet ? undefined : sources.usageLimited,
     usageLimit: quiet ? undefined : sources.usageLimit,
-    countNeedsUser: sources.countNeedsUser,
   });
   // A nested child with a failed outcome marks itself failed (it has no unread of its own).
   const childFailed = !quiet && nested && session.outcome === "failed";
@@ -391,11 +376,9 @@ export function nodeOwnQuietness(session: SessionInfo, nested: boolean, sources:
   return nodeOwnStatusModel(session, nested, sources, true).bucket;
 }
 
-/** Whether the session waits on a person: a permission, a human (not parent-routed) question or an open needs_user item. */
-export function nodeNeedsInput(
-  sources: Pick<StatusSources, "permissions" | "forms" | "questionAudience"> & { needsUser?: boolean },
-): boolean {
-  return !!sources.permissions?.length || questionInput(sources.forms, sources.questionAudience).human > 0 || sources.needsUser === true;
+/** Whether the session waits on a person: a permission or a human (not parent-routed) question. An open needs_user item is Attention, not a wait. */
+export function nodeNeedsInput(sources: Pick<StatusSources, "permissions" | "forms" | "questionAudience">): boolean {
+  return !!sources.permissions?.length || questionInput(sources.forms, sources.questionAudience).human > 0;
 }
 
 /**

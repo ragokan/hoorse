@@ -24,18 +24,31 @@ export interface ContextModel {
   readonly providerID: string;
   readonly id: string;
   readonly limit: { readonly context?: number };
+  readonly cost?: readonly { readonly cache: { readonly read: number; readonly write: number } }[];
 }
 
+export interface ContextFigures {
+  readonly tokens: number;
+  readonly percent: number | undefined;
+  /** The last step's prompt-cache hit; absent when the model shows no sign of caching. */
+  readonly cacheHitPercent: number | undefined;
+  /** The model caches, but the last step read nothing from the cache. */
+  readonly coldStart: boolean;
+}
+
+const caches = (tokens: Tokens | undefined) =>
+  (tokens?.cache.read ?? 0) > 0 || (tokens?.cache.write ?? 0) > 0;
+
 /**
- * The built-in Context section's figures (OpenCode 2.5.1): the tokens of the last assistant message
- * since the last completed compaction and before a staged revert, and their share of that model's
- * context window.
+ * The built-in Context section's figures (OpenCode 2.6.0's `contextUsage`): the tokens of the last
+ * assistant message since the last completed compaction and before a staged revert, their share of
+ * that model's context window, and that step's prompt-cache hit when the model caches.
  */
 export function contextFigures(
   messages: readonly ContextMessage[],
   models: readonly ContextModel[] | undefined,
   revertMessageID: string | undefined,
-): { tokens: number; percent: number | undefined } | undefined {
+): ContextFigures | undefined {
   const revert = revertMessageID ? messages.findIndex((m) => m.id === revertMessageID) : -1;
   if (revertMessageID && revert === -1) return undefined;
   const end = revert === -1 ? messages.length : revert;
@@ -54,7 +67,25 @@ export function contextFigures(
     (m) => m.providerID === last.model?.providerID && m.id === last.model?.id,
   );
   const limit = model?.limit.context;
-  return { tokens, percent: limit ? Math.round((tokens / limit) * 100) : undefined };
+  const cached =
+    caches(last.tokens) ||
+    messages.some((m) => m.type === "assistant" && caches(m.tokens)) ||
+    Boolean(model?.cost?.some((tier) => tier.cache.read > 0 || tier.cache.write > 0));
+  const read = Math.max(0, cache.read);
+  const prompt = Math.max(0, input) + read + Math.max(0, cache.write);
+  return {
+    tokens,
+    percent: limit ? Math.round((tokens / limit) * 100) : undefined,
+    cacheHitPercent: cached ? hitPercent(read, prompt) : undefined,
+    coldStart: cached && prompt > 0 && read === 0,
+  };
+}
+
+/** `read` of `prompt` as a percent, with one decimal between 99 and 100 so a warm cache never reads as 100. */
+function hitPercent(read: number, prompt: number) {
+  if (prompt <= 0) return undefined;
+  const raw = (read / prompt) * 100;
+  return raw >= 99 && raw < 100 ? Math.floor(raw * 10) / 10 : Math.round(raw);
 }
 
 /** A figure's tone: quiet, warning orange, the bolder orange, or danger red. */

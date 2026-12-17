@@ -41,7 +41,7 @@ test("the sidebar lists Dashboard first, then agents with icons and status, and 
   expect(notes.y).toBeLessThan(footer.y);
   expect(app.accessibility("id:trustme-sidebar-dashboard")?.selected).toBe(true);
   expect(app.accessibility("id:trustme-agent-row-aurora")?.label).toBe("Aurora Helper, Idle");
-  expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, Needs input");
+  expect(app.accessibility("id:trustme-agent-row-harbor-api")?.label).toBe("Harbor Assistant, Needs You");
   expect(app.accessibility("id:trustme-agent-row-signal-lab")?.label).toBe("Signal Lab, Working");
   expect(app.shows("id:trustme-agent-row-aurora >> id:project-icon-fallback")).toBe(true);
   expect(app.shows("id:trustme-agent-row-signal-lab >> id:project-icon-image")).toBe(true);

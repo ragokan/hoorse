@@ -3,7 +3,7 @@ import type { AutomationInfo } from "@opencode/client";
 import { describeAction, describeCron, describeTrigger, formatRunTime, latestRunChild } from "./format";
 import { ApiError } from "../../api";
 import { extReady, until } from "../test-support";
-import { automationListView, canManageAutomation, hostAutomations, isAutomationsDisabled } from "./store";
+import { automationListView, canEditAutomation, canManageAutomation, hostAutomations, isAutomationsDisabled } from "./store";
 
 describe("automations format", () => {
   const base: AutomationInfo = {
@@ -127,6 +127,28 @@ describe("automations store", () => {
       expect((await automations.get("aut_fx_standup")).status).toBe("active");
       await automations.remove("aut_fx_release");
       await until(() => !list.data()!.some((entry) => entry.id === "aut_fx_release"), "the deleted row");
+      release();
+      core.dispose();
+    });
+
+    test("edits in place with only the fields it carries, and needs manage and write", async () => {
+      const { core, host, ext } = await extReady();
+      const automations = hostAutomations(host);
+      const list = automations.list();
+      const release = list.retain();
+      await until(() => list.phase() === "ready", "the list");
+      const before = await automations.get("aut_fx_standup");
+      const updated = await automations.update("aut_fx_standup", { name: "Daily notes", expires: "2027-01-01T00:00:00Z" });
+      expect(updated).toMatchObject({ id: "aut_fx_standup", name: "Daily notes", runCount: 12, sessionID: before.sessionID, trigger: before.trigger });
+      expect(updated.expires).toBe(Date.parse("2027-01-01T00:00:00Z"));
+      await until(() => list.data()!.find((entry) => entry.id === "aut_fx_standup")?.name === "Daily notes", "the renamed row");
+      expect((await automations.update("aut_fx_standup", { expires: false })).expires).toBeUndefined();
+      expect(canEditAutomation(host)).toBe(true);
+      for (const grants of [["automation.manage"], ["session.write"], ["session.read"]]) {
+        ext.daemon.grants.set(grants);
+        expect(canEditAutomation(host)).toBe(false);
+        await expect(automations.update("aut_fx_standup", { name: "No" })).rejects.toThrow("Cannot edit automations on this host");
+      }
       release();
       core.dispose();
     });

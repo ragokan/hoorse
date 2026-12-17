@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { startService, type Fixture } from "./fixture-service.js";
+import { type Fixture } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callRPC, toolValue } from "./fixture-rpc.js";
 import { callTool } from "./fixture-tools.js";
 import {
@@ -12,6 +13,8 @@ import {
   settled,
 } from "./subagent-fixture.js";
 import { eventually } from "../../test-utils/fixtures";
+
+const shared = sharedServices();
 
 /**
  * A session that starts a background shell job and ends its turn is idle to `session.active`: native
@@ -32,7 +35,7 @@ const settlement = (service: Fixture, sessionID: string) =>
   callRPC(service, "sessions.settlement", { sessionID });
 
 test("a native child with a running background job keeps its root running until the job ends", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const root = await finishedRoot(service);
     const child = await service.client.session.create({
@@ -53,12 +56,12 @@ test("a native child with a running background job keeps its root running until 
     await eventually(async () => expect(await settlement(service, root.id)).toEqual(done));
     expect(await runningJobs(service, child.id)).toEqual([]);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a background job on the root itself is running work", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const root = await finishedRoot(service);
     expect(await settlement(service, root.id)).toEqual(done);
@@ -70,12 +73,12 @@ test("a background job on the root itself is running work", async () => {
     await job.release();
     await eventually(async () => expect(await settlement(service, root.id)).toEqual(done));
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a background Code Mode job on an idle descendant keeps the tree running", async () => {
-  const service = await startService({ fullCodeMode: true });
+  const service = await shared({ fullCodeMode: true });
   const release = Promise.withResolvers<void>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -112,19 +115,19 @@ test("a background Code Mode job on an idle descendant keeps the tree running", 
   } finally {
     release.resolve();
     await server.stop(true);
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("the job list is global: a child that moved to another folder still holds its root", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const root = await finishedRoot(service);
     const child = await service.client.session.create({
       parentID: root.id,
       location: { directory: service.directory },
     });
-    const elsewhere = join(service.root, "elsewhere");
+    const elsewhere = join(service.directory, "elsewhere");
     await mkdir(elsewhere);
     await service.client.session.move({
       sessionID: child.id,
@@ -144,12 +147,12 @@ test("the job list is global: a child that moved to another folder still holds i
     await job.release();
     await eventually(async () => expect(await settlement(service, root.id)).toEqual(done));
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a local subagent_status reads a child with only a background job as running", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const root = await finishedRoot(service);
     const child = await service.client.session.create({
@@ -169,6 +172,6 @@ test("a local subagent_status reads a child with only a background job as runnin
     await job.release();
     await eventually(async () => expect(await read()).toMatchObject({ running: false }));
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);

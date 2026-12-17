@@ -214,12 +214,11 @@ function AddBackupRouteSheet(props: { host: HostStore; onClose: () => void }) {
   const failure = signal<string | null>(null);
   const issue = (field: keyof BackupRouteDraft) =>
     attempted() || touched()[field] ? (backupRouteIssues(draft())[field] ?? null) : null;
-  const edit = (field: keyof BackupRouteDraft) => (value: string) =>
-    batch(() => {
-      draft.set({ ...draft(), [field]: value });
-      touched.set({ ...touched(), [field]: true });
-      failure.set(null);
-    });
+  const edit = (field: keyof BackupRouteDraft) => (value: string) => {
+    draft.set({ ...draft(), [field]: value });
+    touched.set({ ...touched(), [field]: true });
+    failure.set(null);
+  };
   const submit = () => {
     if (pending()) return;
     attempted.set(true);

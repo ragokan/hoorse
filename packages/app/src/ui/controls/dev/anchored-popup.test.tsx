@@ -3,7 +3,7 @@
 import { expect, open, test, type App } from "nsh/test";
 import { roomOnSide, staticAnchorRect } from "../anchored-popup";
 
-const WINDOW = { platform: "macos" as const, width: 800, height: 600 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 800, height: 600 };
 const ANCHOR = { x: 40, y: 200, width: 120, height: 24 };
 const near = (a: number, b: number, slack = 1) => Math.abs(a - b) <= slack;
 

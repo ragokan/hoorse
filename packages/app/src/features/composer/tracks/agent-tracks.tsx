@@ -4,8 +4,8 @@
 // A subagent never has a sidebar row, so it opens in the side panel (`openSessionInSidePanel`);
 // the shell opens its route until the session feature registers the "session" tab kind.
 import { computed, effect, signal, untracked, View } from "nsh";
-import { actionErrorMessage, appDataActive, openSessionInSidePanel, usePageShown } from "../../../app";
-import { composerTracks, type HostStore, type SessionTimeline } from "../../../core";
+import { openSessionInSidePanel, usePageShown } from "../../../app";
+import type { HostStore, SessionTimeline } from "../../../core";
 import { type ArchiveFinishedStatus, archiveFinishedSubagents, archiveSubagent } from "../archive";
 import { ensureArchived } from "../../history/archived";
 import { BackgroundWorkPill, createBackgroundWork } from "./background";
@@ -16,7 +16,9 @@ import { FolderDiffStatPill, useVisibleFolderDiffStat } from "./diff-stat";
 import { ComposerMcpControl, composerMcpFolder, mcpVisible, retainComposerMcp } from "./mcp";
 import { ParentAgentPill } from "./parent";
 import { finishedSubagents, subagentRows, SubagentsTrack } from "./subagents";
+import { createSessionTasks } from "./session-tasks";
 import { AgentTaskList } from "./tasks";
+import { WorkPill } from "./work";
 
 export function AgentTracks(props: {
   host: () => HostStore | undefined;
@@ -31,34 +33,24 @@ export function AgentTracks(props: {
   onMoveToBackground: () => void;
   /** The row shows or hides: the transcript's bottom clearance follows it. */
   onVisibleChange?: (visible: boolean) => void;
+  /** The tasks show in the Work column instead (a wide window): no pill, and no read of them here. */
+  tasksInWork?: () => boolean;
+  /** The compact layout's Work pill: shown while the root session's Work card has at least one need. */
+  workPill?: () => boolean;
+  /** A press of the Work pill: opens the side-panel sheet on the Work tab. */
+  onOpenWork?: () => void;
 }) {
   const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
   const directory = () => info()?.location.directory ?? "";
 
-  const todos = computed(() => props.host()?.sessionTodos(props.sessionId));
-  // The source starts the full-history scan after first paint, seeding it from the stream.
-  effect(() => {
-    const history = todos();
-    if (!history || !appDataActive()) return;
-    let release: (() => void) | undefined;
-    const timer = setTimeout(() => { release = history.retain(); }, 1500);
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
+  // The Work column has them on a wide window (`tasksInWork`): this source then reads nothing and the pill is not drawn.
+  const tasks = createSessionTasks({
+    host: () => props.host(),
+    sessionId: () => props.sessionId,
+    timeline: () => props.timeline,
+    enabled: () => !props.tasksInWork?.(),
   });
-  const taskState = () => todos()?.state();
-  const tasks = computed(() => {
-    const loaded = taskState()?.data;
-    if (loaded) return loaded;
-    const stream = props.timeline?.stream();
-    return stream ? composerTracks([...stream.items, ...stream.head]).tasks : undefined;
-  });
-  const taskError = () => {
-    const state = taskState();
-    return state?.phase === "error" ? actionErrorMessage(state.error) : undefined;
-  };
 
   const rows = computed(() => {
     const host = props.host();
@@ -102,11 +94,11 @@ export function AgentTracks(props: {
   const diffStat = gitPill.stat;
 
   const visible = () =>
+    !!props.workPill?.() ||
     props.backgroundCommandCount > 0 ||
     parentId() !== null ||
     rows().length > 0 ||
-    !!tasks()?.length ||
-    !!taskError() ||
+    tasks.visible() ||
     archiveStatus().kind !== "idle" ||
     work.rows().length > 0 ||
     !!diffStat() ||
@@ -133,12 +125,15 @@ export function AgentTracks(props: {
           </If>
         }
       >
+        <If when={props.workPill?.()}>
+          <WorkPill onPress={() => props.onOpenWork?.()} />
+        </If>
         <If when={parentId()}>
           {(parent) => (
             <If when={props.host()}>{(host) => <ParentAgentPill host={host()} hostId={props.hostId} parentId={parent()} />}</If>
           )}
         </If>
-        <AgentTaskList tasks={tasks()} error={taskError()} onRetry={() => void todos()?.refresh()} />
+        <AgentTaskList tasks={tasks.tasks()} error={tasks.error()} onRetry={tasks.retry} />
         <SubagentsTrack
           rows={rows()}
           archiveFinishedStatus={archiveStatus()}

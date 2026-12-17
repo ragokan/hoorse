@@ -11,7 +11,7 @@ const NOTIFICATIONS = {
   },
   "session.execution.failed": { title: "Session failed", body: "Encountered an error." },
   "permission.asked": { title: "Permission requested", body: "Permission requested." },
-  "form.created": { title: "Needs input", body: "Question asked." },
+  "form.created": { title: "Needs You", body: "Question asked." },
 } as const;
 const SessionEvent = type({
   sessionID: "string > 0",

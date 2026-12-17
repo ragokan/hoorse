@@ -8,7 +8,7 @@ import type {
 import type { OpenCodeScope } from "../../packages/server/src/opencode/scope";
 import { OWNER_PERMISSIONS } from "../../packages/server/src/server/authorization/index";
 import { AccessCerts, verifyAccess } from "./access";
-import { AgentError, Agents, type AgentsBackend } from "./agents";
+import { AgentError, Agents, record, type AgentsBackend } from "./agents";
 import { serveTunnelHttp } from "./http";
 import { People, type Person } from "./people";
 
@@ -20,12 +20,6 @@ export interface TrustmeExtensionOptions {
   /** The instance root, e.g. ~/.trustme (people and agents under daemon/, the web shell under web/). */
   root: string;
   certs?: AccessCerts;
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }
 
 /** The daemon's own OpenCode calls, made with its own authority (no scope). */

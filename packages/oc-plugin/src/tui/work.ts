@@ -1,8 +1,9 @@
-// The Work part of the TUI sidebar: Needs you (the session's `needs_user` items plus native pending
+// The Work part of the TUI sidebar: Attention (the session's `needs_user` items plus native pending
 // permissions, forms and the last run error), Links (live state from `work.state`) and Repository.
-// Pure row layout lives in work-rows.ts; this file turns rows into nodes on the Dom interface,
-// polls `work.state` every 30 s while the shown session has links or a repository and plays the
-// attention sound when a need appears after mount.
+// A root session's own only: a subagent has no Work card, so nothing is drawn, read or polled for it.
+// Pure row layout lives in work-rows.ts; this file turns rows into nodes on the Dom interface and
+// polls `work.state` every 30 s while the shown session has links or a repository. A new need draws
+// no notification and plays no sound.
 import type { Plugin } from "@opencode/plugin/tui";
 import { WorkStateRpc } from "../work/rpc";
 import { NeedsResolveRpc } from "./work-rpc";
@@ -107,7 +108,7 @@ export function openUrl(url: string): void {
   } catch {}
 }
 
-/** Pending permissions, forms and the last run error of a session as Needs you entries. */
+/** Pending permissions, forms and the last run error of a session as Attention entries. */
 export function nativeNeeds(
   context: Pick<Plugin.Context, "data">,
   sessionID: string,
@@ -218,9 +219,7 @@ export function createWorkSidebar(
   const inFlight = new Set<string>();
   const seen = new Map<string, number>();
   const errors: Record<string, string> = {};
-  const mountedNeeds = new Map<string, Set<string>>();
   const lastPolled = new Set<string>();
-  let sawFirst = false;
   const stopErrors = [
     context.data.on("session.execution.failed", ({ data }) => {
       errors[data.sessionID] = data.error.message || data.error.type;
@@ -274,29 +273,12 @@ export function createWorkSidebar(
   }
   const stopPolling = (options.every ?? every)(tick, WORK_POLL_MS);
 
-  function attention(sessionID: string, added: boolean) {
-    if (!added || !sawFirst) return;
-    const session = context.data.session.get(sessionID);
-    void Promise.resolve(
-      context.attention?.notify({
-        title: session?.title,
-        message: "Needs you",
-        notification: session?.parentID === undefined ? { when: "blurred" } : false,
-        sound: { name: "question", when: "always" },
-      }),
-    ).catch(() => {});
-  }
-
   function activate(action: RowAction) {
     if (action.kind === "url") {
       open(action.url);
       return;
     }
     if (action.kind === "session") {
-      navigate(action.sessionID);
-      return;
-    }
-    if (!action.own) {
       navigate(action.sessionID);
       return;
     }
@@ -348,62 +330,21 @@ export function createWorkSidebar(
     void poll(current);
   }
 
-  /** needs_user items of the shown session's native descendants: clicking one opens that session. */
-  function descendantNeeds(sessionID: string): NeedEntry[] {
-    const family = context.data.session.family?.(sessionID) ?? [];
-    const out: NeedEntry[] = [];
-    for (const id of family) {
-      if (id === sessionID) continue;
-      const record = recordOf(id);
-      if (!record) continue;
-      const source = context.data.session.get(id)?.title;
-      for (const need of record.needs)
-        out.push({
-          key: `need:${id}:${need.id}`,
-          title: source ? `${need.title} · ${source}` : need.title,
-          created: need.created,
-          action: { kind: "need", sessionID: id, needID: need.id, own: false },
-        });
-    }
-    return out;
-  }
-
-  /** Returns true when a need appeared after this session's first drawn state. */
-  function watchNeeds(
-    current: string,
-    record: WorkRecord | null,
-    native: readonly NeedEntry[],
-  ): boolean {
-    // Only needs_user items sound the question alert: native permissions, forms and errors have
-    // their own host prompts. Descendant needs carry a `need:` key.
-    const ids = new Set<string>([
-      ...(record?.needs ?? []).map((need) => need.id),
-      ...native.filter((entry) => entry.action?.kind === "need").map((entry) => entry.key),
-    ]);
-    const before = mountedNeeds.get(current);
-    if (!before) {
-      mountedNeeds.set(current, ids);
-      return false;
-    }
-    let added = false;
-    for (const needID of ids)
-      if (!before.has(needID)) {
-        before.add(needID);
-        added = true;
-      }
-    for (const needID of before) if (!ids.has(needID)) before.delete(needID);
-    return added;
-  }
-
   function view(sessionID: () => string) {
     let shownKey: string | undefined;
     let shownTheme: string | undefined;
     let nodes: object[] = [];
     return () => {
       const current = sessionID();
+      // A subagent has no Work card (a session the catalog does not list yet counts as a root).
+      if (context.data.session.get(current)?.parentID !== undefined) {
+        shownSession = undefined;
+        shownKey = undefined;
+        if (nodes.length > 0) nodes = [];
+        return nodes;
+      }
       if (current !== shownSession) {
         shownSession = current;
-        sawFirst = false;
         watch(current);
       }
       const record = recordOf(current);
@@ -411,10 +352,7 @@ export function createWorkSidebar(
       // Reading the store's clock makes the 30 s tick redraw the ages.
       const clock = state.clock;
       const at = clock > 0 ? clock : now();
-      const native = [
-        ...nativeNeeds(context, current, errors, seen, at),
-        ...descendantNeeds(current),
-      ];
+      const native = nativeNeeds(context, current, errors, seen, at);
       const sections = workSections({
         sessionID: current,
         record,
@@ -430,8 +368,6 @@ export function createWorkSidebar(
       if (keyNow === shownKey && shownTheme === themeKey) return nodes;
       shownKey = keyNow;
       shownTheme = themeKey;
-      if (watchNeeds(current, record, native) && sawFirst) attention(current, true);
-      sawFirst = true;
       const theme = workTheme(context);
       nodes = build(theme, sections);
       const ghNote = live && live.gh !== "ok" ? GH_NOTE[live.gh] : undefined;

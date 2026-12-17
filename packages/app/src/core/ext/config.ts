@@ -1,12 +1,13 @@
 // The host's OpenCode settings as opencode-improved exposes them: `config.read` /
 // `config.write` on the control folder, the control folder itself (`info.get`), and the error
 // wording every Settings page shares.
+import type { JsonValue } from "@opencode/client";
 import { ApiError, type OpenCodeApi } from "../api";
 import type { HostStore } from "../stores/host-store";
 import { perHost } from "./resource";
-import { readControlFolder, SettingsResource } from "./settings-resource";
+import { SettingsResource } from "./settings-resource";
 
-export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type { JsonValue };
 
 /** A value with where it comes from and whether host settings may change it. */
 export interface Effective<T> {
@@ -140,8 +141,6 @@ export async function pluginRpc<T = unknown>(
     throw withRefusalCode(error);
   }
 }
-
-export { readControlFolder };
 
 /** `config.read` (host-wide, or the definitions as one folder sees them). */
 export function readConfig(api: OpenCodeApi, options: { directory?: string; signal?: AbortSignal } = {}): Promise<HostConfig> {

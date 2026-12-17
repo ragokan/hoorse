@@ -347,7 +347,7 @@ test("Settings › Notifications Granted badge text meets WCAG AA on its pill in
   const hex = (color: string) => color.slice(0, 7).toLowerCase();
   for (const option of THEME_OPTIONS) {
     const base = at(NOTIFICATIONS);
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...base,
       width: 1280,
       height: 800,

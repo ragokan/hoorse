@@ -62,9 +62,9 @@ show sent or dismissed when the host accepts it, without waiting for the pending
 
 Keep the question actions and their reason below the options and custom-answer field on every
 layout, scrolling with the transcript. Use a row on wide layouts and stack the actions on phones.
-Reserve a line for the reason when stacked and keep the same buttons until settlement so keyboard
-focus isn't lost. Retry a session read invalidated by overlapping changes without flashing a
-failure above the composer.
+Show the reason on its own line under the buttons while there is one; with none the line takes no
+space. Keep the same buttons until settlement so keyboard focus isn't lost. Retry a session read
+invalidated by overlapping changes without flashing a failure above the composer.
 
 Show a field's error once you have edited that field, and every error once you have tried to
 submit. An untouched form shows none. Derive the error from the current draft, so it goes when the
@@ -88,7 +88,19 @@ The app has no create form: agents create automations with their `automation` to
 OpenCode authorizes against the creating session. The daemon keeps `experimental.automation.create`
 routed for the plugin.
 
-OpenCode has no update endpoint. Keep details read-only and omit Save. Use one native list read per host; OpenCode filters each row by its Location. A session-scoped
+The details sheet keeps its fields read-only; its Edit button opens a form over OpenCode's own
+`experimental.automation.update` (`PATCH /api/experimental/automation/{id}`, 2.6.0). The form is a stacked
+`FormDialog` on `AutomationEditModel` (`features/automations/edit-model.ts`), seeded once from the automation as the
+sheet shows it: name, trigger (Once, Every or Cron and its value), the action's text (prompt, command or
+Code Mode JavaScript), Expires and, for code and shell actions, Timeout. Save sends only the fields that
+changed, with `false` to remove an expiry or timeout, so OpenCode keeps the id, session, run count and
+everything else; the sheet then reads the automation again. A changed trigger carries the zone the details show,
+and a changed prompt or code action carries its target or arguments, since an action is replaced whole.
+Times, durations and cron are checked by OpenCode, which answers a refused save in the footer. The form stays open.
+
+Edit needs `automation.manage` and `session.write`, as create does: a new action runs with the creating
+session's authority. It is left out of an MCP event watch, which only the session's `automation_update` tool can
+authorize; the details say so instead. Use one native list read per host; OpenCode filters each row by its Location. A session-scoped
 list shows automations created by that session and can return the feature-disabled refusal even
 when automations are available elsewhere on the host. Without change events, refresh after
 mutations, on reconnect or foreground return, and on demand.

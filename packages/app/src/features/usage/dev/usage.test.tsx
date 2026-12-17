@@ -405,7 +405,7 @@ async function launched(app: App) {
 
 test("compact (Android phone & iPad Split View): 44 pt touch buttons, inline freshness, Settings bottom sheet, md Check button", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
+    const app = await open(ENTRY, { clock: {}, ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
     await launched(app);
     await app.waitFor("id:usage-modal");
     await app.waitFor("id:usage-claude-pool");
@@ -432,11 +432,11 @@ test("compact (Android phone & iPad Split View): 44 pt touch buttons, inline fre
 
 test("iPad wide (portrait 834 & landscape 1194): 44 pt touch buttons, inline native freshness, sm Check button", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, { ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
+    const app = await open(ENTRY, { clock: {}, ...viewport, storage: { "@hoorse:dev/usage-open": "modal" } });
     await launched(app);
     await app.waitFor("id:usage-modal");
     await app.waitFor("id:usage-claude-pool");
-    // iPad keeps touchPrimaryPointer=true → 44×44 toolbar & card refresh buttons, inline native freshness.
+    // iPad keeps isNative=true → 44×44 toolbar & card refresh buttons, inline native freshness.
     expect(app.layout("id:usage-refresh-all")?.width).toBe(44);
     expect(app.shows("id:usage-claude-account-claude_a >> id:usage-claude-freshness")).toBe(true);
     app.dispose();
@@ -446,7 +446,7 @@ test("iPad wide (portrait 834 & landscape 1194): 44 pt touch buttons, inline nat
 
 test("touch: the OpenCode and OpenDesign cards' Refresh buttons are 44 pt on phone and iPad", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT, IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/usage-open": "modal",
@@ -466,12 +466,12 @@ test("touch: the OpenCode and OpenDesign cards' Refresh buttons are 44 pt on pho
 });
 
 
-test("weights: modal regular text and reset lines are 450; the sidebar strip stays 350", async () => {
+test("weights: modal regular text and reset lines are 400; the sidebar strip stays 300", async () => {
   const app = await open(ENTRY, at(MODAL));
   await app.waitFor("id:usage-modal-body");
   await app.waitFor("text:Weekly · average of 2 accounts");
-  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(450);
-  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(450);
-  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(350);
+  expect(app.spanStyle("text:Weekly · average of 2 accounts").fontWeight).toBe(400);
+  expect(app.spanStyle("id:usage-claude-account-claude_a >> text:resets in 1h 59m").fontWeight).toBe(400);
+  expect(app.spanStyle("id:sidebar-usage >> text:Weekly")?.fontWeight).toBe(300);
   app.dispose();
 });

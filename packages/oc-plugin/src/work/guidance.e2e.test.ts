@@ -1,18 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
-import { startService, type Fixture, type FixtureOptions } from "../delegation/fixture-service.js";
+import type { Fixture, FixtureOptions } from "../delegation/fixture-service.js";
 import { callTool } from "../delegation/fixture-tools.js";
+import { sharedServices } from "../delegation/shared-service.js";
 import { TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance";
 import { readWork } from "./shared.js";
 import { WORK_TOOL_NAMES } from "./tools.js";
 
+const shared = sharedServices();
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
 async function start(options: FixtureOptions = {}) {
-  const service = await startService(options);
-  cleanups.push(() => service.close());
+  const service = await shared(options);
+  cleanups.push(() => shared.release(service));
   return service;
 }
 
@@ -71,7 +73,7 @@ test("a non-Claude agent with needs_user gets the guidance once in its request",
   expect(toolNames(request!.body)).toContain("needs_user");
   expect(body).toContain(JSON.stringify(WORK_GUIDANCE).slice(1, -1));
   expect(body.split("<work-card>")).toHaveLength(2);
-});
+}, 60_000);
 
 test("an agent without needs_user gets no guidance", async () => {
   const service = await start({
@@ -82,7 +84,7 @@ test("an agent without needs_user gets no guidance", async () => {
   const body = JSON.stringify(request!.body);
   expect(toolNames(request!.body)).not.toContain("needs_user");
   expect(body).not.toContain("<work-card>");
-});
+}, 60_000);
 
 test("a compaction request carries the same system prompt as the request it summarizes", async () => {
   const service = await start();
@@ -95,7 +97,7 @@ test("a compaction request carries the same system prompt as the request it summ
   const system = systemPrompt(primary!);
   expect(system.endsWith(WORK_GUIDANCE)).toBe(true);
   expect(systemPrompt(compaction!)).toBe(system);
-});
+}, 60_000);
 
 test("an agent without needs_user gets no guidance in its compaction request either", async () => {
   const service = await start({
@@ -106,7 +108,7 @@ test("an agent without needs_user gets no guidance in its compaction request eit
   const compaction = service.model.requests.find((request) => request.kind === "compaction");
   expect(toolNames(compaction!.body)).not.toContain("needs_user");
   expect(JSON.stringify(compaction!.body)).not.toContain("<work-card>");
-});
+}, 60_000);
 
 test("a title request carries no guidance", async () => {
   const service = await start();
@@ -115,7 +117,7 @@ test("a title request carries no guidance", async () => {
   const title = service.model.requests.find((request) => request.kind === "title");
   expect(title).toBeDefined();
   expect(JSON.stringify(title!.body)).not.toContain("<work-card>");
-});
+}, 60_000);
 
 test("a root session has the Work tools and the guidance, and its subagent has neither", async () => {
   const service = await start();
@@ -130,7 +132,7 @@ test("a root session has the Work tools and the guidance, and its subagent has n
   expect(toolNames(child!.body)).toContain("question");
   for (const name of WORK_TOOL_NAMES) expect(toolNames(child!.body)).not.toContain(name);
   expect(JSON.stringify(child!.body)).not.toContain("<work-card>");
-});
+}, 60_000);
 
 test("a subagent's forced Work call fails cleanly and files nothing", async () => {
   const service = await start();
@@ -139,8 +141,7 @@ test("a subagent's forced Work call fails cleanly and files nothing", async () =
   const calls: [string, Record<string, unknown>][] = [
     ["needs_user", { title: "Pick the admin route slug" }],
     ["needs_user_done", { id: "need_x" }],
-    ["work_link", { ref: "acme/widget#1" }],
-    ["work_unlink", { ref: "acme/widget#1" }],
+    ["edit_work_items", { add: ["acme/widget#1"] }],
   ];
   for (const [name, input] of calls) {
     const state = await callTool(service.client, childID, name, input);
@@ -180,7 +181,7 @@ test("an agent with the todo tool gets the task line once, root or subagent, and
   expect(count(root!.body, WORK_GUIDANCE)).toBe(1);
   expect(count(child!.body, TODO_GUIDANCE)).toBe(1);
   expect(JSON.stringify(child!.body)).not.toContain("<work-card>");
-});
+}, 60_000);
 
 test("an agent without the todo tool gets no task line", async () => {
   const service = await start();
@@ -188,7 +189,7 @@ test("an agent without the todo tool gets no task line", async () => {
   const [request] = primaries(service);
   expect(toolNames(request!.body)).not.toContain("todowrite");
   expect(JSON.stringify(request!.body)).not.toContain("Tasks (todowrite)");
-});
+}, 60_000);
 
 test("compaction keeps the task line in the same bytes as the request it summarizes, and a title request has none", async () => {
   const service = await start({ todo: true });

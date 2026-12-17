@@ -1,7 +1,7 @@
 // Typed helpers over `transport.call`: native OpenCode routes and opencode-improved plugin RPCs.
 // The routes, bodies and policies follow docs/client-api.md §4-5.
 import type { LocationGetOutput, VcsDiffOutput, VcsGetOutput, VcsStatusOutput, WorktreeList } from "@opencode/client";
-import type { WorkStateResponse } from "@hoorse/protocol/work";
+import type { WorkResolveResponse, WorkSearchResponse, WorkStateResponse } from "@hoorse/protocol/work";
 import type { HostTransport, HttpMethod, OpenCodeCallResult } from "./transport";
 import { messageIndexOutput, type MessageIndexInput, type MessageIndexOutput } from "./model/message-index";
 import type {
@@ -280,6 +280,14 @@ export class OpenCodeApi {
   /** Live link, repository and gh state for the Work card (`work.state`). */
   workState(sessionID: string): Promise<WorkStateResponse> {
     return this.rpc<WorkStateResponse>("work.state", { sessionID });
+  }
+  /** The composer's `#` list (`work.search`): the session folder's GitHub repositories' open issues and pull requests that match `query`. */
+  workSearch(sessionID: string, query: string, signal?: AbortSignal): Promise<WorkSearchResponse> {
+    return this.rpc<WorkSearchResponse>("work.search", { sessionID, query }, undefined, signal);
+  }
+  /** The repositories that have each of `numbers` (`work.resolve`), for a send's `#N`. */
+  workResolve(sessionID: string, numbers: number[], signal?: AbortSignal): Promise<WorkResolveResponse> {
+    return this.rpc<WorkResolveResponse>("work.resolve", { sessionID, numbers }, undefined, signal);
   }
   pendingInputs(sessions: { id: string; location: { directory: string } }[], signal?: AbortSignal) {
     return this.rpc<{ permissions: PermissionRequest[]; forms: FormInfo[] }>(

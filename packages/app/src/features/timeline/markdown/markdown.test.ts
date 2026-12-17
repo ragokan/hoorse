@@ -87,6 +87,14 @@ describe("command-links.test", () => {
       expect(skillMentionPattern("Cost: $5 and $other", review)).toBe(null);
     });
 
+    // OpenCode 2.6.0 names an MCP server's skill `<server>:<skill>`: the colon inside stays in the word.
+    test("an MCP skill's <server>:<skill> name is one mention, trailing punctuation trimmed", () => {
+      const skills = new Set(["cua-driver:browser"]);
+      const { urls, result } = links("Run $cua-driver:browser: then $cua-driver alone.", skills);
+      expect(urls).toEqual(["$cua-driver:browser"]);
+      expect([...result.mentions]).toEqual(["$cua-driver:browser"]);
+    });
+
     test("a hinted /command links as a code span, never in prose; a /skill in code is a path", () => {
       const source = "[Run review](/review) and `/review`, then `$native-skill`, [Use it]($native-skill) and $native-skill. " +
         "Not `/native-skill`, `echo $native-skill`, US$native-skill, $review or `$review`.";

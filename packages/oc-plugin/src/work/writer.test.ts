@@ -338,3 +338,49 @@ test("writeSessionWork still succeeds when a removal after the write fails", asy
   // The stale entry stays for the poller's next reconcile.
   expect(await watchIndex({ storage: base }).list()).toHaveLength(1);
 });
+
+test("a tolerant write writes the ops that apply once, and reports the ones that were refused", async () => {
+  const events: string[] = [];
+  const { client, updates } = fakeClient(events);
+  const ops: WorkOp[] = [
+    { op: "work.link", link: { ref: "acme/widget#1", kind: "pr", title: "One" } },
+    {
+      op: "work.link",
+      link: { ref: "acme/widget#2", kind: "pr", title: "Two", parent: "acme/other#9" },
+    },
+  ];
+  const written = await writeSessionWork(
+    client,
+    sessionWith(),
+    ops,
+    new AbortController().signal,
+    undefined,
+    true,
+  );
+  expect(updates()).toBe(1);
+  expect(written.after.links.map((entry) => entry.ref)).toEqual(["acme/widget#1"]);
+  expect(written.after.rev).toBe(1);
+  expect(written.refused?.map((error) => error?.message)).toEqual([
+    undefined,
+    "Link the parent first",
+  ]);
+  // The strict write refuses the whole call, as before.
+  const strict = fakeClient([]);
+  await expect(
+    writeSessionWork(strict.client, sessionWith(), ops, new AbortController().signal),
+  ).rejects.toThrow("Link the parent first");
+  expect(strict.updates()).toBe(0);
+
+  // Every op refused is a no-op: nothing is written, and the refusals are still reported.
+  const none = fakeClient([]);
+  const refusedOnly = await writeSessionWork(
+    none.client,
+    sessionWith(),
+    [ops[1]!],
+    new AbortController().signal,
+    undefined,
+    true,
+  );
+  expect(none.updates()).toBe(0);
+  expect(refusedOnly.refused?.map((error) => error?.message)).toEqual(["Link the parent first"]);
+});

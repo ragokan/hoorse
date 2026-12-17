@@ -2,6 +2,7 @@
 // (`mcp.set` / `mcp.remove` through `config.write`), and each project's folder policy
 // (`mcp.folder.get/set/reset/reconnect`).
 import { signal, type Accessor } from "nsh";
+import { projectHidden } from "../../model/projects";
 import type { HostStore } from "../../stores/host-store";
 import { pluginRpc, readConfig, writeConfig, type ConfigWrite, type HostConfig, type JsonValue } from "../config";
 import { perHost, type ReadState, type Retainable } from "../resource";
@@ -25,7 +26,7 @@ export interface McpProjectOption {
   description: string;
 }
 
-/** The projects whose MCP selection can be set: every project but the control folder. */
+/** The projects whose MCP selection can be set: every project but the control folder (the caller leaves out hidden ones). */
 export function mcpProjectOptions(
   projects: readonly { canonical: string; name?: string }[],
   controlFolder: string | null,
@@ -93,7 +94,10 @@ export class HostMcp implements Retainable {
   };
   /** The project picker's choices (tracked). */
   readonly projectOptions: Accessor<McpProjectOption[]> = () =>
-    mcpProjectOptions(this.host.projects(), this.catalog.controlFolder());
+    mcpProjectOptions(
+      this.host.projects().filter((project) => !projectHidden(project, this.host.hiddenProjectIDs())),
+      this.catalog.controlFolder(),
+    );
 
   retain(): () => void {
     return this.catalog.retain();

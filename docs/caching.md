@@ -7,14 +7,25 @@ by content key ([reuse](testing.md#reuse)).
 
 ## What it keeps
 
-| Path                | Contents                                                          |
-| ------------------- | ----------------------------------------------------------------- |
-| `bun-install-cache` | Bun's install cache (`bunfig.toml`; `BUN_INSTALL_CACHE_DIR` wins) |
-| `tools/`            | CI's pinned Bun, Node and NSH symlink                             |
-| `opencode/`         | The [tested OpenCode](testing.md#tested-binary-cache) binaries    |
-| `test-results/`     | Content-addressed app test results, observations and `flakes.log` |
-| `stage-results/`    | Content-addressed `nsh check` greens (local per host)             |
-| `locks/`            | The heavy slots                                                   |
+| Path                | Contents                                                                         |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `bun-install-cache` | Bun's install cache (`bunfig.toml`; `BUN_INSTALL_CACHE_DIR` wins)                |
+| `tools/`            | CI's Bun (`bun-<revision>`, `bun-canary` links the latest), Node and NSH symlink |
+| `opencode/`         | The [tested OpenCode](testing.md#tested-binary-cache) binaries                   |
+| `test-results/`     | Content-addressed app test results, observations and `flakes.log`                |
+| `stage-results/`    | `nsh check` greens and generated types (local per host)                          |
+| `locks/`            | The heavy slots                                                                  |
+
+The Rust target the app's tests build (`CARGO_TARGET_DIR`) lives beside it in
+`~/.cache/hoorse-nsh/cargo-target/<NSH commit>-<hash of the app's nsh.json, nsh.lock and Cargo files>`
+for the gate, and per host and slot under `~/.local/share/hoorse-build/cargo-target` (or the devcache
+volume) for `rb.sh`. A warm target makes the headless runner build take 3 s; a cold one takes 2-6
+minutes of compiling, once for the app and once for `native/harness`. Tools that share a slot share
+the target; two slots never do, and slots stay separate: one target shared by slots lets a rebuild
+replace the runner while another slot's sweep runs it. The Rust compiler's outputs have a store of their own, outside this cache ([the Rust cache](#the-rust-cache)).
+A host without mbx passes its own `RUSTC_WRAPPER`, `SCCACHE_DIR` and `SCCACHE_CACHE_SIZE` on to the gate's jobs
+(`jobEnv`); NSH's cargo has not been shown to use them ([the sweep](testing.md#the-sweeps-schedule) has the
+measurements).
 
 Each worktree keeps its own `node_modules` (the NSH app in `packages/app` installs its own too): a
 shared one can make typecheck read another branch's protocol.
@@ -42,6 +53,58 @@ beside the named files.
 the app. A file passes when Bun's JUnit report shows it ran a case and none failed; a file whose
 cases all skipped does not pass. The NSH app's tests run under `nsh test` in `packages/app`;
 `bun run t` refuses them.
+
+## The Rust cache
+
+A cold Rust target costs the app's tests most of their wall time. The crates `nsh check` and `nsh test`
+build (`.nsh/rust`), and again those of `native/harness`, are about 1,000 compiles: 10 minutes and
+4,100 CPU-seconds on a Mac at utility QoS. Any new target directory is cold: a new target key (the key
+hashes every `nsh.json`, so a font-weight edit makes one), another `rb.sh` slot, a new host. A target of an
+unchanged key is warm: in a new checkout it recompiles only the path crates (`hoorse-crypto` and the other
+native crates, 11 compiles, 12 s), and the runner is ready in 3 s.
+
+The app's runner and `native/harness`'s share one target, and for a while each undid the other: NSH sets
+`MACOSX_DEPLOYMENT_TARGET` from the manifest's macOS minimum (27.0 for the app, NSH's default 14.0 for the
+harness), the C build scripts of `ring`, `zstd-sys`, `onig_sys` and `quickjs-jit-sys` rerun when it changes, and the
+35 crates downstream of them recompile: 165 s and 1,200 CPU-seconds, once for every switch from one workspace
+to the other, so a gate that ran both runners paid both. In a new tree against a copy of the gate's warm target, the
+harness took 167 s and the app's runner after it 163 s; with the harness manifest declaring 27.0, 12.6 s
+(the app, path crates), 3.4 s (the harness) and 0.5 s after that. Keep the two minimums equal
+([ci-local.test.ts](../scripts/ci-local.test.ts) checks them). The same holds for any other NSH app built into
+one target.
+
+[mbx](https://github.com/jdx/mr-boxington) (Mr. Boxington) removes the rest of the cold cost: a new key, slot or host. It stores Cargo's compiler
+outputs, build-script runs and links by content, under keys that name neither the checkout nor the target
+directory, and restores them into any target. NSH starts `cargo` itself, so a job's `cargo` is a shim
+that runs mbx ([rust-cache.ts](../scripts/rust-cache.ts)), first on the job's PATH. Measured on a 14-core Mac in
+the gate's job environment at load 37, in a fresh target and with the store filled:
+
+| Step                              | Without mbx (load 5-25) | With the store filled |
+| --------------------------------- | ----------------------: | --------------------: |
+| `nsh check` (describe and checks) |                    95 s |                  13 s |
+| `nsh test`, the app's runner      |               380-410 s |                  13 s |
+| `nsh test`, `native/harness`      |               127-132 s |                 6.5 s |
+| `nsh build --release`             |                    38 s |                 3.7 s |
+
+The first build under mbx compiles as before and fills the store, at no measurable cost (2,668 CPU-s
+against 2,617). A restore costs about 30 CPU-seconds, mostly cloning files. A warm target does not slow
+down: `nsh check` took 0.8 s through the shim and 0.7 s without it.
+
+`HOORSE_MBX` names the binary and turns it on; `HOORSE_MBX_CACHE` moves the store
+([host settings](development.md#host-and-device-settings)). Jobs rb.sh starts on a build host run through the shim in `~/.local/share/mbx-trial/shim`
+(`RB_MBX=0` turns it off), with the store on the host (a fast volume where it has one, else
+`~/.local/share/hoorse-build/mbx-cache`), so a sweep or plugin shard on any of them restores its crates from that store: seed a new host by running one
+sweep shard on each slot at once (one `rb.sh --host <h>` run per slot, from as many worktrees), which fills the store and every slot's
+target. A host's own `RUSTC_WRAPPER` (sccache) is dropped inside the shim, as `rb.sh` does: with one set,
+mbx is bypassed (a warm store built in 73 s, not 4). Without a binary, jobs compile as before. A
+target that cargo built without mbx rebuilds in full on its first build with it (the fingerprint
+changes), so switch between gates, not during one. mbx prunes its own store (10 GiB by default;
+`mbx gc`).
+
+sccache, tried first, is path-bound where it matters: crates with build scripts hash `OUT_DIR`, which
+sits in the target directory. In a target at a new path it hit 81% (272 s, load 12-25); at the same path,
+100% (74 s); mbx hit all of the app's crates at a new path in 21 s. sccache also leaves out proc macros
+and build scripts' binaries (13% of its requests) and links.
 
 ## Heavy commands
 
@@ -71,4 +134,5 @@ while its run waits for a slot cancels the wait.
 ## Pruning
 
 Each CI run prunes under the gate lock: shared-cache stores unused for 14 days and abandoned
-stages. The pinned tools, Bun's install cache and the tested OpenCode binaries are never pruned.
+stages. Tools (each canary build stays under its own `bun-<revision>`), Bun's install cache and the
+tested OpenCode binaries are never pruned.

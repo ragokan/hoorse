@@ -10,7 +10,7 @@ describe("files-chat.test", () => {
   const FOLDER_ROUTE = JSON.stringify({ kind: "folder", hostId: "local", folder: ROOT });
 
   async function openFiles(route = SESSION_ROUTE): Promise<App> {
-    const app = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage: { "@hoorse:app/last-route": route } });
+    const app = await open(ENTRY, { clock: {}, platform: "macos", width: 1200, height: 800, storage: { "@hoorse:app/last-route": route } });
     await app.wait(200);
     await app.keyboard.press("mod+l");
     await app.waitFor("id:file-explorer-pane");
@@ -48,7 +48,7 @@ describe("files-chat.test", () => {
 
   test("add to chat: in the side panel sheet the sheet goes down, so the chat that took the file shows", async () => {
     // A window too narrow for a column: the panel is a bottom sheet over the chat (be448fd84b).
-    const app = await open(ENTRY, { platform: "macos", width: 700, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+    const app = await open(ENTRY, { clock: {}, platform: "macos", width: 700, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
     await app.wait(200);
     await app.keyboard.press("mod+l");
     await app.waitFor("id:side-panel-sheet-header");
@@ -99,7 +99,7 @@ describe("files-download.test", () => {
   const downloads = (app: App): { path: string; size: number }[] => JSON.parse(app.storage()[RECORD_KEY] ?? "[]");
 
   async function openFiles(): Promise<App> {
-    const app = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+    const app = await open(ENTRY, { clock: {}, platform: "macos", width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
     await app.wait(200);
     await app.keyboard.press("mod+l");
     await app.waitFor("id:file-explorer-pane");
@@ -146,7 +146,7 @@ describe("files-download.test", () => {
 describe("files-links.test", () => {
   const ENTRY = "./dev/Entry.tsx";
   const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
-  const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } };
+  const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } };
 
   async function openFiles(): Promise<App> {
     const app = await open(ENTRY, WINDOW);

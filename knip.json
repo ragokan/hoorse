@@ -46,6 +46,41 @@
       // ws-outbound.test.ts runs the shadow-mode check by path, under its own preload.
       "entry": ["tests/validation/ws-outbound-shadow.ts", "tests/validation/shadow-preload.ts"],
       "project": ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "tests/**/*.ts"]
+    },
+    // The NSH app is not a root workspace: it has its own install and toolchain (packages/app/AGENTS.md).
+    // Run `nsh check` in packages/app first: knip resolves the app's `nsh` imports through .nsh/tsconfig.json.
+    "packages/app": {
+      "entry": [
+        "App.tsx",
+        "src/**/*.test.{ts,tsx}",
+        "src/**/dev/**/*.{ts,tsx}",
+        "src/**/testing/**/*.{ts,tsx}",
+        "src/**/*-app.tsx",
+        "src/**/*-probe-app.tsx",
+        "src/**/smoke/*.tsx",
+        "src/ui/gallery/*entry.tsx",
+        "dev/*.tsx",
+        "scripts/*.{mjs,ts}",
+        "native/harness/**/*.{ts,tsx}",
+        // Run by path, not imported: package-mobile.sh runs the Android services generator; the icon and theme generators run by hand.
+        "ext/hoorse-push/android/google-services.mjs",
+        "src/ui/icons/generate-icons.mjs",
+        "src/ui/appearance/generate-theme-json.ts",
+        // Tests open these as app entries by path (open("./preload-desktop-probe.tsx")).
+        "src/core/cache/preload-desktop-probe.tsx",
+        "src/features/timeline/rows/badge-mount-entry.tsx"
+      ],
+      "project": ["**/*.{ts,tsx,mjs}", "!**/.nsh/**", "!**/target/**", "!**/artifacts/**"],
+      // Binaries the app's scripts call: macOS sips, patch, and the cc compiler wrapper.
+      "ignoreBinaries": ["sips", "patch", "cc"],
+      // nsh.json's resolve.alias points @noble/hashes/hmac.js and sha2.js into this install, for the bundled client.
+      "ignoreDependencies": ["@noble/hashes"],
+      "ignoreExportsUsedInFile": true,
+      // Debt, not exceptions: each listed file still has unused exports, types or duplicate names owned outside
+      // the cleanup. Un-export or delete them, then remove the line. Every other file is checked.
+      "ignoreIssues": {
+        "**/src/ui/appearance/bundled-fonts.ts": ["exports", "types"]
+      }
     }
   }
 }

@@ -2,7 +2,7 @@
 // the agent controls, attachments, completions and the dock the timeline's permission and question
 // cards go in.
 import { cleanup, computed, effect, type JSX, signal, untracked, View } from "nsh";
-import { actionErrorMessage, chatColumnSidePadding, clearSessionActionError, failSessionAction, isCompact, isDesktop, isNative, registerAction, runSessionAction, sessionActionState, setBackgroundCommandAvailable, sidePanelSheetVisible, usePaneFocus, useSessionActionErrors } from "../../app";
+import { actionErrorMessage, appDataActive, chatColumnSidePadding, clearSessionActionError, failSessionAction, isCompact, isDesktop, isNative, registerAction, runSessionAction, sessionActionState, setBackgroundCommandAvailable, sidePanelSheetVisible, usePaneFocus, useSessionActionErrors } from "../../app";
 import { type HostStore, sessionIsRunning, useCore } from "../../core";
 import { Button, cx, Icon, sizedValue, toast, TooltipContent, TOUCH_TARGET, UiText } from "../../ui";
 import { registerComposerActions } from "./actions";
@@ -18,7 +18,7 @@ import { SendError } from "./ui/attachments";
 import { onAddedToChat } from "./add-to-chat";
 import { attachComposerEditor } from "./insert-command";
 import { ContextWindowMeter } from "./ui/context-window-meter";
-import { deriveContextUsage } from "./logic/context-window";
+import { deriveContextUsage, NO_CONTEXT_USAGE, windowUsage } from "./logic/context-window";
 import { MessageInput, type MessageInputHandle } from "./ui/message-input";
 import { isNativeComposerCommand } from "./logic/native-command";
 import { type QueueCleanupSnapshot, type QueueFirst, queueCleanup, queueFirstAdmission } from "./queue-first";
@@ -54,6 +54,12 @@ export interface ComposerProps {
   writable?: () => boolean;
   /** Registers this composer's file-drop sink with the session's drop zone (null on unmount). */
   registerDropSink?: (sink: FileDropSink | null) => void;
+  /** The session's tasks show in the Work column (a wide window): the pill row leaves them out. */
+  tasksInWork?: () => boolean;
+  /** The compact layout's Work pill shows while the root session's Work card has at least one need. */
+  workPill?: () => boolean;
+  /** A press of the Work pill: opens the side-panel sheet on the Work tab (as the Agent actions menu does). */
+  onOpenWork?: () => void;
 }
 
 /** The session composer. A different host or session makes a new one (with that session's draft). */
@@ -73,6 +79,9 @@ export function Composer(props: ComposerProps) {
           inlineCapacity={props.inlineCapacity}
           writable={props.writable}
           registerDropSink={props.registerDropSink}
+          tasksInWork={props.tasksInWork}
+          workPill={props.workPill}
+          onOpenWork={props.onOpenWork}
         />
       )}
     </Each>
@@ -202,6 +211,7 @@ function SessionComposer(props: ComposerProps) {
   const completions = createCompletions({
     host,
     directory,
+    sessionId,
     onClientCommand: clientCommand,
     canExecuteClientCommand: () => writable() && !clientCommandPending(),
     text: () => draft.text(),
@@ -289,18 +299,28 @@ function SessionComposer(props: ComposerProps) {
     const current = host();
     return current ? queueCleanup(current, hostId, sessionId) : undefined;
   };
-  // useSessionContextUsage: the newest assistant usage before the rewind boundary, against the
-  // selected model's context limit.
+  // The meter's window is OpenCode's own reading, read when the session opens and again when a turn or a compaction
+  // ends (`core/stores/session-context-window.ts`), not while the app is in the background. A host without the route
+  // (null) gets the sum of the transcript's last usage against the selected model's limit, without a compaction tick.
+  effect(() => {
+    const read = host()?.contextWindow(sessionId);
+    // Untracked: retaining reads and writes the resource's own state.
+    if (read && appDataActive()) return untracked(() => read.retain());
+  });
   const contextUsage = computed(
-    () =>
-      deriveContextUsage(
+    () => {
+      const reading = host()?.contextWindow(sessionId).state().data;
+      if (reading) return windowUsage(reading);
+      if (reading !== null) return NO_CONTEXT_USAGE;
+      return deriveContextUsage(
         timeline?.messages() ?? [],
         controls.model.models(),
         controls.model.selectedModel(),
         (info()?.revert as { messageID?: string } | undefined)?.messageID,
-      ),
+      );
+    },
     // The same reading is the same: a streamed delta (new messages) mostly leaves it as it was.
-    { equals: (a, b) => a.usedTokens === b.usedTokens && a.maxTokens === b.maxTokens && a.percentage === b.percentage },
+    { equals: (a, b) => a.usedTokens === b.usedTokens && a.maxTokens === b.maxTokens && a.percentage === b.percentage && a.compactionTrigger === b.compactionTrigger },
   );
   const queueCleanupState = (): QueueCleanupSnapshot => queueTask()?.state() ?? { pending: false, running: false, error: undefined };
 
@@ -360,9 +380,6 @@ function SessionComposer(props: ComposerProps) {
       getText: () => untracked(draft.text),
       replaceText: (text) => input?.replace(text),
       focus: () => input?.focus(),
-      // The empty session's Attach a file row: the attach menu's Upload file, picker and all.
-      attachFile: () => attachments.menu.find((item) => item.id === "file")?.onSelect(),
-      openModelPicker: () => controls.model.setModelPickerOpen(true),
     }),
   );
   cleanup(
@@ -408,6 +425,9 @@ function SessionComposer(props: ComposerProps) {
           backgroundMovePending={pending() === "Moving to background"}
           onMoveToBackground={moveToBackground}
           onVisibleChange={(visible) => props.onTracksChange?.(visible)}
+          tasksInWork={props.tasksInWork}
+          workPill={props.workPill}
+          onOpenWork={props.onOpenWork}
         />
       </If>
       {/* Over the pill rail (z-10), so the completion list rising out of the input covers the pills as the

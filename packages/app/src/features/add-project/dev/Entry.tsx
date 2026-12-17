@@ -11,7 +11,8 @@
 //   "@hoorse:dev/add-project-inspection" an unlisted New session folder whose first inspection fails
 //   "@hoorse:dev/add-project-reconnect"  "connecting" (first search drops to connecting, rejects, then comes back online) |
 //                                        "offline" (first search drops to offline and rejects)
-//   "@hoorse:dev/add-project-home"       "fail-once" (the first `~` search, the host's home lookup, rejects)
+//   "@hoorse:dev/add-project-home"       "fail-once" (the first `~` search, the host's home lookup, rejects) |
+//                                        "empty" (every search answers nothing, as a loaded host does at its deadline)
 //   "@hoorse:dev/add-project-suggestions" a count N: every directory search answers N folders (a long list)
 // Every host call is recorded in Storage "@hoorse:dev/add-project-calls" (JSON [{ host, method, path, body }];
 // directory searches as method "SUGGEST", folder creation as "CREATE_DIRECTORY"), and the route in
@@ -41,7 +42,7 @@ const HOME = FIXTURE_HOME;
 let reconnectMode: string | null = null;
 let reconnectTriggered = false;
 let refusedInspection: string | null = null;
-let homeLookupFailsOnce = false;
+let homeLookup: string | null = null;
 let suggestionCount = 0;
 
 const log: unknown[] = [];
@@ -67,10 +68,11 @@ function recordCalls(core: Core, hostId: string) {
   const suggest = transport.getDirectorySuggestions.bind(transport);
   transport.getDirectorySuggestions = async (input) => {
     record({ host: hostId, method: "SUGGEST", path: "", body: input });
-    if (hostId === "local" && homeLookupFailsOnce && input.query.trim() === "~") {
-      homeLookupFailsOnce = false;
+    if (hostId === "local" && homeLookup === "fail-once" && input.query.trim() === "~") {
+      homeLookup = null;
       throw new Error("Transport not connected");
     }
+    if (hostId === "local" && homeLookup === "empty") return { directories: [], entries: [], error: null };
     if (hostId === "local" && reconnectMode && !reconnectTriggered) {
       reconnectTriggered = true;
       const link = fixtureLink(core, "local");
@@ -141,7 +143,7 @@ void Promise.all([read(ROUTE_KEY), read(HOSTS_KEY), read(BROWSE_KEY), read(MISSI
     applyHosts(hosts);
     suggestionCount = Number(suggestions) || 0;
     reconnectMode = reconnect;
-    homeLookupFailsOnce = home === "fail-once";
+    homeLookup = home;
     refusedInspection = inspection;
     if (browse) configureAddProjectBrowse(async () => browse);
     if (missing) fixtureTransport(fixture).setFolderMissing(missing);

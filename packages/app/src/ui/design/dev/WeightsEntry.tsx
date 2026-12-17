@@ -1,4 +1,4 @@
-// One of each text the Font weight offset reaches: a plain Text, UiText, the stream's Markdown (body, bold,
+// One of each text the weight module reaches: a plain Text, UiText, the stream's Markdown (body, bold,
 // a heading, inline code, a code block), a mono text, the read-only code Editor and the DiffView.
 //   nsh test src/ui/design/weights.app.test.tsx
 import { mount, Text, View } from "nsh";

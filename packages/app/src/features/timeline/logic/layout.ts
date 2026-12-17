@@ -1,3 +1,4 @@
+import { frontChange, madeInFront } from "../../../core/model/prepend";
 import type { TurnTiming } from "./turn-time";
 import type { StreamItem } from "./stream-types";
 import { getGapBetweenStreamItems } from "./spacing";
@@ -6,6 +7,10 @@ import { continuesResponse, continuesTurn, isResponseBoundary } from "./turn-mem
 
 type StreamToolSequence = "single" | "first" | "middle" | "last" | "none";
 
+/**
+ * The footer under a reply: the reply's rows (`items`, oldest first, from where its response begins to `startIndex`, the last
+ * one), not where they stand in the list, so a footer stays the same when a page of older history moves them.
+ */
 export interface TurnFooterHost {
   itemId: string;
   items: StreamItem[];
@@ -63,16 +68,24 @@ interface TurnFooterSource {
 }
 
 function createTurnFooterHost(input: {
+  strategy: StreamStrategy;
   item: StreamItem;
   items: StreamItem[];
   index: number;
   timingByItemId: Map<string, TurnTiming>;
 }): TurnFooterHost {
+  // The rows the footer's content is read from: up the response from the reply, as far as it goes.
+  const response = [input.items[input.index]!];
+  let above = input.strategy.getNeighborIndex(input.index, "above");
+  while (above >= 0 && above < input.items.length && continuesResponse(input.items[above]!, response[0]!)) {
+    response.unshift(input.items[above]!);
+    above = input.strategy.getNeighborIndex(above, "above");
+  }
   return {
     itemId: input.item.id,
-    items: input.items,
+    items: response,
     timing: input.timingByItemId.get(input.item.id),
-    startIndex: input.index,
+    startIndex: response.length - 1,
   };
 }
 
@@ -143,6 +156,7 @@ function resolveAuxiliaryTurnFooter(input: StreamLayoutInput): TurnFooterHost | 
   }
 
   return createTurnFooterHost({
+    strategy: input.strategy,
     item: source.item,
     items: source.items,
     index: source.index,
@@ -176,6 +190,7 @@ function resolveCompletedFooter(input: {
     return null;
   }
   return createTurnFooterHost({
+    strategy: input.strategy,
     item: source.item,
     items: source.items,
     index: source.index,
@@ -246,8 +261,8 @@ function areTurnFooterHostsEqual(
   return (
     left.itemId === right.itemId &&
     left.timing === right.timing &&
-    left.startIndex === right.startIndex &&
-    left.items === right.items
+    left.items.length === right.items.length &&
+    left.items.every((item, index) => item === right.items[index])
   );
 }
 
@@ -276,15 +291,22 @@ function shareLayoutItem(next: StreamLayoutItem): StreamLayoutItem {
   return next;
 }
 
-function layoutSegment(input: LayoutSegmentInput): StreamLayoutItem[] {
-  return input.items.map((item, index) => layoutSegmentItem(input, item, index));
+/** The layout of the items from `from` to `to` (the others are neighbors, and where the footers' replies are read from). */
+function layoutSegment(input: LayoutSegmentInput, from = 0, to = input.items.length): StreamLayoutItem[] {
+  const laid: StreamLayoutItem[] = [];
+  for (let index = from; index < to; index++) laid.push(layoutSegmentItem(input, input.items[index]!, index));
+  return laid;
 }
+
+/** Test hook: rows laid out. */
+export const layoutWork = { rows: 0 };
 
 function layoutSegmentItem(
   input: LayoutSegmentInput,
   item: StreamItem,
   index: number,
 ): StreamLayoutItem {
+  layoutWork.rows += 1;
   const aboveItem = getSegmentNeighbor({
     strategy: input.strategy,
     items: input.items,
@@ -335,77 +357,103 @@ function layoutSegmentItem(
 // kind and id don't change when only its text grows.
 const historyLayoutCache = new WeakMap<StreamItem[], Map<string, StreamLayoutItem[]>>();
 
-export function layoutStream(input: StreamLayoutInput): StreamLayout {
-  const auxiliaryTurnFooter = resolveAuxiliaryTurnFooter(input);
-  const hasAuxiliaryFooter = input.isTurnActive || auxiliaryTurnFooter !== null;
-  const historyBoundaryIndex = input.strategy.getHistoryLiveBoundaryIndex(input.history);
-  const liveHeadBoundaryIndex = input.strategy.getLiveHeadHistoryBoundaryIndex(input.liveHead);
-  const historyBoundaryItem =
-    historyBoundaryIndex === null ? null : (input.history[historyBoundaryIndex] ?? null);
-  const liveHeadBoundaryItem =
-    liveHeadBoundaryIndex === null ? null : (input.liveHead[liveHeadBoundaryIndex] ?? null);
-  const frameOrder = input.strategy.getFrameChildOrder();
+/**
+ * A page of older history changes the start of the history and nothing else. The rows of the page and the few after it that
+ * its rows reach (a reply whose footer is read from above, a row whose neighbor changed) are laid out; the rows from the
+ * first reply boundary among the ones both lists share keep the layout they had. Undefined when the lists share no reply boundary.
+ */
+function layoutHistoryInFront(
+  previous: { history: StreamItem[]; layout: StreamLayoutItem[] },
+  input: LayoutSegmentInput,
+): StreamLayoutItem[] | undefined {
+  const front = frontChange(previous.history, input.items);
+  if (!front) return undefined;
+  const { items } = input;
+  let settled = front.nextFront + 1;
+  while (settled < items.length && !isResponseBoundary(items[settled - 1]!, items[settled]!)) settled++;
+  if (settled >= items.length) return undefined;
+  const kept = previous.history.length - (items.length - settled);
+  return madeInFront(layoutSegment(input, 0, settled).concat(previous.layout.slice(kept)), previous.layout, kept, settled);
+}
 
-  let history: StreamLayoutItem[];
-  if (input.history.length > 0) {
-    // The cache key encodes every input that can change history layout. The boundary turn ID
-    // is membership, so changing it must not reuse a layout from the adjacent turn.
-    const historyCacheKey = [
-      frameOrder,
-      historyBoundaryIndex ?? "null",
-      liveHeadBoundaryItem?.id ?? "null",
-      liveHeadBoundaryItem?.kind ?? "null",
-      liveHeadBoundaryItem?.turnId ?? "null",
-      auxiliaryTurnFooter?.itemId ?? "null",
-      hasAuxiliaryFooter ? "footer" : "no-footer",
-    ].join(":");
-    let byKey = historyLayoutCache.get(input.history);
-    if (!byKey) {
-      byKey = new Map();
-      historyLayoutCache.set(input.history, byKey);
-    }
-    const cached = byKey.get(historyCacheKey);
-    if (cached) {
-      history = cached;
-    } else {
-      history = layoutSegment({
-        strategy: input.strategy,
-        items: input.history,
-        timingByItemId: input.timingByItemId,
-        auxiliaryTurnFooter,
-        hasAuxiliaryFooter,
+/** `layoutStream` with the memory of the history it laid out last, to lay out a page of older history by itself. */
+export function createStreamLayout(): (input: StreamLayoutInput) => StreamLayout {
+  let last: { history: StreamItem[]; key: string; layout: StreamLayoutItem[] } | undefined;
+  return (input) => {
+    const auxiliaryTurnFooter = resolveAuxiliaryTurnFooter(input);
+    const hasAuxiliaryFooter = input.isTurnActive || auxiliaryTurnFooter !== null;
+    const historyBoundaryIndex = input.strategy.getHistoryLiveBoundaryIndex(input.history);
+    const liveHeadBoundaryIndex = input.strategy.getLiveHeadHistoryBoundaryIndex(input.liveHead);
+    const historyBoundaryItem =
+      historyBoundaryIndex === null ? null : (input.history[historyBoundaryIndex] ?? null);
+    const liveHeadBoundaryItem =
+      liveHeadBoundaryIndex === null ? null : (input.liveHead[liveHeadBoundaryIndex] ?? null);
+    const frameOrder = input.strategy.getFrameChildOrder();
+
+    let history: StreamLayoutItem[];
+    if (input.history.length > 0) {
+      // The cache key encodes every input that can change history layout. The boundary turn ID
+      // is membership, so changing it must not reuse a layout from the adjacent turn. The boundary is
+      // counted from the end, which a page of older history in front does not move.
+      const historyCacheKey = [
         frameOrder,
-        boundaryIndex: historyBoundaryIndex,
-        boundaryAboveItem: null,
-        boundaryBelowItem: liveHeadBoundaryItem,
-        boundaryAboveItems: null,
-        boundaryAboveIndex: null,
-        phase: "complete",
-      });
-      byKey.set(historyCacheKey, history);
+        historyBoundaryIndex === null ? "null" : input.history.length - historyBoundaryIndex,
+        liveHeadBoundaryItem?.id ?? "null",
+        liveHeadBoundaryItem?.kind ?? "null",
+        liveHeadBoundaryItem?.turnId ?? "null",
+        auxiliaryTurnFooter?.itemId ?? "null",
+        hasAuxiliaryFooter ? "footer" : "no-footer",
+      ].join(":");
+      let byKey = historyLayoutCache.get(input.history);
+      if (!byKey) {
+        byKey = new Map();
+        historyLayoutCache.set(input.history, byKey);
+      }
+      const cached = byKey.get(historyCacheKey);
+      if (cached) {
+        history = cached;
+      } else {
+        const segment: LayoutSegmentInput = {
+          strategy: input.strategy,
+          items: input.history,
+          timingByItemId: input.timingByItemId,
+          auxiliaryTurnFooter,
+          hasAuxiliaryFooter,
+          frameOrder,
+          boundaryIndex: historyBoundaryIndex,
+          boundaryAboveItem: null,
+          boundaryBelowItem: liveHeadBoundaryItem,
+          boundaryAboveItems: null,
+          boundaryAboveIndex: null,
+          phase: "complete",
+        };
+        history = (last && last.key === historyCacheKey && layoutHistoryInFront(last, segment)) || layoutSegment(segment);
+        byKey.set(historyCacheKey, history);
+      }
+      last = { history: input.history, key: historyCacheKey, layout: history };
+    } else {
+      history = [];
     }
-  } else {
-    history = [];
-  }
 
-  const liveHead = layoutSegment({
-    strategy: input.strategy,
-    items: input.liveHead,
-    timingByItemId: input.timingByItemId,
-    auxiliaryTurnFooter,
-    hasAuxiliaryFooter,
-    frameOrder,
-    boundaryIndex: liveHeadBoundaryIndex,
-    boundaryAboveItem: historyBoundaryItem,
-    boundaryBelowItem: null,
-    boundaryAboveItems: input.history,
-    boundaryAboveIndex: historyBoundaryIndex,
-    phase: input.isTurnActive ? "streaming" : "complete",
-  });
+    const liveHead = layoutSegment({
+      strategy: input.strategy,
+      items: input.liveHead,
+      timingByItemId: input.timingByItemId,
+      auxiliaryTurnFooter,
+      hasAuxiliaryFooter,
+      frameOrder,
+      boundaryIndex: liveHeadBoundaryIndex,
+      boundaryAboveItem: historyBoundaryItem,
+      boundaryBelowItem: null,
+      boundaryAboveItems: input.history,
+      boundaryAboveIndex: historyBoundaryIndex,
+      phase: input.isTurnActive ? "streaming" : "complete",
+    });
 
-  return {
-    history,
-    liveHead,
-    auxiliaryTurnFooter,
+    return {
+      history,
+      liveHead,
+      auxiliaryTurnFooter,
+    };
   };
 }

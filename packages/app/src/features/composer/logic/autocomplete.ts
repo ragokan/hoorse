@@ -1,6 +1,9 @@
-// The completion triggers and their rows: `@` files, `/` commands at the start of the message, `$` skills (skill-mention.ts).
+// The completion triggers and their rows: `@` files, `/` commands at the start of the message, `$` skills (skill-mention.ts),
+// `#` issues and pull requests (hash-mention.ts).
 import { compareText } from "../../../core";
 import { compareMatchScores, type MatchScore, scoreTextFields } from "@hoorse/protocol/search/text-match";
+import type { HashItem } from "@hoorse/protocol/work";
+import { findActiveHashMention } from "./hash-mention";
 import { findActiveMention, type MentionRange } from "./mention";
 import { findActiveSkillMention } from "./skill-mention";
 
@@ -9,7 +12,11 @@ export interface AutocompleteOption {
   label: string;
   detail?: string;
   description?: string;
-  kind?: "command" | "skill" | "file" | "directory";
+  kind?: "command" | "skill" | "file" | "directory" | "issue" | "pr";
+  /** A `#` row's issue or pull request. */
+  item?: HashItem;
+  /** A `#` row's repository name, when more than one repository is in play. */
+  repo?: string;
 }
 
 /** A command as the `/` list lists it (command.list, or one of the app's own: client-commands.ts). */
@@ -70,7 +77,7 @@ export function formatQuotedFileMentionPath(relativePath: string): string {
   return `"${relativePath.replace(/"/g, '\\"')}"`;
 }
 
-export type CompletionKind = "file" | "command" | "skill";
+export type CompletionKind = "file" | "command" | "skill" | "hash";
 
 export interface ActiveTrigger {
   kind: CompletionKind;
@@ -82,9 +89,10 @@ const FINDERS = [
   ["file", findActiveFileMention],
   ["command", findActiveSlashCommand],
   ["skill", findActiveSkillMention],
+  ["hash", findActiveHashMention],
 ] as const;
 
-/** What the caret is typing: an @file, the message's leading /command or a $skill. */
+/** What the caret is typing: an @file, the message's leading /command, a $skill or a #issue. */
 export function activeTrigger(text: string, caret: number | null): ActiveTrigger | null {
   if (caret === null) return null;
   for (const [kind, find] of FINDERS) {
@@ -120,12 +128,31 @@ export function buildFileOptions(entries: readonly { path: string; type: "file" 
   return entries.map((entry) => ({ id: entry.path, label: entry.path, kind: entry.type })).reverse();
 }
 
+/**
+ * The `#` rows, best match last like the other lists: the plugin's order (a typed number first, then newest first) read
+ * from the bottom up. `showRepo` (more than one repository in the folder) adds each row's repository name.
+ */
+export function buildHashOptions(items: readonly HashItem[], showRepo: boolean): AutocompleteOption[] {
+  return items
+    .map((item) => ({
+      id: `${item.repo}#${item.number}`,
+      label: `#${item.number}`,
+      description: item.title,
+      kind: item.kind,
+      item,
+      ...(showRepo ? { repo: item.repo.slice(item.repo.indexOf("/") + 1) } : {}),
+    }))
+    .reverse();
+}
+
 /** The `$` list shows no empty row (it only shows with a match), so a skill reads as no mode, as `/` does. */
 export function resolveAutocompleteEmptyText(mode: CompletionKind | null): string {
+  if (mode === "hash") return "No issues or pull requests found";
   return mode === "file" ? "No files or directories found" : "No commands found";
 }
 
 export function resolveAutocompleteLoadingText(mode: CompletionKind | null): string {
+  if (mode === "hash") return "Searching GitHub...";
   return mode === "file" ? "Searching folder..." : "Loading commands...";
 }
 

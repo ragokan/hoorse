@@ -35,9 +35,6 @@ interface HostChoiceRequest {
 let nextRequestId = 1;
 const request = signal<HostChoiceRequest | null>(null);
 
-/** The open chooser's request (tracked); null while closed. */
-export const hostChooserRequest = () => request();
-
 /** Closes that request only (or any open request when `id` is omitted), so a choice that opens another keeps it. */
 export function closeHostChooser(id?: number): void {
   if (id === undefined || untracked(request)?.id === id) request.set(null);

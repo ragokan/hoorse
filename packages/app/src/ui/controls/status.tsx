@@ -1,5 +1,5 @@
 import { createMotion, Easing, type JSX, View } from "nsh";
-import { touchPrimaryPointer } from "../../app/platform/form-factor";
+import { isNative } from "../../app/platform/form-factor";
 import { Icon, type IconName } from "../icons/Icon";
 import { fontSizes } from "../appearance/store";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock, whileIndicatorShown } from "../motion";
@@ -43,7 +43,7 @@ export interface StatusPresentation {
 
 /** Labels, badge variants, glyphs and dots per bucket. */
 export const STATUS_PRESENTATION: Record<StatusBucket, StatusPresentation> = {
-  needs_input: { label: "Needs input", badge: "warning", glyph: "circle-alert", glyphColor: "status-dot-warning", dot: "status-dot-warning" },
+  needs_input: { label: "Needs You", badge: "warning", glyph: "circle-alert", glyphColor: "status-dot-warning", dot: "status-dot-warning" },
   running: { label: "Working", badge: "running", glyph: "circle-dot", glyphColor: "status-dot-running", dot: "status-dot-running" },
   waiting: { label: "Waiting", badge: "waiting", glyph: "circle-dot", glyphColor: "status-dot-waiting", dot: null },
   usage_limited: { label: "Usage limited", badge: "warning", glyph: "circle-alert", glyphColor: "status-dot-warning", dot: "status-dot-warning" },
@@ -256,7 +256,7 @@ export function StatusBadge(props: { label: string; variant?: StatusBadgeVariant
   const labelSize = () => fontSizes().xs;
   const box = () => {
     const size = labelSize();
-    return touchPrimaryPointer
+    return isNative
       ? { height: Math.round(size * 1.8), paddingHorizontal: size * 0.78 }
       // The pointer pill's padding is taken back from the 7/11 of b9: at the floored 12 pt label that
       // would widen the pill past b9's, crowding the sidebar row's meta line. 5 a side at 12.

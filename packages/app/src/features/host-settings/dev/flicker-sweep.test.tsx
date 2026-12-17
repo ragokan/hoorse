@@ -47,7 +47,7 @@ test("host settings: Logs refreshed by hand: the rows never blank while the list
 test("host settings: a project removed from the list; the rows that stay hold and nothing blanks", async () => {
   const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/host-settings-route": JSON.stringify({ kind: "settings", page: "projects", hostId: "local" }) } });
   await app.waitFor("id:projects-list");
-  await app.waitFor("id:project-remove-prj_lab");
+  await app.waitFor("id:project-hide-prj_lab");
   const rows = ["prj_harbor", "prj_lab"].map((id) => "id:project-open-" + id);
   const probe: SweepProbe = {
     counts: { projects: () => rows.filter((r) => app.count(r) > 0).length },
@@ -58,7 +58,7 @@ test("host settings: a project removed from the list; the rows that stay hold an
   rec.phase("settle", true);
   await rec.run(5);
   rec.phase("remove prj_lab", false);
-  await app.press("id:project-remove-prj_lab");
+  await app.press("id:project-hide-prj_lab");
   await rec.run(40);
   rec.phase("removed settled", true);
   await rec.run(20);

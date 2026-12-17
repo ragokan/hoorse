@@ -44,9 +44,14 @@ test("Settings on the device: the list or the split view, a page, Saved hosts an
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   await app.wait(300);
-  // No bundled fonts on the phone and iPad: they draw the system font, so there is no font choice to show.
-  expect(app.count("id:appearance-ui-font-row")).toBe(0);
-  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  // Android bundles the fonts and offers them; iOS ships none and has no font choice to show.
+  const fontRows = name === "android" ? 1 : 0;
+  expect(app.count("id:appearance-ui-font-row")).toBe(fontRows);
+  expect(app.count("id:appearance-code-font-row")).toBe(fontRows);
+  if (fontRows) {
+    expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
+    expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
+  }
   expect(app.count("id:appearance-ui-size-row")).toBe(1);
   await shot("appearance");
   if (compact) {

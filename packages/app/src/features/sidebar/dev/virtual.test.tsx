@@ -7,7 +7,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:dev/sidebar-scenario": "large" } };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:dev/sidebar-scenario": "large" } };
 const row = (id: string) => `id:sidebar-session-row-${id}`;
 const aurora = (index: number) => `ses_fx_aurora_${String(index).padStart(3, "0")}`;
 const harbor = (index: number) => `ses_fx_harbor_${String(index).padStart(3, "0")}`;
@@ -24,7 +24,7 @@ function inView(app: App, selector: string): boolean {
   return item.y >= list.y - 0.5 && item.y + item.height <= list.y + list.height + 0.5;
 }
 
-/** The large fixture. Its first rows are the attention groups' (Needs input, Ready to review, Working) and the Idle group follows. */
+/** The large fixture. Its first rows are the attention groups' (Needs You, Ready to review, Working) and the Idle group follows. */
 async function openLarge(): Promise<App> {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor(row("ses_fx_timeline"), { timeout: 10_000 });
@@ -40,7 +40,7 @@ test("only the rows near the viewport are laid out, of 500+", async () => {
   expect(app.count(row(harbor(119)))).toBe(0);
   expect(rendered(app, "Lab experiment")).toBe(0);
   // Status headers lay out with their rows; one Sessions header leads the list.
-  expect(app.shows("label:Needs input group")).toBe(true);
+  expect(app.shows("label:Needs You group")).toBe(true);
   expect(app.shows("id:sidebar-sessions-header")).toBe(true);
   app.dispose();
 });
@@ -63,7 +63,7 @@ test("Cmd+] and Cmd+1 bring the selected row into view", async () => {
   for (let i = 0; i < 15; i++) await app.keyboard.press("mod+]");
   await app.waitUntil(() => app.accessibility(row(aurora(2)))?.selected === true);
   expect(inView(app, row(aurora(2)))).toBe(true);
-  // The first target (the first Needs input session, at the top) is out of view above now.
+  // The first target (the first Needs You session, at the top) is out of view above now.
   expect(inView(app, row("ses_fx_timeline"))).toBe(false);
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.accessibility(row("ses_fx_timeline"))?.selected === true);
@@ -81,6 +81,7 @@ test("a row opened while the list is scrolled away from it comes back into view"
   app.dispose();
 });
 
+// The driver scrolls 10 pt a frame over 500+ rows: 34-38 s on a busy host, past the 30 s default.
 test("Show more lists a big group's 80 done rows, laying out only those in reach", async () => {
   const app = await openLarge();
   // Fold the Idle group's 440 rows away: the Done group's header is next, collapsed with its count.
@@ -105,7 +106,7 @@ test("Show more lists a big group's 80 done rows, laying out only those in reach
   await app.waitUntil(() => app.count(row(labDone(0))) === 0);
   expect(rendered(app, "Lab experiment")).toBeLessThan(40);
   app.dispose();
-});
+}, 120_000);
 
 test("a session created above the viewport keeps the visible rows in place", async () => {
   const app = await openLarge();

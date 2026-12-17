@@ -54,7 +54,7 @@ test("the dialog shows header, title, wrapped detail, source line and footer", (
   const wrapped = wrapText(need.detail, DIALOG_CONTENT_WIDTH);
   const lines = needDialogLines({ need, sessionTitle: "Better Auth reads (#675)", now: NOW });
   expect(lines.map((l) => l.spans.map((s) => s.text).join(""))).toEqual([
-    "Needs you",
+    "Attention",
     "Pick the admin route slug",
     ...wrapped,
     "From Build · 12 minutes ago · Better Auth reads (#675)",
@@ -63,7 +63,7 @@ test("the dialog shows header, title, wrapped detail, source line and footer", (
   const noAgent = needDialogLines({ need: { ...need, agent: undefined }, now: NOW });
   expect(noAgent.at(-2)!.spans[0]!.text).toBe("From 12 minutes ago");
   expect(noAgent.find((l) => l.kind === "header")!.spans[0]).toEqual({
-    text: "Needs you",
+    text: "Attention",
     tone: "bold",
   });
 });
@@ -81,7 +81,7 @@ test("the node is a bordered 64-column dialog with the title, source and footer"
   expect(box.props.paddingTop).toBe(1);
   expect(box.props.paddingLeft).toBe(3);
   const drawn = textLines(box);
-  expect(drawn[0]).toBe("Needs you" + " ".repeat(64 - 8 - 9 - 3) + "esc");
+  expect(drawn[0]).toBe("Attention" + " ".repeat(64 - 8 - 9 - 3) + "esc");
   expect(drawn[1]).toBe("Pick the admin route slug");
   expect(drawn.at(-1)).toBe("dismiss d  close esc");
 });

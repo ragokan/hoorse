@@ -7,7 +7,7 @@ import { callLog } from "./call-log";
 
 describe("composer.test", () => {
   const ENTRY = "./Entry.tsx";
-  const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+  const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
   const ROUTE_KEY = "@hoorse:dev/composer-route";
   const SESSION_ACTIONS_KEY = "@hoorse:dev/composer-session-actions";
   const DRAFT_KEY = `@hoorse:draft:${JSON.stringify(["local", "ses_fx_idle"])}`;
@@ -173,7 +173,7 @@ describe("composer.test", () => {
     expect(app.texts()).toContain("Could not rewind to that message.");
     expect(app.shows("text:Rewinding failed: Could not rewind to that message.")).toBe(false);
     expect(app.accessibility(error)?.role).toBe("alert");
-    expect(app.spanStyle("text:Could not rewind to that message.")).toMatchObject({ color: "#ef4444ff", fontSize: 13, fontWeight: 350 });
+    expect(app.spanStyle("text:Could not rewind to that message.")).toMatchObject({ color: "#ef4444ff", fontSize: 13, fontWeight: 300 });
     const alert = app.layout(error)!;
     const surface = app.layout("id:message-input-surface")!;
     expect(app.viewStyle("id:message-input-surface")?.backgroundColor).toBe("#202020ff");
@@ -310,7 +310,7 @@ describe("focus-hint.test", () => {
     await full.waitFor("id:message-input");
     expect(full.count("text:Message, @files, $skills, /commands")).toBeGreaterThan(0);
     full.dispose();
-    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-pane-width": "400" } });
+    const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:dev/composer-pane-width": "400" } });
     await app.waitFor("id:message-input");
     expect(app.layout("id:message-input")!.width).toBeLessThan(400);
     expect(app.count("text:Message, @files, $skills, /commands")).toBeGreaterThan(0);
@@ -319,7 +319,7 @@ describe("focus-hint.test", () => {
     expect(app.count(HINT)).toBe(0);
     app.dispose();
     // A wider pane, with room for both.
-    const wider = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-pane-width": "490" } });
+    const wider = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:dev/composer-pane-width": "490" } });
     await wider.waitFor("id:message-input");
     expect(wider.layout("id:message-input")!.width).toBeLessThan(490);
     expect(wider.count("text:Message, @files, $skills, /commands")).toBeGreaterThan(0);
@@ -333,7 +333,7 @@ describe("queue-first.test", () => {
   const ROUTE_KEY = "@hoorse:dev/composer-route";
   const FAIL_CANCELS_KEY = "@hoorse:dev/composer-fail-cancels";
   const JOURNAL_KEY = `@hoorse:queue-cleanup:${JSON.stringify(["local", "ses_fx_working"])}`;
-  const WORKING = { platform: "macos" as const, width: 1200, height: 800, storage: { [ROUTE_KEY]: "session:ses_fx_working" } };
+  const WORKING = { clock: {}, platform: "macos" as const, width: 1200, height: 800, storage: { [ROUTE_KEY]: "session:ses_fx_working" } };
   const QUEUED = "Also add a test for the 30 s cap.";
 
   const { calls } = callLog();
@@ -379,7 +379,7 @@ describe("queue-first.test", () => {
     expect(prompts(app)[0]!.body).toMatchObject({ text: "Hotfix the parser first", resume: true });
     app.dispose();
 
-    const idle = await open(ENTRY, { platform: "macos", width: 1200, height: 800 });
+    const idle = await open(ENTRY, { clock: {}, platform: "macos", width: 1200, height: 800 });
     await idle.waitFor("id:message-input");
     expect(idle.count("id:composer-queue-first")).toBe(0);
     await idle.type("id:message-input", "Just send it");
@@ -469,7 +469,7 @@ describe("draft-toggle.test", () => {
   });
 
   test("unmounting the new session screen releases its draft prompt: a later send refuses and creates nothing", async () => {
-    const app = await open(ENTRY, { ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
+    const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: "new" } });
     await app.waitFor("id:new-workspace-screen");
     await app.type("id:message-input", "First prompt");
     await app.waitUntil(() => app.shows("draft-ready"));
@@ -489,7 +489,7 @@ describe("composer.screenshots.test (salvaged assertions)", () => {
 
   // The iOS bottom-sheet branch; model-picker.test covers the macOS dialog.
   test("the model toggle shortcut can close compact agent settings", async () => {
-    const app = await open(ENTRY, { platform: "ios", width: 430, height: 860 });
+    const app = await open(ENTRY, { clock: {}, platform: "ios", width: 430, height: 860 });
     try {
       await app.waitFor("id:launch-cover", { state: "gone", timeout: 10_000 });
       await app.waitFor("id:combined-model-selector");

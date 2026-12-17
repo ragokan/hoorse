@@ -1,9 +1,10 @@
 // Inline code's weight by where it sits: code draws at the code weight, but inside a heading, bold text or a table
-// header it inherits that bolder weight. On the web the browser's `code` inherits its parent's weight.
-// The native engine draws the same (react-native-enriched-markdown: CodeRenderer.m takes a bold face where the block's
-// font is bold, StrongRenderer.m bolds the code in its run, CodeSpan.kt keeps a bold run's bold, table headers are
-// bold). TextView styles every inline code span alike (its `code` part), so code in those places becomes a `keyboard`
-// node, which the timeline draws as inline code with no weight of its own (markdown.tsx `partClasses`/`partStyles`).
+// header it draws the code face's bold (600), while the text around it draws the text bold (550).
+// The native engine takes a bold face there of its own (react-native-enriched-markdown: CodeRenderer.m takes a bold face where
+// the block's font is bold, StrongRenderer.m bolds the code in its run, CodeSpan.kt keeps a bold run's bold, table headers are
+// bold), heavier than 600. TextView styles every inline code span alike (its `code` part), so code in those places becomes a
+// `keyboard` node, which the timeline draws as inline code at the bold weight, set in its part style (markdown.tsx
+// `partClasses`/`partStyles`), so the web and the native engines agree.
 // The text has none of its own: its `<kbd>` tags are gone (normalize-html.ts) and the rest of its HTML reads as text.
 import type { TextViewBlock, TextViewDocument, TextViewInline } from "nsh/base";
 

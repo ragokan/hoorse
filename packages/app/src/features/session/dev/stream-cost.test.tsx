@@ -13,7 +13,7 @@ for (const history of [0, 2000]) {
   test("a streamed chunk touches the streaming row only, history " + history, async () => {
     const storage: Record<string, string> = { "@hoorse:dev/session-route": fixtureIds.longTimeline, "@hoorse:dev/session-fixture": "{}" };
     if (history) storage[BIG_KEY] = String(history);
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage });
     await app.waitFor("id:session-composer", { timeout: 20_000 });
     await app.wait(1500);
     await app.host.send("dev.session-stream", { sessionID: fixtureIds.longTimeline, turns: 1, reply: REPLY });

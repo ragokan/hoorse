@@ -36,6 +36,10 @@ test("retired OpenCode service requests return unsupported and leave the socket 
         type: "rpc_error",
         payload: { requestId: operation, requestType: type, code: "unsupported" },
       });
+      // An older app shows this message; it names the official restart command.
+      expect((find()!.payload as { error: string }).error).toBe(
+        "Hoorse no longer manages OpenCode. Restart it with opencode service restart.",
+      );
     }
     socket.send({ type: "daemon.get_status.request", requestId: "still-connected" });
     expect(await socket.reply("daemon.get_status.response", "still-connected")).toBeDefined();

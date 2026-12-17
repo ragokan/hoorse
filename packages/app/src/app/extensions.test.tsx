@@ -4,7 +4,7 @@ import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./testing/extensions-app.tsx";
 const FIXTURE_APP = "./testing/fixture-app.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
 
 test("modifierKeys follows the keys held; the badges show 150 ms after Command, not with Shift", async () => {

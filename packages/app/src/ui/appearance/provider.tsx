@@ -1,5 +1,6 @@
 import { Canvas, type JSX, View } from "nsh";
 import { weightClass } from "../design/weights";
+import { NO_LIGATURES_CLASS } from "./fonts";
 import { appearanceReady, familiesPending, reportProbe, startAppearance } from "./store";
 
 const PROBE_SIZE = 15;
@@ -50,8 +51,8 @@ export function AppearanceProvider(props: { children?: JSX.Element }) {
   void startAppearance();
   return (
     // Text and Inputs draw with the platform's font smoothing (NSH's `fontSmoothing: "auto"`, the default), so they match.
-    // The regular weight at the user's offset is the default of every Text with no weight of its own (a text's style inherits down the tree).
-    <View class={`flex-1 ${weightClass("regular")}`}>
+    // The regular weight at the user's offset and ligatures off are the defaults every Text inherits down the tree.
+    <View class={`flex-1 ${weightClass("regular")} ${NO_LIGATURES_CLASS}`}>
       <FontProbe />
       <If when={appearanceReady()}>{props.children}</If>
     </View>

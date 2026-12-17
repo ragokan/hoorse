@@ -39,11 +39,11 @@ component body is `createSidebarModel`.
 |---|---|
 | `index.ts` | Barrel: everything below except fixtures |
 | `core.ts` | `createCore(options)`, `coreFromStores()`, `Core`, `CoreContext`, `useCore()` |
-| `types.ts` | V2 wire types: `SessionInfo`, `SessionStatus`, `MessageInfo` (union), `AssistantContent`, `ToolState`, `InboxItem`, `PromptFile`, `PermissionRequest`, `FormInfo`/`FormField`/`FormAnswer`, `Project`, `CatalogProject`, `Agent`, `CatalogModel`, `Provider`, `ModelRef`, `ServerInfo`, `OpenCodeEvent`, `CommandInfo`, `SkillInfo`, `FsEntry`, `WorktreeDirectory`, `InboxDelivery`, `SessionUpdate` |
+| `types.ts` | V2 wire types, aliases of `@opencode/client`'s where they agree (`SessionStatus`, `InboxItem`, `PermissionRequest`, `FormField`/`FormAnswer`, `Project`, `Agent`, `CatalogModel`, `Provider`, `TokenUsage`, `ModelRef`, `CommandInfo`, `SkillInfo`, `FsEntry`, `InboxDelivery`, …). The client's type with one key loosened, each with its reason in the file: `SessionInfo` (`metadata`), `ToolState` and so `AssistantTool`, `AssistantContent`, `AssistantMessage`, `MessageInfo` (`content`), `FormInfo` (`fields`, `location`), `SkillAttachment` (`name`), `ToolFileContent` (`name`). The app's own: `PromptFile`, `SessionUpdate`, `CatalogProject`, `OpenCodeEvent`, `ServerInfo` (the daemon's hello) |
 | `ids.ts` | `createMessageID(now?)` (`msg_` + 12 hex + 14 base62, OpenCode `Identifier.ascending`), `createClientId()` (`cid_<uuid>`) |
 | `time.ts` | `describeTimeAgo`, `describeCompactTimeAgo`, `formatMessageTimestamp`, `formatResetAt`, `formatTimeOfDay`, `formatDuration`, `nowMinute()` (tracked clock, ticks once a minute) |
 | `intl.ts` | `installIntlFallbacks()` (runs on import), `FallbackSegmenter`: the `Intl.Segmenter` NSH lacks (see Notes) |
-| `notifications.ts` | The guarded `protocol/session-notification.ts`: `readSessionAttention`, `buildSessionNotification`, `buildSessionPushNotification`, `sessionAssistantPreview`, `SessionSettlement`, `SessionAttention` |
+| `notifications.ts` | The guarded `protocol/session-notification.ts`: `readSessionAttention`, `buildSessionNotification`, `buildSessionPushNotification`, `sessionAssistantPreview`, `SessionAttention` |
 | `collate.ts` | `compareText(a, b, { numeric?, sensitivity? })`: ICU-like ordering (see Notes) |
 | `version.ts` | `MIN_DAEMON_VERSION`: the oldest daemon release this app accepts (older ones get the daemon-outdated callout) (re-exported by `src/app/app-info.ts`); the hello's `APP_VERSION` (`hosts/connection.ts`) falls back to it |
 | `transport.ts` | `HostTransport` (what stores talk to), `daemonTransport(client)`, call/event/file types, `EventsTunnelState` (the daemon tunnel's event-stream state) |
@@ -58,7 +58,7 @@ component body is `createSidebarModel`.
 | `hosts/client-info.ts` | The hello's `clientInfo` (the Mac: `platform: "desktop"`, its name, macOS version; iOS: "iPad"/"iPhone", `ios`, the OS version; Android: `android`, the release): `clientInfoOf`, `helloClientInfo`, `platformLabel`, `setMachineNameReader` |
 | `hosts/text-frames.ts` | `textFrameReaders()`: a connection's compressed text frame reader, inflated one frame at a time by `hoorse-crypto` (`useNativeTextFrames`; no `DecompressionStream`), or undefined without the module |
 | `hosts/app-state.ts` | Lifecycle and network reconnects: `watchAppState(core)`, `appStateActions`, `applyAppStateActions`, `readAppState`, `AppState`, `AppStateAction`, `AppStateTarget` |
-| `hosts/e2ee.ts` | The encrypted routes' crypto (re-exports `native/e2ee-primitives.ts`): `platformE2eePrimitives`, `useNativeE2eeCrypto`, `e2eePrimitivesOrError`, `e2eeUnavailableIssue`, `E2eeUnavailableError`, `NativeE2eeCrypto` |
+| `hosts/e2ee.ts` | The encrypted routes' crypto (re-exports `native/e2ee-primitives.ts`): `useNativeE2eeCrypto`, `e2eePrimitivesOrError`, `e2eeUnavailableIssue`, `E2eeUnavailableError` |
 | `hosts/websocket.ts` | The phones' route sockets: `appRoutePlatform(native?)`, `nativeWebSocketFactory`, `nativeWebSocket` (a WebSocket over NSH's `websocket.connect`: every route on iOS, Android and macOS, with its route headers, a bounded send buffer and an event when a write finished) |
 | `hosts/offline-backoff.ts` | `getAppClientReconnect(desktop?)`, `CONNECTING_AFTER_FOREGROUND_MS` |
 | `hosts/reduced-data.ts` | `reducedData()`: Low Data Mode / Data Saver on a phone (`network().constrained`) |
@@ -480,11 +480,11 @@ class HostStore {
   its last assistant message carries `retry` (the app's `nativeStatus`). Otherwise it is `idle`.
 - **Unread.** True when `time.idle > time.viewed`, or when the oc-plugin annotation's
   `unread.at` is at or after `time.viewed`. A nested child is never unread; its parent owns read state.
-- **Needs input.** A pending permission, or a pending form. A `question` form a delegated child
+- **Needs You.** A pending permission, or a pending form. A `question` form a delegated child
   asks is routed to its parent agent instead: `sessions.question_audience` (re-read when a
   session's parent-routable questions change, forced on every sync, 3 s timeout) answers
   `{delegated}`. While delegated (or while the read is `"pending"`) the child reads **Working**.
-  On an error the read fails open, so the child reads **Needs input**. Human-only questions and
+  On an error the read fails open, so the child reads **Needs You**. Human-only questions and
   other forms always need a person.
 - **Usage limited.** The session's last execution failed with a pool refusal (`poolUsageLimit` on
   the error of its last `idle` message, e.g. "cc-proxy: all accounts are spent; retry in 60
@@ -560,7 +560,7 @@ class HostStore {
   app. Both must be semver; core's own `APP_VERSION` is not, so pass the app's version.
 
 Buckets: `needs_input | failed | usage_limited | running | waiting | attention | idle | done | unknown`.
-Their labels are `Needs input`, `Failed`, `Usage limited`, `Working`, `Waiting`, `Ready to review`,
+Their labels are `Needs You`, `Failed`, `Usage limited`, `Working`, `Waiting`, `Ready to review`,
 `Idle`, `Done` and `Unknown`. Icons are names (`alert | dot | check | x | minus | question`) and tones
 are `idle | warning | running | waiting | success | muted | danger`; map both to `src/ui` icons and tokens.
 
@@ -587,7 +587,7 @@ class SessionTimeline {
   retry(): { attempt, at, error } | undefined;
   hasOlder(); loadingOlder(); loadOlder(): Promise<void>;   // 20 per page (fewer within the host's budget), like the app
   olderError(): string | null;                   // the last older-page read's failure (historyPagination error), cleared as the next one starts
-  backgroundCommand(): BlockingCommand | null;   // "Move to background" once a blocking shell ran 3 s
+  backgroundCommand(): BlockingCommand | null;   // "Move to background" once a blocking shell or script ran 3 s
   permissions(); forms(); status();
   load(): Promise<void>;                         // re-read the latest page
   release(): void;
@@ -818,8 +818,10 @@ host.sessionTodos(id): SessionTodos;             // retain while shown; state():
     leases the session's event tier; `reset` reads again, `resumed` keeps the list.
   - "Waiting" reads the running jobs of every kind (`sessionRunningJobs`), the badge model too.
 - **Move to background.** `backgroundCommand()` offers the running assistant message's shells that
-  have a `shellID` once the first has run 3 s by the host's clock. When the host's clock is ahead,
-  it waits at most 3 s here. The app reads it only while the session runs and is writable.
+  have a `shellID` and its Code Mode `execute` scripts running as a job (`metadata.background`; held back
+  while the session has a pending permission) once the first has run 3 s by the host's clock. When the
+  host's clock is ahead, it waits at most 3 s here. The app reads it only while the session runs and is
+  writable. See [background commands](../../../../docs/opencode.md#background-commands).
 - **Tasks from all pages.** `sessionTodos` reads `session.get`, then pages back through the
   assistant messages, 50 at a time (all types from the rewind point after a rewind), to the last
   successful `todowrite`.
@@ -980,13 +982,15 @@ The rules live in `model/add-project.ts`. The flow's host calls are on HostStore
   - **Picker rows.** Merge the results with
     `buildProjectPickerOptions({ recommendedPaths: host.recommendedProjectPaths(), serverPaths, query })`.
     A typed absolute or `~` path comes first.
-  - **`~` paths.** The daemon refuses a `~` folder ("Folders must be absolute, normalized paths"), so a
-    typed `~/x` expands against the HOST's home (`homeDirectory()`), never this device's. The home is read
-    off a `~` search: with no folder to search, the daemon lists its home folder's own folders as absolute
-    paths (a blank search lists nothing), so their shared parent is the home (`homeFromTildeSearch`). It is
-    looked up when a `~` path needs it (the flow on a typed `~`, `openProject` / `resolveProjectFolder` as a
+  - **`~` paths.** A typed `~/x` expands against the HOST's home (`homeDirectory()`), never this device's,
+    so the row shows the folder it opens and does not repeat a suggestion for it. The home is read off a `~`
+    search: with no folder to search, the daemon lists its home folder's own folders as absolute paths (a
+    blank search lists nothing), so their shared parent is the home (`homeFromTildeSearch`). It is looked up
+    when a `~` path needs it (the flow on a typed `~`, `openProject` / `resolveProjectFolder` as a
     backstop), shared by concurrent callers and kept once found; a lookup that fails or finds nothing is not
-    kept, so the next `~` path asks again.
+    kept, so the next `~` path asks again. That search is best effort (a loaded host answers it empty at its
+    2 s deadline), so the path goes to `location.get` as typed when the home is unknown, and the daemon
+    expands it against its own home: only `location.get` does, every other folder is absolute.
 - **New directory.** `createProjectDirectory(parent, name)`:
   - checks `directoryNameError` first ("Enter a directory name");
   - resolves the parent (`location.get`);
@@ -1012,7 +1016,7 @@ it from core (`notifications.ts`), never directly:
 ```ts
 readSessionAttention(event): SessionAttention | null;   // completion, failure, permission, question
 buildSessionNotification({ serverId, attention, session, assistantText? }): { title, body, data } | null;
-buildSessionPushNotification(...); sessionAssistantPreview(page, eventID?); SessionSettlement;
+buildSessionPushNotification(...); sessionAssistantPreview(page, eventID?);
 host.completionPreview(sessionID, eventID?): Promise<string | undefined>;
 host.sessionNotification(attention): Promise<{ title, body, data } | null>;
 ```
@@ -1057,7 +1061,7 @@ interface GitApi {                                 // host.git; every method tak
 
 Git notes (app `changes/adapter.ts`, `changes/vcs.ts`, `composer/folder-diff-stat.ts`):
 
-- **Response shapes.** Native VCS reads follow the OpenCode client's types (@opencode/client 2.5.1);
+- **Response shapes.** Native VCS reads follow the OpenCode client's types (@opencode/client 2.6.0);
   a mismatch throws `GitResponseError` ("Unexpected vcs response").
 - **`diff` sends the app's query.** It sends `mode` (default "working"), `untracked=files` and `base`
   when given, plus `context` only when given. `untracked: true` means "files", and `false` leaves it
@@ -1245,7 +1249,7 @@ auto-streams a reply. Everything in it is synthetic.
 - **Folders.** Aurora (plus a worktree), harbor-api, Signal Lab, notes (global), and the control
   folder, which is hidden.
 - **`fixtureIds`.** One session per status:
-  - Working, Waiting (retry), Needs input (a permission, and a question form)
+  - Working, Waiting (retry), Needs You (a permission, and a question form)
   - Ready to review, Failed, Idle, Done (marked), Done (aged)
   - a parent with a running worktree child and a folded child
   - untitled, archived, and the offline host's two sessions

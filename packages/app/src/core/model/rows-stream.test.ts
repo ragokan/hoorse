@@ -4,6 +4,7 @@
 import { describe, expect, test } from "nsh/test";
 import { createChatStream, liveHeadWork } from "./rows";
 import { createChatStream as createOracle } from "./rows.oracle.fixture";
+import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -363,4 +364,24 @@ describe("live head boundary", () => {
     expect(liveHeadWork.rowReads - before).toBeLessThanOrEqual(nextRows);
     expect(liveHeadWork.rowReads - before).toBeGreaterThan(0);
   });
+});
+
+// OpenCode 2.6.0 delivers an automation's prompt as a synthetic message (`metadata.source: "automation"`); it must
+// render as the user-type automation prompt did before, labeled, and the pool recovery wake as its compact notice.
+test("a synthetic automation wake renders as the automation prompt it replaced", () => {
+  const render = (type: "user" | "synthetic", name: string, text: string) => {
+    const metadata = { source: "automation", automation: { id: "aut_1", name, run: 1 } };
+    const wake: any = { id: "msg_aut_1_1", type, text, metadata, time: { created: 101 } };
+    const reply: any = { id: "m2", type: "assistant", agent: "build", model: MODEL, content: [{ type: "text", text: "done" }], time: { created: 110 }, finish: "stop" };
+    const actual = createChatStream("ses_wake").update([wake, reply]);
+    const expected = createOracle("ses_wake").update([wake, reply]);
+    expect(JSON.stringify(part(actual))).toBe(JSON.stringify(part(expected)));
+    return part(actual);
+  };
+  const nightly = render("synthetic", "Nightly", "Check the build");
+  expect(nightly).toEqual(render("user", "Nightly", "Check the build"));
+  expect(nightly.items).toContain('"automationLabel":"Automation: Nightly"');
+  const recovery = render("synthetic", POOL_RESUME_NAME, POOL_RESUME_PROMPT);
+  expect(recovery).toEqual(render("user", POOL_RESUME_NAME, POOL_RESUME_PROMPT));
+  expect(recovery.items).toContain('"message":"Automatic Claude quota recovery"');
 });

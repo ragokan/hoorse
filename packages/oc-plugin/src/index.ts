@@ -16,6 +16,7 @@ import { registerModelFallback } from "./model-fallback/register";
 import { createProjectsRpc } from "./projects/register";
 import { createUsageSidebarRpc } from "./usage-sidebar/register";
 import { createWorkStateRpc } from "./work/register";
+import { createWorkSearchRpc } from "./work/search-register";
 import { createCatalogRpc } from "./catalog/register";
 import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
@@ -86,6 +87,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       await createProjectsRpc(ctx),
       createUsageSidebarRpc(ctx),
       createWorkStateRpc(ctx),
+      createWorkSearchRpc(ctx),
       ...(contributions.rpc ?? []),
     ];
     const definition: Rpc.PortableDefinition = {

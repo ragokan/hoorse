@@ -7,7 +7,7 @@ export type { WorkStateRequest, WorkStateResponse };
 const text = { type: "string", minLength: 1 } as const;
 const count = { type: "integer", minimum: 0 } as const;
 const nullableText = { anyOf: [{ type: "string" }, { type: "null" }] } as const;
-const stateName = { enum: ["open", "draft", "merged", "closed"] } as const;
+export const stateName = { enum: ["open", "draft", "merged", "closed"] } as const;
 
 const checksSummary = {
   type: "object",
@@ -133,7 +133,7 @@ const repoState = {
   ],
 } as const;
 
-const workPolicyErrors = {
+export const workPolicyErrors = {
   "work.policy": {
     type: "object",
     additionalProperties: false,

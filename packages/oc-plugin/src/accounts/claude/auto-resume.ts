@@ -12,7 +12,7 @@ import { locked } from "../../runtime/locks";
 import { publishDelegationChange } from "../../delegation/changes";
 import { automationsDisabled } from "../../delegation/automations";
 import { diagnosticReason, reportProblem } from "../../runtime/problems";
-import { automaticInput, isNewWorkInput } from "../../runtime/input-provenance";
+import { isNewWorkInput } from "../../runtime/input-provenance";
 import { closeClaudeTransport } from "./wrapper";
 import { POOL_RESUME_MAX_ATTEMPTS, poolResumeAt, poolRetryDelay } from "./quota-delay";
 import { isOwnedPoolResume as owned, POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "./pool-resume";
@@ -78,9 +78,29 @@ function nativeWake(metadata: Record<string, unknown> | undefined) {
   const wake = metadata?.automation;
   if (object(wake) && typeof wake.id === "string") return { id: wake.id, name: wake.name };
 }
-async function messages(client: OwnServiceClient, sessionID: string) {
+/**
+ * The input that started the latest execution: the latest prompt, or a newer automation wake. OpenCode 2.6.0 delivers
+ * an automation's prompt as a synthetic message (`metadata.source: "automation"`), which runs no prompt hook.
+ */
+async function latestInput(client: OwnServiceClient, sessionID: string) {
   const query = { sessionID, type: "user", order: "desc", limit: 1 } as const;
-  return (await client.session.message.list(query)).data;
+  const [prompt] = (await client.session.message.list(query)).data;
+  let cursor: string | undefined;
+  do {
+    const page = await client.session.message.list({
+      sessionID,
+      type: "synthetic",
+      limit: 32,
+      ...(cursor ? { cursor } : { order: "desc" }),
+    });
+    for (const message of page.data) {
+      if (prompt && message.time.created < prompt.time.created) return prompt;
+      if (message.metadata?.source === "automation") return message;
+    }
+    if (!page.data.length || page.cursor.next === cursor) break;
+    cursor = page.cursor.next ?? undefined;
+  } while (cursor);
+  return prompt;
 }
 async function automations(ctx: Plugin.Context, sessionID: string) {
   const rows = await ctx.experimental.automation.list({ sessionID });
@@ -358,7 +378,7 @@ async function schedule(ctx: Plugin.Context, sessionID: string, failure: unknown
       )
         return;
       stage = "input_read";
-      const input = (await messages(client, sessionID))[0];
+      const input = await latestInput(client, sessionID);
       if (!input) return;
       stage = "pointer_read";
       const saved = await load(ctx, sessionID);
@@ -446,7 +466,7 @@ async function reconcileExecution(
   event?: Event,
 ) {
   const sessionID = session.id;
-  const input = (await messages(client, sessionID))[0];
+  const input = await latestInput(client, sessionID);
   const meta = nativeWake(input?.metadata);
   if (input && meta?.id === row.id && saved.wakeID !== input.id) {
     saved.wakeID = input.id;
@@ -637,9 +657,12 @@ export async function registerClaudeAutoResume(ctx: Plugin.Context) {
     },
     { providerID: "claude-agent" },
   );
+  const cancelFailed = () =>
+    reportProblem({
+      code: "cc-proxy.auto_resume_cancel",
+      message: "Claude recovery cancellation needs reconciliation",
+    });
   await ctx.session.hook("prompt", async (event) => {
-    const wake = nativeWake(event.metadata);
-    if (wake) event.metadata = { ...event.metadata, ...automaticInput("automation") };
     await locked(`claude/auto-resume/${event.sessionID}`, async () => {
       // A parent agent is its child's user: explicit parent-work admissions reset
       // the budget. Internal plugin inputs carry automatic provenance and never do.
@@ -648,16 +671,25 @@ export async function registerClaudeAutoResume(ctx: Plugin.Context) {
           generation: event.messageID,
           attempts: 0,
         });
+      if (await load(ctx, event.sessionID)) await cancel(ctx, await ownService(), event.sessionID);
+    }).catch(cancelFailed);
+  });
+  // OpenCode 2.6.0 admits an automation's prompt as synthetic input, which runs no prompt hook.
+  // The first step of the execution it starts claims it while it still waits in the inbox:
+  // our own wake takes ownership of the execution, any other automation's cancels recovery.
+  await ctx.session.hook("experimental.step", async (event) => {
+    if (!event.first || !(await load(ctx, event.sessionID))) return;
+    await locked(`claude/auto-resume/${event.sessionID}`, async () => {
       const current = await load(ctx, event.sessionID);
       if (!current) return;
-      if (wake?.id === current.scheduleID) {
-        await save(ctx, event.sessionID, { ...current, wakeID: event.messageID });
-      } else await cancel(ctx, await ownService(), event.sessionID);
-    }).catch(async () => {
-      reportProblem({
-        code: "cc-proxy.auto_resume_cancel",
-        message: "Claude recovery cancellation needs reconciliation",
-      });
-    });
+      const client = await ownService();
+      const input = (await client.session.inbox.list({ sessionID: event.sessionID })).find(
+        (item) => item.type === "synthetic" && item.payload.metadata?.source === "automation",
+      );
+      if (input?.type !== "synthetic") return;
+      if (nativeWake(input.payload.metadata)?.id === current.scheduleID)
+        await save(ctx, event.sessionID, { ...current, wakeID: input.id });
+      else await cancel(ctx, client, event.sessionID);
+    }).catch(cancelFailed);
   });
 }

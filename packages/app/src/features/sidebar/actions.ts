@@ -188,15 +188,15 @@ export function sessionActions(state: SidebarState, node: () => SessionNode) {
 export type SessionActions = ReturnType<typeof sessionActions>;
 
 /**
- * Archive: inspect the tree (again with scope "local" when the host offers local recovery), ask when work
- * stops or subagents go with it, then archive what was confirmed, and show the Archived toast with Undo
+ * Archive: inspect the tree (again with scope "local" when the host offers local recovery), ask only when
+ * running work would stop, then archive what was confirmed and show the Archived toast with Undo
  * (history/archive-undo.ts).
  */
 export async function archiveSession(state: SidebarState, node: SessionNode): Promise<void> {
   const host = state.host(node);
   if (!host) throw new Error("Host is disconnected.");
   const archived = await host.archiveBranch(node.session.id, async (inspection) => {
-    const question = inspectionArchiveQuestion([node.session.id], inspection);
+    const question = inspectionArchiveQuestion(inspection);
     return question ? confirmDialog(question) : true;
   });
   if (archived) showArchiveToast(host, [node.session.id]);

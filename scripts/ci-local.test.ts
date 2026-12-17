@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -24,8 +26,10 @@ import {
   inputKey,
   install,
   isDocsOnly,
+  jobEnv,
   keyer,
   planGate,
+  keySuffix,
   pruneShared,
   recordRunInputs,
   reserveRunDirectory,
@@ -36,7 +40,7 @@ import {
   verdict,
 } from "./ci-local";
 import { killGroups, runGroup, track } from "../test-utils/process-groups";
-import { junitFailures, junitPasses } from "./test-reports";
+import { junitCauses, junitFailures, junitPasses } from "./test-reports";
 import { output as commandOutput } from "./heavy-slots";
 import { readStage, recordStage, stageKey } from "./test-cache";
 
@@ -70,6 +74,7 @@ test("--jobs lists every job", () => {
   ]);
   expect(listed.stdout.toString().trim().split("\n")).toEqual([
     "format",
+    "scrub",
     "checks",
     "scripts",
     "shared-units",
@@ -159,6 +164,22 @@ function keyAfter(root: string, unit: string, edit?: [string, string]) {
 }
 
 describe("the gate's job keys", () => {
+  test("carry the AOT build of OpenCode the tests boot, in the jobs that boot it", () => {
+    const root = repo(SERVER);
+    const k = keyer(root, commitEntries(join(root, ".git"), "HEAD"));
+    const key = (unit: string, aot?: string) =>
+      unitKey(k, unit, { suffix: keySuffix(unit, "nsh 0.10.0", aot) });
+    for (const unit of ["server-units", "plugin-e2e", "daemon-e2e", "harness", "scripts"]) {
+      expect([unit, key(unit, "a".repeat(64)) !== key(unit)]).toEqual([unit, true]);
+      expect([unit, key(unit, "a".repeat(64)) !== key(unit, "b".repeat(64))]).toEqual([unit, true]);
+    }
+    for (const unit of ["format", "scrub", "checks", "app"])
+      expect([unit, key(unit, "a".repeat(64)) === key(unit)]).toEqual([unit, true]);
+    // Without a staged build the keys are the ones recorded before the build existed.
+    expect(keySuffix("plugin-e2e", "nsh 0.10.0", undefined)).toBeUndefined();
+    expect(keySuffix("app", "nsh 0.10.0", undefined)).toBe("nsh 0.10.0");
+  });
+
   test("cover the job's paths and what their code reaches, preloads among it", () => {
     const root = repo(SERVER);
     let key = keyAfter(root, "server-units");
@@ -209,6 +230,30 @@ test("the app cargo target is keyed by NSH commit and the app's Rust manifests",
   expect(cargoTargetKey(a, version)).toBe(key);
 });
 
+test("a job's environment keeps the host's Rust compiler cache, and drops a wrapper that is not installed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hoorse-sccache-"));
+  roots.push(dir);
+  const wrapper = join(dir, "sccache");
+  writeFileSync(wrapper, "#!/bin/sh\n");
+  const names = ["RUSTC_WRAPPER", "SCCACHE_DIR", "SCCACHE_CACHE_SIZE"] as const;
+  const before = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  try {
+    Object.assign(process.env, { RUSTC_WRAPPER: wrapper, SCCACHE_DIR: join(dir, "store") });
+    delete process.env.SCCACHE_CACHE_SIZE;
+    const env = jobEnv(join(dir, "tmp"));
+    expect(env).toMatchObject({ RUSTC_WRAPPER: wrapper, SCCACHE_DIR: join(dir, "store") });
+    expect(env).not.toHaveProperty("SCCACHE_CACHE_SIZE");
+    process.env.RUSTC_WRAPPER = join(dir, "missing");
+    expect(jobEnv(join(dir, "tmp"))).not.toHaveProperty("RUSTC_WRAPPER");
+    expect(jobEnv(join(dir, "tmp"))).not.toHaveProperty("SCCACHE_DIR");
+  } finally {
+    for (const name of names) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  }
+});
+
 describe("the shared cache", () => {
   const temp = () => {
     const root = mkdtempSync(join(tmpdir(), "hoorse-cache-"));
@@ -233,7 +278,114 @@ describe("the shared cache", () => {
     expect(readdirSync(join(root, "store"))).toEqual(["ci-web-export"]);
     expect(readdirSync(root).toSorted()).toEqual(["store", "tools"]);
   });
+
+  test("a cold cache installs the latest canary once, verifies its release digest, and caches by revision", () => {
+    const f = canaryFixture();
+    const result = runEnsureTools(f);
+    expect(result.ok).toBe(true);
+    const expected = join(f.cache, "tools", `bun-${CANARY_REVISION}`);
+    expect(result.first).toEqual({ bun: expected, toolBun: expected });
+    expect(result.second).toEqual({ bun: expected, toolBun: expected });
+    expect([result.apiCalls, result.downloads]).toEqual([2, 1]);
+    expect(result.logs).toEqual([
+      "installing https://example.invalid/canary/bun-darwin-aarch64.zip",
+    ]);
+    expect(readlinkSync(join(f.cache, "tools", "bun-canary"))).toBe(`bun-${CANARY_REVISION}`);
+    expect(readlinkSync(join(expected, "bunx"))).toBe("bun");
+    expect(existsSync(join(expected, "bun"))).toBe(true);
+  });
+
+  test("a canary zip that does not match the release asset digest is rejected", () => {
+    const f = canaryFixture();
+    const result = runEnsureTools(f, "0".repeat(64));
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("fails its SHA-256");
+    expect(result.downloads).toBe(2);
+    expect(existsSync(join(f.cache, "tools", "bun-canary"))).toBe(false);
+    expect(readdirSync(join(f.cache, "tools")).filter((name) => name.startsWith("bun-"))).toEqual(
+      [],
+    );
+  });
 });
+
+const CANARY_REVISION = "1.5.0-canary.1+abcdef123";
+
+function canaryFixture() {
+  const root = mkdtempSync(join(tmpdir(), "hoorse-canary-"));
+  roots.push(root);
+  const cache = join(root, "cache");
+  const home = join(root, "home");
+  const node = join(cache, "tools", "node-v22.23.4-darwin-arm64", "bin");
+  mkdirSync(node, { recursive: true });
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(node, "node"), "#!/bin/sh\necho v22.23.4\n", { mode: 0o755 });
+  const zipRoot = join(root, "zip");
+  const bunDir = join(zipRoot, "bun-darwin-aarch64");
+  mkdirSync(bunDir, { recursive: true });
+  writeFileSync(
+    join(bunDir, "bun"),
+    `#!/bin/sh\nif [ "$1" = "--revision" ]; then echo "${CANARY_REVISION}"; exit 0; fi\nexit 0\n`,
+    { mode: 0o755 },
+  );
+  const zip = join(root, "canary.zip");
+  const zipped = Bun.spawnSync(["zip", "-q", "-r", zip, "bun-darwin-aarch64"], { cwd: zipRoot });
+  if (zipped.exitCode !== 0) throw new Error(zipped.stderr.toString());
+  const digest = new Bun.CryptoHasher("sha256").update(readFileSync(zip)).digest("hex");
+  return { cache, home, zip, digest };
+}
+
+function runEnsureTools(fixture: ReturnType<typeof canaryFixture>, digest = fixture.digest) {
+  const script = `
+    const zip = new Uint8Array(await Bun.file(${JSON.stringify(fixture.zip)}).arrayBuffer());
+    const release = {
+      assets: [{
+        name: "bun-darwin-aarch64.zip",
+        browser_download_url: "https://example.invalid/canary/bun-darwin-aarch64.zip",
+        digest: "sha256:${digest}",
+      }],
+    };
+    let apiCalls = 0, downloads = 0;
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target === "https://api.github.com/repos/oven-sh/bun/releases/tags/canary") {
+        apiCalls++;
+        return new Response(JSON.stringify(release), { status: 200 });
+      }
+      if (target === release.assets[0].browser_download_url) {
+        downloads++;
+        return new Response(zip, { status: 200 });
+      }
+      throw new Error("unexpected fetch " + target);
+    };
+    const { ensureTools, TOOL_DIRS } = await import(${JSON.stringify(join(import.meta.dirname, "ci-local.ts"))});
+    const logs = [];
+    const run = async () => {
+      const dirs = await ensureTools((line) => logs.push(line));
+      return { bun: dirs.bun, toolBun: TOOL_DIRS.bun };
+    };
+    try {
+      const first = await run();
+      const second = await run();
+      console.log(JSON.stringify({ ok: true, first, second, logs, apiCalls, downloads }));
+    } catch (error) {
+      console.log(JSON.stringify({ ok: false, error: error.message, logs, apiCalls, downloads }));
+    }
+  `;
+  const child = Bun.spawnSync([process.execPath, "-e", script], {
+    env: {
+      ...process.env,
+      HOME: fixture.home,
+      HOORSE_CACHE_DIR: fixture.cache,
+      GITHUB_TOKEN: "",
+      NSH_HOME: "",
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (child.exitCode !== 0) throw new Error(child.stderr.toString());
+  const lines = child.stdout.toString().trim().split("\n");
+  return JSON.parse(lines[lines.length - 1] ?? "{}");
+}
 
 const REPO = join(import.meta.dirname, "..");
 
@@ -482,7 +634,7 @@ test("the background launcher honors the normal-priority opt-out", async () => {
 const TREE = ("package.json packages/app/src/screen.tsx packages/app/src/components/markdown/streaming.fixture.md " +
   "packages/server/src/daemon.ts packages/protocol/src/messages.ts docs/testing.md STATUS.md packages/server/CLAUDE.md " +
   "scripts/ci-local.ts scripts/run-background.sh packages/app/src/screen.test.tsx packages/server/src/daemon.test.ts packages/server/src/test-utils/host.ts " +
-  "packages/oc-plugin/src/index.ts")
+  "packages/oc-plugin/src/index.ts packages/oc-plugin/src/work/shared.ts packages/oc-plugin/src/work/state.ts")
   .split(" ").map((path, index) => `100644 blob ${index}\t${path}`);
 const UNITS = JOBS.map((job) => job.name);
 
@@ -518,10 +670,10 @@ describe("input keys", () => {
     expect(isDocsOnly("packages/app/src/components/markdown/streaming.fixture.md")).toBe(false);
   });
 
-  test("the same commit keeps every key; a docs-only change only the formatter's", () => {
+  test("the same commit keeps every key; a docs-only change only the formatter's and the scrub guard's", () => {
     expect(rerun("none")).toEqual([]);
     for (const path of ["docs/testing.md", "STATUS.md", "packages/server/CLAUDE.md"])
-      expect(rerun(path)).toEqual(["format"]);
+      expect(rerun(path)).toEqual(["format", "scrub"]);
   });
 
   test("a server change leaves the app job and the shared packages' jobs alone", () => {
@@ -540,7 +692,7 @@ describe("input keys", () => {
   });
 
   test("a script reruns only the jobs that read scripts", () => {
-    expect(rerun("scripts/ci-local.ts")).toEqual(["format", "checks", "scripts"]);
+    expect(rerun("scripts/ci-local.ts")).toEqual(["format", "scrub", "checks", "scripts"]);
     for (const path of [
       "packages/server/src/daemon.test.ts",
       "packages/server/src/test-utils/host.ts",
@@ -564,9 +716,15 @@ describe("input keys", () => {
     // oc-plugin reads none of Hoorse's packages.
     const hoorse = UNITS.filter((unit) => !unit.startsWith("plugin-"));
     expect(rerun("packages/protocol/src/messages.ts")).toEqual(hoorse);
-    expect(rerun("packages/oc-plugin/src/index.ts")).toEqual(UNITS);
+    expect(rerun("packages/oc-plugin/src/work/shared.ts")).toEqual(UNITS);
     expect(rerun("package.json")).toEqual(UNITS);
     expect(rerun("none", "bun 0.0.0")).toEqual(UNITS);
+  });
+
+  test("a plugin file the protocol does not import leaves the app job alone", () => {
+    const units = rerun("packages/oc-plugin/src/work/state.ts");
+    expect(units).toEqual(UNITS.filter((unit) => unit !== "app"));
+    expect(rerun("packages/oc-plugin/src/index.ts")).toEqual(units);
   });
 
   test("the step launcher changes every job key, including source-only keys", () => {
@@ -594,9 +752,24 @@ describe("planning a run", () => {
   const always = JOBS.filter((job) => !job.whenChanged).map((job) => job.name);
 
   test("a rerun repeats only what failed", () => {
-    expect(plan([])).toEqual({ run: [] });
-    expect(plan(["server-units"])).toEqual({ run: ["server-units"] });
-    expect(plan(["app"])).toEqual({ run: ["app"] });
+    // The scrub guard reads history and the owner's patterns: no pass on the same files counts.
+    expect(plan([])).toEqual({ run: ["scrub"] });
+    expect(plan(["server-units"])).toEqual({ run: ["scrub", "server-units"] });
+    expect(plan(["app"])).toEqual({ run: ["scrub", "app"] });
+  });
+
+  test("a job GitHub passed on the commit is left to it, whatever --force and --no-cache say", () => {
+    const github = new Map([["plugin-e2e", "https://example.test/run"]]);
+    const names = (options: object) =>
+      planGate(() => false, { sha: "", common: "", ...options }, [], github).run.map(
+        (job) => job.name,
+      );
+    expect(names({ noCache: true })).not.toContain("plugin-e2e");
+    expect(names({ force: true })).not.toContain("plugin-e2e");
+    expect(names({ noCache: true })).toContain("plugin-units");
+    expect(planGate(() => false, { sha: "", common: "" }).run.map((job) => job.name)).toContain(
+      "plugin-e2e",
+    );
   });
 
   test("--force runs every selected job, and --only the named jobs", () => {
@@ -610,8 +783,8 @@ describe("planning a run", () => {
   test("--no-cache ignores recorded passes and runs every selected job; --quick is the default selection", () => {
     expect(plan([], { noCache: true })).toEqual({ run: always });
     expect(plan([], { noCache: true, only: ["app"] }).run).toEqual(["app"]);
-    expect(plan([], { quick: true })).toEqual({ run: [] });
-    expect(plan(["server-units"], { quick: true })).toEqual({ run: ["server-units"] });
+    expect(plan([], { quick: true })).toEqual({ run: ["scrub"] });
+    expect(plan(["server-units"], { quick: true })).toEqual({ run: ["scrub", "server-units"] });
   });
 });
 
@@ -637,10 +810,159 @@ describe("reruns of failed files", () => {
     expect(
       bunRetry(`<testsuites>\n${suite("loud.test.ts", 0)}\n</testsuites>`, log),
     ).toBeUndefined();
+    // A test that runs bun test itself prints that run's count first; the suite's own count comes last.
+    const nested = "Ran 9 tests across 1 file. [39.90s]\n" + log;
+    expect(bunRetry(xml, nested)).toEqual(["a b.test.ts"]);
     const named = "/tmp/hoorse-ci.1/retry.files";
     const command = "bun test --parallel=3 ./src ./tests/a.test.ts --path-ignore-patterns=x";
     const expected = `bun test --parallel=3 --path-ignore-patterns=x --files-from=${named}`;
     expect(retry(command, named)).toBe(expected);
+  });
+
+  test("a Bun report names each failing file's first failing case", () => {
+    const xml = `<testsuites>
+  <testsuite name="./a.test.ts" file="./a.test.ts" tests="2" failures="1" skipped="0" time="0" hostname="h">
+    <testcase name="passes" classname="" time="0" file="a.test.ts" line="2" assertions="1" />
+    <testcase name="fails with detail" classname="" time="0" file="a.test.ts" line="3" assertions="1">
+      <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: &quot;b&quot;&#10;">x</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="b.test.ts" file="b.test.ts" tests="1" failures="1" skipped="0" time="0" hostname="h">
+    <testcase name="throws" classname="" time="0" file="b.test.ts" line="2" assertions="0">
+      <failure type="Error" message="boom here">x</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="c.test.ts" file="c.test.ts" tests="1" failures="0" skipped="0" time="0" hostname="h" />
+</testsuites>`;
+    expect([...junitCauses(xml)]).toEqual([
+      ["a.test.ts", "fails with detail: expect(received).toBe(expected)"],
+      ["b.test.ts", "throws: boom here"],
+    ]);
+  });
+
+  test("a failed Bun file runs again alone: a pass makes it a flake, a second failure fails the step", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hoorse-ci-flake-"));
+    roots.push(dir);
+    const failing = (file: string) =>
+      `<testsuites><testsuite name="${file}" file="${file}" tests="1" failures="1" skipped="0" time="0" hostname="h">
+<testcase name="case" classname="" time="0" file="${file}" line="1" assertions="0"><failure type="Error" message="boom">x</failure></testcase></testsuite></testsuites>`;
+    /** Runs a Bun step whose first attempt fails; the second one fails too, or passes. */
+    const run = async (secondPasses: boolean) => {
+      const commands: string[] = [];
+      const log = join(dir, "x.log");
+      writeFileSync(log, "");
+      const j = {
+        job: {
+          name: "x",
+          inputs: "code",
+          steps: [["unit", "", 1, "bun test --parallel=3 ./a.test.ts ./b.test.ts"]],
+        },
+        tmp: dir,
+        run: { out: dir, tree: dir },
+        // A run narrowed by --changed: its rerun must not be.
+        since: { base: "abc", files: [] },
+        prior: {},
+        outcome: {} as Record<string, string[]>,
+        failed: [] as string[],
+        flaky: [] as { step: string; file: string; reason: string }[],
+        later: [] as (() => Promise<void>)[],
+        stopped: undefined,
+        write: () => true,
+        flake: (step: string, file: string, reason: string) => j.flaky.push({ step, file, reason }),
+        task: async () => true,
+        step: async (label: string, command: string, ...rest: unknown[]) => {
+          commands.push(command);
+          const passes = commands.length > 1 && secondPasses;
+          const out = /--reporter-outfile=(\S+)/.exec(command)![1]!;
+          writeFileSync(out, passes ? "<testsuites></testsuites>" : failing("a.test.ts"));
+          // The step's own output, and another lane's summary in the job's log, which a lane's
+          // retry must not read as its own.
+          appendFileSync(log, "Ran 149 tests across 21 files.\n");
+          appendFileSync((rest[3] as number | undefined) ?? log, "Ran 1 test across 1 file.\n");
+          if (!passes) j.failed.push(label);
+          return passes;
+        },
+      };
+      const ran = {
+        ...j,
+        step: (
+          label: string,
+          command: string,
+          cwd: string,
+          slots: number,
+          env: object,
+          fd: number,
+        ) => j.step(label, command, cwd, slots, env, fd),
+      };
+      await gateJob(ran as unknown as Parameters<typeof gateJob>[0]);
+      return { j, commands };
+    };
+    const flaky = await run(true);
+    expect(flaky.j.failed).toEqual([]);
+    expect(flaky.j.outcome).toEqual({ unit: [] });
+    expect(flaky.j.flaky).toEqual([{ step: "unit", file: "a.test.ts", reason: "case: boom" }]);
+    expect(flaky.commands[0]).toContain("--changed=abc");
+    // The rerun: the failed file only, one worker, not narrowed.
+    const list = /--files-from=(\S+)/.exec(flaky.commands[1]!)![1]!;
+    expect(readFileSync(list, "utf8")).toBe("./a.test.ts\n");
+    expect(flaky.commands[1]).not.toMatch(/--parallel|--changed/);
+    const broken = await run(false);
+    expect(broken.j.failed.length).toBe(2);
+    expect(broken.j.flaky).toEqual([]);
+    expect(broken.j.outcome).toEqual({ unit: ["a.test.ts"] });
+  });
+
+  test("in a job with lanes a failed file's rerun waits until the other lanes have ended", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hoorse-ci-flake-lanes-"));
+    roots.push(dir);
+    const log = join(dir, "x.log");
+    writeFileSync(log, "");
+    const order: string[] = [];
+    const failing = `<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="1" skipped="0" time="0" hostname="h">
+<testcase name="case" classname="" time="0" file="a.test.ts" line="1" assertions="0"><failure type="Error" message="boom">x</failure></testcase></testsuite></testsuites>`;
+    const j = {
+      job: {
+        name: "x",
+        inputs: "code",
+        steps: [
+          ["unit", "", 1, "bun test --parallel=3 ./a.test.ts"],
+          ["slow", "", 1, "bun test ./b.test.ts"],
+        ],
+        lanes: [["unit"], ["slow"]],
+      },
+      tmp: dir,
+      run: { out: dir, tree: dir },
+      prior: {},
+      outcome: {} as Record<string, string[]>,
+      failed: [] as string[],
+      flaky: [] as { step: string; file: string; reason: string }[],
+      later: [] as (() => Promise<void>)[],
+      stopped: undefined,
+      write: () => true,
+      flake: (step: string, file: string, reason: string) => j.flaky.push({ step, file, reason }),
+      task: async () => true,
+      step: async (label: string, command: string, ..._rest: unknown[]) => {
+        const fd = _rest[3] as number;
+        if (label === "slow") {
+          await Bun.sleep(100);
+          appendFileSync(fd, "Ran 1 test across 1 file.\n");
+          order.push("slow ended");
+          return true;
+        }
+        const again = label.includes("again");
+        order.push(again ? "unit rerun" : "unit failed");
+        const out = /--reporter-outfile=(\S+)/.exec(command)![1]!;
+        writeFileSync(out, again ? "<testsuites></testsuites>" : failing);
+        appendFileSync(fd, "Ran 1 test across 1 file.\n");
+        if (!again) j.failed.push(label);
+        return again;
+      },
+    };
+    await gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+    // The failing lane ends first, but its rerun starts only after the slow lane.
+    expect(order).toEqual(["unit failed", "slow ended", "unit rerun"]);
+    expect(j.failed).toEqual([]);
+    expect(j.flaky.map((flake) => flake.file)).toEqual(["a.test.ts"]);
   });
 
   test("a Bun JUnit report passes files that ran a case without a failure, not their nested suites", () => {
@@ -693,6 +1015,7 @@ test("a rerun repeats only the steps that did not pass", async () => {
       prior: Object.fromEntries(passed.map((label) => [label, []])),
       outcome: {},
       failed: [],
+      later: [],
       write: () => true,
       task: async () => true,
       step: async (label: string) => ran.push(label) > 0,
@@ -710,6 +1033,54 @@ test("a rerun repeats only the steps that did not pass", async () => {
     "app tests",
     "app script tests",
   ]);
+  // The release build runs after the lanes that hold the sweep and the script checks.
+  expect(await stepsRun("app", [])).toEqual([
+    "app tests",
+    "app check",
+    "app script tests",
+    "app build",
+  ]);
+});
+
+test("a job's lanes name its steps at most once, the lanes run side by side, the rest after them", async () => {
+  for (const job of JOBS.filter((each) => each.lanes)) {
+    const named = job.lanes!.flat();
+    expect(new Set(named).size, job.name).toBe(named.length);
+    for (const label of named)
+      expect(
+        job.steps.map(([l]) => l),
+        job.name,
+      ).toContain(label);
+  }
+  // The release build swaps nsh.json for Trustme's: it must not run beside the sweep or the script checks.
+  const app = JOBS.find((each) => each.name === "app")!;
+  expect(app.lanes!.flat()).not.toContain("app build");
+  // The steps of different lanes are in flight together, the steps of one lane one after another.
+  const job = JOBS.find((each) => each.name === "checks")!;
+  const started: string[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const j = {
+    job,
+    run: { tree: tmpdir(), out: tmpdir() },
+    prior: {},
+    outcome: {},
+    failed: [],
+    later: [],
+    write: () => true,
+    task: async () => true,
+    step: async (label: string) => {
+      started.push(label);
+      await held;
+      return true;
+    },
+  };
+  const done = gateJob(j as unknown as Parameters<typeof gateJob>[0]);
+  await Bun.sleep(0);
+  expect(started).toEqual(["knip", "typecheck"]);
+  release();
+  await done;
+  expect(started).toEqual(["knip", "typecheck", "lint", "plugin typecheck", "plugin lint"]);
 });
 
 test("a test-only change gives its changed tests only to the steps that run tests", async () => {
@@ -729,6 +1100,7 @@ test("a test-only change gives its changed tests only to the steps that run test
       prior: {},
       outcome: {},
       failed: [],
+      later: [],
       write: () => true,
       task: async () => true,
       step: async (_label: string, command: string) => ran.push(command) > 0,
@@ -846,6 +1218,7 @@ test.skipIf(!nshFound)(
       run: { sha: "sha-now", tree: root, nsh: nshVersion, noCache: false, opencode: {} },
       outcome: {},
       failed: [],
+      later: [],
       write: () => true,
       task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
       step: async (_label: string, command: string) => {
@@ -863,4 +1236,133 @@ test.skipIf(!nshFound)(
     expect(existsSync(generated)).toBe(true);
     expect(j.run.opencode).toEqual({ OPENCODE_BIN: "/opencode" });
   },
+);
+
+test.skipIf(!nshFound)(
+  "a fresh tree with the app sources of an earlier one restores its generated types instead of running nsh check",
+  async () => {
+    const cache = mkdtempSync(join(tmpdir(), "hoorse-types-"));
+    roots.push(cache);
+    const nshVersion = "nsh 0.9.0 (aaaaaaa nightly 2026-12-14)";
+    const sources = {
+      "packages/app/nsh.json": '{"name":"app"}\n',
+      "packages/app/src/a.ts": "export const a = 1;\n",
+      "packages/protocol/src/x.ts": "export const x = 1;\n",
+    };
+    const fresh = async (name: string, noCache = false) => {
+      const root = join(cache, name);
+      write(root, sources);
+      const tmp = join(root, ".tmp");
+      mkdirSync(tmp);
+      const env = {
+        PATH: tmp,
+        HOORSE_CACHE_DIR: join(cache, ".cache"),
+        HOORSE_TEST_CACHE_DIR: join(cache, ".cache"),
+        HOORSE_TEST_RESULTS_SHARED: "off",
+      };
+      const checks: string[] = [];
+      const j = {
+        tmp,
+        env,
+        run: { sha: name, tree: root, nsh: nshVersion, noCache, opencode: {} },
+        outcome: {},
+        failed: [],
+        write: () => true,
+        task: async (_label: string, body: () => Promise<boolean> | boolean) => body(),
+        step: async (_label: string, command: string) => {
+          if (command === "nsh check") {
+            checks.push(name);
+            mkdirSync(join(root, "packages/app/.nsh/types"), { recursive: true });
+            writeFileSync(join(root, "packages/app/.nsh/tsconfig.json"), "{}\n");
+            writeFileSync(
+              join(root, "packages/app/.nsh/types/nsh.d.ts"),
+              "declare const nsh: 1;\n",
+            );
+          }
+          if (command.startsWith("bun test-utils/opencode-binary.ts"))
+            writeFileSync(join(tmp, "opencode.env"), "OPENCODE_BIN=/opencode\n");
+          return true;
+        },
+      };
+      await install(j as unknown as Parameters<typeof install>[0]);
+      return { root, checks };
+    };
+    expect((await fresh("one")).checks).toEqual(["one"]);
+    const second = await fresh("two");
+    expect(second.checks).toEqual([]);
+    expect(readFileSync(join(second.root, "packages/app/.nsh/types/nsh.d.ts"), "utf8")).toContain(
+      "declare const nsh",
+    );
+    expect(existsSync(join(second.root, "packages/app/.nsh/tsconfig.json"))).toBe(true);
+    // --no-cache runs the check again; a changed app source is another key.
+    expect((await fresh("three", true)).checks).toEqual(["three"]);
+    sources["packages/app/src/a.ts"] = "export const a = 2;\n";
+    expect((await fresh("four")).checks).toEqual(["four"]);
+  },
+);
+
+test("the scrub step skips, saying so, where there is no private patterns file", () => {
+  const run = Bun.spawnSync(["sh", join(import.meta.dirname, "ci-scrub.sh")], {
+    env: {
+      PATH: process.env.PATH!,
+      HOME: "/nonexistent",
+      HOORSE_SCRUB_PRIVATE: "/nonexistent/scrub-private.txt",
+    },
+  });
+  expect(run.exitCode).toBe(0);
+  expect(run.stdout.toString()).toContain("skipped");
+});
+
+// The guard itself needs gitleaks, which the owner's Macs have and GitHub's scrub-guard job installs.
+test.skipIf(!Bun.which("gitleaks") && !existsSync("/opt/homebrew/bin/gitleaks"))(
+  "the scrub step fails the gate on a commit that adds a name from the private patterns",
+  () => {
+    const root = mkdtempSync(join(tmpdir(), "hoorse-scrub-"));
+    roots.push(root);
+    const hooks = join(import.meta.dirname, "..", ".githooks");
+    write(root, {
+      ".githooks/scrub-patterns.txt": readFileSync(join(hooks, "scrub-patterns.txt"), "utf8"),
+      ".githooks/scrub-guard.sh": readFileSync(join(hooks, "scrub-guard.sh"), "utf8"),
+      "notes.md": "nothing here\n",
+    });
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", ...args], {
+        cwd: root,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
+    };
+    git("init", "-q");
+    git("add", "-A");
+    git(...who, "commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    write(root, { "notes.md": "the build box is named quokka-private\n" });
+    git("add", "-A");
+    git(...who, "commit", "-q", "-m", "leak");
+    const head = git("rev-parse", "HEAD");
+    const private_ = join(root, "private.txt");
+    writeFileSync(private_, "quokka-private\n");
+    const scrub = (sha: string) =>
+      Bun.spawnSync(["sh", join(import.meta.dirname, "ci-scrub.sh")], {
+        cwd: root,
+        env: {
+          ...env,
+          HOORSE_SCRUB_PRIVATE: private_,
+          HOORSE_CI_SHA: sha,
+          HOORSE_CI_GIT_DIR: join(root, ".git"),
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    // With no remote ref the range is the whole history up to the commit.
+    expect(scrub(base).exitCode).toBe(0);
+    const leaked = scrub(head);
+    expect(leaked.exitCode).toBe(1);
+    expect(leaked.stderr.toString()).toContain("quokka-private");
+  },
+  60_000,
 );

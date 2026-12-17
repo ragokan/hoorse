@@ -54,12 +54,12 @@ function repo(files: Record<string, string>) {
   }
   return root;
 }
-/** A private cache whose pinned tools are the real cache's, so nothing downloads. */
+/** A private cache whose tools are the real cache's, so nothing downloads. */
 function cache() {
   const dir = temp("cache");
   const tools = join(cacheRoot(), "tools");
   if (!existsSync(tools))
-    throw new Error(`no pinned tools in ${tools}: run bun scripts/ci-local.ts once`);
+    throw new Error(`no CI tools in ${tools}: run bun scripts/ci-local.ts once`);
   symlinkSync(tools, join(dir, "tools"));
   return dir;
 }

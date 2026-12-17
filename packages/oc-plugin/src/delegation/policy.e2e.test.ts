@@ -1,12 +1,14 @@
 import { test, expect } from "bun:test";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { eventually } from "../../test-utils/fixtures";
 import { archivedAt, rootSession, scriptNext, toolTurn } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
 for (const holdNativeAdmissionEvents of [false, true])
   test(`child permission denial and a later cancellation stay distinct with held admission=${holdNativeAdmissionEvents}`, async () => {
-    const service = await startService({
+    const service = await shared({
       workerPermissions: [{ action: "shell", resource: "*", effect: "ask" }],
       holdNativeAdmissionEvents,
     });
@@ -107,12 +109,12 @@ for (const holdNativeAdmissionEvents of [false, true])
       });
       expect(JSON.stringify(interrupted)).not.toContain("The user declined this tool call");
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   }, 35_000);
 
 test("delegation preserves explicitly restricted parent permissions", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const directory = service.directory;
     const permissions = [{ action: "shell", resource: "*", effect: "ask" as const }];
@@ -138,12 +140,12 @@ test("delegation preserves explicitly restricted parent permissions", async () =
       decision: "reject",
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("delegation defaults to global Full access while honoring the child Agent", async () => {
-  const service = await startService({
+  const service = await shared({
     workerPermissions: [{ action: "shell", resource: "*", effect: "deny" }],
   });
   try {
@@ -203,12 +205,12 @@ test("delegation defaults to global Full access while honoring the child Agent",
       }
     }
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("a child without a terminal outcome protects its ancestor from automatic archive", async () => {
-  const service = await startService({ autoArchiveAfterMs: 500 });
+  const service = await shared({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
     await callTool(service.client, parent.id, "subagent", {
@@ -235,12 +237,12 @@ test("a child without a terminal outcome protects its ancestor from automatic ar
     expect(await archivedAt(service, child.id)).toBeUndefined();
     expect(await archivedAt(service, neverPrompted.id)).toBeUndefined();
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("an archived caller cannot create a child", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const state = await callTool(
@@ -258,12 +260,12 @@ test("an archived caller cannot create a child", async () => {
     expect((await service.client.session.list({ parentID: parent.id })).data).toHaveLength(0);
     expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(0);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("a local continuation revives a child after automatic archive", async () => {
-  const service = await startService({ autoArchiveAfterMs: 500 });
+  const service = await shared({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
     const task = {
@@ -297,12 +299,12 @@ test("a local continuation revives a child after automatic archive", async () =>
       expect(archived).toBeGreaterThanOrEqual(firstArchivedAt!);
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("a parent send revives an automatically archived child and runs the follow-up", async () => {
-  const service = await startService({ autoArchiveAfterMs: 500 });
+  const service = await shared({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
     await callTool(service.client, parent.id, "subagent", {
@@ -326,12 +328,12 @@ test("a parent send revives an automatically archived child and runs the follow-
     );
     await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("automatic archive is not held by a passive attention notice left in a finished child", async () => {
-  const service = await startService({ autoArchiveAfterMs: 1500 });
+  const service = await shared({ autoArchiveAfterMs: 1500 });
   try {
     const parent = await rootSession(service);
     await callTool(service.client, parent.id, "subagent", {
@@ -358,12 +360,12 @@ test("automatic archive is not held by a passive attention notice left in a fini
     expect(await service.client.session.inbox.list({ sessionID: child.id })).toHaveLength(1);
     await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 40_000);
 
 test("a terminal failed descendant does not hold automatic archive of its successful ancestor", async () => {
-  const service = await startService({ autoArchiveAfterMs: 500 });
+  const service = await shared({ autoArchiveAfterMs: 500 });
   try {
     service.worker[0] = toolTurn("subagent", {
       agent: "relay",
@@ -402,14 +404,14 @@ test("a terminal failed descendant does not hold automatic archive of its succes
     await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
     expect(await archivedAt(service, descendantID)).toBeNumber();
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test.each(["failed", "interrupted"] as const)(
   "automatic archive archives a terminal %s child without a successful retry",
   async (outcome) => {
-    const service = await startService({ autoArchiveAfterMs: 500 });
+    const service = await shared({ autoArchiveAfterMs: 500 });
     try {
       service.worker[0] =
         outcome === "failed"
@@ -450,14 +452,14 @@ test.each(["failed", "interrupted"] as const)(
       await eventually(async () => expect(await archivedAt(service, child.id)).toBeNumber());
       expect((await service.client.session.get({ sessionID: child.id })).outcome).toBe(outcome);
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   },
   30_000,
 );
 
 test("automatic soft archive archives every finished child once and survives a location reload", async () => {
-  const service = await startService({ autoArchiveAfterMs: 500 });
+  const service = await shared({ autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
     for (let index = 0; index < 2; index++)
@@ -502,6 +504,6 @@ test("automatic soft archive archives every finished child once and survives a l
     if (!later) throw new Error("No later child");
     await eventually(async () => expect(await archivedAt(service, later.id)).toBeNumber());
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);

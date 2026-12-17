@@ -278,6 +278,21 @@ test("offline: the controls show a notice and are disabled, nothing is sent; bac
   }
 });
 
+test("a success line goes when the host disconnects and does not return with the connection", async () => {
+  const app = await openSync();
+  try {
+    await app.press("id:git-sync-push");
+    await app.waitUntil(() => app.shows("id:git-sync-success"));
+    await app.host.send("git.link", { status: "offline" });
+    await app.waitUntil(() => !app.shows("id:git-sync-success"));
+    await app.host.send("git.link", { status: "online" });
+    await app.waitUntil(() => app.enabled("id:git-sync-push"));
+    expect(app.shows("id:git-sync-success")).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("a status read refusal disables the actions and shows the daemon's error text", async () => {
   const app = await open(ENTRY, MAC);
   try {

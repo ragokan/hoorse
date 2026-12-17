@@ -1,5 +1,5 @@
 // The Automations screen: a host's experimental automations (native
-// `/api/experimental/automation`: list, get, create, pause, resume, delete). Lists are read on
+// `/api/experimental/automation`: list, get, create, update, pause, resume, delete). Lists are read on
 // demand and after every change (OpenCode publishes no automation events; the app refetches on
 // focus).
 import { isOpenCodeAutomationsDisabled } from "@hoorse/protocol/opencode/index";
@@ -7,7 +7,7 @@ import { ApiError } from "../../api";
 import type { HostStore } from "../../stores/host-store";
 import { hostHasPermission } from "../daemon";
 import { ExtResource, HostResources, hostKept, perHost, type Retainable } from "../resource";
-import type { AutomationInfo } from "@opencode/client";
+import type { AutomationInfo, ExperimentalAutomationUpdateInput } from "@opencode/client";
 
 export const AUTOMATION_PATH = "/api/experimental/automation";
 
@@ -15,6 +15,17 @@ export const AUTOMATION_PATH = "/api/experimental/automation";
 export function canManageAutomation(host: HostStore): boolean {
   return hostHasPermission(host, "automation.manage");
 }
+
+/**
+ * Edit needs `automation.manage` and `session.write`, as create does: an edit can replace a code or shell
+ * action, which runs with the creating session's authority (tracked).
+ */
+export function canEditAutomation(host: HostStore): boolean {
+  return hostHasPermission(host, "automation.manage") && hostHasPermission(host, "session.write");
+}
+
+/** What an edit sends: the fields that changed (OpenCode keeps the rest), `false` removes an expiry or timeout. */
+export type AutomationPatch = Omit<ExperimentalAutomationUpdateInput, "automationID">;
 
 /** OpenCode refused because `experimental.automations` is off (a ForbiddenError with its message). */
 export function isAutomationsDisabled(error: unknown): boolean {
@@ -124,6 +135,17 @@ export class HostAutomations {
     try {
       if (operation === "delete") await this.host.api.native("DELETE", `${AUTOMATION_PATH}/${automationID}`);
       else await this.host.api.native("POST", `${AUTOMATION_PATH}/${automationID}/${operation}`);
+    } finally {
+      void this.refresh();
+    }
+  }
+
+  /** Edits in place (`PATCH …/{id}`): the id, session and run count stay. Returns the automation as OpenCode now has it. */
+  async update(automationID: string, patch: AutomationPatch): Promise<AutomationInfo> {
+    if (!canEditAutomation(this.host)) throw new Error("Cannot edit automations on this host");
+    try {
+      const { data } = await this.host.api.native<{ data: AutomationInfo }>("PATCH", `${AUTOMATION_PATH}/${automationID}`, { body: patch });
+      return data;
     } finally {
       void this.refresh();
     }

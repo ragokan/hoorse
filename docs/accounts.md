@@ -67,7 +67,9 @@ plugin, because native durable automations survive the code that created them.
 
 ## Claude launch
 
-OpenCode uses oc-plugin's thin launcher, which calls `cc-proxy run` to start Claude Code.
+OpenCode uses oc-plugin's thin launcher, which calls `cc-proxy run` to start Claude Code. It runs as the AOT
+`claude-launcher` when the install has one built from the checkout's launcher source, else as source
+([launcher binary](../packages/oc-plugin/README.md#claude-launcher-binary)).
 Configure the plugin with these resolved host-local paths:
 
 | Option              | Release configuration   |
@@ -124,8 +126,8 @@ Claude account picks or bindings; `/account` explains that Claude is proxy-manag
 
 cc-proxy owns offline fallback; see its [launcher contract](https://github.com/ragokan/cc-proxy#use).
 Startup probes and turns use the cc-proxy launcher. Do not hand-write a
-`providers["claude-agent"]` model list: it masks cc-proxy's model IDs and context windows. Per-model
-context caps ([OpenCode](opencode.md#config-and-plugin)) are the only Claude entries.
+`providers["claude-agent"]` model list or pin Claude windows: an entry masks cc-proxy's model IDs and context
+windows. OpenCode's own Claude cap sets the window ([OpenCode](opencode.md#config-and-plugin)).
 
 ## Remote pool host
 

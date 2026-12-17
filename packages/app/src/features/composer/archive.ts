@@ -1,17 +1,10 @@
 // Archiving from the composer: a subagent from the subagents pill, or this agent (/exit, /clear).
-// Archiving the finished subagents: inspect each finished child, one question for all of them, archive them one by
-// one with progress, count failures.
+// Archiving the finished subagents: inspect each finished child, one question for all of them when running
+// work stops, archive them one by one with progress, count failures.
 import type { HostStore } from "../../core";
 import { confirmDialog, type ConfirmDialogInput, toast } from "../../ui";
 import { showArchiveToast } from "../history/archive-undo";
-import {
-  archiveSessionFacts,
-  buildArchiveQuestion,
-  buildLocalArchiveQuestion,
-  type ArchiveInspectionLike,
-  type ArchiveQuestionFacts,
-  type InspectedSession,
-} from "../history/logic/archive-question";
+import { buildArchiveQuestion, buildLocalArchiveQuestion, type ArchiveInspectionLike } from "../history/logic/archive-question";
 import { composerErrorMessage } from "./error-message";
 
 export type ArchiveFinishedStatus =
@@ -19,7 +12,7 @@ export type ArchiveFinishedStatus =
   | { kind: "archiving"; completedCount: number; totalCount: number }
   | { kind: "failed"; failedCount: number; totalCount: number };
 
-/** Inspects a session's archive: null when it is archived already. */
+/** Inspects a session's archive:reviewQuestion(checked: { check: { inspection?: ArchiveInspectionLike | null } }): ConfirmDialogInput | null when it is archived already. */
 export async function review(host: HostStore, id: string) {
   const info = host.session(id);
   if (info?.time.archived) return null;
@@ -31,17 +24,17 @@ export async function review(host: HostStore, id: string) {
     check = await host.inspectArchive(id, { scope: "local" });
     if (check.inspection?.scope !== "local") throw new Error("Local archive recovery is unavailable.");
   }
-  return { id, check, facts: archiveSessionFacts([id], (check.inspection?.sessions ?? []) as InspectedSession[]) };
+  return { id, check };
 }
 
-/** The question for one reviewed archive: the local-only warning on a local inspection, else by facts. */
-export function reviewQuestion(checked: { check: { inspection?: ArchiveInspectionLike | null }; facts: ArchiveQuestionFacts }): ConfirmDialogInput | null {
-  return checked.check.inspection?.scope === "local"
-    ? buildLocalArchiveQuestion(checked.check.inspection)
-    : buildArchiveQuestion(checked.facts);
+/** The question for one reviewed archive: the local-only warning on a local inspection, else only for running work. */
+export function reviewQuestion(checked: { check: { inspection?: ArchiveInspectionLike | null } }): ConfirmDialogInput | null {
+  const inspection = checked.check.inspection;
+  if (!inspection) return null;
+  return inspection.scope === "local" ? buildLocalArchiveQuestion(inspection) : buildArchiveQuestion(inspection.sessions);
 }
 
-/** One child: inspect it, ask when work stops or its own subagents go with it, archive it. */
+/** One child: inspect it, ask when work stops, archive it. */
 export async function archiveSubagent(host: HostStore, id: string): Promise<void> {
   try {
     const checked = await review(host, id);
@@ -77,12 +70,7 @@ export async function archiveFinishedSubagents(
     const localReview = reviews.find((entry) => entry.check.inspection?.scope === "local");
     const question = localReview
       ? buildLocalArchiveQuestion(localReview.check.inspection as ArchiveInspectionLike)
-      : buildArchiveQuestion({
-          agents: reviews.length,
-          name: reviews[0]?.facts.name ?? null,
-          running: reviews.reduce((sum, entry) => sum + entry.facts.running, 0),
-          subagents: reviews.reduce((sum, entry) => sum + entry.facts.subagents, 0),
-        });
+      : buildArchiveQuestion(reviews.flatMap((entry) => entry.check.inspection?.sessions ?? []));
     if (question && !(await confirmDialog(question))) {
       onStatus({ kind: "idle" });
       return;

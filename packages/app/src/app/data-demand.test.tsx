@@ -4,7 +4,7 @@ import { expect, open, test } from "nsh/test";
 import { warmUp } from "../testing/warm-up";
 
 const ENTRY = "./testing/data-demand-app.tsx";
-const WINDOW = { platform: "macos" as const, width: 1100, height: 760 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1100, height: 760 };
 
 await warmUp(ENTRY, WINDOW);
 const line = (app: { texts(): string[] }, prefix: string) => app.texts().find((t) => t.startsWith(prefix)) ?? "";

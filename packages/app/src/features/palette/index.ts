@@ -4,26 +4,8 @@ import { registerActions, registerOverlay } from "../../app";
 import { openCommandCenter, toggleCommandCenter } from "./state";
 import { CommandCenter } from "./ui/CommandCenter";
 
-export { CommandCenter } from "./ui/CommandCenter";
-export {
-  closeCommandCenter,
-  commandCenterContributions,
-  commandCenterIsOpen,
-  commandCenterScope,
-  openCommandCenter,
-  replaceCommandCenterContributions,
-  toggleCommandCenter,
-  useCommandCenterActions,
-} from "./state";
-export type { CommandCenterContribution, CommandCenterIcon } from "./logic/contributions";
-export {
-  AGENT_CONTROL_GROUPS,
-  buildChoiceContributions,
-  modelChoicePath,
-  type CommandCenterChoice,
-  type CommandCenterChoiceGroup,
-} from "./logic/feature-contributions";
-export { setFolderFileSearcher, type FolderFileSearcher } from "./file-search";
+export { useCommandCenterActions } from "./state";
+export { setFolderFileSearcher } from "./file-search";
 export { startNewSession } from "./sources";
 
 /** Registers `command-center.toggle` (Cmd+P) and `command-center.files` and mounts the Command Center. */

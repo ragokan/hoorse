@@ -1,5 +1,6 @@
 // Reads <instance config dir>/trustme-agents.json at setup and turns each valid entry into an OpenCode Agent
 // (INTERFACES.md §9). Invalid entries are skipped with a logged reason; the base trustme Agent stays.
+import { isRecord } from "../record";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { TRUSTME_AGENT } from "./base";
@@ -55,10 +56,6 @@ export function trustmeAgentsPath(env: NodeJS.ProcessEnv = process.env): string 
     env.OPENCODE_CONFIG_DIR ??
     (env.XDG_CONFIG_HOME ? join(env.XDG_CONFIG_HOME, "opencode") : undefined);
   return dir ? join(dir, "trustme-agents.json") : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parseModelRef(value: unknown): ModelRef | string {

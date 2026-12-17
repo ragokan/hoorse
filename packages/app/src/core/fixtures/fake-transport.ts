@@ -41,6 +41,7 @@ import type {
   SessionInfo,
   StoredFileAttachment,
 } from "../types";
+import { fixtureTokens } from "./builders";
 import { FIXTURE_CONTROL, FIXTURE_HOME, type FixtureSnapshot } from "./data";
 import { FakeGit, FakeGitError } from "./fake-git";
 import { MESSAGE_CHUNK_LIMIT, MESSAGE_CONTENT_LIMIT } from "../model/message-index";
@@ -269,6 +270,15 @@ export class FakeTransport implements HostTransport {
       content: "",
     },
   ];
+  /**
+   * The window `GET /api/experimental/session/:id/context/usage` reports, by session. A session without one gets its
+   * last assistant's prompt against its model's window, compacting 15 % (at least 16k) short of it, as OpenCode does.
+   */
+  readonly contextWindows = new Map<string, { measured: number; limit: number; compactionTrigger?: number }>();
+  /** The host has no context usage route (OpenCode before 2.6.0): it answers 404. */
+  contextUsageMissing = false;
+  /** `GET …/context/usage` calls (session ids). */
+  readonly contextUsageReads: string[] = [];
   /** `POST /api/session/:id/command` calls, as sent. */
   readonly commandRuns: { sessionID: string; name: string; text: string; files?: PromptFile[]; skills?: unknown[]; delivery?: string }[] = [];
   /** `POST /api/session/:id/compact` calls (/compact), as sent. */
@@ -1023,8 +1033,9 @@ export class FakeTransport implements HostTransport {
   /**
    * A location's folder: `spelled` as given, `physical` after aliases, and its project. Throws the
    * daemon's refusal (policy.ts `checkFolder`) for a folder that is not absolute and normalized (a
-   * `~` spelling or a trailing slash), and its folder-missing refusal for a folder marked missing
-   * or neither on disk nor known to a project or session.
+   * trailing slash), and its folder-missing refusal for a folder marked missing or neither on disk
+   * nor known to a project or session. `location.get` alone takes a `~` path (the host's home,
+   * which the daemon expands); other routes get absolute folders.
    */
   private fakeFolder(raw: string) {
     if (!raw.startsWith("/") || normalizeAbsolute(raw) !== raw) {
@@ -1218,6 +1229,15 @@ export class FakeTransport implements HostTransport {
         }
     }
     return out;
+  }
+
+  private derivedContextWindow(session: SessionInfo) {
+    const step = this.timelines.get(session.id)?.messages.findLast((message) => message.type === "assistant" && message.tokens);
+    const tokens = step?.type === "assistant" ? step.tokens : undefined;
+    const measured = tokens ? tokens.input + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0) : 0;
+    const model = this.data.models.find((entry) => entry.id === session.model?.id && entry.providerID === session.model?.providerID);
+    const limit = model?.limit?.context ?? 0;
+    return { measured, limit, ...(limit > 0 ? { compactionTrigger: Math.round(limit - Math.max(limit * 0.15, 16_000)) } : {}) };
   }
 
   private session(id: string): SessionInfo {
@@ -1473,17 +1493,27 @@ export class FakeTransport implements HostTransport {
       this.backgrounded.push(sessionID);
       // OpenCode settles each running foreground shell as completed with status "running" and
       // its shell ID, so the row reads "Shell · Backgrounded" while the job keeps going.
+      // A Code Mode script that runs as a job (`metadata.background`) settles as completed with its job's ID.
       const current = this.timelines.get(sessionID)?.messages.findLast((message) => message.type === "assistant" && !message.time.completed);
       if (current?.type === "assistant") {
         for (const part of current.content) {
-          if (part.type !== "tool" || part.name !== "shell" || part.state.status !== "running" || typeof part.state.metadata?.shellID !== "string") continue;
-          const shellID = part.state.metadata.shellID;
-          this.emit("session.tool.success", {
-            sessionID, assistantMessageID: current.id, id: part.id,
-            content: [{ type: "text", text: `Command moved to the background (shell ID: ${shellID}).` }],
-            metadata: { ...part.state.metadata, status: "running", shellID },
-            executed: true,
-          });
+          if (part.type !== "tool" || part.state.status !== "running") continue;
+          const at = { sessionID, assistantMessageID: current.id, id: part.id, executed: true };
+          if (part.name === "shell" && typeof part.state.metadata?.shellID === "string") {
+            const shellID = part.state.metadata.shellID;
+            this.emit("session.tool.success", {
+              ...at,
+              content: [{ type: "text", text: `Command moved to the background (shell ID: ${shellID}).` }],
+              metadata: { ...part.state.metadata, status: "running", shellID },
+            });
+          } else if (part.name === "execute" && part.state.metadata?.background === true) {
+            const jobID = `cm_fx_${part.id}`;
+            this.emit("session.tool.success", {
+              ...at,
+              content: [{ type: "text", text: `Script ${jobID} is still running after 2 minutes and moved to the background. Its result will arrive as a <background-result> message, even after you end your turn. Do other work or end your turn; don't poll or run it again.` }],
+              metadata: { jobID, truncated: false },
+            });
+          }
         }
       }
       return empty();
@@ -1505,6 +1535,12 @@ export class FakeTransport implements HostTransport {
       const from = Math.min(size, cursor);
       const end = Math.min(size, from + Number(q("limit") ?? 65536));
       return json({ data: { output: shell.output.slice(from, end), cursor: end, size, truncated: from > 0 } });
+    }
+    if (method === "GET" && (match = /^\/api\/experimental\/session\/([^/]+)\/context\/usage$/.exec(path))) {
+      this.contextUsageReads.push(match[1]!);
+      if (this.contextUsageMissing) throw new HttpError(404, "Not found");
+      const session = this.session(match[1]!);
+      return json({ data: { sessionID: session.id, window: this.contextWindows.get(session.id) ?? this.derivedContextWindow(session) } });
     }
     if (path === "/api/experimental/usage/limits" && method === "GET") {
       this.openCodeUsageReads++;
@@ -1559,7 +1595,10 @@ export class FakeTransport implements HostTransport {
     if (path === "/api/location" && method === "GET") {
       // `location.get` keeps the folder as spelled: a symlink or another spelling is its own
       // Location of the target's project. A missing folder is refused.
-      const folder = this.fakeFolder(q("location[directory]") ?? "");
+      const typed = q("location[directory]") ?? "";
+      const folder = this.fakeFolder(
+        typed === "~" || typed.startsWith("~/") ? normalizeAbsolute(FIXTURE_HOME + typed.slice(1)) : typed,
+      );
       // The project holding the folder (a subfolder's too), as native VCS reports it.
       const project = this.projectFor(folder.physical);
       return json({
@@ -1820,7 +1859,7 @@ export class FakeTransport implements HostTransport {
       agent: body.agent ?? "build",
       model: body.model ?? { providerID: "anthropic", id: "claude-sonnet-5-5" },
       cost: 0,
-      tokens: {},
+      tokens: fixtureTokens(),
       time: { created: now, updated: now },
       ...(body.title ? { title: body.title } : {}),
       location: { directory },

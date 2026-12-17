@@ -1,3 +1,4 @@
+import { frontChange } from "../../../core/model/prepend";
 import type { StreamItem } from "./stream-types";
 import { startsNewTurn } from "./turn-membership";
 
@@ -47,6 +48,9 @@ function closeTurn(turn: OpenTurn, into: Map<string, TurnTiming>): void {
   }
 }
 
+/** Test hook: rows the turns were walked through. */
+export const turnTimingWork = { rows: 0 };
+
 function walkTurns(
   items: readonly StreamItem[],
   from: OpenTurn,
@@ -55,6 +59,7 @@ function walkTurns(
   let lastItemAt = from.lastItemAt;
   let assistantIds = [...from.assistantIds];
   let previousItem = from.previousItem;
+  turnTimingWork.rows += items.length;
   for (const item of items) {
     if (startsNewTurn(item, previousItem)) {
       closeTurn({ lastItemAt, assistantIds, previousItem }, into);
@@ -88,16 +93,41 @@ function areTimingsEqual(a: Map<string, TurnTiming>, b: Map<string, TurnTiming>)
 // while the head adds no completed turn, so memos keyed on it do not miss per tick.
 const tailTurnTimingCache = new WeakMap<StreamItem[], TailTurnTiming>();
 
-function getTailTurnTiming(tail: StreamItem[]): TailTurnTiming {
-  const cached = tailTurnTimingCache.get(tail);
-  if (cached) {
-    return cached;
-  }
+function walkTail(tail: StreamItem[]): TailTurnTiming {
   const completed = new Map<string, TurnTiming>();
   const openTurn = walkTurns(tail, EMPTY_OPEN_TURN, completed);
-  const timing: TailTurnTiming = { completed, openTurn, lastHead: null };
-  tailTurnTimingCache.set(tail, timing);
-  return timing;
+  return { completed, openTurn, lastHead: null };
+}
+
+/**
+ * The walk of `tail` when it differs from `previous` (the tail `timing` was walked from) only at its start, as a page of older
+ * history makes it. The start is walked again, through the turn that crosses into the items both share, up to the first
+ * place where a turn ends in both lists; the turns after it keep their timing. Undefined when no turn ends in both.
+ */
+function walkTailInFront(previous: { tail: StreamItem[]; timing: TailTurnTiming }, tail: StreamItem[]): TailTurnTiming | undefined {
+  const front = frontChange(previous.tail, tail);
+  if (!front) return undefined;
+  const { previousFront, nextFront } = front;
+  const completed = new Map<string, TurnTiming>();
+  let open = walkTurns(tail.slice(0, nextFront), EMPTY_OPEN_TURN, completed);
+  let taken = 0;
+  for (; ; taken++) {
+    const at = nextFront + taken;
+    if (at === tail.length) return undefined;
+    const item = tail[at]!;
+    const startsNew = startsNewTurn(item, open.previousItem);
+    const startedBefore = taken === 0 ? startsNewTurn(item, previousFront > 0 ? previous.tail[previousFront - 1]! : null) : startsNew;
+    if (startsNew && startedBefore) break;
+    open = walkTurns([item], open, completed);
+  }
+  closeTurn(open, completed);
+  // What the turns before that place held in the list `timing` was walked from goes; what they hold now comes.
+  const replaced = new Map<string, TurnTiming>();
+  closeTurn(walkTurns(previous.tail.slice(0, previousFront + taken), EMPTY_OPEN_TURN, replaced), replaced);
+  const merged = new Map(previous.timing.completed);
+  for (const id of replaced.keys()) merged.delete(id);
+  for (const [id, timing] of completed) merged.set(id, timing);
+  return { completed: merged, openTurn: previous.timing.openTurn, lastHead: null };
 }
 
 function resolveByItemId(
@@ -118,16 +148,30 @@ function resolveByItemId(
   return byItemId;
 }
 
-export function deriveStreamTurnTiming(params: {
+interface TurnTimingParams {
   isTurnActive: boolean;
   tail: StreamItem[];
   head: StreamItem[];
-}): StreamTurnTiming {
-  const tail = getTailTurnTiming(params.tail);
-  const additions = new Map<string, TurnTiming>();
-  const openTurn = walkTurns(params.head, tail.openTurn, additions);
-  if (!params.isTurnActive) {
-    closeTurn(openTurn, additions);
+}
+
+/** A page of older history changes the start of the tail only, so a stream view keeps its own to walk just that start. */
+export function createStreamTurnTiming(): (params: TurnTimingParams) => StreamTurnTiming {
+  let last: { tail: StreamItem[]; timing: TailTurnTiming } | undefined;
+  function getTailTurnTiming(tail: StreamItem[]): TailTurnTiming {
+    const cached = tailTurnTimingCache.get(tail);
+    if (cached) return cached;
+    const timing = (last && walkTailInFront(last, tail)) ?? walkTail(tail);
+    tailTurnTimingCache.set(tail, timing);
+    last = { tail, timing };
+    return timing;
   }
-  return { byItemId: resolveByItemId(tail, additions) };
+  return (params) => {
+    const tail = getTailTurnTiming(params.tail);
+    const additions = new Map<string, TurnTiming>();
+    const openTurn = walkTurns(params.head, tail.openTurn, additions);
+    if (!params.isTurnActive) {
+      closeTurn(openTurn, additions);
+    }
+    return { byItemId: resolveByItemId(tail, additions) };
+  };
 }

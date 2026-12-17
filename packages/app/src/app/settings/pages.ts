@@ -69,8 +69,6 @@ export function settingsPages(scope: SettingsPageScope = "device"): readonly Set
   return pages().filter((p) => p.scope === scope);
 }
 
-export const allSettingsPages = computed(() => pages());
-
 /** The page a settings route shows: a host page when the route names a host. */
 export function settingsPage(id: string, hostId?: string): SettingsPage | undefined {
   const scope: SettingsPageScope = hostId ? "host" : "device";

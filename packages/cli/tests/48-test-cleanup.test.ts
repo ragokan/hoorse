@@ -76,7 +76,7 @@ test("48-test-cleanup: a failed or timed-out test stops what it started and noth
       stderr,
     );
     // The command case and the daemon case.
-    assert.strictEqual(stderr.split("timed out after 2000ms").length - 1, 2, stderr);
+    assert.strictEqual(stderr.match(/timed out after \d+ms/g)?.length, 2, stderr);
     for (const failure of [
       "forced failure after daemon start",
       "forced failure after daemon start in the test's own home",

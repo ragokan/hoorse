@@ -3,10 +3,6 @@
 import { registerScreen } from "../../app";
 import { AutomationsScreen } from "./screen";
 
-export { AutomationsScreen, type AutomationsScreenProps } from "./screen";
-export { AutomationDetail } from "./detail";
-export { AutomationListRow } from "./row";
-
 /** Registers the two Automations screens; returns a function that removes them. */
 export function registerAutomationsFeature(): () => void {
   const removers = [

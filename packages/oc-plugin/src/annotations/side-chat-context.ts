@@ -1,7 +1,7 @@
 import type { Plugin } from "@opencode/plugin";
 import type { SessionContext } from "@opencode/plugin/promise/session";
 import { Effect } from "effect";
-import { isContextSessionNotFound } from "../delegation/native-errors";
+import { isSessionNotFound } from "../delegation/native-errors";
 import { diagnosticReason } from "../runtime/problems";
 import { readSideChats } from "./record";
 
@@ -16,7 +16,7 @@ export function registerSideChatContext(
 ) {
   const read = (sessionID: string) =>
     ctx.session.get({ sessionID }).catch((error: unknown) => {
-      if (!isContextSessionNotFound(error)) throw error;
+      if (!isSessionNotFound(error)) throw error;
       return undefined;
     });
 

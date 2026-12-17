@@ -2,7 +2,7 @@
 // chevron, the open-file button appears.
 // In the timeline the stream's gaps space the rows, so the badge has no margins of its own here.
 import { cleanup, computed, createAnimatedValue, createMotion, type Edges, effect, lifecycle, type JSX, signal, Text, type TextStyle, type ViewRef, View } from "nsh";
-import { touchPrimaryPointer } from "../../../app";
+import { isNative } from "../../../app";
 import { fontSizes, lineHeightOf } from "../../../ui/appearance";
 import { Icon, type IconName } from "../../../ui/icons/Icon";
 import { cx } from "../../../ui/controls/shared";
@@ -386,7 +386,7 @@ export function ExpandableBadge(props: ExpandableBadgeProps) {
                 <Pressable
                   class="group pointer-events-none shrink-0 rounded-(--radius-small) p-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
                   accessibilityLabel="Open file"
-                  accessibilityElementsHidden={touchPrimaryPointer}
+                  accessibilityElementsHidden={isNative}
                   testID="tool-call-open-file"
                   hitSlop={openFileHitSlop()}
                   onPress={() => props.onOpenFile?.()}

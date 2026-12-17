@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { startService, type Fixture, type FixtureOptions } from "../delegation/fixture-service.js";
+import type { Fixture, FixtureOptions } from "../delegation/fixture-service.js";
+import { sharedServices } from "../delegation/shared-service.js";
 import { findScriptedCall, messageIDs } from "../delegation/fixture-tools.js";
 import { modelRequests, seedPluginRows, settled } from "../delegation/subagent-fixture.js";
 import { eventually, reported } from "../../test-utils/fixtures";
@@ -11,8 +12,11 @@ import { parentWorkInput } from "../runtime/input-provenance.js";
 const modelKeys = { scripted: "turns", worker: "worker", relay: "relay" } as const;
 type Model = keyof typeof modelKeys;
 
-async function setup(options?: FixtureOptions, receiverID?: string) {
-  const service = await startService(options);
+const shared = sharedServices();
+
+/** `fresh`: the case restarts the service, so it gets a boot of its own. */
+async function setup(options?: FixtureOptions, receiverID?: string, fresh = false) {
+  const service = await (fresh ? shared.fresh(options) : shared(options));
   const { client } = service;
   const create = async (model: Model, title: string, id?: string) => {
     const session = await client.session.create({
@@ -155,7 +159,7 @@ test("a user-run native command grants peer access from its expanded text", asyn
       title: "Shell expansion target",
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -191,11 +195,11 @@ test("native children cannot grant access from their own user turns", async () =
     await settled(service, row.id);
     expect(output(await status(service, child, b))).toMatchObject({ title: "Bob" });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
-test("a native scheduled wake is marked at admission and does not grant peer access", async () => {
+test("a native scheduled wake arrives as synthetic input and does not grant peer access", async () => {
   const { service, client, a, b } = await setup();
   try {
     const row = await client.experimental.automation.create({
@@ -204,22 +208,28 @@ test("a native scheduled wake is marked at admission and does not grant peer acc
       trigger: { type: "at", at: new Date(Date.now() + 1500).toISOString() },
       action: { type: "prompt", prompt: b.id, to: { session: a.id } },
     });
+    // OpenCode 2.6.0 admits the wake as a synthetic message, which never counts as the user's text.
     await eventually(
       async () =>
-        expect((await userRows(service, a)).data[0]).toMatchObject({
-          text: b.id,
-          metadata: {
-            automation: { id: row.id },
-            opencodeImprovedInput: { type: "automatic", kind: "automation" },
-          },
-        }),
+        expect(
+          (await service.client.message.list({ sessionID: a.id, type: "synthetic" })).data,
+        ).toContainEqual(
+          expect.objectContaining({
+            text: b.id,
+            metadata: expect.objectContaining({
+              source: "automation",
+              automation: expect.objectContaining({ id: row.id }),
+            }),
+          }),
+        ),
       10_000,
     );
+    expect((await userRows(service, a)).data).toEqual([]);
     await settled(service, a.id);
     refused(await send(service, a, b), "Ask the user to paste");
     refused(await status(service, a, b), "Ask the user to paste");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -254,7 +264,7 @@ test("synthetic notices, one-shot generation and copied Side chat history do not
       title: "Bob",
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -340,7 +350,7 @@ test("only human text or a prior peer receipt grants access; status reads withou
       JSON.stringify((await client.message.list({ sessionID: a.id, type: "synthetic" })).data),
     ).toContain("Reply authorized");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -367,7 +377,7 @@ test("refuses self, invalid and missing IDs, empty and oversized input, and arch
     expect(await client.session.inbox.list({ sessionID: b.id })).toHaveLength(0);
     expect(modelRequests(service, b.model)).toBe(0);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -388,7 +398,7 @@ test("six messages close a pair in either direction until a new human message", 
     expect(output(await send(service, a, b, "Continued"))).toMatchObject({ status: "admitted" });
     await settled(service, b.id);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -409,7 +419,7 @@ test("eight sends per minute are measured per sender across pairs", async () => 
     expect(output(await send(service, b, a))).toMatchObject({ status: "admitted" });
     await settled(service, a.id);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -463,7 +473,7 @@ test("a peer message cannot answer the receiver's pending question", async () =>
     ).toBe(true);
   } finally {
     await client.session.interrupt(target).catch(() => undefined);
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -494,12 +504,12 @@ test("installed prompt-hook text grants access only in the live chat and not acr
     await client.session.revert.commit({ sessionID: a.id });
     refused(await status(service, a, b), "Ask the user to paste");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a stored legacy child link is ignored: the quiet helper reads as a root session", async () => {
-  const { service, a, b } = await setup({ problems: true });
+  const { service, a, b } = await setup({ problems: true }, undefined, true);
   try {
     await service.stopForRestart();
     seedPluginRows(service, {
@@ -528,12 +538,12 @@ test("a stored legacy child link is ignored: the quiet helper reads as a root se
       ),
     ).toEqual([]);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("cancelling an undelivered inbox item grants nothing across restart and does not replace prior delivery", async () => {
-  const { service, a, b } = await setup();
+  const { service, a, b } = await setup(undefined, undefined, true);
   async function cancelWhileBusy() {
     const release = Promise.withResolvers<void>();
     const { client } = service;
@@ -573,7 +583,7 @@ test("cancelling an undelivered inbox item grants nothing across restart and doe
     await cancelWhileBusy();
     expect(output(await status(service, b, a))).toMatchObject({ title: "Alice" });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -618,17 +628,20 @@ test("native archive during held admission cancels the pending message without w
   } finally {
     release.resolve();
     gate.stop(true);
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("lost wake acknowledgment exposes a durable receipt across restart and counts once", async () => {
-  const { service, a, b } = await setup({ dropPeerWakeAck: true });
+  const { service, a, b } = await setup({ dropPeerWakeAck: true }, undefined, true);
   try {
     const first = output(await send(service, a, b, "Repeatable text", b.id));
     expect(first.status).toBe("uncertain");
     expect(typeof first.operationID).toBe("string");
     await settled(service, b.id);
+    // The first lost acknowledgement waited out the plugin's timeout; the one after the restart is
+    // lost at once, so the case does not wait it out twice.
+    await Bun.write(join(service.root, "peer-ack-mode"), "reset");
     await service.restart();
     const before = modelRequests(service, b.model);
     for (let read = 0; read < 2; read++) {
@@ -654,7 +667,7 @@ test("lost wake acknowledgment exposes a durable receipt across restart and coun
     ).toHaveLength(6);
     refused(await send(service, a, b), "loop limit");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -710,7 +723,7 @@ async function cancelAtWake(afterCheck: boolean) {
   } finally {
     release.resolve();
     gate.stop(true);
-    await service.close();
+    await shared.release(service);
   }
 }
 
@@ -726,7 +739,7 @@ test(
 );
 
 test("a reserved receipt delivered after the post-write lookup is lost grants reply after restart", async () => {
-  const { service, a, b } = await setup({ peerLookupFault: "drop" });
+  const { service, a, b } = await setup({ peerLookupFault: "drop" }, undefined, true);
   try {
     await prompt(service, a, b.id);
     await settled(service, a.id);
@@ -745,7 +758,7 @@ test("a reserved receipt delivered after the post-write lookup is lost grants re
     expect(output(await status(service, b, a))).toMatchObject({ title: "Alice" });
     refused(await send(service, b, a), "loop limit");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -773,7 +786,7 @@ test("a staged rewind leaves a peer message pending without waking or modifying 
       receipt: { status: "delivered" },
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -794,6 +807,6 @@ test("reply rights require the matching live delivery in the original receiving 
     });
     refused(await status(service, b, a), "Ask the user to paste");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);

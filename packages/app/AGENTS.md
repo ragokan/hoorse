@@ -24,9 +24,11 @@ and cursors.
   outside `theme.json` / `src/ui/tokens.ts`. Style through the token map in
   [docs/design.md](docs/design.md): every padding, margin, gap, size, font, color, radius, border and
   state comes from a token, not an approximation.
-- **The client and protocol are shared workspace packages.** `src/core/client` re-exports the client,
-  and NSH resolves protocol subpaths to gitignored AOT from `packages/protocol`. The daemon and CLI
-  use the same packages. The release bundle check requires one protocol and one ArkType runtime.
+- **The client and protocol are shared workspace packages.** The app imports the client from
+  `packages/client/src` through one-line re-exports in `src/core/client/` (one per module, no
+  `index.ts`: `../client/daemon-client`). NSH resolves protocol subpaths to gitignored AOT from
+  `packages/protocol`. The daemon and CLI use the same packages. The release bundle check requires
+  one protocol and one ArkType runtime.
 - **Wire checks:** keep the literal frames in `src/core/client/tests/wire-capture.test.ts` and the
   QuickJS validation and compressed-frame checks in `src/core/hosts/client-wire.test.ts`.
 - **Don't touch real sessions.** Tests that need a daemon stub the network. Manual checks against an

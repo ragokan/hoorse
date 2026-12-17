@@ -6,7 +6,7 @@ Below 600 pt of window width, navigation is a full-width drawer over the session
 
 Keep the menu button available before host connection. On a cold `/` launch, including after process death, keep the drawer closed over a remembered chat even while the host connects. Explicit chat links show the chat. For a cold no-chat composer, reveal the list once host chrome is ready and launch notification intent is resolved. An accepted notification dismisses the drawer even for the current chat. Foreground resume and stale-session recovery preserve the live drawer state.
 
-A left swipe or close button dismisses the drawer. Route changes, including a folder change on the same route, close it too. When switching from the drawer to a chat with rows to show, wait for those rows.
+A left swipe or close button dismisses the drawer. Route changes, including a folder change on the same route, close it too. Archive is the exception: archiving another row from the drawer removes it while the route and the list's scroll position stay, and archiving the open session replaces the chat behind the drawer with the app's archive destination, a new-session draft in its project (`archive-<id>`), while the drawer stays open over it (`keepDrawer`). The compact header menu's Archive still leaves for that new session. When switching from the drawer to a chat with rows to show, wait for those rows.
 
 Allow native opening pans to start inside the session, away from Android’s system Back edge. On browser touch surfaces, reserve opening for the left edge and preserve mouse text selection. Horizontal scrollers own their drags, including the composer track when it cannot scroll. Decide ownership at gesture start; ignore late events after a newer command supersedes a drag. Back, navigation, and a compact/wide switch can supersede an opening drag before it commits; a width change alone must not reset it.
 
@@ -18,7 +18,7 @@ Give sheets, menus, and the fullscreen composer first refusal; the topmost modal
 - From a compact chat with the drawer closed, Back opens the list. That list is the Back root for the current selection: the next Back backgrounds the task and preserves state. A selection change ends that root status. This avoids cycling between chat and list or unwinding older chats. If you opened the list yourself over a chat, the sequence is close, open, leave.
 - On a wide chat, Back restores a hidden dock and leaves focus mode. Other screens use route history; an unhandled Back at its root backgrounds the task.
 
-Hoorse uses `moveTaskToBack(true)`. NSH’s default `BackHandler.exitApp()` can finish a root activity launched from a link or notification on Android 12+, losing state. See [Android Back](android.md#hardware-back).
+The listener (`MobilePanels.tsx`, `androidBackAction()`) exists only while the chain has something to do. At the root of Back there is none: a task the launcher started leaves through the system's own Back, with its back-to-home animation, and any other start leaves through `moveTaskToBack(true)`, because NSH’s default `BackHandler.exitApp()` can finish a root activity launched from a link or notification on Android 12+, losing state. See [Android Back](android.md#hardware-back) and [predictive back](android.md#predictive-back).
 
 ## Native retention
 

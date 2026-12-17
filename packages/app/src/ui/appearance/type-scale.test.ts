@@ -3,7 +3,7 @@
 import { expect, test } from "nsh/test";
 import { MOCKUP_WEIGHT } from "../design/weights";
 import { textRole } from "../text";
-import { buildThemeTokens, lineHeightOf, scaleFontSize } from "./theme";
+import { buildThemeTokens, lineHeightOf, scaleFontSize, scaleWorkFontSize } from "./theme";
 import {
   CHAT_WIDTH_CHOICES,
   chatWidthMax,
@@ -37,6 +37,39 @@ test("the phone's defaults are 15 / 15.5 / 13: its own table, not the Mac's scal
 test("a size setting scales its input's table in half points", () => {
   expect(scaleFontSize(18, 18, 14, "pointer")).toMatchObject({ xs: 15, sm: 15.5, picker: 17, base: 18, lg: 20, h1: 29 });
   expect(scaleFontSize(18, 18, 14, "touch")).toMatchObject({ xs: 14.5, sm: 15.5, picker: 17, compact: 17, base: 18, lg: 19, h1: 29 });
+});
+
+test("the Work card's ladder: 16 on the Mac (a point over the UI's 15), the phone's own sizes on a finger", () => {
+  expect(DEFAULT_APPEARANCE_SETTINGS.pointer.workFontSize).toBe(16);
+  expect(DEFAULT_APPEARANCE_SETTINGS.touch.workFontSize).toBe(15);
+  expect(scaleWorkFontSize(16, "pointer")).toEqual({ base: 16, sm: 14, meta: 14, xs: 13.5 });
+  // The Mac at 15 is what the card drew before the setting: the UI ladder's base, sm, meta and xs at Interface size 15.
+  const ui = sizesAt("pointer");
+  expect(scaleWorkFontSize(15, "pointer")).toEqual({ base: ui.base, sm: ui.sm, meta: ui.meta, xs: ui.xs });
+  // The phone's default is the phone's ladder at Interface size 15, so its card is unchanged.
+  const phone = sizesAt("touch");
+  expect(scaleWorkFontSize(DEFAULT_APPEARANCE_SETTINGS.touch.workFontSize, "touch")).toEqual({ base: phone.base, sm: phone.sm, meta: phone.meta, xs: phone.xs });
+});
+
+test("the Work card's ladder scales in half points, never draws under 12, and ignores the shared steps", () => {
+  expect(scaleWorkFontSize(18, "pointer")).toEqual({ base: 18, sm: 15.5, meta: 15.5, xs: 15 });
+  expect(scaleWorkFontSize(21, "touch")).toEqual({ base: 21, sm: 18, meta: 17.5, xs: 17 });
+  expect(scaleWorkFontSize(12, "pointer")).toEqual({ base: 12, sm: 12, meta: 12, xs: 12 });
+  expect(scaleWorkFontSize(12, "touch")).toEqual({ base: 12, sm: 12, meta: 12, xs: 12 });
+  // The shared UI ladder is the same whatever the Work card's size is.
+  expect(sizesAt("pointer")).toEqual(scaleFontSize(15, 15.5, 15, "pointer"));
+});
+
+test("the Work card size is saved like the other sizes: half points, 12 to 21, the device's default when junk", () => {
+  const d = DEFAULT_APPEARANCE_SETTINGS.pointer;
+  expect(parseAppearanceSettings({ workFontSize: 17.3 }, d).workFontSize).toBe(17.5);
+  expect(parseAppearanceSettings({ workFontSize: "18" }, d).workFontSize).toBe(18);
+  expect(parseAppearanceSettings({ workFontSize: 5 }, d).workFontSize).toBe(12);
+  expect(parseAppearanceSettings({ workFontSize: 99 }, d).workFontSize).toBe(21);
+  expect(parseAppearanceSettings({ workFontSize: "junk" }, d).workFontSize).toBe(16);
+  expect(parseAppearanceSettings({}, DEFAULT_APPEARANCE_SETTINGS.touch).workFontSize).toBe(15);
+  // A saved blob from before the setting has no key, and the migration leaves it alone.
+  expect(oldDefaultSizeKeys({ workFontSize: 15 }, "pointer")).toEqual([]);
 });
 
 test("sizes round to half points and clamp", () => {
@@ -132,7 +165,7 @@ test("the mockup's weights map to the nearest of the four tokens", () => {
   ]);
 });
 
-test("the named roles: one table per input (the title is the base step, 650, on the Mac; lg, 650, on the phone)", () => {
+test("the named roles: one table per input (the title is the base step, 600, on the Mac; lg, 600, on the phone)", () => {
   expect(textRole("title", "pointer")).toEqual({ size: "base", weight: "bold", tracking: "snug" });
   expect(textRole("title", "touch")).toEqual({ size: "lg", weight: "bold", tracking: "tight" });
   expect(textRole("meta", "pointer")).toEqual({ size: "meta" });

@@ -9,7 +9,7 @@ const SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "s
 const state = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("route:")) ?? "";
 
 async function openApp(where: "session" | "settings") {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:escape-state");
   await app.waitUntil(() => state(app).startsWith("route:session"));
   if (where === "settings") {

@@ -5,7 +5,7 @@ import { expect, open, test } from "nsh/test";
 import { settleNavigation } from "../../../testing/settle-navigation";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 
 test("a second row's checkbox updates its row and the count, and mounts no other row", async () => {
   const app = await open(ENTRY, WINDOW);

@@ -1,0 +1,26 @@
+// The Work card's type scale: every text in it is a step of the card's own ladder (`workFontSizes`, from Settings ›
+// Appearance › Work card size), not of the shared `text-size-*` tokens, so the card moves without the rest of the app.
+import { View, type JSX } from "nsh";
+import { TooltipContent, TOOLTIP_DELAY, UiText, type UiTextProps, workFontSizes } from "../../ui";
+import type { WorkFontSizes } from "../../ui/appearance/theme";
+
+/** The steps the card draws (`WorkFontSizes`): its rows ask for these, never the shared ramp's other steps. */
+export type WorkTextSize = keyof WorkFontSizes;
+
+/** `UiText` at the card's size for `size` (default `base`). */
+export function WorkText(props: Omit<UiTextProps, "size"> & { size?: WorkTextSize }) {
+  return <UiText {...props} style={[{ fontSize: workFontSizes()[props.size ?? "base"] }, props.style]} />;
+}
+
+/** A Work card row text's desktop tooltip: the full text, wrapped at 320 pt, at the card's size, after the row delay. */
+export function WorkTooltip(props: { label: string; size?: WorkTextSize; mono?: boolean; maxWidth?: number; testID?: string }): JSX.Element {
+  return (
+    <TooltipContent delay={TOOLTIP_DELAY.row} maxWidth={props.maxWidth ?? 320}>
+      <View class="flex-col" testID={props.testID}>
+        <WorkText size={props.size ?? "sm"} color="foreground" mono={props.mono}>
+          {props.label}
+        </WorkText>
+      </View>
+    </TooltipContent>
+  );
+}

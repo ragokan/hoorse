@@ -14,9 +14,11 @@ import {
   navigate,
   openInSidePanel,
   openPathLink,
+  composerLaneToken,
   registerAction,
   releaseMobileDrawerHold,
   rememberLastRoute,
+  reportComposerLaneHeight,
   runSessionAction,
   type RouteOf,
   type ScreenProps,
@@ -49,7 +51,7 @@ import {
 import { hostOverview } from "../../core/ext/host-overview";
 import { settingsWritesAllowed } from "../../core/ext/settings/version";
 import { Alert, AnchoredPopup, cx, HeavierTextProvider, Icon, UiText, weightClass } from "../../ui";
-import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
+import { Composer, composerTrackControlClearance, composerTrackRailHeight, composerTrackTailClearance, createSessionTasks, draftForAttachment, sessionAgentControls, useComposerDock } from "../composer";
 import type { FileDropSink } from "../composer/attachments";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "../composer/folder-drag";
 import { showArchiveToast } from "../history/archive-undo";
@@ -60,7 +62,6 @@ import { hasPendingInputs, PendingInputs, type PendingInputsProps } from "../tim
 import { formDrafts } from "../timeline/cards/form-drafts";
 import { createTimelineViewState, type TimelineEnvironment } from "../timeline/view-state";
 import { createCommandHints } from "./command-hints";
-import { EmptySessionStarters } from "./empty-starters";
 import { ArchiveExitPending } from "./archive-exit-pending";
 import { ArchivedSessionCallout } from "./archived-callout";
 import { compactHeaderFloats, FLOATING_HEADER_FADE_OVERHANG, FloatingHeaderFade, SessionHeader, type WorkHeaderChrome } from "./header";
@@ -78,7 +79,8 @@ import {
   WORK_CARD_GAP,
   WORK_CARD_RIGHT,
   WORK_CARD_TOP,
-  WORK_CARD_WIDTH,
+  workCardWidth,
+  workColumnFits,
   type WorkPlacementInput,
 } from "../work";
 import {
@@ -337,7 +339,8 @@ export function SessionView(props: SessionViewProps) {
         draftId: `archive-${createMessageID()}`,
       };
       rememberLastRoute(target);
-      navigate(target, { replace: true, startupReplacement: !sawLiveSession });
+      // The archive exit from the sidebar replaces what the open drawer covers: keep the drawer over it.
+      navigate(target, { replace: true, startupReplacement: !sawLiveSession, keepDrawer: true });
     });
   });
 
@@ -415,7 +418,7 @@ export function SessionView(props: SessionViewProps) {
   // frame.tsx `archive` (the compact header menu's Archive): the archive exit below then leaves the session.
   const archive = () =>
     void runSessionAction(ref, "Archiving", async () => {
-      const archived = await host.archiveBranch(props.sessionId, (inspection) => confirmSessionArchive(props.sessionId, inspection));
+      const archived = await host.archiveBranch(props.sessionId, (inspection) => confirmSessionArchive(inspection));
       if (archived) showArchiveToast(host, [props.sessionId]);
     });
   cleanup(provideSessionRewind(ref, offeredRewind));
@@ -519,13 +522,6 @@ export function SessionView(props: SessionViewProps) {
   const tracksShown = () => tracksVisible() && !archived();
   const editorFullscreen = signal(false);
   const fullscreen = () => editorFullscreen() && !archived();
-  // The empty session's starting points (empty-starters.tsx): while the chat can write (not
-  // fullscreen, where its composer covers the stream) and its draft is still empty — no text, no
-  // attachment, restored or typed. The mounted composer adopts this draft as its own, so the rows
-  // read the same draft the input writes; a first message sent fills the stream and ends the empty state.
-  const starterDraft = draftForAttachment(props.hostId, props.sessionId);
-  const emptyStartersShown = () =>
-    writable() && !fullscreen() && starterDraft.hydrated() && starterDraft.text() === "" && starterDraft.files().length === 0;
   const dock = useComposerDock();
   // The lane pads the dock's bottom on every platform (paddingBottom 16 on the web; the safe area, never less
   // than 16, on native), so the capacity leaves that room too.
@@ -534,27 +530,47 @@ export function SessionView(props: SessionViewProps) {
     return capacity === undefined ? undefined : Math.max(0, capacity - dock.padding());
   };
   const inlineLaneHeight = signal(0);
+  // The compact shell's bottom toast clears this lane (the archived callout included) and the keyboard's lift.
+  const laneOwner = composerLaneToken();
+  effect(() => {
+    const lift = Math.max(0, -(dock.keyboardLayoutOffset(!archived())?.top ?? 0));
+    reportComposerLaneHeight(laneOwner, pageShown() ? Math.max(0, inlineLaneHeight() - safeInsets().bottom + lift) : 0);
+  });
+  cleanup(() => reportComposerLaneHeight(laneOwner, 0));
   // The Work shell: the session's summary drives the fixed Work tab's visibility, the header's
   // Work button and popover host, the phone toggle's count and the compact menu's Work item. Only
   // the main session route draws the column and popover (a panel session has its own Work tab).
   // useWorkSummary observes the model (work.state's first read); the fixed Work tab follows its content.
+  // A subagent has no Work card: the model leaves it out when the catalog lists it, and `info()` when only a read does
+  // (an archived session opened read-only).
+  const workContent = () => info()?.parentID === undefined && work.hasContent();
   effect(() => {
     const current = scope();
     if (!current || current.sessionId !== props.sessionId) return;
-    setFixedTabShown(current, WORK_TAB_ID, work.hasContent());
+    setFixedTabShown(current, WORK_TAB_ID, workContent());
   });
   let workAnchor: ViewRef | null = null;
   const workBodyHeight = signal(0);
-  const workInput = (): WorkPlacementInput => {
+  const workLayout = () => {
     const current = scope();
     return {
-      hasContent: work.hasContent(),
       compact: isCompact(),
       panelShowing: current ? sidePanelShowing(current) : false,
       contentWidth: viewportWidth() - (sidebarDocked() ? sidebarWidth() : 0),
       cardHidden: cardHidden(props.hostId, props.sessionId),
     };
   };
+  // The session's tasks. A wide window draws them as the Work column's Tasks section, and its Composer leaves its pill out
+  // (`tasksInWork`); everywhere else the composer's pill reads them. Each place reads only while it has them, so this one
+  // reads only where the column fits (a side chat or a session tab has no column), and never for an archived session, which has
+  // no composer and so never showed its tasks.
+  const sessionTasks = createSessionTasks({
+    host: () => host,
+    sessionId: () => props.sessionId,
+    timeline: () => timeline,
+    enabled: () => !props.panel && !archived() && workColumnFits(workLayout()),
+  });
+  const workInput = (): WorkPlacementInput => ({ ...workLayout(), hasContent: workContent(), hasTasks: info()?.parentID === undefined && sessionTasks.visible() });
   // A computed: the popover answers to a change of the place, not to every change of what it is worked out from.
   // No card, column or button until the saved per-session card state has landed: the first one drawn is in its saved state.
   const workPlace = computed(() => (props.panel || !workCardStateReady() ? "none" : workPlacement(workInput())));
@@ -573,16 +589,22 @@ export function SessionView(props: SessionViewProps) {
     }
     return false;
   };
+  const workColumnWidth = () => workCardWidth(workInput().contentWidth);
   const workColumnMaxHeight = () => {
     const height = workBodyHeight();
     const composer = inlineLaneHeight();
     return height > 0 && composer > 0 ? Math.max(0, height - WORK_CARD_TOP - composer - WORK_CARD_GAP) : undefined;
   };
+  // The compact layout's composer Work pill: the same press as the Agent actions menu's Work item.
+  const openWorkTab = () => {
+    const current = scope();
+    if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
+  };
   const workChrome: WorkHeaderChrome | undefined = props.panel
     ? undefined
     : {
         count: () => work.count(),
-        hasContent: () => work.hasContent(),
+        hasContent: workContent,
         placement: workPlace,
         visible: workCardVisible,
         press: () => {
@@ -593,10 +615,7 @@ export function SessionView(props: SessionViewProps) {
           } else if (action === "toggle-column") setCardHidden(props.hostId, props.sessionId, !cardHidden(props.hostId, props.sessionId));
           else if (action === "open-popover") popoverOpen.set(!popoverOpen());
         },
-        openTab: () => {
-          const current = scope();
-          if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
-        },
+        openTab: openWorkTab,
         anchor: (node) => {
           workAnchor = node;
         },
@@ -697,7 +716,6 @@ export function SessionView(props: SessionViewProps) {
             keyboardLift={streamKeyboardLift()}
             pendingRequests={pendingRequests}
             footer={managedFooter}
-            emptyStarters={{ shown: emptyStartersShown, render: () => <EmptySessionStarters hostId={props.hostId} sessionId={props.sessionId} /> }}
           />
           </HeavierTextProvider>
           <If when={firstRead()}>
@@ -735,6 +753,9 @@ export function SessionView(props: SessionViewProps) {
               onSent={() => stream?.scrollToEnd(true)}
               registerDropSink={(sink) => dropSink.set(sink)}
               onTracksChange={(visible) => tracksVisible.set(visible)}
+              tasksInWork={() => workPlace() === "column"}
+              workPill={() => !props.panel && isCompact() && workContent() && work.count() > 0}
+              onOpenWork={openWorkTab}
               fullscreen={fullscreen}
               setFullscreen={editorFullscreen.set}
               inlineCapacity={inlineCapacity()}
@@ -845,13 +866,13 @@ export function SessionView(props: SessionViewProps) {
         >
           <View class="min-h-0 min-w-0 flex-1">{body()}</View>
           <If when={workPlace() === "column" && !fullscreen()}>
-            <View class="relative shrink-0" style={{ width: WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP }} testID="work-column">
+            <View class="relative shrink-0" style={{ width: workColumnWidth() + WORK_CARD_RIGHT + WORK_CARD_GAP }} testID="work-column">
               <View
                 class="absolute"
-                style={{ top: WORK_CARD_TOP, right: WORK_CARD_RIGHT, width: WORK_CARD_WIDTH, maxHeight: workColumnMaxHeight() }}
+                style={{ top: WORK_CARD_TOP, right: WORK_CARD_RIGHT, width: workColumnWidth(), maxHeight: workColumnMaxHeight() }}
                 testID="work-column-slot"
               >
-                <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="column" />
+                <WorkCard hostId={props.hostId} sessionId={props.sessionId} variant="column" tasks={sessionTasks} />
               </View>
             </View>
           </If>

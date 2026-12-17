@@ -17,8 +17,8 @@ const TRAILING_PUNCTUATION = new RegExp(`[${TRAILING_CHARS}]`);
 // Indented code is prose here: a line the user indents is not a block of code.
 const NO_INDENTED_CODE = commonMark.configure({ remove: ["IndentedCode"] });
 
-/** Whether the `$` at `at` begins a word: `US$5`, `a$b` and `$$` are not mentions. */
-function beginsWord(text: string, at: number) {
+/** Whether the trigger at `at` begins a word: `US$5`, `a$b`, `C#` and `$$` are not mentions. Shared with the `#` mention (hash-mention.ts). */
+export function beginsWord(text: string, at: number) {
   return at === 0 || BEFORE_MENTION.test(text[at - 1]!);
 }
 
@@ -53,7 +53,7 @@ export function codeRanges(text: string): [number, number][] {
   return ranges;
 }
 
-function inCode(ranges: readonly (readonly [number, number])[], at: number) {
+export function inCode(ranges: readonly (readonly [number, number])[], at: number) {
   return ranges.some(([start, end]) => at >= start && at < end);
 }
 

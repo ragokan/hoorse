@@ -350,8 +350,8 @@ test("a host's page: Addresses lists its saved address; offline, Add backup addr
 test("weights: Saved hosts regular text is 450; the section label stays 550 and Add host stays 500", async () => {
   const app = await open(ENTRY, at(HOSTS));
   await app.waitFor("id:settings-hosts-row-local");
-  expect(app.spanStyle("id:settings-hosts-row-local >> text:studio").fontWeight).toBe(450);
-  expect(app.spanStyle("text:HOSTS").fontWeight).toBe(550);
-  expect(app.spanStyle("id:settings-hosts-add >> text:Add host").fontWeight).toBe(500);
+  expect(app.spanStyle("id:settings-hosts-row-local >> text:studio").fontWeight).toBe(400);
+  expect(app.spanStyle("text:HOSTS").fontWeight).toBe(500);
+  expect(app.spanStyle("id:settings-hosts-add >> text:Add host").fontWeight).toBe(450);
   app.dispose();
 });

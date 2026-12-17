@@ -104,8 +104,9 @@ test("reloading Claude setup reuses an existing launcher without losing independ
     const { setupClaude } = await import("./setup");
     first = await setupClaude(ctx);
     // Each lease registers its own hooks once: auto-resume and auth feedback on `retry`, `prompt`,
-    // and the four turn hooks. A second lease adds exactly as many, never a duplicate set.
-    expect(hooks).toHaveLength(7);
+    // auto-resume's `experimental.step`, and the four turn hooks. A second lease adds exactly as many,
+    // never a duplicate set.
+    expect(hooks).toHaveLength(8);
     expect(hooks.filter((kind) => kind === "retry")).toHaveLength(2);
     second = await setupClaude(ctx);
     const published = readFileSync(
@@ -118,7 +119,7 @@ test("reloading Claude setup reuses an existing launcher without losing independ
     expect(process.env.OPENCODE_IMPROVED_CC_PROXY_ROOT).toBe(
       saved.env.find(([name]) => name === "OPENCODE_IMPROVED_CC_PROXY_ROOT")?.[1],
     );
-    expect(hooks).toHaveLength(14);
+    expect(hooks).toHaveLength(16);
     expect(hooks.filter((kind) => kind === "retry")).toHaveLength(4);
     expect(hooks.filter((kind) => kind === "prompt")).toHaveLength(2);
     expect(launcher.subscribers).toBe(3);

@@ -78,11 +78,6 @@ function launch() {
   return controller;
 }
 
-/** The launch is over (`useNativeSplashEnded`): nothing holds it, or the cap ran out. Reactive; always true off iOS and Android. */
-export function launchEnded(): boolean {
-  return ended();
-}
-
 /**
  * Keeps the launch cover up while the calling component lives (`useNativeSplashHold(true)`): for a
  * screen whose content the app can still show from its own storage. A screen that waits on a host

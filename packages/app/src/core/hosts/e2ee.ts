@@ -4,12 +4,8 @@
 // `useNativeE2eeCrypto(HoorseCrypto)` and it gives every known answer; without it encrypted routes
 // fail with `E2eeUnavailableError`. Re-exported here so features import it from core's hosts.
 export {
-  checkNativeE2eeCrypto,
   E2eeUnavailableError,
   e2eePrimitivesOrError,
   e2eeUnavailableIssue,
-  type E2eeUnavailableReason,
-  platformE2eePrimitives,
   useNativeE2eeCrypto,
-  type NativeE2eeCrypto,
 } from "../native/e2ee-primitives";

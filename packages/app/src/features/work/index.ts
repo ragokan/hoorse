@@ -5,25 +5,23 @@ import { useCore } from "../../core";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
 export { WorkCard } from "./card";
-export type { WorkCardProps, WorkVariant } from "./card";
+export { LinkRowStatusValue } from "./link-row";
 export type { WorkModel } from "./store";
 export { cardHidden, setCardHidden, workCardStateReady } from "./card-state";
 export {
   workPlacement,
   workButtonAction,
-  WORK_CARD_WIDTH,
+  workCardWidth,
+  workColumnFits,
   WORK_CARD_RIGHT,
   WORK_CARD_TOP,
   WORK_CARD_GAP,
-  WORK_MIN_TRANSCRIPT,
-  WORK_COLUMN_THRESHOLD,
   type WorkPlacement,
-  type WorkButtonAction,
   type WorkPlacementInput,
 } from "./layout";
 
 /**
- * The session's Work summary for the shell's Work tab and header button: the count of open needs,
+ * The session's Work summary for the shell's Work tab and header button: the count of open needs that block the agent (not `needs_user` items),
  * whether there is content to show, and the model itself. Call in a component body (needs the
  * Core context); the model is shared per host and session. The count and the content are memos made
  * here, owned by the calling component: the shared model derives with plain accessors (store.ts).

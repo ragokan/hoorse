@@ -30,7 +30,7 @@ async function openChat(app: App, id: string) {
 }
 
 test("a chat left scrolled up into its older history shows the same place at once when you go back", async () => {
-  using app = await open("./Entry.tsx", {
+  using app = await open("./Entry.tsx", { clock: {},
     platform: "macos",
     width: 1280,
     height: 760,

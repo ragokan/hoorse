@@ -6,6 +6,7 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { json } from "../delegation/values";
 import { locked } from "../runtime/locks";
+import { isRecord } from "../shared/record";
 import type { ChecksState, LinkKind, ReviewState } from "./shared";
 import type { WatchChanges, WatchSnapshot, WatchTerminal } from "./watch-diff";
 
@@ -54,10 +55,6 @@ export interface WatchState {
 }
 
 export type WatchStorage = Pick<Context, "storage">;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function text(value: unknown, max = MAX_TEXT): string | null {
   return typeof value === "string" && value !== "" ? value.slice(0, max) : null;

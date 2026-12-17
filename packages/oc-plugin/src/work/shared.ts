@@ -62,7 +62,7 @@ export interface WorkLink {
   title: string;
   /** Epoch ms. */
   added: number;
-  /** The `work_link` call that added it (Show in chat). */
+  /** The `edit_work_items` call that added it (Show in chat). */
   messageID?: string;
   callID?: string;
   /** The agent that linked it (`Build`). */
@@ -375,3 +375,6 @@ export function trimSharedPrefix(parentTitle: string, title: string): string {
     .replace(/^[\s:\-–—·|/]+/, "");
   return rest ? rest[0]!.toUpperCase() + rest.slice(1) : title;
 }
+
+// The composer's `#` shortcut: `work.search` and `work.resolve`.
+export * from "./search-shared.js";

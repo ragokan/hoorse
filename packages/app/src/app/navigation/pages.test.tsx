@@ -8,7 +8,7 @@ import { warmUp } from "../../testing/warm-up";
 
 const SESSION_ENTRY = "../../features/session/dev/Entry.tsx";
 const SETTINGS_ENTRY = "../../features/settings/dev/Entry.tsx";
-const MAC = { platform: "macos" as const, width: 1280, height: 900 };
+const MAC = { clock: {}, platform: "macos" as const, width: 1280, height: 900 };
 const IPAD = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const LONG_TAIL = "text:Finish the loop conversion and run the whole suite.";
 
@@ -50,7 +50,7 @@ const row = (id: string) => `id:sidebar-session-row-${id}`;
 
 /** The long chat with the sidebar, then `sessionID` shown over it (the long one kept hidden). */
 async function showOver(sessionID: string, size: typeof MAC | typeof IPAD = MAC): Promise<App> {
-  const app = await open(SESSION_ENTRY, { ...size, storage: SIDEBAR });
+  const app = await open(SESSION_ENTRY, { clock: {}, ...size, storage: SIDEBAR });
   await app.waitFor(LONG_TAIL);
   await app.press(row(sessionID));
   await app.waitFor(LONG_TAIL, { state: "gone" });
@@ -184,7 +184,7 @@ test("the session under Settings takes none of its shortcuts", async () => {
 });
 
 test("phone: the Settings list keeps its scroll across a page and Android Back", async () => {
-  using app = await open(SETTINGS_ENTRY, {
+  using app = await open(SETTINGS_ENTRY, { clock: {},
     platform: "android",
     width: 412,
     height: 640,

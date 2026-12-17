@@ -6,12 +6,18 @@ import { HiddenProjects } from "#aot/src/projects/projects.schema.js";
 import { locked } from "../runtime/locks";
 import { controlFolder, controlFolderReal } from "../shared/control-folder";
 import { isRecord } from "../shared/record";
+import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
 import { text, icon, project, hidden, errors } from "./schemas";
 import { withProjectIcons } from "./icons";
 import { projectRows } from "./projection";
+import { isTemporaryPath, temporaryRoots } from "./temp";
 
 class ProjectsPolicyError extends Error {}
+// The app lists projects on every start and connect, and each list probed every folder. A busy
+// OpenCode makes each of those probes slow, so the answers are kept for a minute: a folder
+// deleted or restored shows within it.
+const remember = ttlMemo(60_000);
 function object(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) throw new ProjectsPolicyError("invalid_input");
   return { ...value };
@@ -111,16 +117,19 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
             const rows = await service.project.list(undefined, { signal: context.signal });
             const visible = await projectRows(
               rows,
-              async (projectID, signal) => {
-                const result = await service.request<unknown>("GET", "/api/worktree", {
-                  query: { projectID },
-                  signal,
-                });
-                return isRecord(result) ? result.data : undefined;
-              },
+              (projectID, signal) => service.worktree.list({ projectID }, { signal }),
               context.signal,
+              remember,
             );
-            return withProjectIcons(visible, context.signal);
+            const listed = await withProjectIcons(visible, context.signal);
+            // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
+            // app's project lists leave them out while their sessions and folder routes still work.
+            const roots = await remember("temporary-roots", () => temporaryRoots());
+            return listed.map((row) =>
+              isTemporaryPath(row.canonical, roots)
+                ? Object.assign({}, row, { temporary: true })
+                : row,
+            );
           },
           context.signal,
         ),

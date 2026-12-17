@@ -2,7 +2,7 @@
 // the first prompt, then the route moves to the created session; the session is created with the
 // agent, model and folder. The compact form docks at the bottom; fullscreen keeps the same Input mounted.
 import { cleanup, computed, effect, Keyboard, resource, Scroll, signal, untracked, View } from "nsh";
-import { appDataActive, chatColumnSidePadding, isCompact, isDesktop, isNative, KeyboardFillView, MenuHeader, navigate, type ScreenProps, usePageShown, usePaneFocus } from "../../app";
+import { appDataActive, chatColumnSidePadding, composerLaneToken, isCompact, isDesktop, isNative, KeyboardFillView, MenuHeader, navigate, reportComposerLaneHeight, safeInsets, type ScreenProps, usePageShown, usePaneFocus } from "../../app";
 import { errorMessage, type HostStore, isAbsoluteFolder, isFolderMissingError, useCore, worktreeOwner } from "../../core";
 import { isModelVerificationFresh } from "../../core/model/catalog";
 import { Alert, Button, cx, toast, UiText } from "../../ui";
@@ -66,8 +66,15 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
   const dock = useComposerDock(centered);
   const headerHeight = signal(0);
   const formHeight = signal(0);
+  const composerLane = signal(0);
   const bottomClearance = () => centered() ? dock.centeredClearance(formHeight()) : 0;
   const keyboardGap = () => centered() ? 0 : dock.keyboardGap();
+  const laneOwner = composerLaneToken();
+  effect(() => {
+    const lift = Math.max(0, -(dock.keyboardLayoutOffset(true, bottomClearance(), keyboardGap())?.top ?? 0));
+    reportComposerLaneHeight(laneOwner, pageShown() && !fullscreen() ? Math.max(0, composerLane() - safeInsets().bottom + lift) : 0);
+  });
+  cleanup(() => reportComposerLaneHeight(laneOwner, 0));
   let input: MessageInputHandle | undefined;
   let mounted = true;
   cleanup(() => { mounted = false; });
@@ -410,6 +417,7 @@ export function NewSessionScreen(props: ScreenProps<"new">) {
             <View
               class={fullscreen() ? "min-h-0 flex-1" : cx("w-full min-h-0 items-center", centered() ? "shrink-0" : "shrink")}
               style={fullscreen() ? undefined : { paddingBottom: centered() ? 0 : dock.padding(), maxHeight: dock.capacity() }}
+              onLayout={(e) => composerLane.set(e.bounds.size.height)}
             >
               <View class={cx("w-full min-h-0 gap-3", fullscreen() ? "flex-1" : "shrink")}>
                 <If when={!fullscreen()}>{error()}</If>

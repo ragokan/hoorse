@@ -48,7 +48,7 @@ A local upgrade requires no custom headers or subprotocol; an optional `hoorse.b
 
 ### 5.1 Projects and folders
 
-Project folders are the canonical directory plus its sandboxes. Fold a worktree into its source project only if exactly one project recorded it and it is not itself a repository project. Confirm before `projects.hide`: it removes the project from Hoorse, not its files, sessions or worktrees.
+Project folders are the canonical directory plus its sandboxes. Fold a worktree into its source project only if exactly one project recorded it and it is not itself a repository project. `projects.hide` hides a project from Hoorse's lists, not its files, sessions or worktrees; `hidden: false` shows it again. `projects.list` rows may carry `temporary: true` (the host's throwaway mark; see [data model](../../../docs/data-model.md#plugin-storage)); an older plugin sends none, and an older app ignores it.
 
 ### 5.2 Busy, idle and needs input
 
@@ -105,7 +105,7 @@ Use the target folder's catalog and default model. Exclude agents marked hidden 
 ### 5.10 Rename, archive, unarchive, delete
 
 - `PATCH /api/session/{id}` accepts exactly one of `{title}`, `{archived: false}` or `{permissions}`. Archive only through the plugin.
-- Run `sessions.inspect_archive` and show what it affects for user confirmation. Only then call `sessions.archive` with the returned `expectedTreeRevision` and the same scope (`"local"` if selected). Unarchive with `sessions.unarchive` or `PATCH {archived: false}`.
+- Run `sessions.inspect_archive` and ask only when the inspection shows running work (or the local-only recovery warning). Only then call `sessions.archive` with the returned `expectedTreeRevision` and the same scope (`"local"` if selected). Unarchive with `sessions.unarchive` or `PATCH {archived: false}`.
 - `DELETE /api/session/{id}` can take up to 180 s.
 
 ### 5.11 Create a session in a folder

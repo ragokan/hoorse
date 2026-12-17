@@ -25,6 +25,8 @@ import { SidePanelSheet } from "../panels/SidePanelSheet";
 import { setSidePanelWidth, shownSidePanelWidth } from "../panels/side-panel-store";
 import { sidebarOwnsTopLeft, sidebarToggleOwner, topLeftObstruction } from "../window/chrome";
 import { setSidebarWidth, setViewportWidth, sidebarActive, sidebarDocked, sidebarWidth, viewportWidth } from "./panel-state";
+import { mobilePanel } from "./mobile-panels";
+import { composerLaneHeight, sidebarFooterHeight } from "./bottom-clearance";
 import { RetainedPanelActivity } from "./retained-panel";
 import { MobilePanels } from "./MobilePanels";
 import { isCompact, isNative } from "../platform/form-factor";
@@ -207,9 +209,11 @@ export function AppShell(props: { children?: JSX.Element }) {
       <OverlaySlot.Outlet />
       <OverlayLayer />
       {/* App-shell toast placement: below the header (placement "app-shell"):
-          insets.top + the compact header's top padding + the header row. */}
+          insets.top + the compact header's top padding + the header row. On the compact layout the toast sits at
+          the bottom instead, above the sidebar footer in the open drawer or the screen's composer lane. */}
       <ToastHost
         topOffset={safeInsets().top + (isCompact() ? compactHeaderTopPadding() + (isNative && isCompact() ? COMPACT_PHONE_HEADER_HEIGHT : HEADER_INNER_HEIGHT_MOBILE) : HEADER_INNER_HEIGHT)}
+        bottomOffset={isCompact() ? safeInsets().bottom + (mobilePanel().target === "agent-list" ? sidebarFooterHeight() : composerLaneHeight()) : undefined}
       />
       {/* A dialog takes the focus as it opens: while it is inside, Escape is the dialog's. */}
       <OverlayFocusScope>

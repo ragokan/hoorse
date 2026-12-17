@@ -104,7 +104,7 @@ stream's own gate (no staged revert, no re-sync, the chat pane focused).
   - The tab's marks (`tab-presentation.ts`): `unread` when the fork's reply finished after it was last looked at and
     neither it nor a subagent of its still works (`hasUnreadCompletion`); `status` from the session's activity (needs
     input, running, usage limited, failed; done is no mark).
-  - Closing the tab archives the Side chat (`host.closeSideChat`: asks first when work stops or subagents go with it),
+  - Closing the tab archives the Side chat (`host.closeSideChat`: asks only when running work would stop),
     then drops it from the list. Declining keeps the tab.
   - The session's annotation is the tabs' source of truth (`SyncedSideChats`): while the session shows, the folder's
     panel has exactly its Side chats as `side-chat` tabs ("Open Side chats could not be loaded." on a bad annotation).
@@ -171,8 +171,8 @@ are branches in the same components. The timeline's own branches are in [its REA
 - **Project row.** Compact: the host's badge first (as the host's badge setting says), a "·", then the project, kept
   even when it repeats the title. Wide: the project only, when it says something else.
 - **Menu.** Compact: a sheet titled "Agent actions" (`Menu`'s `sheetTitle`, compact only). Its destructive Archive shows
-  while the session takes writes and isn't archived; it asks as the sidebar does when work stops or subagents go with
-  it, then the archive exit leaves for a new session.
+  while the session takes writes and isn't archived; it asks as the sidebar does only when running work
+  would stop, and the archive exit leaves for a new session.
 - **Floating header.** On iOS and Android compact, the header floats over the transcript behind a fade
   (`FloatingHeaderFade`: `surface-folder`, solid under the header, then dissolving over 48 pt). The transcript starts
   under it (`topOverlayInset`) and scrolls beneath it; "Loading conversation" sits below it; a fullscreen editor hides

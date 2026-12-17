@@ -1,11 +1,11 @@
-// Test entry for the Work card's Needs you block and jump (H2): one transcript with a `needs_user` call
+// Test entry for the Work card's Attention block and jump (H2): one transcript with a `needs_user` call
 // deep in older history, a completed one, one with no detail, a pending/running one, a failed one, and
-// generic `work_link` / `needs_user_done` calls beside them, over the local fixture host.
+// generic `edit_work_items` / `needs_user_done` calls beside them, over the local fixture host.
 // Host commands: `jump` { messageID, callID? } runs jumpToMessage and reports it on `jump-result`;
 // `expand-group` presses the tool call group host row (for a folded jump target).
 import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, fixtureCompleted, fixtureTransport } from "../../../core/fixtures";
 import type { AssistantContent, MessageInfo, SessionInfo, ToolState } from "../../../core/types";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { jumpToMessage } from "../jump";
@@ -42,9 +42,8 @@ const tool = (id: string, name: string, state: ToolState, at: number): Assistant
   state,
   time: { created: at, ...(state.status !== "streaming" ? { ran: at + 200 } : {}), ...(state.status === "completed" ? { completed: at + 1800 } : {}) },
 });
-const completed = (input: Record<string, unknown>, output: string): ToolState => ({ status: "completed", input, content: [{ type: "text", text: output }], metadata: {} });
 
-// The start: a user prompt, then a reply holding the needs_user call (the jump target) and a generic work_link row.
+// The start: a user prompt, then a reply holding the needs_user call (the jump target) and a generic edit_work_items row.
 const start = now - 120 * MIN;
 export const DEEP_PROMPT = "Split #675 into three stacked pull requests and link them to this session. Fix whatever CI flags.";
 export const DEEP_NEED_TITLE = "Pick the admin route slug";
@@ -54,8 +53,8 @@ const deepPrompt = user(start, DEEP_PROMPT);
 deepMessages.push(deepPrompt);
 const deepReplyAt = start + 1000;
 const deepReply = assistant(deepReplyAt, [
-  tool("call_jump_deep_link", "work_link", completed({ ref: "#675" }, JSON.stringify({ ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads" })), deepReplyAt),
-  tool("call_jump_deep_need", "needs_user", completed({ title: DEEP_NEED_TITLE, detail: DEEP_NEED_DETAIL }, JSON.stringify({ id: "need_deep" })), deepReplyAt + 100),
+  tool("call_jump_deep_link", "edit_work_items", fixtureCompleted({ add: ["#675"] }, JSON.stringify({ added: [{ ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads", url: "https://github.com/rendair/rendair/issues/675" }], updated: [], removed: [], refused: [] })), deepReplyAt),
+  tool("call_jump_deep_need", "needs_user", fixtureCompleted({ title: DEEP_NEED_TITLE, detail: DEEP_NEED_DETAIL }, JSON.stringify({ id: "need_deep" })), deepReplyAt + 100),
 ]);
 deepMessages.push(deepReply);
 deepMessages.push(idle(deepReplyAt + 2000));
@@ -69,16 +68,16 @@ for (let turn = 0; turn < 15; turn++) {
   filler.push(idle(at + 4000));
 }
 
-// The tail: every status of needs_user, with and without detail, plus generic work_link / needs_user_done rows.
+// The tail: every status of needs_user, with and without detail, plus generic edit_work_items / needs_user_done rows.
 const tailStart = now - 5 * MIN;
 const tail: MessageInfo[] = [];
-tail.push(user(tailStart, "Show every Needs you state."));
+tail.push(user(tailStart, "Show every Attention state."));
 const statuses = assistant(tailStart + 1000, [
   tool("call_jump_running", "needs_user", { status: "running", input: { title: "Approve the deploy", detail: "Run `bun run release` once CI is green." }, metadata: {} }, tailStart + 1000),
-  tool("call_jump_completed", "needs_user", completed({ title: "Rotate the staging token", detail: "Paste the new token in `.env.staging`." }, JSON.stringify({ id: "need_2" })), tailStart + 1100),
-  tool("call_jump_nodetail", "needs_user", completed({ title: "Confirm the release branch" }, JSON.stringify({ id: "need_3" })), tailStart + 1200),
-  tool("call_jump_done", "needs_user_done", completed({ id: "need_2" }, JSON.stringify({ resolved: true })), tailStart + 1300),
-  tool("call_jump_link2", "work_link", completed({ ref: "#680" }, JSON.stringify({ ref: "rendair/rendair#680", kind: "pr", title: "Sign-in and admin search" })), tailStart + 1400),
+  tool("call_jump_completed", "needs_user", fixtureCompleted({ title: "Rotate the staging token", detail: "Paste the new token in `.env.staging`." }, JSON.stringify({ id: "need_2" })), tailStart + 1100),
+  tool("call_jump_nodetail", "needs_user", fixtureCompleted({ title: "Confirm the release branch" }, JSON.stringify({ id: "need_3" })), tailStart + 1200),
+  tool("call_jump_done", "needs_user_done", fixtureCompleted({ id: "need_2" }, JSON.stringify({ resolved: true })), tailStart + 1300),
+  tool("call_jump_link2", "edit_work_items", fixtureCompleted({ add: ["#680"] }, JSON.stringify({ added: [{ ref: "rendair/rendair#680", kind: "pr", title: "Sign-in and admin search", url: "https://github.com/rendair/rendair/pull/680" }], updated: [], removed: [], refused: [] })), tailStart + 1400),
 ]);
 tail.push(statuses);
 tail.push(idle(tailStart + 5000));

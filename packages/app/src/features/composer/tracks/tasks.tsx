@@ -3,12 +3,12 @@
 import { View } from "nsh";
 import type { TodoEntry } from "../../../core";
 import { Alert, Button } from "../../../ui";
-import { TaskListRow } from "../../timeline";
+import { TaskListRow, taskCompleted } from "../../timeline";
 import { ComposerTrackPill, ComposerTrackRow } from "./bar";
 
 export function AgentTaskList(props: { tasks: readonly TodoEntry[] | undefined; error?: string; onRetry?: () => void }) {
   const tasks = () => props.tasks ?? [];
-  const completed = () => tasks().filter((task) => task.completed || task.status === "completed").length;
+  const completed = () => tasks().filter(taskCompleted).length;
   const label = () => (tasks().length ? `${completed()}/${tasks().length} tasks` : "Tasks unavailable");
   return (
     <If when={tasks().length || props.error}>

@@ -27,6 +27,16 @@ column when command[0] is an interpreter.
   pipelined tools/call echo is load. Do not pass an interpreter as the supervised command: each
   call would spawn it and measure spawn time.
 
+`process-start.ts` measures a different thing: what one start of the plugin's own short-lived processes costs (the
+Claude launcher per Claude launch, `mcp-supervise` per MCP server) as source under each Bun and as the AOT
+binary, with CPU, wall time and peak RSS per start. Each Bun keeps its own transpile cache, as a host that
+runs one Bun does; two versions sharing one cache replace each other's entry and re-transpile every start.
+
+```sh
+bun scripts/bench/process-start.ts --launcher artifacts/claude-launcher-darwin-arm64 \
+  --supervise artifacts/mcp-supervise-darwin-arm64 --bun ~/.bun/bin/bun --bun ~/.bun-canary/bin/bun --runs 10
+```
+
 Results are printed as Markdown tables and written as JSON (samples, medians, host, Bun version,
 load average at each phase). Startup rounds and load runs interleave builds round-robin so host
 load changes hit every build similarly. The load table's CPU µs/request column is the program

@@ -176,7 +176,7 @@ test("tabs: a tab's status mark sits past its glyph's bottom-right corner", asyn
   expect(past("st-running")).toMatchObject({ width: 14, height: 14, right: 5, bottom: 5 });
   expect(app.accessibility("id:st-running-icon-mark")).toMatchObject({ role: "progressbar", label: "Agent running" });
   expect(past("st-running").icon.width).toBe(14);
-  // Needs input: the 12 pt alert, 3 pt out.
+  // Needs You: the 12 pt alert, 3 pt out.
   expect(past("st-needs")).toMatchObject({ width: 12, height: 12, right: 3, bottom: 3 });
   // Failed and attention: the 8 pt dot, 2 pt out; attention's unread dot stays at the top-right.
   expect(past("st-failed")).toMatchObject({ width: 8, height: 8, right: 2, bottom: 2 });
@@ -324,7 +324,7 @@ test("ProjectIcon sizes the initial from its tile: size × 0.5 + 2.5 pt, at leas
     expect(app.layout(fallback)?.width).toBe(row.tile);
     const span = app.spanStyle(`${fallback} >> text:${row.text}`);
     expect(span.fontSize).toBe(row.font);
-    expect(span.fontWeight).toBe(550);
+    expect(span.fontWeight).toBe(500);
     expect(span.fontSize).toBeGreaterThanOrEqual(12);
     expect(span.fontSize).toBeLessThanOrEqual(row.tile * 0.9);
   }

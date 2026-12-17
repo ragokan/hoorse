@@ -38,7 +38,7 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
     expect(app.texts()).toContain("Explain the event bus");
     expect(app.texts()).toContain("Add jittered retries to the webhook dispatcher");
     expect(app.texts()).toContain("Unknown");
-    for (const label of ["Working", "Needs input", "Ready to review", "Failed"]) expect(app.texts()).not.toContain(label);
+    for (const label of ["Working", "Needs You", "Ready to review", "Failed"]) expect(app.texts()).not.toContain(label);
     app.dispose();
   }, 120_000);
 

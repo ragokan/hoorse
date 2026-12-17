@@ -20,5 +20,4 @@ export const buildSessionNotification = protocol.buildSessionNotification;
 export const buildSessionPushNotification = protocol.buildSessionPushNotification;
 export const readSessionAttention = protocol.readSessionAttention;
 export const sessionAssistantPreview = protocol.sessionAssistantPreview;
-export const SessionSettlement = protocol.SessionSettlement;
 export type { SessionAttention } from "@hoorse/protocol/session-notification";

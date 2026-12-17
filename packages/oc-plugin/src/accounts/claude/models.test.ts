@@ -117,6 +117,26 @@ async function probes(service: Service) {
     .length;
 }
 
+// The plugin checks the saved model list once, at startup: it verifies the list, or records why it
+// could not. A test that says a start must not probe again waits for that check to stop; a fixed
+// pause only guesses how long a probe takes.
+async function checkStopped(service: Service) {
+  const end = Date.now() + 20_000;
+  for (;;) {
+    const { output } = await service.client.rpc.call({
+      rpcID: "opencode-improved",
+      method: "fixture.catalog_check",
+      input: {},
+      location: { directory: service.root },
+    });
+    const state = output as { done: boolean; running: boolean; observation: string | null };
+    if (state.done || (state.observation !== null && !state.running)) return state;
+    if (Date.now() > end)
+      throw new Error(`The model list check never stopped: ${JSON.stringify(state)}`);
+    await Bun.sleep(50);
+  }
+}
+
 async function connections(service: Service) {
   const query = `?location[directory]=${encodeURIComponent(service.root)}`;
   const response = (await service.call(`/api/integration/claude-agent${query}`)) as {
@@ -182,7 +202,7 @@ test("a cold start with an empty saved catalog lists cc-proxy's models with thei
     const before = { probes: await probes(service), connections: await connections(service) };
     await service.restart();
     await expectCatalog(service);
-    await Bun.sleep(2_000);
+    expect(await checkStopped(service)).toMatchObject({ done: true });
     expect({ probes: await probes(service), connections: await connections(service) }).toEqual(
       before,
     );
@@ -234,10 +254,10 @@ test("a model cc-proxy adds later gets its context by the next start", async () 
       ],
     };
     await Bun.write(service.env.S1_MODELS!, JSON.stringify(added));
-    // The chat's report lists the new model, without a window for it.
+    // The chat's report lists the new model, without a window for it: OpenCode 2.6.0's fallback.
     await chat(service);
     expect((await catalog(service)).find((model) => model.id === "claude-opus-6")?.context).toBe(
-      200_000,
+      1_000_000,
     );
     await service.restart();
     await expectCatalog(service, added);
@@ -258,8 +278,8 @@ test("a startup probe that cc-proxy fails is left to the next start, without a c
       await catalog(service);
       return (await Bun.file(service.env.S1_FAIL_PROBES!).text()) === "0";
     });
-    // A retry would fail the same way; give the check time to act on the failure.
-    await Bun.sleep(3_000);
+    // A retry would fail the same way: the check records the failure and stops, without a retry.
+    expect(await checkStopped(service)).toMatchObject({ observation: "native_probe_failed" });
     expect(await catalog(service)).toEqual([]);
     expect({ probes: await probes(service), connections: await connections(service) }).toEqual({
       probes: before.probes + 1,

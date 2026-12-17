@@ -1,4 +1,4 @@
-// Headless tests of the Trustme Dashboard: Needs you, Coming up, Today's runs, the agents grid, and the phone layout.
+// Headless tests of the Trustme Dashboard: Needs You, Coming up, Today's runs, the agents grid, and the phone layout.
 import { expect, open, test } from "nsh/test";
 import { FOLDERS } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
@@ -18,19 +18,19 @@ const routeNow = (app: Awaited<ReturnType<typeof open>>) => JSON.parse(app.stora
 
 await warmUp(ENTRY, at());
 
-test("the Dashboard shows the greeting, Needs you, Coming up, Today's runs and the agents grid", async () => {
+test("the Dashboard shows the greeting, Needs You, Coming up, Today's runs and the agents grid", async () => {
   const app = await open(ENTRY, at());
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:trustme-dashboard-agent-aurora");
   await app.waitFor("id:trustme-dashboard-hello");
   expect(app.texts()).toContain("Hello, Alex");
   expect(app.texts()).toContain("Dashboard");
-  for (const heading of ["Needs you", "Coming up", "Today", "Agents"]) expect(app.texts()).toContain(heading);
-  // Needs you: Harbor Assistant's main conversation is waiting for permission.
+  for (const heading of ["Needs You", "Coming up", "Today", "Agents"]) expect(app.texts()).toContain(heading);
+  // Needs You: Harbor Assistant's main conversation is waiting for permission.
   await app.waitFor("id:trustme-dashboard-needs-harbor-api");
-  expect(app.accessibility("id:trustme-dashboard-needs-harbor-api")?.label).toBe("Harbor Assistant, Needs input");
+  expect(app.accessibility("id:trustme-dashboard-needs-harbor-api")?.label).toBe("Harbor Assistant, Needs You");
   expect(app.shows("id:trustme-dashboard-needs-aurora")).toBe(false);
-  expect(app.texts()).toContain("Needs input");
+  expect(app.texts()).toContain("Needs You");
   // Coming up: the active standup automation, soonest first; paused and done ones are not listed.
   await app.waitFor("id:trustme-dashboard-coming-aut_fx_standup");
   expect(app.texts()).toContain("Morning standup notes");
@@ -45,12 +45,12 @@ test("the Dashboard shows the greeting, Needs you, Coming up, Today's runs and t
   expect(app.shows("id:trustme-dashboard-run-aut_fx_deps")).toBe(false);
   expect(app.shows("id:trustme-dashboard-run-aut_fx_release")).toBe(false);
   // Agents grid: icons, names and status.
-  expect(app.accessibility("id:trustme-dashboard-agent-harbor-api")?.label).toBe("Harbor Assistant, Needs input");
+  expect(app.accessibility("id:trustme-dashboard-agent-harbor-api")?.label).toBe("Harbor Assistant, Needs You");
   expect(app.accessibility("id:trustme-dashboard-agent-signal-lab")?.label).toBe("Signal Lab, Working");
   expect(app.shows("id:trustme-dashboard-agent-signal-lab >> id:project-icon-image")).toBe(true);
   expect(app.shows("id:trustme-dashboard-agent-aurora >> id:project-icon-fallback")).toBe(true);
   expect(app.shows("id:trustme-dashboard-agent-notes")).toBe(true);
-  // Tapping a Needs you card opens that agent's main conversation, then Dashboard returns through the sidebar.
+  // Tapping a Needs You card opens that agent's main conversation, then Dashboard returns through the sidebar.
   await app.press("id:trustme-dashboard-needs-harbor-api");
   await app.waitUntil(() => routeNow(app)?.kind === "session" && routeNow(app)?.sessionId === "ses_fx_permission");
   await app.waitFor("id:workspace-header-agent-icon");
@@ -71,7 +71,7 @@ test("on a phone the Dashboard stacks its sections and opens an agent full-scree
   await app.waitFor("id:trustme-dashboard");
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitFor("id:trustme-dashboard-agent-harbor-api");
-  for (const heading of ["Needs you", "Coming up", "Today", "Agents"]) expect(app.texts()).toContain(heading);
+  for (const heading of ["Needs You", "Coming up", "Today", "Agents"]) expect(app.texts()).toContain(heading);
   const card = app.layout("id:trustme-dashboard-agent-harbor-api")!;
   expect(card.width).toBeLessThanOrEqual(412);
   expect(card.height).toBeGreaterThanOrEqual(44);

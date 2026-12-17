@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { callRPC, record, toolValue } from "./fixture-rpc.js";
 import { git, repository, eventually } from "../../test-utils/fixtures";
@@ -8,8 +8,10 @@ import { join } from "node:path";
 import { faultProxy } from "./fixture-proxy.js";
 import { archive, archiveTree, archivedAt, inspect, rootSession } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
 test("an explicitly archived child refuses companion prompt admission", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     await callTool(service.client, parent.id, "subagent", {
@@ -29,12 +31,12 @@ test("an explicitly archived child refuses companion prompt admission", async ()
     expect(sent.status).toBe("error");
     expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(1);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("archive can interrupt a native child after admission loses its event stream", async () => {
-  const service = await startService({ shadowDiscovery: true });
+  const service = await shared({ shadowDiscovery: true });
   const proxy = faultProxy(service, { loseSSE: true });
   let launch: Promise<unknown> | undefined;
   let parentID: string | undefined;
@@ -84,12 +86,12 @@ test("archive can interrupt a native child after admission loses its event strea
         .catch(() => undefined);
     await launch?.catch(() => undefined);
     await proxy.close();
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("UI archive inspects and archives every session in a clean subtree", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const child = await service.client.session.create({ parentID: parent.id });
@@ -115,14 +117,14 @@ test("UI archive inspects and archives every session in a clean subtree", async 
     for (const session of [parent, child, grandchild])
       expect(await archivedAt(service, session.id)).toBeNumber();
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test.each(["short", "long"])(
   "a %s child answer is reported once and available through bounded status",
   async (size) => {
-    const service = await startService();
+    const service = await shared();
     try {
       const answer = "Worker result." + (size === "long" ? "x".repeat(20_000) : "");
       service.worker[0] = { text: answer };
@@ -154,14 +156,14 @@ test.each(["short", "long"])(
       expect(value.output).toBeTypeOf("string");
       expect(value.output).toBe(answer.slice(0, 16_384));
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   },
   15000,
 );
 
 test("send answers child questions while refusing human-only forms", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const child = await service.client.session.create({ parentID: parent.id });
@@ -197,12 +199,12 @@ test("send answers child questions while refusing human-only forms", async () =>
       (await service.client.session.form.get({ sessionID: child.id, formID: human.id })).state,
     ).toEqual({ status: "pending" });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30000);
 
 test("companion status and list follow native ancestry through grandchildren and refuse a sibling", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const child = await service.client.session.create({ parentID: parent.id, title: "Child" });
@@ -227,14 +229,14 @@ test("companion status and list follow native ancestry through grandchildren and
     expect(refused.status).toBe("error");
     expect(JSON.stringify(refused)).toContain("not a descendant");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30000);
 
 test("missing-folder archive exposes explicit local recovery without recreating the folder", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
-    const directory = join(service.root, "removed-folder");
+    const directory = join(service.directory, "removed-folder");
     await mkdir(directory);
     const session = await service.client.session.create({ location: { directory } });
     await rm(directory, { recursive: true });
@@ -257,15 +259,15 @@ test("missing-folder archive exposes explicit local recovery without recreating 
       ),
     ).toBe(false);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("archive and unarchive leave a dirty existing worktree and its session location intact", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
-    const repositoryPath = await repository(service.root);
-    const directory = join(service.root, "existing");
+    const repositoryPath = await repository(service.directory);
+    const directory = join(service.directory, "existing");
     await git(repositoryPath, "worktree", "add", "--detach", directory, "HEAD");
     const session = await service.client.session.create({ location: { directory } });
     const file = join(directory, "local-change.txt");
@@ -289,6 +291,6 @@ test("archive and unarchive leave a dirty existing worktree and its session loca
     expect(await archivedAt(service, session.id)).toBeNumber();
     await expect(stat(directory)).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);

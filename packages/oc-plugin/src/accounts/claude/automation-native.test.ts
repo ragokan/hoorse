@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { startIsolated, until } from "./isolated";
 
-test("native one-shot automations wake through a user prompt and idle Stop does not cancel them", async () => {
+interface Row {
+  type: string;
+  metadata?: Record<string, unknown>;
+}
+
+test("native one-shot automations wake through synthetic input and idle Stop does not cancel them", async () => {
   const service = await startIsolated();
   try {
     await service.claudeReady();
@@ -26,8 +31,13 @@ test("native one-shot automations wake through a user prompt and idle Stop does 
     });
     await service.call(`/api/experimental/session/${session}/wait`, {});
     const messages = (await service.call(`/api/session/${session}/message`)).data;
-    expect(messages.some((message: { type: string }) => message.type === "user")).toBe(true);
-    expect(messages.some((message: { type: string }) => message.type === "synthetic")).toBe(false);
+    // OpenCode 2.6.0 admits the wake as synthetic input, not as a user prompt.
+    expect(messages.some((message: Row) => message.type === "user")).toBe(false);
+    expect(
+      messages.some(
+        (message: Row) => message.type === "synthetic" && message.metadata?.source === "automation",
+      ),
+    ).toBe(true);
     expect((await service.call(`/api/session/${session}`)).data.outcome).toBe("succeeded");
 
     const pending = (

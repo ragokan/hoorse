@@ -31,6 +31,16 @@ A Move changes the non-negative rank of an existing pin. It never falls back to 
 Older hosts lack the snapshot RPC; their session catalog still loads. An old app's
 `sessions.pins.*` and `sessions.done.*` requests get the explicit refusal below.
 
+### Context usage
+
+The composer's meter reads `GET /api/experimental/session/{id}/context/usage` (OpenCode 2.6.0 and later) for its `window`:
+`measured` (the newest step's prompt), `limit` and `compactionTrigger`. The route's other fields (cache, buckets, 200 steps, the
+prompt's parts) are not used and cannot be left out, so the app asks for `topItems=1`; the allowlist forwards that key and not
+`includeText`, which adds verbatim prompt text. The app reads once when a session opens, again when a turn or a compaction ends, the
+model changes or a rewind moves, and between reads takes a step's own prompt from `session.step.ended`; it never polls. A host
+answering 404 (OpenCode before 2.6.0) or a daemon that refuses the route as `not_allowed` is asked once per session: the meter then
+sums the transcript's last usage against the model's `limit.context`, and shows no compaction tick.
+
 ### Removed requests
 
 List retired requests in `packages/server/src/server/retired-requests.ts`. For listed requests,
@@ -54,6 +64,9 @@ same way: keep a method while the previous app still calls it and the pinned plu
 call to a method that left the allowlist gets the ordinary `not_allowed` bridge refusal ("Plugin
 method is not allowlisted") and the connection keeps serving. For coordinated removals, deploy the
 daemon that stops relying on the plugin methods or events before deploying the plugin that drops them.
+
+The native allowlist drifts the same way: an app that edits an automation (`experimental.automation.update`) against a
+daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open.
 
 ### Native envelopes and errors
 

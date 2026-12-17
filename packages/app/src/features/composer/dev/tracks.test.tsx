@@ -616,6 +616,50 @@ test("move to background uses the host action and the desktop shortcut", async (
   app.dispose();
 });
 
+// With full Code Mode the model has no shell tool: every long command is an `execute` script that OpenCode runs as a job.
+test("move to background: a running Code Mode script offers it after 3 s, and the press moves it", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify({ script: true, ageMs: 4_000 }) },
+  });
+  await app.waitFor("id:move-to-background");
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  await app.press("id:move-to-background");
+  await app.waitUntil(() => find(app, "POST", "/api/session/ses_fx_working/background").length === 1);
+  await app.waitFor("id:move-to-background", { state: "gone" });
+  app.dispose();
+});
+
+test("move to background: a script and a shell blocking together label it for all", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify({ script: true, alsoShell: true, ageMs: 4_000 }) },
+  });
+  await app.waitFor("id:move-to-background");
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move all to background");
+  app.dispose();
+});
+
+test("move to background: a script offers it only once it runs as a job and no permission waits", async () => {
+  for (const [config, offered] of [
+    [{ script: true, ageMs: 0 }, true],
+    [{ script: false, ageMs: 0 }, false],
+    [{ script: true, ageMs: 0, permission: true }, false],
+  ] as const) {
+    const app = await open(ENTRY, {
+      ...WINDOW,
+      clock: {},
+      storage: { [ROUTE_KEY]: "session:ses_fx_working", [BLOCKING_SHELL_KEY]: JSON.stringify(config) },
+    });
+    await app.waitUntil(() => app.texts().some((text) => text.includes("Add jittered retries")));
+    expect(has(app, "id:move-to-background")).toBe(false);
+    await app.clock!.runFor(3_500);
+    if (offered) await app.waitUntil(() => has(app, "id:move-to-background"));
+    else expect(has(app, "id:move-to-background")).toBe(false);
+    app.dispose();
+  }
+});
+
 test("diff stat shows in a folder that keeps changing while its first read is in flight", async () => {
   // The diff is read again on each status change; TanStack's invalidateQueries restarts a
   // read in flight only once the query has data, so the first read always lands. Here the diff takes 400 ms

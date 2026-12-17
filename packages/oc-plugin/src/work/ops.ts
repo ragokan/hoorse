@@ -271,6 +271,64 @@ function applyNeedResolve(needs: WorkNeed[], op: Extract<WorkOp, { op: "needs.re
   if (index >= 0) needs.splice(index, 1);
 }
 
+function copyLinks(links: readonly WorkLink[]): WorkLink[] {
+  return links.map((link) => ({ ...link, ...(link.watch ? { watch: [...link.watch] } : {}) }));
+}
+
+/**
+ * Pure op application that goes on past a refused op: the record as every other op leaves it, and
+ * for each op the WorkError that refused it (undefined when it applied). A refused op changes
+ * nothing. Bumps `rev` once, as one write. The input record is left untouched.
+ */
+export function applyOpsEach(
+  record: WorkRecord,
+  ops: readonly WorkOp[],
+  now: number = Date.now(),
+): { record: WorkRecord; refused: (WorkError | undefined)[] } {
+  const links = copyLinks(record.links);
+  const needs = record.needs.map((need) => ({ ...need }));
+  const refused = ops.map((op) => {
+    const saved = copyLinks(links);
+    try {
+      applyOp(links, needs, op, now);
+      return undefined;
+    } catch (error) {
+      if (!(error instanceof WorkError)) throw error;
+      // An op can fail after it changed a link (the watch limit is checked last).
+      links.splice(0, links.length, ...saved);
+      return error;
+    }
+  });
+  return {
+    record: { v: 1, sessionID: record.sessionID, rev: record.rev + 1, links, needs },
+    refused,
+  };
+}
+
+function applyOp(links: WorkLink[], needs: WorkNeed[], op: WorkOp, now: number) {
+  switch (op.op) {
+    case "work.link":
+      applyLink(links, op, now);
+      break;
+    case "work.unlink":
+      applyUnlink(links, op);
+      break;
+    case "work.watch":
+      applyWatch(links, op);
+      break;
+    case "needs.add":
+      applyNeedAdd(needs, op, now);
+      break;
+    case "needs.resolve":
+      applyNeedResolve(needs, op);
+      break;
+    default: {
+      const unknown: never = op;
+      throw new WorkError("work_invalid", `Unknown work op: ${String(unknown)}`);
+    }
+  }
+}
+
 /**
  * Pure op application: returns the next record and bumps `rev` once, as one successful write.
  * The input record is left untouched. Throws WorkError past a limit or on a bad op.
@@ -280,33 +338,8 @@ export function applyOps(
   ops: readonly WorkOp[],
   now: number = Date.now(),
 ): WorkRecord {
-  const links = record.links.map((link) => ({
-    ...link,
-    ...(link.watch ? { watch: [...link.watch] } : {}),
-  }));
-  const needs = record.needs.map((need) => ({ ...need }));
-  for (const op of ops) {
-    switch (op.op) {
-      case "work.link":
-        applyLink(links, op, now);
-        break;
-      case "work.unlink":
-        applyUnlink(links, op);
-        break;
-      case "work.watch":
-        applyWatch(links, op);
-        break;
-      case "needs.add":
-        applyNeedAdd(needs, op, now);
-        break;
-      case "needs.resolve":
-        applyNeedResolve(needs, op);
-        break;
-      default: {
-        const unknown: never = op;
-        throw new WorkError("work_invalid", `Unknown work op: ${String(unknown)}`);
-      }
-    }
-  }
-  return { v: 1, sessionID: record.sessionID, rev: record.rev + 1, links, needs };
+  const { record: next, refused } = applyOpsEach(record, ops, now);
+  const error = refused.find((entry) => entry !== undefined);
+  if (error) throw error;
+  return next;
 }

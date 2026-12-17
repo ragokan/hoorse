@@ -20,7 +20,8 @@ async function start(session: string, variant: string, width = 1280, height = 72
 test("the column card shows needs, links and repositories", async () => {
   using app = await start("card", "column");
   await app.waitFor("id:work-need-needs_user:ses_fx_work_card:need_fx_slug");
-  expect(app.shows("text:Needs you")).toBe(true);
+  expect(app.shows("text:Attention")).toBe(true);
+  expect(app.shows("text:Needs You")).toBe(false);
   expect(app.shows("text:Links")).toBe(true);
   await app.waitFor("text:Repositories");
   expect(app.shows("text:in rendair")).toBe(true);
@@ -32,6 +33,70 @@ test("the column card shows needs, links and repositories", async () => {
   expect(app.shows("text:gh isn't signed in on this host")).toBe(false);
 });
 
+// The card's type scale (features/work/text.tsx): its own ladder from Settings › Appearance › Work card size (workFontSize), not the shared
+// ramp's. The Mac's default is 16 (xs 13.5, sm and meta 14, base 16); 15 is what the card drew before the setting (xs 12.5, sm and meta 13,
+// base 15). A macOS window at 390 pt is touch-sized: its rows ask for base where the column asks for sm.
+const SETTINGS_KEY = "@hoorse:app-settings";
+const ROLES = {
+  section: "text:Attention",
+  needTitle: "text:Run gh pr review 679",
+  needSub: "text:Review PR 2 of 3 >> nth=0",
+  linkNumber: "text:#675",
+  linkTitle: "text:Better Auth reads",
+  linkStatus: "text:0/3",
+  checkoutName: "text:rendair-next-v1",
+  diffAdded: "text:+18",
+  moreCheckouts: "text:6 more checkouts",
+};
+
+async function sizes(variant: string, workFontSize?: number, width?: number, height?: number): Promise<Record<string, number | undefined>> {
+  // "card-sub": a subagent's rows are the only second lines the card draws (they carry its title).
+  using app = await start("card-sub", variant, width, height, workFontSize === undefined ? {} : { [SETTINGS_KEY]: JSON.stringify({ workFontSize }) });
+  await app.waitFor("text:6 more checkouts");
+  return Object.fromEntries(Object.entries(ROLES).map(([role, selector]) => [role, app.spanStyle(selector).fontSize]));
+}
+
+test("the column's text reads the Work card size: 16 by default, 15 as it was, and it moves with the setting", async () => {
+  expect(await sizes("column")).toEqual({
+    section: 13.5,
+    needTitle: 14,
+    needSub: 13.5,
+    linkNumber: 14,
+    linkTitle: 14,
+    linkStatus: 13.5,
+    checkoutName: 14,
+    diffAdded: 13.5,
+    moreCheckouts: 14,
+  });
+  expect(await sizes("column", 15)).toEqual({
+    section: 12.5,
+    needTitle: 13,
+    needSub: 12.5,
+    linkNumber: 13,
+    linkTitle: 13,
+    linkStatus: 12.5,
+    checkoutName: 13,
+    diffAdded: 12.5,
+    moreCheckouts: 13,
+  });
+  expect(await sizes("column", 18)).toEqual({
+    section: 15,
+    needTitle: 15.5,
+    needSub: 15,
+    linkNumber: 15.5,
+    linkTitle: 15.5,
+    linkStatus: 15,
+    checkoutName: 15.5,
+    diffAdded: 15,
+    moreCheckouts: 15.5,
+  });
+});
+
+test("the sheet reads the same setting, with its rows' base where the column has sm", async () => {
+  expect(await sizes("sheet", undefined, 390, 844)).toMatchObject({ section: 13.5, needTitle: 16, linkNumber: 14, checkoutName: 16, moreCheckouts: 16 });
+  expect(await sizes("sheet", 15, 390, 844)).toMatchObject({ section: 12.5, needTitle: 15, linkNumber: 13, checkoutName: 15, moreCheckouts: 15 });
+});
+
 test("a pending permission is a third need; a signed-out gh draws the footer once", async () => {
   using three = await start("card-3", "column");
   await three.waitFor("text:bun run test:e2e");
@@ -39,6 +104,64 @@ test("a pending permission is a third need; a signed-out gh draws the footer onc
   using footer = await start("gh-footer", "column");
   await footer.waitFor("id:work-gh-note");
   expect(footer.shows("text:gh isn't signed in on this host")).toBe(true);
+});
+
+test("a subagent's pending permission and human question are rows under its title; its routed question and stored need are not", async () => {
+  using app = await start("card-sub", "column");
+  await app.waitFor("text:src/auth/session.ts");
+  await app.waitFor("text:Deploy to staging or production?");
+  expect(app.count("text:Review PR 2 of 3")).toBe(2);
+  expect(app.shows("text:Which cache should the child use?")).toBe(false);
+  expect(app.shows("text:Approve the staging deploy")).toBe(false);
+  // The card's own rows are still there, and nothing of the subagent's can be dismissed.
+  expect(app.shows("text:Pick the admin route slug")).toBe(true);
+  expect(app.count("id:work-need-dismiss-need_fx_child")).toBe(0);
+});
+
+test("hovering a truncated need row shows its full title and the first lines of its detail", async () => {
+  using app = await start("clip", "column");
+  const need = "id:work-need-needs_user:ses_fx_work_clip:need_fx_clip";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.waitFor("id:work-need-tip-need_fx_clip");
+  expect(app.shows("id:work-need-tip-need_fx_clip >> text:Preview-2 and the preview generation retry pipeline need a decision")).toBe(true);
+  expect(app.shows("id:work-need-tip-need_fx_clip >> text:Pick /admin/search or /admin/find for the admin route.")).toBe(true);
+});
+
+test("the dismiss ✓ still works while the need row's tooltip is open", async () => {
+  using app = await start("clip", "column");
+  const need = "id:work-need-needs_user:ses_fx_work_clip:need_fx_clip";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.waitFor("id:work-need-tip-need_fx_clip");
+  await app.press("id:work-need-dismiss-need_fx_clip");
+  await app.waitFor(need, { state: "gone" });
+});
+
+test("a hovered link or repository row shows its full title, branch and last commit subject", async () => {
+  using app = await start("clip", "column");
+  await app.waitFor("id:work-link-rendair/rendair#690");
+  await app.hover("id:work-link-rendair/rendair#690");
+  await app.waitFor("id:work-link-tip-rendair/rendair#690");
+  expect(app.shows("id:work-link-tip-rendair/rendair#690 >> text:A long linked issue title that needs its own line in the Work card")).toBe(true);
+  await app.hover("id:work-tree-branch");
+  await app.waitFor("id:work-tree-tip-branch");
+  expect(app.shows("id:work-tree-tip-branch >> text:feature/preview-2-and-the-preview-generation-retry-pipeline")).toBe(true);
+  await app.hover("id:work-tree-commit");
+  await app.waitFor("id:work-tree-tip-commit");
+  expect(app.shows("id:work-tree-tip-commit >> text:Task 4: merge the Work card hover tooltip change and verify the long subject")).toBe(true);
+});
+
+test("no tooltip on the touch sheet", async () => {
+  using app = await start("clip", "sheet", 390, 844);
+  const need = "id:work-need-needs_user:ses_fx_work_clip:need_fx_clip";
+  await app.waitFor(need);
+  await app.hover(need);
+  await app.wait(500);
+  expect(app.shows("id:work-need-tip-need_fx_clip")).toBe(false);
+  // The message is in the row itself (under the title), not in a tooltip.
+  expect(app.shows("id:work-need-detail-needs_user:ses_fx_work_clip:need_fx_clip")).toBe(true);
+  expect(app.shows("text:Pick /admin/search or /admin/find for the admin route.")).toBe(true);
 });
 
 test("a dismissal removes the row; a link unfolds on its own", async () => {
@@ -131,7 +254,7 @@ test("a work tree shows its four rows", async () => {
 
 test("the tab and sheet variants show the same sections", async () => {
   using tab = await start("card", "tab");
-  expect(tab.shows("text:Needs you")).toBe(true);
+  expect(tab.shows("text:Attention")).toBe(true);
   using sheet = await start("card", "sheet", 390, 844);
   await sheet.waitFor("id:work-link-rendair/rendair#680");
 });
@@ -167,18 +290,19 @@ test("a long watch set wraps to two lines on the desktop card and stays on one l
   expect(desktop).not.toBeNull();
   expect(desktop!.height).toBeGreaterThan(25);
   expect(desktop!.height).toBeLessThanOrEqual(50);
-  // The first line sits one 21 pt row under Linked's, where a one-line row's text sits.
+  // The first line sits one row (21 pt, 22 at the card's 13.5 pt detail text) under Linked's, where a one-line row's text sits.
   const linked = app.layout("id:work-link-row-linked-" + pullRequest + "-key");
   const watchingKey = app.layout("id:work-link-row-watching-" + pullRequest + "-key");
   const watchingRow = app.layout("id:work-link-row-watching-" + pullRequest);
   expect(linked).not.toBeNull();
   expect(watchingKey).not.toBeNull();
   expect(watchingRow).not.toBeNull();
-  expect(watchingKey!.y - linked!.y).toBeGreaterThan(20.5);
-  expect(watchingKey!.y - linked!.y).toBeLessThan(21.5);
-  // The row is 21 pt plus one line of text: its height less the key's line is 21.
-  expect(watchingRow!.height - watchingKey!.height).toBeGreaterThan(20.5);
-  expect(watchingRow!.height - watchingKey!.height).toBeLessThan(21.5);
+  expect(watchingKey!.y - linked!.y).toBeGreaterThan(21.5);
+  expect(watchingKey!.y - linked!.y).toBeLessThan(22.5);
+  // The row is its 6 pt inset plus two lines of text: its height less the key's line is the inset plus one line, 22 pt at the
+  // desktop card's 13.5 pt detail text.
+  expect(watchingRow!.height - watchingKey!.height).toBeGreaterThan(21.5);
+  expect(watchingRow!.height - watchingKey!.height).toBeLessThan(22.5);
   using phone = await start("watch-long", "sheet", 390, 844);
   await phone.press("id:work-link-" + pullRequest);
   await phone.waitFor("id:work-link-details-" + pullRequest);
@@ -221,4 +345,37 @@ test("a session's unfolded links belong to that session", async () => {
   expect(other.count("id:work-link-details-rendair/rendair#677")).toBe(0);
   using own = await start("card", "column", 1280, 720, saved);
   expect(own.shows("id:work-link-details-" + LINK)).toBe(true);
+});
+
+// A need's message shows under its title in muted text, two lines at most; the subagent's title comes last (here its pending permission); a need without a message stays one line.
+test("a need shows its message under the title, two lines at most, then the subagent's title; one without a message stays one line", async () => {
+  const own = (id: string) => "needs_user:ses_fx_work_long:" + id;
+  const child = "permission:ses_fx_work_long_child:per_fx_work_long_child";
+  const permission = "permission:ses_fx_work_long:per_fx_work_long";
+  const cases = [
+    { variant: "sheet", width: 390, row: 44 },
+    { variant: "column", width: 1280, row: 28 },
+  ];
+  for (const { variant, width, row } of cases) {
+    using app = await start("long", variant, width, 900);
+    const box = (id: string) => {
+      const found = app.layout("id:" + id);
+      if (!found) throw new Error(id + " is not laid out");
+      return found;
+    };
+    await app.waitFor("id:work-need-detail-" + child);
+    // The message sits under the title and a long one stops at two lines: twice the height of a one-line message in the same style.
+    const long = box("work-need-detail-" + own("need_fx_long"));
+    const one = box("work-need-detail-" + child);
+    expect(long.y).toBeGreaterThan(box("work-need-title-" + own("need_fx_long")).y);
+    expect(long.height / one.height).toBeGreaterThan(1.8);
+    expect(long.height / one.height).toBeLessThan(2.2);
+    expect(box("work-need-detail-" + permission).height / one.height).toBeLessThan(2.2);
+    // The subagent's title is the last line, under the message.
+    expect(box("work-need-sub-" + child).y).toBeGreaterThan(one.y + one.height - 1);
+    // A need without a message is the title alone, at the row's minimum height; no row is under it.
+    expect(app.shows("id:work-need-detail-" + own("need_fx_long_short"))).toBe(false);
+    expect(box("work-need-" + own("need_fx_long_short")).height).toBeLessThan(row + 1);
+    for (const key of [own("need_fx_long"), own("need_fx_long_short"), child, permission]) expect(box("work-need-" + key).height).toBeGreaterThan(row - 0.5);
+  }
 });

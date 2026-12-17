@@ -23,6 +23,11 @@ interface RoleObservation {
   problems: { code: string; message: string }[];
 }
 const prefix = ["bun", "/$bunfs/root/opencode"];
+// A Bun 1.5 AOT build names its embedded entry index.ts where the JIT build names it opencode; the arguments after it are the contract.
+const entryName = (argv: readonly string[] | undefined) =>
+  argv?.map((arg, index) =>
+    index === 1 && /^\/\$bunfs\/root\/(opencode|index\.ts)$/.test(arg) ? prefix[1]! : arg,
+  );
 
 test.each([
   { role: "serve --service", managed: true, globalFlags: false },
@@ -60,7 +65,7 @@ test.each([
         await Bun.file(join(service.root, "plugin-loaded.json")).text(),
       );
       console.log(JSON.stringify({ role, ...loaded }));
-      expect(loaded.argv).toEqual([
+      expect(entryName(loaded.argv)).toEqual([
         ...prefix,
         ...flags,
         "serve",
@@ -171,7 +176,7 @@ test.each(["models", "run"])(
         .catch(() => null);
       console.log(JSON.stringify({ command, exited, ...loaded }));
       if (exited !== 0) throw new Error(`Private one-shot failed: ${String(exited)}\n${output}`);
-      expect(loaded?.argv).toEqual([...prefix, "serve", "--stdio", "--port", "0"]);
+      expect(entryName(loaded?.argv)).toEqual([...prefix, "serve", "--stdio", "--port", "0"]);
       expect(loaded?.bunArgv).toEqual(loaded.argv);
       expect(loaded?.pid).not.toBe(owner.pid);
       expect(loaded?.status).toBe("off");

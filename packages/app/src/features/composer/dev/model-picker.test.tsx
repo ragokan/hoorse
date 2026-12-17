@@ -25,7 +25,7 @@ import { warmUp } from "../../../testing/warm-up";
 import { callLog } from "./call-log";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const EXTENDED = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "extended" } };
 const row = (id: string) => `id:model-row-anthropic-${id}`;
 
@@ -238,11 +238,11 @@ test("an OpenDesign model's rail and row show its mark", async () => {
 test("the AI Gateway model's rail and row show the gateway mark", async () => {
   const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "ai-gateway" } });
   await openPicker(app);
-  await app.waitFor("id:model-picker-rail-provider-gomodel");
+  await app.waitFor("id:model-picker-rail-provider-aigateway");
   // The icon's testID names the brand it draws: OpenCode before the mapping, the gateway mark after it.
   expect(app.shows("id:model-picker-rail-provider-icon-gateway")).toBe(true);
-  await app.press("id:model-picker-rail-provider-gomodel");
-  await app.waitFor("id:model-row-gomodel-deepseek-v4.1-flash");
+  await app.press("id:model-picker-rail-provider-aigateway");
+  await app.waitFor("id:model-row-aigateway-deepseek-v4.1-flash");
   expect(app.shows("id:model-row-provider-icon-gateway")).toBe(true);
   app.dispose();
 });
@@ -289,12 +289,12 @@ test("with 8 providers the picker grows until every rail row shows whole, above 
 
 // The user's own list ("five"): AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1, OpenCode Go 2, OpenDesign 2.
 const FIVE = { ...WINDOW, storage: { "@hoorse:dev/composer-catalog": "five" } };
-const FIVE_RAIL = ["anthropic", "gomodel", "openai", "opencode-api", "opencode-go", "opendesign"];
+const FIVE_RAIL = ["anthropic", "aigateway", "openai", "opencode-api", "opencode-go", "opendesign"];
 
 test("the rail sits between its floor and cap and the popover grows with it; every row of both panes shows whole", async () => {
   using app = await open(ENTRY, FIVE);
   await openPicker(app);
-  await app.waitFor(railRow("gomodel"));
+  await app.waitFor(railRow("aigateway"));
   await app.wait(200);
   const picker = app.layout("id:model-picker")!;
   const rail = app.layout("id:model-picker-rail")!;

@@ -1,4 +1,4 @@
-// The Trustme Dashboard home: a greeting, Needs you, Coming up, Today's runs and the agents grid. Each agent row or
+// The Trustme Dashboard home: a greeting, Needs You, Coming up, Today's runs and the agents grid. Each agent row or
 // card opens its main conversation (`trustme.agent.main`).
 import { cleanup, signal, View, type JSX } from "nsh";
 import { MenuHeader, type ScreenProps } from "../../app";
@@ -106,7 +106,7 @@ function DashboardBody(props: { host: HostStore }) {
           </UiText>
         )}
       </If>
-      <DashboardSection title="Needs you" testID="trustme-dashboard-needs">
+      <DashboardSection title="Needs You" testID="trustme-dashboard-needs">
         <If
           when={needs().length > 0}
           else={

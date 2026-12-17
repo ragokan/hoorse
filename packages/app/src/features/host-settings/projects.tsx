@@ -1,11 +1,14 @@
 // Host › Projects: the host's visible projects. Each row has a pencil that edits the project's name and icon in a
-// popup, and Remove (hide). The list is core's `projectOptions` over the host's projects, control folder and hidden
-// ids; Remove is `host.hideProject`; edits go through `hostProjects(host)`.
+// popup, and Hide. The list is core's `projectOptions` over the host's projects, control folder and hidden
+// ids (throwaway folders never show); Hide is `host.hideProject`, and the Hidden projects section under the list
+// is the way back (`host.unhideProject`); edits go through `hostProjects(host)`.
 import { computed, List, Picker, signal, View, type Accessor } from "nsh";
 import { isCompact, isDesktop } from "../../app";
 import {
   importProjectIconFromUrl,
+  listedProjects,
   MAX_ICON_BYTES,
+  projectHidden,
   projectIdentityKey,
   projectOptions,
   projectPresentationFor,
@@ -40,6 +43,7 @@ import {
   IconButton,
   ProjectIcon,
   SettingsCard,
+  SettingsSection,
   Spinner,
   TextField,
   toast,
@@ -90,11 +94,22 @@ function catalogProjects(host: HostStore, withHidden: boolean): CatalogProject[]
   return projectOptions(host.projects() as readonly CatalogProject[], control, withHidden ? [] : host.hiddenProjectIDs()) as CatalogProject[];
 }
 
+/** The projects the user hid: what Show brings back. Throwaway folders are hidden by the host, never listed here. */
+function hiddenProjectRows(host: HostStore): CatalogProject[] {
+  const control = host.controlFolder();
+  if (control === null) return [];
+  const hidden = host.hiddenProjectIDs();
+  return listedProjects(host.projects() as readonly CatalogProject[], control).filter(
+    (project) => !project.temporary && projectHidden(project, hidden),
+  ) as CatalogProject[];
+}
+
 function ProjectsList(props: { host: HostStore }) {
   const core = useCore();
   // One resolved map per catalog change, shared by every row and the edit sheet's preview.
   const presentations = computed(() => resolveHostProjectPresentations(core.hosts()));
   const visible = () => catalogProjects(props.host, false);
+  const hidden = () => hiddenProjectRows(props.host);
   // The list waits for the control folder (nothing can be told apart from it before).
   const loading = () => props.host.connected() && props.host.controlFolder() === null;
   // The failed projects read (core's `projectsError`), or the lost connection.
@@ -106,7 +121,7 @@ function ProjectsList(props: { host: HostStore }) {
   };
   return (
     <If
-      when={!(loading() && !error() && visible().length === 0)}
+      when={!(loading() && !error() && visible().length === 0 && hidden().length === 0)}
       else={
         <View class="flex-1 items-center justify-center p-6" testID="projects-list">
           <Spinner size="large" color="foreground-muted" />
@@ -114,7 +129,7 @@ function ProjectsList(props: { host: HostStore }) {
       }
     >
       <If
-        when={visible().length > 0 || error()}
+        when={visible().length > 0 || hidden().length > 0 || error()}
         else={
           <View class="flex-1 items-center justify-center p-6" testID="projects-list">
             <UiText size="base" color="foreground-muted">
@@ -143,9 +158,59 @@ function ProjectsList(props: { host: HostStore }) {
               </List>
             </SettingsCard>
           </If>
+          <If when={hidden().length > 0}>
+            <SettingsSection title="Hidden projects" flush testID="projects-hidden">
+              <SettingsCard>
+                <Each of={hidden()} key={(project) => project.id}>
+                  {(project, index) => <HiddenProjectRow host={props.host} project={project()} first={index() === 0} presentations={presentations} />}
+                </Each>
+              </SettingsCard>
+            </SettingsSection>
+          </If>
         </View>
       </If>
     </If>
+  );
+}
+
+/** A hidden project: its name and folder, and Show, which restores it in every client of this host. */
+function HiddenProjectRow(props: {
+  host: HostStore;
+  project: CatalogProject;
+  first: boolean;
+  presentations: Accessor<ReadonlyMap<string, ProjectPresentation>>;
+}) {
+  const showing = signal(false);
+  const show = async () => {
+    if (showing()) return;
+    showing.set(true);
+    try {
+      await props.host.unhideProject({ projectID: props.project.id, directory: props.project.canonical });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      showing.set(false);
+    }
+  };
+  return (
+    <View class={cx("flex-row items-center justify-between gap-3 p-4", !props.first && "border-t border-border")} testID={`project-hidden-row-${props.host.id}:${props.project.id}`}>
+      <View class="min-h-10 min-w-0 flex-1 flex-row items-center gap-3">
+        <View class="size-4 items-center justify-center">
+          <ProjectIconView project={props.project} size={16} presentations={props.presentations} />
+        </View>
+        <View class="min-w-0 flex-1 gap-1">
+          <UiText size="base" numberOfLines={1}>
+            {projectName(props.project)}
+          </UiText>
+          <UiText size="sm" color="foreground-muted" numberOfLines={1} ellipsizeMode="head">
+            {shortenPath(props.project.canonical)}
+          </UiText>
+        </View>
+      </View>
+      <Button variant="outline" size="sm" disabled={showing()} accessibilityLabel={`Show ${projectName(props.project)}`} testID={`project-show-${props.project.id}`} onPress={() => void show()}>
+        Show
+      </Button>
+    </View>
   );
 }
 
@@ -169,28 +234,26 @@ function ProjectRowContent(props: {
   first: boolean;
   presentations: Accessor<ReadonlyMap<string, ProjectPresentation>>;
 }) {
-  const removing = signal(false);
+  const hiding = signal(false);
   const editing = signal(false);
   const name = () => projectName(props.project);
-  const remove = async () => {
-    if (removing()) return;
-    removing.set(true);
+  const hide = async () => {
+    if (hiding()) return;
+    hiding.set(true);
     try {
       const confirmed = await confirmDialog({
-        title: `Remove ${name()}?`,
-        message: "Remove this project from Hoorse? Its files, sessions and worktrees stay on the host.",
-        confirmLabel: "Remove",
+        title: `Hide ${name()}?`,
+        message: "Hide this project from Hoorse's project lists? Its files, sessions and worktrees stay on the host, and Hidden projects below brings it back.",
+        confirmLabel: "Hide",
         cancelLabel: "Cancel",
-        destructive: true,
       });
       if (!confirmed) return;
       await props.host.hideProject(props.project.id);
-      // The screen's onRemove: `hidden.refetch()`.
       void props.host.refreshHiddenProjects().catch(() => {});
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
-      removing.set(false);
+      hiding.set(false);
     }
   };
   return (
@@ -220,15 +283,16 @@ function ProjectRowContent(props: {
         onPress={() => editing.set(true)}
       />
       <IconButton
-        icon="x"
+        icon="eye-off"
         size="small"
         compact={isCompact()}
-        color="destructive-text"
-        accessibilityLabel="Remove project"
-        tooltip={isDesktop ? "Remove project" : undefined}
-        testID={`project-remove-${props.project.id}`}
-        disabled={removing()}
-        onPress={() => void remove()}
+        color="foreground-muted"
+        hoverColor="foreground"
+        accessibilityLabel="Hide project"
+        tooltip={isDesktop ? "Hide project" : undefined}
+        testID={`project-hide-${props.project.id}`}
+        disabled={hiding()}
+        onPress={() => void hide()}
       />
       <If when={editing()}>
         <ProjectEditSheet host={props.host} project={props.project} presentations={props.presentations} onClose={() => editing.set(false)} />

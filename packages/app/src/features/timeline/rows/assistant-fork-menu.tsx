@@ -2,7 +2,7 @@
 // from here" menu. "Fork to a new session" forks the session through the reply (OpenCode's own fork); "Fork
 // with transcript" opens a new-session draft with the conversation attached as "Chat history.txt". Choosing
 // closes the menu; the trigger locks until the fork settles.
-import { signal, View } from "nsh";
+import { type Edges, signal, View } from "nsh";
 import { Icon, Menu, MenuItem, Pressable, TooltipContent, UiText } from "../../../ui";
 import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
 
@@ -12,6 +12,8 @@ export interface AssistantForkMenuProps {
   onFork: (mode: AssistantForkMode) => Promise<void> | void;
   /** A session action is running: the items lock (the trigger stays enabled). */
   isForkPending?: boolean;
+  /** The press slop for its place in the footer's button run; defaults to the shared row-icon rule for a 2 pt gap. */
+  hitSlop?: Partial<Edges>;
   testID?: string;
 }
 
@@ -61,7 +63,7 @@ export function AssistantForkMenu(props: AssistantForkMenuProps) {
               </TooltipContent>
             }
             testID={`${testID()}-trigger`}
-            hitSlop={rowIconHitSlop(24, 2)}
+            hitSlop={props.hitSlop ?? rowIconHitSlop(24, 2)}
           >
             <Icon name="split" size={14} color={open() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
           </Pressable>

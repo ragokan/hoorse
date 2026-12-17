@@ -96,7 +96,10 @@ export async function latestOpenCodeVersion(registryURL = REGISTRY): Promise<str
   return (await release(registryURL, "latest")).version;
 }
 
-async function executable(path: string): Promise<boolean> {
+async function executable(
+  path: string,
+  algorithm: "sha256" | "sha512" = "sha512",
+): Promise<boolean> {
   try {
     if (!(await lstat(path)).isFile()) {
       throw new OpenCodeInstallError(
@@ -104,8 +107,12 @@ async function executable(path: string): Promise<boolean> {
       );
     }
     await access(path, constants.X_OK);
-    const expected = (await Bun.file(`${path}.sha512`).text()).trim();
-    if (!/^[a-f0-9]{128}$/.test(expected) || (await binaryDigest(path)) !== expected) {
+    const expected = (await Bun.file(`${path}.${algorithm}`).text()).trim();
+    if (
+      expected.length !== (algorithm === "sha512" ? 128 : 64) ||
+      !/^[a-f0-9]+$/.test(expected) ||
+      (await binaryDigest(path, algorithm)) !== expected
+    ) {
       throw new OpenCodeInstallError(`Cached OpenCode integrity mismatch: ${path}`);
     }
     return true;
@@ -115,8 +122,11 @@ async function executable(path: string): Promise<boolean> {
   }
 }
 
-async function binaryDigest(path: string): Promise<string> {
-  const digest = new Bun.CryptoHasher("sha512");
+async function binaryDigest(
+  path: string,
+  algorithm: "sha256" | "sha512" = "sha512",
+): Promise<string> {
+  const digest = new Bun.CryptoHasher(algorithm);
   for await (const chunk of createReadStream(path)) digest.update(chunk);
   return digest.digest("hex");
 }
@@ -178,18 +188,41 @@ async function download(
   await rename(extracted, binary);
 }
 
-export async function installTestOpenCode(
-  options: OpenCodeInstallOptions = {},
-): Promise<OpenCodeBinary> {
+function cacheLocation(options: OpenCodeInstallOptions) {
   const version = parseOpenCodeVersion(options.version ?? TESTED_OPENCODE_VERSION);
   // Test wrappers isolate XDG_CACHE_HOME; this cache must survive those wrappers.
   const cacheRoot =
     options.cacheRoot ??
     process.env.HOORSE_TEST_OPENCODE_CACHE ??
     join(homedir(), ".cache/hoorse-test/opencode");
+  return { version, cacheRoot, directory: join(cacheRoot, version, target()) };
+}
+
+/**
+ * A build of the tested version that the host made itself (an AOT build) sits beside the download, with its SHA-256
+ * receipt: a test process boots OpenCode in about half the CPU. A CI runner has neither file and downloads as before.
+ */
+const aotBuild = (directory: string) => join(directory, "opencode-aot");
+
+/**
+ * The SHA-256 of the host's own AOT build when installTestOpenCode returns it, else undefined. It downloads nothing:
+ * the gate puts it in its job keys, so a switch between the two builds reruns what the other proved.
+ */
+export async function stagedOpenCode(options: OpenCodeInstallOptions = {}) {
+  const aot = aotBuild(cacheLocation(options).directory);
+  return (await executable(aot, "sha256"))
+    ? (await Bun.file(`${aot}.sha256`).text()).trim()
+    : undefined;
+}
+
+export async function installTestOpenCode(
+  options: OpenCodeInstallOptions = {},
+): Promise<OpenCodeBinary> {
+  const { version, cacheRoot, directory } = cacheLocation(options);
   const registryURL = options.registryURL ?? REGISTRY;
-  const directory = join(cacheRoot, version, target());
   const binary = join(directory, "opencode");
+  const aot = aotBuild(directory);
+  if (await executable(aot, "sha256")) return { binary: aot, version };
   if (await executable(binary)) return { binary, version };
   await mkdir(directory, { recursive: true });
   const lock = `${directory}.lock`;

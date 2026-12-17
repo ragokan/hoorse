@@ -13,7 +13,7 @@ await warmUp("./DiffThemesEntry.tsx", { platform: "macos", width: 1100, height: 
 await warmUp("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
 
 test("edit and patch cases draw as native diff rows; write keeps its highlighted section", async () => {
-  const app = await open("./DiffThemesEntry.tsx", { platform: "macos", width: 1100, height: 2600 });
+  const app = await open("./DiffThemesEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 2600 });
   await app.waitFor("id:diff-themes-page");
   await app.waitFor("text:/past the preview limit/");
   await app.wait(1200);
@@ -44,7 +44,7 @@ test("edit and patch cases draw as native diff rows; write keeps its highlighted
 });
 
 test("e1: a last line that gains a following line is not shown removed and re-added", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/e1 edit/");
   await app.wait(800);
@@ -56,7 +56,7 @@ test("e1: a last line that gains a following line is not shown removed and re-ad
 });
 
 test("crlf: an LF-to-CRLF-only edit shows no change", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/crlf edit/");
   await app.wait(800);
@@ -69,7 +69,7 @@ test("crlf: an LF-to-CRLF-only edit shows no change", async () => {
 });
 
 test("streaming: a growing edit costs flat mount work per press (100 to 500 lines)", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/line99 = 99/");
   await app.wait(1500);
@@ -94,7 +94,7 @@ test("streaming: a growing edit costs flat mount work per press (100 to 500 line
 });
 
 test("accessibility: the diff-viewer node is named with the diff, as the TSX viewer's was", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/e1 edit/");
   await app.wait(800);
@@ -105,7 +105,7 @@ test("accessibility: the diff-viewer node is named with the diff, as the TSX vie
 });
 
 test("binary: a mixed patch shows today's differ line, no zero-count header", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/mixed binary patch/");
   await app.wait(800);
@@ -120,7 +120,7 @@ test("binary: a mixed patch shows today's differ line, no zero-count header", as
 });
 
 test("a script's input wraps in a permission card and scrolls sideways in the sheet", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/wrapmark/");
   await app.wait(800);
@@ -138,7 +138,7 @@ test("a script's input wraps in a permission card and scrolls sideways in the sh
 // The fixture page's last diffs are a long changed line in the sheet (scrolls) and in a card (wraps on a phone); the
 // streaming edit is the last viewer.
 async function openLongDiffs(width: number) {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width, height: 1600 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width, height: 1600 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/wrapline/ >> nth=0");
   await app.wait(1000);
@@ -186,7 +186,7 @@ test("a wide permission card's diff keeps scrolling sideways", async () => {
 });
 
 test("binary: a differ line is one code row, the pitch the viewer budgets", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/plain binary patch/");
   await app.wait(800);
@@ -196,7 +196,7 @@ test("binary: a differ line is one code row, the pitch the viewer budgets", asyn
 });
 
 test("final newline: a patch with no heading that changes only the final break shows its − and + rows", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/final newline only, patch \\(new side bare\\)/");
   await app.wait(800);
@@ -210,7 +210,7 @@ test("final newline: a patch with no heading that changes only the final break s
 });
 
 test("final newline: adding or removing only the final break shows, as the old viewer did", async () => {
-  const app = await open("./DiffFixEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+  const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/final newline added/");
   await app.wait(800);

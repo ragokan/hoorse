@@ -32,6 +32,8 @@ export interface BackgroundWorkItem {
   logPath?: string;
   detailError?: string;
   active?: boolean;
+  /** A running job's progress as OpenCode reports it (`jobProgress`). */
+  progress?: string;
 }
 
 export interface BackgroundWorkStop {
@@ -49,6 +51,16 @@ export { showHiddenCharacters };
 const ALERT_CLASS = cx(textSize.sm, "text-destructive-text");
 const firstLine = (text: string) => text.split(/\r?\n/, 1)[0] ?? "";
 const finalShell = (status: BackgroundWorkItem["status"]) => status === "exited" || status === "timeout" || status === "killed";
+
+/**
+ * A running job's progress as OpenCode's TUI shows it (2.6.0 `jobProgress`): the share done when the
+ * job reports one, else the step it names. A video render reports it; other jobs report none.
+ */
+export function jobProgress(progress: JobInfo["progress"]) {
+  if (progress?.progress === undefined) return progress?.message ?? progress?.phase;
+  const share = progress.total ? progress.progress / progress.total : progress.progress;
+  return `${Math.round(Math.min(1, Math.max(0, share)) * 100)}%`;
+}
 
 /** presentation.ts backgroundWorkText. */
 export function backgroundWorkText(item: { description: string | null; command?: string }, kind: string) {
@@ -111,6 +123,7 @@ export function createBackgroundWork(host: () => HostStore | undefined, sessionI
         status: finalShell(shellStatus) ? shellStatus : job.status,
         canStop: canStop && active && !finalShell(shellStatus),
         stopToken: job.id,
+        progress: active ? jobProgress(job.progress) : undefined,
       });
     }
     const finished = [...retained.values()].filter((item) => !seen.has(item.id) || !item.active);
@@ -407,6 +420,7 @@ function RowText(props: {
     return props.item.status === "cancelled" ? "Canceled" : "No longer running";
   };
   const suffix = () =>
+    (props.startedAt && props.item.progress ? ` · ${props.item.progress}` : "") +
     (props.item.exitCode !== undefined ? ` · Exit ${props.item.exitCode}` : "") +
     (props.item.status === "timeout" || props.item.status === "killed" ? ` · ${props.item.status}` : "");
   return (

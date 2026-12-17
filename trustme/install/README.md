@@ -43,7 +43,9 @@ Generates the instance files with the checkout's `trustme/instance/config.ts` (`
 the host's pool key once to `<root>/cc-proxy/secrets/pool-key` (0600, byte-for-byte; default source
 `~/.cc-proxy/secrets/remote-key`), installs the plist into `~/Library/LaunchAgents/` and bootstraps
 `com.ragokan.trustme-opencode`. Defaults mirror the host: checkout `<root>/hoorse`, live
-opencode-improved `~/coding/hoorse-live/packages/oc-plugin`, OpenCode `~/.opencode/bin/opencode`,
+opencode-improved `~/coding/hoorse-live/packages/oc-plugin`, OpenCode `~/.opencode/bin/opencode`
+(or the binary named in `~/.opencode-aot/active/com.ragokan.trustme-opencode` when the machine's owner switched
+the instance to another build; a marker that names a missing binary is an error),
 `cc-proxy`/`claude` under `~/.local/bin` when present. It compares the generated files against the
 installed ones: a second run with the same inputs is a no-op (no writes, no launchctl change), and a
 difference while the instance is loaded is refused unless `--restart`.

@@ -7,12 +7,6 @@ import { AboutPage } from "./pages/about";
 import { AppearancePage } from "./pages/appearance";
 import { ShortcutsPage } from "./pages/shortcuts";
 
-export { SettingsScreen, SettingsSearchTrigger, selectSettingsHost, openDeviceHost, addHostFromSettings } from "./frame";
-export { AboutPage } from "./pages/about";
-export { AppearancePage } from "./pages/appearance";
-export { AppearancePreview } from "./pages/appearance-preview";
-export { ShortcutsPage } from "./pages/shortcuts";
-
 /** Fills a default page's content, keeping its label, icon and place. */
 export function fillSettingsPage(id: string, scope: "device" | "host", render: NonNullable<SettingsPage["render"]>): () => void {
   const base = settingsPage(id, scope === "host" ? "_" : undefined);

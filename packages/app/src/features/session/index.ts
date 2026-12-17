@@ -8,13 +8,7 @@ import { formDraftHostsService } from "./form-drafts-service";
 import { SessionScreen } from "./SessionScreen";
 import { registerSessionTabKind, registerSideChatTabKind } from "./side-chat";
 
-export { SessionScreen, SessionView, type SessionViewProps } from "./SessionScreen";
-export { FOLDER_AGENTLESS_TEXT, FolderScreen, readFolderIdentity, type FolderIdentity } from "./FolderScreen";
-export { resolveWorkspaceRouteState, type WorkspaceRouteState } from "./folder-route-state";
-export { SessionHeader, WorkspaceHeader, WorkspaceHeaderMenu, sessionSubtitle } from "./header";
-export { ArchivedSessionCallout } from "./archived-callout";
-export { openSessionRewind, type RewindHandler } from "./turn-actions";
-export { SIDE_CHAT_KIND, sideChatTarget, type SideChatTarget } from "./side-chat";
+export { openSessionRewind } from "./turn-actions";
 
 /**
  * Registers the session and folder routes' screens, the side chat and session tab kinds, and the

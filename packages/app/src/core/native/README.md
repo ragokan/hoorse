@@ -104,7 +104,10 @@ linked, the settings dev entry's screenshots use a JS stand-in (src/features/set
 ## `hoorse-android-task`
 
 `HoorseAndroidTask` provides async `moveTaskToBack()` → `boolean`: `Activity.moveTaskToBack(true)` on the
-activity the app shows in, run on the UI thread (`run_on_main_thread` and `presenting_activity`, through JNI).
+activity the app shows in, run on the UI thread (`run_on_main_thread` and `presenting_activity`, through JNI), and
+`startedFromHome()` → `boolean`: whether the activity's referrer (`android-app://<package>`) is the default home app
+(`PackageManager.resolveActivity` of `MAIN` + `HOME` with `MATCH_DEFAULT_ONLY`). The crate's Cargo.toml declares
+that intent in `android.queries`: Android 11+ answers a query only for apps the manifest names.
 It is linked on Android only (`nsh.json` `"targets": ["android"]`); elsewhere `loadNativeModules()` leaves
 `androidTask` `null`.
 
@@ -114,6 +117,11 @@ It is linked on Android only (`nsh.json` `"targets": ["android"]`); elsewhere `l
   keeps the activity and its process.
 - The JS side is `src/app/platform/leave-app.ts`: App.tsx gives it the module with `configureLeaveApp`, and
   `leaveApp()` calls it, then `BackHandler.exitApp()` only when the module is missing or answers `false`.
+- `startedFromHome()` serves predictive back: the system's own Back moves a task to the background (with the back-to-home
+  animation, which plays only while the window has no Back callback) only for a task the home process launched, so the
+  app drops its root Back listener when this answers `true` (`systemBacksTask()`, `src/app/root.tsx`) and keeps it
+  for any other start, including a shell `am start` with the launcher's own intent and flags. `false` when the module
+  is missing, the referrer is unknown or the home app can't be read.
 - Before the first render there is no listener, so a Back pressed while the app starts reaches NSH's
   `AppActivity.onBackPressed()` and can still finish a task not started from the launcher. This app can't
   override NSH's activity, so it accepts the gap.

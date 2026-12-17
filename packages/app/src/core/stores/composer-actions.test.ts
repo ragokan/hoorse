@@ -176,8 +176,9 @@ describe("Add project", () => {
   });
 
   // The daemon lists a home folder's children only for an explicit `~` (a blank search lists
-  // nothing), and refuses a `~` spelling when a folder is opened, so a typed `~` path expands
-  // against the host's home, found by that `~` search when a path needs it.
+  // nothing, and a loaded host answers empty at its deadline), so a typed `~` path expands against
+  // the host's home, found by that `~` search when a path needs it. When the search found nothing,
+  // `location.get` takes the path as typed and the daemon expands it.
   describe("the host's home folder", () => {
     /** Wraps the host's directory search: `script` decides each call (a rejection, an empty answer, or the host's own). */
     async function counted(script: (call: number) => "fail" | "empty" | "answer") {
@@ -220,11 +221,29 @@ describe("Add project", () => {
       core.dispose();
     });
 
-    test("opening a ~ path expands it; if the lookup fails the daemon refuses it, and the next try works", async () => {
-      const { core, host } = await counted((call) => (call === 0 ? "fail" : "answer"));
-      await expect(host.openProject("~/code/harbor-api")).rejects.toThrow("Folders must be absolute, normalized paths");
+    test("opening a ~ path expands it; if the lookup finds nothing the host gets it as typed and expands it", async () => {
+      const { core, host } = await counted((call) => (call === 0 ? "empty" : "answer"));
+      const located = () => (fixtureTransport(core).calls.findLast((call) => call.path === "/api/location")?.query ?? {})["location[directory]"];
       expect(await host.openProject("~/code/harbor-api")).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
+      expect(located()).toBe("~/code/harbor-api");
+      expect(await host.openProject("~/code/harbor-api")).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
+      expect(located()).toBe(FOLDERS.harbor);
       expect(await host.openProject("~/code/harbor-api/")).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
+      await expect(host.openProject("~/code/nowhere")).rejects.toThrow("This folder no longer exists.");
+      core.dispose();
+    });
+
+    test("a daemon that refuses a ~ path (one older than the expansion) gets a message that names the way out", async () => {
+      const { core, host } = await counted(() => "empty");
+      const fake = fixtureTransport(core);
+      const call = fake.call.bind(fake);
+      fake.call = async (input, options) => {
+        if (input.path === "/api/location" && String(input.query?.["location[directory]"]).startsWith("~"))
+          throw Object.assign(new Error("Folders must be absolute, normalized paths"), { code: "bad_request" });
+        return call(input, options);
+      };
+      await expect(host.openProject("~/code/harbor-api")).rejects.toThrow("Could not read this host's home folder. Type the full path.");
+      expect(await host.openProject(FOLDERS.harbor)).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
       core.dispose();
     });
   });

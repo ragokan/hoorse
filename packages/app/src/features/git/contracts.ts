@@ -35,12 +35,6 @@ export interface GitChangesTarget extends PanelTarget {
   repoRoot?: string;
 }
 
-/** The target that opens the Git tab, optionally with a repository root selected. */
-export function changesTarget(repoRoot?: string): GitChangesTarget {
-  const root = repoRoot?.trim();
-  return root ? { kind: CHANGES_TAB_KIND, repoRoot: root } : { kind: CHANGES_TAB_KIND };
-}
-
 /**
  * Focuses the fixed Git tab in a session's or folder's side panel, optionally with `repoRoot` (the
  * absolute root of a discovered repository) selected. The tab reveals the panel as the shell

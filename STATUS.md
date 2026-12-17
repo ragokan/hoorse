@@ -4,33 +4,35 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-17)
 
-Hoorse 0.1.0 is the first release: the app, the daemon, the CLI and Hoorse Beta
-([changelog](CHANGELOG.md)). Nothing is published or released from this repository.
+Hoorse 0.1.0, the first release (the app, the daemon, the CLI and Hoorse Beta), was released on 2026-12-17 and
+includes every change in the [changelog](CHANGELOG.md), up to Beta 30 on `beta/0.1.1`. There is no separate 0.1.1.
+Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Version               | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Work card             | The [Work card](docs/work-card.md) is built: the plugin's record, tools, `work.state` and TUI section; the app's card, Work tab, header button and Needs you block; the needs push (a root's own items; a subagent's wait in the root's card) and sidebar attention. Watches are built                                                                                                                                                                                                                                                |
+| Work card             | The [Work card](docs/work-card.md) is built: the plugin's record, tools, `work.state` and TUI section; the app's card (its wide column also lists the session's tasks), Work tab, header button and Attention block (a `needs_user` item has no badge, push, sound or sidebar status). Watches are built                                                                                                                                                                                                                              |
+| Hidden projects       | Hide (picker, Settings › Projects with Show) and the host's throwaway mark (`temporary`, temp roots and tmp/.tmp/temp segments) leave Hoorse's project lists; sessions stay in History and search. Needs the matching plugin ([data model](docs/data-model.md#plugin-storage))                                                                                                                                                                                                                                                        |
 | Git (wp/git-features) | Daemon `git.*` RPCs, client, HostTransport and fixtures landed (commit `Daemon git RPCs`): status/diff/branches/commits/commitDiff/stage/unstage/discard/commit/checkout/stash/sync, with e2e + wire tests, plus `git.repos` discovery for nested repos; the fixed Git side-panel tab (always after Files, focused by the pressable composer pill and Repository rows; file list/tree, virtualized unified/split diff, stage/unstage/discard, repo switcher) is built in `features/git`; commit, branch, sync and history are Track C |
 | NSH                   | `v0.10.0` (`138a434c0`), pinned in `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](packages/app/AGENTS.md#nsh-version))                                                                                                                                                                                                                                                                                                                                                                                              |
 | OpenCode              | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Bun                   | `scripts/bun-version.txt`; `canary` is the build in `scripts/bun-canary.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Bun                   | `scripts/bun-version.txt`; `canary` follows the latest Bun 1.5 canary release tag                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CI                    | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci))                                                                                                                                                                                                                                                                                                                                                                            |
 | NSH issues in flight  | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## Bundled fonts
 
-Geist, Inter and Geist Mono ship in the app as WOFF2 variable fonts under the SIL OFL 1.1, registered
-before the first frame, on the Mac and the desktop web app only ([design](docs/design.md#bundled-fonts), sources and
-hashes in [assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md)). Settings › Appearance's Interface and
-Code font menus offer them with no installed-font check on the Mac; the iOS and Android apps bundle no font, draw the
-system font and show no font rows. Only the saved choice is registered before the first frame (System registers
+Geist, Inter and Geist Mono ship in the app as WOFF2 variable fonts under the SIL OFL 1.1, registered before the
+first frame, on the Mac, the desktop web app and the Android app ([design](docs/design.md#bundled-fonts), sources and
+hashes in [assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md)). Settings › Appearance's Interface and Code
+font menus offer them with no installed-font check on the Mac and Android; the iOS app bundles no font, draws the
+system font and shows no font rows. Only the saved choice is registered before the first frame (System registers
 nothing): static imports of all three cost every launch ~20–30 ms more on the Mac, and lazy registration after the
-first frame swapped fonts visibly (~110 ms later). The package scripts check that the macOS package holds the fonts
-and their licence files and that the iOS and Android packages hold none (`scripts/check-bundled-fonts.mjs`, `--none`;
-`scripts/no-bundled-fonts.mjs` adds the `hoorse-no-bundled-fonts` resolve condition to the mobile mirrors' nsh.json).
+first frame swapped fonts visibly (~110 ms later). The package scripts check that the macOS and Android packages hold
+the fonts and their licence files and that the iOS packages hold none (`scripts/check-bundled-fonts.mjs`, `--none`;
+`scripts/no-bundled-fonts.mjs` adds the `hoorse-no-bundled-fonts` resolve condition to the iOS mirrors' nsh.json).
 
 ## Trustme
 
@@ -57,13 +59,27 @@ or released:
   inspection requires no confirmation and keep `sessions.archive` for confirmed paths. Not
   implemented: it needs a coordinated plugin, protocol allowlist and app change across the pinned
   dependency.
-- **Predictive back (Android):** opting in alone did not show back-to-home. Verify on NSH before
-  deciding whether to add a native toggle.
-- **Keyboard dismissal on touch:** verify the intended behavior on NSH (a fast flick dismisses the
-  keyboard, a slow drag keeps it open) before choosing between on-drag and a distance rule.
-- **Android phone checks to run on a device:** emoji, Turkish letters, autocorrect and the
-  composing-word commit, app switch with a draft, rename, Settings and Add host fields, Back
-  through Settings subpages, reopening from the recents card, and insets in Settings and sheets.
+- **Predictive back (Android):** NSH needs no toggle (the manifest already opts in): the system plays
+  back-to-home only while the window holds no Back callback, and the app always held one at the root. Now a task the
+  launcher started registers none there, and Back above the root (drawer, sheets, Settings subpages, route
+  history) is unchanged ([Android Back](docs/android.md#hardware-back)). Checked on an Android 16 emulator
+  with an edge swipe: the Welcome screen (the root with no host) plays the system animation, an `am start -n` start
+  still backgrounds with its state, and Settings subpages pop. Open: a thumb gesture on a phone, a real notification
+  start, and the root session list with a connected host (headless runs cover it); the app has one activity, so no
+  cross-activity animation exists to check.
+- **Keyboard dismissal on touch:** the existing release classifier already does it on Android (a flick toward
+  older messages dismisses, a slow drag keeps the keyboard); NSH's `keyboardDismissMode` can't express a velocity
+  rule, and `on-drag` would dismiss a slow drag too. Kept as is. Open: a thumb's flick on glass (emulator
+  measurements used `adb` swipes), and iOS.
+- **Android phone checks:** on 2026-12-17 the emulator (API 36, Gboard) passed emoji, Turkish
+  letters, autocorrect and the composing-word commit, app switch with a draft, rename, Settings
+  and Add host fields, Back through Settings subpages and Settings search, reopening from the
+  recents card, and insets in Settings and sheets. Still to confirm on a physical phone: the
+  vendor IME with the same inputs, gesture Back, and real cutout insets.
+- **Plugin bundle for an AOT OpenCode:** the plugin's in-process code loads from disk interpreted, about 110 ms of
+  CPU once per load; one minified bundle would take 45 ms, but the live checkout could no longer be edited in place.
+  Not pursued ([why](docs/opencode.md#plugin-code-in-an-aot-opencode)). The plugin's own processes
+  (`claude-launcher`, `mcp-supervise`) are AOT binaries.
 - **OpenTunnel** stays on hold; Cloudflare tunnels stay the documented backup route. Revisit when
   opentunnel.xyz publishes terms, `@opentunnel/client` reaches 1.0 and its connection resets are
   fixed.

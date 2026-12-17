@@ -16,7 +16,7 @@ const METRIC_COLORS = {
   CPU: "status-running",
   Memory: "status-success",
   Disk: "status-merged",
-  Swap: "status-idle",
+  Swap: "status-neutral",
 } as const;
 
 export function ringColor(label: Metric, value: number | null): "status-danger" | "status-warning" | (typeof METRIC_COLORS)[Metric] {

@@ -2,7 +2,7 @@
 // with side-by-side buttons taking at most half the gap between them.
 //   nsh test src/ui/controls/dev/hit-slop.test.tsx
 import { expect, test } from "nsh/test";
-import { clearButtonHitSlop, rowIconHitSlop, slopAtLeast, verticalHitSlop } from "../../../ui";
+import { clearButtonHitSlop, rowIconHitSlop, rowIconRunHitSlop, slopAtLeast, verticalHitSlop } from "../../../ui";
 
 test("row icon buttons reach the press floor, keeping half their gap between neighbours", () => {
   // Mac pointer: a 24 pt frame takes 2 a side (28); a 22 pt frame 3 a side (28).
@@ -15,6 +15,21 @@ test("row icon buttons reach the press floor, keeping half their gap between nei
   // A frame already at the floor takes no slop; without a gap every side reaches the floor.
   expect(rowIconHitSlop(44, undefined, "touch")).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
   expect(rowIconHitSlop(20, undefined, "pointer")).toEqual({ top: 4, bottom: 4, left: 4, right: 4 });
+});
+
+test("row icon runs give each free outer side the floor and cap only the sides toward a neighbour", () => {
+  // Touch, a 2 pt footer run: the outer sides reach 10; facing sides take half the gap (1).
+  expect(rowIconRunHitSlop(24, 2, "only", "touch")).toEqual({ top: 10, bottom: 10, left: 10, right: 10 });
+  expect(rowIconRunHitSlop(24, 2, "first", "touch")).toEqual({ top: 10, bottom: 10, left: 10, right: 1 });
+  expect(rowIconRunHitSlop(24, 2, "middle", "touch")).toEqual({ top: 10, bottom: 10, left: 1, right: 1 });
+  expect(rowIconRunHitSlop(24, 2, "last", "touch")).toEqual({ top: 10, bottom: 10, left: 1, right: 10 });
+  // An 8 pt trailing row: Rewind is the first 24 pt button, Copy message the last 22 pt one, or alone.
+  expect(rowIconRunHitSlop(24, 8, "first", "touch")).toEqual({ top: 10, bottom: 10, left: 10, right: 4 });
+  expect(rowIconRunHitSlop(22, 8, "last", "touch")).toEqual({ top: 11, bottom: 11, left: 4, right: 11 });
+  expect(rowIconRunHitSlop(22, 8, "only", "touch")).toEqual({ top: 11, bottom: 11, left: 11, right: 11 });
+  // The pointer keeps the 28 pt floor on the free sides and half the gap inside.
+  expect(rowIconRunHitSlop(24, 2, "first", "pointer")).toEqual({ top: 2, bottom: 2, left: 2, right: 1 });
+  expect(rowIconRunHitSlop(24, 2, "last", "pointer")).toEqual({ top: 2, bottom: 2, left: 1, right: 2 });
 });
 
 test("a small 32 pt button lifts to 44 on touch by its vertical sides alone", () => {

@@ -1,6 +1,6 @@
 /**
- * claude-agent's rule for resuming Claude, copied from the OpenCode 2.4.5 binary and unchanged in
- * 2.4.6, 2.5.0 and 2.5.1 (minified in 2.4.5 as `MO`, `eA`, `UO`, `IW`, `hs` and `cre`) with
+ * claude-agent's rule for resuming Claude, copied from the OpenCode 2.4.5 binary and unchanged
+ * through 2.6.0 (minified in 2.4.5 as `MO`, `eA`, `UO`, `IW`, `hs` and `cre`) with
  * readable names and the same logic. A step's
  * prompt is hashed message by message, and the provider resumes the Claude process it kept only
  * while the hashes it stored for the earlier steps still match; any other result restarts Claude
@@ -161,8 +161,8 @@ export function toPrompt(messages: readonly unknown[]): PromptMessage[] {
       if (part.type === "tool-result")
         return { type: part.type, toolCallId: part.id, toolName: part.name, output: part.result };
       if (part.type === "media") {
-        const inline = (part.media as { inline(): { mime: string; base64: string } }).inline();
-        return { type: "file", mediaType: inline.mime, data: inline.base64 };
+        const inline = (part.media as { inline(): { mediaType: string; base64: string } }).inline();
+        return { type: "file", mediaType: inline.mediaType, data: inline.base64 };
       }
       return part;
     }),

@@ -4,7 +4,7 @@
 import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const idle = "id:sidebar-session-row-ses_fx_idle";
 
 test("marking one session unread updates its row; the other rows keep their cells", async () => {

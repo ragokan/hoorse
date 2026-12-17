@@ -43,18 +43,12 @@ export const VERSION_MISMATCH = "Version differs from this device";
 
 const normalizeVersion = (version: string | null | undefined) => version?.trim().replace(/^v/i, "") || null;
 
-// A test's or a host's own choice of the version to compare with; `undefined` follows the app.
-let clientOverride: string | null | undefined;
-/** Overrides the version hosts are compared with (`null` turns the mismatch row off; `undefined` restores the app's). */
-export function setClientVersionForCompare(version: string | null | undefined): void {
-  clientOverride = version === undefined ? undefined : normalizeVersion(version);
-}
 /**
  * The version hosts are compared with: this app's own (nsh.json, the
  * daemon's release line), without a leading `v`.
  */
 export function compareClientVersion(): string | null {
-  return clientOverride !== undefined ? clientOverride : normalizeVersion(appVersion());
+  return normalizeVersion(appVersion());
 }
 
 /** The daemon refused the password, or wants one (the link's `authFailure`, host-runtime `authFailureReason`). */

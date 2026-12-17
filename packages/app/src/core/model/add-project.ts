@@ -162,9 +162,9 @@ export function typedFolderPath(query: string): string {
 }
 
 /**
- * A typed path with `~` expanded against the HOST's home folder (the daemon refuses a `~`
- * spelling outright, and the home is the host's, never this device's). Without a known home
- * the typed path stands as it is, and the daemon's refusal surfaces as before.
+ * A typed path with `~` expanded against the HOST's home folder (the home is the host's, never
+ * this device's). Without a known home the typed path stands as it is, and `location.get`
+ * expands it on the daemon.
  */
 export function expandHomePath(path: string, homeDir: string | undefined): string {
   const typed = typedFolderPath(path.trim());

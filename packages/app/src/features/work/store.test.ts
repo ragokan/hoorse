@@ -17,12 +17,12 @@ import { until } from "../../core/ext/test-support";
 import { toast } from "../../ui";
 import { workModel } from "./store";
 
-async function ready() {
+async function ready(options: Parameters<typeof seedWorkFixture>[2] = {}) {
   const core = createFixtureCore({ offlineHost: false });
   const host = core.host("local")!;
   await until(() => host.phase() === "ready", "the fixture host");
   const fake = fixtureTransport(core);
-  seedWorkFixture(fake);
+  seedWorkFixture(fake, Date.now(), options);
   // Let the host's sync pick the seeded sessions up.
   await host.sync();
   await until(() => host.session(WORK_IDS.card) !== undefined, "the seeded card session");
@@ -43,7 +43,7 @@ test("record, links, needs, count and hasContent come from session metadata; lin
     "rendair/rendair#680",
   ]);
   expect(model.links()[1]!.parent).toBe("rendair/rendair#675");
-  // Own needs_user, own permission, child's needs_user.
+  // Own needs_user (two), own permission: the subagent's stored needs_user item is not listed.
   await until(() => model.needs().length >= 3, "the needs");
   // Oldest first: the pending permission anchors on the session's busy time (older than both needs).
   expect(model.needs().map((need) => [need.kind, need.title])).toEqual([
@@ -51,9 +51,87 @@ test("record, links, needs, count and hasContent come from session metadata; lin
     ["needs_user", "Pick the admin route slug"],
     ["needs_user", "Run gh pr review 679"],
   ]);
+  // Only the pending permission counts: a needs_user item is read in Attention, with no badge.
+  expect(model.count()).toBe(1);
   // hasContent is true from the links before any state answer.
   expect(model.hasContent()).toBe(true);
   expect(stateCalls(fake, WORK_IDS.card)).toBe(0);
+  core.dispose();
+});
+
+test("a needs_user item adds no count and still shows; a pending question or permission adds one each", async () => {
+  const { core, host, fake } = await ready({ permission: false });
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 2, "the two needs_user items");
+  expect(model.needs().every((need) => need.kind === "needs_user")).toBe(true);
+  expect(model.count()).toBe(0);
+  expect(model.hasContent()).toBe(true);
+  fake.askQuestion(WORK_IDS.card);
+  await until(() => model.needs().some((need) => need.kind === "question"), "the question");
+  expect(model.count()).toBe(1);
+  fake.emit("permission.asked", { id: "per_count", sessionID: WORK_IDS.card, action: "shell", resources: ["bun run test"] });
+  await until(() => model.needs().some((need) => need.kind === "permission"), "the permission");
+  expect(model.needs()).toHaveLength(4);
+  expect(model.count()).toBe(2);
+  // Dismissing a needs_user item changes no count either.
+  await model.resolve(model.needs().find((need) => need.kind === "needs_user")!);
+  expect(model.count()).toBe(2);
+  core.dispose();
+});
+
+test("a subagent has no Work model: no record, links, needs or content, and no work.state read", async () => {
+  const { core, host, fake } = await ready();
+  await until(() => host.session(WORK_IDS.child) !== undefined, "the seeded subagent");
+  expect(host.session(WORK_IDS.child)?.parentID).toBe(WORK_IDS.card);
+  // Its stored needs_user item is still in its record (the model leaves it alone).
+  expect(((host.session(WORK_IDS.child)?.metadata?.["opencode-improved.work"]) as { needs?: unknown[] } | undefined)?.needs?.length).toBe(1);
+  const model = workModel(host, WORK_IDS.child, { pollMs: 20 });
+  expect(model.record()).toBeNull();
+  expect(model.links()).toEqual([]);
+  expect(model.needs()).toEqual([]);
+  expect(model.count()).toBe(0);
+  expect(model.hasContent()).toBe(false);
+  // Observing and showing it read nothing from the host.
+  const observed = mount(() => {
+    effect(() => model.observe());
+    return null;
+  });
+  const release = model.show();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(stateCalls(fake, WORK_IDS.child)).toBe(0);
+  expect(model.hasContent()).toBe(false);
+  release();
+  observed();
+  // Its parent's card does not list the item either, and a failing run of the subagent is no need of the parent.
+  const parent = workModel(host, WORK_IDS.card);
+  await until(() => parent.needs().length >= 1, "the parent's needs");
+  expect(parent.needs().some((need) => need.sessionID === WORK_IDS.child)).toBe(false);
+  expect(parent.needs().some((need) => need.title === "Approve the staging deploy")).toBe(false);
+  core.dispose();
+});
+
+test("a root's needs add its subagents' pending permissions and human questions, under the subagent's title", async () => {
+  const { core, host, fake } = await ready({ subagent: true });
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().some((need) => need.sessionID === WORK_IDS.child), "the subagent's needs");
+  const listed = model.needs().filter((need) => need.sessionID === WORK_IDS.child);
+  expect(listed.map((need) => [need.kind, need.title, need.source]).toSorted()).toEqual([
+    ["permission", "src/auth/session.ts", "Review PR 2 of 3"],
+    ["question", "Deploy to staging or production?", "Review PR 2 of 3"],
+  ]);
+  expect(listed.every((need) => need.jump.kind === "session")).toBe(true);
+  // The count and the content follow; the question routed to the parent agent and the stored needs_user item stay out.
+  // The card's own needs_user items do not count: its permission and the subagent's two inputs do.
+  expect(model.count()).toBe(3);
+  expect(model.needs().some((need) => need.title.includes("Which cache") || need.title === "Approve the staging deploy")).toBe(false);
+  // The subagent's own model stays empty whatever is pending in it.
+  const child = workModel(host, WORK_IDS.child);
+  expect(child.needs()).toEqual([]);
+  expect(child.hasContent()).toBe(false);
+  expect(stateCalls(fake, WORK_IDS.child)).toBe(0);
+  // Answering it in the subagent takes the row away.
+  fake.emit("permission.replied", { sessionID: WORK_IDS.child, requestID: "per_fx_work_child", reply: "once" });
+  await until(() => !model.needs().some((need) => need.kind === "permission" && need.sessionID === WORK_IDS.child), "the answered permission to leave the card");
   core.dispose();
 });
 
@@ -127,13 +205,13 @@ test("resolve removes a need at once, sends needs.resolve, and restores it with 
   // The call went to annotations.apply as needs.resolve on the need's own session.
   expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_slug" }] });
   // The metadata event/read confirms it: it stays gone after the optimistic set clears.
-  await until(() => (host.session(WORK_IDS.card)?.metadata?.["opencode-improved.work"] as { needs?: unknown[] } | undefined)?.needs?.length === 0, "the resolved record");
+  await until(() => (host.session(WORK_IDS.card)?.metadata?.["opencode-improved.work"] as { needs?: unknown[] } | undefined)?.needs?.length === 1, "the resolved record");
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(model.needs().some((need) => need.needID === "need_fx_slug")).toBe(false);
-  // The child's need still resolves through its own session.
-  const childNeed = model.needs().find((need) => need.needID === "need_fx_review")!;
-  await model.resolve(childNeed);
-  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.child, ops: [{ op: "needs.resolve", id: "need_fx_review" }] });
+  // The card's other need resolves through the card's session the same way.
+  const second = model.needs().find((need) => need.needID === "need_fx_review")!;
+  await model.resolve(second);
+  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_review" }] });
   // A failing resolve restores the row and shows a toast.
   const restored = await ready();
   const failedModel = workModel(restored.host, WORK_IDS.card);

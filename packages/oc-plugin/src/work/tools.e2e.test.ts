@@ -1,14 +1,16 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenCodeClient, JsonValue } from "@opencode/client";
-import { startService, type Fixture, type FixtureOptions } from "../delegation/fixture-service.js";
+import type { Fixture, FixtureOptions } from "../delegation/fixture-service.js";
+import { sharedServices } from "../delegation/shared-service.js";
 import { callTool, findScriptedCall, messageIDs } from "../delegation/fixture-tools.js";
 import { installFakeGh, type FakeGhReply } from "./fake-gh.js";
 import { runGit, githubRemote } from "./git.js";
 import { readWork, WORK_KEY, type WorkRecord } from "./shared.js";
 
+const shared = sharedServices();
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
@@ -38,15 +40,30 @@ function graphql(reply: { title?: string; typename?: string; draft?: boolean } =
   };
 }
 
-async function fakeGh(script: Record<string, FakeGhReply>) {
-  const dir = await mkdtemp(join(tmpdir(), "work-tools-gh-"));
-  cleanups.push(() => rm(dir, { recursive: true, force: true }));
-  return installFakeGh(dir, script);
+// One folder on the PATH of the cases that share a service: each case rewrites the script the
+// folder's `gh` runs, and the next call reads it. The plugin remembers gh's sign-in for a minute
+// per process, so a case that signs out has a folder, and a service, of its own.
+const ghFolders = new Map<string, string>();
+// A PATH with no `gh` and no `git` in it, for the cases that run without them.
+let emptyFolder: string | undefined;
+afterAll(async () => {
+  for (const folder of [...ghFolders.values(), emptyFolder])
+    if (folder) await rm(folder, { recursive: true, force: true });
+});
+
+async function noTools() {
+  return (emptyFolder ??= await mkdtemp(join(tmpdir(), "work-tools-empty-")));
+}
+
+async function fakeGh(script: Record<string, FakeGhReply | FakeGhReply[]>, folder = "signed-in") {
+  if (!ghFolders.has(folder))
+    ghFolders.set(folder, await mkdtemp(join(tmpdir(), "work-tools-gh-")));
+  return installFakeGh(ghFolders.get(folder)!, script);
 }
 
 async function setup(options: FixtureOptions = {}) {
-  const service = await startService(options);
-  cleanups.push(() => service.close());
+  const service = await shared(options);
+  cleanups.push(() => shared.release(service));
   const session = await service.client.session.create({
     location: { directory: service.directory },
   });
@@ -181,26 +198,76 @@ test("needs_user refuses an empty title and the 20 open need limit", async () =>
   expect((await stored(service.client, sessionID))?.needs).toHaveLength(20);
 }, 60_000);
 
-test("work_link resolves kind and title through gh, records provenance, and nests under a parent", async () => {
+const NOT_FOUND = {
+  stdout: JSON.stringify({
+    errors: [{ message: "Could not resolve to an Issue or PullRequest with the number of 99." }],
+  }),
+};
+
+/** gh's answer for each number: an issue or a pull request with its title; any other number is not found. */
+function graphqlBy(items: Record<number, { title: string; issue?: boolean }>) {
+  return {
+    "api graphql": [
+      ...Object.entries(items).map(([number, item]) => ({
+        when: `number=${number}`,
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              nameWithOwner: "Acme/Widget",
+              issueOrPullRequest: {
+                __typename: item.issue ? "Issue" : "PullRequest",
+                title: item.title,
+                url: `https://github.com/Acme/Widget/${item.issue ? "issues" : "pull"}/${number}`,
+                state: "OPEN",
+                isDraft: false,
+                merged: false,
+              },
+            },
+          },
+        }),
+      })),
+      NOT_FOUND,
+    ],
+  };
+}
+
+const EDIT = "edit_work_items";
+
+interface Edit extends Record<string, unknown> {
+  add?: unknown[];
+  remove?: string[];
+}
+
+function edit(service: Fixture, sessionID: string, args: Edit) {
+  return invoke(service, sessionID, EDIT, args);
+}
+
+/** The five fields `edit_work_items` answers a pull request or an issue with. */
+const item = (ref: string, kind: "pr" | "issue", title: string, extra: object = {}) => ({
+  ref,
+  kind,
+  title,
+  url: `https://github.com/${ref.replace("#", kind === "pr" ? "/pull/" : "/issues/")}`,
+  ...extra,
+});
+
+const NOTHING = { added: [], updated: [], removed: [], refused: [] };
+
+test("edit_work_items resolves kind and title through gh, records provenance, and reports an update as one", async () => {
   const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: "Add the card" }) });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const before = await messageIDs(service.client, sessionID);
-  const state = await invoke(service, sessionID, "work_link", {
-    ref: "https://github.com/acme/widget/pull/12",
-  });
+  const args = { add: ["https://github.com/acme/widget/pull/12"] };
+  const state = await edit(service, sessionID, args);
   expect(output(state)).toEqual({
-    ref: "Acme/Widget#12",
-    kind: "pr",
-    title: "Add the card",
-    url: "https://github.com/Acme/Widget/pull/12",
+    ...NOTHING,
+    added: [item("Acme/Widget#12", "pr", "Add the card")],
   });
   const history = await service.client.session.context({ sessionID });
-  const entry = findScriptedCall(history, before, "work_link", {
-    ref: "https://github.com/acme/widget/pull/12",
-  });
+  const entry = findScriptedCall(history, before, EDIT, args);
   const message = history.find((m) =>
     m.type === "assistant"
-      ? m.content.some((item) => item.type === "tool" && item.id === entry!.id)
+      ? m.content.some((part) => part.type === "tool" && part.id === entry!.id)
       : false,
   );
   const record = await stored(service.client, sessionID);
@@ -214,10 +281,10 @@ test("work_link resolves kind and title through gh, records provenance, and nest
   });
   expect(record?.links[0]?.added).toBeGreaterThan(0);
 
-  // Relinking the same ref is idempotent: one link, same provenance, and no write or rev bump.
+  // Adding it again is an update that changes nothing: one link, the same provenance, no write.
   const snapshot = JSON.stringify((await service.client.session.get({ sessionID })).metadata);
-  const again = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#12" }));
-  expect(again).toMatchObject({ ref: "Acme/Widget#12", kind: "pr", title: "Add the card" });
+  const again = output(await edit(service, sessionID, { add: ["Acme/Widget#12"] }));
+  expect(again).toEqual({ ...NOTHING, updated: [item("Acme/Widget#12", "pr", "Add the card")] });
   expect((await stored(service.client, sessionID))?.links).toHaveLength(1);
   expect((await stored(service.client, sessionID))?.rev).toBe(1);
   expect(JSON.stringify((await service.client.session.get({ sessionID })).metadata)).toBe(snapshot);
@@ -226,26 +293,28 @@ test("work_link resolves kind and title through gh, records provenance, and nest
     callID: entry!.id,
   });
 
-  // An unknown parent is refused before any write.
-  refusal(
-    await invoke(service, sessionID, "work_link", {
-      ref: "acme/widget#34",
-      parent: "acme/other#1",
-    }),
-    "Link the parent first",
-  );
-  // A self parent is refused.
-  refusal(
-    await invoke(service, sessionID, "work_link", {
-      ref: "acme/widget#12",
-      parent: "acme/widget#12",
-    }),
-    "nested under itself",
-  );
+  // An unknown parent and a self parent are refused for their item; nothing is written.
+  expect(
+    output(
+      await edit(service, sessionID, {
+        add: [
+          { ref: "acme/widget#34", parent: "acme/other#1" },
+          { ref: "acme/widget#12", parent: "acme/widget#12" },
+        ],
+      }),
+    ),
+  ).toEqual({
+    ...NOTHING,
+    refused: [
+      { ref: "acme/widget#34", reason: "Link the parent first" },
+      { ref: "acme/widget#12", reason: "A link can't be nested under itself" },
+    ],
+  });
+  expect((await stored(service.client, sessionID))?.rev).toBe(1);
   expect(fake.calls().some((call) => call[0] === "api" && call[1] === "graphql")).toBe(true);
 }, 60_000);
 
-test("work_link with #123 uses the folder's GitHub remote, and refuses without one", async () => {
+test("edit_work_items with #123 uses the folder's GitHub remote, and refuses that item without one", async () => {
   const fake = await fakeGh({
     ...LOGGED_IN,
     ...graphql({ title: "Short ref issue", typename: "Issue" }),
@@ -258,65 +327,67 @@ test("work_link with #123 uses the folder's GitHub remote, and refuses without o
   });
   expect(added.ok).toBe(true);
   expect(await githubRemote(service.directory)).toBe("acme/widget");
-  const result = output(await invoke(service, sessionID, "work_link", { ref: "#12" }));
+  const result = output(await edit(service, sessionID, { add: ["#12"] }));
   expect(result).toEqual({
-    ref: "Acme/Widget#12",
-    kind: "issue",
-    title: "Short ref issue",
-    url: "https://github.com/Acme/Widget/pull/12",
+    ...NOTHING,
+    added: [
+      {
+        ref: "Acme/Widget#12",
+        kind: "issue",
+        title: "Short ref issue",
+        url: "https://github.com/Acme/Widget/pull/12",
+      },
+    ],
   });
   await rm(join(service.directory, ".git"), { recursive: true, force: true });
-  refusal(await invoke(service, sessionID, "work_link", { ref: "#13" }), "no GitHub remote");
+  const refused = output(await edit(service, sessionID, { add: ["#13"] }));
+  expect(refused.refused).toEqual([
+    {
+      ref: "#13",
+      reason:
+        "That's a short ref, but this folder has no GitHub remote; use owner/repo#123 instead",
+    },
+  ]);
 }, 60_000);
 
-test("work_link refuses with plain reasons: no gh, signed out, not found, junk and 50 links", async () => {
+test("edit_work_items refuses an item with a plain reason: no gh, signed out, not found, junk and 50 links", async () => {
   // No gh at all: PATH is an empty directory.
-  const empty = await mkdtemp(join(tmpdir(), "work-tools-empty-"));
-  cleanups.push(() => rm(empty, { recursive: true, force: true }));
+  const empty = await noTools();
   const noGh = await setup({ env: { PATH: empty } });
-  refusal(
-    await invoke(noGh.service, noGh.sessionID, "work_link", { ref: "Acme/Widget#12" }),
-    "gh isn't installed on this host",
-  );
+  expect(output(await edit(noGh.service, noGh.sessionID, { add: ["Acme/Widget#12"] }))).toEqual({
+    ...NOTHING,
+    refused: [{ ref: "Acme/Widget#12", reason: "gh isn't installed on this host" }],
+  });
   expect(await stored(noGh.service.client, noGh.sessionID)).toBeNull();
-  cleanups.push(async () => {
-    await noGh.service.close();
-  });
+  cleanups.push(() => shared.release(noGh.service));
 
-  const signedOut = await fakeGh({
-    "auth status": {
-      stderr: "You are not logged in to github.com. Run gh auth login\n",
-      code: 1,
+  const signedOut = await fakeGh(
+    {
+      "auth status": {
+        stderr: "You are not logged in to github.com. Run gh auth login\n",
+        code: 1,
+      },
     },
-  });
+    "signed-out",
+  );
   const out = await setup({ env: { PATH: signedOut.env.PATH } });
-  refusal(
-    await invoke(out.service, out.sessionID, "work_link", { ref: "Acme/Widget#12" }),
-    "gh isn't signed in on this host",
-  );
+  expect(
+    output(await edit(out.service, out.sessionID, { add: ["Acme/Widget#12"] })).refused,
+  ).toEqual([{ ref: "Acme/Widget#12", reason: "gh isn't signed in on this host" }]);
 
-  const notFound = await fakeGh({
-    ...LOGGED_IN,
-    "api graphql": {
-      stdout: JSON.stringify({
-        errors: [
-          { message: "Could not resolve to an Issue or PullRequest with the number of 99." },
-        ],
-      }),
-    },
-  });
+  const notFound = await fakeGh({ ...LOGGED_IN, "api graphql": NOT_FOUND });
   const missing = await setup({ env: { PATH: notFound.env.PATH } });
-  refusal(
-    await invoke(missing.service, missing.sessionID, "work_link", { ref: "Acme/Widget#99" }),
-    "was not found",
-  );
+  expect(
+    JSON.stringify(
+      output(await edit(missing.service, missing.sessionID, { add: ["Acme/Widget#99"] })),
+    ),
+  ).toContain("was not found");
 
   const ok = await fakeGh({ ...LOGGED_IN, ...graphql({ title: "Add the card" }) });
   const full = await setup({ env: { PATH: ok.env.PATH } });
-  refusal(
-    await invoke(full.service, full.sessionID, "work_link", { ref: "not a ref" }),
-    "valid GitHub issue or pull request reference",
-  );
+  expect(
+    JSON.stringify(output(await edit(full.service, full.sessionID, { add: ["not a ref"] }))),
+  ).toContain("valid GitHub issue or pull request reference");
   const links = Array.from({ length: 50 }, (_, index) => ({
     ref: `Acme/Widget#${index + 1}`,
     kind: "pr" as const,
@@ -327,13 +398,22 @@ test("work_link refuses with plain reasons: no gh, signed out, not found, junk a
     sessionID: full.sessionID,
     metadata: metadata(seedRecord(full.sessionID, links)),
   });
+  expect(
+    JSON.stringify(output(await edit(full.service, full.sessionID, { add: ["Acme/Widget#99"] }))),
+  ).toContain("at most 50 links");
+
+  // A call that asks for nothing, or for too much (the schema's maxItems), is refused as a whole.
+  refusal(await edit(full.service, full.sessionID, {}), "Nothing to do");
+  refusal(await edit(full.service, full.sessionID, { add: [] }), "Nothing to do");
   refusal(
-    await invoke(full.service, full.sessionID, "work_link", { ref: "Acme/Widget#99" }),
-    "at most 50 links",
+    await edit(full.service, full.sessionID, {
+      remove: Array.from({ length: 21 }, (_, index) => `Acme/Widget#${index + 1}`),
+    }),
+    "at most 20",
   );
 }, 90_000);
 
-test("work_link refuses a parent cycle", async () => {
+test("edit_work_items refuses a parent cycle, in the record and inside one call", async () => {
   const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: "Add the card" }) });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const links = [
@@ -350,17 +430,28 @@ test("work_link refuses a parent cycle", async () => {
     sessionID,
     metadata: metadata(seedRecord(sessionID, links)),
   });
-  refusal(
-    await invoke(service, sessionID, "work_link", {
-      ref: "Acme/Widget#1",
-      parent: "Acme/Widget#2",
-    }),
-    "cycle",
-  );
+  expect(
+    output(
+      await edit(service, sessionID, {
+        add: [
+          { ref: "Acme/Widget#1", parent: "Acme/Widget#2" },
+          { ref: "Acme/Widget#5", parent: "Acme/Widget#6" },
+          { ref: "Acme/Widget#6", parent: "Acme/Widget#5" },
+        ],
+      }),
+    ),
+  ).toEqual({
+    ...NOTHING,
+    refused: [
+      { ref: "Acme/Widget#1", reason: "That parent would create a cycle" },
+      { ref: "Acme/Widget#6", reason: "Link the parent first" },
+      { ref: "Acme/Widget#5", reason: "Link the parent first" },
+    ],
+  });
   expect((await stored(service.client, sessionID))?.links).toEqual(links);
 }, 60_000);
 
-test("work_unlink removes nested links and returns the removed refs", async () => {
+test("edit_work_items removes nested links and returns the removed refs, and skips what is not linked", async () => {
   const fake = await fakeGh({ ...LOGGED_IN });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const links = [
@@ -385,30 +476,108 @@ test("work_unlink removes nested links and returns the removed refs", async () =
     sessionID,
     metadata: metadata(seedRecord(sessionID, links)),
   });
-  const removed = output(await invoke(service, sessionID, "work_unlink", { ref: "acme/widget#1" }));
-  expect(new Set(removed.removed as string[])).toEqual(
-    new Set(["Acme/Widget#1", "Acme/Widget#2", "Acme/Widget#3"]),
-  );
+  const removed = output(await edit(service, sessionID, { remove: ["acme/widget#1"] }));
+  expect(removed).toEqual({
+    ...NOTHING,
+    removed: ["Acme/Widget#1", "Acme/Widget#2", "Acme/Widget#3"],
+  });
   expect((await stored(service.client, sessionID))?.links.map((link) => link.ref)).toEqual([
     "Acme/Widget#4",
   ]);
-  // An unlinked ref returns an empty array and is not an error.
-  expect(output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#1" }))).toEqual(
+  // An unlinked ref is skipped, not refused; a ref that is no ref is refused.
+  expect(output(await edit(service, sessionID, { remove: ["Acme/Widget#1"] }))).toEqual(NOTHING);
+  expect(output(await edit(service, sessionID, { remove: ["nonsense"] })).refused).toEqual([
     {
-      removed: [],
+      ref: "nonsense",
+      reason:
+        "That isn't a valid GitHub issue or pull request reference; use #123, owner/repo#123 or a GitHub URL",
     },
+  ]);
+  expect(output(await edit(service, sessionID, { remove: ["Acme/Widget#4"] }))).toEqual({
+    ...NOTHING,
+    removed: ["Acme/Widget#4"],
+  });
+}, 60_000);
+
+test("edit_work_items takes issues and pull requests in one call, a parent after its child, and a bad ref does not stop the rest", async () => {
+  const fake = await fakeGh({
+    ...LOGGED_IN,
+    ...graphqlBy({
+      1: { title: "Better Auth reads", issue: true },
+      2: { title: "Sign-in and admin search" },
+      3: { title: "Add the card" },
+    }),
+  });
+  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
+  const result = output(
+    await edit(service, sessionID, {
+      add: [
+        { ref: "Acme/Widget#2", parent: "Acme/Widget#1" },
+        "Acme/Widget#3",
+        "Acme/Widget#99",
+        "Acme/Widget#1",
+        "not a ref",
+      ],
+    }),
   );
-  // A nested ref removes only itself and what is under it.
-  expect(output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#4" }))).toEqual(
+  expect(result).toEqual({
+    ...NOTHING,
+    added: [
+      item("Acme/Widget#1", "issue", "Better Auth reads"),
+      item("Acme/Widget#2", "pr", "Sign-in and admin search", { parent: "Acme/Widget#1" }),
+      item("Acme/Widget#3", "pr", "Add the card"),
+    ],
+    refused: [
+      {
+        ref: "not a ref",
+        reason:
+          "That isn't a valid GitHub issue or pull request reference; use #123, owner/repo#123 or a GitHub URL",
+      },
+      { ref: "Acme/Widget#99", reason: "That GitHub issue or pull request was not found" },
+    ],
+  });
+  const record = await stored(service.client, sessionID);
+  expect(record?.rev).toBe(1);
+  expect(record?.links.map((link) => [link.ref, link.kind, link.parent])).toEqual([
+    ["Acme/Widget#1", "issue", undefined],
+    ["Acme/Widget#2", "pr", "Acme/Widget#1"],
+    ["Acme/Widget#3", "pr", undefined],
+  ]);
+}, 60_000);
+
+test("edit_work_items adds and removes in one call, in one write", async () => {
+  const fake = await fakeGh({ ...LOGGED_IN, ...graphqlBy({ 3: { title: "Add the card" } }) });
+  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
+  const links = [
+    { ref: "Acme/Widget#1", kind: "issue" as const, title: "Parent", added: 1 },
     {
-      removed: ["Acme/Widget#4"],
+      ref: "Acme/Widget#2",
+      kind: "pr" as const,
+      title: "Child",
+      added: 2,
+      parent: "Acme/Widget#1",
     },
+    { ref: "Acme/Widget#4", kind: "pr" as const, title: "Other", added: 4 },
+  ];
+  await service.client.session.update({
+    sessionID,
+    metadata: metadata(seedRecord(sessionID, links)),
+  });
+  const result = output(
+    await edit(service, sessionID, { remove: ["Acme/Widget#1"], add: ["Acme/Widget#3"] }),
   );
+  expect(result).toEqual({
+    ...NOTHING,
+    added: [item("Acme/Widget#3", "pr", "Add the card")],
+    removed: ["Acme/Widget#1", "Acme/Widget#2"],
+  });
+  const record = await stored(service.client, sessionID);
+  expect(record?.links.map((link) => link.ref)).toEqual(["Acme/Widget#4", "Acme/Widget#3"]);
+  expect(record?.rev).toBe(2);
 }, 60_000);
 
 test("the tools do not hang or throw when gh and git are absent", async () => {
-  const empty = await mkdtemp(join(tmpdir(), "work-tools-empty-"));
-  cleanups.push(() => rm(empty, { recursive: true, force: true }));
+  const empty = await noTools();
   const { service, sessionID } = await setup({ env: { PATH: empty } });
   const started = Date.now();
   const added = output(
@@ -418,16 +587,13 @@ test("the tools do not hang or throw when gh and git are absent", async () => {
   expect(output(await invoke(service, sessionID, "needs_user_done", { id: added.id }))).toEqual({
     resolved: true,
   });
-  refusal(
-    await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#12" }),
-    "gh isn't installed",
+  expect(output(await edit(service, sessionID, { add: ["Acme/Widget#12"] })).refused).toEqual([
+    { ref: "Acme/Widget#12", reason: "gh isn't installed on this host" },
+  ]);
+  expect(JSON.stringify(output(await edit(service, sessionID, { add: ["#12"] })))).toContain(
+    "no GitHub remote",
   );
-  refusal(await invoke(service, sessionID, "work_link", { ref: "#12" }), "no GitHub remote");
-  expect(
-    output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#12" })),
-  ).toEqual({
-    removed: [],
-  });
+  expect(output(await edit(service, sessionID, { remove: ["Acme/Widget#12"] }))).toEqual(NOTHING);
   expect(Date.now() - started).toBeLessThan(15_000);
 }, 60_000);
 
@@ -435,66 +601,20 @@ test("a long GitHub title is truncated to 120 code points with a trailing ellips
   const long = "A".repeat(200);
   const fake = await fakeGh({ ...LOGGED_IN, ...graphql({ title: long }) });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
-  const result = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#12" }));
-  const title = Array.from(String(result.title));
+  const result = output(await edit(service, sessionID, { add: ["Acme/Widget#12"] }));
+  const title = Array.from(String((result.added as { title: string }[])[0]!.title));
   expect(title).toHaveLength(120);
   expect(title.at(-1)).toBe("…");
-  expect(String(result.title)).toBe("A".repeat(119) + "…");
   const record = await stored(service.client, sessionID);
   expect(record?.links[0]?.title).toBe("A".repeat(119) + "…");
-}, 60_000);
-
-test("a nested link through the tool stores its parent and unlinking the parent removes it", async () => {
-  const fake = await fakeGh({
-    ...LOGGED_IN,
-    "api graphql": {
-      stdout: JSON.stringify({
-        data: {
-          repository: {
-            nameWithOwner: "Acme/Widget",
-            issueOrPullRequest: {
-              __typename: "PullRequest",
-              title: "Child item",
-              url: "https://github.com/Acme/Widget/pull/2",
-              state: "OPEN",
-              isDraft: false,
-              merged: false,
-            },
-          },
-        },
-      }),
-    },
-  });
-  const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
-  const parent = output(await invoke(service, sessionID, "work_link", { ref: "Acme/Widget#1" }));
-  expect(parent).toMatchObject({ ref: "Acme/Widget#1" });
-  const child = output(
-    await invoke(service, sessionID, "work_link", {
-      ref: "Acme/Widget#2",
-      parent: "Acme/Widget#1",
-    }),
-  );
-  expect(child).toMatchObject({ ref: "Acme/Widget#2", parent: "Acme/Widget#1" });
-  const record = await stored(service.client, sessionID);
-  expect(record?.links.map((link) => ({ ref: link.ref, parent: link.parent }))).toEqual([
-    { ref: "Acme/Widget#1", parent: undefined },
-    { ref: "Acme/Widget#2", parent: "Acme/Widget#1" },
-  ]);
-  const removed = output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#1" }));
-  expect(new Set(removed.removed as string[])).toEqual(new Set(["Acme/Widget#1", "Acme/Widget#2"]));
-  expect((await stored(service.client, sessionID))?.links).toEqual([]);
 }, 60_000);
 
 test("no-op tool writes leave metadata and rev untouched and never create a record", async () => {
   const fake = await fakeGh({ ...LOGGED_IN });
   const { service, sessionID } = await setup({ env: { PATH: fake.env.PATH } });
   const empty = await service.client.session.get({ sessionID });
-  // Unlinking an unlinked ref on a session with no record: no record is created.
-  expect(
-    output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Widget#99" })),
-  ).toEqual({
-    removed: [],
-  });
+  // Removing an unlinked ref on a session with no record: no record is created.
+  expect(output(await edit(service, sessionID, { remove: ["Acme/Widget#99"] }))).toEqual(NOTHING);
   expect(await stored(service.client, sessionID)).toBeNull();
   expect(JSON.stringify((await service.client.session.get({ sessionID })).metadata)).toBe(
     JSON.stringify(empty.metadata),
@@ -523,9 +643,7 @@ test("no-op tool writes leave metadata and rev untouched and never create a reco
   );
   await service.client.session.update({ sessionID, metadata: metadata(work) });
   const before = JSON.stringify((await service.client.session.get({ sessionID })).metadata);
-  expect(output(await invoke(service, sessionID, "work_unlink", { ref: "Acme/Other#7" }))).toEqual({
-    removed: [],
-  });
+  expect(output(await edit(service, sessionID, { remove: ["Acme/Other#7"] }))).toEqual(NOTHING);
   expect(
     output(await invoke(service, sessionID, "needs_user_done", { id: "need_missing" })),
   ).toEqual({

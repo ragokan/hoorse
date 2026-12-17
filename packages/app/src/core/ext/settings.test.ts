@@ -1,7 +1,7 @@
 import { expect, test, test as it, describe } from "nsh/test";
 import { openCodeVersion, serviceVersionMessage, settingsWritesAllowed } from "./settings/version";
 import { isModeAgent } from "./settings/agent-modes";
-import { FOLDERS } from "../fixtures";
+import { FOLDERS, fixtureModel, fixtureProvider } from "../fixtures";
 import { extReady, rpcCalls, sleep, until } from "./test-support";
 import { hostMcp } from "./mcp/store";
 import { groupModels } from "../model/catalog";
@@ -20,13 +20,13 @@ describe("settings version", () => {
   });
 
   test("the tested OpenCode version leaves Settings writable in QuickJS", () => {
-    const supported = openCodeVersion("opencode v2.5.1+build");
+    const supported = openCodeVersion("opencode v2.6.1+build");
     expect(supported.comparison).toBe("equal");
     expect(settingsWritesAllowed({ phase: "ready", data: supported }, null)).toEqual({
       allowed: true,
       banner: null,
     });
-    expect(openCodeVersion("2.5.1-rc.1").comparison).toBe("older");
+    expect(openCodeVersion("2.6.1-rc.1").comparison).toBe("older");
   });
 
   test("a pass-through refusal disables writes even while the service reports a supported version", () => {
@@ -91,15 +91,14 @@ describe("settings catalog", () => {
     });
 
     test("drops deprecated, disabled and redundant fast variants", () => {
-      const base = { variants: [] };
       const groups = groupModels(
         [
-          { ...base, id: "a", providerID: "p", name: "A (latest)" },
-          { ...base, id: "a-fast", providerID: "p", name: "A fast", experimental: { speed: { base: "a", id: "fast", faster: true } } },
-          { ...base, id: "old", providerID: "p", name: "Old", status: "deprecated" },
-          { ...base, id: "off", providerID: "p", name: "Off", enabled: false },
+          fixtureModel({ id: "a", providerID: "p", name: "A (latest)" }),
+          fixtureModel({ id: "a-fast", providerID: "p", name: "A fast", experimental: { speed: { base: "a", id: "fast", faster: true } } }),
+          fixtureModel({ id: "old", providerID: "p", name: "Old", status: "deprecated" }),
+          fixtureModel({ id: "off", providerID: "p", name: "Off", enabled: false }),
         ],
-        [{ id: "p", name: "Provider" }],
+        [fixtureProvider({ id: "p", name: "Provider" })],
       );
       expect(groups[0]!.models.map((model) => model.id)).toEqual(["a"]);
     });

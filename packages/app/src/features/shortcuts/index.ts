@@ -6,14 +6,7 @@ import { toggleShortcutsDialog } from "./state";
 import { ShortcutHelpDialog } from "./ui/HelpDialog";
 
 export { ShortcutHelpDialog };
-export { closeShortcutsDialog, openShortcutsDialog, shortcutsDialogOpen, toggleShortcutsDialog } from "./state";
-export {
-  buildShortcutHelpSections,
-  filterShortcutHelpSections,
-  shortcutSearchText,
-  type ShortcutHelpRow,
-  type ShortcutHelpSection,
-} from "./help";
+export { buildShortcutHelpSections, type ShortcutHelpRow } from "./help";
 
 /** Registers the dialog's action and mounts the dialog; returns a function that removes both. */
 export function registerShortcutsFeature(): () => void {

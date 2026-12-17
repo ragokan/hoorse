@@ -5,7 +5,7 @@
 // A refusal is shown inline with the daemon's own error text; a success clears the message and
 // raises a success line and a toast.
 
-import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
+import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Alert, Button, Icon, TextField, toast, UiText } from "../../ui";
 import type { CommitBoxProps } from "./contracts";
 import { commitMessageProblem, type CommitPending } from "./branch-logic";
@@ -50,23 +50,19 @@ export function CommitBox(props: CommitBoxProps) {
     root();
     return null;
   });
-  const success = linkedSignal<string | null>(() => {
-    root();
-    return null;
-  });
-
+  const online = computed(() => hostOnline(props.host()));
   // A disconnect makes a success line stale ("Committed" while offline reads as if the host answered);
   // an error stays so the daemon's refusal text is still readable until the next attempt.
-  effect(() => {
-    if (hostOnline(props.host())) return;
-    untracked(() => success.set(null));
+  const success = linkedSignal<string | null>(() => {
+    root();
+    online();
+    return null;
   });
 
   const files = () => read()?.files ?? [];
   const stagedCount = () => files().filter((file) => file.staged).length;
   const dirtyCount = () => files().length;
   const busy = () => pending() !== "none";
-  const online = () => hostOnline(props.host());
   const loaded = () => read() !== null && readError() === null;
   const hasMessage = () => commitMessageProblem(message()) === null;
   const branch = () => read()?.branch ?? null;

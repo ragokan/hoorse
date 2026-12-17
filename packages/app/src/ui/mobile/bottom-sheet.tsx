@@ -12,8 +12,6 @@ import { cx } from "../controls/shared";
 /** A gorhom snap point: a share of the window's height (`"65%"`) or a height in points. */
 export type SnapPoint = `${number}%` | number;
 
-/** The one height a sheet takes when it shows a whole pane. */
-export const FULL_SHEET_SNAP_POINTS: SnapPoint[] = ["92%"];
 /** `AdaptiveModalSheet`'s default snap points. */
 export const DEFAULT_SHEET_SNAP_POINTS: SnapPoint[] = ["65%", "90%"];
 /** The backdrop of the app's sheets and menus: the mockup's `.scrim`, black at 52 %. */

@@ -91,8 +91,6 @@ const backgroundCommandSignal = signal(false);
 /** Where the keyboard focus is (features set it from their inputs' onFocus / onBlur). */
 export const focusScope = (): FocusScope => focusScopeSignal();
 export const setFocusScope = (scope: FocusScope): void => focusScopeSignal.set(scope);
-/** The Command Center is open (the palette feature sets it). */
-export const commandCenterOpen = (): boolean => commandCenterOpenSignal();
 export const setCommandCenterOpen = (open: boolean): void => commandCenterOpenSignal.set(open);
 /** A foreground command can be moved to the background (the timeline feature sets it). */
 export const setBackgroundCommandAvailable = (available: boolean): void => backgroundCommandSignal.set(available);
@@ -230,20 +228,6 @@ export function runAction(id: string, context: ActionContext = { source: "api" }
 /** The keystrokes of `id` (registered, else the default), reactive. */
 export function shortcutOf(id: string): readonly string[] {
   return action(id)?.shortcut ?? DEFAULT_ACTIONS[id]?.keys ?? [];
-}
-
-/** A keystroke as macOS shows it: `"⌃B"`, a chord as `"⎋ ⎋"`-style strokes joined by spaces. */
-export function shortcutLabel(keystroke: string): string {
-  return keystroke
-    .split(" ")
-    .map((stroke) => {
-      try {
-        return keymap.label(stroke);
-      } catch {
-        return stroke;
-      }
-    })
-    .join(" ");
 }
 
 // ── Keymap binding ──────────────────────────────────────────────────────────────────────────────

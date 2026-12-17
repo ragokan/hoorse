@@ -29,7 +29,6 @@ import { hostAddress, hostConnectionStatus, hostLabel, hostVersionStatus, isLoca
 import { activeRouteIndexOf, routesOf } from "./routes";
 import { HostRoutesSection } from "./routes-section";
 
-export { VERSION_MISMATCH, setClientVersionForCompare, passwordRequired } from "./model";
 export const HOSTS_INFO = "The hosts this device connects to. Their addresses, names, colors and badges are saved on this device only.";
 
 /** The address this device saved for the host (formatHostAddress): host:port, as the picker shows it. */

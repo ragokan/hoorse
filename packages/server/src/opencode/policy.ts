@@ -292,8 +292,17 @@ async function routeQuery(
   if (!takesLocation) return query;
   const directory = query.get(LOCATION);
   if (directory === undefined) badRequest("folder_required", "A selected folder is required");
-  query.set(LOCATION, await checkFolder(directory));
+  // Add project sends the path as typed: a `~/path` names a folder of this host's home, which the
+  // app can only guess from a directory search (a loaded host answers that empty after its deadline).
+  const typed = route.operation === "location.get" ? expandHome(directory) : directory;
+  query.set(LOCATION, await checkFolder(typed));
   return query;
+}
+
+function expandHome(directory: string): string {
+  return directory === "~" || directory.startsWith("~/")
+    ? resolve(process.env.HOME ?? homedir(), directory.slice(2))
+    : directory;
 }
 
 async function prepareRpc(

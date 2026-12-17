@@ -6,7 +6,6 @@ export {
   assertPromptFileSize,
   assertPromptSize,
   attachmentId as nextAttachmentId,
-  fileUri,
   PROMPT_FILES_MAX_BYTES,
 } from "../../../core";
 

@@ -1,7 +1,7 @@
 # Composer
 
 The session composer: the growing input, Send / Stop / Steer / Queue, the queued prompts, the controls row
-(attach, model, thinking, speed, mode), the `@` file, leading `/` command and `$` skill completions, per-session drafts,
+(attach, model, thinking, speed, mode), the `@` file, leading `/` command, `$` skill and `#` issue completions, per-session drafts,
 prompt recall and the dock slot above the input (the session's notices and question bar). The New session screen
 (`src/features/new-session`) reuses its pieces.
 
@@ -62,7 +62,9 @@ handler for `composer.add-file` (Add to chat) for every session's draft, mounted
   and on filesystem events (`host.git.statusProbe`, `vcs.status`: counts without patches) and reads
   the totals again only when that status changes, on VCS and worktree events and stream resets, and
   every 5 minutes.
-- Tasks use the full-history todo read, seeded from the loaded transcript. Background jobs come
+- Tasks use the full-history todo read, seeded from the loaded transcript (`createSessionTasks`, which the Work column's
+  Tasks section shares: on a wide window the column has the tasks and `tasksInWork` leaves the pill out, see
+  [the Work card](../../../../../docs/work-card.md#tasks)). Background jobs come
   from the session's job inventory and include work launched for subagents. Any running job keeps
   its subagent working. Expanded shell output reads only new bytes after the initial tail and
   follows while the reader is at the end.
@@ -128,7 +130,7 @@ handler for `composer.add-file` (Add to chat) for every session's draft, mounted
 - `draft.ts` (draft store, submission, retry), `controls.ts` (resolved selection), `completions.ts`,
   `attachments.ts`, `actions.ts`, `insert-command.ts`, `add-to-chat.ts`, `queue-first.ts`, `submit.ts`,
   `client-commands.ts`, `side-question.tsx`, `speed-preferences.ts`, `host-adapters.ts` (the `/` and `$`
-  catalogs) and `archive.ts`.
+  catalogs), `hash-links.ts` (the `#` picks and a send's links) and `archive.ts`.
 - `logic/`: pure logic (state, geometry, labels, recall, autocomplete, mentions, native and client commands, model
   picker view, folding and speed, context window, queue).
 - `ui/`: the message input, dock, toolbar, agent controls, model picker, compact settings, completions
@@ -148,6 +150,7 @@ The tests use `createFixtureCore()` via `dev/Entry.tsx`. Its FakeTransport recor
 | `dev/composer.entry-a.test.tsx` (composer.test, focus-hint and draft-toggle describes) | Send, newline and the Enter shortcuts, Stop, queue delivery, recall, draft persistence, focus hint and dock; rewind failure renders the red inline alert and clears on send |
 | `dev/composer.entry-b.test.tsx` (controls, phone-model-list and picker-list describes) | Wide rail geometry (providers only: no Agents entry, no Create Agent), cross-provider and Agent search (a configured Agent is reached through search), model selection, Thinking, Mode, file/image attachments, lightbox, context meter (an OpenAI model's details show no account usage), Add to chat |
 | `dev/composer.completions.test.tsx` (completions describe) | `/` lists commands only, filter, press picks, send → `/command`; Up/Enter/Escape; `$` lists skills, Tab inserts `$id `, the prompt attaches it at its mention; `$5`, `$HOME`, `US$x` and `$x` in code stay text; no `$word`, no skill read; `/` only at the start; an unknown leading `/name` goes out as a command; Escape closes the `$` list; `@` file search, pick inserts the path and attaches the file read through the folder service (inline) |
+| `dev/composer.completions.test.tsx` (`#` describe) | `#` lists the open issues and pull requests (fixture `@hoorse:dev/composer-hash`), digits narrow by number, words by title, a draft says so; a pick inserts `#N ` and the send adds its address with no lookup; Tab and Escape; a typed `#N` is linked when one repository has it and goes as typed with two, none, an unsure lookup or no `gh`; a heading, `C#`, `a#b`, a URL fragment and code are text with no lookup; two repositories name theirs and keep each pick's address; no `gh`, no repository and no such number say so; 44 pt rows on the phone |
 | `dev/composer.completions.test.tsx` (client-commands describe) | The app's commands first in the list, aliases; /account explains and clears; /btw and /side validate; /btw asks `session.generate` and opens the side question tab (Send to main chat); /side forks into a Side chat tab; /exit from the list archives at once; /clear archives and opens a fresh draft in the project with its model; `/exit now` goes to the agent; /compact from the list (`session.compact`, draft cleared) and sent mid-turn (the toast) |
 | `dev/composer.entry-a.test.tsx` (queue-first describe) | Queue first admits ahead of the queued prompt and cancels the original; Alt+Enter while running, steer when idle; refuses a native command, and any leading `/name` without reading the catalog; failed cleanup shows its note and Retry |
 | `dev/model-picker.test.tsx` | Wide keys and Older models; narrow settings and accordion (no Agents section), bottom search, three-stage Escape, keyboard toggle, Thinking/Speed/Mode picks, and remembered speed; the view logic without an app: the picker opens on the selected model's provider (else the first), the rail lists providers only, the keyboard still crosses and walks it, and the phone page stacks providers |

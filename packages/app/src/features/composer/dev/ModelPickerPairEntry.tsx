@@ -3,6 +3,7 @@
 // long-named one stays 192 + 368 and the long-named one stays its own rail + 368.
 import { computed, mount, signal, View } from "nsh";
 import type { CatalogModel, Provider } from "../../../core";
+import { fixtureModel, fixtureProvider } from "../../../core/fixtures";
 import { buildPickerInput, MODEL_PICKER_RAIL_WIDTH, ModelPickerBody, modelPickerSize } from "../ui/model-picker";
 
 interface PairCatalog {
@@ -10,12 +11,12 @@ interface PairCatalog {
   models: CatalogModel[];
 }
 
-const model = (providerID: string, id: string, name: string): CatalogModel => ({ id, providerID, name, variants: [] });
+const model = (providerID: string, id: string, name: string): CatalogModel => fixtureModel({ id, providerID, name });
 
 const SHORT: PairCatalog = {
   providers: [
-    { id: "anthropic", name: "Anthropic" },
-    { id: "openai", name: "OpenAI" },
+    fixtureProvider({ id: "anthropic", name: "Anthropic" }),
+    fixtureProvider({ id: "openai", name: "OpenAI" }),
   ],
   models: [
     model("anthropic", "claude-opus-5-5", "Claude Opus 5.5"),
@@ -26,8 +27,8 @@ const SHORT: PairCatalog = {
 
 const WIDE: PairCatalog = {
   providers: [
-    { id: "example-gateway", name: "Example LLM Gateway" },
-    { id: "opencode-api", name: "OpenCode API" },
+    fixtureProvider({ id: "example-gateway", name: "Example LLM Gateway" }),
+    fixtureProvider({ id: "opencode-api", name: "OpenCode API" }),
   ],
   models: [
     model("example-gateway", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),

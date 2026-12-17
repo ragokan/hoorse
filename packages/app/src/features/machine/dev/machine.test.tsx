@@ -4,7 +4,7 @@ import { type App, expect, open, test } from "nsh/test";
 import { DEVBOX_ID, REFUSED, TIMED_OUT } from "./Entry";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800, clock: {} };
 const at = (storage: Record<string, string> = {}) => ({ ...WINDOW, storage });
 
 test("a live snapshot: header, metadata, rings and apps", async () => {
@@ -417,11 +417,11 @@ test("weights: machine regular text is 450; the title stays 600 and a button lab
   const app = await open(ENTRY, at({ "@hoorse:dev/machine-groups": "14" }));
   await app.waitFor("id:machine-show-more");
   await app.waitUntil(() => app.count("id:machine-app-group") === 15);
-  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(600);
+  expect(app.spanStyle("id:machine-screen >> text:Machine").fontWeight).toBe(550);
   // A button label inside the wrapped view keeps its weight (the ghost variant's medium, 500).
-  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(500);
+  expect(app.spanStyle("id:machine-show-more >> text:Show 3 more").fontWeight).toBe(450);
   await app.press("id:machine-show-more");
   await app.waitFor("id:machine-other");
-  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(450);
+  expect(app.spanStyle("id:machine-other >> text:Other").fontWeight).toBe(400);
   app.dispose();
 });

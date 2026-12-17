@@ -5,11 +5,11 @@
 // Next, the next question's first stop takes the focus (`focusOnMount`): the checked radio (else the
 // first), the first checkbox, or the text input; NSH focuses a view only once it is laid out, so it is
 // focused from its `onLayout` (src/ui's FocusDemo pattern).
-import { cleanup, computed, openUrl, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, openUrl, Scroll, signal, untracked, View, type ViewRef } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import { Alert } from "../../../ui/controls/alert";
 import { Button } from "../../../ui/controls/button";
-import { rowIconHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
+import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
 import { cx } from "../../../ui/controls/shared";
 import { Icon } from "../../../ui/icons/Icon";
 import { controlSizing, sizingClass } from "../../../ui/mobile/sizing";
@@ -430,60 +430,80 @@ function FormFieldView(props: { field: Field; model: Model; disabled: boolean; f
  * onto further rows when a form has too many for one, each the mockup's chip (`.chip`) at the Mac's 28 pt target: 28 tall and
  * radius 8, its padding less the hairline, the label at `compact` (an earlier 15, at most 2 under: 14), the presses landing up to
  * 44 touch-sized; a tab is at least 72 wide and at most 320, a really long title cut there, and the rows sit a press pitch
- * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact phones show numbered chips, 44 wide and 26 tall with radius 8 (9 pt of hit slop above and
- * below: 44 pressed), with the active question's title as one bold, ellipsized line under them; the chips wrap onto another row
- * when a form has too many to share one, the rows 44 apart so their slops do not meet. The accessible name says "Question N of
- * M" either way.
+ * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact layouts show the same
+ * titled tabs in one horizontal strip that scrolls sideways, its active tab revealed as you move between them (14 pt label,
+ * 8 pt of hit slop above and below: 44 pressed). The accessible name says "Question N of M" either way.
  */
 function QuestionNav(props: { questions: Field[]; activeIndex: number; isAnswered: (index: number) => boolean; disabled: boolean; onSelect: (index: number) => void }) {
+  const tabViews = new Map<number, ViewRef>();
+  // Keep the active tab in view as the page moves (the compact strip scrolls sideways; the wide row wraps, so nothing to scroll).
+  effect(() => {
+    const active = props.activeIndex;
+    if (isCompact()) tabViews.get(active)?.reveal({ horizontal: "nearest", animated: false });
+  });
+  const tabs = () =>
+    props.questions.map((question, index) => {
+      const active = () => index === props.activeIndex;
+      return (
+        <Pressable
+          ref={(node: ViewRef) => {
+            if (node) tabViews.set(index, node);
+          }}
+          class={cx(
+            "flex-row items-center gap-1.5 border bg-surface1 hover:bg-surface2 active:opacity-90",
+            navTabClass(),
+            active() ? "border-border-accent bg-surface2" : "border-border",
+          )}
+          hitSlop={navHitSlop()}
+          role="tab"
+          selected={active()}
+          disabled={props.disabled}
+          accessibilityLabel={`Question ${index + 1} of ${props.questions.length}`}
+          testID={`question-form-question-nav-${index + 1}`}
+          onPress={() => props.onSelect(index)}
+        >
+          {props.isAnswered(index) ? (
+            <Icon
+              name="check"
+              size={14}
+              color={active() ? "foreground" : "foreground-muted"}
+              testID={`question-form-question-nav-${index + 1}-check`}
+            />
+          ) : null}
+          <UiText
+            control
+            weight="book"
+            size="compact"
+            color={active() ? "foreground" : "foreground-secondary"}
+            class="min-w-0 shrink"
+            numberOfLines={1}
+          >
+            {fieldTitle(question)}
+          </UiText>
+        </Pressable>
+      );
+    });
   return (
     <>
       {props.questions.length > 1 ? (
-        <>
-        <View class={isCompact() ? "flex-row flex-wrap items-center gap-x-1.5 gap-y-[18px]" : cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))} role="tablist" testID="question-form-question-nav">
-          {props.questions.map((question, index) => {
-            const active = () => index === props.activeIndex;
-            return (
-              <Pressable
-                class={cx(
-                  "flex-row items-center gap-1.5 border bg-surface1 hover:bg-surface2 active:opacity-90",
-                  navTabClass(),
-                  active() ? "border-border-accent bg-surface2" : "border-border",
-                )}
-                hitSlop={navHitSlop()}
-                role="tab"
-                selected={active()}
-                disabled={props.disabled}
-                accessibilityLabel={`Question ${index + 1} of ${props.questions.length}`}
-                testID={`question-form-question-nav-${index + 1}`}
-                onPress={() => props.onSelect(index)}
-              >
-                {props.isAnswered(index) ? <Icon name="check" size={isCompact() ? 12 : 14} color={active() ? "foreground" : "foreground-muted"} /> : null}
-                <UiText
-                  control
-                  weight="book"
-                  size={isCompact() ? (controlSizing() === "touch" ? "note" : "meta") : "compact"}
-                  color={active() ? "foreground" : "foreground-secondary"}
-                  class="min-w-0 shrink"
-                  numberOfLines={1}
-                >
-                  {isCompact() ? index + 1 : fieldTitle(question)}
-                </UiText>
-              </Pressable>
-            );
-          })}
-        </View>
-        <If when={isCompact()}>
-          <UiText
-            size={controlSizing() === "touch" ? "note" : "meta"}
-            weight="bold"
-            numberOfLines={1}
-            testID="question-form-active-title"
-          >
-            {fieldTitle(props.questions[props.activeIndex] ?? props.questions[0]!)}
-          </UiText>
+        <If
+          when={isCompact()}
+          else={
+            <View
+              class={cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))}
+              role="tablist"
+              testID="question-form-question-nav"
+            >
+              {tabs()}
+            </View>
+          }
+        >
+          <Scroll horizontal scrollbar={false} class="w-full" contentClass="flex-row items-center gap-1.5 pr-1" testID="question-form-question-nav-scroll">
+            <View class="flex-row items-center gap-1.5" role="tablist" testID="question-form-question-nav">
+              {tabs()}
+            </View>
+          </Scroll>
         </If>
-        </>
       ) : null}
     </>
   );
@@ -498,7 +518,6 @@ function fieldQuestionText(form: FormInfo, field: Field | undefined) {
   return question;
 }
 
-/** `statusSlot`: the reason's line, the `sm` text line. */
 /** The reason's size: the mockup's 12 (`.qhint`), 12.5 touch-sized. */
 const statusSize = (): TextSize => (controlSizing() === "touch" ? "note" : "sm");
 
@@ -507,18 +526,20 @@ function statusLineHeight() {
 }
 
 /**
- * A question tab's box (`QuestionNav`): a compact phone's numbered chip is 26 tall and 44 wide, its digit (and check) centred, so
- * it is the touch width by itself and as wide answered or not; a wide layout's titled tab is 28 tall, between 72 and 320 wide,
- * wrapping onto further rows. The slop brings a press to the target.
+ * A question tab's box (`QuestionNav`): 28 tall, radius 8, between 72 and 320 wide, its sides padded 10 on touch (the border
+ * inside), the label `compact` (14 on touch, 14.5 with a pointer). Wide layouts wrap; compact layouts keep their natural width
+ * in the one horizontal strip. The slop brings a press to the 44 pt floor on touch.
  */
 function navTabClass(): string {
-  if (isCompact()) return "min-h-[26px] w-[44px] justify-center rounded-(--radius-control)";
-  return cx("min-h-7 min-w-[72px] max-w-[320px] shrink rounded-(--radius-control)", sizingClass("px", { touch: 10, pointer: 9 }));
+  return cx(
+    "min-h-7 min-w-[72px] max-w-[320px] rounded-(--radius-control)",
+    isCompact() ? "shrink-0 px-[10px]" : cx("shrink", sizingClass("px", { touch: 10, pointer: 9 })),
+  );
 }
 /** The tabs' gap (`gap-x-1.5`): a tab's press area takes at most half of it toward a neighbour, so two never overlap. */
 const NAV_TAB_GAP = 6;
-/** A tab's press area: 44 tall on touch (the Mac's pointer none), and the sides half the gap out; a compact chip is 44 wide itself, 50 pressed. */
-const navHitSlop = () => rowIconHitSlop(isCompact() ? 26 : 28, NAV_TAB_GAP);
+/** A tab's press area: 44 tall on touch (8 pt of slop above and below), the sides half the gap out; the Mac's pointer has none. */
+const navHitSlop = () => rowIconHitSlop(28, NAV_TAB_GAP);
 
 type ActionsLayout = "split" | "row";
 
@@ -542,21 +563,22 @@ interface QuestionActionsView {
  */
 function QuestionActions(props: { view: () => QuestionActionsView; layout: () => ActionsLayout }) {
   const view = () => props.view();
-  // The permission card's answers: 30 pt (`xs`) with a pointer; the default 44 pt on a wide touch layout (an iPad); 38 pt visuals
-  // + 3 pt vertical hit slop (44 press) on a compact phone.
-  const CARD_BUTTON_TOUCH_HEIGHT = 38;
-  const buttonSize = () => (controlSizing() === "pointer" ? "xs" : undefined);
-  const phoneStyle = () => (isCompact() ? { minHeight: CARD_BUTTON_TOUCH_HEIGHT, height: CARD_BUTTON_TOUCH_HEIGHT } : undefined);
-  const phoneHitSlop = () => (isCompact() ? verticalHitSlop(CARD_BUTTON_TOUCH_HEIGHT) : undefined);
+  // The pending cards' button sizing: 30 pt (`xs`) with a pointer; 32 pt (`sm`) wherever touch is the sizing, with
+  // the Button's own 6 pt vertical hit slop for the 44 pt press area and the label a step down the ladder
+  // (`compact`, 14 pt; the glyph is `sm`'s 14 pt). A wide touch layout (an iPad) takes touch sizing too.
+  const cardButtonSize = () => (controlSizing() === "pointer" ? "xs" : "sm");
+  const cardButtonLabelSize = () => (controlSizing() === "pointer" ? undefined : "compact");
   const done = computed(() => view().phase === "done");
-  // The actions keep a fixed line for the reason (`statusSlot`, the mockup's `.qhint`), so a reason that goes away once
-  // an option is chosen does not move the options or the buttons.
+  // The reason keeps its own line under the buttons while it shows (`statusSlot`, the mockup's `.qhint`), so a
+  // reason that goes away once an option is chosen does not move the buttons; with none, the line takes no space.
   const status = () => (
     <If when={view().status}>
       {(text) => (
-        <UiText size={statusSize()} color="foreground-muted" class={cx("px-1", props.layout() === "split" && "text-center")} testID="question-form-status">
-          {text()}
-        </UiText>
+        <View class={cx("justify-center", props.layout() === "split" && "items-center")} style={{ minHeight: statusLineHeight() }}>
+          <UiText size={statusSize()} color="foreground-muted" class={cx("px-1", props.layout() === "split" && "text-center")} testID="question-form-status">
+            {text()}
+          </UiText>
+        </View>
       )}
     </If>
   );
@@ -575,9 +597,8 @@ function QuestionActions(props: { view: () => QuestionActionsView; layout: () =>
       <View class="flex-row items-center justify-start gap-2" testID="question-form-actions">
         <Button
           variant="outline"
-          size={buttonSize()}
-          style={phoneStyle()}
-          hitSlop={phoneHitSlop()}
+          size={cardButtonSize()}
+          labelSize={cardButtonLabelSize()}
           leftIcon="x"
           class={props.layout() === "split" ? "flex-1" : undefined}
           loading={view().phase === "cancelling"}
@@ -592,10 +613,10 @@ function QuestionActions(props: { view: () => QuestionActionsView; layout: () =>
           variant="default"
           // The card's 550, as Dismiss: its fill marks the primary (the user: two weights per card).
           labelWeight="medium"
-          size={buttonSize()}
+          size={cardButtonSize()}
+          labelSize={cardButtonLabelSize()}
           leftIcon="check"
-          style={props.layout() === "split" ? { flexGrow: 1.4, flexBasis: 0, ...phoneStyle() } : phoneStyle()}
-          hitSlop={phoneHitSlop()}
+          style={props.layout() === "split" ? { flexGrow: 1.4, flexBasis: 0 } : undefined}
           loading={view().phase === "replying"}
           disabled={view().primaryDisabled}
           accessibilityLabel={view().label}
@@ -605,10 +626,8 @@ function QuestionActions(props: { view: () => QuestionActionsView; layout: () =>
           {view().label}
         </Button>
       </View>
-      {/* The reason follows the buttons on a fixed line, centred under split buttons (the mockup's `.qhint`). */}
-      <View class={cx("justify-center", props.layout() === "split" && "items-center")} style={{ minHeight: statusLineHeight() }}>
-        {status()}
-      </View>
+      {/* The reason follows the buttons, centred under split buttons (the mockup's `.qhint`). */}
+      {status()}
     </If>
   );
 }
@@ -659,10 +678,10 @@ export function QuestionFormCard(props: QuestionFormCardProps) {
     }),
   );
   return (
-    // The mockup's `.qcard`: 14 above, 16 at the sides and 12 under (13, 15 and 11 inside its 1 pt ring), sections 8 apart.
+    // 13 above, 15 at the sides and under (inside the 1 pt ring), sections 8 apart; the bottom matches the side padding.
     <View
       class={cx(
-        "gap-2 rounded-(--radius-container) border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[11px] md:rounded-(--radius-container)",
+        "gap-2 rounded-(--radius-container) border border-border-accent-over-page bg-surface1 px-[15px] pt-[13px] pb-[15px] md:rounded-(--radius-container)",
         SHADOW_CLASS.lg,
       )}
       android={{ elevation: SHADOW_ELEVATION.lg }}

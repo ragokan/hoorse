@@ -1,6 +1,6 @@
 // screens/new-workspace/form/{index,field-trigger,options}.tsx: desktop badges and compact fields.
 import { computed, effect, type JSX, signal, untracked, View } from "nsh";
-import type { HostStore } from "../../core";
+import { errorMessage, type CatalogProject, type HostStore } from "../../core";
 import { folderName, projectIconDataUriFor, projectIdentityKey, projectName, projectPresentationFor, resolveHostProjectPresentations, type ProjectPresentation } from "../../core";
 import { isCompact, isNative, registerAction, shortcutOf, usePaneFocus } from "../../app";
 // Add project opens the add-project feature's flow, as the sidebar's Add project does.
@@ -16,6 +16,7 @@ import {
   ListRow,
   ProjectIcon,
   Pressable,
+  toast,
   TooltipContent,
   UiText,
 } from "../../ui";
@@ -54,6 +55,41 @@ function FieldTrigger(props: { label: string; icon: JSX.Element; value: string; 
         <Icon name="chevron-down" size={14} color="foreground-muted" />
       </View>
     </View>
+  );
+}
+
+/**
+ * A project row's `trailingAction`: hides the project from Hoorse's lists (`projects.hide`; its files and
+ * sessions stay). The toast's Undo restores it; Settings › Projects lists the hidden ones. `onHidden` closes a
+ * phone's sheet: its scrim takes a press on the toast's Undo, which sits over it.
+ */
+function HideProjectAction(props: { host: HostStore; project: CatalogProject; onHidden: () => void }) {
+  const name = () => projectName(props.project);
+  const hide = async () => {
+    const { host, project } = props;
+    try {
+      await host.hideProject(project.id);
+      props.onHidden();
+      toast.show(`Hid ${projectName(project)}`, {
+        action: {
+          label: "Undo",
+          onPress: () => void host.unhideProject({ projectID: project.id, directory: project.canonical }).catch((error: unknown) => toast.error(errorMessage(error))),
+        },
+      });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+  return (
+    <Pressable
+      role="button"
+      accessibilityLabel={`Hide ${name()}`}
+      onPress={() => void hide()}
+      class="flex-1 justify-center pl-2 pr-3"
+      testID={`new-workspace-project-picker-hide-${props.project.id}`}
+    >
+      <Icon name="eye-off" size="sm" color="foreground-muted" />
+    </Pressable>
   );
 }
 
@@ -149,6 +185,9 @@ export function NewSessionFields(props: {
             description: project.canonical,
             leading: <SmallProjectIcon project={project} presentation={projectPresentationFor(project, presentations())} />,
             disabled: disabled(),
+            // The chosen project keeps its row whole: hiding it would leave the form without one.
+            trailingAction:
+              props.host && project.canonical !== selectedProject()?.canonical ? <HideProjectAction host={props.host} project={project} onHidden={() => isCompact() && projectOpen.set(false)} /> : undefined,
           }))}
           value={selectedProject()?.canonical ?? null}
           open={projectOpen()}

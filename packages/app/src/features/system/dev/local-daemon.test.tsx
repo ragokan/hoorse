@@ -9,7 +9,7 @@
 import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "../../../../App.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const MAC = "hoorse-local-daemon";
 const HOME = "/Users/fake/.hoorse";
 

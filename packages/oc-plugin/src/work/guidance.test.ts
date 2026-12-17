@@ -2,13 +2,27 @@ import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import { registerWorkGuidance, TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance.js";
 
-test("the work guidance carries the watch rules in its one constant", () => {
+test("the work guidance carries the item and watch rules in its one constant", () => {
   expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
   expect(WORK_GUIDANCE.endsWith("</work-card>")).toBe(true);
   expect(WORK_GUIDANCE.split("<work-card>")).toHaveLength(2);
+  // Every pull request the session opens or pushes to and every issue it works on goes in the card.
   expect(WORK_GUIDANCE).toContain(
-    "Pass work_link a watch only when the user asked to follow an item",
+    "Call edit_work_items to put the GitHub issues and pull requests",
   );
+  expect(WORK_GUIDANCE).toContain(
+    "every pull request you open or push to and every issue you work on",
+  );
+  expect(WORK_GUIDANCE).toContain("including one the user names as the task");
+  expect(WORK_GUIDANCE).toContain("several in one call");
+  expect(WORK_GUIDANCE).toContain("give a pull request its issue as parent");
+  expect(WORK_GUIDANCE).toContain("Don't add items you only read for reference");
+  // The card shows them, so a reply does not.
+  expect(WORK_GUIDANCE).toContain(
+    "never list pull request or issue URLs, or a list of them, in a reply",
+  );
+  expect(WORK_GUIDANCE).toContain("Name one by its number only where the prose needs it");
+  expect(WORK_GUIDANCE).toContain("Set a watch on an item only when the user asked to follow it");
   expect(WORK_GUIDANCE).toContain(
     "handing a pull request to CI or review and the session will go on",
   );
@@ -19,29 +33,34 @@ test("the work guidance carries the watch rules in its one constant", () => {
   expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
 });
 
-test("needs_user is for steps and findings, and questions go to the question tool", () => {
-  expect(WORK_GUIDANCE).toContain("Call needs_user for something that is not a question");
-  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
-  expect(WORK_GUIDANCE).toContain("act on their own machine or device");
-  expect(WORK_GUIDANCE).toContain("something you found that changes their plan");
+test("needs_user is for what the user really needs to read or do, notifies no one, and questions go to the question tool", () => {
+  expect(WORK_GUIDANCE).toContain('"Attention" first');
   expect(WORK_GUIDANCE).toContain(
-    "Never use it for a question: a choice, a decision, an approval, a preference",
+    "Call needs_user only for something the user really needs to read or do",
   );
-  expect(WORK_GUIDANCE).toContain("a pending question already shows in Needs you");
+  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
+  expect(WORK_GUIDANCE).toContain("act on their own machine");
+  expect(WORK_GUIDANCE).toContain("a finding that changes their plan");
   expect(WORK_GUIDANCE).toContain(
-    "A decision you go ahead on with an assumption is not a need: state the assumption in your reply",
+    "It notifies no one; they read it in the card's Attention section, so keep it rare",
+  );
+  expect(WORK_GUIDANCE).toContain(
+    "Never use it for a question (a choice, a decision, an approval, a preference",
   );
   expect(WORK_GUIDANCE).toContain("ask with the question tool");
+  expect(WORK_GUIDANCE).toContain("for progress, a summary, an offer at the end of a reply");
+  expect(WORK_GUIDANCE).toContain("State an assumption you go ahead on in your reply instead");
   expect(WORK_GUIDANCE).toContain("Flag each thing once");
   expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
-  // The old rule filed decisions as needs.
+  // The words people and agents read say Attention; the old section name is gone.
+  expect(WORK_GUIDANCE).not.toContain("Needs You");
   expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");
   expect(WORK_GUIDANCE).not.toContain("the user has to decide");
 });
 
-test("the guidance is for a root session: it tells the parent to link its subagents' pull requests and says nothing to a subagent", () => {
+test("the guidance is for a root session: it tells the parent to add its subagents' pull requests and says nothing to a subagent", () => {
   expect(WORK_GUIDANCE).toContain(
-    "Your subagents can't link, so link the pull requests they open or push to.",
+    "Your subagents can't edit the card, so add the pull requests they open or push to.",
   );
   expect(WORK_GUIDANCE).not.toContain("In a subagent");
   expect(WORK_GUIDANCE).not.toContain("ask your parent");

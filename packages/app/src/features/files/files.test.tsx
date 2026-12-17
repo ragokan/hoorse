@@ -555,7 +555,7 @@ test("delete: a failure shows the daemon's message and keeps the row", async () 
 
 test("weights: file row names and the side panel tab label are 450", async () => {
   const app = await openFiles();
-  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(450);
-  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(450);
+  expect(app.spanStyle("id:file-explorer-row-0 >> text:assets").fontWeight).toBe(400);
+  expect(app.spanStyle("id:side-panel-tab-row >> text:Files").fontWeight).toBe(400);
   app.dispose();
 });

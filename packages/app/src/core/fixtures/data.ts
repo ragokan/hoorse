@@ -14,6 +14,7 @@ import type {
   SessionInfo,
   ToolState,
 } from "../types";
+import { fixtureAgent, fixtureCompleted, fixtureModel, fixtureProvider, fixtureTokens } from "./builders";
 
 export const FIXTURE_HOME = "/Users/demo";
 export const FIXTURE_CONTROL = `${FIXTURE_HOME}/.hoorse/control`;
@@ -411,45 +412,41 @@ export function buildFixture(now = Date.now()): FixtureSnapshot {
   const done = [{ sessionID: ids.done, stay: Math.max(t(30 * HOUR), t(6 * HOUR), t(5 * HOUR)) }];
 
   const agents: Agent[] = [
-    { id: "build", name: "build", description: "Writes and runs code", mode: "primary", color: "#4f8cff" },
-    { id: "plan", name: "plan", description: "Plans without editing files", mode: "primary", color: "#e6a23c" },
-    { id: "explore", name: "explore", description: "Read-only research helper", mode: "subagent" },
-    { id: "title", name: "title", hidden: true, mode: "primary" },
+    fixtureAgent({ id: "build", name: "build", description: "Writes and runs code", color: "#4f8cff" }),
+    fixtureAgent({ id: "plan", name: "plan", description: "Plans without editing files", color: "#e6a23c" }),
+    fixtureAgent({ id: "explore", name: "explore", description: "Read-only research helper", mode: "subagent" }),
+    fixtureAgent({ id: "title", name: "title", hidden: true }),
   ];
   const providers: Provider[] = [
-    { id: "anthropic", name: "Anthropic" },
-    { id: "openai", name: "OpenAI" },
+    fixtureProvider({ id: "anthropic", name: "Anthropic" }),
+    fixtureProvider({ id: "openai", name: "OpenAI" }),
   ];
   const models: CatalogModel[] = [
-    {
+    fixtureModel({
       id: "claude-sonnet-5-5",
       providerID: "anthropic",
       name: "Claude Sonnet 5.5",
       family: "claude-sonnet",
-      enabled: true,
       variants: [{ id: "low" }, { id: "high" }],
       limit: { context: 1_000_000, output: 64_000 },
-    },
-    {
+    }),
+    fixtureModel({
       id: "claude-opus-5-5",
       providerID: "anthropic",
       name: "Claude Opus 5.5",
       family: "claude-opus",
-      enabled: true,
       variants: [{ id: "low" }, { id: "high" }, { id: "max" }],
       limit: { context: 1_000_000, output: 64_000 },
-    },
-    {
+    }),
+    fixtureModel({
       id: "claude-haiku-5-5",
       providerID: "anthropic",
       name: "Claude Haiku 5.5",
       family: "claude-haiku",
-      enabled: true,
-      variants: [],
       limit: { context: 400_000, output: 32_000 },
-    },
-    { id: "gpt-legacy", providerID: "openai", name: "GPT Legacy", status: "deprecated", enabled: true, variants: [] },
-    { id: "gpt-next", providerID: "openai", name: "GPT Next", enabled: true, variants: [{ id: "high" }] },
+    }),
+    fixtureModel({ id: "gpt-legacy", providerID: "openai", name: "GPT Legacy", status: "deprecated" }),
+    fixtureModel({ id: "gpt-next", providerID: "openai", name: "GPT Next", variants: [{ id: "high" }] }),
   ];
 
   const files: Record<string, string> = {
@@ -535,9 +532,6 @@ function tool(id: string, name: string, state: ToolState, at: number): Assistant
     },
   };
 }
-function completed(input: Record<string, unknown>, output: string, metadata: Record<string, unknown> = {}): ToolState {
-  return { status: "completed", input, content: [{ type: "text", text: output }], metadata };
-}
 function assistant(at: number, content: AssistantContent[], extra: Partial<AssistantMessage> = {}): AssistantMessage {
   return {
     id: msgID(at),
@@ -546,7 +540,7 @@ function assistant(at: number, content: AssistantContent[], extra: Partial<Assis
     model: MODEL,
     content,
     cost: 0.08,
-    tokens: { input: 4200, output: 610 },
+    tokens: fixtureTokens({ input: 4200, output: 610 }),
     time: { created: at, firstToken: at + 900, completed: at + 60_000 },
     finish: "stop",
     ...extra,
@@ -616,7 +610,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_grep",
         "grep",
-        completed(
+        fixtureCompleted(
           { pattern: "backoff\\(", path: "src" },
           "src/dispatch/dispatcher.ts:\n  Line 6:   await new Promise((resolve) => setTimeout(resolve, backoff(attempt)));\nsrc/dispatch/backoff.ts:\n  Line 1: export function backoff(attempt: number): number {",
           { matches: 2, truncated: false },
@@ -626,7 +620,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_read",
         "read",
-        completed(
+        fixtureCompleted(
           { path: "src/dispatch/backoff.ts" },
           "Read file src/dispatch/backoff.ts, lines 1-3\n1: export function backoff(attempt: number): number {\n2:   return Math.min(30_000, 2 ** attempt * 100);\n3: }",
         ),
@@ -635,7 +629,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_glob",
         "glob",
-        completed({ pattern: "test/**/*.test.ts" }, "test/backoff.test.ts\ntest/dispatcher.test.ts", { count: 2 }),
+        fixtureCompleted({ pattern: "test/**/*.test.ts" }, "test/backoff.test.ts\ntest/dispatcher.test.ts", { count: 2 }),
         at(0.7),
       ),
     ]),
@@ -645,7 +639,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_todo1",
         "todowrite",
-        completed(
+        fixtureCompleted(
           {
             todos: [
               { content: "Add full jitter to backoff()", status: "in_progress" },
@@ -661,7 +655,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_edit",
         "edit",
-        completed(
+        fixtureCompleted(
           {
             path: "src/dispatch/backoff.ts",
             oldString: "  return Math.min(30_000, 2 ** attempt * 100);",
@@ -683,7 +677,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_write",
         "write",
-        completed(
+        fixtureCompleted(
           {
             path: "test/jitter.test.ts",
             content: 'import { backoff } from "../src/dispatch/backoff";\n\ntest("stays within the cap", () => {\n  for (let i = 0; i < 100; i++) expect(backoff(8)).toBeLessThanOrEqual(25_600);\n});\n',
@@ -695,19 +689,19 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_shell_ok",
         "shell",
-        completed({ command: "bun test test/backoff.test.ts test/jitter.test.ts", workdir: FOLDERS.harbor }, "bun test v1.3\n\n test/backoff.test.ts:\n✓ caps at 30s\n test/jitter.test.ts:\n✓ stays within the cap\n\n 2 pass\n 0 fail", { exit: 0 }),
+        fixtureCompleted({ command: "bun test test/backoff.test.ts test/jitter.test.ts", workdir: FOLDERS.harbor }, "bun test v1.3\n\n test/backoff.test.ts:\n✓ caps at 30s\n test/jitter.test.ts:\n✓ stays within the cap\n\n 2 pass\n 0 fail", { exit: 0 }),
         at(3),
       ),
       tool(
         "call_fx_shell_fail",
         "shell",
-        completed({ command: "bun run lint" }, "src/dispatch/dispatcher.ts:7:3  error  Unexpected recursion  no-restricted-syntax\n\n✖ 1 problem (1 error, 0 warnings)", { exit: 1 }),
+        fixtureCompleted({ command: "bun run lint" }, "src/dispatch/dispatcher.ts:7:3  error  Unexpected recursion  no-restricted-syntax\n\n✖ 1 problem (1 error, 0 warnings)", { exit: 1 }),
         at(3.5),
       ),
       tool(
         "call_fx_todo2",
         "todowrite",
-        completed(
+        fixtureCompleted(
           {
             todos: [
               { content: "Add full jitter to backoff()", status: "completed" },
@@ -722,7 +716,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_subagent",
         "subagent",
-        completed(
+        fixtureCompleted(
           { agent: "explore", description: "Find other callers of deliver()", prompt: "List every caller of deliver() and how it handles failures." },
           "Found 3 callers: billing/notify.ts, hooks/replay.ts and admin/resend.ts. Only replay.ts retries on its own.",
           { sessionID: "ses_fx_timeline_child" },
@@ -732,7 +726,7 @@ function longTimeline(now: number): MessageInfo[] {
       tool(
         "call_fx_fetch",
         "webfetch",
-        completed({ url: "https://example.com/blog/backoff-and-jitter" }, "# Backoff and jitter\n\nFull jitter: sleep = random(0, min(cap, base * 2^attempt)).", {}),
+        fixtureCompleted({ url: "https://example.com/blog/backoff-and-jitter" }, "# Backoff and jitter\n\nFull jitter: sleep = random(0, min(cap, base * 2^attempt)).", {}),
         at(4.5),
       ),
       tool(
@@ -794,7 +788,7 @@ function longTimeline(now: number): MessageInfo[] {
     command: "git status --short",
     status: "exited",
     exit: 0,
-    output: " M src/dispatch/backoff.ts\n?? test/jitter.test.ts\n",
+    output: { output: " M src/dispatch/backoff.ts\n?? test/jitter.test.ts\n", cursor: 50, size: 50, truncated: false },
     time: { created: at(150), completed: at(150) + 300 },
   });
   list.push({ id: msgID(at(155)), type: "agent-switched", agent: "plan", previous: "build", time: { created: at(155) } });
@@ -878,12 +872,25 @@ function shortTurn(end: number, prompt: string, running: boolean): MessageInfo[]
   }
   list.push(
     assistant(start + 1000, [
-      tool("call_fx_short_read", "read", completed({ path: "README.md" }, "Read file README.md, lines 1-3\n1: # Project\n2: \n3: Fixture."), start + 2000),
+      tool("call_fx_short_read", "read", fixtureCompleted({ path: "README.md" }, "Read file README.md, lines 1-3\n1: # Project\n2: \n3: Fixture."), start + 2000),
       text("Done. The short answer: the clock is read in local time but compared in UTC.\n\n- Use `Date.UTC` in the fixture\n- Freeze the clock in the test"),
     ]),
   );
   list.push(idle(end, "succeeded"));
   return list;
+}
+
+/** A finished turn whose assistant wrote a todo list: the session's tasks (the composer's Tasks pill, the Work column's Tasks section). */
+export function fixtureTodoTurn(end: number, todos: { content: string; status: "pending" | "in_progress" | "completed" }[]): MessageInfo[] {
+  const start = end - 5 * MIN;
+  return [
+    user(start, "Work through the plan."),
+    assistant(start + 1000, [
+      tool("call_fx_work_todo", "todowrite", fixtureCompleted({ todos }, `${todos.length} todos`), start + 2000),
+      text("The plan is written down; I am working through it."),
+    ]),
+    idle(end, "succeeded"),
+  ];
 }
 
 function retryTurn(now: number): MessageInfo[] {
@@ -906,7 +913,7 @@ function failedTurn(end: number): MessageInfo[] {
       tool(
         "call_fx_failed_shell",
         "shell",
-        completed({ command: "bun run build" }, "error TS2305: Module 'orm' has no exported member 'Repository'.", { exit: 2 }),
+        fixtureCompleted({ command: "bun run build" }, "error TS2305: Module 'orm' has no exported member 'Repository'.", { exit: 2 }),
         start + 2000,
       ),
       text("The build fails on removed exports."),

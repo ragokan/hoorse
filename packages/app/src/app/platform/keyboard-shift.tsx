@@ -69,32 +69,12 @@ export function keyboardShift(): number {
 const ContainerInset = context<() => number>(() => 0);
 
 /**
- * Tells the content inside that its container already keeps `inset` points clear of the keyboard
- * (a bottom sheet that pads for a focused input of its own): `contentKeyboardShift` takes it off.
- * Scopes add up.
- */
-export function KeyboardContainerInsetScope(props: { inset: number; children?: JSX.Element }) {
-  const outer = ContainerInset();
-  return <ContainerInset.Provider value={() => outer() + props.inset}>{props.children}</ContainerInset.Provider>;
-}
-
-/**
  * The part of the shift the calling content keeps clear itself (`contentShift`): all of it, unless a
  * `KeyboardContainerInsetScope` pads for it. Call in a component's body; returns an accessor.
  */
 export function contentKeyboardShift(): () => number {
   const inset = ContainerInset();
   return () => resolveContentKeyboardShift({ shift: keyboardShift(), containerInset: inset() });
-}
-
-/**
- * Modal overlays in window coordinates (`useKeyboardWindowInset`): the keyboard's overlap including
- * the safe area it covers, 0 while hidden or not `enabled`, and always 0 off iOS and Android.
- */
-export function keyboardWindowInset(enabled = true): number {
-  if (!enabled || !isNative) return 0;
-  const shift = keyboardShift();
-  return shift > 0 ? shift + safeArea().bottom : 0;
 }
 
 // ── Views ───────────────────────────────────────────────────────────────────────────────────────

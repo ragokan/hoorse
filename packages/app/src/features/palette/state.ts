@@ -45,19 +45,6 @@ commandCenterRegistry.subscribe(() => snapshotSignal.set(commandCenterRegistry.g
 /** Every registered contribution, sorted (reactive). */
 export const commandCenterContributions = (): CommandCenterContributionSnapshot => snapshotSignal();
 
-/**
- * Replaces `sourceId`'s contributions until the returned function runs (imperative form of
- * `useCommandCenterActions`).
- */
-export function replaceCommandCenterContributions(
-  sourceId: string,
-  contributions: readonly CommandCenterContribution[],
-): () => void {
-  const owner = { sourceId, token: Symbol(sourceId) };
-  commandCenterRegistry.replace({ owner, contributions });
-  return () => commandCenterRegistry.remove(owner);
-}
-
 const noContributions: readonly CommandCenterContribution[] = [];
 
 /**

@@ -6,6 +6,8 @@ export interface FakeGhReply {
   stderr?: string;
   code?: number;
   delayMs?: number;
+  /** Answers only a call whose arguments contain this text; see `installFakeGh`. */
+  when?: string;
 }
 
 export interface FakeGh {
@@ -17,10 +19,15 @@ export interface FakeGh {
 }
 
 /**
- * Write an executable `gh` into `dir` for tests. The first key (joined args) that is a prefix of the
- * call's joined args answers it; an unmatched call exits 1 with a note on stderr. Calls are recorded.
+ * Write an executable `gh` into `dir` for tests. The longest key (joined args) that is a prefix of the
+ * call's joined args answers it; an unmatched call exits 1 with a note on stderr. A key can hold
+ * several replies, and the first whose `when` text the call contains (or has none) answers.
+ * Calls are recorded.
  */
-export function installFakeGh(dir: string, script: Record<string, FakeGhReply>): FakeGh {
+export function installFakeGh(
+  dir: string,
+  script: Record<string, FakeGhReply | FakeGhReply[]>,
+): FakeGh {
   mkdirSync(dir, { recursive: true });
   const callsFile = join(dir, ".fake-gh-calls.jsonl");
   rmSync(callsFile, { force: true });
@@ -44,7 +51,8 @@ export function installFakeGh(dir: string, script: Record<string, FakeGhReply>):
       "  process.stderr.write('fake gh: no script for ' + JSON.stringify(joined) + '\\n');",
       "  process.exit(1);",
       "}",
-      "const reply = replies[best];",
+      "const candidates = [].concat(replies[best]);",
+      "const reply = candidates.find((one) => !one.when || joined.includes(one.when)) ?? candidates.at(-1);",
       "if (reply.delayMs) await new Promise((resolve) => setTimeout(resolve, reply.delayMs));",
       "if (reply.stdout) process.stdout.write(reply.stdout);",
       "if (reply.stderr) process.stderr.write(reply.stderr);",

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { modelRequests, rootSession } from "./subagent-fixture.js";
 import { record, toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
+
+const shared = sharedServices();
 
 const question = "Which deployment region should we use?";
 const options = [
@@ -16,7 +18,7 @@ const askRegion = {
 };
 
 test("native notice overflow is explicit in status, preserves human forms and clears after native replies", async () => {
-  const service = await startService();
+  const service = await shared();
   const gate = Promise.withResolvers<void>();
   const parentReply = Promise.withResolvers<void>();
   let childID = "";
@@ -109,7 +111,7 @@ test("native notice overflow is explicit in status, preserves human forms and cl
       await service.client.session
         .interrupt({ sessionID: childID, resume: false })
         .catch(() => undefined);
-    await service.close();
+    await shared.release(service);
   }
 }, 60000);
 
@@ -128,7 +130,7 @@ function questionDescription(body: unknown) {
 }
 
 test("top-level native questions remain human-facing and resume on a direct form reply", async () => {
-  const service = await startService();
+  const service = await shared();
   let sessionID = "";
   try {
     service.turns[0] = { toolCalls: [askRegion] };
@@ -177,13 +179,13 @@ test("top-level native questions remain human-facing and resume on a direct form
   } finally {
     if (sessionID)
       await service.client.session.interrupt({ sessionID, resume: false }).catch(() => undefined);
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 for (const explicitWait of [false, true]) {
   test(`local native question reaches the parent with explicit wait=${explicitWait}`, async () => {
-    const source = await startService();
+    const source = await shared();
     const target = source;
     const gate = Promise.withResolvers<void>();
     let parentID = "";
@@ -204,7 +206,7 @@ for (const explicitWait of [false, true]) {
       });
       void launching.catch(() => undefined);
       await eventually(async () => {
-        const child = (await target.client.session.list()).data.find(
+        const child = (await target.client.session.list({ parentID })).data.find(
           (item) => item.agent === "worker",
         );
         expect(child).toBeDefined();
@@ -348,13 +350,13 @@ for (const explicitWait of [false, true]) {
           .interrupt({ sessionID: parentID, resume: false })
           .catch(() => undefined);
       await launching?.catch(() => undefined);
-      await source.close();
+      await shared.release(source);
     }
   }, 30_000);
 }
 
 test(`local human-only permission is surfaced but cannot be answered by subagent_send`, async () => {
-  const source = await startService({
+  const source = await shared({
     workerPermissions: [{ action: "shell", resource: "*", effect: "ask" }],
   });
   const target = source;
@@ -373,7 +375,7 @@ test(`local human-only permission is surfaced but cannot be answered by subagent
     });
     expect(launched.status).toBe("completed");
     await eventually(async () => {
-      const child = (await target.client.session.list()).data.find(
+      const child = (await target.client.session.list({ parentID: parent.id })).data.find(
         (item) => item.agent === "worker",
       );
       expect(child).toBeDefined();
@@ -410,6 +412,6 @@ test(`local human-only permission is surfaced but cannot be answered by subagent
       await target.client.session
         .interrupt({ sessionID: childID, resume: false })
         .catch(() => undefined);
-    await source.close();
+    await shared.release(source);
   }
 }, 30_000);

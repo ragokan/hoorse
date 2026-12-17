@@ -36,3 +36,23 @@ test("cached: lines and stderr progress lines do not shift the current file or i
     "src/app/platform/form-factor.test.tsx": 1.4,
   });
 });
+
+test("NSH 0.10 capitalises the first letter of every line: names resolve against the listed files", () => {
+  const log = [
+    "ok: src/app/back.test.tsx",
+    "✓ Src/app/back.test.tsx › Back pops the stack (12ms)",
+    "✓ 1 test: 1 passed, 0 failed (7.6s)",
+    "ok: App.test.tsx",
+    "✓ App.test.tsx › opens the main window (895ms)",
+    "✓ 1 test: 1 passed, 0 failed (3.2s)",
+    "ok: native/harness/crypto.test.ts",
+    "✓ Native/harness/crypto.test.ts › hashes (1ms)",
+    "✓ 1 test: 1 passed, 0 failed (4s)",
+  ].join("\n");
+  const files = ["App.test.tsx", "native/harness/crypto.test.ts", "src/app/back.test.tsx"];
+  assert.deepEqual(parseSweepTimes(log, files), {
+    "App.test.tsx": 3.2,
+    "native/harness/crypto.test.ts": 4,
+    "src/app/back.test.tsx": 7.6,
+  });
+});

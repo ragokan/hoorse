@@ -6,9 +6,9 @@
 import { expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
 
-const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const PHONE = { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
 const GRABBER = "label:Bottom sheet handle";
-const DESKTOP = { platform: "macos" as const, width: 1200, height: 800 };
+const DESKTOP = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const IPAD_REGULAR = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const IPAD_COMPACT = { platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const ANDROID_TABLET_REGULAR = { platform: "android" as const, width: 800, height: 1280, safeArea: { top: 24, bottom: 24 } };

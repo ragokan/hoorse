@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.5.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -91,7 +91,7 @@ streams are bounded process-wide too: at most 32, or half the configured fetch l
 so own-service requests keep capacity while admissions wait.
 
 The delegation depth limit is the last config document that sets `experimental.subagent_depth`
-(default 1); a later document with other experimental keys does not hide it. A rejected model or
+(OpenCode's default is 2 since 2.6.0); a later document with other experimental keys does not hide it. A rejected model or
 validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
 deliver is refused before it revives an automatically archived child.
 
@@ -165,8 +165,9 @@ lands under them. To put it right under Context, turn off the built-in Context s
 { "plugins": ["-opencode.sidebar.context"] }
 ```
 
-The plugin then draws Context itself, as OpenCode 2.5.1 does (tokens of the last reply, percent of
-the model's context window, spend), followed by Usage, at the top of the sidebar. It reads the plugin
+The plugin then draws Context itself, as OpenCode 2.6.0 does (tokens of the last reply, percent of
+the model's context window, that reply's prompt-cache hit once the model shows it caches, spend, and
+a root session's subagent spend), followed by Usage, at the top of the sidebar. It reads the plugin
 list as OpenCode does (`*`, `prefix.*`, a later entry turning the section back on), from `cli.json`
 or `OPENCODE_CLI_CONFIG_CONTENT`. Each sidebar decides when it opens, so a change applies to the next
 session opened.
@@ -232,7 +233,7 @@ Where it runs depends on who sends the request:
   and the relay against a fake pool host, with no login: set `OI_REAL_CLAUDE` to the binary and
   `OI_CC_PROXY_SOURCE` to a cc-proxy checkout with the relay hook. CI keeps real provider CLIs
   off its PATH, so it skips there. `src/media/claude-history.test.ts` checks the resume rule
-  against a copy of claude-agent's hashing (`fixtures/claude-history.ts`, from OpenCode 2.4.5, the same in 2.4.6, 2.5.0 and 2.5.1).
+  against a copy of claude-agent's hashing (`fixtures/claude-history.ts`, from OpenCode 2.4.5, the same through 2.6.0).
 
 ## Session alerts
 
@@ -252,7 +253,7 @@ It is not part of `./tui`, so it loads only where `cli.json` lists it after disa
 }
 ```
 
-Without the disable directive, the open session alerts twice. It copies OpenCode 2.5.1's plugin.
+Without the disable directive, the open session alerts twice. It copies OpenCode's plugin, unchanged from 2.5.0 through 2.6.0.
 
 ## MCP supervisor
 
@@ -286,7 +287,7 @@ OpenCode starts a local server in the session's folder, where plain `bun` would 
 `.env` into the server's environment and run its `bunfig.toml` preload; the two flags prevent both.
 
 The plugin's folder MCP transform rewrites such a local command to the compiled `mcp-supervise`
-binary when one is installed: `HOORSE_MCP_SUPERVISE_BINARY` if set (authoritative; a missing
+binary when one is installed (the [Claude launcher binary](#claude-launcher-binary) is found the same way): `HOORSE_MCP_SUPERVISE_BINARY` if set (authoritative; a missing
 file falls back to source), else `~/.local/bin/mcp-supervise`, the `Hoorse Beta.app` / `Hoorse.app`
 bundle's `Contents/MacOS/mcp-supervise` (or `mcp-supervise-<platform>-<arch>`), or the checkout's
 `artifacts/mcp-supervise-<platform>-<arch>`. The spawned command becomes
@@ -482,23 +483,31 @@ and pull requests it works on, and its folder's repositories. The plugin owns it
 `metadata["opencode-improved.work"]`, the agent tools that fill it, and `work.state`, which reads
 the live state.
 
-Four direct tools, not Code Mode ones, work without a terminal and refuse with a plain reason
+Three direct tools, not Code Mode ones, work without a terminal and refuse with a plain reason
 instead of throwing:
 
-| Tool              | Does                                                                                                                                                                    |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs_user`      | Files something only the user can do or decide (`title`, optional `detail`); returns its id.                                                                            |
-| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                                                                                                  |
-| `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`; an optional `watch` has the plugin report its changes into the session. |
-| `work_unlink`     | Removes a link and every link nested under it.                                                                                                                          |
+| Tool              | Does                                                                                                                                                                                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs_user`      | Puts something the user really needs to read or do, or a finding that changes their plan, in the card's Attention section (`title`, optional `detail`); returns its id. It notifies no one. Never a question or progress: questions go to the `question` tool, which blocks and notifies. |
+| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                                                                                                                                                                                                                    |
+| `edit_work_items` | Adds, updates and removes the session's issues and pull requests in one call: `add` (refs, each as text or `{ ref, parent?, watch? }`) and `remove` (refs), at most 20 of each. Answers what was added, updated, removed and refused.                                                     |
 
 The tools are for root sessions. `work/root-only.ts` hooks `context`, `compaction` and `generate` and
-removes the four from a session that has a `parentID`, so a subagent neither sees them nor can force a
+removes the three from a session that has a `parentID`, so a subagent neither sees them nor can force a
 call (OpenCode answers "Tool is not available for this request"); it asks its parent with the question
 tool instead. It must be registered before the guidance, which reads the tools it leaves.
 
-`work_link` resolves the ref through `gh` and says `gh` is missing or signed out when it is. A
-record holds 50 links and 20 open needs, a title is at most 120 characters and a detail 1,000.
+`edit_work_items` takes refs as `#12`, `owner/repo#12` or a GitHub issue or pull request URL, and reads each
+one's kind and title through `gh`. Issues and pull requests share one list, and a `parent` may name an
+item added in the same call (it links after its parent). Adding a ref that is already linked updates its
+title and parent; leaving `watch` out keeps the watch and `[]` stops it. Removing a ref also removes the
+links nested under it, and a ref that is not linked is skipped. One serialized write applies the whole call
+(one `rev` bump), and an item that can't apply, such as an unknown ref, an unlinked parent, a parent
+cycle, a watch past its limit or a full record, is refused with its reason in `refused` while the rest
+goes through. Without `gh`, `add` refuses each item with "gh isn't installed on this host" (or signed in),
+and `remove` still works. A record holds 50 links and 20 open needs, a title is at most 120
+characters and a detail 1,000. The call as a whole is refused when it has neither `add` nor `remove`,
+or more than 20 of either (the schema's `maxItems`), or when the host's watch total is full.
 
 The record is owned like the annotations: it counts only when its `sessionID` is the session's own,
 so metadata that OpenCode copies into a child or a fork reads as empty. The tools write through one
@@ -519,8 +528,19 @@ list is read from the repository's `.git/worktrees` files, and one `git status` 
 (at most 48 per read) is cached for 15 seconds. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
+`work.search` and `work.resolve` serve the composer's `#` shortcut (see [composer triggers](../../docs/composer-triggers.md#-issues-and-pull-requests)).
+Both take the session's `sessionID`, read its folder's GitHub repositories (a work tree is one; any other folder is
+scanned like `work.state`'s, keeping the checkouts with a GitHub remote, `origin` first, cached 5 minutes) and answer
+`gh: "missing"` or `"signed-out"` with nothing read when `gh` is not usable. `work.search` takes `query` (empty, digits or a
+word) and answers the 30 newest open issues and pull requests that match, a typed whole number first, with `repos`,
+`searched` and `failed` counts: it reads at most 24 repositories, six at a time, within 12 seconds. `work.resolve` takes up to
+8 `numbers` and answers, per number, every repository that has it (`refs`) and `complete` when every repository was read
+and none was skipped, so a number with one entry is that repository's alone. Each repository's 50 newest open
+issues and 50 newest open pull requests are one `gh api graphql` call cached 30 seconds, and a number read on its
+own is cached 60 seconds. Both are `session.read` RPCs, answered on the control folder.
+
 A `watch` names events: a pull request takes `checks`, `review`, `comment`, `merge` and `close`, an issue
-`comment` and `close`. Leaving it out on a relink keeps the set, a list replaces it and `[]` stops
+`comment` and `close`. Leaving it out on an update keeps the set, a list replaces it and `[]` stops
 watching. A poller (`work/watch-poller.ts`) on the service that owns the process reads each watched
 repository with one `gh api graphql` a minute and queues at most one message per item every 5 minutes
 into the session that linked it; `work/watch-message.ts` is the fixed text. The record is the truth.
@@ -529,7 +549,8 @@ record write, which is where the 10 per session and 100 per host limits refuse, 
 the poller only trims. A merge, a close, ten readings that find nothing, or an archived session end a
 watch. A plugin older than this one rewrites the record without `watch`.
 
-The guidance on when to call `needs_user` and `work_link`, and when to watch, lives in the system prompt
+The guidance on when to call `needs_user` (only for something the user really needs to read or do, never a question, progress or a decision the agent goes ahead on) and `edit_work_items`, when to watch, and not to repeat the
+items' URLs in a reply, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
 same bytes in the same place, so OpenCode's background summary keeps reading the main turn's prompt
@@ -537,8 +558,9 @@ cache; generate and title requests get none. The same hooks add the task line ("
 task items short and plain. Update regularly.") to every request that has OpenCode's `todowrite` tool,
 subagents included.
 
-The TUI part adds Needs you, Links and Repository sections to the session sidebar, polling
-`work.state` every 30 seconds while it shows a session with links or a repository.
+The TUI part adds Attention, Links and Repository sections to the sidebar of a root session, polling
+`work.state` every 30 seconds while it shows a session with links or a repository. A subagent's sidebar
+has none of them.
 
 ## Delegation tools
 
@@ -548,9 +570,9 @@ These read, wait, cancel and archive tools are Code Mode tools, not direct ones.
 `src/delegation-catalog/register.ts`). An agent calls them inside `execute`, for example
 `await tools.delegation.subagent_wait({ group })`; the plugin's tools return JSON text to parse.
 Each moved tool keeps its bare permission action (`subagent_wait`, …) as its `permission` option, so an
-existing deny rule still hides it and refuses it, and is `pinned`: OpenCode inlines catalog entries
-only up to a token budget and leaves the rest to `search`, so an unpinned tool can drop out of a busy
-session's instructions (`src/delegation-catalog/code-mode-catalog.e2e.test.ts`). An
+existing deny rule still hides it and refuses it, and is `pinned`: since OpenCode 2.6.0 the catalog
+lists only pinned tools with a signature and leaves every other tool to `search`
+(`src/delegation-catalog/code-mode-catalog.e2e.test.ts`). An
 Agent that denies `execute` is listed the same tools directly, as `delegation_subagent_wait`
 and so on, so tool descriptions and attention notices name both spellings
 (`tools.delegation.subagent_wait` inside `execute`, `delegation_subagent_wait` when `execute` is
@@ -646,6 +668,25 @@ which in OpenCode 2.2.6 means switching the Claude Agent connection. Examples ar
 list saved before this launcher or a model added since. Two external connections alternate,
 so a second "Claude Agent" connection appears after the first check.
 
+### Claude launcher binary
+
+Every Claude launch runs `src/accounts/claude/launcher.ts` in a process of its own, through a short
+script (`wrapper.ts`) that `OPENCODE_CLAUDE_PATH` names. As source that is a Bun start per launch
+(about 80 ms of CPU and 57 ms of wall time with a warm transpile cache on a quiet host); the AOT
+`claude-launcher` that `scripts/build-binaries.ts` builds from the same file takes 12 ms and 15 ms
+(`scripts/bench/process-start.ts` measures both). The script runs the binary when one is installed and current,
+else the source as before. The lookup is `mcp-supervise`'s (`src/shared/installed-binary.ts`):
+`HOORSE_CLAUDE_LAUNCHER_BINARY` if set (authoritative; a missing file means source), else
+`~/.local/bin/claude-launcher`, the `Hoorse Beta.app` / `Hoorse.app` bundle's `Contents/MacOS/claude-launcher`
+(or `claude-launcher-<platform>-<arch>`), or the checkout's `artifacts/claude-launcher-<platform>-<arch>`.
+
+A binary counts as current when `claude-launcher --hoorse-launcher-stamp` prints this checkout's stamp
+(`launcher-binary.ts`): a hash of the launcher's source files and the cc-proxy pin it bundles. A binary built
+from other source never runs, so editing the launcher in a live checkout takes effect at the next reload, as it
+did before the binary existed. The script's `# launcher:` comment line says which one it chose and why; a reload
+rewrites the kept script when the choice changes. The binary does not need `BUN_BE_BUN`, which an AOT OpenCode
+cannot provide.
+
 Plugin options for Claude:
 
 | Option                 | Default                                            | Purpose                                                                                                                                  |
@@ -697,7 +738,8 @@ access in that process.
 Set context windows per model with native `providers.<provider>.models.<model>.limit.context`
 in `opencode.jsonc`; aliases and newly discovered models need their own entries. In isolated
 OpenCode 2.2.7 tests, context-only retained existing input and output limits after discovery.
-For Claude models whose native
+Claude models need no entry: OpenCode 2.6 caps their window at 432,000 itself (automatic compaction near
+367,200), and a pin would override that cap. If a Claude model does get an entry whose native
 output limit is known to be zero, set `limit.output: 0` too: before Claude's discovery finishes,
 a context-only entry can temporarily use OpenCode's default output limit instead.
 
@@ -743,8 +785,7 @@ not parse cc-proxy's exit-75 stderr countdown and cannot replace the durable rec
 Plugin-internal inputs carry `opencodeImprovedInput: { type: "automatic", kind }`
 provenance and **never** reset a spent budget: scheduled wakes, completion/attention
 and child-input notices, and any other plugin
-injection. Native `metadata.automation` and legacy `metadata.schedule` are always automatic; the prompt hook stamps
-that provenance before checking the reset boundary. Unknown reserved provenance is
+injection. Native `metadata.automation` and legacy `metadata.schedule` are always automatic. Unknown reserved provenance is
 non-resetting. Explicit parent work carries `type: "parent-work"`; unmarked native
 prompts remain the direct-user path. Synthetic execution alone does not grant a
 fresh budget.
@@ -755,8 +796,10 @@ automation owned by and targeting the stopped session. Clients read its active `
 `/api/experimental/automation?sessionID=…`; unrelated automations are not recovery.
 OpenCode migrates live plain-prompt schedules with the same name, prompt and owner/target,
 renaming `sch_…` to `aut_…`; the plugin reads old pointers with the new ID. Finished schedules
-are not migrated. OpenCode admits the wake as a user-type message with `metadata.automation`,
-and its text explicitly identifies
+are not migrated. Since 2.6.0 OpenCode admits the wake as a synthetic message
+(`metadata.source: "automation"` beside `metadata.automation`), which runs no prompt hook: the first
+`experimental.step` of the execution it starts claims it from the inbox, and reconciliation reads the
+newer of the latest prompt and the latest automation wake. Its text explicitly identifies
 automatic recovery—not a new user request. New prompts, archive/delete and a subsequent
 execution that finishes without renewing recovery cancel the pending wake. **An idle native Stop emits no event:**
 clients must delete the owned automation before calling interrupt, and invalidate

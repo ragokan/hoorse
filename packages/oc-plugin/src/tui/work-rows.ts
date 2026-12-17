@@ -31,7 +31,7 @@ export interface Segment {
 }
 /** What a click on the row does. */
 export type RowAction =
-  | { kind: "need"; sessionID: string; needID: string; own: boolean }
+  | { kind: "need"; sessionID: string; needID: string }
   | { kind: "session"; sessionID: string }
   | { kind: "url"; url: string };
 export interface Row {
@@ -44,7 +44,7 @@ export interface Section {
   title: string;
   rows: Row[];
 }
-/** A Needs you row before layout: a `needs_user` item or a native item. */
+/** An Attention row before layout: a `needs_user` item or a native item. */
 export interface NeedEntry {
   key: string;
   /** The text after the dot; the caller adds "Permission · ", "Question · " or "Error · ". */
@@ -76,7 +76,7 @@ export function truncate(text: string, width: number): string {
   return out + "…";
 }
 
-/** `now`, `2m`, `12m`, `3h`, `2d`: the age a Needs you row shows at its right. */
+/** `now`, `2m`, `12m`, `3h`, `2d`: the age an Attention row shows at its right. */
 export function ageText(created: number, now: number): string {
   const seconds = Math.max(0, Math.floor((now - created) / 1000));
   if (seconds < 60) return "now";
@@ -214,7 +214,7 @@ function shownTitleOf(left: readonly Segment[]): string {
   return left.at(-1)?.text ?? "";
 }
 
-/** Needs you rows: the session's `needs_user` items and native pending items, oldest first. */
+/** Attention rows: the session's `needs_user` items and native pending items, oldest first. */
 export function needsSection(entries: readonly NeedEntry[], now: number): Section | null {
   if (!entries.length) return null;
   const ordered = entries.toSorted((a, b) => a.created - b.created);
@@ -234,7 +234,7 @@ export function needsSection(entries: readonly NeedEntry[], now: number): Sectio
       action: entry.action,
     };
   });
-  return { id: "needs", title: "Needs you", rows };
+  return { id: "needs", title: "Attention", rows };
 }
 
 /** The needs_user items of a record as NeedEntry rows for this session. */
@@ -248,7 +248,7 @@ export function needEntries(
       key: need.id,
       title: need.title,
       created: need.created,
-      action: { kind: "need", sessionID, needID: need.id, own: true } as RowAction,
+      action: { kind: "need", sessionID, needID: need.id } as RowAction,
     })),
     ...native,
   ];
@@ -438,7 +438,7 @@ export interface WorkSectionsInput {
 }
 
 /**
- * The Work part of the sidebar: Needs you, Links, Repository (when present). State is null before
+ * The Work part of the sidebar: Attention, Links, Repository (when present). State is null before
  * the first work.state answer; the stored titles and no status show until it arrives.
  */
 export function workSections(input: WorkSectionsInput): Section[] {

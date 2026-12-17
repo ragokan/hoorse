@@ -307,6 +307,23 @@ test("offline: a notice replaces the actions, the field is disabled, and nothing
   }
 });
 
+test("a success line goes when the host disconnects and does not return with the connection", async () => {
+  const app = await openBox();
+  try {
+    await app.type("id:git-commit-message", "Tune backoff cap");
+    await app.waitUntil(() => app.enabled("id:git-commit-submit"));
+    await app.press("id:git-commit-submit");
+    await app.waitUntil(() => app.shows("id:git-commit-success"));
+    await app.host.send("git.link", { status: "offline" });
+    await app.waitUntil(() => !app.shows("id:git-commit-success"));
+    await app.host.send("git.link", { status: "online" });
+    await app.waitUntil(() => app.enabled("id:git-commit-message"));
+    expect(app.shows("id:git-commit-success")).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
 async function openPageOffline(): Promise<App> {
   const app = await open(ENTRY, MAC);
   await app.waitFor("id:git-commit-summary");

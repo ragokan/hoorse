@@ -271,9 +271,9 @@ test("a typed folder ending in / works for Open this path and Use this parent", 
   app.dispose();
 });
 
-// The daemon refuses a "~" spelling when a folder is opened ("Folders must be absolute, normalized
-// paths"), so a typed home-relative path expands against the HOST's home, which the flow reads off a
-// "~" search only when a "~" path is typed.
+// A typed home-relative path expands against the HOST's home, which the flow reads off a "~" search
+// only when a "~" path is typed. A host that cannot answer that search in time (empty at its deadline)
+// leaves the path as typed, and the daemon expands it when the folder is opened.
 const homeLookups = (app: App) => calls(app).filter((call) => call.method === "SUGGEST" && call.body?.query === "~").length;
 
 async function typeHomePath(storage: Record<string, string>, typed: string) {
@@ -320,6 +320,17 @@ test("Open this path expands a ~ path itself when the home lookup had failed", a
   await app.keyboard.press("enter");
   await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
   expect(homeLookups(app)).toBe(2);
+  app.dispose();
+});
+
+test("a ~ path opens when the host answers every search empty: the daemon expands it", async () => {
+  const app = await typeHomePath({ "@hoorse:dev/add-project-home": "empty" }, "~/code/");
+  await app.waitUntil(() => homeLookups(app) >= 1);
+  // No home and no suggestion: the only row is the path as typed.
+  await app.waitFor(pathRow("~/code"));
+  await app.keyboard.press("enter");
+  await waitForRoute(app, { kind: "new", hostId: "local", folder: `${HOME}/code` });
+  expect(app.texts()).not.toContain("Folders must be absolute, normalized paths");
   app.dispose();
 });
 
@@ -416,7 +427,7 @@ async function ready(app: App) {
 }
 
 test("Welcome on native shows the GitHub link and goes to the compact Settings list", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-route": "welcome", "@hoorse:dev/add-project-hosts": "none" },
   });
@@ -437,7 +448,7 @@ test("Welcome on native shows the GitHub link and goes to the compact Settings l
 
 test("compact (Android phone & iPad Split View): CompactHeader, full-width tile, no Browse/footer hints", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",
@@ -476,7 +487,7 @@ test("compact (Android phone & iPad Split View): CompactHeader, full-width tile,
 });
 
 test("Add project on a phone is a bottom sheet over the lower part of the window, not a panel under the top", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-hosts": "both", "@hoorse:dev/add-project-browse": `${HOME}/notes` },
   });
@@ -492,7 +503,7 @@ test("Add project on a phone is a bottom sheet over the lower part of the window
 
 test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer hints", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",
@@ -526,10 +537,10 @@ test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer
 test("weights: regular text in Open project and the flow is 450", async () => {
   const app = await openScreen();
   await app.waitFor("text:Add a project");
-  expect(app.spanStyle("text:Add a project").fontWeight).toBe(450);
-  expect(app.spanStyle("text:Open a folder on your machine").fontWeight).toBe(450);
+  expect(app.spanStyle("text:Add a project").fontWeight).toBe(400);
+  expect(app.spanStyle("text:Open a folder on your machine").fontWeight).toBe(400);
   await app.press("id:open-project-submit");
   await app.waitFor("id:add-project-flow-page-method");
-  expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(450);
+  expect(app.spanStyle("id:add-project-flow-title >> text:Add project").fontWeight).toBe(400);
   app.dispose();
 });

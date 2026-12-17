@@ -67,9 +67,9 @@ export function hasFirstResponse(messages: readonly MessageInfo[]): boolean {
   );
 }
 
-/** `clientArchiveQuestion` for one session: asks when work stops or subagents go with it. */
-export async function confirmSessionArchive(sessionID: string, inspection: ArchiveInspectionLike | undefined): Promise<boolean> {
-  const question = inspectionArchiveQuestion([sessionID], inspection);
+/** `clientArchiveQuestion` for one session: asks only when running work would stop. */
+export async function confirmSessionArchive(inspection: ArchiveInspectionLike | undefined): Promise<boolean> {
+  const question = inspectionArchiveQuestion(inspection);
   return question ? confirmDialog(question) : true;
 }
 
@@ -97,7 +97,7 @@ export function registerSideChatTabKind(): () => void {
       const host = untracked(tabCore)?.host(target.hostId);
       if (!host) throw new Error("The session folder is not available.");
       if (!host.connected()) throw new Error("This host is currently read only.");
-      return host.closeSideChat(target.ownerSessionID, target.sessionID, (inspection) => confirmSessionArchive(target.sessionID, inspection));
+      return host.closeSideChat(target.ownerSessionID, target.sessionID, (inspection) => confirmSessionArchive(inspection));
     },
     render: (props) => (
       <SideChatPanel scope={props.scope} target={props.target} parentSessionId={untracked(() => props.target().ownerSessionID)} active={props.active} />
@@ -452,11 +452,6 @@ export function ManagedSideChatActions(props: {
     <If when={found()}>
       {() => (
         <View class="px-4" testID="managed-side-chat-actions">
-          <View class="border-b border-border px-3 py-1">
-            <UiText size="sm" color="foreground-muted" numberOfLines={1}>
-              From the last completed turn
-            </UiText>
-          </View>
           <If when={found()?.answer}>
             {() => (
               <View>

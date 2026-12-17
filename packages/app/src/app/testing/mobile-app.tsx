@@ -11,16 +11,23 @@ import { SidebarSlot } from "../layout/slots";
 import { navigate } from "../navigation/router";
 import { configureLeaveApp } from "../platform/leave-app";
 import { HoorseApp } from "../root";
+import { readJson } from "../storage";
 import { Pressable, toast } from "../ui";
 
 const HELD = { hostId: "local", sessionId: "ses_fx_running" };
 const OTHER = { hostId: "local", sessionId: "ses_fx_done" };
 
+// A test says the home app started the app with the stored flag, as Android's `startedFromHome` would: the app then registers no
+// Back listener at the root of Back and the system leaves (`leaves:N` stays 0, `app.back()` finds nothing to go back from).
+const STARTED_FROM_HOME_KEY = "@test:started-from-home";
 const leaves = signal(0);
 configureLeaveApp({
   async moveTaskToBack() {
     leaves.set(leaves() + 1);
     return true;
+  },
+  async startedFromHome() {
+    return (await readJson(STARTED_FROM_HOME_KEY)) === true;
   },
 });
 

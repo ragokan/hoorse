@@ -2,7 +2,7 @@ import { Image, type StyleProp, type ViewStyle } from "nsh";
 import type { ColorToken } from "../text";
 import { FILLED_VARIANTS, ICON_ASSETS, type IconName, type IconStrokeWidth, STROKE_VARIANTS } from "./registry";
 
-export { CUSTOM_ICON_NAMES, FILLED_VARIANTS, type IconName, type IconStrokeWidth, LUCIDE_ICON_NAMES } from "./registry";
+export { CUSTOM_ICON_NAMES, type IconName, type IconStrokeWidth, LUCIDE_ICON_NAMES } from "./registry";
 
 /** Glyph sizes in pointer values. */
 export const ICON_SIZE = { xs: 12, sm: 14, md: 16, lg: 20 } as const;

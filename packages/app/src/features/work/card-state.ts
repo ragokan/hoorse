@@ -1,7 +1,7 @@
 // What the user did to a session's Work card, kept per session on this device: whether the column is
-// hidden, and which link rows are unfolded. A session with no saved choice follows the per-device
-// default (the last choice made on this device, `@hoorse:work-card/card-hidden`). Not saved: an open
-// popover or the phone sheet, which are transient overlays (docs/work-card.md#kept-state).
+// hidden, and which link rows are unfolded. A session with no saved choice shows the column; hiding
+// it applies to that session only. Not saved: an open popover or the phone sheet, which are transient
+// overlays (docs/work-card.md#kept-state).
 //
 // Storage is NSH Storage (asynchronous), so the store hydrates after launch. `workCardStateReady()`
 // turns true when the saved state has landed; the shell draws no card, column or button before that, so
@@ -11,7 +11,6 @@
 // WORK_CARD_STATE_LIMIT sessions are kept, the longest unchanged dropped first.
 import { signal, Storage, untracked } from "nsh";
 
-export const WORK_CARD_HIDDEN_KEY = "@hoorse:work-card/card-hidden";
 export const WORK_CARD_STATE_KEY = "@hoorse:work-card/session-state";
 /** Sessions whose card state is kept; the longest unchanged beyond this are dropped. */
 export const WORK_CARD_STATE_LIMIT = 500;
@@ -81,9 +80,9 @@ export function serializeWorkCardState(state: WorkCardStateMap): string {
 export interface WorkCardStateStore {
   /** The saved state has landed (or there is none). Reactive. */
   ready(): boolean;
-  /** Whether the column is hidden for the session: its own choice, else the device default. Reactive. */
+  /** Whether the column is hidden for the session: its own saved choice. Reactive. */
   hidden(hostId: string, sessionId: string): boolean;
-  /** Hides or shows the session's column, and makes that the device default for sessions with no choice. */
+  /** Hides or shows the session's column; saved for that session. */
   setHidden(hostId: string, sessionId: string, hidden: boolean): void;
   /** The session's unfolded link refs. Reactive. */
   unfolded(hostId: string, sessionId: string): ReadonlySet<string>;
@@ -100,19 +99,13 @@ export function createWorkCardStateStore(
   waitMs: number = WORK_CARD_STATE_WAIT_MS,
 ): WorkCardStateStore {
   const state = signal<WorkCardStateMap>(new Map());
-  const device = signal(false);
   const ready = signal(false);
   /** Keys changed before the read landed: their value wins over the saved one. */
   const touched = new Set<string>();
-  /** The device default's value once a choice or a change event set it before the read landed. */
-  let deviceEarly: { value: boolean; chosen: boolean } | undefined;
   let hydrated = false;
 
   const persist = () => {
     void storage.setItem(WORK_CARD_STATE_KEY, serializeWorkCardState(untracked(state))).catch(() => {});
-  };
-  const persistDevice = (value: boolean) => {
-    void storage.setItem(WORK_CARD_HIDDEN_KEY, value ? "true" : "false").catch(() => {});
   };
 
   /** Writes a session's entry as the most recently changed (or removes it when nothing is chosen). */
@@ -139,7 +132,6 @@ export function createWorkCardStateStore(
   setTimeout(() => ready.set(true), waitMs);
   void (async () => {
     const saved = parseWorkCardState(await read(WORK_CARD_STATE_KEY));
-    const deviceRaw = await read(WORK_CARD_HIDDEN_KEY);
     const own = untracked(state);
     // What was chosen before the read landed goes last, over what was saved.
     const merged = new Map(saved);
@@ -150,8 +142,6 @@ export function createWorkCardStateStore(
       else merged.delete(key);
     }
     hydrated = true;
-    if (!deviceEarly) device.set(deviceRaw === "true");
-    else if (deviceEarly.chosen) persistDevice(deviceEarly.value);
     state.set(trimWorkCardState(merged, limit));
     ready.set(true);
     if (touched.size) persist();
@@ -160,10 +150,7 @@ export function createWorkCardStateStore(
 
   try {
     storage.onChange?.((key, value) => {
-      if (key === WORK_CARD_HIDDEN_KEY) {
-        if (!hydrated) deviceEarly = { value: value === "true", chosen: false };
-        device.set(value === "true");
-      } else if (key === WORK_CARD_STATE_KEY && hydrated) {
+      if (key === WORK_CARD_STATE_KEY && hydrated) {
         state.set(parseWorkCardState(value));
       }
     });
@@ -173,13 +160,8 @@ export function createWorkCardStateStore(
 
   return {
     ready: () => ready(),
-    hidden: (hostId, sessionId) => state().get(workCardKey(hostId, sessionId))?.hidden ?? device(),
-    setHidden: (hostId, sessionId, hidden) => {
-      update(workCardKey(hostId, sessionId), (current) => ({ ...current, hidden }));
-      device.set(hidden);
-      if (hydrated) persistDevice(hidden);
-      else deviceEarly = { value: hidden, chosen: true };
-    },
+    hidden: (hostId, sessionId) => state().get(workCardKey(hostId, sessionId))?.hidden ?? false,
+    setHidden: (hostId, sessionId, hidden) => update(workCardKey(hostId, sessionId), (current) => ({ ...current, hidden })),
     unfolded: (hostId, sessionId) => {
       const open = state().get(workCardKey(hostId, sessionId))?.open;
       return open?.length ? new Set(open) : NO_REFS;
@@ -208,7 +190,7 @@ const store = createWorkCardStateStore(nshStorage());
 
 /** The saved Work card state has landed; the shell draws the card only after. Reactive. */
 export const workCardStateReady = (): boolean => store.ready();
-/** Whether the session's Work card column is hidden (its own choice, else this device's last). Reactive. */
+/** Whether the session's Work card column is hidden by its own saved choice. Reactive. */
 export const cardHidden = (hostId: string, sessionId: string): boolean => store.hidden(hostId, sessionId);
 /** Hides or shows the session's column; saved. */
 export const setCardHidden = (hostId: string, sessionId: string, hidden: boolean): void => store.setHidden(hostId, sessionId, hidden);

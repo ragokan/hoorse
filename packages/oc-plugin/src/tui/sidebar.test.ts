@@ -75,6 +75,8 @@ function fakeContext(
       },
     ],
     cost: 1.5,
+    // The session's own spend; `cost` above is its family's, as `data.session.cost` answers for a root.
+    info: { cost: 1.5 } as { cost: number; parentID?: string },
   };
   const context = {
     location: { directory: "/work" },
@@ -123,12 +125,11 @@ function fakeContext(
         model: { list: () => [{ providerID: "p", id: "m", limit: { context: 200000 } }] },
       },
       session: {
-        get: () => ({ location: { directory: "/work" } }),
+        get: () => ({ location: { directory: "/work" }, ...session.info }),
         message: { list: () => session.messages },
         cost: () => session.cost,
         permission: { list: () => [] },
         form: { list: () => [] },
-        family: () => ["ses_1"],
       },
     },
     attention: { notify: async () => ({ ok: true, notification: false, sound: false }) },
@@ -173,6 +174,50 @@ test("with the built-in Context off, Context and then Usage come first in the si
     ["Usage", "Claude     5h %29 / 7d [warning:%80]", "OpenDesign 5h %12 / 7d %40"],
   ]);
   // Nothing about the session's Work, so the always-on prepend is just the old two sections.
+  stop();
+});
+
+test("the Context copy adds OpenCode 2.6.0's cache hit and a root's subagent spend", async () => {
+  const fake = fakeContext([down]);
+  fake.session.messages = [
+    {
+      id: "a1",
+      type: "assistant",
+      tokens: { input: 3000, output: 345, reasoning: 0, cache: { read: 9000, write: 0 } },
+      model: { providerID: "p", id: "m" },
+    },
+  ];
+  // The family spent $1.50, the root itself $1.20.
+  fake.session.info = { cost: 1.2 };
+  const stop = registerUsageSidebar(fake.context, dom, { contextReplaced: () => true });
+  await Bun.sleep(0);
+  const context = () => mount(fake.claims[0]!)!().map(lines)[0];
+  expect(context()).toEqual([
+    "Context",
+    "12,345 tokens",
+    "6% used",
+    "75% cached",
+    "$1.50 spent",
+    "$0.30 subagents",
+  ]);
+  // A child's cost is its own, so it shows no subagent line; a step that read no cache is a cold start.
+  fake.session.info = { cost: 1.5, parentID: "ses_root" };
+  fake.session.messages = [
+    ...fake.session.messages,
+    {
+      id: "a2",
+      type: "assistant",
+      tokens: { input: 12000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } },
+      model: { providerID: "p", id: "m" },
+    },
+  ];
+  expect(context()).toEqual([
+    "Context",
+    "12,345 tokens",
+    "6% used",
+    "cold start · 0% cached",
+    "$1.50 spent",
+  ]);
   stop();
 });
 

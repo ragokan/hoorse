@@ -1,5 +1,7 @@
-// The Work card's Needs you rows: open needs_user items, pending questions, forms and permissions
-// and the last run stopped on an error, across the session and its native descendants. Pure.
+// The Work card's Attention rows: open needs_user items, pending questions, forms and permissions
+// and the last run stopped on an error, of the card's own session, plus the pending permissions and
+// forms of its native subagents (what only the user can answer; a subagent's needs_user items and
+// failed runs are not listed). Pure.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 import type { FormInfo, PermissionRequest, SessionInfo } from "../../core";
 import { readWork } from "@hoorse/protocol/work";
@@ -14,11 +16,14 @@ export type NeedJump =
 export interface Need {
   key: string;
   kind: NeedKind;
-  /** The session it belongs to (this one or a descendant). */
+  /** The session it belongs to (the card's, or a subagent's for a pending permission or form). */
   sessionID: string;
   /** needs_user: its title. permission: the command or pattern. question/form: its first question or title. error: the error's message, one line. */
   title: string;
-  /** needs_user only. */
+  /**
+   * The message under the title, one line (the row clamps it to two). needs_user: its detail. permission: OpenCode's message for the
+   * request. question/form: the description of the field the title came from. None for an error.
+   */
   detail?: string;
   /** The subagent's title when sessionID is not the card's session. */
   source?: string;
@@ -36,25 +41,24 @@ export interface FailedRun {
   since: number;
 }
 
-/** One member of the session family: the session or a native descendant, with its pending inputs. */
+/** A session with its pending inputs: the card's own, or one of its subagents. */
 export interface NeedSession {
   session: SessionInfo;
   permissions?: readonly PermissionRequest[];
   forms?: readonly FormInfo[];
-  /** Set when this member's last run stopped on an error (its closing idle message). */
+  /** Set when the session's last run stopped on an error (its closing idle message). */
   error?: FailedRun | null;
-}
-
-export interface CollectNeedsInput {
-  /** The card's session. */
-  sessionID: string;
-  /** The session and its native descendants, in any order. */
-  members: readonly NeedSession[];
 }
 
 /** One line, trimmed: error messages and form titles may carry line breaks. */
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+/** `{ detail }` for a text with something in it, else nothing: a need without a message stays one line. */
+function withDetail(text: unknown): { detail?: string } {
+  const detail = typeof text === "string" ? oneLine(text) : "";
+  return detail ? { detail } : {};
 }
 
 /** The first question of a form: the first field's title (or its description, then key), else the form's title. */
@@ -67,6 +71,14 @@ function formTitle(form: FormInfo): string {
   return title || "Question";
 }
 
+/** The description of the field a form's title comes from, when that field has a title of its own. */
+function formDetail(form: FormInfo): unknown {
+  for (const field of form.fields) {
+    if ("title" in field && typeof field.title === "string" && oneLine(field.title)) return "description" in field ? field.description : undefined;
+  }
+  return undefined;
+}
+
 /** A permission's command or pattern: metadata.command, else its first resource, else its action. */
 function permissionTitle(request: PermissionRequest): string {
   const command = request.metadata?.command;
@@ -76,18 +88,16 @@ function permissionTitle(request: PermissionRequest): string {
   return oneLine(request.action) || "Permission";
 }
 
-function needsUser(sessionID: string, member: NeedSession, cardSessionID: string, out: Need[]): void {
+function needsUser(member: NeedSession, out: Need[]): void {
   const record = readWork(member.session);
   if (!record) return;
-  const source = member.session.id !== cardSessionID ? member.session.title : undefined;
   for (const need of record.needs) {
     out.push({
       key: `needs_user:${member.session.id}:${need.id}`,
       kind: "needs_user",
       sessionID: member.session.id,
       title: oneLine(need.title),
-      ...(need.detail ? { detail: need.detail } : {}),
-      ...(source ? { source } : {}),
+      ...withDetail(need.detail),
       since: need.created,
       jump: { kind: "message", sessionID: member.session.id, messageID: need.messageID, callID: need.callID },
       needID: need.id,
@@ -95,9 +105,8 @@ function needsUser(sessionID: string, member: NeedSession, cardSessionID: string
   }
 }
 
-function pendingInputs(sessionID: string, member: NeedSession, cardSessionID: string, out: Need[]): void {
-  const own = member.session.id === cardSessionID;
-  // A pending input of a descendant is reached by opening that session; this session's sits in the dock.
+function pendingInputs(member: NeedSession, own: boolean, out: Need[]): void {
+  // The card's own pending input sits in the dock; a subagent's is reached by opening that session.
   const jump: NeedJump = own ? { kind: "dock" } : { kind: "session", sessionID: member.session.id };
   const source = own ? undefined : member.session.title;
   // Pending inputs carry no timestamp of their own: the run that asked for them is the closest anchor.
@@ -108,6 +117,7 @@ function pendingInputs(sessionID: string, member: NeedSession, cardSessionID: st
       kind: "permission",
       sessionID: member.session.id,
       title: permissionTitle(request),
+      ...withDetail(request.message),
       ...(source ? { source } : {}),
       since,
       jump,
@@ -120,6 +130,7 @@ function pendingInputs(sessionID: string, member: NeedSession, cardSessionID: st
       kind,
       sessionID: member.session.id,
       title: formTitle(form),
+      ...withDetail(formDetail(form)),
       ...(source ? { source } : {}),
       since,
       jump,
@@ -127,31 +138,31 @@ function pendingInputs(sessionID: string, member: NeedSession, cardSessionID: st
   }
 }
 
-function failedRun(member: NeedSession, cardSessionID: string, out: Need[]): void {
+function failedRun(member: NeedSession, out: Need[]): void {
   const error = member.error;
   if (!error) return;
   const title = oneLine(error.message);
   if (!title) return;
-  const source = member.session.id !== cardSessionID ? member.session.title : undefined;
   out.push({
     key: `error:${member.session.id}:${error.messageID}`,
     kind: "error",
     sessionID: member.session.id,
     title,
-    ...(source ? { source } : {}),
     since: error.since,
     jump: { kind: "message", sessionID: member.session.id, messageID: error.messageID },
   });
 }
 
-/** Every open need of the session family, oldest first; ties keep a stable order by key. */
-export function collectNeeds(input: CollectNeedsInput): Need[] {
+/**
+ * Every open need of the session and the pending permissions and forms of its subagents, oldest first;
+ * ties keep a stable order by key.
+ */
+export function collectNeeds(member: NeedSession, subagents: readonly NeedSession[] = []): Need[] {
   const out: Need[] = [];
-  for (const member of input.members) {
-    needsUser(input.sessionID, member, input.sessionID, out);
-    pendingInputs(input.sessionID, member, input.sessionID, out);
-    failedRun(member, input.sessionID, out);
-  }
+  needsUser(member, out);
+  pendingInputs(member, true, out);
+  failedRun(member, out);
+  for (const subagent of subagents) pendingInputs(subagent, false, out);
   out.sort((a, b) => (a.since !== b.since ? a.since - b.since : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return out;
 }

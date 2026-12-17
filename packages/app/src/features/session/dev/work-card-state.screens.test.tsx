@@ -63,6 +63,29 @@ test("desktop: an unfolded link and a hidden column across a refresh", async () 
   await shot(app, "desktop-04-hidden-after-refresh");
 }, 180_000);
 
+test("desktop: hiding the column in one session leaves another session with no saved choice showing it", async () => {
+  let saved: Record<string, string> = {};
+  {
+    using app = await desktop();
+    await app.waitFor("id:work-column >> id:work-card");
+    await app.press("id:header-work-button");
+    await app.waitUntil(() => app.count("id:work-column") === 0);
+    await app.hover("id:workspace-header-title");
+    await shot(app, "desktop-05-session-a-hidden");
+    await app.wait(400);
+    saved = kept(app);
+  }
+  using other = await openWork(
+    { ...MAC_1280, storage: { [WORK_ROUTE_KEY]: WORK_IDS.noGh, ...SIDEBAR_220, ...windowAt(1280, 720), ...saved } },
+    MAC_1280,
+  );
+  await other.waitFor("id:header-work-button");
+  await other.wait(1000);
+  await other.hover("id:workspace-header-title");
+  await shot(other, "desktop-06-session-b-after-hide");
+  expect(other.count("id:work-column")).toBe(1);
+}, 180_000);
+
 async function openSheet(app: App) {
   await app.waitFor("id:session-header >> id:compact-header");
   await app.press("id:workspace-header-menu-trigger");

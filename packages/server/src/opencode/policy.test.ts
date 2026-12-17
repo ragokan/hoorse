@@ -18,7 +18,7 @@ mock.module("node:fs/promises", () => ({
     return actualRealpath(...args);
   },
 }));
-const { checkFolder, withholdPrivatePatches } = await import("./policy.js");
+const { checkFolder, prepareCall, withholdPrivatePatches } = await import("./policy.js");
 type CallPolicy = import("./policy.js").CallPolicy;
 
 const policy: CallPolicy = { rpcMethods: {}, controlFolder: "/nonexistent", protectedPaths: [] };
@@ -115,3 +115,56 @@ test.skipIf(process.getuid?.() === 0)(
     }
   },
 );
+
+// Add project's typed `~/path` reaches the daemon as typed: the app can learn the host's home only from
+// a directory search, which a loaded host answers empty after its deadline.
+test("location.get takes ~ as the host's home, and no other route does", async () => {
+  const home = await mkdtemp(join(tmpdir(), "folder-policy-"));
+  const previousHome = process.env.HOME;
+  process.env.HOME = home;
+  const call = (path: string, directory: string) =>
+    prepareCall(
+      policy,
+      ["session.read", "files.read"],
+      {
+        type: "opencode.call.request",
+        requestId: "r",
+        method: "GET",
+        path,
+        query: { "location[directory]": directory },
+      },
+      () => {},
+    );
+  try {
+    await mkdir(join(home, "code/app"), { recursive: true });
+    for (const typed of ["~", "~/", "~/code/app", "~/code/app/"]) {
+      const folder = typed.startsWith("~/code") ? join(home, "code/app") : home;
+      const prepared = await call("/api/location", typed);
+      expect(prepared.folder).toBe(folder);
+      expect(new URLSearchParams(prepared.target.split("?")[1]).get("location[directory]")).toBe(
+        folder,
+      );
+    }
+    // The expanded folder is checked like any other.
+    await expect(call("/api/location", "~/code/missing")).rejects.toMatchObject({
+      code: "bad_request",
+      message: OPENCODE_FOLDER_MISSING_MESSAGE,
+    });
+    // Another user's home, and the other routes, still take absolute folders only.
+    for (const [path, typed] of [
+      ["/api/location", "~other/code/app"],
+      ["/api/vcs/status", "~/code/app"],
+    ] as const)
+      await expect(call(path, typed)).rejects.toMatchObject({
+        code: "bad_request",
+        reason: "folder_not_normalized",
+      });
+    expect((await call("/api/vcs/status", join(home, "code/app"))).folder).toBe(
+      join(home, "code/app"),
+    );
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});

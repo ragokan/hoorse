@@ -168,7 +168,9 @@ that registry. Raw metadata mutation, credential export, secret config and nativ
 terminal routes (including plain `pty.*`) are refused; Hoorse has no terminals.
 
 Native file reads require an existing absolute normalized folder and a confined path,
-including resolved symlinks. The tunnel must block private names such as `service.json` (the
+including resolved symlinks. `location.get` alone also takes `~` and `~/path`, which the daemon
+expands against its own home before the folder checks, the hidden-folder scope and the forward
+(Add project sends the path as typed). The tunnel must block private names such as `service.json` (the
 OpenCode service registration), `opencode.db` and its WAL/SHM files, `opencode.json[c]` and
 `auth.json`, plus OpenCode state, `~/.hoorse`, the beta's
 `~/.hoorse-beta`, `HOORSE_HOME` and configured protected roots. Session and VCS diffs blank

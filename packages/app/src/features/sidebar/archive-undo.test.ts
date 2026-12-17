@@ -9,6 +9,26 @@ import { archiveSession } from "./actions";
 import type { SidebarState } from "./state";
 
 describe("Archive's Undo", () => {
+  test("archiving a parent whose subagents finished asks nothing, archives the descendants, and Undo restores them all", async () => {
+    const { core, host } = await readyFixtureCore({ streamDelayMs: 1, latencyMs: 0, offlineHost: false });
+    const fake = fixtureTransport(core);
+    const tree = [fixtureIds.parent, fixtureIds.childRunning, fixtureIds.childDone];
+    fake.active.delete(fixtureIds.childRunning);
+    const state = { host: () => host } as unknown as SidebarState;
+
+    await archiveSession(state, testNode(fixtureIds.parent));
+    expect(fake.archived.has(fixtureIds.parent)).toBe(true);
+    expect(tree.every((id) => fake.archived.has(id))).toBe(true);
+    const shown = toast.current();
+    expect(shown?.message).toBe("Archived");
+    expect(shown?.action?.label).toBe("Undo");
+
+    shown!.action!.onPress();
+    // Undo restores the whole archived branch: the parent and every archived descendant, including the child that was already archived.
+    await until(() => [...tree, fixtureIds.archivedChild].every((id) => !fake.archived.has(id)), "the tree back");
+    core.dispose();
+  });
+
   test("archive shows Archived with Undo; Undo brings the session back in its status, unpinned", async () => {
     const { core, host } = await readyFixtureCore({ streamDelayMs: 1, latencyMs: 0, offlineHost: false });
     const fake = fixtureTransport(core);

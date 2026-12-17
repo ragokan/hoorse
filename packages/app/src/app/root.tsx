@@ -6,7 +6,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Application } from "nsh/desktop";
 import { BackHandler } from "nsh/mobile";
 import { isAndroid } from "./platform/form-factor";
-import { leaveApp } from "./platform/leave-app";
+import { leaveApp, systemBacksTask } from "./platform/leave-app";
 import { CoreContext, noteInteraction, type Core } from "../core";
 import { AppearanceProvider } from "../ui/appearance";
 import { ActionKeymap } from "./actions/registry";
@@ -304,13 +304,18 @@ export function ShellServices(props: { hosts: ShellHosts; core?: () => Core | un
   // (MobilePanels.tsx). It leaves the app with its state kept (leaveApp, platform/leave-app.ts). It consumes every
   // press that reaches it, so NSH's own pop of a native stack never runs: the app's one native stack
   // (OrientationFrame's portraitStack) has a single page. A stack with more pages needs its own Back listener.
+  // A task the home app started is left to the system instead: while any listener exists NSH keeps a Back callback in
+  // the window, and with one the system plays no back-to-home animation. So this one goes once the module says the
+  // home app started the activity (systemBacksTask); until it answers, and for any other start, it stays.
   if (isAndroid) {
-    cleanup(
-      BackHandler.on("press", () => {
-        void leaveApp();
-        return true;
-      }),
-    );
+    const off = BackHandler.on("press", () => {
+      void leaveApp();
+      return true;
+    });
+    cleanup(off);
+    void systemBacksTask().then((system) => {
+      if (system) off();
+    });
   }
   startShell(props.hosts);
   installLastSessionReconcile(getCore);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "nsh/test";
 import type { AssistantTool } from "../types";
-import { openCodeToolDetail } from "./tool-detail";
+import { mediaWake, openCodeToolDetail } from "./tool-detail";
 
 function readTool(output: string, offset?: number): AssistantTool {
   return {
@@ -53,5 +53,36 @@ describe("read tool detail", () => {
     }
     expect(constructions).toBe(0);
     expect(detail.type === "read" && detail.content?.startsWith("line 1\nline 2")).toBe(true);
+  });
+});
+
+describe("generated image notice", () => {
+  const notice = (body: string): any => ({
+    id: "msg_job",
+    type: "synthetic",
+    time: { created: 1 },
+    metadata: { source: "generate_image", jobID: "image_1", state: "completed" },
+    text: `<background-result kind="image" id="image_1" state="completed">\n${body}\n</background-result>`,
+  });
+  const paths = (body: string) => (mediaWake(notice(body))?.detail as { paths: string[] } | undefined)?.paths;
+  const read = "Use the read tool on these paths to view the images.";
+
+  test("one saved image", () => {
+    expect(paths("Image request finished. Saved image: /w/cat.png (gw/img).\nUse the read tool on this path to view the image.")).toEqual(["/w/cat.png"]);
+  });
+
+  // OpenCode 2.6.0 saves every image a model returns: the others go beside the first with -1, -2, …
+  test("every saved image, each with its own format, even when a path holds a comma", () => {
+    expect(paths(`Image request finished. Saved 3 images: /w/a, b.png, /w/a, b-1.webp, /w/a, b-2.png (gw/img).\n${read}`)).toEqual([
+      "/w/a, b.png",
+      "/w/a, b-1.webp",
+      "/w/a, b-2.png",
+    ]);
+  });
+
+  test("a list that does not follow the first path's stem reads as no files, so the text shows", () => {
+    const body = `Image request finished. Saved 2 images: /w/a.png, /w/other.png (gw/img).\n${read}`;
+    expect(paths(body)).toEqual([]);
+    expect((mediaWake(notice(body))?.detail as { output?: string }).output).toBe(body);
   });
 });

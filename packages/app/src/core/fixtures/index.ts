@@ -15,6 +15,7 @@ import type { ServerInfo } from "../types";
 import { buildFixture, buildRemoteFixture } from "./data";
 import { FakeTransport, type FakeTransportOptions } from "./fake-transport";
 
+export * from "./builders";
 export * from "./data";
 export * from "./fake-transport";
 export * from "./fake-git";

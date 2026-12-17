@@ -103,7 +103,7 @@ panel around it is the shell's: a column on the Mac and a wide iPad, a bottom sh
 
 | Where | Mac | iPad and Android |
 |---|---|---|
-| Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / Copy path / Preview \| Source row) | 44 tall (`BAR_HEIGHT`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`BAR_HEIGHT`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
+| Pane toolbars (`PaneContentToolbar`: the Files header, a file's size / Copy path / Preview \| Source row) | 44 tall (`TOUCH_TARGET`, as the header), 20 pt buttons, 14 pt glyphs | 44 tall (`TOUCH_TARGET`: one touch target), 44 pt buttons (`IconButton` `compact`), 20 pt glyphs; the trailing padding follows the frame size (`paneContentToolbarTrailingPadding`). Touch sizing applies below 600 pt and on iOS and Android at any width |
 | Tree row actions | right click | a long press (ui `ContextMenu`) selects the row and opens the menu, a sheet on phones (Delete is one 44 pt row); no Reveal in Finder, Open in default app or editors (no desktop host) |
 | Filter field | stays focused | `releaseFilterKeyboard` (`logic/filter-keyboard.ts`): a file opened from the tree or the results first blurs the filter if it has the focus, so its software keyboard goes |
 | Source viewer | the read-only Editor, one per file; a line target is revealed once per request | the same Editor (a tap does not raise the soft keyboard); its sideways scroll reaches the drawer (`ReadOnlyCodeView`) |

@@ -4,7 +4,7 @@ import { describe, type App, expect, open, test } from "nsh/test";
 
 describe("file-views.editor.test", () => {
   async function openPage(): Promise<App> {
-    const app = await open("./FileViewsEntry.tsx", { platform: "macos", width: 1100, height: 1700 });
+    const app = await open("./FileViewsEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1700 });
     await app.waitFor("id:file-views-page");
     await app.waitFor("id:file-view-section");
     await app.waitFor("id:tool-read-section");
@@ -51,7 +51,7 @@ describe("file-views.editor.test", () => {
   });
 
   test("tool code boxes grow with their text to 1,000 rows, then show a 400-row window", async () => {
-    const app = await open("./ToolCodeSizingEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./ToolCodeSizingEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:tool-code-sizing-page");
     await app.waitFor("id:sizing-read-300-section");
     await app.waitFor("id:sizing-read-1200-offset-section");
@@ -80,7 +80,7 @@ describe("file-views.editor.test", () => {
   });
 
   test("a lone carriage return still numbers the read gutter by the Editor's rows", async () => {
-    const app = await open("./ToolCodeCrEntry.tsx", { platform: "macos", width: 1100, height: 800 });
+    const app = await open("./ToolCodeCrEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 800 });
     await app.waitFor("id:tool-code-cr-page");
     await app.waitFor("id:tool-code-editor");
     await app.waitFor("text:export const beta = 2;");
@@ -92,7 +92,7 @@ describe("file-views.editor.test", () => {
   });
 
   test("a 2,000-row read at offset 1 mounts within the ceiling in its past-cap window", async () => {
-    const app = await open("./ToolCodeWindowEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./ToolCodeWindowEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:tool-code-window-read-toggle");
     await app.waitFor("id:tool-code-window-write-toggle");
     const base = app.workCounts().mountItems;
@@ -159,7 +159,7 @@ describe("file-views.platform.test", () => {
   const ENTRY = "./FileViewsEntry.tsx";
 
   async function openPage(platform: "macos" | "ios" | "android") {
-    const app = await open(ENTRY, { platform, width: 1100, height: 2300 });
+    const app = await open(ENTRY, { clock: {}, platform, width: 1100, height: 2300 });
     await app.waitFor("id:file-views-page");
     await app.waitFor("id:file-view-section");
     await app.waitFor("id:tool-read-section");
@@ -197,7 +197,7 @@ describe("file-views.platform.test", () => {
 
 describe("file-views.caret-scroll.test", () => {
   async function openPage(): Promise<App> {
-    const app = await open("./FileCaretEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./FileCaretEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:file-code-editor");
     await app.waitFor("id:tool-code-editor");
     return app;
@@ -301,7 +301,7 @@ describe("file-views.caret-scroll.test", () => {
 
 describe("file-views.perf.test", () => {
   test("a file page and read and write details mount; large files open paged", async () => {
-    const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./FilePerfEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:fileperf-page");
     await app.waitFor("text:/page opens here/");
     await app.waitFor("text:/read opens here/");
@@ -332,7 +332,7 @@ describe("file-views.perf.test", () => {
   // The desktop Source view reads a 20,000-line file as one Editor: the whole file, far past the old page bound,
   // is one view, and only the rows on screen are mounted.
   test("a 20,000-line file reads in one Editor on desktop: one view, only the rows on screen numbered", async () => {
-    const app = await open("./FilePerfEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./FilePerfEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
     await app.waitFor("id:fileperf-page");
     const before = app.workCounts();
     await app.press("id:fileperf-open-20000");

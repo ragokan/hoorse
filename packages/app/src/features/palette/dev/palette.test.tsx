@@ -59,7 +59,7 @@ test("a workspace row's project letter is 12 pt on its 16 pt icon (size × 0.5 +
   await app.waitFor(letter);
   const style = app.spanStyle(letter);
   expect(style.fontSize).toBe(12);
-  expect(style.fontWeight).toBe(550);
+  expect(style.fontWeight).toBe(500);
   app.dispose();
 });
 

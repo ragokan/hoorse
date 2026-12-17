@@ -73,7 +73,7 @@ function hasRunningChild(context: AttentionContext, sessionID: string): boolean 
 }
 
 /**
- * OpenCode 2.5.1's `opencode.notifications` (unchanged from 2.5.0), limited to sessions open in
+ * OpenCode's `opencode.notifications` (unchanged from 2.5.0 through 2.6.0), limited to sessions open in
  * this terminal. The same events, sounds, notifications and deduplication; the failure toast still
  * shows for every session, as OpenCode's does.
  */
@@ -102,7 +102,7 @@ export function alertOpenSessions(context: AttentionContext): () => void {
     context.data.on("permission.asked", (event) => {
       if (permissions.has(event.data.id)) return;
       permissions.add(event.data.id);
-      alert(context, event.data.sessionID, "Permission needs input", "permission");
+      alert(context, event.data.sessionID, "Permission needs you", "permission");
     }),
     context.data.on("permission.replied", (event) => permissions.delete(event.data.requestID)),
     context.data.on("session.execution.started", (event) => {

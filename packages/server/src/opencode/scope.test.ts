@@ -189,6 +189,19 @@ test("a scope refuses a hidden folder's sessions and locations, and drops them f
 
     const location = await read("/api/location", { "location[directory]": hidden });
     expect(location.payload.error?.code).toBe("permission_denied");
+    // Spelled from the host's home, the folder is as hidden: the scope sees it expanded.
+    const previousHome = process.env.HOME;
+    process.env.HOME = root;
+    try {
+      const typed = await read("/api/location", { "location[directory]": "~/agents/private" });
+      expect(typed.payload.error?.code).toBe("permission_denied");
+      expect(
+        (await read("/api/location", { "location[directory]": "~/agents/shared" })).payload.status,
+      ).toBe(200);
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+    }
 
     expect((await read("/api/session/ses_shared1/message")).payload.status).toBe(200);
 

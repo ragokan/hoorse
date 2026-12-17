@@ -1,8 +1,10 @@
 # Automations
 
 The `automations` (all hosts) and `host-automations` (one host) screens: the list, Active / Done, the
-host filter, pause / resume / delete, automation details, run history and Go to session. Agents create
-automations through their tools; there is no New automation form. Both screens read
+host filter, pause / resume / delete, automation details, Edit, run history and Go to session. Agents create
+automations through their tools; there is no New automation form. Edit is a form over OpenCode's own
+`automation.update` ([forms](../../../../../docs/forms.md#automations)): `edit-model.ts` is the draft and the PATCH
+it sends, `edit-dialog.tsx` the sheet. Details show the timeout; an MCP event watch has no Edit. Both screens read
 `hostAutomations(host)` from `src/core/ext`.
 
 The routes are `{ kind: "automations", status? }` and `{ kind: "host-automations", hostId, status?,
@@ -16,6 +18,9 @@ This feature registers no Command Center entries.
 - **Moving between hosts** replaces the route and keeps the filter: picking a host on a host's list opens
   `host-automations` for it, "All hosts" opens `automations`. Show all on this host replaces the route
   without `sessionId`.
+- **Edit** opens over the details and the details stay behind it. The model is made when Edit is pressed and dropped
+  once its sheet has gone (`onDismiss`), so a list refresh while it is open never touches the draft. Save re-reads the
+  details; the lists refresh after every update.
 - **Compact layout**: Below 600 pt, the header switches to its compact layout and details open as a
   bottom sheet. Wider windows and macOS use a centered details dialog.
 - **Details navigation** waits for `Dialog`’s `onDismiss`, after the fade. For an archived session,

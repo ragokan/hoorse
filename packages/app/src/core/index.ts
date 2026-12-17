@@ -62,4 +62,5 @@ export * from "./cache/tail-store";
 export * from "./cache/tail-storage";
 export * from "./cache/preload";
 export * from "./cache/interaction";
+export * from "./stores/session-context-window";
 export * from "./stores/session-todos";

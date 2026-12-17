@@ -1,4 +1,4 @@
-// The mobile packages' no-fonts condition (scripts/no-bundled-fonts.mjs).
+// The iOS packages' no-fonts condition (scripts/no-bundled-fonts.mjs).
 //   node --test scripts/no-bundled-fonts.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

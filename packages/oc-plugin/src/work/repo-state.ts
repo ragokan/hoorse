@@ -160,7 +160,7 @@ async function readSnapshot(root: string, signal?: AbortSignal): Promise<GitSnap
 }
 
 /** Run `run` over items with a bounded number in flight. */
-async function mapPool<T, R>(
+export async function mapPool<T, R>(
   items: readonly T[],
   limit: number,
   run: (item: T) => Promise<R>,

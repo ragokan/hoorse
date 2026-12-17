@@ -61,7 +61,8 @@ const AVATAR_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-function record(value: unknown): Record<string, unknown> | undefined {
+/** The object itself, or undefined for anything else (arrays included). */
+export function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;

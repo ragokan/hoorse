@@ -181,7 +181,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   /**
    * A session was archived: its watches stop, and so does the record's claim of them, so the card does
    * not keep showing "Watching". Best effort: the record is not worth failing a tick over. Nothing
-   * resumes on an unarchive; the agent re-arms a watch with work_link.
+   * resumes on an unarchive; the agent re-arms a watch with edit_work_items.
    */
   async function dropArchived(sessionID: string, refs: readonly string[], signal?: AbortSignal) {
     for (const ref of refs)

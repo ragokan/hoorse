@@ -61,7 +61,9 @@ be undone by the wake request. If the note is then delivered, it can be replied 
 The focused session's Background work panel follows native job events. Waiting discovers running
 jobs of every kind across the host (shell, Code Mode, subagent launch, media) without demanding
 those sessions' transcripts, as the plugin's notification settlement counts them. A child stays
-working while its native launch job or a job of its own runs.
+working while its native launch job or a job of its own runs. A running job's row shows the progress
+OpenCode reports for it, as the TUI does: the share done, else the step it names. Only a video render
+reports progress in 2.6.0.
 
 Stop cancels the job without deleting its shell handle. Expand a shell row for output and a
 copyable log path on the executing host. Running output follows the newest line until you scroll
@@ -118,7 +120,7 @@ When a delegated worker needs a parent decision, it uses the native question too
 question and options. The child waits on the form while the parent receives a notice and decides
 whether to answer or escalate to the human. The child tool description asks its delegation parent;
 the top-level description stays unchanged and asks the human. A child has no Work tools
-(`needs_user`, `work_link`): the [Work card](work-card.md#agent-guidance) belongs to the root, so a
+(`needs_user`, `edit_work_items`): the [Work card](work-card.md#agent-guidance) belongs to the root, so a
 child that needs the user asks through the question tool, and its parent links the pull requests it
 opens. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
 [archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
@@ -203,8 +205,9 @@ chat also clears its [pin](data-model.md#pins), from any client; unarchiving doe
 before interrupting and archiving it.
 
 The app archives in two steps. `sessions.inspect_archive` returns the sessions that will stop
-and an `expectedTreeRevision`. `sessions.archive` takes that revision and refuses a changed
-tree. Raw native archive stays refused by the tunnel. A failed archive may have committed part of
+and an `expectedTreeRevision`. Archiving takes the whole descendant tree without asking; the
+app asks only when running work in that tree would stop, or for the local-only recovery below.
+`sessions.archive` takes that revision and refuses a changed tree. Raw native archive stays refused by the tunnel. A failed archive may have committed part of
 the tree; inspect again before retrying. If the folder is missing, archive recovery requires
 separate confirmation and retains every folder. Missing-folder pending-input reads stay unknown. A
 tree inspection revision cannot confirm a recovery archive.
@@ -250,7 +253,7 @@ with its default subagent filter, and their composer has no link to a missing pa
 ## Presentation state
 
 An answerable delegated question waits for its parent, so presentation treats the child as working
-and its idle parent as Waiting rather than Needs input. The replica's `parentID` decides, as for
+and its idle parent as Waiting rather than Needs You. The replica's `parentID` decides, as for
 [notifications](notifications.md#daemon-sending): a root's question is human input at once, and a
 session the replica does not hold yet keeps its questions as human input until it does. Quiet
 helpers created by older versions remain native roots. Keep all forms in the native store for form

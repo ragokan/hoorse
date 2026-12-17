@@ -31,7 +31,7 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
     const compiler = join(root, "fake-compiler.ts");
     await writeFile(
       compiler,
-      `Bun.build = async ({ compile }) => { await Bun.write(compile.outfile, "fake compiled executable"); return { success: true, logs: [], outputs: [] }; };\n`,
+      `Bun.build = async ({ compile }) => { await Bun.write(compile.outfile, "fake compiled executable"); return { success: true, logs: [], outputs: [], metafile: { inputs: {} } }; };\n`,
     );
     await writeFile(
       signer,
@@ -63,10 +63,12 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
     expect(stdout).toContain("ad-hoc signing (no Keychain)");
     const executable = join(output, "hoorse-darwin-arm64");
     const supervisor = join(output, "mcp-supervise-darwin-arm64");
+    const launcher = join(output, "claude-launcher-darwin-arm64");
     const entitlements = new URL("./daemon.entitlements.plist", import.meta.url).pathname;
     // The stand-in compiler ran, not the real one: a stand-in that goes unused fails nowhere else.
     expect(await readFile(executable, "utf8")).toBe("fake compiled executable");
     expect(await readFile(supervisor, "utf8")).toBe("fake compiled executable");
+    expect(await readFile(launcher, "utf8")).toBe("fake compiled executable");
     expect(
       (await readFile(log, "utf8"))
         .trim()
@@ -99,6 +101,19 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
         supervisor,
       ],
       ["--verify", "--strict", supervisor],
+      [
+        "--force",
+        "--sign",
+        "-",
+        "--identifier",
+        "com.ragokan.hoorse.claude-launcher",
+        "--options",
+        "runtime",
+        "--entitlements",
+        entitlements,
+        launcher,
+      ],
+      ["--verify", "--strict", launcher],
     ]);
   } finally {
     await rm(root, { recursive: true, force: true });

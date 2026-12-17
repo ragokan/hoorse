@@ -1,13 +1,38 @@
-// How full the session's context window is: the usage window runs back from the rewind boundary to the
-// newest assistant with token usage, stopping at a completed compaction; plus the meter's labels, cost,
-// token counts and colors.
-import type { CatalogModel, MessageInfo, ModelRef, TokenUsage } from "../../../core";
+// How full the session's context window is, as the composer's meter shows it: OpenCode's own reading
+// (`windowUsage`, from `core/stores/session-context-window.ts`), and, for a host without that route (OpenCode before
+// 2.6.0), the old derivation from the transcript (`deriveContextUsage`: the usage window runs back from the rewind
+// boundary to the newest assistant with token usage, stopping at a completed compaction). Plus the meter's labels,
+// cost, token counts and colors.
+import type { CatalogModel, ContextWindow, MessageInfo, ModelRef, TokenUsage } from "../../../core";
 import { formatUsd } from "../../../core/ext/format";
 
 export interface SessionContextUsage {
   usedTokens: number | null;
   maxTokens: number | null;
   percentage: number | null;
+  /** Where OpenCode starts compacting, in tokens, under the window: the meter's tick. Null: not known. */
+  compactionTrigger: number | null;
+}
+
+/** Nothing known yet (the first read has not answered). */
+export const NO_CONTEXT_USAGE: SessionContextUsage = { usedTokens: null, maxTokens: null, percentage: null, compactionTrigger: null };
+
+/** OpenCode's window: its measured prompt against its limit, with its compaction point. A 0 is unknown. */
+export function windowUsage(window: ContextWindow): SessionContextUsage {
+  const maxTokens = window.limit > 0 ? window.limit : null;
+  const usedTokens = window.measured > 0 ? window.measured : null;
+  const trigger = window.compactionTrigger;
+  return {
+    usedTokens,
+    maxTokens,
+    percentage: usedTokens !== null && maxTokens !== null ? (usedTokens / maxTokens) * 100 : null,
+    compactionTrigger: maxTokens !== null && trigger !== undefined && trigger > 0 && trigger < maxTokens ? trigger : null,
+  };
+}
+
+/** The tick's place on the ring: the compaction point's share of the window (0 to 1); null without one. */
+export function compactionShare(usage: SessionContextUsage): number | null {
+  return usage.compactionTrigger !== null && usage.maxTokens !== null ? usage.compactionTrigger / usage.maxTokens : null;
 }
 
 /** usageWindow: the newest assistant message with token usage before the boundary, if any. */
@@ -45,6 +70,7 @@ export function deriveContextUsage(
     usedTokens,
     maxTokens,
     percentage: usedTokens !== null && maxTokens !== null ? (usedTokens / maxTokens) * 100 : null,
+    compactionTrigger: null,
   };
 }
 

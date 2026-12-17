@@ -150,7 +150,7 @@ test("a stuck icon filesystem read is bounded across concurrent project lists", 
     timeoutMs: 10,
   });
   try {
-    expect(await Promise.all(Array.from({ length: 8 }, () => probe("/stuck")))).toEqual(
+    expect(await Promise.all(Array.from({ length: 8 }, (_, id) => probe(`/stuck/${id}`)))).toEqual(
       Array.from({ length: 8 }, () => undefined),
     );
     expect(calls).toBe(2);
@@ -158,5 +158,37 @@ test("a stuck icon filesystem read is bounded across concurrent project lists", 
     expect(calls).toBe(2);
   } finally {
     pending.resolve(undefined);
+  }
+});
+
+test("a finished scan is kept, an icon-less folder included, and a failed or stuck one is not", async () => {
+  const scans: string[] = [];
+  const stuck = Promise.withResolvers<string | undefined>();
+  const probe = createIconProbe({
+    discover: async (directory) => {
+      scans.push(directory);
+      if (directory === "/broken") throw new Error("unreadable");
+      if (directory === "/stuck") return stuck.promise;
+      return directory === "/icon" ? uri : undefined;
+    },
+    timeoutMs: 10,
+  });
+  try {
+    for (let list = 0; list < 3; list++) {
+      expect(await probe("/icon")).toBe(uri);
+      expect(await probe("/plain")).toBeUndefined();
+    }
+    expect(scans).toEqual(["/icon", "/plain"]);
+    await probe("/broken");
+    await probe("/broken");
+    expect(scans.filter((directory) => directory === "/broken")).toHaveLength(2);
+    // A scan that runs out of time answers "none" for now, and its real answer is kept when it lands.
+    expect(await probe("/stuck")).toBeUndefined();
+    stuck.resolve(uri);
+    await Bun.sleep(0);
+    expect(await probe("/stuck")).toBe(uri);
+    expect(scans.filter((directory) => directory === "/stuck")).toHaveLength(1);
+  } finally {
+    stuck.resolve(undefined);
   }
 });

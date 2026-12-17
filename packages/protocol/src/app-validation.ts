@@ -29,6 +29,15 @@ const JobBase = type({
   "title?": "string",
   status: "'running' | 'completed' | 'error' | 'cancelled'",
   time: { started: "number", "completed?": "number" },
+  // OpenCode 2.6.0's live progress of a running job (a video render reports it).
+  "progress?": {
+    "progress?": "number",
+    "total?": "number",
+    "message?": "string",
+    "phase?": "string",
+    "etaSeconds?": "number",
+    "previews?": "string[]",
+  },
 });
 export const JobInfo = type.or(
   JobBase.merge({ kind: "'shell'", shellID: "string", command: "string" }),

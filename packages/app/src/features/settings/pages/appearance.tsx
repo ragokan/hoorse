@@ -13,23 +13,22 @@ import {
   MAX_CODE_FONT_SIZE,
   MAX_CONTENT_FONT_SIZE,
   MAX_UI_BASE_FONT_SIZE,
+  MAX_WORK_FONT_SIZE,
   Menu,
   MenuItem,
   MenuSeparator,
   MIN_CODE_FONT_SIZE,
   MIN_CONTENT_FONT_SIZE,
   MIN_UI_BASE_FONT_SIZE,
+  MIN_WORK_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
-  parseFontWeightOffset,
-  SegmentedControl,
   SettingsCard,
   SettingsRow,
   SettingsSection,
   TextField,
   THEME_OPTIONS,
   type ThemePreference,
-  WEIGHT_OFFSETS,
   UiText,
   uiFontChoice,
   uiFontOptions,
@@ -173,18 +172,12 @@ function FontSizeRow(props: {
   );
 }
 
-/** The Font weight steps, as the segmented control's options (`WEIGHT_OFFSETS`: the saved offset is one of these). */
-const WEIGHT_OFFSET_OPTIONS = WEIGHT_OFFSETS.map((offset) => ({
-  value: String(offset),
-  label: offset > 0 ? `+${offset}` : offset < 0 ? `−${-offset}` : "0",
-  testID: offset === 0 ? "appearance-weight-zero" : `appearance-weight-${offset < 0 ? "minus" : "plus"}${Math.abs(offset)}`,
-}));
-
-type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize";
+type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize" | "workFontSize";
 const SIZE_BOUNDS: Record<SizeKey, { min: number; max: number }> = {
   uiBaseFontSize: { min: MIN_UI_BASE_FONT_SIZE, max: MAX_UI_BASE_FONT_SIZE },
   contentFontSize: { min: MIN_CONTENT_FONT_SIZE, max: MAX_CONTENT_FONT_SIZE },
   codeFontSize: { min: MIN_CODE_FONT_SIZE, max: MAX_CODE_FONT_SIZE },
+  workFontSize: { min: MIN_WORK_FONT_SIZE, max: MAX_WORK_FONT_SIZE },
 };
 
 /** Commits a size draft: clamped, or the committed value back when it does not parse. */
@@ -201,6 +194,7 @@ export function AppearancePage(): JSX.Element {
   const uiSize = linkedSignal(() => String(settings().uiBaseFontSize));
   const contentSize = linkedSignal(() => String(settings().contentFontSize));
   const codeSize = linkedSignal(() => String(settings().codeFontSize));
+  const workSize = linkedSignal(() => String(settings().workFontSize));
 
   const overrides = (): PreviewOverrides => ({
     contentFontSize: sizeDraftToOverride(contentSize()),
@@ -264,15 +258,15 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => codeSize.set(String(commitSize("codeFontSize", codeSize())))}
             testID="appearance-code-size"
           />
-          <SettingsRow label="Font weight" hint="Lighter or heavier text everywhere; 0 is the default" stackOnCompact testID="appearance-weight-row">
-            <SegmentedControl
-              size="sm"
-              testID="appearance-weight"
-              options={WEIGHT_OFFSET_OPTIONS}
-              value={String(settings().fontWeightOffset)}
-              onChange={(value) => updateAppearance({ fontWeightOffset: parseFontWeightOffset(value) ?? 0 })}
-            />
-          </SettingsRow>
+          <FontSizeRow
+            title="Work card size"
+            hint="Used for the Work card: needs, links and repositories"
+            accessibilityLabel="Work card font size"
+            draft={() => workSize()}
+            setDraft={(v) => workSize.set(v)}
+            onCommit={() => workSize.set(String(commitSize("workFontSize", workSize())))}
+            testID="appearance-work-size"
+          />
         </SettingsCard>
       </SettingsSection>
       {/* Phones are compact: the chat column is the screen width, so the width choice only matters on wide layouts. */}

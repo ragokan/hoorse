@@ -3,7 +3,7 @@
 // Draft sizes apply while typing (`overrides`).
 import { Text, View } from "nsh";
 import { DiffView } from "nsh/base";
-import { appearanceSettings, bookText, codeFontStyle, cx, lineHeight, lineHeightOf, SettingsCard, textSize, weightClass } from "../../../ui";
+import { appearanceSettings, bookText, codeFontStyle, cx, lineHeight, lineHeightOf, resolvedWeightClass, SettingsCard, textSize, weightClass } from "../../../ui";
 
 export interface PreviewOverrides {
   contentFontSize?: number;
@@ -70,6 +70,8 @@ export function AppearancePreview(props: { overrides?: PreviewOverrides }) {
           fontFamily={codeFontStyle().fontFamily}
           fontSize={codeSize()}
           lineHeight={pitch()}
+          classes={{ content: resolvedWeightClass(codeFontStyle().fontWeight) }}
+          styles={{ content: { fontWeight: codeFontStyle().fontWeight } }}
           style={{ height: PREVIEW_ROWS * pitch() }}
           testID="appearance-preview-diff"
         />

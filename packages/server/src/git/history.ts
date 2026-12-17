@@ -1,4 +1,5 @@
 import type { GitBranch, GitCommit, GitFileChangeKind } from "@hoorse/protocol/git";
+import { parseNumstat } from "./numstat.js";
 import { resolveRepository, runGit } from "./run.js";
 
 const DEFAULT_BRANCH_LIMIT = 100;
@@ -109,33 +110,6 @@ function nameStatusKind(letter: string | undefined): GitFileChangeKind {
   }
 }
 
-/** numstat -z entries (no renames): "add\tdel\tpath\0". */
-function parseNumstat(
-  stdout: string,
-): { additions: number; deletions: number; binary: boolean; path: string }[] {
-  const entries: { additions: number; deletions: number; binary: boolean; path: string }[] = [];
-  let i = 0;
-  while (i < stdout.length) {
-    const tab1 = stdout.indexOf("\t", i);
-    if (tab1 === -1) break;
-    const tab2 = stdout.indexOf("\t", tab1 + 1);
-    if (tab2 === -1) break;
-    const add = stdout.slice(i, tab1);
-    const del = stdout.slice(tab1 + 1, tab2);
-    const nul = stdout.indexOf("\0", tab2 + 1);
-    if (nul === -1) break;
-    const binary = add === "-" || del === "-";
-    entries.push({
-      path: stdout.slice(tab2 + 1, nul),
-      additions: binary ? 0 : Number.parseInt(add, 10) || 0,
-      deletions: binary ? 0 : Number.parseInt(del, 10) || 0,
-      binary,
-    });
-    i = nul + 1;
-  }
-  return entries;
-}
-
 /** Files one commit touched: status letters from diff-tree and line counts from numstat. No patches. */
 async function commitFiles(
   root: string,
@@ -151,7 +125,7 @@ async function commitFiles(
   ]);
   if (names.code !== 0) return [];
   const nameParts = names.stdout.split("\0").filter((part) => part.length > 0);
-  const stats = new Map(parseNumstat(numstat.stdout).map((entry) => [entry.path, entry]));
+  const stats = parseNumstat(numstat.stdout);
   const files: NonNullable<GitCommit["files"]> = [];
   for (let i = 0; i + 1 < nameParts.length && files.length < MAX_FILES_PER_COMMIT; i += 2) {
     const filePath = nameParts[i + 1]!;

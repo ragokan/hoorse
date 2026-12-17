@@ -4,13 +4,15 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 import type { CheckoutState, LinkedWorktree, RepoState, WorkRecord, WorkStateResponse } from "@hoorse/protocol/work";
 import type { FakeTransport } from "./fake-transport";
-import type { SessionInfo } from "../types";
+import type { FormInfo, SessionInfo } from "../types";
+import { fixtureTokens } from "./builders";
+import { fixtureTodoTurn } from "./data";
 
 /** The Work fixture sessions (ids are stable so tests can address them). */
 export const WORK_IDS = {
-  /** A session with needs (own and a descendant's), links (issue parent + nested PRs) and a folder of checkouts. */
+  /** A session with two needs, links (issue parent + nested PRs) and a folder of checkouts. */
   card: "ses_fx_work_card",
-  /** A native descendant of `card` carrying a needs_user item of its own. */
+  /** A native descendant (a subagent) of `card` with a needs_user item filed before subagents lost the tool: no Work card lists it. */
   child: "ses_fx_work_child",
   /** A work-tree session: branch, changes, no PR, last commit. */
   tree: "ses_fx_work_tree",
@@ -22,6 +24,14 @@ export const WORK_IDS = {
   farm: "ses_fx_work_farm",
   /** A session whose card is taller than any window: many needs, links and checkouts (a folder like ~/coding). Seeded only with `many`. */
   many: "ses_fx_work_many",
+  /** A session with a task list and nothing else for the card (no needs, links or repository). Seeded only with 'tasks'. */
+  tasks: "ses_fx_work_tasks",
+  /** A session with long one-line text that truncates in the card: a need with a detail, a link title, a branch and a commit subject. Seeded only with `clip`. */
+  clip: "ses_fx_work_clip",
+  /** A work-tree session whose need title and last-commit subject are far wider than a phone, with a long multi-line message, a one-line need, a permission with a message and a subagent's pending permission with one. Seeded only with `long`. */
+  long: "ses_fx_work_long",
+  /** The long session's subagent, with a pending permission of its own. Seeded with `long`. */
+  longChild: "ses_fx_work_long_child",
 } as const;
 
 const MIN = 60_000;
@@ -62,6 +72,20 @@ export const WORK_FIXTURE = {
     projectID: "prj_code",
     parentID: undefined as string | undefined,
   },
+  long: {
+    sessionID: WORK_IDS.long,
+    title: "Long rows",
+    directory: "/Users/demo/code/rendair",
+    projectID: "prj_rendair",
+    parentID: undefined as string | undefined,
+  },
+  longChild: {
+    sessionID: WORK_IDS.longChild,
+    title: "Check the sign-in redirect",
+    directory: "/Users/demo/code/rendair",
+    projectID: "prj_rendair",
+    parentID: WORK_IDS.long as string | undefined,
+  },
   watched: {
     sessionID: WORK_IDS.watched,
     title: "Sign-in watch (#677)",
@@ -76,7 +100,35 @@ export const WORK_FIXTURE = {
     projectID: "prj_coding",
     parentID: undefined as string | undefined,
   },
+  tasks: {
+    sessionID: WORK_IDS.tasks,
+    title: "Port the admin routes",
+    directory: "/Users/demo/code/aurora",
+    projectID: "prj_aurora",
+    parentID: undefined as string | undefined,
+  },
+  clip: {
+    sessionID: WORK_IDS.clip,
+    title: "Long text",
+    directory: "/Users/demo/code/rendair",
+    projectID: "prj_rendair",
+    parentID: undefined as string | undefined,
+  },
 };
+
+/** The task list 'tasks' seeds: "open" is 3 of 7 done with one running, "done" has every task completed. */
+function workTasks(shape: "open" | "done"): { content: string; status: "pending" | "in_progress" | "completed" }[] {
+  const open = shape === "open";
+  return [
+    { content: "Read the auth session helpers", status: "completed" },
+    { content: "Move the session cookie reads behind one helper", status: "completed" },
+    { content: "Add the Better Auth adapter", status: "completed" },
+    { content: "Port the admin routes to the adapter", status: open ? "in_progress" : "completed" },
+    { content: "Write tests for the adapter", status: open ? "pending" : "completed" },
+    { content: "Run the end-to-end suite", status: open ? "pending" : "completed" },
+    { content: "Update the migration notes", status: open ? "pending" : "completed" },
+  ];
+}
 
 /** The linked worktrees of `hoorse` in the farm fixture: [name, branch, ahead, files]. The first four have uncommitted files. */
 const FARM_WORKTREES: ReadonlyArray<readonly [string, string | null, number, number]> = [
@@ -189,6 +241,60 @@ export function workWatchState(now: number): WorkStateResponse {
   };
 }
 
+/**
+ * The long session's needs: one whose title runs past any phone, with a message of several lines; one that is only a title; and a
+ * permission (see seedWorkFixture). It sits over a work tree whose last commit subject is as long.
+ */
+export function workLongRecord(now: number): WorkRecord {
+  const minute = Math.floor(now / MIN) * MIN;
+  const needs = [
+    {
+      id: "need_fx_long",
+      title: "preview-2 and the preview backend are temporarily switched to a test setup for the hand test of #679, so nobody else should use them",
+      detail:
+        "preview-2 now points at #679's always-pass-Turnstile build (rendair-next-v1-icdav2s7v), and the Convex preview backend resilient-spoonbill-645 runs #679's functions with Turnstile's test secret.\nThe real secret is saved locally, and before the test preview-2 pointed at wdo53kd6l (#685). I'll restore both when the test is done.\nNothing for you to do unless someone else is using preview-2 right now.",
+      messageID: "msg_fx_long_need",
+      callID: "call_fx_long_need",
+      created: minute - 5 * MIN,
+      agent: "Build",
+    },
+    {
+      id: "need_fx_long_short",
+      title: "Approve the Turnstile test secret",
+      messageID: "msg_fx_long_need_2",
+      callID: "call_fx_long_need_2",
+      created: minute - 3 * MIN,
+      agent: "Build",
+    },
+  ];
+  return { v: 1, sessionID: WORK_IDS.long, rev: 1, links: [], needs };
+}
+
+/** The long session's work.state: a work tree on main whose last commit subject is a whole sentence. */
+export function workLongState(now: number): WorkStateResponse {
+  return {
+    links: {},
+    repo: {
+      kind: "tree",
+      checkout: {
+        path: "/Users/demo/code/rendair",
+        name: "rendair",
+        rel: "rendair",
+        branch: "main",
+        upstream: "origin/main",
+        ahead: 0,
+        behind: 0,
+        files: 5,
+        added: 12,
+        removed: 3,
+        pr: null,
+        last: { sha: "c770d1e", subject: "Task 5: #677 hand-tested on a preview, merged with the sign-in redirect and the Turnstile test secret restored", at: now - 3 * 60 * MIN },
+      },
+    },
+    gh: "ok",
+  };
+}
+
 /** The many session: 6 needs, 8 links and a folder of 3 shown checkouts and 47 more, so the card outgrows a 720 pt window in every placement. */
 export function workManyRecord(now: number): WorkRecord {
   const minute = Math.floor(now / MIN) * MIN;
@@ -246,7 +352,7 @@ function baseSession(id: string, title: string, directory: string, projectID: st
     title,
     agent: "build",
     cost: 0,
-    tokens: {},
+    tokens: fixtureTokens(),
     location: { directory },
     time: { created: now - 60 * MIN, updated: now - 2 * MIN, busy: now - 14 * MIN, idle: now - 2 * MIN, viewed: now - 2 * MIN },
     ...extra,
@@ -386,6 +492,77 @@ export function workTreeWithPr(now = Date.now()): WorkStateResponse {
   };
 }
 
+/** The clip session's record: a long need with a detail and a long link title, both cut in the card's rows. */
+export function workClipRecord(now: number): WorkRecord {
+  const minute = Math.floor(now / MIN) * MIN;
+  return record(
+    WORK_IDS.clip,
+    1,
+    [
+      {
+        ref: "rendair/rendair#690",
+        kind: "issue",
+        title: "A long linked issue title that needs its own line in the Work card",
+        added: now - 5 * MIN,
+        messageID: "msg_fx_work_clip_link",
+        callID: "call_fx_work_clip_link",
+        agent: "Build",
+      },
+    ],
+    [
+      {
+        id: "need_fx_clip",
+        title: "Preview-2 and the preview generation retry pipeline need a decision",
+        detail: "Pick /admin/search or /admin/find for the admin route.",
+        messageID: "msg_fx_work_clip_need",
+        callID: "call_fx_work_clip_need",
+        created: minute - 6 * MIN,
+        agent: "Build",
+      },
+    ],
+  );
+}
+
+/** The clip session's work.state: a work tree with a long branch and commit subject, and the long link's state. */
+export function workClipState(now: number): WorkStateResponse {
+  const states = workFixtureStates(now, "ok");
+  const tree = states[WORK_IDS.tree]!;
+  const checkout = tree.repo?.kind === "tree" ? tree.repo.checkout : null;
+  if (!checkout) return tree;
+  return {
+    links: {
+      "rendair/rendair#690": {
+        title: "A long linked issue title that needs its own line in the Work card",
+        state: "open",
+        url: "https://github.com/rendair/rendair/issues/690",
+        fetched: now,
+        stale: false,
+      },
+    },
+    repo: {
+      kind: "tree",
+      checkout: {
+        ...checkout,
+        name: "rendair",
+        path: "/Users/demo/code/rendair",
+        branch: "feature/preview-2-and-the-preview-generation-retry-pipeline",
+        upstream: "origin/feature/preview-2-and-the-preview-generation-retry-pipeline",
+        ahead: 2,
+        behind: 0,
+        files: 3,
+        added: 18,
+        removed: 6,
+        last: {
+          sha: "f4d9c8a",
+          subject: "Task 4: merge the Work card hover tooltip change and verify the long subject",
+          at: now - 4 * MIN,
+        },
+      },
+    },
+    gh: "ok",
+  };
+}
+
 /** Seeds the Work fixtures on `transport` (sessions, records, permissions, a question, a collector for work.state). */
 export interface WorkFixtureOptions {
   /** A pending shell permission on the card session (a third need). Default true. */
@@ -400,12 +577,28 @@ export interface WorkFixtureOptions {
   farm?: "before" | "after";
   /** Seeds the many session (WORK_IDS.many): a card taller than any window. Default false. */
   many?: boolean;
+  /** The card session's own needs, and none on its child (a badge frame wants 1, 8 or 12). Default: the sample's two. */
+  needs?: number;
+  /**
+   * Gives the card session a task list and seeds the tasks session (WORK_IDS.tasks: a task list and nothing else). "open" is 3 of 7 done,
+   * "done" has them all done. Default: neither, so the other Work sessions keep their empty timelines.
+   */
+  tasks?: "open" | "done";
+  /**
+   * The subagent (WORK_IDS.child) has a pending permission, a human-only question and a question routed to its parent
+   * agent: the card lists the first two under the subagent's title. Default false.
+   */
+  subagent?: boolean;
+  /** Seeds the long session (WORK_IDS.long): a need title and a commit subject wider than a phone. Default false. */
+  long?: boolean;
+  /** Seeds the clip session (WORK_IDS.clip): long one-line text that truncates in the card. Default false. */
+  clip?: boolean;
 }
 
 export function seedWorkFixture(transport: FakeTransport, now = Date.now(), options: WorkFixtureOptions = {}): void {
   // Ages read whole minutes ("12m", "2m"): anchor the needs on the minute the app's clock shows.
   const minute = Math.floor(now / MIN) * MIN;
-  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.many ? [WORK_FIXTURE.many] : [])];
+  const sessions = [WORK_FIXTURE.card, WORK_FIXTURE.child, WORK_FIXTURE.tree, WORK_FIXTURE.noGh, ...(options.watched ? [WORK_FIXTURE.watched] : []), ...(options.farm ? [WORK_FIXTURE.farm] : []), ...(options.many ? [WORK_FIXTURE.many] : []), ...(options.tasks ? [WORK_FIXTURE.tasks] : []), ...(options.long ? [WORK_FIXTURE.long, WORK_FIXTURE.longChild] : []), ...(options.clip ? [WORK_FIXTURE.clip] : [])];
   for (const spec of sessions) {
     const existing = transport.sessions.get(spec.sessionID);
     if (existing) continue;
@@ -421,15 +614,28 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
   const noGh = transport.sessions.get(WORK_IDS.noGh)!;
   const links = workFixtureLinks(now);
   const needOwn = { id: "need_fx_slug", title: "Pick the admin route slug", detail: "/admin/search or /admin/find?", messageID: "msg_fx_work_need_1", callID: "call_fx_work_need_1", created: minute - 12 * MIN, agent: "Build" };
-  const needChild = { id: "need_fx_review", title: "Run gh pr review 679", messageID: "msg_fx_work_need_2", callID: "call_fx_work_need_2", created: minute - 2 * MIN, agent: "Build" };
+  const needReview = { id: "need_fx_review", title: "Run gh pr review 679", messageID: "msg_fx_work_need_2", callID: "call_fx_work_need_2", created: minute - 2 * MIN, agent: "Build" };
+  // What a subagent filed before subagents lost the tool: stays in its record, listed nowhere.
+  const needChild = { id: "need_fx_child", title: "Approve the staging deploy", messageID: "msg_fx_work_need_3", callID: "call_fx_work_need_3", created: minute - 5 * MIN, agent: "Build" };
   const setMetadata = (session: SessionInfo, work: WorkRecord) => {
     const next = { ...session, metadata: { ...session.metadata, "opencode-improved.work": work } };
     transport.sessions.set(session.id, next);
     const timeline = transport.timelines.get(session.id);
     if (timeline) transport.timelines.set(session.id, { ...timeline, info: next });
   };
-  setMetadata(card, record(card.id, 3, links, [needOwn]));
-  setMetadata(child, record(child.id, 1, [], [needChild]));
+  const own =
+    options.needs === undefined
+      ? [needOwn, needReview]
+      : Array.from({ length: options.needs }, (_, index) => ({
+          ...needOwn,
+          id: `need_fx_n${index}`,
+          title: `Decide the question ${index + 1}`,
+          messageID: `msg_fx_work_n${index}`,
+          callID: `call_fx_work_n${index}`,
+          created: minute - (index + 1) * MIN,
+        }));
+  setMetadata(card, record(card.id, 3, links, own));
+  setMetadata(child, record(child.id, 1, [], options.needs === undefined ? [needChild] : []));
   setMetadata(noGh, record(noGh.id, 1, links.slice(0, 1), []));
   if (options.watched) {
     const watched = transport.sessions.get(WORK_IDS.watched)!;
@@ -442,11 +648,62 @@ export function seedWorkFixture(transport: FakeTransport, now = Date.now(), opti
     setMetadata(many, workManyRecord(now));
     transport.workStates.set(WORK_IDS.many, workManyState(now));
   }
+  if (options.tasks) {
+    for (const id of [WORK_IDS.card, WORK_IDS.tasks]) {
+      const session = transport.sessions.get(id)!;
+      transport.timelines.set(id, { messages: fixtureTodoTurn(minute - 2 * MIN, workTasks(options.tasks)), pending: [], info: session });
+    }
+  }
+  if (options.clip) {
+    const clip = transport.sessions.get(WORK_IDS.clip)!;
+    setMetadata(clip, workClipRecord(now));
+    transport.workStates.set(WORK_IDS.clip, workClipState(now));
+  }
+  if (options.long) {
+    const long = transport.sessions.get(WORK_IDS.long)!;
+    setMetadata(long, workLongRecord(now));
+    transport.workStates.set(WORK_IDS.long, workLongState(now));
+    if (!transport.permissions.some((entry) => entry.id === "per_fx_work_long")) {
+      transport.permissions = [
+        ...transport.permissions,
+        // The subagent's pending permission: the card lists it under the subagent's title, as the last line under its message.
+        {
+          id: "per_fx_work_long_child",
+          sessionID: WORK_IDS.longChild,
+          action: "edit",
+          resources: ["src/auth/redirect.ts"],
+          metadata: {},
+          message: "Dashboard or back?",
+        },
+        {
+          id: "per_fx_work_long",
+          sessionID: WORK_IDS.long,
+          action: "shell",
+          resources: ["bun run test:e2e"],
+          metadata: { command: "bun run test:e2e" },
+          message: "Runs the whole end-to-end suite against the preview, which takes about ten minutes and signs in as the test account.",
+        },
+      ];
+    }
+  }
   // A pending permission of this session and a question of the child (routed to its parent agent, so not human).
   if (options.permission !== false && !transport.permissions.some((entry) => entry.id === "per_fx_work_edit")) {
     transport.permissions = [
       ...transport.permissions,
       { id: "per_fx_work_edit", sessionID: WORK_IDS.card, action: "shell", resources: ["bun run test:e2e"], metadata: { command: "bun run test:e2e" } },
+    ];
+  }
+  if (options.subagent) {
+    transport.permissions = [
+      ...transport.permissions,
+      { id: "per_fx_work_child", sessionID: WORK_IDS.child, action: "edit", resources: ["src/auth/session.ts"], metadata: {} },
+    ];
+    const question = (id: string, title: string, humanOnly: boolean): FormInfo =>
+      ({ id, sessionID: WORK_IDS.child, title, metadata: { kind: "question", ...(humanOnly ? { humanOnly: true } : {}) }, fields: [{ key: "q0", type: "string", title }] }) as FormInfo;
+    transport.forms = [
+      ...transport.forms,
+      question("frm_fx_work_child_human", "Deploy to staging or production?", true),
+      question("frm_fx_work_child_parent", "Which cache should the child use?", false),
     ];
   }
   // `work.state` answers live in `transport.workStates` (a test swaps an entry to change state, stale or failure).

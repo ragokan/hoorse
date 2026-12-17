@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, sessionStatusModel, statusIconModel, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, nodeOwnQuietness, nodeOwnStatusModel, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, workNeedsUser, type StatusSources } from "./status";
+import { IDLE_DONE_AFTER_MS, mostUrgentSessionStatus, nodeOwnBucket, rollupSessionStatus, sessionActivity, sessionIsDone, sessionIsUnread, sessionStatusModel, statusIconModel, type StatusBucket as Bucket, canMarkSessionDone, nodeNeedsInput, nodeOwnQuietness, nodeOwnStatusModel, questionInput, settleActivities, subtreesWorking, withDescendants, dockBadgeCount, ownedSideChats, type StatusSources } from "./status";
 import { WORK_KEY } from "@hoorse/protocol/work";
 import { testSession, testNode } from "../fixtures/test-helpers";
 import { filterMissingFolderNodes, folderIdentityKey, folderIdentityRequests, resolvedFolderNodes } from "./tree";
@@ -82,7 +82,7 @@ describe("status", () => {
   describe("status model", () => {
     test("reports a pending permission ahead of running state and read attention", () => {
       expect(sessionStatusModel({ type: "busy" }, "needs_input")).toMatchObject({
-        label: "Needs input",
+        label: "Needs You",
         variant: "warning",
         icon: "alert",
       });
@@ -101,7 +101,7 @@ describe("status", () => {
     test("Done never masks unread, failed, working, input or unknown state", () => {
       expect(sessionStatusModel({ type: "idle" }, null, true)).toMatchObject({ label: "Done", variant: "muted", icon: "check" });
       expect(sessionStatusModel({ type: "busy" }, "running", true).label).toBe("Working");
-      expect(sessionStatusModel({ type: "idle" }, "needs_input", true).label).toBe("Needs input");
+      expect(sessionStatusModel({ type: "idle" }, "needs_input", true).label).toBe("Needs You");
       expect(sessionStatusModel({ type: "idle" }, "attention", true).label).toBe("Ready to review");
       expect(sessionStatusModel({ type: "idle" }, "failed", true).label).toBe("Failed");
       expect(sessionStatusModel(undefined, null, true).label).toBe("Unknown");
@@ -274,7 +274,7 @@ describe("status sources", () => {
     }
   });
 
-  describe("needs_user attention", () => {
+  describe("needs_user is Attention, not a wait", () => {
     const need = { id: "need_1", title: "Pick the admin route slug", messageID: "msg_1", callID: "call_1", created: 5 };
     const work = (sessionID: string, needs: unknown[]) => ({
       v: 1,
@@ -284,62 +284,35 @@ describe("status sources", () => {
       needs,
     });
 
-    test("an open needs_user item shows needs_input exactly like a pending question, even on a busy or failed session", () => {
+    test("an open needs_user item sets no needs_input status, on an idle, busy or failed session; a pending permission or question still does", () => {
       const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
-      expect(workNeedsUser(session)).toBe(true);
-      expect(sessionActivity({ session, status: idle })).toBe("needs_input");
-      expect(sessionActivity({ session, status: busy })).toBe("needs_input");
-      expect(sessionActivity({ session })).toBe("needs_input");
-      // Same bucket, model and icon as a pending permission or question.
-      expect(nodeOwnBucket(session, false, sources())).toBe("needs_input");
-      expect(nodeOwnStatusModel(session, false, sources())).toEqual(
-        nodeOwnStatusModel(testSession("asked"), false, sources({ permissions: [permission] })),
-      );
-      expect(nodeOwnStatusModel(session, false, sources())).toEqual(
-        nodeOwnStatusModel(testSession("asked"), false, sources({ forms: [parentQuestion] })),
-      );
-      expect(nodeNeedsInput({ needsUser: true })).toBe(true);
-      expect(nodeNeedsInput({ needsUser: false })).toBe(false);
-    });
-
-    test("clears when the item resolves (the record's needs list becomes empty)", () => {
-      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
-      expect(nodeOwnBucket(session, false, sources())).toBe("needs_input");
-      session.metadata = { [WORK_KEY]: work("needs", []) };
-      expect(workNeedsUser(session)).toBe(false);
+      const plain = testSession("plain");
+      for (const status of [idle, busy, undefined]) expect(sessionActivity({ session, status })).toBe(sessionActivity({ session: plain, status }));
       expect(sessionActivity({ session, status: idle })).toBeNull();
       expect(nodeOwnBucket(session, false, sources())).toBe("idle");
-      // No record, or one that does not parse, is no need either.
-      expect(nodeOwnBucket(testSession("needs", { metadata: {} }), false, sources())).toBe("idle");
-      expect(nodeOwnBucket(testSession("needs", { metadata: { [WORK_KEY]: { v: 2, sessionID: "needs", rev: 1, links: [], needs: [need] } } }), false, sources())).toBe("idle");
+      expect(nodeOwnStatusModel(session, false, sources())).toEqual(nodeOwnStatusModel(plain, false, sources()));
+      expect(nodeOwnQuietness(session, false, sources())).toBe("idle");
+      const failed = testSession("failed", { outcome: "failed", time: { created: 1, updated: 1, idle: 3, viewed: 2 }, metadata: { [WORK_KEY]: work("failed", [need]) } });
+      expect(sessionActivity({ session: failed, status: idle })).toBe("failed");
+      // The same session with a pending permission or a human question is waiting on a person.
+      expect(sessionActivity({ session, status: idle, permissions: [permission] })).toBe("needs_input");
+      expect(sessionActivity({ session, status: idle, forms: [parentQuestion] })).toBe("needs_input");
+      expect(nodeOwnBucket(session, false, sources({ permissions: [permission] }))).toBe("needs_input");
+      expect(nodeNeedsInput({})).toBe(false);
+      expect(nodeNeedsInput({ forms: [parentQuestion] })).toBe(true);
     });
 
-    test("a nested child's needs_user item leaves a count that passes countNeedsUser: false; its own row keeps it", () => {
-      const child = testSession("child", { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } });
-      expect(sessionActivity({ session: child, nested: true, status: idle })).toBe("needs_input");
-      expect(sessionActivity({ session: child, nested: true, status: idle, countNeedsUser: false })).toBeNull();
-      // Its permission still counts, and a root's item counts without the flag.
-      expect(sessionActivity({ session: child, nested: true, status: idle, permissions: [permission], countNeedsUser: false })).toBe("needs_input");
-      const root = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) } });
-      expect(sessionActivity({ session: root, status: idle })).toBe("needs_input");
+    test("it adds nothing to the Dock count; a pending question does", () => {
+      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) }, time: { created: 1, updated: 1, idle: 2, viewed: 2 } });
+      expect(dockBadgeCount([sessionActivity({ session, status: idle })])).toBeUndefined();
+      expect(dockBadgeCount([sessionActivity({ session, status: idle, permissions: [permission] })])).toBe(1);
     });
 
-    test("a record copied from another session (parent or fork) reads as no need", () => {
-      const copied = testSession("fork", { metadata: { [WORK_KEY]: work("parent", [need]) } });
-      expect(workNeedsUser(copied)).toBe(false);
-      expect(sessionActivity({ session: copied, status: idle })).toBeNull();
-      // A malformed need entry is dropped by readWork, leaving no open item.
-      const malformed = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [{ id: "need_1" }]) } });
-      expect(workNeedsUser(malformed)).toBe(false);
-    });
-
-    test("a child's needs_user item stays on the child; a child's permission or question still rolls up", () => {
+    test("a subagent's or a rolled-up child's needs_user item marks neither its row nor its parent's", () => {
       const parent = testNode("parent", [testNode("child", [], { parentID: "parent", metadata: { [WORK_KEY]: work("child", [need]) } })]);
       const child = parent.children[0]!.session;
       expect(nodeOwnBucket(parent.session, false, sources())).toBe("idle");
-      // The child's own row shows the need; its contribution to the parent's rollup leaves it out.
-      expect(nodeOwnBucket(child, true, sources())).toBe("needs_input");
-      const contribution = nodeOwnBucket(child, true, sources({ countNeedsUser: false }));
+      const contribution = nodeOwnBucket(child, true, sources());
       expect(contribution).toBe("idle");
       expect(rollupSessionStatus("idle", [contribution])).toBe("idle");
       expect(rollupSessionStatus("done", [contribution])).toBe("done");
@@ -347,22 +320,11 @@ describe("status sources", () => {
       const asked = testSession("asked", { parentID: "parent" });
       expect(rollupSessionStatus("idle", [nodeOwnBucket(asked, true, sources({ permissions: [permission] }))])).toBe("needs_input");
       expect(rollupSessionStatus("done", [nodeOwnBucket(asked, true, sources({ forms: [parentQuestion] }))])).toBe("needs_input");
-      // Resolving the child's need leaves nothing to roll up.
-      child.metadata = { [WORK_KEY]: work("child", []) };
-      expect(rollupSessionStatus("idle", [nodeOwnBucket(child, true, sources())])).toBe("idle");
-    });
-
-    test("a need makes the session not quiet, exactly like a pending question", () => {
-      const session = testSession("needs", { metadata: { [WORK_KEY]: work("needs", [need]) }, time: { created: 1, updated: 1, idle: 2, viewed: 2 } });
-      expect(nodeOwnQuietness(session, false, sources())).toBe("needs_input");
-      expect(nodeOwnQuietness(session, false, sources())).toBe(nodeOwnQuietness(testSession("asked"), false, sources({ permissions: [permission] })));
-      session.metadata = { [WORK_KEY]: work("needs", []) };
-      expect(nodeOwnQuietness(session, false, sources())).toBe("idle");
     });
   });
 
   describe("question audience", () => {
-    test("a parent-routed question reads Working, a human one Needs input", () => {
+    test("a parent-routed question reads Working, a human one Needs You", () => {
       const session = testSession("child", { parentID: "parent" });
       expect(questionInput([parentQuestion], true)).toEqual({ human: 0, waitingForParent: true });
       expect(questionInput([parentQuestion], false)).toEqual({ human: 1, waitingForParent: false });

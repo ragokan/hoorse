@@ -172,6 +172,13 @@ describe("background jobs", () => {
     expect(applyJobUpdate(running, { ...reordered, title: "t" })).not.toBe(running);
   });
 
+  test("applyJobUpdate: a running job's new progress is an update, the same progress is none", () => {
+    const video = (progress: number): JobInfo => ({ id: "v", kind: "video", sessionID: "s", path: "/o.mp4", status: "running", time: { started: 5 }, progress: { progress } });
+    const running: readonly JobInfo[] = [video(0.2)];
+    expect(applyJobUpdate(running, video(0.2))).toBe(running);
+    expect(applyJobUpdate(running, video(0.6))).toEqual([video(0.6)]);
+  });
+
   test("shell details, read at the session's folder", async () => {
     const { core, host, fake } = await ready();
     const id = fixtureIds.idle;
@@ -258,6 +265,65 @@ describe("background jobs", () => {
     expect(blockingCommand([message([shell("shell", "shl_1", "completed")])])).toBeNull();
     const running = message([shell("edit", "shl_edit"), shell("shell", "shl_1"), shell("shell", "shl_2")]);
     expect(blockingCommand([running])).toMatchObject({ itemId: `${running.id}:tool:prt_shell_shl_1`, started: 200, count: 2 });
+  });
+
+  // With `full_codemode` the model has no `shell` tool: every command runs inside an `execute` script. OpenCode 2.5.1 and
+  // 2.6.0 move a script that runs as a job (the one whose running call carries `metadata.background`) with the same
+  // `session.background` that moves a shell, and a script with no such job (no `full_codemode`) cannot be moved.
+  const scriptPart = (id: string, metadata: Record<string, unknown>, status: "running" | "completed" = "running", ran = 200) =>
+    ({
+      type: "tool", id: `prt_${id}`, name: "execute",
+      state: { status, input: { code: "await tools.shell({ command: 'sleep 9' })" }, metadata },
+      time: { created: 100, ran, ...(status === "completed" ? { completed: 300 } : {}) },
+    }) as AssistantMessage["content"][number];
+  const shellPart = (shellID: string) =>
+    ({
+      type: "tool", id: `prt_shell_${shellID}`, name: "shell",
+      state: { status: "running", input: {}, metadata: { shellID } },
+      time: { created: 100, ran: 150 },
+    }) as AssistantMessage["content"][number];
+  // The running call as OpenCode 2.5.1 reports it (the server e2e `background-offer.e2e.test.ts` captures this shape).
+  const jobScript = { toolCalls: [{ tool: "shell", status: "running", input: { command: "sleep 9" } }], background: true };
+
+  test("blockingCommand offers a running Code Mode script that runs as a job, and no other execute call", () => {
+    const message = (content: AssistantMessage["content"]) => assistant(content, false);
+    expect(blockingCommand([message([scriptPart("plain", { toolCalls: [] })])])).toBeNull();
+    expect(blockingCommand([message([scriptPart("flagless", { toolCalls: [], background: false })])])).toBeNull();
+    expect(blockingCommand([message([scriptPart("moved", { jobID: "cm_1" }, "completed")])])).toBeNull();
+    const one = message([scriptPart("one", jobScript)]);
+    expect(blockingCommand([one])).toMatchObject({ itemId: `${one.id}:tool:prt_one`, started: 200, count: 1 });
+    // Shells and scripts block together, so the label says "all".
+    const both = message([shellPart("shl_1"), scriptPart("two", jobScript)]);
+    expect(blockingCommand([both])).toMatchObject({ itemId: `${both.id}:tool:prt_shell_shl_1`, count: 2 });
+    expect(blockingCommand([message([scriptPart("a", jobScript), scriptPart("b", jobScript)])])).toMatchObject({ count: 2 });
+  });
+
+  test("blockingCommand holds a script back while a permission is pending, and keeps a started shell", () => {
+    const script = assistant([scriptPart("one", jobScript)], false);
+    // The script's own commands ask for permission through the session, which its running call does not show.
+    expect(blockingCommand([script], { permissionPending: false })).toMatchObject({ count: 1 });
+    expect(blockingCommand([script], { permissionPending: true })).toBeNull();
+    const both = assistant([shellPart("shl_1"), scriptPart("two", jobScript)], false);
+    expect(blockingCommand([both], { permissionPending: true })).toMatchObject({ itemId: `${both.id}:tool:prt_shell_shl_1`, count: 1 });
+  });
+
+  test("the move-to-background offer covers a running script after 3 seconds and waits out a permission", async () => {
+    const { core, host, fake } = await ready();
+    const id = fixtureIds.idle;
+    const messages = fake.timelines.get(id)!.messages as MessageInfo[];
+    const running = assistant([scriptPart("timeline", jobScript, "running", Date.now() - 2_900)], false);
+    messages.push(running);
+    const timeline = host.openSession(id);
+    await until(() => timeline.state() === "ready", "the timeline");
+    expect(timeline.backgroundCommand()).toBeNull();
+    await until(() => timeline.backgroundCommand() !== null, "the offer", 2_000);
+    expect(timeline.backgroundCommand()).toMatchObject({ itemId: `${running.id}:tool:prt_timeline`, count: 1 });
+    host.handleEvent({ type: "permission.asked", data: { id: "per_script", sessionID: id, action: "shell", resources: ["sleep 9"], metadata: {}, message: "Run sleep 9?" } } as never);
+    expect(timeline.backgroundCommand()).toBeNull();
+    host.handleEvent({ type: "permission.replied", data: { sessionID: id, requestID: "per_script", reply: "once" } } as never);
+    expect(timeline.backgroundCommand()).toMatchObject({ count: 1 });
+    timeline.release();
+    core.dispose();
   });
 });
 

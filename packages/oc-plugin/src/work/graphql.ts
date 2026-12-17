@@ -1,6 +1,7 @@
 // One GraphQL query per repository for the Work card's live state: every linked ref that needs
 // reading plus the current branch's pull request. Pure mapping is separate from the gh call so
 // recorded-fixture tests can check every state combination without a process.
+import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "./gh";
 import { workCache, type Cached } from "./cache";
 import {
@@ -52,7 +53,7 @@ const PR_FIELDS = [
   "statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } }",
 ].join(" ");
 
-function quote(value: string): string {
+export function quote(value: string): string {
   return JSON.stringify(value);
 }
 
@@ -70,10 +71,6 @@ export function buildWorkQuery(target: QueryTarget): string {
     );
   }
   return `query { repository(owner: ${quote(owner)}, name: ${quote(name)}) { nameWithOwner ${fields.join(" ")} } }`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown): string | null {

@@ -72,7 +72,7 @@ export async function problems(service: Fixture, code: string) {
 
 /** Shell job arguments that run until the test calls `release`: no timing, no guess. */
 export function holdingJob(service: Fixture, name: string) {
-  const release = join(service.root, `release-${name}`);
+  const release = join(service.directory, `release-${name}`);
   return {
     release: () => Bun.write(release, "go"),
     args: {

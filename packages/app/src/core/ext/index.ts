@@ -19,7 +19,6 @@ export * from "./mcp/store";
 export * from "./mcp/connection-failure";
 export * from "./mcp/actions";
 export * from "./mcp/state";
-export { parseFolderPolicy, type FolderPolicy } from "./mcp/folder-policy";
 
 // Settings → Usage, Claude pool
 export * from "./usage/store";
@@ -29,21 +28,15 @@ export * from "./usage/format";
 export * from "./usage/claude-pool";
 export {
   openDesignUsage,
-  OpenDesignSource,
-  openDesignPinnedWindowId,
   openDesignWindowId,
   pinnedOpenDesignWindow,
   type OpenDesignUsage,
-  type OpenDesignWindowId,
 } from "./usage/opendesign";
 export {
   openCodeUsage,
-  OpenCodeSource,
   openCodeMeterUsed,
-  openCodePinnedWindowId,
   openCodeShownPercent,
   openCodeWindowLabel,
-  parseOpenCodeUsage,
   pinnedOpenCodeWindow,
   type OpenCodeGoUsage,
   type OpenCodeMeter,
@@ -73,7 +66,6 @@ export {
   hostProblemGroup,
   sourceShowsHost,
   type ClearTarget,
-  type HostLogsListing as ProblemLogsListing,
   type LevelFilter,
   type ProblemGroup,
   type SourceFilter,

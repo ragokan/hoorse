@@ -22,7 +22,7 @@ const disposed = (app: { storage(): Record<string, string> }): number[] =>
 const storedRoute = (app: { storage(): Record<string, string> }) => app.storage()["@hoorse:app/last-route"] ?? "";
 
 async function openSession(extra: object = {}) {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION }, ...extra });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION }, ...extra });
   await app.waitFor("id:message-input");
   await app.waitUntil(() => state(app).includes("cores:1") && state(app).includes("route:session:ses_fx_idle"));
   return app;
@@ -81,7 +81,7 @@ test("ctrl+r does not reload on macOS (mod is Cmd there)", async () => {
 });
 
 test("on iPad, mod+r reloads (mod is Cmd there, with a hardware keyboard)", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     platform: "ios" as const,
     width: 1024,
     height: 1366,
@@ -94,7 +94,7 @@ test("on iPad, mod+r reloads (mod is Cmd there, with a hardware keyboard)", asyn
 });
 
 test("on Android, ctrl+r reloads (mod is Ctrl there)", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     platform: "android" as const,
     width: 412,
     height: 915,
@@ -180,7 +180,7 @@ test("a remote-host selection survives a reload whose new Core loads its hosts a
   // the gone-host clear would drop this selection. The local host is present throughout, so a
   // local selection (the archived-open test above) cannot catch that.
   const selectionKey = "hoorse:last-session-selection";
-  const app = await open("./testing/reload-remote-app.tsx", {
+  const app = await open("./testing/reload-remote-app.tsx", { clock: {},
     ...WINDOW,
     storage: {
       "@hoorse:app/last-route": JSON.stringify({ kind: "history" }),
@@ -209,7 +209,7 @@ test("mod+r on a chat showing a tool-call group reloads instead of crashing", as
   // while the old tree (with a mounted OverviewToolCallGroupView / ExpandableBadge) is still
   // subscribed. That re-ran the badge's reactive getters after the group lookup went undefined.
   const TIMELINE_SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_timeline" });
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
   await app.waitFor("id:tool-call-group", { timeout: 10000 });
   // A timeline update before reload, as in a live chat, makes the row's guard memo re-subscribe
   // after its bindings; disposal can then wake the summary row's getters before the If unmounts it.
@@ -247,7 +247,7 @@ test("mod+r on a chat scrolled up reopens on the row the reader was on, and one 
     await app.wait(600);
   };
   const open2 = async () => {
-    const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
+    const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": TIMELINE_SESSION } });
     await app.waitFor("id:tool-call-group", { timeout: 10000 });
     await app.wait(600);
     return app;

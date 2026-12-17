@@ -122,6 +122,16 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
   allow("DELETE", "/api/session/{sessionID}/revert", "session.revert.clear", sw, "session"),
   allow("POST", "/api/session/{sessionID}/revert/commit", "session.revert.commit", sw, "session"),
   allow("GET", "/api/session/{sessionID}/context", "session.context", sr, "session"),
+  // OpenCode 2.6.0 and later: the window, the prompt it measured and where it compacts (the composer's meter).
+  // `includeText` would add verbatim prompt text, so it is not forwarded.
+  allow(
+    "GET",
+    "/api/experimental/session/{sessionID}/context/usage",
+    "experimental.session.contextUsage",
+    sr,
+    "session",
+    { query: ["topItems"] },
+  ),
   allow("GET", "/api/session/{sessionID}/diff", "session.diff", sr, "session", {
     query: ["from", "to", "context"],
     diffs: true,
@@ -239,6 +249,15 @@ export const openCodeRoutes: readonly OpenCodeAllowedRoute[] = [
     "/api/experimental/automation/{automationID}",
     "experimental.automation.get",
     sr,
+    "host",
+  ),
+  // An edit can replace a code or shell action, so it needs what create needs. The body passes as the app
+  // sent it: OpenCode checks the fields, and an MCP event watch only updates from a tool call.
+  allow(
+    "PATCH",
+    "/api/experimental/automation/{automationID}",
+    "experimental.automation.update",
+    ["automation.manage", "session.write"],
     "host",
   ),
   allow(

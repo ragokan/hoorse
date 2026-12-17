@@ -10,8 +10,8 @@ import {
   compareProjects,
   compareSessions,
   groupProjectSessions,
+  listedProjects,
   projectColorKey,
-  projectOptions,
   projectIconDataUriFor,
   resolveHostProjectPresentations,
   sidebarProjectFolderKey,
@@ -41,7 +41,6 @@ import {
   statusIconModel,
   type StatusBucket,
   type StatusModel,
-  workNeedsUser,
 } from "../model/status";
 
 const PREFS_KEY = "core.sidebar.v1";
@@ -180,7 +179,8 @@ export function buildSidebarProjects(
     if (status === "idle" || status === "connecting" || (status === "online" && host.phase() !== "ready")) return [];
     if (host.phase() === "disconnected" && host.sessions().length === 0) return [];
     const controlFolder = host.controlFolder();
-    const projects = controlFolder ? projectOptions(host.projects(), controlFolder) : [];
+    // Hidden and throwaway projects stay in the list so their sessions map to them; their groups are dropped.
+    const projects = controlFolder ? listedProjects(host.projects(), controlFolder) : [];
     const byID = new Map(projects.map((project) => [project.id, project]));
     return groupProjectSessions({
       projects,
@@ -235,11 +235,9 @@ export function rollupBuckets(
 ) {
   const byId = new Map(hosts.map((host) => [host.id, host]));
   const buckets = new Map<SessionNode, StatusBucket>();
-  // What each row rolls up to its parent: a nested child's open needs_user item is its own, so it stays out.
-  const rolled = new Map<SessionNode, StatusBucket>();
   const visit = (row: SessionNode, parent?: SessionNode): StatusBucket => {
     const node = sidebarRowSource(row);
-    const known = rolled.get(node);
+    const known = buckets.get(node);
     if (known) return known;
     const host = byId.get(node.serverId);
     const connected = !!host?.connected();
@@ -254,14 +252,9 @@ export function rollupBuckets(
       : purpose === "quietness"
         ? nodeOwnQuietness(node.session, nested, sources)
         : nodeOwnBucket(node.session, nested, sources);
-    const up =
-      purpose === "display" && nested && sources && workNeedsUser(node.session)
-        ? nodeOwnBucket(node.session, nested, { ...sources, countNeedsUser: false })
-        : own;
     const children = node.children.map((child) => visit(child, node));
-    buckets.set(node, connected ? rollupSessionStatus(own, children) : "unknown");
-    const bucket = connected ? rollupSessionStatus(up, children) : "unknown";
-    rolled.set(node, bucket);
+    const bucket = connected ? rollupSessionStatus(own, children) : "unknown";
+    buckets.set(node, bucket);
     return bucket;
   };
   for (const root of roots) visit(root);

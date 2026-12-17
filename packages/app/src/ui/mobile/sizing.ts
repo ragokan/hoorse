@@ -1,6 +1,6 @@
 // Touch and pointer sizing. The platform facts come from the shell's contract
 // (src/app/platform/form-factor.ts, a leaf module: importing it makes no cycle); nothing here re-derives them.
-import { isCompact, touchPrimaryPointer as DEVICE_HAS_TOUCH_PRIMARY_POINTER } from "../../app/platform/form-factor";
+import { isCompact, isNative } from "../../app/platform/form-factor";
 import { ICON_SIZE } from "../icons/Icon";
 import { radiusClass, type RadiusName } from "../design/radius";
 
@@ -30,7 +30,7 @@ export function resolveControlSizing(facts: ControlSizingFacts): ControlSizing {
 
 /** The sizing on this device for a layout, for code that sizes outside a class string. */
 export function controlSizingForLayout(compactLayout: boolean): ControlSizing {
-  return resolveControlSizing({ compactLayout, touchPrimaryPointer: DEVICE_HAS_TOUCH_PRIMARY_POINTER });
+  return resolveControlSizing({ compactLayout, touchPrimaryPointer: isNative });
 }
 
 /** The sizing now: touch on iOS and Android and in the compact layout, pointer otherwise. Reactive (window width). */
@@ -48,7 +48,7 @@ export type SizingValue = Record<ControlSizing, number>;
  * A size as a breakpoint value. The compact layout always takes the touch value; from
  * `md` up the device decides. Turn it into classes with `layoutClass` or read it with `layoutValue`.
  */
-export function bySizing(sizes: SizingValue, touchPrimaryPointer: boolean = DEVICE_HAS_TOUCH_PRIMARY_POINTER): LayoutValue {
+export function bySizing(sizes: SizingValue, touchPrimaryPointer: boolean = isNative): LayoutValue {
   return {
     xs: sizes[resolveControlSizing({ compactLayout: true, touchPrimaryPointer })],
     md: sizes[resolveControlSizing({ compactLayout: false, touchPrimaryPointer })],
@@ -89,7 +89,7 @@ export function sizingClass(utility: string, sizes: SizingValue): string {
 }
 
 /** A radius in its two sizings as classes: `rounded-(--radius-container) md:rounded-(--radius-control)`, one class when both are the same. */
-export function sizingRadius(names: Record<ControlSizing, RadiusName>, touchPrimaryPointer: boolean = DEVICE_HAS_TOUCH_PRIMARY_POINTER): string {
+export function sizingRadius(names: Record<ControlSizing, RadiusName>, touchPrimaryPointer: boolean = isNative): string {
   const xs = names[resolveControlSizing({ compactLayout: true, touchPrimaryPointer })];
   const md = names[resolveControlSizing({ compactLayout: false, touchPrimaryPointer })];
   return xs === md ? radiusClass(xs) : `${radiusClass(xs)} md:${radiusClass(md)}`;
@@ -282,9 +282,3 @@ export function densityIconSize(size: IconSizeStep): number {
 
 /** A menu row is a tight row: touch-sized wherever controls are. */
 export const MENU_ITEM_HEIGHT: LayoutValue = density.tightRowHeight;
-
-/**
- * A bar of icon buttons (the tab rail and pane toolbars under the header; the header rows themselves are the app's
- * `HEADER_INNER_HEIGHT`): one touch target tall in both sizings, the mockup's 44 pt `.hd`.
- */
-export const BAR_HEIGHT = TOUCH_TARGET;

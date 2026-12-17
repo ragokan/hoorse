@@ -1,10 +1,11 @@
 # Bundled fonts
 
-The Mac app (and the desktop web app) ships Geist, Geist Mono and Inter as variable fonts (weight axis `wght`) in WOFF2;
-the iOS and Android packages ship none (they draw the system font). At launch only the saved bundled choices are
+The Mac app, the desktop web app and the Android app ship Geist, Geist Mono and Inter as variable fonts (weight axis
+`wght`) in WOFF2; the iOS package ships none (it draws the system font). At launch only the saved bundled choices are
 registered, before the root mounts (`src/ui/appearance/bundled-fonts.ts`, `store.prepareBundledFonts`); System registers
 none and other choices register on demand from Settings. The licence files ship beside them, kept in the build by
-`?url` imports in `src/ui/appearance/font-files.ts`, which the mobile packages swap for `font-files-none.ts`. Each file is copied unmodified from the official release archive named below.
+`?url` imports in `src/ui/appearance/font-files.ts`, which the iOS package swaps for `font-files-none.ts`. Each file
+is copied unmodified from the official release archive named below.
 
 | File | Family registered in NSH | Source in archive | Version | Licence |
 |---|---|---|---|---|

@@ -34,6 +34,8 @@ export interface NavigateOptions {
   replace?: boolean;
   /** Recovery of an invalid restored route keeps the sidebar as the user left it. */
   startupReplacement?: boolean;
+  /** A compact drawer stays open over the destination (archive exit from the sidebar). */
+  keepDrawer?: boolean;
 }
 
 /**
@@ -70,6 +72,7 @@ const entries = signal<readonly Route[]>([{ kind: "startup" }]);
 const current = computed<Route>(() => entries()[entries().length - 1]!);
 const restoredRoute = signal<Route | null>(null);
 let startupReplacement: { from: Route; to: Route } | null = null;
+let keptDrawer: { from: Route; to: Route } | null = null;
 
 // A confirm is answered "no" when the user leaves the page it was asked on (ui/controls/dialog.tsx).
 configureConfirmRoute(() => routePath(route()));
@@ -96,6 +99,7 @@ export function navigate(target: Route, options: NavigateOptions = {}): void {
   if (sameRoute(from, to)) return;
   const restored = untracked(restoredRoute);
   startupReplacement = options.replace && options.startupReplacement && from === restored ? { from, to } : null;
+  keptDrawer = options.replace && options.keepDrawer ? { from, to } : null;
   batch(() => {
     if (restored && to !== restored) restoredRoute.set(null);
     const list = entries();
@@ -174,6 +178,11 @@ export function isStartupReplacement(from: Route, to: Route): boolean {
   return startupReplacement?.from === from && startupReplacement.to === to;
 }
 
+/** Whether `to` replaced `from` with the compact drawer left open (`NavigateOptions.keepDrawer`). */
+export function keepsMobileDrawer(from: Route, to: Route): boolean {
+  return keptDrawer?.from === from && keptDrawer.to === to;
+}
+
 /**
  * The route chosen at startup, until navigation supersedes it. SessionScreen uses this to wait for the fresh
  * catalog before leaving an archived session restored at launch.
@@ -185,6 +194,7 @@ export function startupRestoredRoute(): Route | null {
 /** Back to a fresh history at `start` (tests). */
 export function resetNavigation(start: Route = { kind: "startup" }): void {
   startupReplacement = null;
+  keptDrawer = null;
   batch(() => {
     restoredRoute.set(null);
     entries.set([start]);

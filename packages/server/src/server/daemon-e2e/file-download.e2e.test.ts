@@ -107,8 +107,10 @@ async function downloadThroughStall(
   }
 }
 
-// Past `idleTimeout: 60` in bootstrap.ts plus its four-second tick.
-const IDLE_TIMEOUT_STALL_MS = 70_000;
+// The daemon's idle timeout for this case, in seconds (httpIdleTimeoutSeconds in bootstrap.ts). The stall
+// must pass it plus bootstrap.ts's four-second tick.
+const IDLE_TIMEOUT_SECONDS = 2;
+const IDLE_TIMEOUT_STALL_MS = 10_000;
 
 describe("daemon E2E", () => {
   let ctx: DaemonTestContext;
@@ -171,10 +173,12 @@ describe("daemon E2E", () => {
       }
     }, 120_000);
 
-    // The daemon's HTTP listener resets a connection with no traffic for `idleTimeout: 60`
-    // seconds, which can fire up to four seconds late. A phone on a bad link can stop reading for
+    // The daemon's HTTP listener resets a connection with no traffic for `httpIdleTimeoutSeconds`
+    // (60 by default), which can fire up to four seconds late. A phone on a bad link can stop reading for
     // longer, so /api/files/download turns the timeout off per request.
     test("a client that stops reading past Bun's idle timeout still gets every byte", async () => {
+      await ctx.cleanup();
+      ctx = await createDaemonTestContext({ httpIdleTimeoutSeconds: IDLE_TIMEOUT_SECONDS });
       const directory = tmpCwd();
       try {
         // Far larger than the kernel send and receive buffers (about 10 MiB on loopback), so the

@@ -651,6 +651,12 @@ host snapshot, because cached rows can be shorter than the chat the host holds. 
 rows the layout has not finished measuring, so a fill can load one page more than the viewport
 needed.
 
+Pagination reads the list's offset as of the last page that landed. A landed page moves the offset to hold the reader's
+place, and no scroll event reports that until the next frame; the offset from before the page said the reader was at the
+start, so each page loaded another, and a host that answers within a frame loaded the whole chat (99 reads for a
+2000-message chat from one scroll to the loaded start). The stored offset carries the progress key it was read at
+(`offsetKey` in `agent-stream-view.tsx`), and one from before the last page counts as away from the start.
+
 Keep explicitly loaded pages while a screen shows the session. Demand changes and reconnects preserve
 that range; once no screen shows it, it trims to the newest page as described in
 [Changing demand on a live stream](#changing-demand-on-a-live-stream), and reopening after eviction
@@ -681,9 +687,15 @@ Two readers page the whole history for their own purpose, and neither starts ove
 a returning connection. The prompt index shared by the desktop outline and
 [Jump to earlier prompt](keyboard-shortcuts.md#command-center) reads user messages from the oldest
 and keeps the last nonempty page's cursor, so the next read continues after its last message; a
-removed message changes the history epoch and restarts it (`readPromptIndex`). Search indexes up to
-16K characters per prompt from native display text and context labels, separate from its short
-outline preview. Read up to 200 user messages per index page with the same oversized-page
+removed message changes the history epoch and restarts it (`readPromptIndex`). An automation's prompt
+is a synthetic message (2.6.0), and `message.list` takes one `type` with no list and no metadata filter
+(checked on 2.6.1), so the synthetic messages are a second paged read with its own cursor, run beside the
+first. Only the automation's wakes (`isAutomationWake`) enter the index; the other synthetic messages
+(subagent and peer notices, job ends) are read and dropped, so a session full of them pays pages for nothing.
+The two reads merge by creation time, and a wake leads with the timeline's `Automation: name` label,
+so its reply marks it in the rail. Search indexes up to
+16K characters per prompt from native display text, context labels and that label, separate from its short
+outline preview. Read up to 200 messages per index page with the same oversized-page
 fallback. A phone reads this index only when the picker opens; index reads do not prepend transcript pages. Selecting a result
 loads only as far back as the target through the outline's existing history-window operation.
 Pending inbox prompts, staged-revert tails and inherited Side chat context stay out of the picker. A

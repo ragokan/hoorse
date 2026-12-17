@@ -17,7 +17,7 @@ const storage = (big: number) => ({
 });
 
 async function warmSwitchCost(big: number): Promise<{ mountItems: number; ticks: number }> {
-  using app = await open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage: storage(big) });
+  using app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage: storage(big) });
   await app.waitFor("id:session-composer", { timeout: 20_000 });
   await app.wait(1500);
   const heavy = "id:sidebar-session-row-" + fixtureIds.longTimeline;

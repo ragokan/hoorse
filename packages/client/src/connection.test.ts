@@ -565,6 +565,7 @@ test.each([
 test("resume verifies a quiet socket before replacing it when the fresh check expires", async () => {
   let now = 1_000_000;
   const clock = spyOn(Date, "now").mockImplementation(() => now);
+  jest.useFakeTimers();
   const h = connection({ reconnect: true });
   try {
     await h.establish();
@@ -578,7 +579,9 @@ test("resume verifies a quiet socket before replacing it when the fresh check ex
     // Repeated native/desktop wake signals share the same check, without another deadline.
     h.client.ensureConnected({ resume: true });
     expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(2);
-    await Bun.sleep(10_100);
+    // The check's 10 s deadline, on the fake clock.
+    jest.advanceTimersByTime(10_100);
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
     expect(h.client.getConnectionState().status).toBe("connecting");
     h.open();
     expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(2);
@@ -589,6 +592,7 @@ test("resume verifies a quiet socket before replacing it when the fresh check ex
     expect(h.sent.filter((frame) => frame.type === "hello")).toHaveLength(2);
   } finally {
     await h.client.close();
+    jest.useRealTimers();
     clock.mockRestore();
   }
 }, 15_000);
@@ -1000,9 +1004,15 @@ test.each(["reply", "timeout"] as const)(
   "a foreground check spanning another suspension starts fresh when its %s arrives first",
   async (first) => {
     let now = 1_000_000;
+    // The spy goes on after the fake timers: Bun 1.5's fake timers fake Date.now too, and a spy
+    // installed first would be replaced by the fake clock, so `now` would not move the suspension check.
+    jest.useFakeTimers();
     const clock = spyOn(Date, "now").mockImplementation(() => now);
     const h = connection({ reconnect: true });
     const answer = () => h.answerPing(now);
+    const turns = async () => {
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    };
     try {
       h.client.setSuspendDetection(true, { verifyBeforeReconnect: true });
       await h.establish();
@@ -1010,8 +1020,9 @@ test.each(["reply", "timeout"] as const)(
       now += 30_000;
       if (first === "reply") {
         answer();
-        await Bun.sleep(10);
-      } else await Bun.sleep(10_100);
+        jest.advanceTimersByTime(10);
+      } else jest.advanceTimersByTime(10_100);
+      await turns();
       expect(h.client.isConnected).toBe(true);
       expect(h.sent.filter((frame) => frame.message?.type === "ping")).toHaveLength(2);
       answer();
@@ -1019,6 +1030,7 @@ test.each(["reply", "timeout"] as const)(
     } finally {
       await h.client.close();
       clock.mockRestore();
+      jest.useRealTimers();
     }
   },
   15_000,

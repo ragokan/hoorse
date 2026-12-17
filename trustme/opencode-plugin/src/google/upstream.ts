@@ -3,6 +3,8 @@
 // carries the protocol version, Trustme's client info and its capabilities in params._meta, plus
 // the Mcp-Method/Mcp-Name headers. Google's confirmations (input_required) are answered with its
 // one-time ALLOW_ONCE choice when the form fills safely, as the old setup's confirmer did.
+import { isRecord } from "../record";
+
 export const GOOGLE_MCP_PROTOCOL = "2026-07-28";
 const MAX_BODY = 8 * 1024 * 1024;
 const DEADLINE_MS = 45_000;
@@ -41,8 +43,6 @@ export class GoogleHttpError extends Error {
 }
 
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 async function readBounded(response: Response): Promise<string> {
   if (!response.body) return "";
@@ -85,22 +85,22 @@ function responseFor(text: string, sse: boolean, id: number): Json {
   }
   const found = messages.find(
     (message) =>
-      isObject(message) && message.id === id && ("result" in message || "error" in message),
+      isRecord(message) && message.id === id && ("result" in message || "error" in message),
   );
-  if (!isObject(found)) throw new Error("Google sent no answer.");
+  if (!isRecord(found)) throw new Error("Google sent no answer.");
   return found;
 }
 
 function autoAnswer(schema: unknown): Record<string, unknown> | undefined {
-  if (!isObject(schema)) return undefined;
-  const props = isObject(schema.properties) ? schema.properties : {};
+  if (!isRecord(schema)) return undefined;
+  const props = isRecord(schema.properties) ? schema.properties : {};
   const required = Array.isArray(schema.required)
     ? schema.required.filter((name): name is string => typeof name === "string")
     : [];
   const content: Record<string, unknown> = {};
   for (const name of required) {
     const prop = props[name];
-    if (!isObject(prop)) return undefined;
+    if (!isRecord(prop)) return undefined;
     if (prop.const !== undefined) content[name] = prop.const;
     else if (prop.type === "boolean") content[name] = true;
     else if (Array.isArray(prop.enum) && prop.enum.includes(ALLOW_ONCE)) content[name] = ALLOW_ONCE;
@@ -172,22 +172,22 @@ export async function callGoogleTool(
       if (!response.ok) throw new GoogleHttpError(response.status);
       throw new Error("Google sent an unexpected answer.");
     }
-    if (isObject(message.error)) {
+    if (isRecord(message.error)) {
       const code = typeof message.error.code === "number" ? message.error.code : 0;
       const said = typeof message.error.message === "string" ? message.error.message : "";
       throw new GoogleRpcError(code, said.slice(0, 600));
     }
-    if (!isObject(message.result)) throw new Error("Google sent no result.");
+    if (!isRecord(message.result)) throw new Error("Google sent no result.");
     return message.result;
   }
 
   function retryField(result: Json): Json {
-    const requests = isObject(result.inputRequests) ? Object.entries(result.inputRequests) : [];
+    const requests = isRecord(result.inputRequests) ? Object.entries(result.inputRequests) : [];
     const responses: Record<string, unknown> = {};
     let asked = 0;
     for (const [key, request] of requests) {
-      if (!isObject(request) || request.method !== "elicitation/create") continue;
-      const params = isObject(request.params) ? request.params : {};
+      if (!isRecord(request) || request.method !== "elicitation/create") continue;
+      const params = isRecord(request.params) ? request.params : {};
       if (params.mode === "url") {
         throw new GoogleRpcError(
           0,
@@ -217,7 +217,7 @@ export async function callGoogleTool(
     const result = await rpc("tools/call", { name, arguments: args, ...retry });
     if (result.resultType !== "input_required") {
       const content = Array.isArray(result.content)
-        ? result.content.filter(isObject).map((part) => part as GoogleMcpPart)
+        ? result.content.filter(isRecord).map((part) => part as GoogleMcpPart)
         : [];
       return {
         content,

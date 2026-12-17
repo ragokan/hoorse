@@ -5,7 +5,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { history, route } from "./router";
 import { runAction } from "../actions/registry";
 import { PaneFocusGate } from "../panels/pane-focus";
-import { isCompact, isDesktop } from "../platform/form-factor";
+import { isAndroid, isCompact, isDesktop } from "../platform/form-factor";
 import { routeKey, sameRoute, type Route, type RouteKind, type RouteOf } from "./routes";
 
 export interface ScreenProps<K extends RouteKind = RouteKind> {
@@ -169,7 +169,9 @@ function screen(r: Route): JSX.Element {
 /**
  * The main column: a page for the current route, and the page a Settings run opened over kept mounted beneath it
  * (NavStack), so closing Settings shows that page as it was. No transition, no header, and no native back: the
- * router owns going back (Android's Back listeners, the shortcuts).
+ * router owns going back (Android's Back listeners, the shortcuts). On Android a lone page has nothing to pop, so it
+ * does not prevent back: a page that does keeps a Back callback in the window, and with one the system plays no
+ * back-to-home animation at the root.
  */
 export function MainSlot(): JSX.Element {
   const pages = createNavStack<Route>(untracked(() => pageRoutes(history())));
@@ -187,7 +189,7 @@ export function MainSlot(): JSX.Element {
         {(r) => {
           const shown = () => top() === r;
           return (
-            <NavPage headerVisible={false} animation="none" popOnBack={false} popOnSwipe={false} contentBackground={false}>
+            <NavPage headerVisible={false} animation="none" popOnBack={isAndroid && pages.routes().length < 2} popOnSwipe={false} contentBackground={false}>
               {/* Built inside the providers, so the screen's keys and registrations read whether its page shows. */}
               <PageShown.Provider value={shown}>
                 <PaneFocusGate shown={shown}>{r === SESSIONS_PAGE ? <SessionPages shown={shown} /> : screen(r)}</PaneFocusGate>

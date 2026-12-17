@@ -93,6 +93,10 @@ export async function startIsolated(options: IsolatedOptions = {}) {
     },
   });
   const plugins = [
+    // OpenCode 2.6.0 caps Claude and OpenAI windows that no config entry sets; these tests read the
+    // windows the plugin discovers, so the native caps stay off (hosts keep them).
+    "-opencode.provider.claude-context-caps",
+    "-opencode.provider.openai-context-caps",
     {
       package: join(import.meta.dir, "fixtures/plugin"),
       options: {

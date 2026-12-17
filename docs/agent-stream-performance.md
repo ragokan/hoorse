@@ -27,6 +27,24 @@ Use the shared [renderer](markdown-renderer.md). Display budgets are separate fr
 
 Reference definitions can reinterpret earlier text, and HTML and tables can make block boundaries unsafe. Keep view and image identity stable; don't move a split while selection intersects the reply. Render completion as one document for [cross-paragraph selection](markdown-renderer.md#native-selection).
 
+## A page of older history
+
+A page that lands changes the start of every list between the store and the screen and nothing else, so each stage works
+on the page and keeps the rest. The contract is `packages/app/src/core/model/prepend.ts`: `frontChange(previous, next)` says
+which first rows of `next` stand where which first rows of `previous` stood (the page, and the few rows after it whose turn
+the page changes), and a stage that builds such a list says so with `madeInFront`, so the next stage does not compare them.
+The message projection, the rows (`createChatStream`), the grouping and its host index, turn timing and layout each have a
+path for it and fall back to the whole list when they cannot: a page that leaves a task list, a usage-limit warning or a
+failure open for the rows after it (the rows), a run or turn that no boundary closes before the list ends (the others).
+Only the page, and the rows up to the first boundary the old and new lists share, are projected, grouped, timed and laid
+out again.
+
+A stage that walks the whole history per page costs the loaded depth in JS on every landing (11 ms at 2000 messages on the
+Mac, against 1.7 at 200). A footer host keeps the reply's own rows, not their place in the list, so a page does not make
+every footer a new object. `older-page-churn.test.ts` holds the contract: every stage's result equals a fresh pass over the
+same messages, for the fixture shapes and for random chats cut anywhere, and the rows each stage walks per page stay within
+twice as many at 2000 loaded messages as at 200.
+
 ## Measuring
 
 Count actual parser calls and input size, not renderer calls. Use deterministic counts for regressions; synthetic arrivals don't establish runtime smoothness. For [opt-in measurements](testing.md#opt-in-measurements), capture real arrivals, visible progress and frame stalls together, and retain build mode, viewport and samples. Follow [testing](testing.md) and [QA](qa.md).

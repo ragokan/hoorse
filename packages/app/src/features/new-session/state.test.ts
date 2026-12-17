@@ -12,12 +12,12 @@ import { newSessionForm } from "./state";
 const project = (id: string, canonical: string, active: number): CatalogProject =>
   ({ id, canonical, sandboxes: [], time: { created: active, updated: active, active } }) as CatalogProject;
 
-const hostWith = (projects: CatalogProject[]) =>
+const hostWith = (projects: CatalogProject[], hidden: string[] = []) =>
   () =>
     ({
       projects: () => projects,
       controlFolder: () => "",
-      hiddenProjectIDs: () => [] as string[],
+      hiddenProjectIDs: () => hidden,
     }) as unknown as HostStore;
 
 const A = project("a", "/repo/a", 300);
@@ -27,6 +27,18 @@ const C = project("c", "/repo/c", 100);
 test("the form opens on the most recently active project, or the route's folder", () => {
   expect(newSessionForm(hostWith([C, A, B])).folder()).toBe("/repo/a");
   expect(newSessionForm(hostWith([C, A, B]), "/repo/b").folder()).toBe("/repo/b");
+});
+
+test("the picker leaves out throwaway folders the host marked and the projects the user hid", () => {
+  // The plugin marks a project in a temp root `temporary`; a hidden id comes from `projects.hide`.
+  const scratch = { ...project("scratch", "/private/tmp/claude/scratchpad", 900), temporary: true } as CatalogProject;
+  const verify = project("verify", "/Users/me/.local/state/hoorse/oc-plugin-move/verify", 800);
+  const form = newSessionForm(hostWith([scratch, verify, A, B, C], ["verify"]));
+  expect(form.projects().map((entry) => entry.id)).toEqual(["a", "b", "c"]);
+  // Neither is the most recently active project the form opens on.
+  expect(form.folder()).toBe("/repo/a");
+  // Showing the hidden one again lists it; the throwaway one stays out.
+  expect(newSessionForm(hostWith([scratch, verify, A, B, C])).projects().map((entry) => entry.id)).toEqual(["a", "b", "c", "verify"]);
 });
 
 test("dropMissingFolder moves a deleted folder's form to the fallback project and clears the error", () => {

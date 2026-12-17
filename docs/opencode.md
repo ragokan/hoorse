@@ -64,9 +64,10 @@ loopback binding and its API still requires the service password; Tailscale pers
 across reboots, so no LaunchAgent is involved. Check it with `tailscale serve status` and remove it
 with `tailscale serve --tcp=49374 off`. Hoorse clients keep using the daemon on 3737.
 
-OpenCode 2.5.1 leaves remote access enabled by default. If managed policy denies
-`experimental.server.pair` for `*`, OpenCode refuses pairing, paired tokens and cookies, non-loopback
-peers, and its own remote tunnel. Loopback requests using the service password still work, including
+OpenCode leaves remote access enabled by default. Since 2.6.0 it issues and accepts no
+`opencode_session` cookies: a browser pairs through `/#pair=<code>`, and a paired client sends its token as
+Basic auth under the `opencode` username. If managed policy denies `experimental.server.pair` for `*`,
+OpenCode refuses pairing, paired tokens, non-loopback peers, and its own remote tunnel. Loopback requests using the service password still work, including
 the Hoorse daemon and a password-authenticated client through the existing TCP mapping. A paired
 native client is refused even through that mapping.
 
@@ -152,7 +153,9 @@ running process keeps the value it started with until its next authorized relaun
 On the shared-service hosts, set `$HOORSE_HOME/config.json`'s `opencode.service` to
 `{ "mode": "external", "passwordSource": "native" }`. No URL or native password belongs in that
 dotfiles-managed config. Hoorse uses OpenCode's `Service.discover({file})` and `Service.headers(endpoint)`
-against the private running registration (`$XDG_STATE_HOME/opencode/service.json`). Native launch
+against the private running registration (`$XDG_STATE_HOME/opencode/service.json`). OpenCode accepts Basic
+auth only under the username `opencode`; every Hoorse caller (daemon, plugin, Trustme checks; the CLI goes through the daemon) sends
+`opencode:<password>` and none uses a cookie. Native launch
 settings describe a future launch, not necessarily the running endpoint or credentials. A `url`
 beside `passwordSource: "native"` is ignored for discovery; with no registration at all, status
 says that OpenCode at that URL needs its password. Manual external configs use their explicit URL
@@ -239,20 +242,26 @@ Automations and MCP event support need no experimental flags; to disable Automat
 Inspect effective config against the [release setup](../UPDATE.md) after deployment.
 
 Set model windows in native `opencode.jsonc` at `providers.<provider>.models.<model>.limit.context`.
-Use 730000 for `claude-agent` and 370000 for `openai`, after reading each host's live native
-model list. Change only non-disabled models whose known window is larger than the cap.
-Keep smaller or unknown windows, including zero, and never delete their context property.
+Hosts pin every non-Claude chat model at 400000, after reading the host's live native model list; `claude-agent`
+models have no entry (see the caps below). Change only non-disabled models whose known window is larger than the
+pin. Keep smaller or unknown windows, including zero, and never delete their context property.
 Preserve model filters, reasoning overrides and native input/output limits. Do not add compaction
-buffer settings or change output-fitting rules. OpenCode and Hoorse read the same native metadata
-for their meters, and automatic compaction keeps OpenCode's existing reserve rule.
+buffer settings or change output-fitting rules. Automatic compaction keeps OpenCode's existing reserve rule.
+The composer's context meter shows OpenCode's own reading, not a sum of Hoorse's: the prompt it measured, the
+window and the compaction point (`GET /api/experimental/session/:id/context/usage`, 2.6.0 and later), so the meter
+follows these windows and its tick sits where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
 
-Context-only entries preserve input/output once catalog discovery settles. For Claude,
-copy the current catalog output into the native limit too when adding an entry: an explicit
-`output: 0` preserves the catalog's unknown-output value during cold discovery instead of exposing
-a temporary fallback. Never substitute a guessed output budget.
+Context-only entries preserve input/output once catalog discovery settles.
 
-There is no plugin context-cap option or provider-wide native cap. Configure each model or alias
-explicitly; inspect newly discovered models before adding an entry. The release generator does
+OpenCode caps a window only where no entry sets one: since 2.6.0, every Claude model above 432k
+(`claude-agent` included) gets 432,000, so automatic compaction starts near 367,200 (15% of the window kept
+free), the point Anthropic's default uses for 1M models, and the OpenAI cap covers direct API keys as well as
+ChatGPT sign-ins. A configured `limit.context` is applied after those caps and wins in both directions: a Claude
+pin below the cap compacts earlier (400000 compacts near 340,000), and one above a model's real window raises it.
+Claude models therefore get no entry, aliases included; a model with an unreported window gets 2.6.0's 1M
+fallback, which the cap brings to 432,000. Keep the caps on: `"-opencode.provider.claude-context-caps"` or
+`"-opencode.provider.openai-context-caps"` in `plugins` turns a cap off; the plugin adds no cap of its
+own. Configure every other model or alias explicitly; inspect newly discovered models before adding an entry. The release generator does
 not select models or overwrite host-specific limits. Preserve comments, mode and symlink targets,
 then re-add only the edited JSONC to that host's dotfiles repository, if it keeps one. Config changes need no service
 restart; confirm the effective model list and record whether they apply live or at the next Location load.
@@ -287,15 +296,49 @@ Compose plugin areas through the single registration in
 method map. Handler lifetime follows a Location; work that must survive unload needs the
 existing process coordinators and durable receipts.
 
+### Plugin code in an AOT OpenCode
+
+An OpenCode built ahead of time with `--aot-allow-code-from-disk` runs the plugin from disk, interpreted,
+on its own copy of every package the plugin imports. Nothing compiles that code ahead of time: Bun 1.5 has
+no precompiled-module format, bytecode cache or native addon for code loaded at run time. A copy compiled
+into the host at the plugin's own path is never used while the file is on disk (a missing file is an error,
+not a fallback). Compiling the plugin into the host is the only AOT route, and it ends the reload contract,
+the live-checkout workflow and the TUI part, and turns every plugin update into a host rebuild, so the
+in-process code stays source. It costs about 110 ms of CPU once per load (a minified bundle would take
+45 ms, and could not be edited in the checkout), and the per-turn work is thin glue.
+
+What the plugin starts as a process of its own gets an AOT binary, built by `scripts/build-binaries.ts` and
+found through `src/shared/installed-binary.ts`: `mcp-supervise` and `claude-launcher`, each with a source
+fallback. The pollers and helpers it spawns that are not ours (`gh`, `git`, `ps`, `open`) stay plain child
+processes.
+
 ## Background commands
 
 The composer rail offers **Move to background** at the right end of its pill row, after
 OpenCode's three-second hint delay. Keep it outside timeline rows so collapsed tool-call groups
 and native detail sheets cannot hide the action; on compact layouts the chips scroll beside
-it while it stays pinned at the right. Several running shells label it **Move all to background**.
+it while it stays pinned at the right. Several blocking calls label it **Move all to background**.
 The button and [keyboard shortcut](keyboard-shortcuts.md) call native `session.background`
 through the existing session-write route. OpenCode moves all backgroundable work blocking that
-session, not only the row's shell. Permission approval must finish before the action appears.
+session, not only the row's call. Permission approval must finish before the action appears.
+
+Two kinds of running call block a turn and move (`model/background-command.ts`):
+
+- A `shell` call, once its part has a `shellID` (approval is over and the process exists).
+- A Code Mode `execute` script whose running part has `metadata.background: true`, which OpenCode sets when it
+  runs the script as a job. That is every script under `experimental.full_codemode`, where the model has no
+  `shell` tool and every long command, build, test run or `subagent_wait` is a script. Without the flag the
+  script runs inline, has no such mark and cannot move, so no offer shows. The commands inside a script are not
+  blocking calls of their own; moving the script moves them. The script's running part does not show a
+  permission its own command waits on, so a pending permission request of the session holds the offer back
+  while a script is the only candidate.
+
+Nothing else is offered because nothing else moves: `session.background` moves jobs that block the session
+(`Job.backgroundAll`), and a `subagent` call settles at once with the child running ("working in the
+background"), so no subagent blocks a turn. The 2.6.0 `wait` tool pauses on background jobs that already run and
+is no job itself. `background-offer.e2e.test.ts` pins the running script's shape, the move and the subagent's
+immediate settle on the tested OpenCode; OpenCode's own web app reads the same `metadata.background`, and its
+TUI has since 2.6.0.
 
 OpenCode settles the tool call early so the turn can continue, while the same command keeps
 running and writing its output file. The row keeps **Backgrounded** as the call's outcome.
@@ -305,7 +348,7 @@ execution mechanism.
 
 A foreground command that exceeds its timeout continues in the background.
 OpenCode notifies the agent when it finishes. A foreground timeout of zero uses the default two
-minutes. An explicitly backgrounded command has no timeout unless one is supplied;
+minutes, and since 2.6.0 no foreground wait lasts longer than ten minutes. An explicitly backgrounded command has no timeout unless one is supplied;
 **an explicit timeout on a background command stops it**. This is native agent tool behavior,
 not Hoorse's output polling or Stop action.
 
@@ -383,7 +426,8 @@ to. Display and send share the loaded catalogs. If a missing catalog cannot be r
 send applies the controls already known and leaves unknown native choices unchanged. Resolve the
 selected Agent's permissions and model from the full catalog, including hidden and subagent entries;
 filter only the picker choices. Keep Unknown when the catalog is unavailable or no longer contains
-the selected Agent. Configure automation execution on the [creating session](forms.md#automations).
+the selected Agent. Configure automation execution on the [creating session](forms.md#automations). The app edits an
+automation through OpenCode's own `automation.update`; it keeps no copy of one.
 
 The plugin keeps a host policy (an appended system prompt and the Hoorse-tools switch) in its own
 storage. Hoorse does not show or edit it; a saved non-default value keeps applying.
@@ -395,6 +439,11 @@ See the [plugin model contract](../packages/oc-plugin/README.md) for
 inherited, configured and caller-provided models.
 
 Keep the native config-command plugin disabled (`-opencode.config.command`) so authored
-commands cannot open another subagent path. Set `experimental.subagent_depth` for the required
-nesting depth. Agent definitions do not bypass OpenCode permissions. See [catalog policy](../packages/oc-plugin/src/delegation-catalog/register.ts)
+commands cannot open another subagent path. `experimental.subagent_depth` sets the nesting depth;
+since 2.6.0 the native default is 2 and General may delegate too, so a host that wants one level sets 1.
+Local sessions also get native `opencode.session.create` and `opencode.session.prompt` with no flag
+(`experimental.session_tools` is deprecated); they are separate from the plugin's
+[peer messages](agent-lifecycle.md#peer-messages), which keep their authorization and reply limits. Both come from
+the native plugin `opencode.tool.cross-session` and skip those limits, so hosts disable it with
+`-opencode.tool.cross-session` in `plugins` and agents use `peer_send` and `peer_status` (2.5.1 ignores the entry). Agent definitions do not bypass OpenCode permissions. See [catalog policy](../packages/oc-plugin/src/delegation-catalog/register.ts)
 and [delegation](agent-lifecycle.md#delegation).

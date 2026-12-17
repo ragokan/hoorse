@@ -1,3 +1,4 @@
+import { madeInFront } from "../../../core/model/prepend";
 import { isTurnTrigger, isTurnBoundary } from "./turn-membership";
 import type { ToolCallDetail } from "../../../core/index";
 import { isQuestionCard } from "./question-model";
@@ -116,62 +117,141 @@ export function isRunning(call: GroupableItem): boolean {
   return status === "running" || status === "executing";
 }
 
+/**
+ * A multi-call run's host row and group from the last pass, by the run's first call. A page of older history leaves
+ * every run it does not touch with the same calls, so those keep their host and group (and with them the rows built
+ * from them) instead of being rebuilt with the whole history.
+ */
+export type ToolCallRunMemo<TGroup> = Map<string, { calls: readonly GroupableItem[]; host: GroupableItem; group: TGroup }>;
+
 function appendRun<TGroup>(input: {
   calls: readonly GroupableItem[];
   isSealed: boolean;
   output: StreamItem[];
   groups: Map<string, TGroup>;
   buildGroup: (run: ToolCallRun) => TGroup;
+  previous?: ToolCallRunMemo<TGroup>;
+  memo?: ToolCallRunMemo<TGroup>;
 }): void {
   if (input.calls.length === 0) {
+    return;
+  }
+  const kept = input.previous?.get(input.calls[0]!.id);
+  if (kept && kept.calls.length === input.calls.length && kept.calls.every((call, index) => call === input.calls[index])) {
+    input.output.push(kept.host);
+    input.groups.set(kept.host.id, kept.group);
+    input.memo!.set(kept.host.id, kept);
     return;
   }
   const run = createRun(input.calls, input.isSealed);
   const host = createHost(run);
   input.output.push(host);
-  if (run.calls.length > 1) input.groups.set(host.id, input.buildGroup(run));
+  if (run.calls.length > 1) {
+    const group = input.buildGroup(run);
+    input.groups.set(host.id, group);
+    input.memo?.set(host.id, { calls: input.calls, host, group });
+  }
+}
+
+/** Test hook: rows put through the grouping of runs. */
+export const groupingWork = { rows: 0 };
+
+/** The runs of calls in a list of rows, one row at a time: a run is closed by the first row that does not continue it. */
+function startRuns<TGroup>(input: {
+  buildGroup: (run: ToolCallRun) => TGroup;
+  previous?: ToolCallRunMemo<TGroup>;
+  memo?: ToolCallRunMemo<TGroup>;
+}) {
+  const output: StreamItem[] = [];
+  const groups = new Map<string, TGroup>();
+  let pending: GroupableItem[] = [];
+  const closeRun = () =>
+    appendRun({ calls: pending, isSealed: true, output, groups, buildGroup: input.buildGroup, previous: input.previous, memo: input.memo });
+  return {
+    output,
+    groups,
+    pending: () => pending,
+    continuesRun: (item: StreamItem) => isGroupable(item) && !isTurnBoundary(pending.at(-1) ?? null, item),
+    add(item: StreamItem) {
+      groupingWork.rows += 1;
+      if (isGroupable(item) && !isTurnBoundary(pending.at(-1) ?? null, item)) {
+        pending.push(item);
+        return;
+      }
+      closeRun();
+      pending = [];
+      if (isGroupable(item)) pending.push(item);
+      else output.push(item);
+    },
+    end: closeRun,
+  };
 }
 
 export function prepareGroupedHistory<TGroup>(input: {
   tail: StreamItem[];
   buildGroup: (run: ToolCallRun) => TGroup;
+  /** Kept between passes by the caller: read for the runs that did not change, then rewritten for this pass. */
+  memo?: ToolCallRunMemo<TGroup>;
 }): GroupedHistory<TGroup> {
-  const output: StreamItem[] = [];
-  const groups = new Map<string, TGroup>();
-  let pending: GroupableItem[] = [];
-
-  for (const item of input.tail) {
-    if (
-      isGroupable(item) &&
-      !isTurnBoundary(pending.at(-1) ?? null, item)
-    ) {
-      pending.push(item);
-      continue;
-    }
-    appendRun({
-      calls: pending,
-      isSealed: true,
-      output,
-      groups,
-      buildGroup: input.buildGroup,
-    });
-    pending = [];
-    if (isGroupable(item)) pending.push(item);
-    else output.push(item);
-  }
-
-  appendRun({
-    calls: pending,
-    isSealed: true,
-    output,
-    groups,
-    buildGroup: input.buildGroup,
-  });
-
+  const previous = input.memo && new Map(input.memo);
+  input.memo?.clear();
+  const runs = startRuns({ buildGroup: input.buildGroup, previous, memo: input.memo });
+  for (const item of input.tail) runs.add(item);
+  runs.end();
   return {
-    tail: groups.size > 0 ? output : input.tail,
+    tail: runs.groups.size > 0 ? runs.output : input.tail,
+    groupsByHostId: runs.groups,
+    pendingCalls: runs.pending(),
+  };
+}
+
+/**
+ * `prepareGroupedHistory` of `tail` when it differs from `previous` (the list `history` was made from) only at the start: the
+ * first `nextFront` rows of `tail` stand where the first `previousFront` of `previous` stood. The start is grouped again,
+ * through the run that crosses into the rows both lists share, up to the first place where a run ends in both lists. The
+ * rest of `history` stays as it was. `front` is what the start made, `dropped` what it replaced. Undefined when no run ends
+ * in both lists: group the whole list.
+ */
+export function prepareGroupedHistoryInFront<TGroup extends { run: ToolCallRun }>(input: {
+  tail: StreamItem[];
+  nextFront: number;
+  previous: StreamItem[];
+  previousFront: number;
+  history: GroupedHistory<TGroup>;
+  buildGroup: (run: ToolCallRun) => TGroup;
+  memo: ToolCallRunMemo<TGroup>;
+}): (GroupedHistory<TGroup> & { front: StreamItem[]; dropped: StreamItem[] }) | undefined {
+  const { tail, nextFront, previous, previousFront, history, memo } = input;
+  // The runs of the shared rows are not new: the memo is read for them before it is written for the start.
+  const runs = startRuns({ buildGroup: input.buildGroup, previous: memo, memo });
+  for (let index = 0; index < nextFront; index++) runs.add(tail[index]!);
+  const entries = history.tail;
+  const rowsOf = (entry: StreamItem) => history.groupsByHostId.get(entry.id)?.run.calls.length ?? 1;
+  // `entry` is the first entry of `history` that starts at `row` or later (the old rows before `row` are the entries before it).
+  let entry = 0;
+  let row = 0;
+  for (let taken = 0; ; taken++) {
+    const at = previousFront + taken;
+    if (at === previous.length) return undefined;
+    while (row < at) row += rowsOf(entries[entry++]!);
+    const next = tail[nextFront + taken]!;
+    if (row === at && !(runs.pending().length > 0 && runs.continuesRun(next))) break;
+    runs.add(next);
+  }
+  runs.end();
+  const front = runs.output;
+  const dropped = entries.slice(0, entry);
+  const groups = runs.groups;
+  const dropping = new Set(dropped.map((item) => item.id));
+  for (const [id, group] of history.groupsByHostId) if (!dropping.has(id)) groups.set(id, group);
+  for (const id of dropping) if (!groups.has(id)) memo.delete(id);
+  const output = madeInFront(front.concat(entries.slice(entry)), entries, entry, front.length);
+  return {
+    tail: groups.size > 0 ? output : tail,
     groupsByHostId: groups,
-    pendingCalls: pending,
+    pendingCalls: history.pendingCalls,
+    front,
+    dropped,
   };
 }
 

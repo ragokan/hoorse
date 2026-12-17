@@ -4,7 +4,7 @@ import { signalGroup, spawnTestProcess, type TestProcess } from "./opencode-proc
 export { signalGroup } from "./opencode-process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -42,7 +42,21 @@ interface VersionProbeOptions {
   timeoutMs: number;
 }
 
+// A binary that answered the probe keeps its answer for this process, until the file changes: the
+// probe is a process start of its own, about 35 ms, and every boot paid it.
+const probed = new Set<string>();
+
 async function checkVersion(options: VersionProbeOptions): Promise<void> {
+  const file = await stat(options.binary).catch(() => undefined);
+  const key = file
+    ? `${options.binary}\0${options.expectedVersion}\0${file.mtimeMs}\0${file.size}`
+    : undefined;
+  if (key && probed.has(key)) return;
+  await probeVersion(options);
+  if (key) probed.add(key);
+}
+
+async function probeVersion(options: VersionProbeOptions): Promise<void> {
   const probe = await spawnTestProcess(
     { binary: options.binary, args: ["--version"], stdio: false },
     { env: options.env, cwd: options.directory },

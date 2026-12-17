@@ -23,6 +23,7 @@ import {
   ciBunId,
   emitResult,
   ensurePrivateDir,
+  errorMessage,
   expandHome,
   fail,
   homeDir,
@@ -180,7 +181,7 @@ function inspectCheckout(
     inspected = inspect(options, state.env);
   } catch (error) {
     if (error instanceof UsageError) return { code: EXIT_USAGE, lines: [error.message] };
-    return { code: EXIT_FAIL, lines: [error instanceof Error ? error.message : String(error)] };
+    return { code: EXIT_FAIL, lines: [errorMessage(error)] };
   }
   if (!inspected.clean) {
     return { code: EXIT_REFUSED, lines: [`refused: ${options.checkout} has uncommitted changes`] };
@@ -214,15 +215,15 @@ function ciBunFor(options: RefreshOptions, state: RefreshState): { bun?: string;
   const file = join(options.checkout, "scripts/bun-version.txt");
   const pinned = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
   const env = { ...state.env, HOME: state.home };
-  // The canary channel is named by its pinned revision (scripts/bun-canary.json).
   return {
-    bun: ciBun(pinned, env, options.checkout),
-    version: ciBunId(pinned, options.checkout) ?? pinned,
+    bun: ciBun(pinned, env),
+    version: ciBunId(pinned, env) ?? pinned,
   };
 }
 
 function missingBunResult(state: RefreshState, version: string): RefreshResult {
-  const where = join(state.home, ".cache/hoorse/tools", `bun-${version}`, "bun");
+  const dir = version === "canary" ? "bun-canary" : `bun-${version}`;
+  const where = join(state.home, ".cache/hoorse/tools", dir, "bun");
   return {
     code: EXIT_FAIL,
     lines: [
@@ -382,7 +383,7 @@ if (import.meta.main) {
       fail(error.message);
       process.exit(EXIT_USAGE);
     }
-    fail(`refresh: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`refresh: ${errorMessage(error)}`);
     process.exit(EXIT_FAIL);
   }
 }

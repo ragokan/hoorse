@@ -9,7 +9,6 @@ import { loadPush } from "./native";
 import { createNotificationOpenRouter, createPushOpenSource } from "./open";
 import { PushTokens, revokeSubscription, startSubscription, type PushApi, type PushClient, type PushDeps } from "./subscriptions";
 
-export { loadPush } from "./native";
 export * from "./expo-token";
 export * from "./open";
 export * from "./subscriptions";

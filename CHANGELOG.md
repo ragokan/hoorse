@@ -2,21 +2,120 @@
 
 What each version changed, newest first.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-17)
 
+- **Edit an automation:** an automation's details have an Edit button (on a host that lets you manage automations and send to sessions). It opens a form for the name, the trigger (once, every or cron, with its time, interval or expression), the prompt, command or Code Mode JavaScript, the expiry and, for code and shell automations, the timeout. Save sends only what you changed through OpenCode's own `automation.update`, so the automation keeps its id, session and run count, and a new trigger or expiry reactivates a finished one. The details also show the timeout now. An MCP event watch has no Edit: only an agent's `automation_update` tool can change one, and the details say so. A daemon from before this version refuses the edit and the form stays open.
+- **The context meter follows OpenCode and marks where it compacts:** the composer's context ring takes its window and the prompt in it from OpenCode's own context usage (Claude's window is now OpenCode's 432K) instead of adding up the transcript. A small tick on the ring marks where OpenCode starts compacting (about 85 % of the window), and the hover card on the Mac and the sheet on the phone say "Compacts at 367k". The ring moves with each step of a running turn and is read again only when a turn or a compaction ends; it never polls. A host on an OpenCode before 2.6.0 (or a daemon from before this release) keeps the old figures and shows no tick.
+- **A project whose folder is gone leaves the lists again:** a git project whose folder and recorded worktrees are all gone is left out of the project lists, in the plugin's `projects.list` and in the daemon's own `/api/project` fallback. Both read OpenCode's worktree list as an object with a `data` field, but OpenCode 2.6 answers a bare array, so every such project was kept as unreadable and stayed listed until OpenCode's own sweep archived it. Projects without git were not affected.
+- **Project list stays fast on a busy host:** the plugin's `projects.list` no longer checks every project folder, reads the worktrees of every project whose folder is gone and scans every icon-less folder for an icon on each read. It keeps those answers for 60 seconds (folders and worktrees) and 10 minutes (icon scans), so a read after the first is answered from memory: on a fixture of 152 projects with 130 deleted folders (a host OpenCode has not swept yet) the median read fell from 120–190 ms to 11 ms and four reads at once from 310 ms to 96 ms. On a host with about ten running sessions the same read took 10 to 14 s, long enough that the app gave up and showed projects without their icons. A folder you delete or restore shows within a minute and a new icon within ten minutes.
+- **Project icons in the New session picker:** the Project chip and picker rows on Mac and phone show the project's image with the sidebar's 16 pt `ProjectIcon`, falling back to its letter tile only when the project has no icon. When the plugin's project list is slow, the app's native fallback is now replaced by the plugin's late answer, so its detected project icons and throwaway marks come back instead of staying letter tiles.
+- **Phone press areas in the chat and composer:** the turn footer's Copy turn, Fork and Turn stats, a message's Rewind and Copy message, and the composer's model chip now reach the 44 pt touch floor through the largest non-overlapping press area. Each free outer side of a button run extends to the floor and facing sides share the gap half and half; the unchanged 2 pt footer gaps still cap Copy turn and Turn stats at 35 pt wide and Fork at 26 pt, Rewind at 38 pt beside Copy message, and the screen edge caps Copy message, while a Copy message alone in its row reaches 44 × 44. The model chip's vertical slop is no longer clipped by the controls row on touch. Frames, glyphs and layout do not change; the Mac's pointer sizing is unchanged.
+- **No font ligatures:** ligatures and contextual alternates (`liga`, `clig`, `calt`, `dlig`) are off everywhere, so code operators (`=>`, `!=`, `->`, `<=`, `===`, `>=`, `::`) and joined letters such as `fi` and `fl` draw as plain glyphs in the interface, chat and Markdown, code blocks, diffs, the Editor and command output.
+- **Titled question tabs on phones:** a phone's question card shows each question's short title on its tab, as the Mac does, with the check on answered ones, instead of numbers 1, 2, 3. The tabs sit in one horizontal strip that scrolls sideways and keeps the active tab in view; the separate active-question line under them is gone. The Mac is unchanged.
+- **Attention replaces Needs You in the Work card, and it is quiet:** the Work card's Needs You section, its transcript block and the TUI sidebar's section are now called Attention. An agent's `needs_user` item no longer counts on the Work button or the phone's side-panel toggle, no longer sets the session's sidebar status to Needs You, and sends no push, desktop notification or sound; it shows in the Attention section and the Work column or tab as before. A pending question, form or permission still counts, sets the status and notifies, and the sidebar's Needs You status keeps its name. Agents are now told to use `needs_user` only for something you really need to read or do (a sign-in, a secret, a manual step, a finding that changes your plan), never for a question or progress.
+- **Lighter text everywhere, without a Font weight setting:** interface, chat and Markdown text draw 50 lighter than before (regular 350, normal 300, book 400, medium 450, semibold 500, bold 550), the Font weight setting's −50 step made the default; bold text tops out at 550. Code, diffs, command output and the file Editor keep their own weights (regular 400, code bold 600) and top out at 600. Settings › Appearance no longer has the Font weight row, and an old saved step is ignored without touching other settings.
+- **A Work pill on phones:** on the compact layout, a session with a need that counts (a pending question, form, permission or failed run; the same count as the side-panel toggle's badge) now shows a Work pill first in the composer's pill row: just the Work icon and "Work", no count, with a 44 pt press area. Tapping it opens the side-panel sheet on the Work tab, the same as the Agent actions menu's Work item. A session with no need and a subagent show no pill, and wide layouts, the column, popover, header button and toggle count are unchanged.
+- **Add project by `~/path`:** a typed `~/code/app` opens the folder even when the host is too busy to tell the app its home folder (the search answered empty, the path went to the daemon as typed, and it refused it with "Folders must be absolute, normalized paths"). The daemon now expands a `~` path against its own home, so New session's folder search and Add project accept it. A host still on an older daemon keeps refusing until it updates.
+- **Automation wakes in the chat outline:** an automation's prompt (a synthetic message since OpenCode 2.6.0) now has its own tick in the outline rail and its own row in Jump to earlier prompt, labeled as the chat labels it (`Automation: name`, or "Automatic Claude quota recovery" alone), and searchable by that label. Its reply marks the wake instead of the prompt before it. The index reads the session's synthetic messages as a second paged read beside the user prompts, since OpenCode 2.6.1 filters `message.list` by one type only.
+- **The Archived notice no longer covers the nav rows on a phone:** on the compact layout a toast sits at the bottom, above the drawer's footer when the drawer is open and above the screen's composer (or archived callout and the keyboard) otherwise, with the Archived · Undo action clear above it and its 44 pt press area intact. Wide Mac and iPad layouts keep the toast at the top.
+- **Smaller question and permission card buttons:** the buttons in the question card and the permission card now sit one step down the shared button ladder: 32 pt on touch (30 pt on the Mac, unchanged) with their label and icon a step smaller (14 pt label instead of 15 on touch, 14 pt icon instead of 16). Touch buttons keep a 44 pt press area through hit slop. The question card's bottom inset now matches its side padding, and the empty line that used to be reserved for the reason is shown only while there is a reason to show, so there is no blank space below the buttons once the answer is complete.
+- **The Work column shows by default in every session:** a session with no saved choice shows the Work column wherever it fits beside the chat, even after you hid the column in another session. Hiding it with the Work button applies only to that session and stays hidden after a relaunch; an older device-wide choice in storage is ignored. The popover on narrow windows, the phone sheet, the side panel's Work tab and subagents are unchanged.
+- **Android: the system's back-to-home animation at the root:** pressing Back on the root session list of an app opened from the launcher now plays Android's own back-to-home animation (the app shrinks toward its icon) instead of leaving with a plain fade. Back from a chat, the drawer, sheets and Settings pages works as before, and an app opened from a notification or a link still keeps its state on Back.
+- **Side chat actions without a label:** the Copy and Send to main chat buttons under a side chat's last answer no longer sit under a "From the last completed turn" heading.
+- **Rewind works on a prompt you just sent from the phone:** when the prompt's delivery reached the app before the reply to the send, the prompt stayed queued and Rewind did nothing on it until the chat was reopened. A prompt already delivered is no longer queued again by its late reply.
+- **Archive from the drawer keeps it open:** on phones and Split View, archiving a session from the sidebar drawer leaves the drawer open and in place: the row disappears and the list keeps its scroll position. Archiving the open chat replaces the screen behind the drawer with its project's new-session draft (`archive-…`), while the drawer stays over it. Archive in the compact header menu still leaves for a new session; wide desktop and iPad layouts are unchanged.
+- **Tasks move to the Work column on a wide window:** where the Work card is a column beside the chat, the session's task
+  list is its Tasks section, after Needs You, with the done-over-all count ("3/7") as its note and rows in the card's own
+  size, and the composer no longer shows the Tasks pill. A session with tasks and nothing else gets the column too, but a
+  subagent has no Work card, so its tasks stay in the pill. The
+  phone, the iPad in the compact layout, and any window narrower than the column (where Work is a popover, the side
+  panel's tab or a sheet) keep the pill and add no section. Hide the column with the Work button and the pill returns.
+  Resizing across the column's width moves the tasks between the two places.
+- **Work card hover text:** on a desktop pointer, hovering a need, link or repository row shows its full
+  text in a tooltip; a need also shows the first lines of its detail. The row still jumps and the dismiss
+  ✓ still works; touch layouts are unchanged.
+- **Wider Work column on a wide window:** the Work column is 264 pt (10% wider than 240) whenever the window is wide
+  enough that the chat keeps its full 900 pt beside it, which is 1196 pt of content beside the sidebar (a window of
+  about 1500 pt with the default sidebar). A 1920 pt window gets 264. Narrower windows keep 240, and the column still
+  appears only where the transcript keeps 720 pt. The popover, the side-panel tab and the phone sheet are unchanged.
+- **Work card size setting:** Settings › Appearance › Fonts has a new "Work card size" row after Code size. It sets the
+  text of the Work card (needs, links and repositories) on its own, apart from Interface size. The default is 16 px on
+  the Mac and desktop, a point over before; the phone and iPad keep 15, their current sizes. The card's smaller
+  steps scale from it in half points and never draw under 12 pt; titles can truncate a little sooner in the 240 pt column.
+- **Bold is 600, and nothing is heavier:** bold text, headings, table headers and the code inside them in the chat, and the bold in tool rows and cards, draw 600 instead of 650 (the chat's one-step lift stops at bold), and the Font weight setting no longer takes any text over 600: at +50 and +100 bold stays 600 while lighter text still gets heavier up to it. The code face's bold (it was 650) and a code font stack's `SFMono-Bold` (700) are 600 too, and the native Markdown engines' own bold for code inside bold text is set to 600, so the Mac, the phone and the browser agree.
+- **Idle sessions are a soft yellow:** the Idle group's glyph, its pill (label and tint) and the avatar mark use a
+  calm yellow in the Monokai themes (Pro #efd17c, Pro Dark #eed17b, Darker #ead97a, Even Darker and Darkest
+  #ead87b), where Idle was grey like Done. Done stays grey; Hoorse Dark already had a yellow idle. The pill label
+  keeps at least 5 : 1 on its tint over the sidebar and the raised surfaces (4.5 : 1 was the floor).
+- **Claude launches start faster:** the Hoorse Beta app carries a compiled `claude-launcher` beside `mcp-supervise`, and
+  OpenCode's Claude launcher runs it instead of starting Bun on the launcher's source for every Claude launch. A start
+  takes 83% less CPU (130 ms to 22.5 ms, median of 10 on a loaded host), 67% less wall time (110 ms to 36 ms) and 69%
+  less memory (57 MB to 17.5 MB). A plugin checkout whose launcher source differs from the binary's keeps running its
+  source, so editing the plugin in the live checkout works as before. Nothing changes in how Claude behaves.
+- **OpenCode 2.6.1:** Hoorse requires and tests OpenCode 2.6.1 (`@opencode/client` and `@opencode/plugin` 2.6.1;
+  2.6.1 changes only OpenCode's desktop app and web UI over 2.6.0). 2.6.0 delivers an automation's prompt as a synthetic message; the chat still shows it as the labeled automation
+  prompt (or the compact "Automatic Claude quota recovery" notice), and Rewind still accepts it. The plugin's
+  automatic Claude recovery follows the new wake (see oc-plugin's changelog). A finished `generate_image` job that
+  saved several images (2.6.0 keeps every image a model returns) shows each of them instead of the job's text. A
+  running video render's Background work row shows the progress 2.6.0 reports (`42%`, or a step such as
+  `Queued`) after its elapsed time. The prompt outline does not list a 2.6.0 automation wake yet.
 - **A task-list line for every agent:** the system prompt of every agent that has the todo tool (`todowrite`,
   an opt-in experiment), subagents included, says "Keep task items short and plain. Update regularly." The
   plugin carries it; the app and the daemon are unchanged.
-- **The Work card is for root sessions:** a subagent no longer has `needs_user`, `needs_user_done`,
-  `work_link` or `work_unlink`, and gets no Work card guidance, so it can't file a decision on your card or
-  link an item; it asks its parent with the question tool. The root's guidance says to link the pull
-  requests its subagents open or push to. Needs a subagent filed before stay where they are. The plugin
-  carries it; the app and the daemon are unchanged.
-- **Needs you is for what is not a question:** agents file a need only for a step only you can take (a
-  sign-in, a secret, something on your machine) or a finding that changes your plan. Choices, approvals
-  and questions go to the question tool, which already shows in Needs you, and a decision an agent goes
+- **The Work card is for root sessions:** a subagent has no Work card, in the app or the TUI, and no `needs_user`,
+  `needs_user_done` or `edit_work_items` tool or Work guidance, so it can't file a decision on your card
+  or edit its items; it asks its parent with the question tool. A root's Needs You no longer lists its
+  subagents' `needs_user` items or failed runs (the parent agent gets those); it still lists their pending
+  permissions and human-only questions under the subagent's title, and tapping one opens that subagent. The
+  root's guidance says to add the pull requests its subagents open or push to. Needs a subagent filed before
+  stay in its record, unseen.
+- **Needs You label:** every place that names the attention section or status now says "Needs You" with a capital Y: the Work card and TUI sidebar headers, the transcript block, the sidebar's status group and pill, the Trustme Dashboard, the push and desktop notification titles and the agent guidance. Only the text changed; the names in code and on the wire are the same.
+- **Needs You is for what is not a question:** agents file a need only for a step only you can take (a
+  sign-in, a secret, something on your machine) or a finding that changes your plan. Choices,
+  approvals and questions go to the question tool, which already shows in Needs You, and a decision an agent goes
   ahead on with an assumption is stated in its reply instead of filed. The `needs_user` description and
   the guidance say so; the tool's inputs are unchanged.
+- **Work card, one tool for issues and pull requests:** an agent edits the session's items with a single
+  `edit_work_items` call, which replaces `work_link` and `work_unlink`. `add` takes issues and pull
+  requests together (a ref, or `{ ref, parent, watch }`, where the parent may be an item added in the same
+  call) and `remove` takes refs; one bad ref is refused with its reason and the rest go through, in one
+  write. The agent guidance now asks for every pull request the session opens or pushes to and every
+  issue it works on, and tells agents not to list those URLs in their replies, because the card shows them.
+  Nothing is linked automatically: several sessions can push to one branch. The card draws issues and
+  pull requests in every placement as before; the watch notice names `edit_work_items`.
+- **Smaller Work count badge:** the accent count on the session header's Work button and on the phone's side-panel
+  toggle is a 14 pt circle (it was 16) with 12 pt semibold text (it was bold) and a 1.5 pt ring (it was 2), 17 pt
+  overall instead of 20; two digits still grow it into a pill. Its centre sits near the button's top-right corner,
+  so it covers the glyph by about 2 pt instead of a quarter of it. Both places draw one shared `CountBadge`; the
+  press areas (28 pt on the desktop, 44 pt on the phone) are unchanged.
+- **`#` issues and pull requests in the composer:** typing `#671` lists the open issues and pull requests of the GitHub repositories in the session's folder (digits match the number, words the title; newest first; the repository's name when there is more than one), on the Mac, iPad and Android. Picking one inserts `#671`, and the message the agent receives carries its address after the number: `Fix #671 (https://github.com/acme/api/pull/671)`. A `#671` you type without picking is linked on send when exactly one of the folder's repositories has that number; two repositories, none, a slow lookup (1.5 s) and no `gh` leave it as typed. A heading (`# Title`), `C#`, `a#b`, a URL fragment and code stay text. Nothing is scanned until the first `#`. The plugin reads `gh` (`work.search`, `work.resolve`), so the app, daemon and plugin ship together; an older plugin shows the `#` list's error line and sends the text as typed.
+- **An empty chat says "Welcome!":** the three starter rows (Attach a file, Choose model, / Commands) and the
+  line "Start chatting with this agent..." are gone. The attach button, the model control and typing `/` in
+  the composer do what the rows did.
+- **Throwaway projects stay out of your lists, and you can hide the rest:** a project whose folder is in a temp
+  folder (`/tmp`, `/private`, `/var`, the host's `$TMPDIR`, or any path with a `tmp`, `.tmp`, `temp` or `.temp`
+  folder in it) no longer shows in New session's Project picker, Settings › Projects, the MCP project choices,
+  Add project's suggestions, Command Center's project folders or the sidebar. The host decides it from its own paths, so `~/tmpwork` and
+  `~/templates` stay. For any other folder, the Project picker's rows have an eye-off button that hides the project
+  (the toast's Undo shows it again), Settings › Projects says Hide where it said Remove, and a new Hidden projects
+  list there has Show. Hidden projects are kept on the host, so every device sees the same list. Their sessions
+  still show in History and Command Center search, and their folders still open; nothing on the host is deleted.
+  Needs the updated plugin; an older one marks nothing and the app lists those projects as before.
+- **Move to background for long scripts:** the offer now shows while an `execute` script has blocked a turn for three
+  seconds, not only a `shell` call. With full Code Mode the agent has no shell tool and every long command, build or
+  wait runs inside a script, so the offer never appeared in practice. The script and the commands in it keep running as
+  a background job and the turn continues; it waits while a permission request is pending.
+- **Archive takes the whole tree without asking:** archiving a session from the sidebar, the header, /exit, /clear or the subagents pill archives its whole descendant tree, so the confirmation that listed subagents is gone. A confirmation remains only when running work would stop ("This stops the running work. Archive anyway?") or for the local-only recovery of a missing folder; Undo restores the whole archived tree.
+- **Needs You shows the message:** a need's row now shows its message under the title, in muted text, two lines at most
+  with an ellipsis, on the phone, the iPad and the Mac (column, popover and side-panel tab). It is a `needs_user`
+  item's detail, a permission's message and the description of a question's field; the subagent's title or
+  "Permission" stays as the last line. A need without a message is still one line, and a row keeps its 44 pt
+  (phone) or 28 pt (Mac) press area while it grows. The plugin and the wire are unchanged: the detail already came with
+  the record.
+- **Work tab fits the panel:** a need title or a commit subject wider than the panel (a long `needs_user` title, a long
+  last-commit line) no longer widens the whole card past the phone sheet, the iPad sheet or the desktop side panel's
+  Work tab. The title and the subject end in an ellipsis, and the dismiss ✓, the section counts and the commit's sha stay
+  on screen, so a need can be marked done again. The column and the popover are unchanged.
 - **First reads once on connect:** the app waits for the event stream's first `reset` or `resumed` before it
   reads the catalog, the marks and the watched folders' commands, then reads them once. It used to read
   them as the connection came online and again when the stream answered a round trip later, which threw
@@ -37,6 +136,21 @@ What each version changed, newest first.
   and buttons on one row. The header's side-panel button on the phone now opens the sheet on Work, whichever tab
   you used last; a file link or the Git pill still opens its own tab, and the desktop and iPad column are
   unchanged.
+- **Older pages in a long chat:** a page of older messages is projected, grouped, timed and laid out on its own: each
+  stage keeps the rows the page does not touch, so the work a page costs no longer follows how much of the chat is
+  loaded. On the emulator one page cost 10.4 ms of JS at 2000 loaded messages against 1.7 ms at 200; it costs 1.1 ms
+  against 0.45 ms now.
+- **Older pages in a long chat:** reaching the start of the loaded history loads the pages the screen needs and stops.
+  A page that landed moved the list under the reader, and the next read still took the offset from before the page
+  as "at the start", so each page loaded another: one scroll to the loaded start read the whole chat (99 pages of a
+  2000-message chat) when the host answered at once. On the emulator a fling now reads 2 to 6 pages.
+- **Older pages in a long chat:** a page of older messages no longer rebuilds every tool call group the chat
+  already holds. The groups it does not touch keep their rows, so the rows a page changes follow the page, not
+  the 2000 messages before it (about 170 rows per page at 2000 messages, against 25 at 200, before).
+- **Trustme's OpenCode binary:** `bootstrap.ts` keeps a binary the machine's owner pointed the instance at
+  (`~/.opencode-aot/active/<label>`) instead of resetting the plist to `~/.opencode/bin/opencode`; without that
+  file it uses the installed binary as before. The plugin's Claude lifecycle test accepts both names of a
+  Bun-compiled OpenCode's embedded entry.
 - **Chat outline rail:** the marked tick follows the prompt you are reading in a chat that has automation
   or queued prompts. Their message IDs sort out of order, so scrolling up used to leave the tick stuck on
   the prompt before the first of them for the rest of the chat. The rail now finds the prompt by its place
@@ -46,7 +160,7 @@ What each version changed, newest first.
   in a repository or one of its worktrees lists the other worktrees under its rows. It needs the new plugin;
   with an older one the card draws as before.
 - **Subagents no longer page you:** a subagent's `needs_user` item stays in its root session's Work card
-  and sends no "Needs you" push (only a root's own items do). A subagent's permission request or
+  and sends no "Needs You" push (only a root's own items do). A subagent's permission request or
   human-only question still notifies once, on the phone and the desktop, but under its root session's
   name and opening the root instead of the subagent. The daemon carries the fix; the plugin is unchanged.
 - **Search row removed:** the sidebar and the phone drawer no longer list Search. Cmd+P and Settings' Search
@@ -54,13 +168,16 @@ What each version changed, newest first.
 - **AI Gateway mark:** the AI Gateway provider (`gomodel`, and `bifrost` on older sessions) shows a gateway glyph, one input fanning
   out to three outputs, in the model picker, the subagents track and the Command Center, instead of OpenCode's mark.
   A provider whose name is "AI Gateway" gets it too. The Bifrost logo is gone.
+- **AI Gateway mark after the rename:** OpenCode now names the gateway provider `aigateway` (it was `gomodel`), and its
+  models showed OpenCode's mark instead of the gateway glyph. `aigateway` shows the glyph again; `gomodel` and `bifrost`
+  still do, for other hosts and old sessions.
 - **Status pills on touch:** every sidebar row shows its status pill on phones and iPads, rows under a status group included, as on the Mac. Before, those rows showed only their age.
 - **Font weight:** Settings › Appearance › Fonts has a Font weight setting (−100, −50, 0, +50, +100; 0 is the default and changes nothing) that makes all text lighter or heavier: the interface, chat and Markdown (body, bold, headings), code, the file Editor and the diff view. Every weight now comes from one module, and a check fails the build on a weight set anywhere else.
 - **Chats reopen where you stopped reading:** a chat left scrolled up keeps its row and how far into it you
   were, across a refresh (Cmd+R), a relaunch and a chat switch, and reopens on the same lines. A chat left at
   its end still opens at its end, and a row that is gone opens at the end.
 - **Subagent needs stay on the subagent:** a subagent's open `needs_user` item no longer adds to the Dock
-  badge, the Command Center's folder status, or its parent's row and the sidebar's Needs input group, as its push
+  badge, the Command Center's folder status, or its parent's row and the sidebar's Needs You group, as its push
   already does not. It still shows on the subagent's own row and in its Work card. A root's needs, and a
   subagent's permission or question, count as before.
 - **Pill row aligned with the composer:** on phones, the pill row above the composer starts on the composer's
@@ -94,12 +211,13 @@ What each version changed, newest first.
 - **Bundled fonts:** Geist, Inter and Geist Mono ship as WOFF2 variable fonts (SIL OFL 1.1; sources,
   versions and SHA-256 in `packages/app/assets/fonts/SOURCES.md`). At launch only the saved bundled
   choice(s) register before the root mounts; System registers none, and other choices register on demand
-  in Settings. Mac only (and the desktop web app): the iOS and Android apps bundle no font, their packages
-  hold no font file, and they draw the system font; their Settings › Appearance has no font rows, and a saved
-  Geist, Inter or Geist Mono reads as System there. On the Mac, Settings › Appearance offers all three without
-  an installed-font check and draws weights 350/450/550/650 at their exact variable weights; Inter 4.1
-  registers as "Inter Variable". The Default entry stays the system font ("Default (SF Pro)" / "Default (SF Mono)").
-  Saved font ids (`default`, `geist`, `inter`, `geist-mono`) keep working; older ones read as Default.
+  in Settings. Mac, desktop web and Android: iOS bundles no font, its package holds no font file, and it
+  draws the system font; its Settings › Appearance has no font rows, and a saved Geist, Inter or Geist Mono
+  reads as System there. On the Mac and Android, Settings › Appearance offers all three without an
+  installed-font check and draws weights 350/450/550/650 at their exact variable weights; Inter 4.1
+  registers as "Inter Variable". The Default entry stays the system font ("System" on Android,
+  "Default (SF Pro)" / "Default (SF Mono)" on the Mac). Saved font ids (`default`, `geist`, `inter`,
+  `geist-mono`) keep working; older ones read as Default.
 - **Azure usage costs removed:** the Azure card in Usage, the Azure figure in the sidebar's Usage line and
   the Azure provider mark are gone, along with the daemon's read of the Azure usage proxy
   (`azure.costs.get.request`) and the Azure line of the OpenCode TUI's Usage sidebar. An older app that
@@ -195,9 +313,9 @@ phone, tablet and desktop. Your code stays on your machines.
 - **Work card:** a session shows what needs you, the GitHub issues and pull requests it works on, and
   its folder's repositories, in a column beside the chat, a popover from the header's Work button, a
   Work tab in the side panel, or a phone sheet. Agents add to it with the new `needs_user`,
-  `needs_user_done`, `work_link` and `work_unlink` tools; a `needs_user` call shows as a Needs you
+  `needs_user_done`, `work_link` and `work_unlink` tools; a `needs_user` call shows as a Needs You
   block in the chat, and tapping a need or link jumps to its row. A session with an open need shows
-  as needing input in the sidebar and sends one "Needs you" push. The OpenCode sidebar gains the same
+  as needing input in the sidebar and sends one "Needs You" push. The OpenCode sidebar gains the same
   sections. Links are read through `gh` and repositories through `git`, and both are optional.
 - **Watches:** an agent can follow a linked pull request or issue (`work_link` with `watch`). The
   plugin reads it from GitHub once a minute and tells the session when checks pass or fail, a review

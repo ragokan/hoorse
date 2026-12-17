@@ -198,7 +198,7 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
   test("ipad " + size.width + "×" + size.height + ": the toolbar is touch-sized and the file's actions follow the presentation", async () => {
     using app = await openFiles(size);
     // The sheet (the narrower iPad) takes the phone's one-row 32 point toolbar; the column keeps the touch device's
-    // 44 point controls (touchPrimaryPointer).
+    // 44 point controls (isNative).
     if (sheetOpen(app)) {
       expect(box(app, "files-pane-header").height).toBeLessThanOrEqual(48);
       expect(box(app, "files-hidden-toggle").width).toBe(32);

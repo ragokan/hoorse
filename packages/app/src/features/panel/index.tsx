@@ -23,5 +23,3 @@ export function registerPanelFeature(): () => void {
   };
 }
 
-export { SidePanelTabRow, SidePanelNewTabMenu } from "./tab-row";
-export { WorkTabBody } from "./work-tab";

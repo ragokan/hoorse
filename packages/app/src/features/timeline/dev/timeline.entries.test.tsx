@@ -33,7 +33,7 @@ describe("timeline.codeperf.test", () => {
 
 describe("timeline.markdown-stream.test", () => {
   test("a streaming reply with many code blocks does not rebuild per token", async () => {
-    const app = await open("./StreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./StreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200, clock: {} });
     await app.waitFor("id:stream-grow");
     await app.waitFor("text:/block 23 opens here/");
     await app.wait(1500);
@@ -52,7 +52,7 @@ describe("timeline.markdown-stream.test", () => {
 
 describe("timeline.markdown-parsed-stream.test", () => {
   test("settled paragraphs with linked code and authored links do not rebuild per token", async () => {
-    const app = await open("./ParsedStreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./ParsedStreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200, clock: {} });
     await app.waitFor("id:parsed-stream-grow");
     await app.waitFor("text:/block 23 opens here/");
     expect(app.texts().some((text) => text.includes("src/dispatch/step-0.ts"))).toBe(true);
@@ -81,7 +81,7 @@ describe("timeline.markdown-parsed-stream.test", () => {
   // bold-code restyle is drawn by TextView's own incremental parser, so no chunk makes a JS TextView.parse. The
   // completed reply still takes the post-pass (links, quote copy, wrap, Find).
   test("a streaming reply makes no JS TextView.parse per chunk", async () => {
-    const app = await open("./ParsedStreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200 });
+    const app = await open("./ParsedStreamCodeEntry.tsx", { platform: "macos", width: 1100, height: 1200, clock: {} });
     await app.waitFor("id:parsed-stream-grow");
     await app.waitFor("text:/block 23 opens here/");
     await app.wait(1500);
@@ -112,16 +112,12 @@ describe("timeline.indented-fence.test", () => {
     // Wrapped: the code text is no wider than the 600 pt column (unwrapped it would be thousands of points).
     expect(app.layout("text:/indented fence opens/")!.width).toBeLessThanOrEqual(600);
     expect(app.layout("text:/nested fence opens/")!.width).toBeLessThanOrEqual(600);
-    // The nested block is past 2,000 lines: plain, so its exports never take the keyword color. With the
-    // limit gate off they colour within the wait and this fails.
+    // The nested block is past 2,000 lines: plain, so its exports never take the keyword color. The indented block
+    // beside it is highlighted in the same pass: once its keyword has a colour, the nested block's has settled too.
+    // With the limit gate off the exports colour by then and this fails.
     const plain = app.spanStyle("text:First item with a fence:").color;
-    let coloured = true;
-    try {
-      await app.waitUntil(() => app.spanStyle("text:export >> nth=0").color !== plain, { timeout: 20_000 });
-    } catch {
-      coloured = false;
-    }
-    expect(coloured).toBe(false);
+    await app.waitUntil(() => app.spanStyle("text:const longLine").color !== plain);
+    expect(app.spanStyle("text:export >> nth=0").color).toBe(plain);
   });
 });
 
@@ -163,7 +159,7 @@ describe("timeline.live-turn.test", () => {
   const ROW = "id:sidebar-session-row-ses_fx_idle";
 
   async function openChat() {
-    const app = await open("./LiveTurnEntry.tsx", { platform: "macos", width: 1200, height: 900 });
+    const app = await open("./LiveTurnEntry.tsx", { platform: "macos", width: 1200, height: 900, clock: {} });
     await app.waitFor(ROW);
     await app.press(ROW);
     await app.waitFor("text:Answer 7.");

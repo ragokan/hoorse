@@ -133,7 +133,7 @@ export function registerUsageSidebar(
     return box;
   };
 
-  /** Context as the built-in section draws it: tokens, percent of the window, and spend. */
+  /** Context as the built-in section draws it: tokens, percent of the window, cache hit and spend. */
   function contextSection(sessionID: string) {
     const session = context.data.session.get(sessionID);
     const messages: readonly ContextMessage[] = context.data.session.message.list(sessionID);
@@ -147,7 +147,16 @@ export function registerUsageSidebar(
     const lines: string[] = [];
     if (figures) lines.push(`${figures.tokens.toLocaleString()} tokens`);
     if (figures?.percent !== undefined) lines.push(`${figures.percent}% used`);
-    if (cost > 0) lines.push(`${USD.format(cost)} spent`);
+    if (figures?.cacheHitPercent !== undefined)
+      lines.push(
+        figures.coldStart ? "cold start · 0% cached" : `${figures.cacheHitPercent}% cached`,
+      );
+    if (cost > 0) {
+      lines.push(`${USD.format(cost)} spent`);
+      // A root's `cost` is its whole family's; what its own messages did not spend, its subagents did.
+      const subagents = session && !session.parentID ? cost - session.cost : 0;
+      if (subagents > 0) lines.push(`${USD.format(subagents)} subagents`);
+    }
     return {
       key: lines.join("\n"),
       build: () =>
@@ -214,7 +223,7 @@ export function registerUsageSidebar(
 
   /**
    * One prepend claim always draws the Work sections between Context (when the built-in is off)
-   * and Usage (when the built-in is off): Context, Needs you, Links, Repository, Usage. Each part
+   * and Usage (when the built-in is off): Context, Attention, Links, Repository, Usage. Each part
    * is an accessor merged into one list so Solid tracks every figure, record and state it reads.
    */
   function topView(input: { sessionID: string }) {

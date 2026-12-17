@@ -14,7 +14,7 @@ test("versions order against the tested release", () => {
     [`${TESTED_OPENCODE_VERSION}+build.5`, "equal"],
     [`${TESTED_OPENCODE_VERSION}-beta`, "older"],
     [`${major}.${minor}.${patch! + 1}-beta`, "newer"],
-    [`${major}.${minor}.${patch! - 1}`, "older"],
+    [patch ? `${major}.${minor}.${patch - 1}` : `${major}.${minor! - 1}.99`, "older"],
     [`${major}.${minor! + 5}.0`, "newer"],
     [`${major! + 1}.0.0`, "newer"],
     [`${major! - 1}.99.99`, "older"],

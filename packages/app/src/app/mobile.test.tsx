@@ -179,8 +179,9 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
   });
 }
 
-// Shell's ToastHost: the phone's header has no padding above its row, a narrow Mac window's has 8 pt.
-test("phone and a narrow Mac window: a toast shows 8 pt below the compact header", async () => {
+// Shell's ToastHost: the compact layout puts a toast at the bottom, 8 pt above the bottom chrome (the probe
+// sidebar has no footer, so the bottom safe area alone); the wide layout keeps it below the header.
+test("phone and a narrow Mac window: a compact toast sits 8 pt above the bottom safe area", async () => {
   for (const size of [PHONE, { platform: "macos" as const, width: 500, height: 800 }]) {
     const app = await launch(size, { [ROUTE_KEY]: SESSION_ROUTE });
     await app.waitFor("id:compact-header");
@@ -188,11 +189,10 @@ test("phone and a narrow Mac window: a toast shows 8 pt below the compact header
     await app.waitUntil(() => drawer(app) === OPEN);
     await app.press("id:probe-toast");
     await app.waitFor("id:toast");
-    const header = box(app, "compact-header")!;
-    // Headless runs resolve the header's env(safe-area-inset-top) to 0, while the toast host adds the inset as a number
-    // (safeInsets()); on a device both are the status bar's, and the toast sits 8 under the header.
-    const inset = size.platform === "android" ? PHONE.safeArea.top : 0;
-    expect({ platform: size.platform, y: box(app, "toast")?.y }).toEqual({ platform: size.platform, y: header.y + header.height + inset + 8 });
+    const toast = box(app, "toast")!;
+    // The bottom inset is the numeric safeArea one (safeInsets()), as on a device.
+    const inset = size.platform === "android" ? PHONE.safeArea.bottom : 0;
+    expect({ platform: size.platform, bottom: size.height - (toast.y + toast.height) }).toEqual({ platform: size.platform, bottom: inset + 8 });
     app.dispose();
   }
 });

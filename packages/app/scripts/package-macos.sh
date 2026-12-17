@@ -104,6 +104,11 @@ sign_app() {
     codesign --force --sign "$identity" --identifier com.ragokan.hoorse.mcp-supervise.beta \
       --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$supervise"
   fi
+  launcher="$1/Contents/MacOS/claude-launcher"
+  if [ -f "$launcher" ]; then
+    codesign --force --sign "$identity" --identifier com.ragokan.hoorse.claude-launcher.beta \
+      --options runtime --timestamp --entitlements ../../scripts/daemon.entitlements.plist "$launcher"
+  fi
   codesign --force --sign "$identity" --options runtime --timestamp "$1"
 }
 if [ -n "$sign_only" ]; then
@@ -166,6 +171,7 @@ if [ -n "$channel" ]; then
       "$BUN_CANARY" run build:binaries --ad-hoc --aot --aot-harden=bounds-checks "$target")
     mv "$bin_dir/hoorse-$target" "$bin_dir/hoorse-beta"
     mv "$bin_dir/mcp-supervise-$target" "$bin_dir/mcp-supervise"
+    mv "$bin_dir/claude-launcher-$target" "$bin_dir/claude-launcher"
   fi
   if [ -n "$identity" ]; then sign_app "$app"; else codesign --force --sign - "$app"; fi
 fi

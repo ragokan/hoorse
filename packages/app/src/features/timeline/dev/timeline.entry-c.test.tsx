@@ -500,7 +500,7 @@ describe("timeline.outline.test", () => {
     });
   }, 60_000);
 
-  // The tenth prompt is an automation prompt (`msg_aut_*`), whose id sorts after every other prompt's: an id-order
+  // The tenth prompt is an automation wake (`msg_aut_*`), whose id sorts after every other prompt's: an id-order
   // scan for the current prompt stopped at it, so every reading position after it marked the ninth tick.
   test("a prompt that sorts out of order does not hold the tick back: the prompts after it mark their own", async () => {
     await withRailFixture(async (app) => {
@@ -524,6 +524,19 @@ describe("timeline.outline.test", () => {
       expect(state.active.length).toBe(1);
       expect(state.active[0]).toBeGreaterThanOrEqual(19);
       expect(state.active[0]).toBeLessThanOrEqual(24);
+    });
+  }, 60_000);
+
+  // OpenCode 2.6.0 delivers an automation's prompt as a synthetic message, which the index reads apart from the user
+  // prompts: it still has its own tick, previewed with the label the chat shows, and its reply marks it.
+  test("an automation wake has its own tick, previewed with the chat's label", async () => {
+    await withRailFixture(async (app) => {
+      expect(railActive(app).ticks).toBe(40);
+      await app.hover("id:chat-outline-pill >> nth=9");
+      await app.waitFor("id:chat-outline-preview");
+      expect(app.shows("id:chat-outline-preview >> text:/Automation: Retry audit/")).toBe(true);
+      await app.press("id:chat-outline-pill >> nth=9");
+      await waitRailActive(app, 9);
     });
   }, 60_000);
 

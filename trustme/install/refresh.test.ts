@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,7 +42,7 @@ function git(args: string[], cwd: string): string {
   return result.stdout.trim();
 }
 
-/** A canary revision makes the checkout pin the canary channel (scripts/bun-canary.json) instead of Bun 1.4.4. */
+/** A canary revision makes the checkout use the canary channel instead of Bun 1.4.4. */
 function fixture(canary?: string): Fixture {
   const root = mkdtempSync(join(tmpdir(), "trustme-refresh-test-"));
   const home = join(root, "home");
@@ -66,12 +67,6 @@ function fixture(canary?: string): Fixture {
   git(["config", "user.name", "Test"], work);
   mkdirSync(join(work, "scripts"), { recursive: true });
   writeFileSync(join(work, "scripts/bun-version.txt"), canary ? "canary\n" : "1.4.4\n");
-  if (canary) {
-    writeFileSync(
-      join(work, "scripts/bun-canary.json"),
-      JSON.stringify({ revision: canary, sha256: "0".repeat(64) }) + "\n",
-    );
-  }
   git(["add", "."], work);
   git(["commit", "-q", "-m", "one"], work);
   const oldSha = git(["rev-parse", "HEAD"], work);
@@ -90,6 +85,7 @@ function fixture(canary?: string): Fixture {
   // make the fake call itself.
   const fakeBun = join(cache, "tools", `bun-${bunId}`, "bun");
   writeFake(join(import.meta.dir, "test/fakes/fake-bun"), fakeBun);
+  if (canary) symlinkSync(`bun-${bunId}`, join(cache, "tools", "bun-canary"));
   writeFake(join(import.meta.dir, "test/fakes/launchctl"), join(fakeDir, "launchctl"));
 
   const web = join(root, "web-build");
@@ -241,23 +237,23 @@ describe("trustme checkout refresh", () => {
     }
   });
 
-  test("a checkout that pins the canary resolves the CI Bun by its revision", async () => {
+  test("a checkout on the canary channel resolves the installed canary by its revision", async () => {
     const revision = "1.5.0-canary.9+abc1234";
     const f = fixture(revision);
     try {
-      expect(ciBunId("canary", f.clone)).toBe(revision);
+      expect(ciBunId("canary", f.env)).toBe(revision);
       const planned = await refresh(optionsFor(f, { dryRun: true }));
       expect(planned.code).toBe(0);
       expect(planned.lines.join("\n")).toContain(`(${revision})`);
       expect((await refresh(optionsFor(f))).code).toBe(0);
       expect(readFileSync(join(f.root, "bun.log"), "utf8")).toContain("install --frozen-lockfile");
-      // A different build in the pinned directory is not the pinned canary.
+      // A build whose revision does not match its cache directory is not the installed canary.
       const wrong = await refresh({
         ...optionsFor(f),
         env: { ...f.env, FAKE_BUN_REVISION: "1.5.0-canary.10+def5678" },
       });
       expect(wrong.code).toBe(1);
-      expect(wrong.lines.join("\n")).toContain(`CI Bun ${revision} is not installed`);
+      expect(wrong.lines.join("\n")).toContain("CI Bun canary is not installed");
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

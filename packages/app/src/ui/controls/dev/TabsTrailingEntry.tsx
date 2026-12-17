@@ -10,7 +10,7 @@ const work: TabItem = {
   label: "Work",
   icon: "work",
   trailing: (
-    <UiText size="xs" weight="bold" color="status-pill-idle" testID="tab-work-trailing">
+    <UiText size="xs" weight="bold" color="status-pill-neutral" testID="tab-work-trailing">
       2
     </UiText>
   ),

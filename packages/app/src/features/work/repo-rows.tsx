@@ -3,7 +3,8 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.4
 import { signal, View, type JSX } from "nsh";
 import { WORKTREE_COLLAPSED, worktreeMarks, worktreesLabel, type CheckoutState, type LinkedWorktree, type RepoState, type WorkStateResponse } from "@hoorse/protocol/work";
-import { Icon, Pressable, UiText, cx } from "../../ui";
+import { Icon, Pressable, cx } from "../../ui";
+import { WorkText, WorkTooltip } from "./text";
 import { branchPrStatus, diffParts, middleTruncate, moreCheckoutsLabel, moreWorktreesLabel, trackingSuffix, uncommittedLabel } from "./format";
 import { LinkRowStatusValue } from "./link-row";
 
@@ -12,12 +13,12 @@ const TABULAR = { fontVariant: ["tabular-nums" as const] };
 function DiffCounts(props: { added: string; removed: string }): JSX.Element {
   return (
     <View class="shrink-0 flex-row items-center gap-[5px]">
-      <UiText size="xs" color="status-pill-success" style={TABULAR}>
+      <WorkText size="xs" color="status-pill-success" style={TABULAR}>
         {props.added}
-      </UiText>
-      <UiText size="xs" color="status-pill-danger" style={TABULAR}>
+      </WorkText>
+      <WorkText size="xs" color="status-pill-danger" style={TABULAR}>
         {props.removed}
-      </UiText>
+      </WorkText>
     </View>
   );
 }
@@ -27,6 +28,7 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
   const checkout = () => props.checkout;
   const touch = () => props.touch;
   const branchLine = () => `${checkout().branch ? middleTruncate(checkout().branch!, 15) : "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
+  const branchFull = () => `${checkout().branch ?? "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
   return (
     <Pressable
@@ -40,17 +42,23 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
         <Icon name="git-branch" size={14} color="foreground-muted" />
       </View>
       <View class="min-w-0 flex-1 flex-col">
-        <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1}>
-          {checkout().name}
-        </UiText>
-        <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
-          {branchLine()}
-        </UiText>
+        <View class="min-w-0" tooltip={touch() ? undefined : <WorkTooltip label={checkout().name} size="sm" testID={`work-checkout-tip-name-${checkout().name}`} />}>
+          <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1}>
+            {checkout().name}
+          </WorkText>
+        </View>
+        <View class="min-w-0" tooltip={touch() ? undefined : <WorkTooltip label={branchFull()} size="xs" testID={`work-checkout-tip-branch-${checkout().name}`} />}>
+          <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-branch-${checkout().name}`}>
+            {branchLine()}
+          </WorkText>
+        </View>
         <If when={checkout().worktrees}>
           {(count) => (
-            <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-worktrees-${checkout().name}`}>
-              {worktreesLabel(count())}
-            </UiText>
+            <View class="min-w-0" tooltip={touch() ? undefined : <WorkTooltip label={worktreesLabel(count())} size="xs" testID={`work-checkout-tip-worktrees-${checkout().name}`} />}>
+              <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-checkout-worktrees-${checkout().name}`}>
+                {worktreesLabel(count())}
+              </WorkText>
+            </View>
           )}
         </If>
       </View>
@@ -67,22 +75,28 @@ function WorktreeRow(props: { worktree: LinkedWorktree; touch: boolean }): JSX.E
   return (
     <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`}>
       <View class="flex-row items-center gap-[8px]">
-        <UiText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
-          {worktree().name}
-        </UiText>
+        <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().name} size="xs" testID={`work-worktree-tip-name-${worktree().name}`} />}>
+          <WorkText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0">
+            {worktree().name}
+          </WorkText>
+        </View>
         <If when={marks()}>
           {(value) => (
-            <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0" style={TABULAR}>
-              {value()}
-            </UiText>
+            <View class="shrink-0" tooltip={props.touch ? undefined : <WorkTooltip label={value()} size="xs" testID={`work-worktree-tip-marks-${worktree().name}`} />}>
+              <WorkText size="xs" color="foreground-muted" numberOfLines={1} style={TABULAR}>
+                {value()}
+              </WorkText>
+            </View>
           )}
         </If>
       </View>
       <If when={branch()}>
         {(value) => (
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
-            {value()}
-          </UiText>
+          <View class="min-w-0" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().branch ?? "detached HEAD"} size="xs" testID={`work-worktree-tip-branch-${worktree().name}`} />}>
+            <WorkText size="xs" color="foreground-muted" numberOfLines={1} testID={`work-worktree-branch-${worktree().name}`}>
+              {value()}
+            </WorkText>
+          </View>
         )}
       </If>
     </View>
@@ -105,27 +119,34 @@ function WorktreeRows(props: { checkout: CheckoutState; touch: boolean; open: bo
         <MoreRow label={moreWorktreesLabel(folded())} open={props.open} touch={props.touch} indent testID={`work-worktrees-more-${props.checkout.name}`} onPress={props.onToggle} />
       </If>
       <If when={props.open && unlisted() > 0}>
-        <UiText size="xs" color="foreground-muted" numberOfLines={1} class="pl-[30px] pr-[8px]" testID={`work-worktrees-unlisted-${props.checkout.name}`}>
-          {`+ ${unlisted()} not listed`}
-        </UiText>
+        <View tooltip={props.touch ? undefined : <WorkTooltip label={`+ ${unlisted()} not listed`} size="xs" testID={`work-worktree-tip-unlisted-${props.checkout.name}`} />}>
+          <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="pl-[30px] pr-[8px]" testID={`work-worktrees-unlisted-${props.checkout.name}`}>
+            {`+ ${unlisted()} not listed`}
+          </WorkText>
+        </View>
       </If>
     </View>
   );
 }
 
 /** One of the "N more checkouts": a one-line row with the name and its branch in muted text. */
-function OtherCheckoutRow(props: { name: string; branch: string | null; worktrees?: number }): JSX.Element {
+function OtherCheckoutRow(props: { name: string; branch: string | null; worktrees?: number; touch: boolean }): JSX.Element {
+  const info = () => [props.branch, props.worktrees ? worktreesLabel(props.worktrees) : null].filter(Boolean).join(" · ");
   return (
     <View class="min-h-[28px] flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px]" testID={`work-checkout-other-${props.name}`}>
       <View class="w-[14px] shrink-0 items-center justify-center">
         <Icon name="git-branch" size={14} color="foreground-muted" />
       </View>
-      <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
-        {props.name}
-      </UiText>
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="shrink-0">
-        {[props.branch, props.worktrees ? worktreesLabel(props.worktrees) : null].filter(Boolean).join(" · ")}
-      </UiText>
+      <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={props.name} size="sm" testID={`work-checkout-other-tip-name-${props.name}`} />}>
+        <WorkText size="sm" color="foreground-unselected" numberOfLines={1}>
+          {props.name}
+        </WorkText>
+      </View>
+      <View class="shrink-0" tooltip={props.touch ? undefined : <WorkTooltip label={info()} size="xs" testID={`work-checkout-other-tip-info-${props.name}`} />}>
+        <WorkText size="xs" color="foreground-muted" numberOfLines={1}>
+          {info()}
+        </WorkText>
+      </View>
     </View>
   );
 }
@@ -138,14 +159,15 @@ function MoreRow(props: { label: string; open: boolean; touch: boolean; testID: 
       focusRing="inside"
       accessibilityLabel={props.label}
       testID={props.testID}
+      tooltip={props.touch ? undefined : <WorkTooltip label={props.label} size="sm" testID={`work-more-tip-${props.testID}`} />}
       onPress={() => props.onPress()}
     >
       <View class="w-[14px] shrink-0 items-center justify-center">
         <Icon name={props.open ? "chevron-down" : "chevron-right"} size={14} color="foreground-muted" />
       </View>
-      <UiText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+      <WorkText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.label}
-      </UiText>
+      </WorkText>
     </Pressable>
   );
 }
@@ -169,26 +191,27 @@ function TreePrRow(props: { checkout: CheckoutState; state: WorkStateResponse | 
       focusRing="inside"
       accessibilityLabel={pr() ? `Pull request #${pr()!.number}` : "No pull request yet"}
       testID="work-tree-pr"
+      tooltip={props.touch || !pr() ? undefined : <WorkTooltip label={pr()!.title ?? props.state?.links[pr()!.ref]?.title ?? "Pull request"} size="sm" testID="work-tree-tip-pr" />}
       onPress={() => props.onPress()}
     >
       <Glyph name="git-pull-request" />
       <If
         when={pr()}
         else={
-          <UiText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+          <WorkText size={props.touch ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
             No pull request yet
-          </UiText>
+          </WorkText>
         }
       >
         {(value) => (
           <>
             <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
-              <UiText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+              <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1}>
                 {`#${value().number}`}
-              </UiText>
-              <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+              </WorkText>
+              <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
                 {value().title ?? props.state?.links[value().ref]?.title ?? "Pull request"}
-              </UiText>
+              </WorkText>
             </View>
             <LinkRowStatusValue status={branchPrStatus(value(), props.state?.links[value().ref])} stale={props.state?.links[value().ref]?.stale === true} />
           </>
@@ -208,44 +231,44 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
   const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
   return (
     <View class="flex-col">
-      <View class={row()} testID="work-tree-branch">
+      <View class={row()} testID="work-tree-branch" tooltip={touch() ? undefined : <WorkTooltip label={checkout().branch ?? "detached HEAD"} size="sm" mono testID="work-tree-tip-branch" />}>
         <Glyph name="git-branch" />
-        <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" mono numberOfLines={1} class="min-w-0 flex-1">
+        <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" mono numberOfLines={1} class="min-w-0 flex-1">
           {checkout().branch ?? "detached HEAD"}
-        </UiText>
-        <UiText size="xs" color="foreground-muted" mono style={TABULAR} numberOfLines={1} class="shrink-0">
+        </WorkText>
+        <WorkText size="xs" color="foreground-muted" mono style={TABULAR} numberOfLines={1} class="shrink-0">
           {`↑${checkout().ahead} ↓${checkout().behind}`}
-        </UiText>
+        </WorkText>
       </View>
-      <View class={row()} testID="work-tree-diff">
+      <View class={row()} testID="work-tree-diff" tooltip={touch() ? undefined : <WorkTooltip label={uncommittedLabel(checkout().files)} size="sm" testID="work-tree-tip-diff" />}>
         <Glyph name="diff" />
-        <UiText size={touch() ? "base" : "sm"} color={checkout().files > 0 ? "foreground-unselected" : "foreground-muted"} numberOfLines={1} class="min-w-0 flex-1">
+        <WorkText size={touch() ? "base" : "sm"} color={checkout().files > 0 ? "foreground-unselected" : "foreground-muted"} numberOfLines={1} class="min-w-0 flex-1">
           {uncommittedLabel(checkout().files)}
-        </UiText>
+        </WorkText>
         <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
       </View>
       <TreePrRow checkout={checkout()} state={props.state} touch={touch()} onPress={props.onOpenPr} />
       <If when={last()}>
         {(commit) => (
-          <View class={row()} testID="work-tree-commit">
+          <View class={row()} testID="work-tree-commit" tooltip={touch() ? undefined : <WorkTooltip label={commit().subject} size="sm" testID="work-tree-tip-commit" />}>
             <Glyph name="git-commit-horizontal" />
-            <UiText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
+            <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1">
               {commit().subject}
-            </UiText>
-            <UiText size="xs" color="foreground-muted" mono numberOfLines={1} class="shrink-0" testID="work-tree-sha">
+            </WorkText>
+            <WorkText size="xs" color="foreground-muted" mono numberOfLines={1} class="shrink-0" testID="work-tree-sha">
               {commit().sha.slice(0, 7)}
-            </UiText>
+            </WorkText>
           </View>
         )}
       </If>
       <If when={checkout().worktrees}>
         {(count) => (
           <>
-            <View class={row()} testID="work-tree-worktrees">
+            <View class={row()} testID="work-tree-worktrees" tooltip={touch() ? undefined : <WorkTooltip label={worktreesLabel(count(), true)} size="sm" testID="work-tree-tip-worktrees" />}>
               <Glyph name="git-branch" />
-              <UiText size={touch() ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+              <WorkText size={touch() ? "base" : "sm"} color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
                 {worktreesLabel(count(), true)}
-              </UiText>
+              </WorkText>
             </View>
             <WorktreeRows checkout={checkout()} touch={touch()} open={worktreesOpen()} onToggle={() => worktreesOpen.set(!worktreesOpen())} />
           </>
@@ -296,7 +319,7 @@ export function RepoRows(props: {
               <MoreRow label={moreCheckoutsLabel(value().others.length)} open={props.moreOpen()} touch={props.touch()} testID="work-more-checkouts" onPress={props.onToggleMore} />
               <If when={props.moreOpen()}>
                 <Each of={value().others} key={(other) => other.path}>
-                  {(other) => <OtherCheckoutRow name={other().name} branch={other().branch} worktrees={other().worktrees} />}
+                  {(other) => <OtherCheckoutRow name={other().name} branch={other().branch} worktrees={other().worktrees} touch={props.touch()} />}
                 </Each>
               </If>
             </If>

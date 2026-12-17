@@ -6,7 +6,7 @@
 // the daemon's own text is shown. Every host.git.* call passes `props.selectedRepoRoot()` as its
 // directory, never the session folder.
 
-import { computed, effect, linkedSignal, resource, signal, untracked, View } from "nsh";
+import { computed, linkedSignal, resource, signal, View } from "nsh";
 import { Button, controlSizing, IconButton, Menu, MenuItem, toast, TOOLTIP_DELAY, UiText } from "../../ui";
 import type { SyncActionsProps } from "./contracts";
 import { canPush, syncCounts } from "./branch-logic";
@@ -51,18 +51,14 @@ export function SyncActions(props: SyncActionsProps) {
     selectedRoot();
     return null;
   });
+  const online = computed(() => hostOnline(props.host()));
+  // A disconnect makes a success line stale; an error stays readable until the next attempt.
   const success = linkedSignal<string | null>(() => {
     selectedRoot();
+    online();
     return null;
   });
 
-  // A disconnect makes a success line stale; an error stays readable until the next attempt.
-  effect(() => {
-    if (hostOnline(props.host())) return;
-    untracked(() => success.set(null));
-  });
-
-  const online = () => hostOnline(props.host());
   const touch = () => controlSizing() === "touch";
   // Icon-only Push/Pull on a phone and in a narrow side panel; labelled buttons on a wide one.
   const compactIcons = () => touch() || toolbarWidth() < COMPACT_TOOLBAR_WIDTH;

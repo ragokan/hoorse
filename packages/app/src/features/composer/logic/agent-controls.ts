@@ -245,7 +245,9 @@ const BRAND_BY_PROVIDER: ReadonlyMap<string, ModelProviderBrand> = new Map([
   ["opencode-go", "opencode"],
   // OpenDesign (open-design.ai), as in `opendesign/glm-5.4`.
   ["opendesign", "opendesign"],
-  // The AI Gateway: `gomodel`, and `bifrost` for old sessions (`bifrost/deepseek-v4.1-flash`).
+  // The AI Gateway: `aigateway`, its ID since OpenCode renamed the provider. `gomodel` and `bifrost` are its old IDs:
+  // other hosts, Trustme and old sessions (`bifrost/deepseek-v4.1-flash`) still carry them.
+  ["aigateway", "gateway"],
   ["gomodel", "gateway"],
   ["bifrost", "gateway"],
 ]);

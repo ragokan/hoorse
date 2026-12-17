@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { toolValue } from "./fixture-rpc.js";
 import { callTool } from "./fixture-tools.js";
 import { settled } from "./subagent-fixture.js";
 import { repository } from "../../test-utils/fixtures";
+
+const shared = sharedServices();
 
 /**
  * Native answers `LocationNotFoundError` to the pending reads of a session whose own Location is
@@ -19,14 +21,14 @@ const done = { settlement: "subtree-v1", running: false, settled: true };
 const unknown = { settlement: "subtree-v1", running: false, settled: false };
 
 test("notification proof retires an idle completed missing child but not its missing root", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
-    const directory = await repository(service.root);
+    const directory = await repository(service.directory);
     const location = await service.client.location.get({ location: { directory } });
     const tree = await service.client.worktree.create({
       projectID: location.project.id,
       from: directory,
-      directory: join(service.root, "trees"),
+      directory: join(service.directory, "trees"),
       name: "vanishing",
       branch: "main",
     });
@@ -85,19 +87,19 @@ test("notification proof retires an idle completed missing child but not its mis
     await service.client.session.remove({ sessionID: parent.id });
     expect(await asked(parent.id)).toEqual({ ...unknown, reason: "session_missing" });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a local status read of a worktree child that lost its Location says its input is unavailable", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
-    const directory = await repository(service.root);
+    const directory = await repository(service.directory);
     const location = await service.client.location.get({ location: { directory } });
     const tree = await service.client.worktree.create({
       projectID: location.project.id,
       from: directory,
-      directory: join(service.root, "trees"),
+      directory: join(service.directory, "trees"),
       name: "status-vanishing",
       branch: "main",
     });
@@ -134,6 +136,6 @@ test("a local status read of a worktree child that lost its Location says its in
     await mkdir(tree.directory, { recursive: true });
     expect(await read()).not.toHaveProperty("inputUnavailable");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);

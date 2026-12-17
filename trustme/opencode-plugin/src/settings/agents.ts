@@ -1,5 +1,6 @@
 // Per-agent settings (INTERFACES.md §6, §9): <instance config dir>/trustme-agents.json's `agents`, keyed by agent
 // folder (the entries the agents reader turns into OpenCode Agents). Read per call, so an edit applies without a reload.
+import { isRecord } from "../record";
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { TrustmeToolsOptions } from "./options";
@@ -11,9 +12,6 @@ export interface AgentSettings {
   /** Other agents' folders this agent may message. */
   messageAgents?: string[];
 }
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 async function canonical(path: string): Promise<string> {
   try {
@@ -36,12 +34,12 @@ export async function readAgentSettings(
     // Missing or unreadable settings keep every optional tool off.
     return {};
   }
-  if (!isObject(parsed) || !isObject(parsed.agents)) return {};
+  if (!isRecord(parsed) || !isRecord(parsed.agents)) return {};
   const wanted = await canonical(directory);
   for (const [folder, value] of Object.entries(parsed.agents)) {
     if ((await canonical(folder)) !== wanted) continue;
-    if (!isObject(value)) return {};
-    const google = isObject(value.google) ? value.google : undefined;
+    if (!isRecord(value)) return {};
+    const google = isRecord(value.google) ? value.google : undefined;
     const messageAgents = Array.isArray(value.messageAgents)
       ? value.messageAgents.filter((entry): entry is string => typeof entry === "string")
       : undefined;
