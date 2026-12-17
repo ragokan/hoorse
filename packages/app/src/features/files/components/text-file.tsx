@@ -7,14 +7,21 @@
 
 import { cleanup, computed, effect, signal, untracked, View, type JSX } from "nsh";
 import type { EditorRef } from "nsh/base";
-import { fileCodeViewMetrics, ReadOnlyCodeView, SegmentedControl, toast, UiText } from "../../../ui";
+import {
+  controlSizingForLayout,
+  fileCodeViewMetrics,
+  ReadOnlyCodeView,
+  resolveIconButtonGapHitSlop,
+  SegmentedControl,
+  toast,
+  UiText,
+  type ControlSizing,
+} from "../../../ui";
 import { copyText } from "../state/host-actions";
 import type { PanelFile } from "../logic/file-handle";
 import { formatFileSize } from "../../../core/ext/format";
 import { MAX_PREVIEW_BYTES, MAX_VIEWABLE_BYTES } from "../logic/format";
 import { isCompact, type SidePanelScope } from "../../../app";
-import { resolveIconButtonGapHitSlop } from "../../../ui/controls/icon-button";
-import { controlSizingForLayout, type ControlSizing } from "../../../ui/mobile/sizing";
 import { createFileRead } from "./file-read";
 import { FilePanelLoading } from "./loading";
 import { MarkdownPreview } from "./previews";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, realpath, rm } from "node:fs/promises";
+import { mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { eventually, git, improvedPlugin, repository, requests } from "../../test-utils/fixtures";
@@ -94,6 +94,37 @@ test("project presentation shows static icons without changing native icon owner
       nativeURL,
     );
     expect(nativeURL).not.toBe(expected);
+
+    // Icons are OpenCode's alone. Its walk stops four folders down, so a favicon five down (where
+    // Hoorse's own lives) gets none; a link to it four down is found and passed through unchanged.
+    const png = Buffer.alloc(33);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+    png.writeUInt32BE(13, 8);
+    png.write("IHDR", 12, "ascii");
+    png.writeUInt32BE(16, 16);
+    png.writeUInt32BE(16, 20);
+    const iconRepository = async (name: string, linked: boolean) => {
+      const folder = await repository(service.root, name);
+      await Bun.write(join(folder, "file.txt"), `${name}\n`);
+      await git(folder, "add", "file.txt");
+      await git(folder, "commit", "--amend", "--no-edit");
+      await mkdir(join(folder, "packages/app/assets/images"), { recursive: true });
+      await Bun.write(join(folder, "packages/app/assets/images/favicon.png"), png);
+      if (linked)
+        await symlink("images/favicon.png", join(folder, "packages/app/assets/favicon.png"));
+      return (await service.client.session.create({ location: { directory: folder } })).projectID;
+    };
+    const deepID = await iconRepository("deep-icon", false);
+    const linkedID = await iconRepository("linked-icon", true);
+    const pngURL = `data:image/png;base64,${png.toString("base64")}`;
+    await eventually(async () =>
+      expect(
+        (await service.client.project.list()).find((row) => row.id === linkedID)?.icon?.url,
+      ).toBe(pngURL),
+    );
+    const listed = await api.rpc(control, "projects.list", null);
+    expect(listed.find((row: { id: string }) => row.id === linkedID)?.icon?.url).toBe(pngURL);
+    expect(listed.find((row: { id: string }) => row.id === deepID)?.icon?.url).toBeUndefined();
   } finally {
     await service.stop();
   }

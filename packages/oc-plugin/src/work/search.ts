@@ -300,7 +300,7 @@ async function lookupNumber(
 // ---- the calls ----
 
 /** Wait for `work`, or give up with `fallback` when `signal` aborts or `work` fails. */
-function until<T>(signal: AbortSignal, work: Promise<T>, fallback: T): Promise<T> {
+export function until<T>(signal: AbortSignal, work: Promise<T>, fallback: T): Promise<T> {
   if (signal.aborted) return Promise.resolve(fallback);
   return new Promise<T>((settle) => {
     const stop = () => settle(fallback);

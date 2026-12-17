@@ -78,15 +78,16 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
   named `temp` hides nothing; a `~/tmpwork` stays visible. The daemon sets the same mark (the plugin's
   `markTemporaryProjects`, in `project-projection.ts`) on every project list it hands the app: the native
   `/api/project` fallback the app reads when the plugin is slow, and the plugin's own `projects.list`, so a
-  plugin that predates the mark is covered too. Only the plugin's late answer brings back detected project icons.
+  plugin that predates the mark is covered too.
+- **Icons** are OpenCode's: it finds a project's icon when it loads the project and lists it as
+  `icon.url`; the plugin adds none. Its search stops four folders down, so Hoorse's own favicon is linked
+  at `packages/app/assets/favicon.png`.
 - **Probed once, then remembered.** `projects.list` is read at every app start and connect and each read
   used to stat every project folder and sandbox, read the worktrees of every git project whose folder is
-  gone and scan every icon-less folder for an icon, in order, one await after another. A busy OpenCode
+  gone, in order, one await after another. A busy OpenCode
   (about ten running sessions) answers each await in tens to hundreds of milliseconds, so one read took
-  10 to 14 s. The plugin now keeps a folder check and a worktree read for 60 seconds and an icon scan
-  (an icon-less folder too) for 10 minutes: a folder you delete or restore shows within a minute, an icon
-  you add within ten. A scan that timed out is not kept, so a slow host does not lose icons for ten
-  minutes. The daemon's own `/api/project` projection keeps nothing and shows a folder change at its next
+  10 to 14 s. The plugin now keeps a folder check and a worktree read for 60 seconds: a folder you delete
+  or restore shows within a minute. The daemon's own `/api/project` projection keeps nothing and shows a folder change at its next
   read.
 
 The sidebar also hides session-folder groups only after identity confirms absence. It keeps folders

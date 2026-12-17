@@ -44,7 +44,8 @@ and cursors.
 - **Native code:** `native/hoorse-crypto` is the only crypto: don't add a JavaScript fallback. Secrets
   (host passwords, route headers) go through `native/hoorse-secure-store` wherever `secureStoreFor`
   allows it; plain Storage only where there is no native store (the web, headless runs).
-- QuickJS has no real `localeCompare` or `Intl.Collator`: use `compareText` from `src/core/collate.ts`.
+- Sort text with `compareText` from `src/core/collate.ts`, not `localeCompare` or `Intl.Collator`: NSH's order of symbols and
+  of `ø ß æ` differs from ICU (the file's header has the detail).
   Tests build their data with `createFixtureCore()` from `src/core`; never use live user data.
 
 ## Commands

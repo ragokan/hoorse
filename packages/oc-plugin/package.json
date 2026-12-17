@@ -17,6 +17,7 @@
     "./tui": "./src/tui/index.ts",
     "./package.json": "./package.json",
     "./activation": "./src/runtime/activation.ts",
+    "./board": "./src/board/shared.ts",
     "./bounded": "./src/delegation/bounded.ts",
     "./ccproxy-schema": "./aot/src/accounts/claude/ccproxy.schema.js",
     "./bounded-probe": "./src/shared/bounded-probe.ts",

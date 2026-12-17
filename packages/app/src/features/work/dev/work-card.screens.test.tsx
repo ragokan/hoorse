@@ -158,3 +158,15 @@ test("10 link status: phone sheet 390 x 844", async () => {
   await app.waitFor("id:work-link-details-rendair/rendair#691");
   await shot(app, "10b-status-sheet-details");
 });
+
+// A link's unfolded details over the "status" session's issue #691 (a project Status and its Project): the Mac column and the phone sheet.
+test("15 link details: column and phone sheet", async () => {
+  using column = await frame("status", "column", 1280, 720);
+  await column.press("id:work-link-rendair/rendair#691");
+  await column.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(column, "15-link-column");
+  using sheet = await frame("status", "sheet", 390, 844);
+  await sheet.press("id:work-link-rendair/rendair#691");
+  await sheet.waitFor("id:work-link-details-rendair/rendair#691");
+  await shot(sheet, "15-link-sheet");
+});

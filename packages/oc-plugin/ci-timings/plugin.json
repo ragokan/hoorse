@@ -109,7 +109,6 @@
     "src/runtime/subscription.test.ts": 233,
     "src/accounts/claude/external.test.ts": 231,
     "src/media/anthropic.test.ts": 205,
-    "src/projects/icons.test.ts": 192,
     "src/annotations/marks-store.test.ts": 179,
     "src/delegation/settlement.schema.test.ts": 154,
     "src/work/watch-poller.test.ts": 154,

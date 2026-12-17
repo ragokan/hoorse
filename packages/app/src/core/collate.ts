@@ -1,8 +1,13 @@
 // String ordering that matches V8's ICU `localeCompare` closely enough for the app's sorts.
-// QuickJS's `localeCompare` compares UTF-16 code units and ignores `{ numeric, sensitivity }`
-// ("a".localeCompare("B") === 1), and it has no Intl.Collator. The app sorts project names with
-// `localeCompare(b, undefined, { numeric: true, sensitivity: "base" })`, model names with
-// `{ sensitivity: "base" }` and ids with a bare `localeCompare`, so this is used instead.
+// The app sorts project names with `localeCompare(b, undefined, { numeric: true, sensitivity: "base" })`,
+// model names with `{ sensitivity: "base" }` and ids with a bare `localeCompare`, so this is used instead.
+//
+// NSH 0.10 has `Intl.Collator` and a `localeCompare` that honours `numeric` and `sensitivity` (0.9 had
+// neither), and both are about 10x faster. They are not a drop-in: they order every punctuation and symbol mark
+// by code point (`+` before `_`, where ICU puts punctuation before symbols), which the "orders whitespace,
+// punctuation, symbols and digits before letters" test pins, and they file `ø ß æ đ ł ð þ` with their base
+// letters as ICU does, where this sorts them after `z`. Moving over changes the order of names holding those
+// marks or letters (checked on ASCII, filenames and accented Latin: no other difference).
 //
 // Root-collation approximation: whitespace < punctuation < symbols < digits < letters; letters
 // compare by their base form (accents and case ignored at the first level); with `numeric`, runs

@@ -128,6 +128,72 @@ test("hovering a truncated need row shows its full title and the first lines of 
   expect(app.shows("id:work-need-tip-need_fx_clip >> text:Pick /admin/search or /admin/find for the admin route.")).toBe(true);
 });
 
+// The hover actions float over the row's text end on a masked plate: the trailing slot is not reserved, so at
+// rest the text keeps Beta 33's full-width frames (extending under where the actions appear). Hover changes
+// neither the row nor its text, and the plate's 24 pt fade precedes the solid fill behind the buttons.
+test("the need row keeps its resting text frames and on hover covers the action end with a fade plate", async () => {
+  const key = "needs_user:ses_fx_work_clip:need_fx_clip";
+  const cases: { variant: string; width: number; height: number; cardWidth?: number }[] = [
+    { variant: "column", width: 1280, height: 720 },
+    { variant: "column", width: 1280, height: 720, cardWidth: 200 },
+    { variant: "popover", width: 1280, height: 720 },
+    { variant: "tab", width: 1280, height: 720 },
+  ];
+  for (const { variant, width, height, cardWidth } of cases) {
+    const saved: Record<string, string> = cardWidth === undefined ? {} : { [KEY]: JSON.stringify({ session: "clip", variant, width: cardWidth }) };
+    using app = await start("clip", variant, width, height, saved);
+    const need = "id:work-need-" + key;
+    await app.waitFor(need);
+    const box = (id: string) => {
+      const found = app.layout("id:" + id);
+      if (!found) throw new Error(id + " is not laid out");
+      return found;
+    };
+    const rest = {
+      row: box("work-need-" + key),
+      title: box("work-need-title-" + key),
+      detail: box("work-need-detail-" + key),
+    };
+    await app.hover(need);
+    await app.waitFor("id:work-need-tip-need_fx_clip");
+    await app.waitUntil(() => app.layout("id:work-need-answer-need_fx_clip") !== null);
+    const answer = box("work-need-answer-need_fx_clip");
+    const dismiss = box("work-need-dismiss-need_fx_clip");
+    const plate = box("work-need-plate-need_fx_clip");
+    const title = box("work-need-title-" + key);
+    const detail = box("work-need-detail-" + key);
+    // At rest there is no reserved action slot: the text runs under where the hover actions sit, as in Beta 33.
+    expect(rest.title.x + rest.title.width - answer.x).toBeGreaterThan(24);
+    expect(rest.detail.x + rest.detail.width - answer.x).toBeGreaterThan(24);
+    // Nothing moves between rest and hover.
+    expect(box("work-need-" + key)).toEqual(rest.row);
+    expect(title).toEqual(rest.title);
+    expect(detail).toEqual(rest.detail);
+    // The plate spans the row height to the row's right edge; its 24 pt fade ends at or before the Answer button.
+    expect(plate.x + 24).toBeLessThanOrEqual(answer.x + 2);
+    expect(plate.x + plate.width).toBeGreaterThanOrEqual(dismiss.x + dismiss.width - 0.5);
+    expect(plate.y).toBeLessThanOrEqual(rest.row.y + 0.5);
+    expect(plate.y + plate.height).toBeGreaterThanOrEqual(rest.row.y + rest.row.height - 0.5);
+  }
+});
+
+test("on the touch sheet the need's actions stay beside its text, always visible", async () => {
+  const key = "needs_user:ses_fx_work_clip:need_fx_clip";
+  using app = await start("clip", "sheet", 390, 844);
+  await app.waitFor("id:work-need-" + key);
+  const box = (id: string) => {
+    const found = app.layout("id:" + id);
+    if (!found) throw new Error(id + " is not laid out");
+    return found;
+  };
+  const answer = box("work-need-answer-need_fx_clip");
+  box("work-need-dismiss-need_fx_clip");
+  for (const id of ["work-need-title-" + key, "work-need-detail-" + key]) {
+    const text = box(id);
+    expect(text.x + text.width).toBeLessThanOrEqual(answer.x + 0.5);
+  }
+});
+
 test("the dismiss ✓ still works while the need row's tooltip is open", async () => {
   using app = await start("clip", "column");
   const need = "id:work-need-needs_user:ses_fx_work_clip:need_fx_clip";
@@ -488,3 +554,19 @@ test("the phone sheet has the room for the failing count in words, beside the ch
   expect(app.shows("text:14/15")).toBe(true);
   expect(app.shows("text:Ready for review")).toBe(true);
 });
+
+// A link's unfolded details name the Board: "Open on the Board" leaves the card and opens the item on the Board's route, beside the page on
+// the Mac and as the sheet over the list on the phone (the route is the same; the Board's screen picks the presentation).
+for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720], ["phone sheet", "sheet", 390, 844]] as const) {
+  test(`a link's details open the item on the Board: ${name}`, async () => {
+    using app = await start("status", variant, width, height);
+    await app.press("id:work-link-rendair/rendair#691");
+    await app.waitFor("id:work-link-details-rendair/rendair#691");
+    expect(app.shows("text:Open on the Board")).toBe(true);
+    expect(app.shows("id:work-dev-route")).toBe(false);
+    await app.press("id:work-link-board");
+    await app.waitFor("id:work-dev-route");
+    const route = app.texts().find((line) => line.startsWith("/board"));
+    expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");
+  });
+}

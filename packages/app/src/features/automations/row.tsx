@@ -13,9 +13,20 @@ import {
   outcomeLabels,
   statusLabels,
 } from "../../core/ext";
-import { confirmDialog, cx, Icon, Menu, MenuItem, MenuSeparator, Pressable, StatusBadge, UiText } from "../../ui";
-import { verticalHitSlop } from "../../ui/controls/hit-slop";
-import { controlSizing, type ControlSizing } from "../../ui/mobile/sizing";
+import {
+  confirmDialog,
+  controlSizing,
+  cx,
+  Icon,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+  Pressable,
+  StatusBadge,
+  UiText,
+  verticalHitSlop,
+  type ControlSizing,
+} from "../../ui";
 import { isCompact } from "../../app/platform/form-factor";
 import { refreshPoolResume, type AutomationRow } from "./model";
 

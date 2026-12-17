@@ -9,8 +9,10 @@
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { route, routePath } from "../../../app";
 import { CoreContext } from "../../../core";
 import { createFixtureCore, fixtureTransport, seedWorkFixture, WORK_IDS, workTreeWithPr, workTreeWithWorktrees } from "../../../core/fixtures";
+import { UiText } from "../../../ui";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { WorkCard, type WorkVariant } from "../card";
 import { workModel } from "../store";
@@ -19,7 +21,7 @@ export const WORK_DEV_KEY = "@hoorse:dev/work-card";
 
 const core = createFixtureCore({ offlineHost: false });
 const ready = signal(false);
-const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean }>({ session: "card", variant: "column" });
+const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean; width?: number }>({ session: "card", variant: "column" });
 
 const SESSIONS: Record<string, string> = {
   card: WORK_IDS.card,
@@ -93,12 +95,18 @@ function Page() {
           </View>
         </If>
         <If when={!tab() && !sheet()}>
-          <View class="absolute right-[16px] top-[12px] w-[240px]" testID="work-dev-slot">
+          <View class="absolute right-[16px] top-[12px]" style={{ width: config().width ?? 240 }} testID="work-dev-slot">
             <WorkCard hostId="local" sessionId={sessionId()} variant={config().variant} />
           </View>
         </If>
       </If>
       </View>
+      {/* The route a link opened, once the card has navigated (the test reads it). */}
+      <If when={route().kind === "board"}>
+        <UiText class="absolute bottom-[4px] left-[4px]" testID="work-dev-route">
+          {routePath(route())}
+        </UiText>
+      </If>
     </View>
   );
 }

@@ -168,6 +168,7 @@ export {
 } from "./desktop/editors";
 export { directoryEditorOpener, editorOpenHost, planEditorOpen } from "./headers/editor-plan";
 export {
+  PageShownWhile,
   registerScreen,
   useKeptScreen,
   usePageShown,

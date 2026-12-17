@@ -211,7 +211,13 @@ export function createWorkCache(options: WorkCacheOptions = {}) {
     entries.clear();
   }
 
-  return { read, peek, clear };
+  /** Drop the settled entries whose key starts with `prefix`; a load in flight finishes and settles as usual. */
+  function forget(prefix: string) {
+    for (const [key, entry] of entries)
+      if (key.startsWith(prefix) && entry.pending === undefined) entries.delete(key);
+  }
+
+  return { read, peek, clear, forget };
 }
 
 export type WorkCache = ReturnType<typeof createWorkCache>;

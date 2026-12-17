@@ -4,7 +4,7 @@ Keep the hover region around both the row and its revealed actions. The row hand
 
 ## The pattern
 
-Use shared row density and reserve a fixed trailing slot. Hover must not change the row’s padding, border width, dimensions or element type. Use hit slop to enlarge an icon’s target without enlarging its painted box.
+Use shared row density and reserve a fixed trailing slot. Hover must not change the row’s padding, border width, dimensions or element type. Use hit slop to enlarge an icon’s target without enlarging its painted box. The Work card’s Attention rows keep their full resting width and reveal Answer and ✓ over a masked hover plate at the row’s right end: 24 pt of fade into the row’s hover background, then solid behind the controls (`packages/app/src/features/work/need-row.tsx`).
 
 Keep menu state in the row. Pointer leave alone must not hide or unmount an open menu’s trigger. Suppress the hover card while either row menu is open.
 

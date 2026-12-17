@@ -4,9 +4,10 @@
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
 import { computed, effect, List, signal, View, type JSX } from "nsh";
 
+import { trustme } from "#trustme";
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
-import { useRetainedPanelActive } from "../../app";
+import { navigate, useRetainedPanelActive } from "../../app";
 import { Alert, AnswerDialog, Button, ScrollArea, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
@@ -173,6 +174,10 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
     leaves();
     openRepositoryUrl(url);
   };
+  const openLinkOnBoard = (link: WorkLink) => {
+    leaves();
+    navigate({ kind: "board", item: link.ref });
+  };
   const repoHeading = () => {
     const value = repo();
     return value ? repositoryHeading(value) : { title: "", note: null };
@@ -197,6 +202,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
               need={need()}
               touch={touch()}
               respond={model().canRespond()}
+              surface={props.variant === "popover" ? "surface1" : "surface0"}
               onJump={() => jump(need())}
               onDismiss={() => void model().resolve(need())}
               onAnswer={() => openAnswer(need())}
@@ -227,6 +233,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
               touch={touch()}
               onToggle={() => toggleLink(link().ref)}
               onShowInChat={showLinkInChat}
+              onOpenBoard={trustme === null ? openLinkOnBoard : undefined}
               onOpenUrl={openLinkUrl}
             />
           )}

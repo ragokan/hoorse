@@ -1,0 +1,141 @@
+// The Board's item page over the fake Board source (no GitHub): the issue with its pull request's checks and its session, a pull request
+// with two sessions, a cut thread and description, the states with no item, and the phone sheet.
+//   nsh test src/features/board/dev/item.test.tsx
+import { type App, expect, open, test } from "nsh/test";
+
+const KEY = "@hoorse:dev/board-item";
+const AURORA = "northwind/aurora";
+const SESSION = "ses_fx_board_691";
+
+async function start(config: Record<string, unknown> = {}, width = 1440, height = 860): Promise<App> {
+  return open("./ItemEntry.tsx", {
+    platform: "macos",
+    width,
+    height,
+    clock: {},
+    storage: { [KEY]: JSON.stringify({ ref: `${AURORA}#691`, presentation: "page", ...config }) },
+  });
+}
+
+const text = (app: App, id: string) => app.texts().includes(id);
+
+test("the issue page: header, text, the pull request, its checks failing first, the session and its need", async () => {
+  using app = await start();
+  await app.waitFor("id:board-item-content", { timeout: 20_000 });
+  // Header: back, "Board › #691", and the repository over the kind.
+  expect(app.shows("id:board-item-back")).toBe(true);
+  expect(app.texts()).toContain("#691");
+  expect(app.texts()).toContain(`${AURORA} · Issue`);
+  expect(app.shows("id:board-item-github")).toBe(true);
+  expect(app.shows("id:board-item-more")).toBe(true);
+  // The item's text and its three comments.
+  expect(app.texts()).toContain("repository: the product moves into apps/web");
+  expect(app.shows("id:board-item-markdown")).toBe(true);
+  expect(app.shows("id:board-item-comments")).toBe(true);
+  expect(app.count("id:board-comment")).toBeGreaterThan(0);
+  // The closing pull request's card, and its checks: the failing one first, the passes folded.
+  expect(app.texts()).toContain("Pull request #702");
+  expect(app.texts()).toContain("fx/702 → main");
+  expect(app.texts()).toContain("+1840 −1792 · 42 files");
+  expect(app.texts()).toContain("Review required · requested from mira · review-bot commented");
+  expect(app.texts()).toContain("11 of 12 passed");
+  expect(app.layout("id:board-check-Deploy – aurora-web")!.y).toBeLessThan(app.layout("id:board-check-build")!.y);
+  expect(app.texts()).toContain("+ 6 more passed");
+  expect(app.shows("id:board-check-preview")).toBe(false);
+  // The session working on it, with its newest open need.
+  expect(app.shows(`id:board-session-${SESSION}`)).toBe(true);
+  expect(app.texts()).toContain("Set the deploy project's Root Directory to apps/web, then rebuild #702's preview");
+  expect(app.texts()).toContain("New session from #691");
+});
+
+test("the fold unfolds the passes", async () => {
+  using app = await start();
+  await app.waitFor("id:board-checks-fold", { timeout: 20_000 });
+  await app.press("id:board-checks-fold");
+  await app.waitFor("id:board-check-preview");
+  expect(app.shows("id:board-checks-fold")).toBe(false);
+});
+
+test("Open session goes to the session's route", async () => {
+  using app = await start();
+  await app.waitFor("id:board-open-session", { timeout: 20_000 });
+  await app.press("id:board-open-session");
+  await app.waitUntil(() => app.texts().includes(`/h/local/s/${SESSION}`));
+});
+
+test("a pull request with two sessions: each has its own Open session, none is the card's primary", async () => {
+  using app = await start({ ref: `${AURORA}#702`, second: true });
+  await app.waitFor("id:board-sessions", { timeout: 20_000 });
+  expect(app.texts()).toContain(`${AURORA} · Pull request`);
+  expect(app.shows("id:board-open-session")).toBe(false);
+  expect(app.shows(`id:board-open-session-${SESSION}`)).toBe(true);
+  expect(app.shows("id:board-open-session-ses_fx_board_702")).toBe(true);
+  await app.press("id:board-open-session-ses_fx_board_702");
+  await app.waitUntil(() => app.texts().includes("/h/local/s/ses_fx_board_702"));
+});
+
+test("an item no session links offers New session alone", async () => {
+  using app = await start({ ref: `${AURORA}#387` });
+  await app.waitFor("id:board-sessions", { timeout: 20_000 });
+  expect(app.shows("id:board-open-session")).toBe(false);
+  expect(app.shows("id:board-new-session")).toBe(true);
+});
+
+test("a narrow page stacks the cards under the title; a wide one puts them beside the text", async () => {
+  using narrow = await start({}, 700, 860);
+  await narrow.waitFor("id:board-item-stacked", { timeout: 20_000 });
+  expect(narrow.shows("id:board-item-side")).toBe(false);
+  using wide = await start({}, 1440, 860);
+  await wide.waitFor("id:board-item-side", { timeout: 20_000 });
+  expect(wide.shows("id:board-item-stacked")).toBe(false);
+});
+
+test("a thread GitHub cuts says how many earlier comments there are; a cut description points at GitHub", async () => {
+  using thread = await start({ ref: `${AURORA}#388` });
+  await thread.waitFor("id:board-item-earlier-comments", { timeout: 20_000 });
+  expect(thread.texts()).toContain("15 earlier comments on GitHub");
+  using clipped = await start({ ref: `${AURORA}#389` });
+  await clipped.waitFor("id:board-item-body-clipped", { timeout: 20_000 });
+});
+
+test("an older host says to update it; gh signed out says so by the host's name", async () => {
+  using old = await start({ outdated: true });
+  await old.waitFor("id:board-item-note", { timeout: 20_000 });
+  expect(old.texts()).toContain("Update Hoorse on this host to use the Board");
+  using out = await start({ gh: "signed-out" });
+  await out.waitFor("id:board-item-note", { timeout: 20_000 });
+  expect(out.texts().some((line) => /^gh isn't signed in on .+\. Run gh auth login there$/.test(line))).toBe(true);
+});
+
+test("a failed read shows the error with Retry", async () => {
+  using app = await start({ fail: "GitHub is unreachable" });
+  await app.waitFor("id:board-item-error", { timeout: 20_000 });
+  expect(app.shows("id:board-item-retry")).toBe(true);
+});
+
+test("the page reads once on open and again every minute", async () => {
+  using app = await start();
+  await app.waitFor("id:board-item-content", { timeout: 20_000 });
+  expect(text(app, "reads 1")).toBe(true);
+  await app.clock!.runFor(60_000);
+  await app.waitUntil(() => text(app, "reads 2"));
+});
+
+test("the back chevron closes the page", async () => {
+  using app = await start();
+  await app.waitFor("id:board-item-back", { timeout: 20_000 });
+  expect(text(app, "closed 0")).toBe(true);
+  await app.press("id:board-item-back");
+  await app.waitUntil(() => text(app, "closed 1"));
+});
+
+test("on the phone the item is a sheet: it closes before Open session jumps", async () => {
+  using app = await start({ presentation: "sheet" }, 390, 844);
+  await app.waitFor("id:board-item-sheet-content", { timeout: 20_000 });
+  expect(app.texts()).toContain("repository: the product moves into apps/web");
+  expect(app.shows("id:board-pull-status")).toBe(true);
+  expect(app.shows("id:board-item-github")).toBe(true);
+  await app.press("id:board-open-session");
+  await app.waitUntil(() => text(app, "closed 1"));
+  await app.waitUntil(() => app.texts().includes(`/h/local/s/${SESSION}`));
+});

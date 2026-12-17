@@ -17,6 +17,7 @@ import { createProjectsRpc } from "./projects/register";
 import { createUsageSidebarRpc } from "./usage-sidebar/register";
 import { createWorkStateRpc } from "./work/register";
 import { createWorkSearchRpc } from "./work/search-register";
+import { createBoardRpc } from "./board/register";
 import { createCatalogRpc } from "./catalog/register";
 import { createConfigRpc } from "./config/register";
 import { createInfoRpc } from "./info/register";
@@ -90,6 +91,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
       createUsageSidebarRpc(ctx),
       createWorkStateRpc(ctx),
       createWorkSearchRpc(ctx),
+      createBoardRpc(ctx),
       ...(contributions.rpc ?? []),
     ];
     const definition: Rpc.PortableDefinition = {

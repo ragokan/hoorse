@@ -35,7 +35,7 @@ export function refNumber(ref: string): string {
 }
 
 /** The status dot colors of checks: pass green, fail red. */
-function ChecksDot(props: { state: "pass" | "fail" }) {
+export function ChecksDot(props: { state: "pass" | "fail" }) {
   return <View class={cx("size-[6px] shrink-0 rounded-(--radius-round)", props.state === "pass" ? "bg-status-dot-success" : "bg-status-dot-danger")} />;
 }
 
@@ -44,7 +44,7 @@ const RING_SIZE = 9;
 const RING_STROKE = 1.5;
 
 /** The pending checks spinner: a 9 pt ring, 1.5 pt stroke, cyan head turning once per 900 ms in 27 steps; static with Reduce Motion. */
-function ChecksRing() {
+export function ChecksRing() {
   if (reduceMotion()) {
     return <View class="shrink-0 rounded-(--radius-round) border-status-dot-running" style={{ width: RING_SIZE, height: RING_SIZE, borderWidth: RING_STROKE, opacity: 0.6 }} />;
   }
@@ -187,6 +187,8 @@ export interface LinkRowProps {
   touch: boolean;
   onToggle: () => void;
   onShowInChat: (link: WorkLink) => void;
+  /** Open the item on the Board; none where there is no Board (Trustme): the link is not drawn. */
+  onOpenBoard?: (link: WorkLink) => void;
   onOpenUrl: (url: string) => void;
 }
 
@@ -234,6 +236,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
           state={props.state}
           touch={touch()}
           onShowInChat={props.onShowInChat}
+          onOpenBoard={props.onOpenBoard}
           onOpenUrl={props.onOpenUrl}
         />
       </If>
@@ -281,6 +284,7 @@ function LinkDetails(props: {
   state: WorkStateResponse | null;
   touch: boolean;
   onShowInChat: (link: WorkLink) => void;
+  onOpenBoard?: (link: WorkLink) => void;
   onOpenUrl: (url: string) => void;
 }): JSX.Element {
   const live = () => props.live;
@@ -317,7 +321,7 @@ function LinkDetails(props: {
             </DetailRow>
             <If when={value().title}>
               {(title) => (
-                <DetailRow label="Board">
+                <DetailRow label="Project">
                   <DetailValue text={title()} />
                 </DetailRow>
               )}
@@ -380,13 +384,22 @@ function LinkDetails(props: {
           </DetailRow>
         )}
       </If>
-      <View class="mt-[4px] flex-row items-center gap-[14px]">
+      <View class="mt-[4px] flex-row flex-wrap items-center gap-x-[14px] gap-y-[4px]">
         <If when={props.link.messageID}>
           <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>
             <WorkText size="xs" color="foreground-secondary" style={UNDERLINE}>
               Show in chat
             </WorkText>
           </Pressable>
+        </If>
+        <If when={props.onOpenBoard}>
+          {(open) => (
+            <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Open on the Board" testID="work-link-board" onPress={() => open()(props.link)}>
+              <WorkText size="xs" color="foreground-secondary" style={UNDERLINE}>
+                Open on the Board
+              </WorkText>
+            </Pressable>
+          )}
         </If>
         <If when={live()?.url}>
           {(url) => (

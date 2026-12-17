@@ -56,6 +56,12 @@ export function usePageShown(): () => boolean {
   return PageShown();
 }
 
+/** A part of a page that can be covered while its page shows (the Board's list under an item): it shows while both do. */
+export function PageShownWhile(props: { shown: () => boolean; children: JSX.Element }): JSX.Element {
+  const page = PageShown();
+  return <PageShown.Provider value={() => page() && props.shown()}>{props.children}</PageShown.Provider>;
+}
+
 /** A screen the sessions page keeps (SessionPages): whether it is kept hidden, and its way out of the page. */
 export interface KeptScreen {
   hidden: () => boolean;
@@ -99,10 +105,34 @@ const KEPT_SESSION_SCREENS = 3;
 /** The one page all session routes share outside a phone, so a switch between sessions keeps it (SessionPages). */
 const SESSIONS_PAGE: RouteOf<"session"> = { kind: "session", hostId: "", sessionId: "" };
 
-/** The pages to mount: a session route is the shared sessions page outside a phone. */
+/**
+ * The one page all Board routes share, so opening or closing an item (a route of its own) keeps the Board's list
+ * mounted, scrolled where it was. Its screen reads the mounted Board route as it changes (BoardPage).
+ */
+const BOARD_PAGE: RouteOf<"board"> = { kind: "board" };
+
+/** The pages to mount: a session route is the shared sessions page outside a phone, a Board route the Board page. */
 function pageRoutes(list: readonly Route[]): Route[] {
-  const routes = mountedRoutes(list);
-  return isCompact() ? routes : routes.map((r) => (r.kind === "session" ? SESSIONS_PAGE : r));
+  const compact = isCompact();
+  return mountedRoutes(list).map((r) => (r.kind === "board" ? BOARD_PAGE : !compact && r.kind === "session" ? SESSIONS_PAGE : r));
+}
+
+/** The Board's page: its screen, given the mounted Board route as it changes rather than one route for good. */
+function BoardPage(): JSX.Element {
+  const current = computed(() => mountedRoutes(history()).find((r): r is RouteOf<"board"> => r.kind === "board") ?? BOARD_PAGE);
+  return (
+    <If when={screenFor("board")}>
+      {(component) =>
+        untracked(() =>
+          component()({
+            get route() {
+              return current();
+            },
+          }),
+        )
+      }
+    </If>
+  );
 }
 
 /**
@@ -192,7 +222,7 @@ export function MainSlot(): JSX.Element {
             <NavPage headerVisible={false} animation="none" popOnBack={isAndroid && pages.routes().length < 2} popOnSwipe={false} contentBackground={false}>
               {/* Built inside the providers, so the screen's keys and registrations read whether its page shows. */}
               <PageShown.Provider value={shown}>
-                <PaneFocusGate shown={shown}>{r === SESSIONS_PAGE ? <SessionPages shown={shown} /> : screen(r)}</PaneFocusGate>
+                <PaneFocusGate shown={shown}>{r === SESSIONS_PAGE ? <SessionPages shown={shown} /> : r === BOARD_PAGE ? <BoardPage /> : screen(r)}</PaneFocusGate>
               </PageShown.Provider>
             </NavPage>
           );

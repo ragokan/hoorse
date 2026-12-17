@@ -683,6 +683,16 @@ export async function prepareNewSessionDraft(input: {
   return { kind: "new", hostId, folder, draftId };
 }
 
+/**
+ * Saves `text` as the draft of a session nobody has opened yet (the Board's Start session fills the prompt it suggests).
+ * The composer that opens the session restores it, as any saved draft; nothing is sent.
+ */
+export async function prefillSessionDraft(hostId: string, sessionId: string, text: string): Promise<void> {
+  const checkpoint = draftCheckpoint(draftKey(hostId, sessionId));
+  checkpoint.write({ text, files: [] });
+  await checkpoint.flush();
+}
+
 /** The New session draft for this host and draft id (the host's default draft when omitted). */
 export function newSessionDraft(hostId: string, prompt: Admit, draftId?: string) {
   const sourceID = newSessionSourceID(draftId);

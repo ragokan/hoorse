@@ -1,4 +1,4 @@
-// The sidebar's top navigation: New session, History, Automations and Machine in a fixed order
+// The sidebar's top navigation: New session, History, Automations, Machine and Board in a fixed order
 // (items the user hid in Settings > Appearance > Sidebar, or with a row's Hide menu, are absent),
 // as rows, or as a strip of icon buttons when the window is too short for rows.
 import { computed, signal, View, type Edges, type JSX } from "nsh";
@@ -21,6 +21,7 @@ import {
   sizingRadius,
   touchFloorSlop,
 } from "../../../ui";
+import { BoardNavCount } from "../../board/nav-count";
 import { newSessionFromRoute } from "../actions";
 import { resolveVisibleSidebarNavItems, setSidebarNavItemVisible, SIDEBAR_NAV_LABELS, type SidebarNavId } from "../nav-visibility";
 import { useSidebar } from "../state";
@@ -35,6 +36,7 @@ const NAV_SHORTCUT_ACTIONS: Record<SidebarNavId, string | null> = {
   history: null,
   automations: null,
   "machine-snapshot": null,
+  board: null,
 };
 
 const NAV_ICONS: Record<SidebarNavId, IconName> = {
@@ -42,6 +44,7 @@ const NAV_ICONS: Record<SidebarNavId, IconName> = {
   history: "rotate-ccw-clock",
   automations: "calendar-clock",
   "machine-snapshot": "monitor",
+  board: "square-kanban",
 };
 
 const NAV_TEST_IDS: Record<SidebarNavId, string> = {
@@ -49,6 +52,7 @@ const NAV_TEST_IDS: Record<SidebarNavId, string> = {
   history: "sidebar-history",
   automations: "sidebar-automations",
   "machine-snapshot": "sidebar-machine",
+  board: "sidebar-board",
 };
 
 function navActive(id: SidebarNavId): boolean {
@@ -56,6 +60,7 @@ function navActive(id: SidebarNavId): boolean {
   if (id === "history") return kind === "history";
   if (id === "automations") return kind === "automations";
   if (id === "machine-snapshot") return kind === "machine";
+  if (id === "board") return kind === "board";
   return false;
 }
 
@@ -74,6 +79,7 @@ export function SidebarNavRows(props: {
     if (id === "new-workspace") newSessionFromRoute(state);
     else if (id === "history") navigate({ kind: "history" });
     else if (id === "automations") navigate({ kind: "automations" });
+    else if (id === "board") navigate({ kind: "board" });
     else navigate({ kind: "machine" });
   };
   // The user's hidden items (Settings > Appearance > Sidebar, or a row's Hide menu): not rendered, no gap.
@@ -215,6 +221,10 @@ function NavRow(props: { id: SidebarNavId; first: boolean; last: boolean; onPres
             </View>
           )}
         </If>
+        {/* Board's needs-you count: mounted with the row, so a hidden row reads nothing. */}
+        <If when={props.id === "board"}>
+          <BoardNavCount />
+        </If>
       </View>
       </ContextMenu>
     </View>
@@ -249,6 +259,9 @@ function NavStripButton(props: { id: SidebarNavId; first: boolean; last: boolean
       onPress={() => props.onPress()}
     >
       <Icon name={NAV_ICONS[props.id]} size="md" color={active() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
+      <If when={props.id === "board"}>
+        <BoardNavCount dot />
+      </If>
     </View>
     </ContextMenu>
   );

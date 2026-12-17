@@ -347,6 +347,18 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   count requests and response bytes in resume QA.
 - Keep network-failure work in isolated fixtures; [ad-hoc testing](docs/ad-hoc-daemon-testing.md)
   owns service isolation.
+- `scripts/ci-local.ts` resolves the Bun canary through the unauthenticated GitHub API on every run: 60 requests an hour
+  per address, shared by every lane. At 0 every gate stops with `cannot resolve Bun canary … 403` before any job runs
+  (`GITHUB_TOKEN` is read when set). Read the reset time from `https://api.github.com/rate_limit`, which costs nothing,
+  and start the gate when it passes.
+- The app job's script tests (`sh scripts/test-scripts.sh` in `packages/app`) hold ratchets no feature test runs: the
+  count of legacy radii in `scripts/radius.test.mjs` may only fall, so new code takes a role token (`control`,
+  `container`, `small`, `round`). Run them before handing a branch over; a branch's own gate can pass without them.
+- A `*.screens.test.*` file needs a real platform: headless `nsh test` fails with "a screenshot needs a real
+  platform", and the build host has no Chrome for `--target web`. `nsh test --target macos` runs there through
+  `rb.sh` (a GUI slot). Create the `artifacts/<dir>` the test saves to first (git-ignored, so not mirrored, and
+  `screenshot` does not create it) and `--pull` the frames. Compare two trees' frames byte for byte, then with `readPng`
+  (`features/timeline/dev/png.ts`).
 
 ## Devices
 
@@ -462,7 +474,9 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - `watcher | tail` returns `tail`'s exit code, so a watcher that failed or is still running looks
   done. Write the watcher's output to a file and read its exit code, or use `set -o pipefail`.
 - The agent shell is zsh. Use Bash for multi-path scripts; an unquoted string of filenames is one
-  zsh argument. Do not edit a script while a background Bash process is reading it. zsh's builtin
+  zsh argument. Do not edit a script while a background Bash process is reading it. That includes `rb.sh`: zsh reads a script as it
+  runs, so a run already waiting for a slot reads the new bytes at its old offsets and dies with `parse error near …`
+  (it killed a Beta train's build). Write the edit to a copy and `mv` it over `rb.sh`: running instances keep the old file. zsh's builtin
   `log` shadows macOS's: call `/usr/bin/log show` or `/usr/bin/log stream`. In scripts use `/bin/ls`:
   a shell alias has hidden output before. macOS's system Python lacks `tomllib`; use a Homebrew
   Python when needed.
@@ -478,6 +492,14 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
+- `Bun.write(path, data, { mode })` ignores `mode` and creates the file 0644 (Bun 1.5 canary), where `fs.writeFile` applies
+  it; it also creates missing parent folders, where `writeFile` fails with ENOENT. Keep `writeFile` (or
+  `createPrivateFileExclusive`) for every private file: the CLI client id, key files and an OpenCode registration (the
+  daemon refuses one that is not private). The `org-bun` swaps lost the mode on the client id and on two fixtures, and
+  only one fixture's test failed.
+- `rb.sh` holds a run back on a host with under 6 GiB of free memory while another run is on it ("skipping it"), so a
+  short job can queue for half an hour on a busy night. `RB_MEMMIN=0` lifts the floor; it protects the other lanes' runs,
+  so ask first.
 - `bun run lint` (Bun lint) prints nothing on success.
 - Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
   replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of

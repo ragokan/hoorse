@@ -1,0 +1,304 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { clearWorkCache } from "../work/cache";
+import { resetProjectScope } from "../work/graphql";
+import {
+  boardDeps,
+  draftNode,
+  fakeGhHarness,
+  issueNode,
+  prNode,
+  projectEntry,
+  syntheticProject,
+  type BoardGhData,
+} from "./fixtures";
+import { parseProject, readProject } from "./project";
+import { BOARD, type BoardItem } from "./shared";
+
+const harness = fakeGhHarness();
+beforeEach(() => {
+  clearWorkCache();
+  resetProjectScope();
+});
+afterEach(() => harness.cleanup());
+
+const PROJECT = "acme-co/projects/1";
+
+const projectOf = syntheticProject;
+
+const data = (
+  project: ReturnType<typeof projectOf>,
+  rest: Partial<BoardGhData> = {},
+): BoardGhData => ({
+  login: "octo",
+  projects: { [PROJECT]: project },
+  ...rest,
+});
+
+/** The item ids each BoardCards call asked for. */
+const cardIds = (gh: { calls(): { op: string; query: string }[] }) =>
+  gh
+    .calls()
+    .filter((call) => call.op === "BoardCards")
+    .map((call) => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]!) as string[]);
+
+test("a project is ids by cursor, then its cards by id: 238 items are three pages and five card calls", async () => {
+  const gh = await harness.install(data(projectOf(238)));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(
+    gh
+      .calls()
+      .filter((call) => call.op === "BoardProject")
+      .map((call) => [call.vars.cursor ?? "", call.vars.owner, call.vars.number]),
+  ).toEqual([
+    ["", "acme-co", "1"],
+    ["100", "acme-co", "1"],
+    ["200", "acme-co", "1"],
+  ]);
+  // Every page comes before the first card call; the cards are all of the ids once, fifty to a call.
+  const ops = gh.ops();
+  expect(ops.slice(0, 3)).toEqual(["BoardProject", "BoardProject", "BoardProject"]);
+  expect(ops.slice(3)).toEqual(Array(5).fill("BoardCards"));
+  const asked = cardIds(gh);
+  expect(asked.map((ids) => ids.length).toSorted((a, b) => b - a)).toEqual([50, 50, 50, 50, 38]);
+  expect(asked.flat().toSorted()).toEqual(
+    Array.from({ length: 238 }, (_, index) => `PVTI_${index}`).toSorted(),
+  );
+  expect(answer).toMatchObject({
+    gh: "ok",
+    login: "octo",
+    scope: "ok",
+    total: 238,
+    truncated: false,
+    stale: false,
+  });
+  expect(answer.project).toEqual({
+    id: "PVT_1",
+    owner: "acme-co",
+    number: 1,
+    title: "Acme v2",
+    url: "https://github.com/orgs/acme-co/projects/1",
+    statusField: "F_status",
+    canWrite: true,
+  });
+});
+
+test("columns follow the Status options in order with their counts; each shows its newest 50", async () => {
+  await harness.install(data(projectOf(238)));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(answer.columns.map((column) => [column.name, column.color, column.count])).toEqual([
+    ["Triage", "PINK", 4],
+    ["In Progress", "ORANGE", 4],
+    ["Code Review", "PURPLE", 4],
+    ["Done", "GREEN", 226],
+  ]);
+  expect(answer.columns.map((column) => column.option)).toEqual([
+    "opt_triage",
+    "opt_progress",
+    "opt_review",
+    "opt_done",
+  ]);
+  expect(answer.items).toHaveLength(4 + 4 + 4 + BOARD.columnFirst);
+  const done = answer.items.filter((entry) => entry.option === "opt_done");
+  const numbers = done.map((entry) => (entry.item as BoardItem).number);
+  // The newest are the highest numbers (item n was updated n seconds in), newest first.
+  expect(numbers[0]).toBe(238);
+  expect(numbers).toEqual([...numbers].sort((a, b) => b - a));
+  expect(numbers).toHaveLength(50);
+});
+
+test("expand returns one column whole from the cache, without another gh call", async () => {
+  const gh = await harness.install(data(projectOf(238)));
+  const deps = boardDeps();
+  await readProject(deps, { project: PROJECT });
+  const expanded = await readProject(deps, { project: PROJECT, expand: "opt_done" });
+  expect(gh.ops()).toHaveLength(8);
+  expect(expanded.items.filter((entry) => entry.option === "opt_done")).toHaveLength(226);
+  expect(expanded.items).toHaveLength(12 + 226);
+  // The other columns are still cut.
+  const again = await readProject(deps, { project: PROJECT, expand: "opt_triage" });
+  expect(again.items.filter((entry) => entry.option === "opt_done")).toHaveLength(50);
+  expect(gh.ops()).toHaveLength(8);
+});
+
+test("a project reads up to 1000 items and says it was cut", async () => {
+  const gh = await harness.install(data(projectOf(1050)));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  // Ten pages of ids, then the cards of those thousand and no more.
+  expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(10);
+  expect(cardIds(gh).flat()).toHaveLength(BOARD.projectMaxItems);
+  expect(answer.truncated).toBe(true);
+  expect(answer.total).toBe(1050);
+  expect(answer.columns.reduce((sum, column) => sum + column.count, 0)).toBe(BOARD.projectMaxItems);
+});
+
+test("exactly 1000 items is not truncated", async () => {
+  await harness.install(data(projectOf(1000)));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(answer.truncated).toBe(false);
+  expect(answer.columns.reduce((sum, column) => sum + column.count, 0)).toBe(1000);
+});
+
+test("items with no Status, or an option the field no longer has, are one No Status column, last", async () => {
+  await harness.install(
+    data(
+      projectOf(3, 0, [
+        projectEntry({ id: "PVTI_a", option: null, content: issueNode({ number: 50 }) }),
+        projectEntry({ id: "PVTI_b", option: "opt_deleted", content: issueNode({ number: 51 }) }),
+      ]),
+    ),
+  );
+  const deps = boardDeps();
+  const answer = await readProject(deps, { project: PROJECT });
+  expect(answer.columns.map((column) => [column.name, column.option, column.count])).toEqual([
+    ["Triage", "opt_triage", 0],
+    ["In Progress", "opt_progress", 0],
+    ["Code Review", "opt_review", 0],
+    ["Done", "opt_done", 3],
+    ["No Status", null, 2],
+  ]);
+  // "" names the No Status column for expand.
+  const none = await readProject(deps, { project: PROJECT, expand: "" });
+  expect(
+    none.items.filter((entry) => entry.option === null || entry.option === "opt_deleted"),
+  ).toHaveLength(2);
+});
+
+test("a project with no Status field is one No Status column", async () => {
+  await harness.install(data({ ...projectOf(3), noStatus: true } as never));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(answer.project!.statusField).toBeNull();
+  expect(answer.columns).toEqual([{ option: null, name: "No Status", count: 3, mine: 0 }]);
+});
+
+test("mine counts: assigned to you, or your pull request when it has no assignee; drafts by assignee", async () => {
+  const entries = [
+    projectEntry({
+      id: "1",
+      option: "opt_review",
+      content: issueNode({ number: 1, assignees: ["octo"] }),
+    }),
+    projectEntry({
+      id: "2",
+      option: "opt_review",
+      content: issueNode({ number: 2, assignees: ["sam"] }),
+    }),
+    projectEntry({ id: "3", option: "opt_review", content: prNode({ number: 3, author: "octo" }) }),
+    projectEntry({
+      id: "4",
+      option: "opt_review",
+      content: prNode({ number: 4, author: "octo", assignees: ["sam"] }),
+    }),
+    projectEntry({ id: "5", option: "opt_review", content: prNode({ number: 5, author: "sam" }) }),
+    projectEntry({ id: "6", option: "opt_review", content: draftNode({ assignees: ["Octo"] }) }),
+    projectEntry({ id: "7", option: "opt_review", content: draftNode() }),
+    projectEntry({
+      id: "8",
+      option: "opt_review",
+      content: issueNode({ number: 8, author: "octo" }),
+    }),
+  ];
+  await harness.install(data({ ...projectOf(0), items: entries }));
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  const review = answer.columns.find((column) => column.option === "opt_review")!;
+  expect(review).toMatchObject({ count: 8, mine: 3 });
+  expect(answer.items.filter((entry) => entry.item.kind === "draft")).toHaveLength(2);
+});
+
+test("a token without read:project says so and keeps the rest working; it isn't read again within the minute", async () => {
+  const gh = await harness.install(data(projectOf(5), { scopeMissing: true }));
+  const deps = boardDeps();
+  const answer = await readProject(deps, { project: PROJECT });
+  expect(answer).toMatchObject({
+    gh: "ok",
+    scope: "missing",
+    project: null,
+    columns: [],
+    items: [],
+    total: 0,
+    truncated: false,
+  });
+  expect(answer.error).toBeUndefined();
+  await readProject(deps, { project: PROJECT });
+  expect(gh.ops()).toEqual(["BoardProject"]);
+});
+
+test("a project that isn't there, or isn't visible, is not found", async () => {
+  await harness.install({ login: "octo", projects: {} });
+  const answer = await readProject(boardDeps(), { project: "nobody/projects/9" });
+  expect(answer).toMatchObject({
+    gh: "ok",
+    scope: "ok",
+    project: null,
+    columns: [],
+    items: [],
+    error: "Not found or no access",
+  });
+});
+
+test("anything that isn't owner/projects/N is refused without a gh call", async () => {
+  const gh = await harness.install(data(projectOf(1)));
+  for (const bad of [
+    "",
+    "acme-co/1",
+    "acme-co/projects/0",
+    "acme-co/projects/x",
+    "https://github.com/orgs/a/projects/1",
+  ]) {
+    const answer = await readProject(boardDeps(), { project: bad });
+    expect(answer.project).toBeNull();
+    expect(answer.error).toContain("not a GitHub project");
+  }
+  expect(gh.ops()).toEqual([]);
+  expect(parseProject(" Acme-Co/projects/12 ")).toEqual({ owner: "Acme-Co", number: 12 });
+});
+
+test("project reads are cached under the project's name in any case; a failed refresh serves the last read, stale", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t });
+  const first = await readProject(deps, { project: PROJECT });
+  await readProject(deps, { project: PROJECT.toUpperCase() });
+  expect(gh.ops()).toEqual(["BoardProject", "BoardCards"]);
+  gh.set({ ...data(projectOf(5)), down: true });
+  t += 56_000;
+  const stale = await readProject(deps, { project: PROJECT });
+  expect(stale).toMatchObject({ stale: true, total: 5, fetched: first.fetched });
+  expect(stale.error).toContain("502");
+  expect(stale.columns).toEqual(first.columns);
+});
+
+test("gh missing or signed out answers its status without a call", async () => {
+  const gh = await harness.install(data(projectOf(1)));
+  const answer = await readProject(boardDeps({ ghStatus: async () => "signed-out" }), {
+    project: PROJECT,
+  });
+  expect(answer).toMatchObject({ gh: "signed-out", project: null, columns: [] });
+  expect(gh.ops()).toEqual([]);
+});
+
+test("a card read that fails fails the read: nothing before a first read, the last reading, stale, after", async () => {
+  const gh = await harness.install(data(projectOf(5), { cardsDown: true }));
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t });
+  const failed = await readProject(deps, { project: PROJECT });
+  expect(failed).toMatchObject({ gh: "ok", project: null, columns: [], items: [], total: 0 });
+  expect(failed.error).toContain("502");
+  gh.set(data(projectOf(5)));
+  t += 16_000;
+  const read = await readProject(deps, { project: PROJECT });
+  expect(read).toMatchObject({ stale: false, total: 5 });
+  gh.set(data(projectOf(5), { cardsDown: true }));
+  t += 56_000;
+  const stale = await readProject(deps, { project: PROJECT });
+  expect(stale).toMatchObject({ stale: true, total: 5 });
+  expect(stale.error).toContain("502");
+});
+
+test("an item with no content to show is counted in the total and left off the board", async () => {
+  await harness.install(
+    data(projectOf(2, 0, [projectEntry({ id: "PVTI_gone", option: "opt_done", content: null })])),
+  );
+  const answer = await readProject(boardDeps(), { project: PROJECT });
+  expect(answer.total).toBe(3);
+  expect(answer.columns.find((column) => column.option === "opt_done")!.count).toBe(2);
+});

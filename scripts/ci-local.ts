@@ -397,7 +397,7 @@ const PACKAGES = ["packages/protocol/", "packages/client/", `${PLUGIN}/`];
 const SERVER = [...PACKAGES, "packages/server/"];
 const CLI = [...SERVER, "packages/cli/"];
 /**
- * What of oc-plugin the app reads: the protocol imports seven of its exports by name (`hoorse-oc-plugin/<export>`, in
+ * What of oc-plugin the app reads: the protocol imports eight of its exports by name (`hoorse-oc-plugin/<export>`, in
  * packages/protocol/src), and those files import nothing else of it. Two of them are schemas that scripts/aot.ts
  * compiles with the config files named here. A plugin change anywhere else leaves the app job's key, and GitHub's app
  * jobs, alone. scripts/ci-plan.test.ts fails when the protocol imports something this list does not read.
@@ -405,7 +405,7 @@ const CLI = [...SERVER, "packages/cli/"];
 // prettier-ignore
 const PLUGIN_FOR_APP = ["package.json", "ark.json", "arktype.config.ts", "tsconfig", "scripts/aot.ts",
   "src/accounts/claude/ccproxy.schema.ts", "src/accounts/claude/pool-refusal.ts", "src/accounts/claude/pool-resume.ts",
-  "src/delegation/settlement.schema.ts", "src/opencode-version.ts", "src/shared/record.ts", "src/work/shared.ts"]
+  "src/board/shared.ts", "src/delegation/settlement.schema.ts", "src/opencode-version.ts", "src/shared/record.ts", "src/work/shared.ts"]
   .map((path) => `${PLUGIN}/${path}`);
 const APP = ["packages/protocol/", "packages/client/", ...PLUGIN_FOR_APP, "packages/app/"];
 /** What the binary smoke compiles and runs besides the CLI: build-binaries.ts spawns, never imports, them. */

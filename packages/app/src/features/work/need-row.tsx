@@ -11,11 +11,19 @@ import { answerHitSlop, dismissHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
+/** The hover plate over the row's right end: 24 pt of fade (20% of 120) then solid behind Answer and ✓. */
+const PLATE_WIDTH = 120;
+const PLATE_FADE = 24;
+/** Same masked-fill technique as the sidebar's TrailingScrim (sidebar/components/marks.tsx). */
+const PLATE_MASK = "linear-gradient(to right, transparent 0%, black 20%, black 100%)";
+
 export function NeedRow(props: {
   need: Need;
   touch: boolean;
   /** The user may resolve and answer (`session.write`): without it the row has neither control. */
   respond: boolean;
+  /** The card surface behind the row, so the hover plate matches the hovered row's fill. */
+  surface?: "surface0" | "surface1";
   onJump: () => void;
   onDismiss: () => void;
   onAnswer: () => void;
@@ -35,7 +43,7 @@ export function NeedRow(props: {
   const dismissible = () => isDismissible(need()) && props.respond;
   const rowClass = () =>
     cx(
-      "group flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
+      "group relative flex-row items-center gap-[8px] rounded-(--radius-legacy-7) px-[8px] hover:bg-interaction-highlight active:bg-interaction-highlight",
       touch() ? cx("min-h-[44px]", tall() && "py-[6px]") : cx("min-h-[28px]", tall() ? "min-h-[40px] py-[4px]" : "min-h-[28px]"),
     );
   const dismiss = () => props.onDismiss();
@@ -92,6 +100,22 @@ export function NeedRow(props: {
           )}
         </If>
       </View>
+      <If when={!touch() && dismissible()}>
+        <View
+          class="pointer-events-none absolute top-0 right-0 bottom-0 hidden group-hover:flex group-focus-within:flex"
+          style={{ width: PLATE_WIDTH }}
+          testID={`work-need-plate-${need().needID}`}
+        >
+          <View
+            class={cx("absolute inset-0 rounded-r-(--radius-control)", props.surface === "surface1" ? "bg-surface1" : "bg-surface0")}
+            style={{ maskImage: PLATE_MASK }}
+          />
+          <View
+            class="absolute inset-0 rounded-r-(--radius-control) bg-interaction-highlight"
+            style={{ maskImage: PLATE_MASK }}
+          />
+        </View>
+      </If>
       <If
         when={touch()}
         else={

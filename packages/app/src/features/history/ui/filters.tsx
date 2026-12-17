@@ -2,9 +2,7 @@
 // each an outlined dropdown trigger over a menu of choices with a check column.
 import { type Edges, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
-import { BareInput, DropdownTrigger, editingTextEntry, Menu, MenuItem, UiText } from "../../../ui";
-import { dropdownTriggerHitSlop } from "../../../ui/controls/select";
-import type { ControlSizing } from "../../../ui/mobile/sizing";
+import { BareInput, DropdownTrigger, dropdownTriggerHitSlop, editingTextEntry, Menu, MenuItem, UiText, type ControlSizing } from "../../../ui";
 import {
   ageOptions,
   historyAgeDays,

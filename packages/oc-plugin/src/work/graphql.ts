@@ -37,7 +37,7 @@ export interface RepoReading {
 
 // The item's place on a GitHub Projects (v2) board. Reading it needs the token's `read:project` scope;
 // without it GitHub fails the field, so a read leaves it out once it has seen that (`projectsReadable`).
-const PROJECT_FIELDS =
+export const PROJECT_FIELDS =
   'projectItems(first: 5) { nodes { project { title } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }';
 
 /** The fields of one linked ref, with or without its project Status. */
@@ -134,7 +134,7 @@ export function clipTitle(value: string | null): string | null {
     .trimEnd()}…`;
 }
 
-function linkedStateName(node: Record<string, unknown>): LinkStateName {
+export function linkedStateName(node: Record<string, unknown>): LinkStateName {
   if (node.merged === true || text(node.state)?.toUpperCase() === "MERGED") return "merged";
   if (node.isDraft === true) return "draft";
   if (text(node.state)?.toUpperCase() === "CLOSED") return "closed";
@@ -267,7 +267,7 @@ export function mapMerge(
   return "unknown";
 }
 
-function checksOf(node: Record<string, unknown>): ChecksSummary | undefined {
+export function checksOf(node: Record<string, unknown>): ChecksSummary | undefined {
   const rollup = node.statusCheckRollup;
   if (!isRecord(rollup)) return undefined;
   const contexts = rollup.contexts;

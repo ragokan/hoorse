@@ -9,7 +9,6 @@ import { isRecord } from "../shared/record";
 import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/own-service";
 import { text, icon, project, hidden, errors } from "./schemas";
-import { withProjectIcons } from "./icons";
 import { markTemporaryProjects, projectRows } from "./projection";
 
 class ProjectsPolicyError extends Error {}
@@ -110,7 +109,7 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
     "projects.list": (_input, context) =>
       policy(context, async () =>
         locked(
-          "projects/icons",
+          "projects/list",
           async () => {
             const service = await ownService();
             const rows = await service.project.list(undefined, { signal: context.signal });
@@ -120,10 +119,10 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
               context.signal,
               remember,
             );
-            const listed = await withProjectIcons(visible, context.signal);
-            // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
-            // app's project lists leave them out while their sessions and folder routes still work.
-            return markTemporaryProjects(listed, remember);
+            // Icons are OpenCode's own (`icon.url`, discovered natively). Throwaway folders (temp
+            // roots, tmp/.tmp/temp segments) stay listed, marked, so the app's project lists leave
+            // them out while their sessions and folder routes still work.
+            return markTemporaryProjects(visible, remember);
           },
           context.signal,
         ),

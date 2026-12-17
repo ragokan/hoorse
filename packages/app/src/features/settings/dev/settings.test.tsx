@@ -236,6 +236,7 @@ test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference 
     { key: "history", visible: false },
     { key: "automations", visible: false },
     { key: "machine-snapshot", visible: true },
+    { key: "board", visible: true },
   ]);
   // Showing Automations again only flips Automations.
   await app.press("id:sidebar-nav-toggle-automations");

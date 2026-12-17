@@ -90,8 +90,8 @@ catalog refresh or MCP connects. Keep any new long-lived fetch shared or bounded
 streams are bounded process-wide too: at most 32, or half the configured fetch limit if smaller,
 so own-service requests keep capacity while admissions wait.
 
-The delegation depth limit is the last config document that sets `experimental.subagent_depth`
-(OpenCode's default is 2 since 2.6.0); a later document with other experimental keys does not hide it. A rejected model or
+OpenCode owns the delegation depth limit
+([`experimental.subagent_depth`](../../docs/opencode.md#agents)). A rejected model or
 validation failure happens before any edge is recorded, and a `subagent_send` that has nothing to
 deliver is refused before it revives an automatically archived child.
 
@@ -572,6 +572,40 @@ subagents included.
 The TUI part adds Attention, Links and Repository sections to the sidebar of a root session, polling
 `work.state` every 30 seconds while it shows a session with links or a repository. A subagent's sidebar
 has none of them.
+
+## Board
+
+The Board reads the user's GitHub work through the host's `gh` and writes three things back. Its RPCs are all
+`opencode-improved` methods on the control folder; the code is `src/board/` and its types, shared with the app, are
+`hoorse-oc-plugin/board` (`board/shared.ts`). It reuses the Work card's `gh` runner, query text and cache and
+imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
+
+| Method              | Permission       | Answers                                                                                                                                      |
+| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `board.mine`        | `session.read`   | The user's items grouped as Needs you, Waiting, Approved, Shipped (`since` is the device's midnight), from the stored sources.               |
+| `board.project`     | `session.read`   | The project's columns and counts, each column's newest 50 cards, or one whole column with `expand`.                                          |
+| `board.item`        | `session.read`   | One issue or pull request: body (64 KB), the last 30 comments, checks, reviews, project Status options, and an issue's closing pull request. |
+| `board.folders`     | `session.read`   | The GitHub repositories each folder holds, lower-cased, for Start session.                                                                   |
+| `board.sources.get` | `session.read`   | The sources and, while no project is saved, `suggested`.                                                                                     |
+| `board.sources.set` | `session.manage` | Saves the sources with the `rev` read; an older `rev` is `stale_rev`.                                                                        |
+| `board.status.set`  | `session.write`  | Sets a project item's Status (`projectId`, `itemId`, `fieldId`, `optionId`).                                                                 |
+| `board.assign`      | `session.write`  | Assigns the user to an item. `board.subscribe` turns GitHub's watch on or off.                                                               |
+| `board.link`        | `session.write`  | Adds the item to a session's Work record as a link with no agent and no message, which the Work card shows as "Linked".                      |
+
+Reads answer `{ gh, login, error?, stale }`: `gh` is `"missing"` or `"signed-out"` when it can't run, a failed
+read keeps the last good value with `stale: true` and the error, and an item or project that isn't there is
+`error: "Not found or no access"`. Nothing a GitHub failure causes throws. A write or a link that can't be done is a
+`board.policy` refusal with a `code`: `scope` (the token lacks `project`), `forbidden`, `not_found`, `failed`, or
+the Work card's own `session_not_found`, `work_limit`, `work_invalid`, `service_unavailable`, `service_owner_mismatch`,
+`cancelled`, plus `stale_rev` and `invalid_input`. A write forgets the cached reads it changed.
+
+Reads are cached 55 seconds per source in the process (`createWorkCache`), so devices share them, and a read that
+is already running is waited on, not repeated. `board.project` pages `ProjectV2.items` for node ids and Status options
+(100 a page, up to 1,000 items), then reads the cards by id in calls of 50, five at a time: one page of full cards
+was a 10 second call and a 502. A card has check counts and a closing pull request's summary, not every check run;
+the item page has the full list. Sources are in plugin storage under `board/sources/v1` and are written under a lock
+with the `rev` the caller read. `board.link` writes through the Work card's writer, so it counts toward the record's
+50 links.
 
 ## Delegation tools
 
