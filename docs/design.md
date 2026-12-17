@@ -6,9 +6,9 @@ Use the shared tokens and controls in `packages/app/src/ui` ([README](../package
 
 Use the shared pane toolbar for icon actions in pane chrome. Use `PressHighlight` for custom interactive rows: it provides button semantics, keyboard focus and optional state fill without styling the row's content. A scroll gesture must be able to cancel a press.
 
-Use the interface size for controls, navigation and metadata, the content size for prose, and the code size for code, diffs and editors. Keep the three sizes independent. The shared theme owns appearance defaults and palette application.
+Use the interface size for controls, navigation and metadata, the content size for prose, the code size for code, diffs and editors, and the Work card size for the Work card. Keep the four sizes independent. The Work card has its own ladder (`scaleWorkFontSize`, `workFontSizes()`: its `base`, `sm`, `meta` and `xs` scaled from the setting the way the interface ladder scales from Interface size, never under 12 pt), so a change to it never moves a shared `text-size-*` token. Its default is 16 on a pointer and 15, the phone's own sizes, on a touch device. The shared theme owns appearance defaults and palette application.
 
-Use normal weight for content and row titles. Use medium for structural labels, modal titles and button labels; the primary button's label is semibold. `ScreenTitle` is semibold, at every width. Every weight comes from `packages/app/src/ui/design/weights.ts` (`weightClass`, `weightValue`), never a `font-<name>` class or a numeric `fontWeight`, so the Font weight setting (Settings › Appearance › Fonts, −100 to +100, default 0) reaches all text. Foreground identifies the primary content; `foregroundSecondary` labels quiet controls (nav rows, tool rows, pickers, ghost buttons); `foregroundMuted` carries context and glyphs, and meets WCAG AA (4.5 : 1) on every surface up to `surface2` in every theme. There is no dimmer text tier: passive chrome (separators, a scrollbar's thumb, an outline's resting ticks) is a line colour, `borderAccent`; the composer's empty placeholder is `foregroundMuted` (the mockup's dim tone), a text tone, never a surface token. Do not lower SVG opacity to make a quieter icon: overlapping strokes become uneven.
+Use normal weight for content and row titles. Use medium for structural labels, modal titles and button labels; the primary button's label is semibold. `ScreenTitle` is semibold, at every width. Every weight comes from `packages/app/src/ui/design/weights.ts` (`weightClass`, `weightValue`), never a `font-<name>` class or a numeric `fontWeight`, so the Font weight setting (Settings › Appearance › Fonts, −100 to +100, default 0) reaches all text. Bold is 600 and nothing draws heavier: `MAX_TEXT_WEIGHT` holds every resolved weight, the code face's, a font stack's and the native Markdown engines' bold faces to 600 at every offset, so +50 and +100 lighten nothing and bold stays 600 while lighter text still gets heavier up to it. Foreground identifies the primary content; `foregroundSecondary` labels quiet controls (nav rows, tool rows, pickers, ghost buttons); `foregroundMuted` carries context and glyphs, and meets WCAG AA (4.5 : 1) on every surface up to `surface2` in every theme. There is no dimmer text tier: passive chrome (separators, a scrollbar's thumb, an outline's resting ticks) is a line colour, `borderAccent`; the composer's empty placeholder is `foregroundMuted` (the mockup's dim tone), a text tone, never a surface token. Do not lower SVG opacity to make a quieter icon: overlapping strokes become uneven.
 
 The placeholder on the composer's `surface1` and every other muted text must meet the 4.5:1 text target in each shipped palette: check contrast when a palette's dimmed tones change and fix shortfalls by raising `foregroundMuted`, not by switching tokens per screen.
 
@@ -26,7 +26,7 @@ Choose a variant by its role:
 | `ghost`       | Navigation or structural chrome              |
 | `destructive` | The destructive action inside a confirmation |
 
-A destructive operation starts from quiet page chrome and confirms before it runs. Base archive confirmation on the inspected session tree and worktree state ([session lifecycle](agent-lifecycle.md#archive-and-automatic-archive)).
+A destructive operation starts from quiet page chrome and confirms before it runs. Ask for archive confirmation only when the inspected session tree has running work that the archive would stop ([session lifecycle](agent-lifecycle.md#archive-and-automatic-archive)).
 
 Buttons, fields and segmented controls share a size ladder. A row supplies its trailing control size; do not shrink an individual control's padding or font to force alignment. Use `resolveControlSizing` or `bySizing`: compact layouts or a touch-primary device take touch sizes, including an iPad with a trackpad. Otherwise use pointer sizes. The primary-pointer fact is read at startup; changing inputs alone does not resize controls. Gate swipes on touch capability, not control size.
 
@@ -92,13 +92,13 @@ Say what failed, once per surface. A failed OpenCode read says "OpenCode is unav
 
 A failure stays visible until retry or dismissal. A disappearing toast cannot be the only record of a failed action. See [fallible actions](testing.md#fallible-user-actions).
 
-A host that is offline uses muted status, and every session row of it reads Unknown. Where its last data shows, one muted line gives its age, "Offline · last updated 18:46", and says what is off ("· Send is off" above the composer); it never takes the error treatment ([offline](connected-hosts.md#offline-the-last-data)). A control that writes to the host is disabled or left out, never left to fail with a toast, and nothing is claimed that only the host could confirm: the Dashboard's Needs you reads "Unknown while the host is offline", not "Nothing needs you right now". Do not keep the badges that survive a disconnect (Needs input, Ready to review) beside rows whose live status went away. Reserve error treatment for a refusal or a problem the user can act on. Reserve space for late badges, counters and actions so state changes do not reflow a row under the pointer. Disable the same control with opacity instead of inventing a disabled palette.
+A host that is offline uses muted status, and every session row of it reads Unknown. Where its last data shows, one muted line gives its age, "Offline · last updated 18:46", and says what is off ("· Send is off" above the composer); it never takes the error treatment ([offline](connected-hosts.md#offline-the-last-data)). A control that writes to the host is disabled or left out, never left to fail with a toast, and nothing is claimed that only the host could confirm: the Dashboard's Needs You reads "Unknown while the host is offline", not "Nothing needs you right now". Do not keep the badges that survive a disconnect (Needs You, Ready to review) beside rows whose live status went away. Reserve error treatment for a refusal or a problem the user can act on. Reserve space for late badges, counters and actions so state changes do not reflow a row under the pointer. Disable the same control with opacity instead of inventing a disabled palette.
 
 Do not animate a brain icon in reasoning rows, group summaries or the working indicator. See [reasoning disclosure](agent-stream-performance.md).
 
 ## Status and identity
 
-Use semantic status tokens. `StatusBadge` owns the tinted pill fill and corresponding text; dots have their own tokens because a small solid mark needs a different contrast band. Do not hand-build translucent status colors or invent a separate palette for one screen.
+Use semantic status tokens. `StatusBadge` owns the tinted pill fill and corresponding text; dots have their own tokens because a small solid mark needs a different contrast band. Do not hand-build translucent status colors or invent a separate palette for one screen. Idle and Done stay apart: Done is the muted grey (`foregroundMuted`, `statusPillMutedTint`), and Idle is a soft yellow (`statusIdle`, `statusPillIdle`, `statusPillIdleTint`; `idleYellow` in `tokens.ts` settles the Monokai palette's yellow 25 % toward grey), calmer than the orange warning so it reads as resting. Hoorse Dark and Trustme use their palette's yellow as is. The Work count, the "Needs you" row and the machine Swap ring read `statusNeutral` and `statusPillNeutral`, not the idle tokens, so they keep the colours idle had before it turned yellow.
 
 Keep identity colors in their shared contrast band and use the shared foreground helper for host labels. A generated project icon is a solid square in its identity colour's light tone with a semibold initial in `surfaceSidebar`, sized from its tile (`size × 0.5 + 2.5` pt: 13.5 on the 22 pt sidebar badge, 15.5 on the 26 pt phone one, 12 on 16 pt tiles, 22.5 on the 40 pt edit preview, never under 12 pt). Keep identity and execution state separate.
 
@@ -117,13 +117,14 @@ Resolve OpenCode provider IDs through one shared provider-to-mark map on every s
 Settings › Appearance's Interface font menu offers Geist and Inter; the Code font menu offers Geist Mono. They ship
 as WOFF2 variable fonts in `packages/app/assets/fonts/`. At launch the app awaits `Storage` for the saved choice and
 registers only the chosen bundled font(s) before the root mounts; System registers none, and another bundled font is
-registered on demand when picked in Settings. The Mac (and the desktop web app) draws them without an installed-font
-check and at exact variable weights. iOS and Android bundle no font: their packages hold no font file (the
-`hoorse-no-bundled-fonts` resolve condition resolves `#bundled-font-files` to an empty module), they draw the system
-font, and Settings › Appearance shows no font rows (a saved bundled choice reads as System; a browser in the phone or
-tablet idiom behaves the same, though the web bundle still carries the files). The Default entry stays the system face:
-"Default (SF Pro)" / "Default (SF Mono)" on the Mac. Each font's
-source, version, SHA-256 and licence are recorded in
+registered on demand when picked in Settings. The Mac, the desktop web app and the Android app draw them without an
+installed-font check and at exact variable weights (NSH's `registerFont` decodes WOFF2 and sets the `wght` axis on
+Android). iOS bundles no font: its package holds no font file (the `hoorse-no-bundled-fonts` resolve condition
+resolves `#bundled-font-files` to an empty module), it draws the system font, and Settings › Appearance shows no font
+rows there (a saved bundled choice reads as System; a browser in the phone or tablet idiom behaves the same, though
+the web bundle still carries the files). The Default entry stays the system face: "System" on phones and tablets
+(including Android, where the bundled fonts are offered beside it) and "Default (SF Pro)" / "Default (SF Mono)" on
+the Mac. Each font's source, version, SHA-256 and licence are recorded in
 [assets/fonts/SOURCES.md](../packages/app/assets/fonts/SOURCES.md); the OFL licence files ship beside the fonts.
 
 | Font              | Source                                                                         | Version | Licence     |

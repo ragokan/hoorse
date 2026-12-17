@@ -10,7 +10,14 @@ import { CHANNELS, channelManifest } from "./channel.mjs";
 import { addIcon, addIosIcon, checkApp, compileIcon, compileIosCatalog, compileXcassets, iconManifest, inspectCar, srgb } from "./app-icon.mjs";
 
 const hasActool = process.platform === "darwin" && spawnSync("xcrun", ["--find", "actool"], { stdio: "ignore" }).status === 0;
-const needsXcode = hasActool ? false : "no Xcode actool on this host";
+// actool compiles for the minimum deployment target (27.0) only with that SDK: a hosted runner's macOS 15.5
+// SDK warns and makes no Assets.car, so the compile tests run where Xcode has the macOS 27 SDK.
+const sdk = hasActool ? spawnSync("xcrun", ["--sdk", "macosx", "--show-sdk-version"], { encoding: "utf8" }).stdout.trim() : "";
+const needsXcode = !hasActool
+  ? "no Xcode actool on this host"
+  : Number.parseFloat(sdk) < 27
+    ? `the macOS SDK is ${sdk || "unknown"}; actool compiles icons for 27.0 only with SDK 27`
+    : false;
 const app = (path) => new URL(`../${path}`, import.meta.url).pathname;
 const base = JSON.parse(readFileSync(new URL("../nsh.json", import.meta.url), "utf8"));
 const BETA = CHANNELS.beta;

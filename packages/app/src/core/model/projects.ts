@@ -55,24 +55,42 @@ export function projectName(project: Pick<Project, "name" | "canonical">) {
   return project.name || folderName(project.canonical);
 }
 
-/** The projects a picker offers: not the control folder, not hidden, sorted by name. */
-export function projectOptions<T extends Pick<Project, "id" | "canonical" | "name"> & { sandboxes?: string[]; previousProjectIDs?: readonly string[] }>(
-  projects: readonly T[],
-  controlFolder: string,
+type ListedProject = Pick<Project, "id" | "canonical" | "name"> & {
+  sandboxes?: string[];
+  previousProjectIDs?: readonly string[];
+  temporary?: boolean;
+};
+
+/**
+ * Whether Hoorse's project lists leave a project out: the host marked it throwaway (`temporary`, decided
+ * on the host from its temp roots) or its id is in the host's hidden set (`projects.hide`). Its sessions
+ * stay in History and search, and opening one works.
+ */
+export function projectHidden(
+  project: Pick<ListedProject, "id" | "previousProjectIDs" | "temporary">,
   hidden: readonly string[] = [],
-) {
+): boolean {
+  return (
+    project.temporary === true ||
+    hidden.some((id) => hasProjectID({ id: project.id, previousProjectIDs: project.previousProjectIDs }, id))
+  );
+}
+
+/** A host's projects but the control folder's, sorted by name: hidden ones included. */
+export function listedProjects<T extends ListedProject>(projects: readonly T[], controlFolder: string) {
   return projects
-    .filter(
-      (project) =>
-        project.canonical !== controlFolder &&
-        !hidden.some((id) => hasProjectID({ id: project.id, previousProjectIDs: project.previousProjectIDs }, id)),
-    )
+    .filter((project) => project.canonical !== controlFolder)
     .map((project) =>
       project.sandboxes?.includes(controlFolder)
         ? Object.assign({}, project, { sandboxes: project.sandboxes.filter((directory) => directory !== controlFolder) })
         : project,
     )
     .sort((a, b) => compareText(projectName(a), projectName(b), { numeric: true, sensitivity: "base" }));
+}
+
+/** The projects a picker offers: `listedProjects` less the hidden and throwaway ones. */
+export function projectOptions<T extends ListedProject>(projects: readonly T[], controlFolder: string, hidden: readonly string[] = []) {
+  return listedProjects(projects, controlFolder).filter((project) => !projectHidden(project, hidden));
 }
 
 // ---- Project colour ------------------------------------------------------------------------
@@ -276,7 +294,7 @@ export interface ProjectGroup {
   nodes: SessionNode[];
 }
 
-/** Sessions grouped by project (worktrees under their owner); hidden projects dropped. */
+/** Sessions grouped by project (worktrees under their owner); hidden and throwaway projects dropped. */
 export function groupProjectSessions(input: {
   projects: readonly CatalogProject[];
   nodes: readonly SessionNode[];
@@ -289,6 +307,7 @@ export function groupProjectSessions(input: {
   const hiddenIDs = new Set(hidden);
   for (const project of projects) {
     ids.set(project.id, project.id);
+    if (project.temporary) hiddenIDs.add(project.id);
     if (project.id !== "global") canonicals.set(project.canonical, project.id);
     for (const id of project.previousProjectIDs ?? []) {
       ids.set(id, project.id);

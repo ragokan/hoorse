@@ -6,7 +6,7 @@
 import { type App, expect, open, test } from "nsh/test";
 
 const ENTRY = "./ComboboxListEntry.tsx";
-const WINDOW = { platform: "macos" as const, width: 800, height: 600 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 800, height: 600 };
 const MODE_KEY = "@hoorse:dev/combobox-list-mode";
 const optId = (n: number) => `id:combo-option-m${n}`;
 

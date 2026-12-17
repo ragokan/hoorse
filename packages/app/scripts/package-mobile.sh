@@ -135,9 +135,9 @@ trap cleanup EXIT INT TERM
 
 first_app() { ls -d "$1"/*.app 2>/dev/null | head -1; }
 
-# Writes the target's manifest into its mirror: the selected channel's, when there is one, and always the
-# hoorse-no-bundled-fonts resolve condition (iOS and Android bundle no font: the app draws the system font and the
-# package holds no font file). The next mirror_sync puts Hoorse's manifest back.
+# Writes the target's manifest into its mirror: the selected channel's, when there is one, and for an iOS target the
+# hoorse-no-bundled-fonts resolve condition (iOS bundles no font: the app draws the system font and the package holds
+# no font file; the Mac and Android ship the fonts). The next mirror_sync puts Hoorse's manifest back.
 write_channel_manifest() {
   if [ -z "$channel" ]; then
     :
@@ -146,7 +146,9 @@ write_channel_manifest() {
   else
     node scripts/channel.mjs "$channel" nsh.json "$1"
   fi
-  node scripts/no-bundled-fonts.mjs "$1"
+  if [ "$2" = ios ]; then
+    node scripts/no-bundled-fonts.mjs "$1"
+  fi
 }
 
 # Android signing-certificate guard for Trustme: installing over the old com.ragokan.trustme.nsh is safe only when the
@@ -192,7 +194,7 @@ ios_simulator() {
   echo "== package for the iOS simulator"
   # shellcheck disable=SC2086
   mirror_package_begin ios-simulator
-  write_channel_manifest "$mirror/nsh.json"
+  write_channel_manifest "$mirror/nsh.json" ios
   mirror_nsh_package --target ios-simulator --out "$ios_sim_out" $extra_args
   if [ -n "$channel" ]; then
     ios_channel_icon "$(first_app "$ios_sim_out")"
@@ -241,7 +243,7 @@ resolve_push_config() {
 android() {
   # $google_services_file was resolved by resolve_push_config in the dispatch preflight.
   mirror_package_begin android
-  write_channel_manifest "$mirror/nsh.json"
+  write_channel_manifest "$mirror/nsh.json" android
   if [ -f "$google_services_file" ]; then
     mkdir -p "$mirror/android/res/values"
     node ext/hoorse-push/android/google-services.mjs "$google_services_file" "$mirror/android/res/values/google-services.xml" "$app_id"
@@ -253,7 +255,7 @@ android() {
   (cd "$mirror" && nsh package --target android --abi "${ABI:-arm64-v8a}" --out "$apk_out" $extra_args)
   mirror_package_end
   node scripts/check-package-fakes.mjs "$apk_out"/*.apk
-  node scripts/check-bundled-fonts.mjs --none "$apk_out"/*.apk
+  node scripts/check-bundled-fonts.mjs "$apk_out"/*.apk
   [ "$install" = 1 ] || return 0
   lock_name=android
   case "$ANDROID_EMU" in
@@ -441,7 +443,7 @@ ios_device() {
   fi
   rm -rf "$ios_out"
   mirror_package_begin ios-device
-  write_channel_manifest "$mirror/nsh.json"
+  write_channel_manifest "$mirror/nsh.json" ios
   if [ -n "$no_sign" ]; then
     # shellcheck disable=SC2086
     mirror_nsh_package --target ios --out "$ios_out" $extra_args

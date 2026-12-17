@@ -73,8 +73,8 @@ except Exception:
   print("NSH_MANIFEST: unreadable")'
 fi
 # Leave a fake package for the scripts' post-package checks (check-package-fakes.mjs, check-bundled-fonts.mjs): a bundle
-# whose executable is the name the stubbed plutil reports, and for Android an APK holding libnsh.so. Only the macOS
-# package holds the bundled fonts, as the real builds do: iOS and Android resolve them away (hoorse-no-bundled-fonts).
+# whose executable is the name the stubbed plutil reports, and for Android an APK holding libnsh.so. The macOS and
+# Android packages hold the bundled fonts, as the real builds do; iOS resolves them away (hoorse-no-bundled-fonts).
 out= target= prev=
 for a in "$@"; do
   case "$prev" in
@@ -96,7 +96,7 @@ case "$target" in
     printf '<plist/>\n' > "$out/Fake.app/Info.plist" ;;
   android)
     mkdir -p "$out"
-    python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('lib/arm64-v8a/libnsh.so','stub'); z.close()" "$out/fake.apk" ;;
+    python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('lib/arm64-v8a/libnsh.so','stub'); [z.writestr('assets/nsh/assets/assets/fonts/'+f,'stub') for f in sys.argv[2].split()]; z.close()" "$out/fake.apk" "$fonts" ;;
 esac
 STUB
 cat > "$bin/security" <<'STUB'
@@ -114,6 +114,7 @@ case " $* " in
     mkdir -p "$HOORSE_BINARY_OUT_DIR"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/hoorse-$target"
     printf 'stub' > "$HOORSE_BINARY_OUT_DIR/mcp-supervise-$target"
+    printf 'stub' > "$HOORSE_BINARY_OUT_DIR/claude-launcher-$target"
     exit 0 ;;
   *" prepare:protocol "*) exit 0 ;;
 esac
@@ -228,8 +229,8 @@ expect_not_contains "ios-device refusal happens before nsh" "$out" "NSH_ARGS:"
 run_case scripts/package-mobile.sh android --no-install --local
 expect_rc "android --local succeeds" zero "$rc" "$out"
 expect_contains "android --local exports nothing" "$out" "NSH_ENV LTO= CGU= INC="
-expect_contains "android builds without the bundled fonts" "$out" "NSH_CONDITIONS: browser,hoorse-nsh-aot,hoorse-no-bundled-fonts"
-expect_contains "android package is checked for no fonts" "$out" "no bundled fonts or licences"
+expect_not_contains "android keeps the bundled fonts: no no-fonts condition" "$out" "hoorse-no-bundled-fonts"
+expect_contains "android package is checked for its fonts" "$out" "bundled fonts and licences present"
 expect_contains "android --local prints the ignored note" "$out" "ignored for android"
 
 run_case scripts/package-mobile.sh all --no-install --local

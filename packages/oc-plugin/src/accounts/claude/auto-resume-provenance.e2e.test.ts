@@ -146,22 +146,20 @@ test("review A1-R: a real native scheduled wake preserves the spent budget", asy
       trigger: { type: "at", at: new Date(Date.now() + 500).toISOString() },
       action: { type: "prompt", prompt: "Native scheduled work is not a new user assignment" },
     });
-    await until(async () =>
-      (await provenanceState(source, session.id)).prompts.some(
-        (prompt) => (prompt.metadata.automation as { id?: string } | undefined)?.id === row.id,
-      ),
-    );
+    // OpenCode 2.6.0 delivers the wake as a synthetic message, which runs no prompt hook.
+    const wake = async () =>
+      (await source.client.session.context({ sessionID: session.id })).find(
+        (message) => (message.metadata?.automation as { id?: string } | undefined)?.id === row.id,
+      );
+    await until(async () => (await wake()) !== undefined);
     await source.client.experimental.session.wait({ sessionID: session.id });
-    const history = await source.client.session.context({ sessionID: session.id });
-    expect(
-      history.find((message) => message.metadata?.automation)?.metadata?.automation,
-    ).toMatchObject({
-      id: row.id,
-      run: 1,
+    expect(await wake()).toMatchObject({
+      type: "synthetic",
+      metadata: { source: "automation", automation: { id: row.id, run: 1 } },
     });
     const observed = await provenanceState(source, session.id);
     expect(observed.chain).toEqual(spent);
-    expect(observed.prompts[0]!.metadata).toMatchObject(automatic("automation"));
+    expect(observed.prompts).toEqual([]);
   } finally {
     await fixture.close();
   }

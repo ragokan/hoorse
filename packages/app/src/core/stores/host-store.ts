@@ -8,6 +8,7 @@ import { batch, signal, untracked, type Accessor } from "nsh";
 import type { FormCancelled, FormReplied } from "@opencode/client";
 import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import { isRecord } from "@hoorse/protocol/guards";
+import type { WorkResolveResponse, WorkSearchResponse } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
 import { ApiError, OpenCodeApi, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
@@ -112,6 +113,7 @@ import {
   type TranscriptToolDescriber,
 } from "../model/fork";
 import { RewindIncompleteError, sessionIsRunning } from "../model/rewind";
+import { isAutomationWake } from "../model/rows";
 import { createMessagePageReader, type MessagePageRequest, type ReadMessagePage } from "../model/fork";
 import { SIDE_CHAT_TITLE, parseSideChatArchived, readSideChats, type SideChatsState } from "../model/side-chat";
 import {
@@ -1267,8 +1269,8 @@ export class HostStore {
 
   /**
    * Who a session's answerable questions are for (tracked): `true` for a native child, whose
-   * questions go to its parent agent, so it reads "Working" instead of "Needs input"; `false` for
-   * a top-level session, which shows Needs input as soon as a question arrives; undefined while
+   * questions go to its parent agent, so it reads "Working" instead of "Needs You"; `false` for
+   * a top-level session, which shows Needs You as soon as a question arrives; undefined while
    * the catalog doesn't hold the session (human input).
    * Native ancestry alone decides, as the plugin routes them: nothing is read.
    */
@@ -1350,7 +1352,6 @@ export class HostStore {
         forms: this.sessionForms(session.id),
         questionAudience: this.questionAudience(session.id),
         usageLimit: this.sessionUsageLimit(session.id),
-        countNeedsUser: !nested,
       }),
     };
   }
@@ -1874,8 +1875,8 @@ export class HostStore {
   }
 
   /**
-   * "Move to background" (`session.background`): the shells the running turn waits on keep
-   * running as background jobs and the turn goes on. The offer is `timeline.backgroundCommand()`.
+   * "Move to background" (`session.background`): the shells and Code Mode scripts the running turn waits
+   * on keep running as background jobs and the turn goes on. The offer is `timeline.backgroundCommand()`.
    */
   async moveToBackground(sessionID: string, signal?: AbortSignal): Promise<void> {
     await this.api.native("POST", `/api/session/${sessionID}/background`, { ...(signal ? { signal } : {}) });
@@ -3222,7 +3223,8 @@ export class HostStore {
     const timeline = this.timeline(sessionID);
     const queued = new Set(timeline?.inbox().map((item) => item.id) ?? []);
     const message = queued.has(messageID) ? undefined : timeline?.messages().find((item) => item.id === messageID);
-    if (message?.type !== "user" || sessionIsRunning(this.sessionStatus(sessionID))) return null;
+    if (!message || (message.type !== "user" && !isAutomationWake(message)) || sessionIsRunning(this.sessionStatus(sessionID)))
+      return null;
     await this.api.revertStage(sessionID, messageID, files);
     try {
       await this.api.revertCommit(sessionID);
@@ -3662,6 +3664,19 @@ export class HostStore {
     options: { limit?: number; type?: "file" | "directory"; signal?: AbortSignal } = {},
   ): Promise<FsEntry[]> {
     return this.api.findFiles(directory, query, { limit: options.limit ?? 30, ...(options.type ? { type: options.type } : {}) }, options.signal);
+  }
+
+  /**
+   * The composer's `#` list (`work.search`): open issues and pull requests of the GitHub repositories in the session's
+   * folder whose number starts with, or whose title holds, `query`; newest first.
+   */
+  searchHash(sessionID: string, query: string, options: { signal?: AbortSignal } = {}): Promise<WorkSearchResponse> {
+    return this.api.workSearch(sessionID, query, options.signal);
+  }
+
+  /** `work.resolve`: which of those repositories have each of `numbers`, for a send's typed `#N`. */
+  resolveHash(sessionID: string, numbers: number[], options: { signal?: AbortSignal } = {}): Promise<WorkResolveResponse> {
+    return this.api.workResolve(sessionID, numbers, options.signal);
   }
 
   /**

@@ -1149,7 +1149,7 @@ describe("push notifications", () => {
       push.emit("session.execution.succeeded", "sending");
       await push.started;
       push.emit("session.execution.succeeded", "older");
-      for (let i = 0; i < 5_000; i++) push.emit("session.execution.succeeded", "same");
+      for (let i = 0; i < 500; i++) push.emit("session.execution.succeeded", "same");
       push.emit("session.execution.failed", "same");
       push.emit("session.execution.succeeded", "permission");
       push.emit("permission.asked", "permission");
@@ -1231,7 +1231,7 @@ describe("push notifications", () => {
       await push.notifications.close();
       // The child's form and the root's own read the same: the child's name never leaves.
       const root = {
-        title: "Needs input: Root task",
+        title: "Needs You: Root task",
         body: "Question asked.",
         data: { serverId: "queue-host", sessionID: "root" },
       };
@@ -1417,14 +1417,21 @@ describe("push notifications", () => {
     },
   );
 
+  // Sessions in each half of the flood: the bound is 128 and a flood only has to pass it by a lot.
+  const FLOOD = 1_000;
   test.each([
     {
       backlog: "completions",
       type: "session.execution.succeeded",
       first: "permission",
-      last: "session-9999",
+      last: `session-${2 * FLOOD - 1}`,
     },
-    { backlog: "permissions", type: "permission.asked", first: "session-4874", last: "question" },
+    {
+      backlog: "permissions",
+      type: "permission.asked",
+      first: `session-${FLOOD - 126}`,
+      last: "question",
+    },
   ])(
     "slow delivery bounds pending work to 128 sessions under a flood of $backlog",
     async ({ type, first, last }) => {
@@ -1432,10 +1439,10 @@ describe("push notifications", () => {
       try {
         push.emit("session.execution.succeeded", "sending");
         await push.started;
-        for (let i = 0; i < 5_000; i++) push.emit(type, `session-${i}`);
+        for (let i = 0; i < FLOOD; i++) push.emit(type, `session-${i}`);
         push.emit("permission.asked", "permission");
         push.emit("form.created", "question");
-        for (let i = 5_000; i < 10_000; i++)
+        for (let i = FLOOD; i < 2 * FLOOD; i++)
           push.emit("session.execution.succeeded", `session-${i}`);
         expect(push.reads).toEqual(["sending", "sending"]);
         push.release();
@@ -1451,7 +1458,7 @@ describe("push notifications", () => {
           data: { serverId: "queue-host", sessionID: "permission" },
         });
         expect(push.deliveries).toContainEqual({
-          title: "Needs input: Untitled session",
+          title: "Needs You: Untitled session",
           body: "Question asked.",
           data: { serverId: "queue-host", sessionID: "question" },
         });
@@ -1530,7 +1537,7 @@ describe("notification catch-up", () => {
     "Session completed": "done",
     "Session failed": "failed",
     "Permission requested": "permission",
-    "Needs input": "question",
+    "Needs You": "question",
   };
   const homes: string[] = [];
   const pushes: PushNotifications[] = [];

@@ -29,11 +29,6 @@ export function WindowChromeRegion(props: { corners: WindowChromeCorners; childr
   );
 }
 
-/** The corners the calling component's region holds. Call it while rendering. */
-export function windowChromeCorners(): WindowChromeCorners {
-  return CornersContext();
-}
-
 /** Whether the calling component's region holds `corner` (useOwnsWindowChromeCorner). Call it while rendering. */
 export function ownsWindowChromeCorner(corner: WindowChromeCorner): boolean {
   return includes(CornersContext(), corner);

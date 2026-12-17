@@ -3,9 +3,12 @@ import { Database } from "bun:sqlite";
 import type { SessionInfo } from "@opencode/client";
 import { join } from "node:path";
 import { waitFor } from "../../test-utils/bun";
-import { startService, type Fixture } from "../delegation/fixture-service";
+import type { Fixture } from "../delegation/fixture-service";
+import { sharedServices } from "../delegation/shared-service";
 import { reported } from "../../test-utils/fixtures";
 import { readAnnotation } from "./record";
+
+const shared = sharedServices();
 
 const notice = {
   role: "user",
@@ -75,7 +78,7 @@ function seedStoredEdges(
 }
 
 test("a stored reverse reference alone does not enable the notice; reopening does", async () => {
-  const service = await startService();
+  const service = await shared.fresh();
   try {
     const { parent } = await seed(service);
     const { client } = service;
@@ -123,12 +126,12 @@ test("a stored reverse reference alone does not enable the notice; reopening doe
       ordinary: ordinaryInput.filter((message) => message.content === notice.content).length,
     }).toEqual({ legacyBeforeReopen: 0, ordinary: 0 });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("malformed current reverse references do not block reconnect or later native events", async () => {
-  const service = await startService({ problems: true });
+  const service = await shared.fresh({ problems: true });
   try {
     const location = { directory: service.directory };
     const { parent: archivedOwner } = await seed(service);
@@ -178,12 +181,12 @@ test("malformed current reverse references do not block reconnect or later nativ
       ]);
     }, reconciliationTimeout);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("adds one model-only notice after the native fork notice on both turns", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const { client } = service;
     const { parent, messages: parentInput } = await seed(service);
@@ -223,12 +226,12 @@ test("adds one model-only notice after the native fork notice on both turns", as
     await annotate(service, parent, fork, "close");
     expect(await prompt(service, fork.id, "Question after close")).not.toContainEqual(notice);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("when the fork notice is absent, inserts before the first local message, past inherited history", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const { client } = service;
     const { parent } = await seed(service);
@@ -269,12 +272,12 @@ test("when the fork notice is absent, inserts before the first local message, pa
     const next = await prompt(service, fork.id, "Question after compaction");
     expect(next.filter((message) => message.content === notice.content)).toHaveLength(1);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("uses the existing membership after restart and stops after archive", async () => {
-  const service = await startService();
+  const service = await shared.fresh();
   try {
     const { parent } = await seed(service);
     const fork = await service.client.session.fork({ sessionID: parent.id });
@@ -300,12 +303,12 @@ test("uses the existing membership after restart and stops after archive", async
       notice,
     );
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("closing one owner keeps the other owner's notice even after deleting the fork source", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const outer = await service.client.session.create({
       location: { directory: service.directory },
@@ -328,7 +331,7 @@ test("closing one owner keeps the other owner's notice even after deleting the f
     await annotate(service, outer, fork, "close");
     expect(await prompt(service, fork.id, "No owner remains")).not.toContainEqual(notice);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
@@ -340,7 +343,7 @@ test.each([
 ] as const)(
   "native fork %s closes every owning tab %s",
   async (operation, indexState) => {
-    const service = await startService();
+    const service = await (indexState === "with a malformed entry" ? shared.fresh() : shared());
     try {
       const location = { directory: service.directory };
       const outer = await service.client.session.create({ location });
@@ -391,7 +394,7 @@ test.each([
         ).not.toContainEqual(notice);
       }
     } finally {
-      await service.close();
+      await shared.release(service);
     }
   },
   30_000,

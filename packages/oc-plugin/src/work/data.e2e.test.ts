@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { startOpenCode, registerService, type OpenCodeService } from "../../test-utils/opencode";
 import { startFakeModel } from "../../test-utils/opencode-model";
@@ -8,7 +8,8 @@ import { readWork, WORK_KEY, type WorkRecord } from "./shared";
 let service: OpenCodeService;
 let model: ReturnType<typeof startFakeModel>;
 
-beforeEach(async () => {
+// One service for the file: each case works on sessions of its own, and gets the model's script again.
+beforeAll(async () => {
   model = startFakeModel({ turns: [{ text: "Fork history" }] });
   service = await startOpenCode({
     config: model.config,
@@ -18,7 +19,9 @@ beforeEach(async () => {
   await service.client.plugin.list({ location: { directory: service.directory } });
 }, 30_000);
 
-afterEach(async () => {
+beforeEach(() => model.reset());
+
+afterAll(async () => {
   await service?.stop();
   await model?.stop();
 });

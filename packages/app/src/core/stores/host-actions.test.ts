@@ -65,6 +65,30 @@ describe("projects", () => {
     core.dispose();
   });
 
+  test("a project the host marks temporary leaves every project list, with its sessions and folder untouched", async () => {
+    const { core, host } = await ready();
+    const fake = fixtureTransport(core);
+    const names = () => buildSidebarProjects(core.hosts()).projects.map((project) => project.name);
+    expect(names()).toContain("harbor-api");
+    expect(host.recommendedProjectPaths()).toContain(FOLDERS.harbor);
+    // The plugin decides it from the host's temp roots; the app only reads the mark.
+    Object.assign(fake.data.projects.find((project) => project.id === "prj_harbor")!, { temporary: true });
+    await host.retryProjects();
+    expect(names()).not.toContain("harbor-api");
+    expect(names()).toContain("Aurora");
+    expect(rows(core).some((node) => node.session.id === fixtureIds.needsPermission)).toBe(false);
+    expect(projectOptions(host.projects(), FIXTURE_CONTROL, host.hiddenProjectIDs()).some((p) => p.id === "prj_harbor")).toBe(false);
+    expect(host.recommendedProjectPaths()).not.toContain(FOLDERS.harbor);
+    // Still a project of the host for its folder route, and its sessions stay in the catalog.
+    expect(host.projects().some((project) => project.id === "prj_harbor")).toBe(true);
+    expect(host.session(fixtureIds.needsPermission)).toBeTruthy();
+    // It is not the user's hidden set: that stays empty, and opening its folder writes nothing.
+    expect(host.hiddenProjectIDs()).toEqual([]);
+    await host.unhideProject({ projectID: "prj_harbor", directory: FOLDERS.harbor });
+    expect(fake.calls.filter((c) => c.path.endsWith("projects.hide")).length).toBe(0);
+    core.dispose();
+  });
+
   test("restores by folder too, and says so when the flag will not clear", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);

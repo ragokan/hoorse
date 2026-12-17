@@ -16,7 +16,7 @@ import {
   WorkspaceHeaderLeadingSlot,
 } from "../../app";
 import { hostBadges, type HostStore, type SessionInfo, useCore } from "../../core";
-import { cx, Icon, IconButton, Menu, MenuItem, MenuSeparator, Pressable, toast, TooltipContent, UiText } from "../../ui";
+import { CountBadge, cx, Icon, IconButton, Menu, MenuItem, MenuSeparator, Pressable, toast, TooltipContent, UiText } from "../../ui";
 import { HostBadge } from "../hosts";
 import { copyToClipboard } from "../timeline/markdown/copy";
 import type { WorkPlacement } from "../work";
@@ -38,28 +38,6 @@ export interface WorkHeaderChrome {
   openTab: () => void;
   /** The Work button's view, the popover's anchor. */
   anchor: (node: ViewRef | null) => void;
-}
-
-/** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, a 2 pt surface0 ring. */
-function WorkCountBadge(props: { count: () => number }): JSX.Element {
-  return (
-    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-(--radius-round) bg-surface0 p-0.5" testID="header-work-badge-ring">
-      <View class="h-4 min-w-4 items-center justify-center rounded-(--radius-round) bg-accent px-1" testID="header-work-badge">
-        <UiText
-          control
-          size="xs"
-          leading="tight-xs"
-          weight="bold"
-          color="accent-foreground"
-          numberOfLines={1}
-          style={{ fontVariant: ["tabular-nums" as const] }}
-          testID="header-work-count"
-        >
-          {String(props.count())}
-        </UiText>
-      </View>
-    </View>
-  );
 }
 
 /**
@@ -85,7 +63,7 @@ export function WorkHeaderButton(props: { work: WorkHeaderChrome }): JSX.Element
       >
         <Icon name="work" size={16} color={pressed() ? "foreground" : "foreground-muted"} hoverColor="foreground" testID="header-work-button-icon" />
       </Pressable>
-      <If when={badge()}>{(count) => <WorkCountBadge count={count} />}</If>
+      <If when={badge()}>{(count) => <CountBadge count={count} testID="header-work-badge" />}</If>
     </View>
   );
 }
@@ -222,7 +200,7 @@ export function WorkspaceHeaderMenu(props: WorkspaceHeaderMenuProps) {
                   size="xs"
                   leading="tight-xs"
                   weight="bold"
-                  color="status-pill-idle"
+                  color="status-pill-neutral"
                   numberOfLines={1}
                   style={{ fontVariant: ["tabular-nums" as const] }}
                   testID="workspace-header-work-count"

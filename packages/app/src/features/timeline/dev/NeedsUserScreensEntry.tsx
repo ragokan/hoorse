@@ -1,9 +1,9 @@
-// Screenshot entry for the Needs you block (INTERFACES.md section 9.6): the 02-jump transcript of the
+// Screenshot entry for the Needs You block (INTERFACES.md section 9.6): the 02-jump transcript of the
 // Work card mockups over the local fixture host. Host command `tint` jumps to the needs_user call,
 // tinting the block surface2 for 1.2 s.
 import { cleanup, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { createFixtureCore, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, fixtureCompleted, fixtureTransport } from "../../../core/fixtures";
 import type { AssistantContent, MessageInfo, SessionInfo, ToolState } from "../../../core/types";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { jumpToMessage } from "../jump";
@@ -39,14 +39,8 @@ const tool = (id: string, name: string, state: ToolState, at: number): Assistant
   state,
   time: { created: at, ran: at + 200, completed: at + 1800 },
 });
-const completed = (input: Record<string, unknown>, output: string, metadata: Record<string, unknown> = {}): ToolState => ({
-  status: "completed",
-  input,
-  content: [{ type: "text", text: output }],
-  metadata,
-});
 const editState = (path: string, patch: string): ToolState =>
-  completed({ path, oldString: "", newString: "" }, "Edited " + path, { files: [{ file: path, patch }] });
+  fixtureCompleted({ path, oldString: "", newString: "" }, "Edited " + path, { files: [{ file: path, patch }] });
 
 // The 02-jump transcript (the mockups' TXP.jumped), five turns grouped as one flowing column.
 const start = now - 30 * MIN;
@@ -61,8 +55,8 @@ messages.push(
     },
     tool(
       "call_need_screens_link",
-      "work_link",
-      completed({ ref: "#675" }, JSON.stringify({ ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads", url: "https://github.com/rendair/rendair/issues/675" })),
+      "edit_work_items",
+      fixtureCompleted({ add: ["#675"] }, JSON.stringify({ added: [{ ref: "rendair/rendair#675", kind: "issue", title: "Better Auth reads", url: "https://github.com/rendair/rendair/issues/675" }], updated: [], removed: [], refused: [] })),
       at(14),
     ),
     {
@@ -72,7 +66,7 @@ messages.push(
     tool(
       "call_need_screens_need",
       "needs_user",
-      completed(
+      fixtureCompleted(
         {
           title: "Pick the admin route slug",
           detail: "`/admin/search` or `/admin/find`? Both work; the e2e spec and the docs need one before I write them.",
@@ -140,7 +134,7 @@ function Page() {
 }
 
 mount(() => (
-  <Window id="main" title="Needs you screens" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
+  <Window id="main" title="Needs You screens" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
     <AppearanceProvider>
       <Page />
     </AppearanceProvider>

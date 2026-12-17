@@ -3,11 +3,14 @@
 ## Prerequisites
 
 Use the Bun version in [scripts/bun-version.txt](../scripts/bun-version.txt) and the Node version CI
-pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the Bun 1.5 build
-recorded in [scripts/bun-canary.json](../scripts/bun-canary.json) (`bun --revision`): CI installs it
-under `~/.cache/hoorse/tools`, and release packaging uses `~/.bun-canary/bin/bun`. A package script
+pins in [scripts/ci-local.ts](../scripts/ci-local.ts) (`NODE`). `canary` means the latest Bun 1.5
+canary from the GitHub `canary` release tag (`bun --revision` identifies each build): CI resolves it at
+run start and caches it by revision under `~/.cache/hoorse/tools`, and release packaging uses
+`~/.bun-canary/bin/bun`. A package script
 runs the first `bun` on PATH, so put the canary's directory ahead of `~/.bun/bin` in a shell that builds,
-lints or typechecks this repo. Install dependencies with `bun install --frozen-lockfile`, then run
+lints or typechecks this repo. `lint` and `lint:fix` check the version first
+(`scripts/require-bun.ts`) and stop with one line under Bun 1.4, where `bun lint` is not a builtin and
+would run the script again forever. Install dependencies with `bun install --frozen-lockfile`, then run
 `bun run build:shared`. Installs, builds and test runs share the tool [cache](caching.md) under
 `~/.cache/hoorse`. Run package scripts with `bun run`. Leave Node on PATH for the
 [test runners](testing.md#runners), Knip and the client and protocol TypeScript watchers:
@@ -19,7 +22,7 @@ Node uses less memory for TypeScript watch. The NSH app installs separately in
 What this repo runs itself is on the canary: the gate and CI, package scripts, the dev daemon and CLI,
 and the release binaries (AOT, Apple silicon only). Two things stay on Bun 1.4:
 
-- **Code inside OpenCode.** OpenCode 2.5.1, the latest release, embeds Bun 1.4.4
+- **Code inside OpenCode.** OpenCode 2.6.1, the latest release, embeds Bun 1.4.4
   (`BUN_BE_BUN=1 opencode --revision`), so the oc-plugin's in-process code runs there. Its `@types/bun`
   stays 1.4.4 so the typecheck rejects APIs from 1.5. `BUN_BE_BUN=1 <opencode> --no-env-file test --isolate <file>`
   (the binary `bun test-utils/opencode-binary.ts` installs) runs a plugin test file on that runtime.
@@ -214,7 +217,10 @@ and from `~/.config/hoorse/devices.env` when that exists (`KEY=value` lines, mod
 | `HOORSE_APPLE_TEAM`          | the same                                                   | The paid Apple team ID that signs device builds                                                                                                      |
 | `RB_SH`                      | `ci-local.ts`, `ci-sweep-shards.ts`                        | Path of the build-runner script `rb.sh`. No default: without it the headless sweep runs locally                                                      |
 | `HOORSE_SWEEP_HOSTS`         | the same                                                   | Comma-separated host names that share the headless sweep. No default: unset, one local sweep                                                         |
+| `HOORSE_SWEEP_CAPS`          | the same                                                   | `host=n,host=n`: the most sweep shards a host takes while another host can. No default: no cap                                                       |
 | `HOORSE_DEVCACHE`            | `ci-local.ts`, `test-cache.ts`                             | A mounted shared volume: cargo targets go to `hoorse-nsh/cargo-target` when `hoorse-nsh-mirrors` exists there, test results to `hoorse-test-results` |
+| `HOORSE_MBX`                 | `ci-local.ts`, `cached.ts`                                 | The mbx binary that caches Rust builds ([the Rust cache](caching.md#the-rust-cache)). No default: without it, jobs compile as before                 |
+| `HOORSE_MBX_CACHE`           | the same                                                   | The mbx store. Default `~/.local/share/hoorse-build/mbx-cache`                                                                                       |
 | `HOORSE_TEST_RESULTS_REMOTE` | `test-cache.ts`                                            | `host:path` (or a directory) to sync test results with when `HOORSE_DEVCACHE` is not mounted                                                         |
 
 The iPad simulator is not a setting: `device-test.sh ios` and `package-mobile.sh ios-simulator` find the

@@ -22,6 +22,7 @@
     "./bounded-probe": "./src/shared/bounded-probe.ts",
     "./control-folder": "./src/shared/control-folder.ts",
     "./http": "./src/shared/http.ts",
+    "./launcher-binary": "./src/accounts/claude/launcher-binary.ts",
     "./opendesign-usage": "./src/usage-sidebar/opendesign.ts",
     "./opencode-version": "./src/opencode-version.ts",
     "./path": "./src/shared/path.ts",
@@ -39,13 +40,13 @@
   "scripts": {
     "test": "bun --no-env-file scripts/test.ts",
     "typecheck": "bun check -i -p tsconfig.json",
-    "lint": "bun lint --no-script",
+    "lint": "bun ../../scripts/require-bun.ts 1.5 && bun lint --no-script",
     "prepare": "bun scripts/aot.ts",
     "aot": "bun scripts/aot.ts --force"
   },
   "dependencies": {
     "@ark/aot": "3.0.5",
-    "@opencode/plugin": "2.5.1",
+    "@opencode/plugin": "2.6.1",
     "@types/bun": "1.4.4",
     "@types/node": "24.6.0",
     "arktype": "3.0.5",
@@ -56,6 +57,6 @@
     "typescript": "~6.0.3"
   },
   "devDependencies": {
-    "@opencode/client": "2.5.1"
+    "@opencode/client": "2.6.1"
   }
 }

@@ -230,12 +230,12 @@ test("a native child's failure stays quiet when its existing parent's read excee
     fields: [{ key: "answer", type: "string" }],
   });
   await waitFor(() =>
-    expect(deliveries.some((item) => item.title === "Needs input: Queue marker")).toBe(true),
+    expect(deliveries.some((item) => item.title === "Needs You: Queue marker")).toBe(true),
   );
   await notifications.close();
   expect(deliveries.filter((item) => item.title === "Session failed: Quiet child")).toHaveLength(0);
   expect(parentReads).toBe(1);
-  expect(deliveries.filter((item) => item.title === "Needs input: Queue marker")).toHaveLength(1);
+  expect(deliveries.filter((item) => item.title === "Needs You: Queue marker")).toHaveLength(1);
 });
 
 test("an idle desktop-only sender receives one daemon completion after native settlement", async () => {
@@ -678,8 +678,8 @@ test("a daemon catches up once on what its event stream missed", async () => {
           held: ["Session completed"],
           stopped: ["Session completed"],
           asking: ["Permission requested"],
-          questioning: ["Needs input"],
-          idle: ["Needs input"],
+          questioning: ["Needs You"],
+          idle: ["Needs You"],
           // The subagent's question goes to its parent agent.
           subagent: [],
         }),
@@ -911,7 +911,7 @@ test("a session form pushes and a global form stays quiet", async () => {
   await notifications.close();
   expect(deliveries).toEqual([
     {
-      title: "Needs input: Question session",
+      title: "Needs You: Question session",
       body: "Question asked.",
       data: { serverId: "push-host", sessionID: session.id },
     },
@@ -975,7 +975,7 @@ test.each(
       completion: "Session completed",
       failure: "Session failed",
       permission: "Permission requested",
-      input: "Needs input",
+      input: "Needs You",
     };
     expect(deliveries).toEqual([
       {
@@ -1050,12 +1050,12 @@ test("routed child questions stay quiet while human input and parent escalation 
       data: { serverId: "push-host", sessionID: parent.id },
     },
     {
-      title: "Needs input: Parent session",
+      title: "Needs You: Parent session",
       body: "Question asked.",
       data: { serverId: "push-host", sessionID: parent.id },
     },
     {
-      title: "Needs input: Parent session",
+      title: "Needs You: Parent session",
       body: "Question asked.",
       data: { serverId: "push-host", sessionID: parent.id },
     },

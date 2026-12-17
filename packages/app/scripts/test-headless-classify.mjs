@@ -2,7 +2,7 @@
 // (scripts/test-headless.mjs): infrastructure the OS did to the run, or the test's own result.
 // Only a SIGKILL counts as infrastructure (jetsam/OOM, or an external kill): the runner process
 // NSH reports, or the nsh process itself. A crash (any other signal, or a non-zero exit) is the
-// test's own failure and is never retried. One build race is infrastructure too: NSH
+// test's own failure: the sweep runs it again alone at the end (test-headless.mjs). One build race is infrastructure too: NSH
 // reporting the test runner missing in the shared target directory (ENOENT after a build
 // another parallel invocation relinked). NSH locks the describe program against that
 // since #5951, so a missing describe program is a failure.

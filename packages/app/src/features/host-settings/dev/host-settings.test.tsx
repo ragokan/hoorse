@@ -61,7 +61,7 @@ test("a host's page: status, the OpenCode service, the daemon card and this devi
     "Running",
     "External service",
     "Installed version",
-    "2.5.1",
+    "2.6.1",
     "DAEMON",
     "Restart daemon",
     "Sidebar badge",
@@ -111,19 +111,26 @@ test("Models: provider groups with ids, variants and limits", async () => {
 // A 1×1 PNG: the icon the pencil popup picks in the test below.
 const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
 
-test("Projects: the list and Remove; a project's pencil edits it in a popup, with no page of its own", async () => {
+test("Projects: the list and Hide; a project's pencil edits it in a popup, with no page of its own", async () => {
   const app = await open(ENTRY, at("projects"));
   await app.waitFor("id:projects-list");
-  await app.waitFor("id:project-remove-prj_lab");
+  await app.waitFor("id:project-hide-prj_lab");
   const texts = app.texts();
   for (const label of ["Aurora", "Signal Lab", "harbor-api"]) expect(texts).toContain(label);
   expect(texts.some((t) => t.startsWith("~/") || t.includes("/code/aurora"))).toBe(true);
-  // Remove Signal Lab (hidden, not deleted).
-  await app.press("id:project-remove-prj_lab");
+  // Hide Signal Lab (hidden, not deleted).
+  await app.press("id:project-hide-prj_lab");
   await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Remove Signal Lab?");
+  expect(app.texts()).toContain("Hide Signal Lab?");
   await app.press("id:confirm-dialog-confirm");
-  await app.waitUntil(() => !app.shows("id:project-remove-prj_lab"));
+  await app.waitUntil(() => !app.shows("id:project-hide-prj_lab"));
+  // The way back: it is listed under Hidden projects, and Show restores it.
+  await app.waitFor("id:project-show-prj_lab");
+  expect(app.shows("id:projects-hidden")).toBe(true);
+  expect(app.texts()).toContain("HIDDEN PROJECTS");
+  await app.press("id:project-show-prj_lab");
+  await app.waitFor("id:project-hide-prj_lab");
+  await app.waitUntil(() => !app.shows("id:projects-hidden"));
   // A row opens no page: its pencil edits the name and icon in a popup.
   expect(app.count("id:project-open-prj_harbor")).toBe(0);
   // The pointer pencil keeps its 20 pt frame; its press area grows invisibly.
@@ -244,7 +251,7 @@ test("Projects: an immediate colour pick clears stale drafts, and a failed pick 
 
 test("Projects: picking a second image updates the edit preview and project list", async () => {
   const prefetched: string[] = [];
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     ...at("projects", { projectColour: "two-hosts" }),
     modules: { nsh: { "Image.prefetch": (src: string) => { prefetched.push(src); return Promise.resolve(); } } },
   });
@@ -468,7 +475,7 @@ test("Devices: this device first, the others, CLI and MCP folded into one row; a
 // A List in the page makes only the rows near its viewport, not all 300.
 for (const c of [
   { title: "Logs with 300 problems draw only the rows on screen", window: at("logs", { logs: "many" }), ready: "id:logs-section", prefix: "Synthetic problem " },
-  { title: "Projects with 300 projects draw only the rows on screen", window: at("projects", { catalog: "many" }), ready: "id:project-remove-prj_lab", prefix: "Synthetic project " },
+  { title: "Projects with 300 projects draw only the rows on screen", window: at("projects", { catalog: "many" }), ready: "id:project-hide-prj_lab", prefix: "Synthetic project " },
   { title: "Models with 300 models draw only the rows on screen", window: at("models", { catalog: "many" }), ready: "id:model-anthropic-claude-sonnet-5-5", prefix: "Synthetic model " },
 ]) {
   test(c.title, async () => {
@@ -482,7 +489,7 @@ for (const c of [
 
 /** A phone-sized host settings page: the compact layout, with the 24 pt status and gesture insets. */
 async function openPhone(width: number, height: number, page: string) {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     platform: "android" as const,
     width,
     height,

@@ -42,4 +42,3 @@ export const DEFAULT_IDENTITY_COLOR_NAMES = [
 ] as const;
 
 export type IdentityColorName = (typeof IDENTITY_COLOR_NAMES)[number];
-export type DefaultIdentityColorName = (typeof DEFAULT_IDENTITY_COLOR_NAMES)[number];

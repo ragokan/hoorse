@@ -5,7 +5,7 @@
 // original goes into ~/Downloads with a toast naming where; on iOS and Android, as "Share image", it is written under
 // the app's data folder and handed to the system's share sheet (nsh-extra's `Share`; the sheet isn't anchored to the
 // button: see README). The zoom (pinch, Control + wheel, a double press back to the fit) is src/ui's ZoomableImage, on NSH's Scroll zoom.
-import { cleanup, computed, effect, signal, untracked } from "nsh";
+import { computed, signal, untracked } from "nsh";
 import { canDownloadFiles, downloadFile } from "../../../app";
 import { Lightbox, type LightboxSource, toast } from "../../../ui";
 import type { LightboxImage, LightboxState } from "../view-state";
@@ -39,19 +39,14 @@ export function TimelineLightbox(props: {
   onNavigate: (direction: -1 | 1) => void;
 }) {
   const image = computed(() => (props.state ? (props.state.images[props.state.index] ?? null) : null));
-  const read = signal<LightboxSource>({ type: "pending" });
-  // A stored original is read when its page shows; a stale read is dropped.
-  effect(() => {
+  // A stored original is read when its page shows; a stale read is dropped. The resource keeps the last page's
+  // original while the next one loads, so a load in flight reads as pending.
+  const stored = computed(async () => {
     const original = image()?.original;
-    if (typeof original !== "function") return;
-    let active = true;
-    read.set({ type: "pending" });
-    original().then(
-      (value) => active && read.set(value),
-      () => active && read.set({ type: "failed" }),
-    );
-    cleanup(() => (active = false));
+    if (typeof original !== "function") return undefined;
+    return original().catch((): LightboxSource => ({ type: "failed" }));
   });
+  const read = (): LightboxSource => (stored.loading() ? { type: "pending" } : (stored() ?? { type: "pending" }));
   const source = (): LightboxSource | null => {
     const shown = image();
     if (!shown) return null;

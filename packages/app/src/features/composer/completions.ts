@@ -1,8 +1,10 @@
-// The `@` file, `/` command and `$` skill completion state: what the caret sits in (`activeTrigger`), the
-// options (commands and skills from the folder, one catalog each; files from the folder search, debounced 180 ms),
-// the highlighted row and what a selection writes into the draft. Reads are signals.
+// The `@` file, `/` command, `$` skill and `#` issue completion state: what the caret sits in (`activeTrigger`), the
+// options (commands and skills from the folder, one catalog each; files from the folder search and issues from the
+// GitHub search, debounced 180 ms), the highlighted row and what a selection writes into the draft. Reads are signals.
 import { batch, computed, effect, linkedSignal, signal, untracked } from "nsh";
+import { GH_NOTE, type WorkSearchResponse } from "@hoorse/protocol/work";
 import type { HostStore } from "../../core";
+import { pickHash } from "./hash-links";
 import { listCommandEntries, listSkillEntries, type SkillEntry } from "./host-adapters";
 import {
   activeTrigger,
@@ -10,6 +12,7 @@ import {
   type AutocompleteOption,
   buildCommandOptions,
   buildFileOptions,
+  buildHashOptions,
   buildSkillOptions,
   type CommandEntry,
   formatQuotedFileMentionPath,
@@ -32,6 +35,21 @@ const CLIENT_ENTRIES: CommandEntry[] = CLIENT_SLASH_COMMANDS.map((command) => ({
 }));
 
 const FILE_QUERY_DEBOUNCE_MS = 180;
+
+/** A `#` query that could be an issue's number: nothing yet, or digits. The list shows its note for these; a word with no match is text. */
+const NUMBER_QUERY = /^\d*$/;
+
+/** The one line the `#` list says when it has no rows, or null when it has nothing to say. */
+function hashNote(response: WorkSearchResponse | undefined, error: string | undefined, query: string): string | null {
+  if (error !== undefined) return error;
+  if (!response) return null;
+  if (response.gh !== "ok") return GH_NOTE[response.gh];
+  if (response.repos === 0) return "No GitHub repository in this folder";
+  if (response.items.length > 0) return null;
+  if (response.failed > 0 && response.failed >= response.searched) return "GitHub could not be read";
+  if (response.repos > response.searched) return `Nothing in the first ${response.searched} of ${response.repos} repositories`;
+  return query === "" ? "No open issues or pull requests" : "No issue or pull request with that number";
+}
 /** useCatalogResults `staleTimeMs`: a catalog older than this is read again when its list opens again. */
 const CATALOG_STALE_MS = 5000;
 
@@ -49,6 +67,8 @@ export function createCompletions(input: {
   directory: () => string | null;
   /** A launcher needs a project; a session with no directory yet is still loading. */
   launcher?: boolean;
+  /** The session the `#` list reads the repositories of. Without one (a New session draft) a `#` is text. */
+  sessionId?: string;
   text: () => string;
   caret: () => number;
   focused: () => boolean;
@@ -70,8 +90,13 @@ export function createCompletions(input: {
   const skillEntries = signal<Catalog<SkillEntry> | null>(null);
   const fileEntries = signal<{ key: string; entries: { path: string; type: "file" | "directory" }[] } | null>(null);
   const failure = signal<string | null>(null);
+  // The `#` search's answer for the query it names, or the error it ended with.
+  const hashAnswer = signal<{ key: string; response?: WorkSearchResponse; error?: string } | null>(null);
 
-  const target = computed<ActiveTrigger | null>(() => (input.focused() ? activeTrigger(input.text(), input.caret()) : null));
+  const target = computed<ActiveTrigger | null>(() => {
+    const found = input.focused() ? activeTrigger(input.text(), input.caret()) : null;
+    return found?.kind === "hash" && !input.sessionId ? null : found;
+  });
   const targetKey = computed(() => {
     const current = target();
     return current ? `${current.kind}:${current.range.start}:${current.range.query}` : null;
@@ -143,6 +168,36 @@ export function createCompletions(input: {
     };
   });
 
+  // The GitHub search for the #query, 180 ms after the last keystroke, cancelled by the next. The answer is kept while the
+  // list is open and dropped when it closes, so a `#` typed again asks again (the plugin answers from its cache).
+  effect(() => {
+    const current = target();
+    const host = input.host();
+    const sessionId = input.sessionId;
+    if (!requested() || current?.kind !== "hash" || !host || !sessionId) {
+      hashAnswer.set(null);
+      return;
+    }
+    const query = current.range.query;
+    const key = `${sessionId}:${query}`;
+    if (untracked(hashAnswer)?.key === key) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      host.searchHash(sessionId, query, { signal: controller.signal }).then(
+        (response) => {
+          if (!controller.signal.aborted) hashAnswer.set({ key, response });
+        },
+        (error) => {
+          if (!controller.signal.aborted) hashAnswer.set({ key, error: error instanceof Error ? error.message : String(error) });
+        },
+      );
+    }, FILE_QUERY_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  });
+
   /** The open catalog, when it is the folder's. */
   const catalog = <Entry>(kind: "command" | "skill", store: () => Catalog<Entry> | null) => {
     const entries = store();
@@ -167,13 +222,40 @@ export function createCompletions(input: {
       const entries = catalog("skill", skillEntries);
       return entries && !entries.failed ? buildSkillOptions({ skills: entries.entries, query: current.range.query }) : [];
     }
+    if (current.kind === "hash") {
+      const response = hashAnswer()?.response;
+      return response ? buildHashOptions(response.items, response.repos > 1) : [];
+    }
     const entries = fileEntries();
     if (!entries) return [];
     return buildFileOptions(entries.entries);
   });
 
-  // A `$` that names no skill is text, as is one typed while the skills load: no list shows for it.
-  const open = computed(() => requested() && (target()?.kind !== "skill" || options().length > 0));
+  // The `#` list's view of its query: whether its answer is still to come, and the line to say when there are no rows.
+  const hashView = computed(() => {
+    const current = target();
+    if (!requested() || current?.kind !== "hash") return null;
+    const answer = hashAnswer();
+    const query = current.range.query;
+    const waiting = answer?.key !== `${input.sessionId}:${query}`;
+    // While the next query's answer is awaited the last rows stay, as the file list's do.
+    const note = answer ? hashNote(answer.response, answer.error, query) : null;
+    return { waiting, note, number: NUMBER_QUERY.test(query) };
+  });
+
+  // A `$` that names no skill is text, as is one typed while the skills load: no list shows for it. A `#` lists while
+  // it searches and with its rows; with none it says why for a number or nothing (no `gh`, no repository), and a word
+  // that matches nothing is text.
+  const open = computed(() => {
+    if (!requested()) return false;
+    const kind = target()?.kind;
+    if (kind === "skill") return options().length > 0;
+    if (kind === "hash") {
+      const view = hashView();
+      return !!view && (view.waiting || options().length > 0 || (view.note !== null && view.number));
+    }
+    return true;
+  });
   const kind = () => (open() ? (target()?.kind ?? null) : null);
 
   const loading = computed(() => {
@@ -181,6 +263,7 @@ export function createCompletions(input: {
     if (!open() || !current || needsProject()) return false;
     if (current.kind === "command") return catalog("command", commandEntries) === null;
     if (current.kind === "skill") return false;
+    if (current.kind === "hash") return hashView()?.waiting ?? false;
     return fileEntries()?.key !== `${input.directory()}:${current.range.query}`;
   });
 
@@ -208,6 +291,12 @@ export function createCompletions(input: {
       });
       return;
     }
+    if (kind === "hash") {
+      if (!option.item || !input.sessionId) return;
+      const next = replaceMention(text, range, pickHash(input.sessionId, option.item, text), true);
+      input.replace(next.text, next.caret);
+      return;
+    }
     if (option.kind !== kind) return;
     const ran =
       kind === "command" &&
@@ -230,6 +319,8 @@ export function createCompletions(input: {
     /** No folder to read catalogs for: the empty list says a project is needed. */
     needsProject,
     failure: () => needsProject() ? null : failure(),
+    /** The `#` list's line when it has no rows (no `gh`, no repository, no match, a failed read); null for any other list. */
+    emptyText: () => hashView()?.note ?? null,
     activeIndex: () => activeIndex(),
     setActiveIndex: (index: number) => activeIndex.set(index),
     move(delta: 1 | -1) {

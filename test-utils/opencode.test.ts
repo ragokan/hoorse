@@ -98,7 +98,12 @@ test("starts an isolated pinned OpenCode and removes its process and files on st
       `${process.platform}-${process.arch}`,
       "opencode",
     );
-    expect(service.binary).toBe(process.env.HOORSE_TEST_OPENCODE_BIN ?? cachedBinary);
+    // The cache holds the download, or beside it the host's own AOT build of the version (docs/testing.md#tested-binary-cache).
+    expect(
+      process.env.HOORSE_TEST_OPENCODE_BIN
+        ? [process.env.HOORSE_TEST_OPENCODE_BIN]
+        : [cachedBinary, `${cachedBinary}-aot`],
+    ).toContain(service.binary);
     expect(new URL(service.url).hostname).toBe("127.0.0.1");
     expect(new URL(service.url).port).not.toBe("49374");
     expect((await fetch(`${service.url}/api/server`)).status).toBe(401);

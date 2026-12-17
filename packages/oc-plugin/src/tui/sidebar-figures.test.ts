@@ -36,16 +36,43 @@ test("Context counts the last assistant message after a compaction and before a 
     { id: "u2", type: "user" },
     assistant("a3", 490),
   ];
-  expect(contextFigures(messages, models, undefined)).toEqual({ tokens: 500, percent: 50 });
-  expect(contextFigures(messages, models, "u2")).toEqual({ tokens: 200, percent: 20 });
+  const uncached = { cacheHitPercent: undefined, coldStart: false };
+  expect(contextFigures(messages, models, undefined)).toEqual({
+    tokens: 500,
+    percent: 50,
+    ...uncached,
+  });
+  expect(contextFigures(messages, models, "u2")).toEqual({ tokens: 200, percent: 20, ...uncached });
   // Nothing since the compaction, and a revert that is not in the list, read as none.
   expect(contextFigures(messages, models, "u1")).toBeUndefined();
   expect(contextFigures(messages, models, "gone")).toBeUndefined();
   expect(contextFigures([assistant("a", 90, "other")], models, undefined)).toEqual({
     tokens: 100,
     percent: undefined,
+    ...uncached,
   });
   expect(contextFigures([assistant("a", -10)], models, undefined)).toBeUndefined();
+});
+
+test("Context shows the last step's cache hit once the model shows it caches, as OpenCode 2.6.0 does", () => {
+  const step = (id: string, input: number, read: number, write = 0): ContextMessage => ({
+    ...assistant(id, input),
+    tokens: { input, output: 10, reasoning: 0, cache: { read, write } },
+  });
+  const hit = (messages: ContextMessage[], list = models) => {
+    const figures = contextFigures(messages, list, undefined);
+    return figures && [figures.cacheHitPercent, figures.coldStart];
+  };
+  // A cache read or write anywhere in the session, or cache pricing on the model, shows it caches.
+  expect(hit([step("a1", 0, 0, 400), step("a2", 100, 300)])).toEqual([75, false]);
+  expect(hit([step("a1", 0, 0, 400), assistant("a2", 400)])).toEqual([0, true]);
+  const priced = [{ ...models[0]!, cost: [{ cache: { read: 0.1, write: 0 } }] }];
+  expect(hit([assistant("a1", 400)], priced)).toEqual([0, true]);
+  // No sign of caching: no line at all.
+  expect(hit([assistant("a1", 400)])).toEqual([undefined, false]);
+  // Between 99 and 100 keeps one decimal, so a warm cache never reads as 100.
+  expect(hit([step("a1", 1, 999)])).toEqual([99.9, false]);
+  expect(hit([step("a1", 0, 999)])).toEqual([100, false]);
 });
 
 const line = (row: UsageRow) =>

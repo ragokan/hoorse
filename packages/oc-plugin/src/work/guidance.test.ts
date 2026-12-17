@@ -1,14 +1,28 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
-import { registerWorkGuidance, WORK_GUIDANCE } from "./guidance.js";
+import { registerWorkGuidance, TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance.js";
 
-test("the work guidance carries the watch rules in its one constant", () => {
+test("the work guidance carries the item and watch rules in its one constant", () => {
   expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
   expect(WORK_GUIDANCE.endsWith("</work-card>")).toBe(true);
   expect(WORK_GUIDANCE.split("<work-card>")).toHaveLength(2);
+  // Every pull request the session opens or pushes to and every issue it works on goes in the card.
   expect(WORK_GUIDANCE).toContain(
-    "Pass work_link a watch only when the user asked to follow an item",
+    "Call edit_work_items to put the GitHub issues and pull requests",
   );
+  expect(WORK_GUIDANCE).toContain(
+    "every pull request you open or push to and every issue you work on",
+  );
+  expect(WORK_GUIDANCE).toContain("including one the user names as the task");
+  expect(WORK_GUIDANCE).toContain("several in one call");
+  expect(WORK_GUIDANCE).toContain("give a pull request its issue as parent");
+  expect(WORK_GUIDANCE).toContain("Don't add items you only read for reference");
+  // The card shows them, so a reply does not.
+  expect(WORK_GUIDANCE).toContain(
+    "never list pull request or issue URLs, or a list of them, in a reply",
+  );
+  expect(WORK_GUIDANCE).toContain("Name one by its number only where the prose needs it");
+  expect(WORK_GUIDANCE).toContain("Set a watch on an item only when the user asked to follow it");
   expect(WORK_GUIDANCE).toContain(
     "handing a pull request to CI or review and the session will go on",
   );
@@ -17,6 +31,34 @@ test("the work guidance carries the watch rules in its one constant", () => {
   expect(WORK_GUIDANCE).toContain("never watch what you aren't acting on");
   // One constant: the value is the same bytes on every read.
   expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
+});
+
+test("needs_user is for steps and findings, and questions go to the question tool", () => {
+  expect(WORK_GUIDANCE).toContain("Call needs_user for something that is not a question");
+  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
+  expect(WORK_GUIDANCE).toContain("act on their own machine or device");
+  expect(WORK_GUIDANCE).toContain("something you found that changes their plan");
+  expect(WORK_GUIDANCE).toContain(
+    "Never use it for a question: a choice, a decision, an approval, a preference",
+  );
+  expect(WORK_GUIDANCE).toContain("a pending question already shows in Needs You");
+  expect(WORK_GUIDANCE).toContain(
+    "A decision you go ahead on with an assumption is not a need: state the assumption in your reply",
+  );
+  expect(WORK_GUIDANCE).toContain("ask with the question tool");
+  expect(WORK_GUIDANCE).toContain("Flag each thing once");
+  expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
+  // The old rule filed decisions as needs.
+  expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");
+  expect(WORK_GUIDANCE).not.toContain("the user has to decide");
+});
+
+test("the guidance is for a root session: it tells the parent to add its subagents' pull requests and says nothing to a subagent", () => {
+  expect(WORK_GUIDANCE).toContain(
+    "Your subagents can't edit the card, so add the pull requests they open or push to.",
+  );
+  expect(WORK_GUIDANCE).not.toContain("In a subagent");
+  expect(WORK_GUIDANCE).not.toContain("ask your parent");
 });
 
 /** Runs the hooks a Plugin.Context received for one request, as OpenCode does. */
@@ -82,4 +124,39 @@ test("releasing the guidance disposes every hook it registered", async () => {
   const { release, disposed } = await hooksOf();
   release();
   expect(disposed.toSorted()).toEqual(["compaction", "compaction", "context", "context"]);
+});
+
+test("the task line is the user's wording, prefixed with its tool", () => {
+  expect(TODO_GUIDANCE).toBe(
+    "Tasks (todowrite): Keep task items short and plain. Update regularly.",
+  );
+});
+
+test("every request with todowrite carries the task line, with or without the Work block, in context and compaction alike", async () => {
+  const { request } = await hooksOf();
+  for (const kind of ["context", "compaction"]) {
+    const todo = request(kind, "openai", { todowrite: {} });
+    expect(todo.system).toEqual([
+      { type: "text", text: "base" },
+      { type: "text", text: TODO_GUIDANCE },
+    ]);
+    // A subagent: todowrite without needs_user.
+    expect(JSON.stringify(todo.system)).not.toContain("<work-card>");
+    const both = request(kind, "openai", { needs_user: {}, todowrite: {} });
+    expect(both.system).toEqual([
+      { type: "text", text: "base" },
+      { type: "text", text: WORK_GUIDANCE },
+      { type: "text", text: TODO_GUIDANCE },
+    ]);
+    expect(request(kind, "claude-agent", { todowrite: {} }).options.claudeCodeInstructions).toBe(
+      TODO_GUIDANCE + "\n\nbase",
+    );
+    expect(
+      request(kind, "claude-agent", { needs_user: {}, todowrite: {} }).options
+        .claudeCodeInstructions,
+    ).toBe(WORK_GUIDANCE + "\n\n" + TODO_GUIDANCE + "\n\nbase");
+    // Without the tool there is no line.
+    const none = request(kind, "claude-agent", { needs_user: {}, read: {} });
+    expect(JSON.stringify(none)).not.toContain("todowrite");
+  }
 });

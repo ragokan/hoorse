@@ -6,6 +6,7 @@ export * from "./code-view";
 export * from "./controls/alert";
 export * from "./controls/button";
 export * from "./controls/combobox-logic";
+export * from "./controls/count-badge";
 export * from "./controls/anchored-popup";
 export * from "./controls/anchor-room";
 export * from "./controls/combobox-popover";
@@ -44,14 +45,12 @@ export * from "./icons/FileIcon";
 export * from "./icons/Icon";
 export * from "./mobile";
 export * from "./motion";
-export { RADIUS, type RadiusName } from "./design/radius";
+export { RADIUS } from "./design/radius";
 export * from "./svg-color-scheme";
 export * from "./text";
 export {
   IDENTITY_COLOR_NAMES,
   IDENTITY_FOREGROUND_DARK,
-  type IdentityColorName,
   SHADOW_CLASS,
   SHADOW_ELEVATION,
-  type ShadowLevel,
 } from "./tokens";

@@ -1,5 +1,6 @@
+import { frontChange, madeInFront } from "../../../core/model/prepend";
 import { agentMessageEvent } from "./agent-message-contract";
-import { prepareToolCallHistory, projectToolCallHistory, type PreparedToolCallHistory, type ToolCallDetailProjection } from "./projection";
+import { prepareToolCallHistory, prepareToolCallHistoryInFront, projectToolCallHistory, type PreparedToolCallHistory, type ToolCallDetailProjection, type ToolCallHistoryMemo } from "./projection";
 import type { StreamItem } from "./stream-types";
 import type { ReadingRowReplacements } from "./reading-anchor";
 
@@ -26,6 +27,59 @@ function groupedRowHosts(
     }
   }
   return hosts;
+}
+
+/**
+ * Which row a call shows under (`call id → host id`), kept in layers: a history grouped again at its start adds a layer of what
+ * its start changed instead of copying every call, and the layers become one again now and then.
+ */
+interface HostIndex {
+  added: ReadonlyMap<string, string>;
+  removed: ReadonlySet<string>;
+  parent: HostIndex | undefined;
+  depth: number;
+}
+
+const MAX_HOST_LAYERS = 16;
+
+function hostOf(index: HostIndex, id: string): string | undefined {
+  for (let layer: HostIndex | undefined = index; layer; layer = layer.parent) {
+    const host = layer.added.get(id);
+    if (host !== undefined) return host;
+    if (layer.removed.has(id)) return undefined;
+  }
+  return undefined;
+}
+
+function flattenHosts(index: HostIndex): HostIndex {
+  const layers: HostIndex[] = [];
+  for (let layer: HostIndex | undefined = index; layer; layer = layer.parent) layers.push(layer);
+  const added = new Map<string, string>();
+  for (let at = layers.length - 1; at >= 0; at--) {
+    for (const id of layers[at]!.removed) added.delete(id);
+    for (const [id, host] of layers[at]!.added) added.set(id, host);
+  }
+  return { added, removed: new Set(), parent: undefined, depth: 0 };
+}
+
+/** The hosts of a history grouped again at its start: the calls of the groups it dropped leave, those of the ones it made come. */
+function hostsInFront(
+  index: HostIndex,
+  groups: ToolCallDetailProjection["groupsByHostId"],
+  grouped: { front: readonly StreamItem[]; dropped: readonly StreamItem[]; groupsByHostId: ToolCallDetailProjection["groupsByHostId"] },
+): HostIndex {
+  const added = new Map<string, string>();
+  const removed = new Set<string>();
+  for (const row of grouped.dropped) {
+    const group = groups.get(row.id);
+    if (group) for (const call of group.run.calls) if (call.id !== row.id) removed.add(call.id);
+  }
+  for (const row of grouped.front) {
+    const group = grouped.groupsByHostId.get(row.id);
+    if (group) for (const call of group.run.calls) if (call.id !== row.id) added.set(call.id, row.id);
+  }
+  const layer: HostIndex = { added, removed, parent: index, depth: index.depth + 1 };
+  return layer.depth < MAX_HOST_LAYERS ? layer : flattenHosts(layer);
 }
 
 // Count raw parts before hiding empty disclosures. Cache retained rows independently from the
@@ -62,7 +116,9 @@ export function createStreamPresentation() {
   let historyRows: StreamItem[] = [];
   let preparedTail: StreamItem[] | undefined;
   let preparedHistory: PreparedToolCallHistory = prepareToolCallHistory([]);
-  let historyGroupHosts: ReadonlyMap<string, string> = new Map();
+  // A page of older history regroups the whole retained history; the runs it did not touch keep their host and group.
+  const runMemo: ToolCallHistoryMemo = new Map();
+  let historyGroupHosts: HostIndex = { added: new Map(), removed: new Set(), parent: undefined, depth: 0 };
 
   // A tail update hands over every row again, so the presented rows are kept by the identity of
   // what they were built from. Unchanged ones keep theirs, and so keep their memo.
@@ -96,14 +152,35 @@ export function createStreamPresentation() {
 
   return (input: PresentationInput): StreamPresentation => {
     // Retained history is not reprojected or regrouped on each live text update.
+    // A page of older history changes the start of the list: only the start is presented and grouped again.
+    let rowsBefore: StreamItem[] = [];
+    let front: ReturnType<typeof frontChange>;
     if (historySource !== input.tail) {
-      historyRows = input.tail.map(presentRow);
+      rowsBefore = historyRows;
+      front = historySource ? frontChange(historySource, input.tail) : undefined;
+      historyRows = front
+        ? madeInFront(
+            input.tail.slice(0, front.nextFront).map(presentRow).concat(rowsBefore.slice(front.previousFront)),
+            rowsBefore,
+            front.previousFront,
+            front.nextFront,
+          )
+        : input.tail.map(presentRow);
       historySource = input.tail;
     }
     const head = input.head.map(presentRow);
     if (preparedTail !== historyRows) {
-      preparedHistory = prepareToolCallHistory(historyRows);
-      historyGroupHosts = groupedRowHosts(preparedHistory.tail, preparedHistory.groupsByHostId);
+      const grouped =
+        front && preparedTail === rowsBefore
+          ? prepareToolCallHistoryInFront({ tail: historyRows, previous: rowsBefore, ...front, history: preparedHistory, memo: runMemo })
+          : undefined;
+      if (grouped) {
+        historyGroupHosts = hostsInFront(historyGroupHosts, preparedHistory.groupsByHostId, grouped);
+        preparedHistory = grouped;
+      } else {
+        preparedHistory = prepareToolCallHistory(historyRows, runMemo);
+        historyGroupHosts = { added: groupedRowHosts(preparedHistory.tail, preparedHistory.groupsByHostId), removed: new Set(), parent: undefined, depth: 0 };
+      }
       preparedTail = historyRows;
     }
     const projection = projectToolCallHistory({ head, preparedHistory, isTurnActive: input.isTurnActive });
@@ -121,7 +198,7 @@ export function createStreamPresentation() {
       head: visibleHead(projection.head, projection.groupsByHostId),
       readingRowReplacements: {
         get(id) {
-          const groupHost = liveGroupHosts.get(id) ?? retainedGroupHosts.get(id) ?? id;
+          const groupHost = liveGroupHosts.get(id) ?? hostOf(retainedGroupHosts, id) ?? id;
           return groupHost === id ? undefined : groupHost;
         },
       },

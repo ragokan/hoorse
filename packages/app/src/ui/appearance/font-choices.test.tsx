@@ -1,6 +1,6 @@
-// Settings › Appearance's Interface and Code font choices: the Mac offers the bundled fonts without an
-// installed-font check, registers the chosen ones before the first frame, and draws them; iOS and Android bundle none.
-// Saved ids (old and new) parse.
+// Settings › Appearance's Interface and Code font choices: the Mac and Android offer the bundled fonts without an
+// installed-font check, register the chosen ones before the first frame, and draw them; iOS bundles none. Saved ids
+// (old and new) parse.
 //   nsh test src/ui/appearance/font-choices.test.tsx
 import { expect, open, test } from "nsh/test";
 import { BUNDLED_FONT_FAMILIES } from "./bundled-fonts";
@@ -70,6 +70,31 @@ test("the chosen bundled font registers before the root mounts; System registers
   system.dispose();
 });
 
+test("Android registers the chosen bundled fonts before the root mounts and offers every font", async () => {
+  const saved = (choices: Record<string, string>) => ({ "@hoorse:app-settings": JSON.stringify(choices) });
+  const android = { platform: "android" } as const;
+  const inter = await open("./dev/ChosenFontsEntry.tsx", { ...android, storage: saved({ uiFont: "inter", codeFont: "default" }) });
+  await inter.waitFor("id:chosen-registry");
+  expect(inter.texts()).toContain("inter=Inter Variable");
+  expect(inter.texts()).toContain("ui=default,geist,inter code=default,geist-mono");
+  expect(inter.spanStyle("text:The quick brown fox").fontFamily).toBe("Inter Variable");
+  inter.dispose();
+
+  const geist = await open("./dev/ChosenFontsEntry.tsx", { ...android, storage: saved({ uiFont: "geist", codeFont: "geist-mono" }) });
+  await geist.waitFor("id:chosen-registry");
+  expect(geist.texts()).toContain("geist=Geist,geist-mono=Geist Mono");
+  expect(geist.spanStyle("text:The quick brown fox").fontFamily).toBe("Geist");
+  expect(geist.spanStyle("text:const value = 1;").fontFamily).toBe("Geist Mono");
+  expect(geist.spanStyle("text:const value = 1;").fontWeight).toBe(400);
+  geist.dispose();
+
+  const system = await open("./dev/ChosenFontsEntry.tsx", { ...android, storage: saved({ uiFont: "default", codeFont: "default" }) });
+  await system.waitFor("id:chosen-registry");
+  expect(system.texts()).toContain("none");
+  expect(system.spanStyle("text:The quick brown fox").fontFamily).not.toBe("Geist");
+  system.dispose();
+});
+
 test("the Mac menus offer every bundled font", async () => {
   const app = await open("./dev/ChosenFontsEntry.tsx", { platform: "macos" });
   await app.waitFor("id:chosen-options");
@@ -77,15 +102,13 @@ test("the Mac menus offer every bundled font", async () => {
   app.dispose();
 });
 
-test("iOS and Android ship no bundled fonts: nothing is offered, registered or drawn, and a saved choice reads as System", async () => {
+test("iOS ships no bundled fonts: nothing is offered, registered or drawn, and a saved choice reads as System", async () => {
   const saved = { "@hoorse:app-settings": JSON.stringify({ uiFont: "inter", codeFont: "geist-mono" }) };
-  for (const platform of ["ios", "android"] as const) {
-    const app = await open("./dev/ChosenFontsEntry.tsx", { platform, storage: saved });
-    await app.waitFor("id:chosen-registry");
-    expect(app.texts()).toContain("none");
-    expect(app.texts()).toContain("ui=default code=default");
-    expect(app.spanStyle("text:The quick brown fox").fontFamily).not.toBe("Inter Variable");
-    expect(app.spanStyle("text:const value = 1;").fontFamily).not.toBe("Geist Mono");
-    app.dispose();
-  }
+  const app = await open("./dev/ChosenFontsEntry.tsx", { platform: "ios", storage: saved });
+  await app.waitFor("id:chosen-registry");
+  expect(app.texts()).toContain("none");
+  expect(app.texts()).toContain("ui=default code=default");
+  expect(app.spanStyle("text:The quick brown fox").fontFamily).not.toBe("Inter Variable");
+  expect(app.spanStyle("text:const value = 1;").fontFamily).not.toBe("Geist Mono");
+  app.dispose();
 });

@@ -23,6 +23,7 @@ import {
   EXIT_USAGE,
   UsageError,
   emitResult,
+  errorMessage,
   expandHome,
   fail,
   homeDir,
@@ -351,7 +352,7 @@ if (import.meta.main) {
       fail(error.message);
       process.exit(EXIT_USAGE);
     }
-    fail(`tunnel: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`tunnel: ${errorMessage(error)}`);
     process.exit(EXIT_FAIL);
   }
 }

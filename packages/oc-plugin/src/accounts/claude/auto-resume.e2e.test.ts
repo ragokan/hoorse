@@ -54,7 +54,10 @@ test("native recovery completes automatically with exactly one fake Claude reque
     await until(async () => (await rows(service, id)).every((r) => r.status !== "active"));
     expect(await service.records(".prompts")).toHaveLength(1);
     const history = await service.client.session.context({ sessionID: id });
-    const wake = history.find((message) => message.type === "user" && message.metadata?.automation);
+    // OpenCode 2.6.0 delivers the wake as a synthetic message.
+    const wake = history.find(
+      (message) => message.type === "synthetic" && message.metadata?.source === "automation",
+    );
     expect(wake?.metadata?.automation).toMatchObject({
       id: row.id,
       name: POOL_RESUME_NAME,

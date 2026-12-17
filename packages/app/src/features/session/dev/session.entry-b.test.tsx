@@ -13,7 +13,7 @@ describe("session.archive.test", () => {
   const LAST_ROUTE_KEY = "@hoorse:app/last-route";
 
   function openRoute(route: string): Promise<App> {
-    return open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: route } });
+    return open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: route } });
   }
 
   const lastRoute = (app: App): Record<string, unknown> | null => {
@@ -41,10 +41,11 @@ describe("session.archive.test", () => {
     expect(String(last?.draftId)).toMatch(/^archive-/);
   });
 
-  test("Cmd+Shift+A from the composer opens the archive dialog; cancel keeps the session, confirm archives it with its subagents", async () => {
+  test("Cmd+Shift+A from the composer asks only when running work stops; cancel keeps the session, confirm archives it with its subagents", async () => {
     // The sidebar feature carries the archive action's registration; the session frame leaves it
     // off unless this storage key asks for it (see Entry.tsx).
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width: 1280,
       height: 900,
@@ -52,11 +53,13 @@ describe("session.archive.test", () => {
     });
     await app.waitFor("id:session-composer");
     await app.waitFor("id:message-input");
-    // The composer has the focus and holds a draft: the shortcut must still reach the archive action.
+    // The fixture's running child is what the question is for: the message asks about running work only.
     await app.type("id:message-input", "draft");
     await app.keyboard.press("mod+shift+a");
     await app.waitFor("id:confirm-dialog");
-    expect(app.texts().some((text) => text.includes("It also archives its 2 subagents."))).toBe(true);
+    const text = app.texts().join(" ");
+    expect(text).toContain("This stops the running work. Archive anyway?");
+    expect(text).not.toContain("subagent");
     await app.press("id:confirm-dialog-cancel");
     await app.waitUntil(() => !app.shows("id:confirm-dialog"));
     expect(app.shows("id:session-composer")).toBe(true);
@@ -64,6 +67,25 @@ describe("session.archive.test", () => {
     await app.waitFor("id:confirm-dialog");
     await app.press("id:confirm-dialog-confirm");
     await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
+  });
+
+  test("archiving a session whose subagents all finished asks nothing and archives the whole tree", async () => {
+    // The fixture's running child is active; finish it first by emitting its execution end as the host does.
+    const app = await open("./Entry.tsx", {
+      clock: {},
+      platform: "macos",
+      width: 1280,
+      height: 900,
+      storage: { [ROUTE_KEY]: fixtureIds.parent, "@hoorse:dev/session-sidebar": "1" },
+    });
+    await app.waitFor("id:session-composer");
+    await app.host.send("dev.session-emit", {
+      type: "session.execution.succeeded",
+      data: { sessionID: fixtureIds.childRunning, reason: "user" },
+    });
+    await app.keyboard.press("mod+shift+a");
+    await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
+    expect(app.shows("id:confirm-dialog")).toBe(false);
   });
 
   test("History's read-only open keeps the archived session and isn't remembered", async () => {
@@ -102,6 +124,7 @@ describe("session.archive.test", () => {
 
   test("an archived session whose project read fails waits with Retry instead of leaving folderless", async () => {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width: 1280,
       height: 900,
@@ -159,7 +182,7 @@ describe("session.back-to-parent.test", () => {
   const archiveReads = (app: App) => Number(app.storage()[ARCHIVE_READS_KEY] ?? "0");
 
   test("Back to parent opens an archived parent read-only and stays there", async () => {
-    using app = await open("./Entry.tsx", { ...WINDOW, storage: { [ROUTE_KEY]: CHILD, [ARCHIVE_PARENT_KEY]: "1" } });
+    using app = await open("./Entry.tsx", { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: CHILD, [ARCHIVE_PARENT_KEY]: "1" } });
     // Only the archive list holds the parent: the pill appears once it is read.
     await app.waitFor("id:composer-parent-agent-pill");
     await app.press("id:composer-parent-agent-pill");
@@ -174,12 +197,12 @@ describe("session.back-to-parent.test", () => {
 
   test("the archive list is read once for a child whose parent the catalog lacks, and not for one it lists", async () => {
     {
-      using app = await open("./Entry.tsx", { ...WINDOW, storage: { [ROUTE_KEY]: CHILD } });
+      using app = await open("./Entry.tsx", { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: CHILD } });
       await app.waitFor("id:composer-parent-agent-pill");
       await app.wait(400);
       expect(archiveReads(app)).toBe(0);
     }
-    using app = await open("./Entry.tsx", { ...WINDOW, storage: { [ROUTE_KEY]: CHILD, [ARCHIVE_PARENT_KEY]: "1" } });
+    using app = await open("./Entry.tsx", { clock: {}, ...WINDOW, storage: { [ROUTE_KEY]: CHILD, [ARCHIVE_PARENT_KEY]: "1" } });
     await app.waitFor("id:composer-parent-agent-pill");
     await app.wait(400);
     expect(archiveReads(app)).toBe(1);
@@ -192,6 +215,7 @@ describe("session.underfilled.test", () => {
 
   test("an underfilled chat loads older history until the prompt shows", async () => {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width: 1280,
       height: 900,
@@ -252,7 +276,7 @@ describe("session.tool-group.test", () => {
   }
 
   test("an opened group of 500 calls opens at the newest", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage });
     await app.waitFor("id:session-composer");
     await app.press("id:tool-call-group >> id:tool-call-badge-header");
     await app.waitFor("id:tool-call-group-details");
@@ -263,7 +287,7 @@ describe("session.tool-group.test", () => {
   });
 
   test("on a phone, the group's sheet mounts the calls near its viewport and opens at the newest", async () => {
-    const app = await open("./Entry.tsx", { platform: "macos", width: 412, height: 915, storage });
+    const app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 412, height: 915, storage });
     await app.waitFor("id:session-composer");
     await app.press("id:tool-call-group >> id:tool-call-badge-header");
     await app.waitFor("id:tool-call-group-sheet-calls");
@@ -278,7 +302,7 @@ describe("session.tool-group.test", () => {
     // A group's host takes the kind of its latest call, and its sheet lives in that row: each streamed event, and each
     // switch between a reasoning part and a tool call, rebuilt the row, so the sheet slid in again (a flicker) and its
     // calls came back at the newest, wherever the reader had scrolled to.
-    using app = await open("./Entry.tsx", { platform: "android", width: 384, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+    using app = await open("./Entry.tsx", { clock: {}, platform: "android", width: 384, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
     await app.waitFor("id:session-composer");
     const work = (op: string, extra: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...extra });
     await work("begin");
@@ -310,7 +334,7 @@ describe("session.tool-group.test", () => {
     // Every event made a new object of every call in the running turn, so each open row did its work again: a sheet of 40
     // calls cost four times one of 10 for each streamed step. Only the call that changed does work now.
     const costOfOneStep = async (calls: number) => {
-      using app = await open("./Entry.tsx", { platform: "android", width: 384, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+      using app = await open("./Entry.tsx", { clock: {}, platform: "android", width: 384, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
       await app.waitFor("id:session-composer");
       const work = (op: string, extra: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...extra });
       await work("begin");
@@ -342,7 +366,7 @@ describe("session.tool-group.test", () => {
   // runs, and goes with the turn. Its track follows the label as it grows, without a restart.
   for (const [platform, width, height] of [["macos", 1280, 900], ["android", 384, 800]] as const) {
     test(`a live group's summary keeps one shimmer through its calls, shown while one runs and gone with the turn (${platform} ${width})`, async () => {
-      using app = await open("./Entry.tsx", { platform, width, height, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+      using app = await open("./Entry.tsx", { clock: {}, platform, width, height, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
       await app.waitFor("id:session-composer");
       const work = (op: string, extra: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...extra });
       await work("begin");
@@ -398,7 +422,7 @@ describe("session.tool-group.test", () => {
       const GROUP = "id:tool-call-group";
       // The first match: a live turn's group keeps its hidden shimmer, a copy of the label, after the label itself.
       const LABEL = `${GROUP} >> text:/^Thought/ >> nth=0`;
-      using app = await open("./Entry.tsx", { platform, width, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+      using app = await open("./Entry.tsx", { clock: {}, platform, width, height: 800, safeArea: { top: 24, bottom: 24 }, storage: { [ROUTE_KEY]: fixtureIds.idle } });
       await app.waitFor("id:session-composer");
       const work = (op: string, extra: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...extra });
       await work("begin");
@@ -432,7 +456,7 @@ describe("session.tool-group.test", () => {
     // too (2.4k-8.4k). With the virtualized flag cached, every step costs about the base scroll's
     // ~300-360 mountItems, and a large group mounts only the rows around its viewport.
     const costOfSteps = async (calls: number, extra: number) => {
-      using app = await open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+      using app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: fixtureIds.idle } });
       await app.waitFor("id:session-composer");
       const work = (op: string, more: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...more });
       await work("begin");
@@ -477,7 +501,7 @@ describe("session.tool-group.test", () => {
   }, 120_000);
 
   test("on macOS, a group opened below 40 stays plain while streaming past 40 and virtualizes on the next open", async () => {
-    using app = await open("./Entry.tsx", { platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: fixtureIds.idle } });
+    using app = await open("./Entry.tsx", { clock: {}, platform: "macos", width: 1280, height: 900, storage: { [ROUTE_KEY]: fixtureIds.idle } });
     await app.waitFor("id:session-composer");
     const work = (op: string, more: object = {}) => app.host.send("dev.session-work", { sessionID: fixtureIds.idle, op, ...more });
     await work("begin");
@@ -524,6 +548,7 @@ describe("session.tool-group.test", () => {
 describe("session.tree-drag.test", () => {
   async function sessionWithFiles(): Promise<App> {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width: 1200,
       height: 900,
@@ -612,6 +637,7 @@ describe("session.tracks.test", () => {
   /** The app restores its window's bounds (nsh.json `restoreBounds`): the window is this size. */
   async function session(route: string, width = 1200, storage: Record<string, string> = {}): Promise<App> {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width,
       height: 900,
@@ -707,6 +733,7 @@ describe("session.tracks.test", () => {
 
 describe("open-read.test", () => {
   const ENTRY = "./OpenReadEntry.tsx";
+  // The real clock: on a manual clock the first view is never sent (its waitUntil ran out), so these two keep real waits.
   const WINDOW = { platform: "macos" as const, width: 1100, height: 760 };
   const REVIEW = "ses_fx_review";
   const FAILED = "ses_fx_failed";
@@ -776,6 +803,7 @@ describe("session.chat-width.test", () => {
 
   async function openMac(width: number, storage: Record<string, string> = {}): Promise<App> {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width,
       height: 900,
@@ -916,6 +944,7 @@ describe("session.chat-width.test", () => {
     ];
     for (const ipad of ipads) {
       const app = await open("./Entry.tsx", {
+        clock: {},
         platform: "ios",
         width: ipad.width,
         height: ipad.height,
@@ -940,6 +969,7 @@ describe("session.chat-width.test", () => {
       [fixtureIds.needsAnswer, "id:question-form-card"],
     ] as const) {
       const app = await open("./Entry.tsx", {
+        clock: {},
         platform: "macos",
         width: 1600,
         height: 900,
@@ -976,6 +1006,7 @@ describe("session.chat-width.test", () => {
 
   test("notices and the tracks bar follow every chat width", async () => {
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width: 1600,
       height: 900,
@@ -1000,6 +1031,7 @@ describe("session.chat-width.test", () => {
   test("changing the chat width updates the open chat at once, without remounting the transcript or losing its place", async () => {
     const width = 1600;
     const app = await open("./Entry.tsx", {
+      clock: {},
       platform: "macos",
       width,
       height: 900,

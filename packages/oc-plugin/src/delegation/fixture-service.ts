@@ -21,7 +21,7 @@ export interface FixtureOptions {
   /** Run plain `serve` (registered by the harness) instead of `--service`. */
   plain?: OpenCodeOptions["plain"];
   idleTimeout?: string;
-  /** Experimental depth limit; `null` leaves it unset, so the plugin applies its default of 1. */
+  /** Experimental depth limit; `null` leaves it unset, so OpenCode's default applies (2 since 2.6.0). */
   subagentDepth?: number | null;
   /** Keep OpenCode's native General and Explore; the fixture disables them unless set. */
   nativeAgents?: boolean;
@@ -30,6 +30,8 @@ export interface FixtureOptions {
   autoArchiveAfterMs?: number;
   automations?: boolean;
   fullCodeMode?: boolean;
+  /** Turn on OpenCode's experimental `todowrite` tool (off by default). */
+  todo?: boolean;
   shadowDiscovery?: boolean;
   gateLaunchValidation?: boolean;
   gateChildPrompt?: boolean;
@@ -132,6 +134,7 @@ function fixtureConfig(base: OpenCodeConfig, options: FixtureOptions): OpenCodeC
     experimental: {
       ...(options.subagentDepth === null ? {} : { subagent_depth: options.subagentDepth ?? 8 }),
       ...(options.fullCodeMode ? { full_codemode: true } : {}),
+      ...(options.todo ? { todo: true } : {}),
       location_idle_timeout: options.idleTimeout ?? "10 minutes",
     },
   };
@@ -294,6 +297,10 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissio
       if (${JSON.stringify(Boolean(options.dropPeerWakeAck))} && !dropped &&
           input.resume !== false && input.metadata?.source === "opencode-improved.peer") {
         dropped = true;
+        // The acknowledgement hangs until the plugin's own timeout aborts the call; a test that
+        // has already covered that wait writes "reset" to lose it at once instead.
+        const mode = await readFile(${JSON.stringify(join(root, "peer-ack-mode"))}, "utf8").catch(() => "hang");
+        if (mode === "reset") throw new Error("Fixture lost the wake acknowledgement");
         const signal = request.signal;
         signal.throwIfAborted();
         await new Promise((_, reject) => {
@@ -317,13 +324,10 @@ ${capacityHooks(root, options)}  if (${JSON.stringify(options.holdNativeAdmissio
   return setup({ ...ctx, options: { ...ctx.options, autoArchiveAfterMs: ${JSON.stringify(options.autoArchiveAfterMs ?? 600000)} } }, { rpc });
 } };`,
   );
-  const turns: ModelTurn[] = Array.from({ length: 512 }, () => ({
-    text: "Scripted parent finished",
-  }));
-  const worker: ModelTurn[] = Array.from({ length: 512 }, () => ({
-    text: "Scripted child finished",
-  }));
-  const relay: ModelTurn[] = Array.from({ length: 512 }, () => ({ text: "Relay finished" }));
+  const defaultTurns = (text: string): ModelTurn[] => Array.from({ length: 512 }, () => ({ text }));
+  const turns = defaultTurns("Scripted parent finished");
+  const worker = defaultTurns("Scripted child finished");
+  const relay = defaultTurns("Relay finished");
   const model = startFakeModel({ turns, scripts: { worker, relay } });
   const realBinary =
     process.env.HOORSE_TEST_OPENCODE_BIN ??
@@ -390,11 +394,15 @@ os.execv(real,[real,*sys.argv[1:]])
       },
     };
   }
+  let currentDirectory = directory;
+  let generation = 0;
   return {
     startOptions,
     install,
     root,
-    directory,
+    get directory() {
+      return currentDirectory;
+    },
     model,
     worker,
     relay,
@@ -413,6 +421,42 @@ os.execv(real,[real,*sys.argv[1:]])
     },
     async stopForRestart() {
       await service.stop();
+    },
+    /**
+     * Stop what the last case of a shared service (shared-service.ts) left running; whether the
+     * service is idle again. Sessions of the finished case stay, in their own Location.
+     */
+    async quiesce() {
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const active = Object.keys(await service.client.session.active());
+        if (active.length === 0) return true;
+        if (Date.now() > deadline) return false;
+        await Promise.all(
+          active.map((sessionID) =>
+            service.client.session.interrupt({ sessionID, resume: false }).catch(() => undefined),
+          ),
+        );
+        await Bun.sleep(25);
+      }
+    },
+    /**
+     * Start the next case of a shared service from a fresh fake model and a Location of its own:
+     * a new directory runs its own plugin instance for about a tenth of the cost of a boot.
+     */
+    async reset() {
+      model.reset();
+      for (const [script, text] of [
+        [turns, "Scripted parent finished"],
+        [worker, "Scripted child finished"],
+        [relay, "Relay finished"],
+      ] as const)
+        script.splice(0, script.length, ...defaultTurns(text));
+      // A gate file left by the last case would hold this one on a fixture that is gone.
+      for (const name of await readdir(root))
+        if (name.endsWith("-gate")) await rm(join(root, name), { force: true });
+      currentDirectory = join(root, `project-${++generation}`);
+      await mkdir(currentDirectory);
     },
     async restart() {
       await service.stop();

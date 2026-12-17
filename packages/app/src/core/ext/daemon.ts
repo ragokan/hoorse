@@ -5,15 +5,13 @@
 // implementation over the host's DaemonClient (`HostConnection.daemonClient()`, read at call
 // time so a replaced client is picked up); fixtures register a fake with `setExtDaemon`.
 import type { DaemonClient } from "../client/daemon-client";
-import type { CcProxyCheck, CcProxyQuota } from "@hoorse/protocol/cc-proxy";
 import type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort } from "@hoorse/protocol/machine";
 import type { DaemonLogsListResponse, ProblemLogTarget } from "@hoorse/protocol/messages";
 import type { OpenDesignQuota } from "@hoorse/protocol/opendesign";
-import type { ProblemEntry } from "@hoorse/protocol/problem-log";
 import type { HostStore } from "../stores/host-store";
 
-export type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort, CcProxyCheck, CcProxyQuota };
-export type { ProblemEntry, ProblemLogTarget };
+export type { MachineEntry, MachineIconResult, MachineSnapshot, MachineSort };
+export type { ProblemLogTarget };
 
 export type MachineSnapshotReply = { kind: "snapshot"; snapshot: MachineSnapshot | null };
 /** `machine.list`: the host's own Mac and the Macs it reads over SSH. */

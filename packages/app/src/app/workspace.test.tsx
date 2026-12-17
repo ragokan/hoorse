@@ -8,7 +8,7 @@ const SESSION = JSON.stringify({ kind: "session", hostId: "local", sessionId: "s
 const state = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("route:")) ?? "";
 
 async function openApp() {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:workspace-state");
   await app.waitUntil(() => state(app).startsWith("route:session") && state(app).includes("open:"));
   return app;
@@ -172,7 +172,7 @@ const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea:
 const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
 
 async function openSheet(app?: App): Promise<App> {
-  app ??= await open(ENTRY, { ...PHONE, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
+  app ??= await open(ENTRY, { clock: {}, ...PHONE, storage: { "@hoorse:app/last-route": SESSION_ROUTE } });
   await app.waitFor("id:side-panel-toggle");
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.press("id:side-panel-toggle");

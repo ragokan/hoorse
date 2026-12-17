@@ -235,6 +235,28 @@ describe("rewind", () => {
     core.dispose();
   });
 
+  // The send's reply is shown through `timeline.admit`. When the prompt's delivery event lands first (over a phone
+  // link the events can beat the reply), the late reply must not put the delivered prompt back in the inbox:
+  // `host.rewind` skips queued prompts, so its rewind would do nothing.
+  test("a send reply that lands after the prompt was delivered does not queue it again, and it still rewinds", async () => {
+    const { core, host, fake, timeline, prompt } = await finishedTurn();
+    expect(timeline.inbox().map((item) => item.id)).not.toContain(prompt.id);
+    timeline.admit({
+      id: prompt.id,
+      sessionID: fixtureIds.idle,
+      time: { created: Date.now() },
+      delivery: "queue",
+      type: "user",
+      payload: { text: PROMPT },
+    } as never);
+    expect(timeline.inbox().map((item) => item.id)).not.toContain(prompt.id);
+    expect(timeline.messages().filter((message) => message.id === prompt.id)).toHaveLength(1);
+    expect(await host.rewind(fixtureIds.idle, prompt.id, false)).toEqual({ text: PROMPT });
+    expect(fake.reverts.at(-1)).toEqual({ sessionID: fixtureIds.idle, messageID: prompt.id, files: false });
+    timeline.release();
+    core.dispose();
+  });
+
   // A superseded load must not strand the stage: at 50 ms latency the 30 ms repair timer
   // starts a second load that aborts the rewind's own load, whose successor captures the same
   // unmet commit seq and clears the stage when it lands.

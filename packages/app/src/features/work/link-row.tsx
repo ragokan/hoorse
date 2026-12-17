@@ -11,12 +11,16 @@ import {
   type WorkLink,
   type WorkStateResponse,
 } from "@hoorse/protocol/work";
-import { Icon, Pressable, UiText, cx } from "../../ui";
+import { Icon, Pressable, cx, workFontSizes } from "../../ui";
+import { WorkText, WorkTooltip } from "./text";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
 import { linkStatus, linkedLabel, watchLabel, type LinkRowStatus, type StatusPart } from "./format";
 import { actionHitSlop } from "./press";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
+
+/** The `xs` size the 21 pt detail row was drawn for: the Mac's default. */
+const DETAIL_ROW_XS = 12.5;
 
 /** The glyph of a link kind: an issue's circle-dot, a pull request's git-pull-request. */
 function kindGlyph(kind: WorkLink["kind"]) {
@@ -75,34 +79,34 @@ export function LinkRowStatusValue(props: { status: LinkRowStatus; stale?: boole
             <If when={value().state === "pending"} else={<ChecksDot state={value().state === "pass" ? "pass" : "fail"} />}>
               <ChecksRing />
             </If>
-            <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+            <WorkText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
               {value().label}
-            </UiText>
+            </WorkText>
           </>
         )}
       </If>
       <If when={count()}>
         {(total) => (
-          <UiText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
+          <WorkText size="xs" color="foreground-muted" style={TABULAR} numberOfLines={1}>
             {`${(status() as Extract<LinkRowStatus, { kind: "count" }>).merged}/${total()}`}
-          </UiText>
+          </WorkText>
         )}
       </If>
       <If when={status().kind === "merged"}>
         <Icon name="git-branch" size={12} color="status-merged" />
-        <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+        <WorkText size="xs" color="foreground-muted" numberOfLines={1}>
           Merged
-        </UiText>
+        </WorkText>
       </If>
       <If when={status().kind === "draft"}>
-        <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+        <WorkText size="xs" color="foreground-muted" numberOfLines={1}>
           Draft
-        </UiText>
+        </WorkText>
       </If>
       <If when={status().kind === "closed"}>
-        <UiText size="xs" color="foreground-muted" numberOfLines={1}>
+        <WorkText size="xs" color="foreground-muted" numberOfLines={1}>
           Closed
-        </UiText>
+        </WorkText>
       </If>
     </View>
   );
@@ -144,18 +148,19 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
         focusRing="inside"
         accessibilityLabel={`${refNumber(link().ref)} ${link().title}`}
         testID={`work-link-${link().ref}`}
+        tooltip={touch() ? undefined : <WorkTooltip label={title()} size="sm" testID={`work-link-tip-${link().ref}`} />}
         onPress={() => props.onToggle()}
       >
         <View class="w-[14px] shrink-0 items-center justify-center">
           <Icon name={kindGlyph(link().kind)} size={14} color="foreground-muted" />
         </View>
         <View class="min-w-0 flex-1 flex-row items-baseline gap-[6px]">
-          <UiText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`work-link-number-${link().ref}`}>
+          <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`work-link-number-${link().ref}`}>
             {refNumber(link().ref)}
-          </UiText>
-          <UiText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1" testID={`work-link-title-${link().ref}`}>
+          </WorkText>
+          <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1" testID={`work-link-title-${link().ref}`}>
             {title()}
-          </UiText>
+          </WorkText>
         </View>
         <If when={status().kind !== "none"}>
           <LinkRowStatusValue status={status()} stale={live()?.stale === true} />
@@ -177,21 +182,23 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
 }
 
 /**
- * One key/value line of the unfolded block, 21 pt with its one-line text centred. A value of two lines (the Watching row on
- * the desktop card) keeps that inset, (21 - 15) / 2 = 3 pt top and bottom, so the key stays on its first line where a
- * one-line row's text sits, and the row grows by one 15 pt line.
+ * One key/value line of the unfolded block, 21 pt with its one-line text centred, plus the points the card's xs is over the
+ * Mac's default 12.5 (`DETAIL_ROW_XS`) so a larger card keeps the same inset around its line. A value of two lines (the Watching row on
+ * the desktop card) keeps a 3 pt inset top and bottom, so the key stays on its first line where a one-line row's text sits,
+ * and the row grows by one line.
  */
 function DetailRow(props: { label: string; lines?: number; testID?: string; children?: JSX.Element }): JSX.Element {
   const wrap = (props.lines ?? 1) > 1;
+  const height = 21 + Math.max(0, workFontSizes().xs - DETAIL_ROW_XS);
   return (
     <View
       class={cx("flex-row gap-[10px]", wrap ? "items-start py-[3px]" : "items-center")}
-      style={wrap ? { minHeight: 21 } : { height: 21 }}
+      style={wrap ? { minHeight: height } : { height }}
       testID={props.testID}
     >
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0" testID={props.testID && props.testID + "-key"}>
+      <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="w-[56px] shrink-0" testID={props.testID && props.testID + "-key"}>
         {props.label}
-      </UiText>
+      </WorkText>
       <View class="min-w-0 flex-1 flex-row items-center gap-[5px]">{props.children}</View>
     </View>
   );
@@ -199,9 +206,9 @@ function DetailRow(props: { label: string; lines?: number; testID?: string; chil
 
 function DetailValue(props: { text: string; lines?: number; testID?: string }): JSX.Element {
   return (
-    <UiText size="xs" color="foreground-secondary" numberOfLines={props.lines ?? 1} class="min-w-0 flex-1" testID={props.testID}>
+    <WorkText size="xs" color="foreground-secondary" numberOfLines={props.lines ?? 1} class="min-w-0 flex-1" testID={props.testID}>
       {props.text}
-    </UiText>
+    </WorkText>
   );
 }
 
@@ -274,18 +281,18 @@ function LinkDetails(props: {
       <View class="mt-[4px] flex-row items-center gap-[14px]">
         <If when={props.link.messageID}>
           <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Show in chat" testID="work-link-show-in-chat" onPress={() => props.onShowInChat(props.link)}>
-            <UiText size="xs" color="foreground-secondary" style={UNDERLINE}>
+            <WorkText size="xs" color="foreground-secondary" style={UNDERLINE}>
               Show in chat
-            </UiText>
+            </WorkText>
           </Pressable>
         </If>
         <If when={live()?.url}>
           {(url) => (
             <Pressable focusRing="inside" hitSlop={actionHitSlop(props.touch ? "touch" : "pointer")} accessibilityLabel="Open on GitHub" testID="work-link-github" onPress={() => props.onOpenUrl(url())}>
               <View class="flex-row items-center gap-[4px]">
-                <UiText size="xs" color="foreground-secondary" style={UNDERLINE}>
+                <WorkText size="xs" color="foreground-secondary" style={UNDERLINE}>
                   GitHub
-                </UiText>
+                </WorkText>
                 <Icon name="external-link" size={10} color="foreground-secondary" />
               </View>
             </Pressable>

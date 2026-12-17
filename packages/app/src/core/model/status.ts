@@ -30,7 +30,7 @@ export interface StatusModel {
 
 /** The app's status badge model: bucket, label ("Working", "Waiting", "Done"…), icon and tone. */
 const STATUS_MODEL_BY_BUCKET: Record<StatusBucket, StatusModel> = {
-  needs_input: { bucket: "needs_input", label: "Needs input", variant: "warning", icon: "alert", tone: "warning" },
+  needs_input: { bucket: "needs_input", label: "Needs You", variant: "warning", icon: "alert", tone: "warning" },
   failed: { bucket: "failed", label: "Failed", variant: "error", icon: "x", tone: "danger" },
   usage_limited: { bucket: "usage_limited", label: "Usage limited", variant: "warning", icon: "alert", tone: "warning" },
   attention: { bucket: "attention", label: "Ready to review", variant: "success", icon: "check", tone: "success" },
@@ -73,7 +73,7 @@ export const STATUS_GROUP_ORDER: readonly StatusBucket[] = [
 ];
 
 export const STATUS_LABELS: Record<StatusBucket, string> = {
-  needs_input: "Needs input",
+  needs_input: "Needs You",
   failed: "Failed",
   usage_limited: "Usage limited",
   attention: "Ready to review",
@@ -191,9 +191,12 @@ export function questionInput(forms: readonly FormInfo[] | undefined, delegated:
   return { human: (forms?.length ?? 0) - routed, waitingForParent: routed > 0 };
 }
 
-/** Whether the session's own work record (owner-gated; a copied record reads as none) holds an open needs_user item. */
-export function workNeedsUser(session: Pick<SessionInfo, "id" | "metadata">): boolean {
-  return (readWork(session)?.needs.length ?? 0) > 0;
+/**
+ * Whether the session's own work record (owner-gated; a copied record reads as none) holds an open needs_user item.
+ * A subagent has no Work card to dismiss one from, so what it filed before that is not counted.
+ */
+export function workNeedsUser(session: Pick<SessionInfo, "id" | "metadata" | "parentID">): boolean {
+  return session.parentID === undefined && (readWork(session)?.needs.length ?? 0) > 0;
 }
 
 /** A failed session's pool usage limit; `retryAt` when the pool said. */
@@ -214,12 +217,9 @@ export function sessionActivity(input: {
   questionAudience?: QuestionAudience;
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
-  /** `false` leaves an open needs_user item out: a nested child's item is its own, not the Dock's or a folder's count. */
-  countNeedsUser?: boolean;
 }): ActivityState | null {
   const forms = questionInput(input.forms, input.questionAudience);
-  const needsUser = input.countNeedsUser !== false && workNeedsUser(input.session);
-  if (input.permissions?.length || forms.human || needsUser) return "needs_input";
+  if (input.permissions?.length || forms.human || workNeedsUser(input.session)) return "needs_input";
   if (forms.waitingForParent) return "running";
   if (input.status?.type === "busy" || input.status?.type === "retry") return "running";
   if (input.session.outcome === "failed" && (input.usageLimited || input.usageLimit)) return "usage_limited";
@@ -351,11 +351,6 @@ export interface StatusSources {
   usageLimited?: boolean;
   usageLimit?: SessionUsageLimit | null;
   questionAudience?: QuestionAudience;
-  /**
-   * `false` leaves an open needs_user item out of the bucket a parent rolls up (`rollupBuckets`). The session's
-   * own row still shows it.
-   */
-  countNeedsUser?: boolean;
 }
 
 /**
@@ -374,7 +369,6 @@ export function nodeOwnStatusModel(session: SessionInfo, nested: boolean, source
     questionAudience: sources.questionAudience,
     usageLimited: quiet ? undefined : sources.usageLimited,
     usageLimit: quiet ? undefined : sources.usageLimit,
-    countNeedsUser: sources.countNeedsUser,
   });
   // A nested child with a failed outcome marks itself failed (it has no unread of its own).
   const childFailed = !quiet && nested && session.outcome === "failed";

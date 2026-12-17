@@ -13,7 +13,7 @@ const FIXTURE_KEY = "@hoorse:dev/session-fixture";
 const MEDIA = "ses_tl_media";
 
 async function session(route: string, fixture: Record<string, unknown> = {}): Promise<App> {
-  const app = await open("./Entry.tsx", {
+  const app = await open("./Entry.tsx", { clock: {},
     platform: "macos",
     width: 1200,
     height: 900,
@@ -86,43 +86,15 @@ test("Stop and the composer's actions follow the session's writability, not only
   app.dispose();
 });
 
-test("an empty session offers its three starting points instead of the empty line", async () => {
+test("an empty session says Welcome!, and a session that already has messages does not", async () => {
   const app = await session(fixtureIds.untitled);
-  await app.waitFor("id:empty-session-starters", { timeout: 15_000 });
-  expect(app.count("id:empty-starter-attach")).toBe(1);
-  expect(app.count("id:empty-starter-model")).toBe(1);
-  expect(app.count("id:empty-starter-commands")).toBe(1);
-  expect(app.count("id:agent-stream-empty-text")).toBe(0);
-  app.dispose();
-});
-
-test("the commands starting point puts / in the input, opens its list and hides the rows", async () => {
-  const app = await session(fixtureIds.untitled);
-  await app.waitFor("id:empty-starter-commands", { timeout: 15_000 });
-  await app.press("id:empty-starter-commands");
-  await app.waitFor("id:composer-autocomplete-list", { timeout: 15_000 });
-  await app.waitUntil(() => app.count("id:empty-session-starters") === 0);
-  app.dispose();
-});
-
-test("the model starting point opens the model picker", async () => {
-  const app = await session(fixtureIds.untitled);
-  await app.waitFor("id:empty-starter-model", { timeout: 15_000 });
-  await app.press("id:empty-starter-model");
-  await app.waitFor("id:model-picker", { timeout: 15_000 });
-  app.dispose();
-});
-
-test("typing hides the starting points, as does a session that already has messages", async () => {
-  const app = await session(fixtureIds.untitled);
-  await app.waitFor("id:empty-session-starters", { timeout: 15_000 });
-  await app.type("id:message-input", "hi");
-  await app.waitUntil(() => app.count("id:empty-session-starters") === 0);
+  await app.waitFor("text:Welcome!", { timeout: 15_000 });
+  expect(app.count("id:agent-stream-empty-text")).toBe(1);
   app.dispose();
   const busy = await session(fixtureIds.idle);
   await busy.waitFor("id:message-input", { timeout: 15_000 });
   await busy.wait(500);
-  expect(busy.count("id:empty-session-starters")).toBe(0);
+  expect(busy.count("id:agent-stream-empty-text")).toBe(0);
   busy.dispose();
 });
 

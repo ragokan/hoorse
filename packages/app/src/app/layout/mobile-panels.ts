@@ -162,11 +162,6 @@ export function settledMobilePanel(): MobilePanelView {
   return settled();
 }
 
-/** `useIsMobilePanelActive`: `panel` is the one the drawer rests on. */
-export function isMobilePanelActive(panel: MobilePanelView): boolean {
-  return settled() === panel;
-}
-
 /** The drawer is being dragged or animating (`isDrawerMoving`). */
 export const mobilePanelMoving = computed(() => moving() || gestureRevision() !== null);
 

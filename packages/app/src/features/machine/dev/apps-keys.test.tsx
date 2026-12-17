@@ -20,7 +20,7 @@ async function nextPoll(app: App, reads: () => number) {
 }
 
 test("an equal poll costs the same at 4 apps and at 18; a changed app adds only its own row", async () => {
-  let app = await open(ENTRY, { ...WINDOW, storage: LONG });
+  let app = await open(ENTRY, { clock: {}, ...WINDOW, storage: LONG });
   await app.waitFor("id:machine-app-g_extra_0");
   let reads = () => Number(app.storage()["@hoorse:dev/machine-reads"] ?? 0);
   await app.waitUntil(() => reads() >= 1);
@@ -33,7 +33,7 @@ test("an equal poll costs the same at 4 apps and at 18; a changed app adds only 
   app.dispose();
 
   // The same equal polls with 4 apps (no extra groups: no churn either).
-  app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:dev/machine-churn": "one" } });
+  app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:dev/machine-churn": "one" } });
   await app.waitFor("id:machine-app-g_code");
   reads = () => Number(app.storage()["@hoorse:dev/machine-reads"] ?? 0);
   await app.waitUntil(() => reads() >= 1);

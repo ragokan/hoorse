@@ -2,6 +2,8 @@
 // runtime needs (docs/protocol-validation.md#bundle-guard). Precompiled validators load
 // arktype/runtime, which holds neither, so a validator in such a bundle can't compile at runtime.
 //
+// It also holds the rule that the daemon and the app never bundle `effect` (effectModules below).
+//
 //   bun scripts/check-arktype-bundle.ts <file or directory>...
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +26,17 @@ const BUNDLED = /\.(?:[cm]?js|hbc|bundle)$/;
 export function compilerMarkersIn(content: string | Uint8Array): string[] {
   const text = typeof content === "string" ? content : Buffer.from(content).toString("latin1");
   return ARKTYPE_COMPILER_MARKERS.filter((marker) => text.includes(marker));
+}
+
+/**
+ * The modules of `effect` among a build's inputs (a metafile's, or a source map's sources). Only
+ * the OpenCode plugin uses it, and OpenCode provides that copy. Loaded anywhere else it costs
+ * about 44 ms and 27 MB at import, which the daemon (13 MB footprint) and the app never pay today.
+ */
+export function effectModules(modules: Iterable<string>): string[] {
+  return [...modules].filter((module) =>
+    /(?:^|\/)node_modules\/(?:effect|@effect\/[^/]+)\//.test(module),
+  );
 }
 
 function files(path: string, named: boolean): string[] {

@@ -12,7 +12,7 @@ const mounts = (app: { texts(): string[] }) => app.texts().find((t) => t.startsW
 const more = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWith("more ")) ?? "";
 
 test("a tab that writes its state five times mounts once: the fixed Files tab and a closable tab", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
   await app.waitFor("id:files-surface");
@@ -35,7 +35,7 @@ test("a tab that writes its state five times mounts once: the fixed Files tab an
   app.dispose();
 });
 test("only the last three tabs stay mounted: a tab dropped from them mounts again when it shows, with its state", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
   await app.waitFor("id:files-surface");
@@ -71,7 +71,7 @@ test("only the last three tabs stay mounted: a tab dropped from them mounts agai
   app.dispose();
 });
 test("a close frees its place: with B closed, Files, Probe and C stay mounted", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
   await app.waitFor("id:files-surface");
@@ -99,7 +99,7 @@ test("a close frees its place: with B closed, Files, Probe and C stay mounted", 
   app.dispose();
 });
 test("an evicted tab mounts again only when visited: closing another tab does not bring it back", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:show-files");
   await app.waitFor("id:files-surface");
@@ -122,7 +122,7 @@ test("an evicted tab mounts again only when visited: closing another tab does no
   app.dispose();
 });
 test("a closed panel mounts no tab until it first shows; collapsing keeps the tab mounted", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:tab-state-probes");
   await app.press("id:select-files");
   await app.wait(300);

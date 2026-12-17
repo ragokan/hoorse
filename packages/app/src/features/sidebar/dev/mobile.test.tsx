@@ -6,10 +6,10 @@ import { type App, expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
-const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
-const IPAD_PORTRAIT = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
+const ANDROID = { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const IPAD_PORTRAIT = { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const IPAD_LANDSCAPE = { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
-const IPAD_SPLIT = { platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
+const IPAD_SPLIT = { clock: {}, platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const ROUTE_KEY = "@hoorse:app/last-route";
 const route = (app: App) => app.storage()[ROUTE_KEY] ?? "";
 const row = (id: string) => `id:sidebar-session-row-${id}`;
@@ -63,6 +63,32 @@ test("Android phone: pressing the session already open closes the drawer too", a
   await app.press(row("ses_fx_idle"));
   await app.waitUntil(() => !drawerOpen(app));
   expect(route(app)).toContain('"sessionId":"ses_fx_idle"');
+  app.dispose();
+});
+
+test("Android phone: archiving another session from the drawer keeps the drawer open, the route and the list's place", async () => {
+  const app = await open(ENTRY, {
+    ...ANDROID,
+    storage: {
+      [ROUTE_KEY]: JSON.stringify({ kind: "new", hostId: "local" }),
+      "@hoorse:dev/sidebar-scenario": "large",
+    },
+  });
+  await openDrawer(app);
+  await app.scroll("id:sidebar-scroll", 1200);
+  const archived = row("ses_fx_aurora_005");
+  const anchor = row("ses_fx_aurora_002");
+  await app.waitUntil(() => app.shows(archived) && app.layout(anchor) !== null, { timeout: 15_000 });
+  const y = app.layout(anchor)!.y;
+  const before = route(app);
+  await app.press("id:sidebar-session-kebab-ses_fx_aurora_005");
+  await app.waitFor("id:sidebar-workspace-menu-archive-ses_fx_aurora_005", { timeout: 10_000 });
+  await app.press("id:sidebar-workspace-menu-archive-ses_fx_aurora_005");
+  await app.waitFor(archived, { state: "gone" });
+  await app.wait(400);
+  expect(route(app)).toBe(before);
+  expect(drawerOpen(app)).toBe(true);
+  expect(Math.abs(app.layout(anchor)!.y - y)).toBeLessThan(1);
   app.dispose();
 });
 
@@ -255,7 +281,7 @@ test("Android phone: a cold start into the new-session composer opens the drawer
 });
 
 test("compact Mac window: a cold start into the composer opens the drawer", async () => {
-  using app = await open(ENTRY, { platform: "macos", width: 500, height: 850 });
+  using app = await open(ENTRY, { clock: {}, platform: "macos", width: 500, height: 850 });
   await app.waitUntil(() => drawerOpen(app));
   await app.waitFor(row("ses_fx_idle"));
 });

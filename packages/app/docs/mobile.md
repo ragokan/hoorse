@@ -12,12 +12,10 @@ Owner: src/app (`src/app/platform/form-factor.ts`, re-exported from `src/app`). 
 
 - `isCompact()`: reactive window-width check (< 600 pt, `MD_BREAKPOINT`), not UIKit's size class.
 - `isNative`: `platform.os` is `"ios"` or `"android"`; `isDesktop` is `!isNative`. `isIOS`, `isAndroid` and `isMacOS` check for their respective OS values.
-- `breakpoint()`: signal, `"xs" | "sm" | "md" | "lg" | "xl"` at 0 / 576 / 600 / 992 / 1200 pt.
-- `touchPrimaryPointer`: const, true on iOS and Android.
 
 Rules for a platform branch:
 
-- **Styles.** `nsh.json` `tailwind.breakpoints` matches `breakpoint()`: `sm: 576`, `md: 600`, `lg: 992`, `xl: 1200`. `max-md:` is the compact layout; `pointer-coarse:` / `pointer-fine:` are touch vs. mouse; `ios:` / `android:` are the platform. `bySizing` values come from src/ui's sizing helper, not hand-picked numbers.
+- **Styles.** `nsh.json` `tailwind.breakpoints` sets `sm: 576`, `md: 600`, `lg: 992`, `xl: 1200`. `max-md:` is the compact layout; `pointer-coarse:` / `pointer-fine:` are touch vs. mouse; `ios:` / `android:` are the platform. `bySizing` values come from src/ui's sizing helper, not hand-picked numbers.
 - **One bundle.** Platform differences are runtime branches on the contract above, or a small module chosen at runtime.
 - **Desktop-only APIs** (windows, application menu, title bar, tray) do nothing on iOS and Android. Preserve existing touch alternatives to keyboard shortcuts and hover.
 - **Touch.** No hover on phones. Use press or long-press for hover affordances supported on touch: tooltips open on press, and row actions use long-press or swipe.

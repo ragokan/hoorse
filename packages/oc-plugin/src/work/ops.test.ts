@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { applyOps, WorkError } from "./ops.js";
+import { applyOps, applyOpsEach, WorkError } from "./ops.js";
 import { WATCH, WORK_LIMITS, type WatchEvent, type WorkRecord } from "./shared.js";
 
 const NOW = 1_700_000_000_000;
@@ -482,4 +482,59 @@ test("unlinking drops the watch of the removed ref and of every nested link", ()
   // The three freed slots allow a new watched link.
   const added = applyOps(after, [linkInput("acme/widget#20", { watch: ["checks"] })], NOW + 2);
   expect(added.links.at(-1)?.watch).toEqual(["checks"]);
+});
+
+test("applyOpsEach applies what it can, names each refused op, and bumps rev once", () => {
+  const record = empty();
+  const { record: next, refused } = applyOpsEach(
+    record,
+    [
+      linkInput("acme/widget#1"),
+      // The parent is not linked, so only this op is refused.
+      linkInput("acme/widget#2", { parent: "acme/widget#9" }),
+      linkInput("acme/widget#3", { parent: "acme/widget#1" }),
+      // An issue can't watch checks.
+      linkInput("acme/widget#4", { kind: "issue", watch: ["checks"] }),
+    ],
+    NOW,
+  );
+  expect(next.links.map((link) => link.ref)).toEqual(["acme/widget#1", "acme/widget#3"]);
+  expect(next.rev).toBe(1);
+  expect(refused.map((error) => error?.message)).toEqual([
+    undefined,
+    "Link the parent first",
+    undefined,
+    "An issue can only watch comment and close",
+  ]);
+  expect(refused[1]).toBeInstanceOf(WorkError);
+  expect(record).toEqual(empty());
+});
+
+test("an op refused after it changed a link leaves that link as it was", () => {
+  const watched = (number: number) => ({
+    ref: `acme/widget#${number}`,
+    kind: "pr" as const,
+    title: `Watched ${number}`,
+    added: NOW,
+    watch: ["checks" as const],
+  });
+  const record: WorkRecord = {
+    ...empty(),
+    links: Array.from({ length: WATCH.perSession }, (_, index) => watched(index + 1)),
+  };
+  // The watch limit is checked after the link is added, so a refused add must not stay added.
+  const { record: next, refused } = applyOpsEach(
+    record,
+    [linkInput("acme/widget#99", { watch: ["checks"] }), linkInput("acme/widget#98")],
+    NOW + 1,
+  );
+  expect(refused.map((error) => error?.code)).toEqual(["work_limit", undefined]);
+  expect(next.links.map((link) => link.ref)).toEqual([
+    ...record.links.map((link) => link.ref),
+    "acme/widget#98",
+  ]);
+  // The same limit still fails the whole call of the strict apply.
+  expect(() => applyOps(record, [linkInput("acme/widget#99", { watch: ["checks"] })], NOW)).toThrow(
+    WorkError,
+  );
 });

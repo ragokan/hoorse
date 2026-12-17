@@ -105,8 +105,20 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   Check native child-session inheritance against explicit Agent restrictions
   ([tool authority](docs/permissions.md#tool-authority)).
 - Measure a speed-up before building it: estimates from reading the code have been off by orders of
-  magnitude. Ship a change only when it is faster than before or no worse, and accept a larger
-  artifact when it lowers runtime CPU, memory, startup time or requests.
+  magnitude. Judge a change by speed, CPU use and memory use; battery follows CPU. Disk, install and app or binary
+  size never matter, so a larger artifact is fine whenever one of those three improves, and a smaller one is no
+  reason to take a change. Ship a change only when it is faster than before or no worse.
+- Runtime cost of our dependencies, measured 2026-12-17 on an M4 Pro (Bun 1.5 AOT daemon, Bun 1.4 plugin,
+  headless QuickJS app; ranges over 5 to 9 interleaved runs): none is worth replacing, so don't audit packages for
+  CPU or memory again. The daemon holds a 13 MB footprint (an empty AOT `Bun.serve` holds 4.4 MB), 59 µs of CPU a
+  request and 0 idle CPU; stripping its ~800 KB of unread outbound validators saved 0.6 MB and no CPU, because
+  ArkType creates validators lazily. `effect` is loaded by neither the daemon nor the app (alone it costs 44 ms
+  and 27 MB at import); the plugin uses the host's. In the app every runtime package initialises in under 1 ms
+  together, a frame validates in 0.4 to 18 µs, and the Lezer passes cost 0.02 to 0.2 ms a streamed chunk. The
+  plugin's entry imports in 42 to 48 ms (64 to 78 ms CPU): `arktype/runtime` 10 ms, `cc-proxy/control` 21 ms,
+  `jsonc-parser` 4 ms, `eventsource-parser` 1 ms. Bun 1.5's `node:crypto` has no chacha20-poly1305 ("Unknown
+  cipher"), so noble stays (280 MB/s, 17 µs per 4 KB). Keep Bun's transpiler cache on for the plugin (off: 25 to
+  50% more CPU at load). Report: `~/.local/state/hoorse/deps-runtime/REPORT.md`.
 - Archive and Mark as done latency in the isolated harness was mostly the event arriving after the
   RPC reply (archive ~48 ms of ~58 ms; done ~37 ms of ~45 ms), not the RPCs themselves (~10 ms and
   ~8 ms). Optimistic app state removes the wait; keep the server round-trip counts unchanged unless
@@ -121,7 +133,7 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - The OpenCode SDK schema drops undeclared tool file fields. Use the tool metadata record for
   additive snapshot dimensions without changing native attachment content.
 - Font smoothing: macOS `auto` draws text about a third heavier than `antialiased` at the same weight (body ink, measured at 1x). The code face's stack snaps 350 and 450 to a neighbouring face where SF Mono does not resolve (Menlo on the build Mac), so its weights keep their old numbers. NSH's plain `Text` with no weight class draws 400 whatever `fontWeight.normal` says; only class-based text follows the table. Measure ink per glyph in a frame before moving a weight token.
-- Bundled fonts are Mac (and desktop web) only: `registerFont` of a `?url` asset is async, so `App.tsx` awaits `prepareBundledFonts()` before `mount`: it reads `Storage` and registers only the saved bundled choice(s) before the first frame (System registers none; Settings picks register on demand). Static imports of all fonts made every Mac launch pay for all three (46–59 ms vs 26–30 ms first frame); lazy registration after mount swaps fonts visibly. NSH names a font by its name-table family (Inter 4.1 is "Inter Variable", not "Inter"), so resolve bundled choices from the registered family. iOS and Android bundle no font: `package-mobile.sh` adds the `hoorse-no-bundled-fonts` resolve condition (`scripts/no-bundled-fonts.mjs`), so `#bundled-font-files` is `font-files-none.ts` and no asset ships; `check-bundled-fonts.mjs --none` checks it. Packages built with a bare `nsh package` (not the script) would still carry the files.
+- Bundled fonts are Mac, desktop web and Android only: `registerFont` of a `?url` asset is async, so `App.tsx` awaits `prepareBundledFonts()` before `mount`: it reads `Storage` and registers only the saved bundled choice(s) before the first frame (System registers none; Settings picks register on demand). Static imports of all fonts made every Mac launch pay for all three (46–59 ms vs 26–30 ms first frame); lazy registration after mount swaps fonts visibly. NSH names a font by its name-table family (Inter 4.1 is "Inter Variable", not "Inter"), so resolve bundled choices from the registered family. NSH Android `registerFont` parses WOFF2 with skrifa and sets the `wght` axis via `Typeface.Builder.setFontVariationSettings` (range clamped 1–1000), so the same WOFF2 files draw at exact variable weights there too. iOS bundles no font: `package-mobile.sh` adds the `hoorse-no-bundled-fonts` resolve condition (`scripts/no-bundled-fonts.mjs`) to iOS mirrors only, so `#bundled-font-files` is `font-files-none.ts` and no asset ships; `check-bundled-fonts.mjs --none` checks it. Android keeps the fonts and checks them present. Packages built with a bare `nsh package` (not the script) would still carry the files.
 
 - NSH `<If when>` chains nested over numeric or truthy values can leave a stale branch on screen
   when the value changes. Compute one state enum and render flat `<If when={state() === "..."}>`
@@ -141,9 +153,18 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 - A notification has to name its audience, not just its event. A subagent is a session like any other
   to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
   `32e31cc`) paged the user for a child until it read `parentID`. Route a child's attention to its
-  root: a `needs_user` item waits in the root's Work card, a permission or human-only form pages once under
+  root: a subagent has no `needs_user` tool or Work card, a permission or human-only form pages once under
   the root's name, a question goes to the parent agent ([notifications](docs/notifications.md)). Test a
   new push with a child and a root side by side.
+- A session's Work card links come only from the agent's `edit_work_items` call. Reading a push or a
+  `gh pr create` out of a shell result to link it for the agent (tried, then dropped) attributes a PR to
+  every session on the branch: several sessions push to one branch and open pull requests side by side.
+  The guidance tells the agent to add what it opens, push to and works on, and to keep the URLs out of its reply.
+- OpenCode (2.5.1, 2.6.0) cannot hide a project: `project.update` has no `archived`, and only its sweep sets it.
+  Hiding is Hoorse's `projects.hide` set; throwaway folders are the plugin's `temporary` mark
+  ([data model](docs/data-model.md#plugin-storage)). The oc-plugin harness runs OpenCode with `HOME` set to its
+  root and `TMPDIR` to `<root>/tmp`, so only a project under `<root>/tmp` is throwaway there: one at
+  `<root>/x` sits in the home folder, whose own segments never count.
 
 ## Working with agents
 
@@ -215,6 +236,17 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
 - A fresh worktree needs `bun install --frozen-lockfile` before any test: the Bun preload needs
   `@ark/aot` to precompile ArkType types. Repeat the install after a rebase or merge before
   typecheck: stale `node_modules` can fail far from the change.
+- A hand-run `nsh test` in a worktree the gate has not built rebuilds the headless runner (55 s and 199
+  CPU-seconds) and waits on cargo's lock beside a gate; measure a file's cost through the gate, or with
+  `bun test` for Bun suites. An OpenCode start costs 1.1 CPU-seconds bare and 1.5 with the plugin, and
+  nothing in its environment lowers that (six `OPENCODE_DISABLE_*` flags and Bun's transpile cache
+  changed nothing), so a plugin e2e file's CPU is its boots: share one per file ([docs/testing.md](docs/testing.md#opencode-harness)).
+  An AOT build of the same version is the one thing that does lower a boot
+  ([docs/testing.md](docs/testing.md#tested-binary-cache)).
+- `ci-test-shards.ts --here` builds the tests' environment from nothing (identity, private home, the tested
+  OpenCode): a `HOORSE_TEST_OPENCODE_BIN` or any other variable set outside it never reaches the tests, and an A/B
+  run through it measures the same binary twice. Stage the binary in the cache, or run `bun test` under your own
+  `privateHome`.
 - When checking foreground launcher shutdown, close a controlling PTY as well as sending signals
   directly. Closing it sends SIGHUP; a detached workspace group needs the launcher to forward it.
 - In peer-access fixtures, give tool-call arguments to the fake model, not through a user prompt.
@@ -232,6 +264,20 @@ Disk reads call `statfs` with the SDK's 64-bit-inode layout (`STATFS` in
   disposable daemon. Otherwise NSH blocks the socket before the app can load its catalog.
 - Screen fixtures must supply the normal root services their hooks use. Give each test a fresh query
   cache where used and clear it on teardown. Test empty selection and pending reads separately.
+- A profile of "one older page" that scrolls with `app.scroll(list, -700)` measures the whole history:
+  at the loaded start it chains page reads until the chat is exhausted (100 reads at 2000 messages: 62,407 ops,
+  against 9 reads and 7,744 ops at 200; the same ~700 ops a page). Pace pages with `app.wheel` (headless
+  only; 1 to 3 reads per trigger at 0 to 250 ms of read latency) on a manual clock, as
+  `older-page-anchor.test.tsx` does. A page costs about 4k ops and 3k mount items at every depth reached.
+- A page that lands moves the list's offset to hold the reader's place, and no scroll event reports that until the next
+  frame. Anything that reads the offset right after a page (history-start pagination does) must know which progress it
+  was read at (`metrics.offsetKey` in `agent-stream-view.tsx`); read as "the start", the old offset loads a page after
+  every page. `older-page-chain.test.tsx` runs a host that answers at once (`SYNC_KEY` 0), which is what shows it.
+- A stage between the message store and the list that walks the whole history per page costs the loaded depth on every
+  landing (11 ms at 2000 messages, 1.7 at 200). Build it on `frontChange` and `madeInFront` (`core/model/prepend.ts`) and
+  give it a work counter in `older-page-churn.test.ts`, which also holds every stage equal to a fresh pass over random
+  chats cut anywhere. A stage that keeps something per row in a flat array or map still copies it per page (turn timing's
+  map); that copy is most of what is left, about 2.4x from 200 to 2000.
 - Pass no `--reporter` to a spec through `bun run t`: it reports the file failed even when every
   case passed ([caching](docs/caching.md)).
 - After adding shared hooks, check complete module mocks and transitive host-store fixtures
@@ -415,15 +461,24 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   heavy slot it exits 75 without testing while another run holds the gate
   ([caching](docs/caching.md)). To wait for a quiet machine, loop on the load average instead.
   `--only` exits 1 with `result: incomplete` even when the selected jobs pass, so read the job lines.
+- The Trustme builds (the release-bundle check, the Trustme web build) run in a copy of the app folder with Trustme's
+  `nsh.json` (`trustme/web/trustme-app.mjs`); do not build them by swapping `packages/app/nsh.json` in place and
+  guarding it with a lock: the swap showed Trustme's manifest to the sweep and the script checks, and the lock made
+  them take turns (the gate gained 10-40 s). rb.sh must not mirror the gate tree while a job runs (rsync races
+  the jobs, exit 23): mirror a twin worktree (`twinTree` in `scripts/ci-sweep-shards.ts`).
 - After changing a dependency patch, reinstall the patched package. Invalidate any runner cache that
   prebundles it; cache keys may not track patch bodies
   ([dependency patches](docs/development.md#dependency-patches)). Use `nsh test` for the app.
 - `bun run lint` (Bun lint) prints nothing on success.
+- Benchmarking a source start under two Bun versions: Bun keeps one transpile-cache entry per file, so the versions
+  replace each other's entry and every start re-transpiles (+100 ms of CPU: the launcher read 180 ms instead of
+  80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
+  A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
 - The canary Bun reports version `1.5.0` for every build: key a cache on `Bun.revision` too. An AOT binary
   ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
   its launchd plist.
-- Use the [CI-pinned Bun](docs/development.md#prerequisites) for release builds. NSH's
+- Use the [CI Bun](docs/development.md#prerequisites) for release builds. NSH's
   `package-mobile.sh` falls back to a JDK 21 in `~/Library/Java/JavaVirtualMachines` if `JAVA_HOME` is
   unset and one is installed. Push build glue reads `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then
   `~/Library/Android/sdk`. Follow [app setup](packages/app/AGENTS.md) for Firebase inputs; reference
@@ -436,6 +491,8 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   ([trycua/cua#7292](https://github.com/trycua/cua/issues/7292)).
 
 ## Trustme
+
+- `package-macos.sh --beta` and `--trustme` swap `packages/app/nsh.json` in place for the length of the build (restored on exit), and an `nsh test` that starts then bundles Trustme's palette (a colour test sees `#eceae6`, a theme that is not the saved one). Do not run a packaging build and a hand-run `nsh test` in one checkout. The gate's Trustme builds use a copy and are not affected ([docs/testing.md](docs/testing.md)).
 
 - NSH's web app module cannot register a service worker (`navigator.serviceWorker.register` throws
   `InvalidStateError`); keep registration in an external deferred script injected into `index.html`

@@ -23,6 +23,7 @@ import type {
   UserMessageAttachment,
   UserMessageImageSource,
 } from "./chat-types";
+import { addedInFront, madeInFront } from "./prepend";
 import { delegatedCallFailed, delegatedCallInterrupted, mediaWake, openCodeToolDetail, toolImages } from "./tool-detail";
 
 export interface TextRowProps {
@@ -348,13 +349,19 @@ function subagentMarker(message: SyntheticMessage): ChatRow | undefined {
   };
 }
 
-function automationMarker(message: UserMessage) {
+/** OpenCode 2.6.0 delivers an automation's prompt as a synthetic message; it reads as the prompt it was before. */
+export function isAutomationWake(message: MessageInfo): message is SyntheticMessage {
+  return message.type === "synthetic" && message.metadata?.source === "automation";
+}
+
+function automationMarker(message: UserMessage | SyntheticMessage) {
   // OpenCode 2.3.1 records `automation`; transcripts from older schedules keep `schedule`.
   const info = (message.metadata?.automation ?? message.metadata?.schedule) as Record<string, unknown> | undefined;
   if (!info || typeof info !== "object" || Array.isArray(info)) return;
   if (typeof info.id !== "string" || !info.id.trim()) return;
   if (typeof info.run !== "number" || !Number.isSafeInteger(info.run) || info.run < 1) return;
-  const owned = info.name === POOL_RESUME_NAME && message.text === POOL_RESUME_PROMPT && !message.files?.length;
+  const files = message.type === "user" ? message.files : undefined;
+  const owned = info.name === POOL_RESUME_NAME && message.text === POOL_RESUME_PROMPT && !files?.length;
   const name = typeof info.name === "string" ? info.name.trim() : "";
   let label = "Automation";
   if (name) label += `: ${name}`;
@@ -378,7 +385,7 @@ function peerMarker(message: SyntheticMessage): ChatRow | undefined {
 
 function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
   const rows: ChatRow[] = [];
-  if (message.type === "synthetic") {
+  if (message.type === "synthetic" && !isAutomationWake(message)) {
     const marker = peerMarker(message) ?? subagentMarker(message) ?? shellMarker(message) ?? mediaMarker(message);
     return marker ? [marker] : [];
   }
@@ -393,8 +400,9 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
     });
     return rows;
   }
-  if (message.type === "user") {
+  if (message.type === "user" || message.type === "synthetic") {
     const automation = automationMarker(message);
+    const files = message.type === "user" ? message.files : undefined;
     if (automation?.compact)
       return [
         {
@@ -414,12 +422,12 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
         timestamp: message.time.created,
         ...(automation ? { automationLabel: automation.label } : {}),
         ...(message.metadata ? { metadata: message.metadata } : {}),
-        ...(message.files?.length
+        ...(files?.length
           ? {
-              images: message.files
+              images: files
                 .filter((file) => file.mime.startsWith("image/"))
                 .map((file) => ({ uri: `data:${file.mime};base64,${file.data}`, name: file.name ?? "Image" })),
-              attachments: message.files
+              attachments: files
                 .filter((file) => !file.mime.startsWith("image/"))
                 .map((file) => ({
                   type: "uploaded_file" as const,
@@ -527,9 +535,10 @@ function assistantFailureRow(message: AssistantMessage, ending?: IdleMessage): C
 /** Per-message row cache: messages are immutable snapshots, so identity is the key. */
 export type MessageRowCache = WeakMap<MessageInfo, { ending?: IdleMessage; rows: ChatRow[] }>;
 
-function executionEndings(messages: readonly MessageInfo[]) {
+/** Each assistant message's closing idle record. `closing` is the first one after `messages`, when they are not the whole list. */
+function executionEndings(messages: readonly MessageInfo[], closing?: IdleMessage) {
   const endings = new Map<MessageInfo, IdleMessage>();
-  let ending: IdleMessage | undefined;
+  let ending: IdleMessage | undefined = closing;
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
     if (message.type === "idle") ending = message;
@@ -591,6 +600,8 @@ function taskActivityRows(row: TodoRow, previous: readonly TodoEntry[]) {
   return rows;
 }
 const refreshedTasks = new WeakMap<TodoRow, { previous: TodoRow; created: boolean; row: TodoRow }>();
+/** Task cards refreshed in place: they stand where the card they replaced stood, with the id of the message that refreshed them. */
+const refreshedRows = new WeakSet<ChatRow>();
 function refreshTaskRow(previous: TodoRow, current: TodoRow, created = false): TodoRow {
   const cached = refreshedTasks.get(current);
   if (cached?.previous === previous && cached.created === created) return cached.row;
@@ -603,6 +614,7 @@ function refreshTaskRow(previous: TodoRow, current: TodoRow, created = false): T
     },
   };
   refreshedTasks.set(current, { previous, created, row });
+  refreshedRows.add(row);
   return row;
 }
 const EMPTY_TODOS: readonly TodoEntry[] = [];
@@ -648,40 +660,67 @@ function appendQuotaWarning(rows: ChatRow[], row: ChatRow, recordedAt: number, r
   return warning;
 }
 
+/** What the rows of the messages before carry into the rows of the messages after. */
+interface RowCarry {
+  rows: ChatRow[];
+  previousTodos: readonly TodoEntry[];
+  quotaWarning: QuotaWarning | undefined;
+  failures: Set<string>;
+}
+
+function startRows(): RowCarry {
+  return { rows: [], previousTodos: EMPTY_TODOS, quotaWarning: undefined, failures: new Set() };
+}
+
+function appendMessageRows(carry: RowCarry, message: MessageInfo, ending: IdleMessage | undefined, messageRows?: MessageRowCache) {
+  const { rows, failures } = carry;
+  chatStreamWork.messagesProjected += 1;
+  const projected = cachedMessageRows(message, ending, messageRows);
+  if (message.type === "idle") {
+    // The same failure is persisted on the assistant and its closing idle record.
+    const alreadyShown = message.error ? failures.has(failureKey(message.error)) : failures.size !== 0;
+    failures.clear();
+    if (message.outcome === "succeeded") carry.quotaWarning = undefined;
+    if (alreadyShown) return;
+  }
+  if (message.type === "assistant") rememberFailures(message, failures);
+  if (message.type === "compaction" && message.status === "failed") failures.add(failureKey(message.error));
+  // A new message is new work: its refusal gets its own warning, even within the same outage.
+  if (message.type === "user") carry.quotaWarning = undefined;
+  for (const row of projected) {
+    if ("poolRetryAt" in row && row.poolRetryAt !== undefined) {
+      carry.quotaWarning = appendQuotaWarning(rows, row, message.time.created, row.poolRetryAt, carry.quotaWarning);
+      continue;
+    }
+    if (row.kind !== "todo_list") {
+      rows.push(row);
+      continue;
+    }
+    appendTaskRows(rows, row, carry.previousTodos);
+    carry.previousTodos = row.props.items;
+  }
+}
+
 /** The display rows of a timeline (oldest first). Pass a cache to reuse unchanged messages' rows. */
 export function projectChatRows(messages: readonly MessageInfo[], messageRows?: MessageRowCache): ChatRow[] {
-  const rows: ChatRow[] = [];
-  let previousTodos = EMPTY_TODOS;
-  let quotaWarning: QuotaWarning | undefined;
-  const failures = new Set<string>();
+  const carry = startRows();
   const endings = executionEndings(messages);
-  for (const message of messages) {
-    const projected = cachedMessageRows(message, endings.get(message), messageRows);
-    if (message.type === "idle") {
-      // The same failure is persisted on the assistant and its closing idle record.
-      const alreadyShown = message.error ? failures.has(failureKey(message.error)) : failures.size !== 0;
-      failures.clear();
-      if (message.outcome === "succeeded") quotaWarning = undefined;
-      if (alreadyShown) continue;
-    }
-    if (message.type === "assistant") rememberFailures(message, failures);
-    if (message.type === "compaction" && message.status === "failed") failures.add(failureKey(message.error));
-    // A new message is new work: its refusal gets its own warning, even within the same outage.
-    if (message.type === "user") quotaWarning = undefined;
-    for (const row of projected) {
-      if ("poolRetryAt" in row && row.poolRetryAt !== undefined) {
-        quotaWarning = appendQuotaWarning(rows, row, message.time.created, row.poolRetryAt, quotaWarning);
-        continue;
-      }
-      if (row.kind !== "todo_list") {
-        rows.push(row);
-        continue;
-      }
-      appendTaskRows(rows, row, previousTodos);
-      previousTodos = row.props.items;
-    }
-  }
-  return rows;
+  for (const message of messages) appendMessageRows(carry, message, endings.get(message), messageRows);
+  return carry.rows;
+}
+
+/**
+ * The rows of `page`, the messages in front of `rest`: the rows of `rest` stay as they are after them. That holds when
+ * the page leaves nothing open for `rest` to pick up: no task list to compare the next one with or update in place,
+ * no usage-limit warning to merge into, no failure waiting for its idle record. Otherwise undefined: project the whole list.
+ */
+function projectRowsInFront(page: readonly MessageInfo[], rest: readonly MessageInfo[], messageRows: MessageRowCache): ChatRow[] | undefined {
+  const carry = startRows();
+  const closing = rest.find((message): message is IdleMessage => message.type === "idle");
+  const endings = executionEndings(page, closing);
+  for (const message of page) appendMessageRows(carry, message, endings.get(message), messageRows);
+  const open = carry.previousTodos !== EMPTY_TODOS || carry.quotaWarning !== undefined || carry.failures.size !== 0;
+  return open ? undefined : carry.rows;
 }
 
 export interface ChatStreamSnapshot {
@@ -777,12 +816,13 @@ export function composerTracks(items: readonly StreamItem[]) {
   return { tasks, shells: [...shells.values()] };
 }
 
-function liveHeadBoundary(
+/** The message the live head starts at. */
+function liveHeadMessage(
   messages: readonly MessageInfo[],
   rows: readonly ChatRow[],
   turnOf: readonly (string | undefined)[],
   currentTurn: string | null | undefined,
-): number {
+): string | undefined {
   // Keep the latest message in the head after completion.
   let headMessage = rows.at(-1)?.messageID;
   let lastAssistant: string | undefined;
@@ -814,8 +854,7 @@ function liveHeadBoundary(
       }
     }
   }
-  headMessage = liveAssistant ?? lastAssistant ?? headMessage;
-  return headMessage ? rows.findIndex((row) => row.messageID === headMessage) : rows.length;
+  return liveAssistant ?? lastAssistant ?? headMessage;
 }
 
 /** Each message's turn, and the turn still open at the end. */
@@ -856,126 +895,200 @@ export function executionTurns(messages: readonly MessageInfo[], forkedAt: numbe
  * app's `createChatStreamSource` without the React store plumbing). `forkedAt` is a fork's
  * creation time: a copied execution without its idle record must not read as running.
  */
-/** Test hook: full chat-stream rebuilds (a changed start, not a streamed suffix). */
-export const chatStreamWork = { fullRebuilds: 0 };
+/** Test hook: full chat-stream rebuilds (a changed start, not a streamed suffix), and the messages and rows a projection went through. */
+export const chatStreamWork = { fullRebuilds: 0, messagesProjected: 0, itemsMade: 0 };
 /** Test hook: rendered-row lookups performed while placing the live head boundary. */
 export const liveHeadWork = { rowReads: 0 };
+
+/** The turn bookkeeping a message continues from: the turn it is in, when that turn began, and whether the last reply failed. */
+interface TurnState {
+  turnId: string | undefined;
+  turnCreated: number;
+  failed: boolean;
+}
+
+/** Per message: its turn, and the turn state after it (what the next message continues from; messages that leave it as it was share it). */
+interface TurnLog {
+  turnOf: (string | undefined)[];
+  after: TurnState[];
+}
+
+const START: TurnState = { turnId: undefined, turnCreated: 0, failed: false };
+
+function emptyTurnLog(): TurnLog {
+  return { turnOf: [], after: [] };
+}
+
+/** Whether two turn states lead every later message to the same turn (when no turn is open, when it began does not matter). */
+function sameTurnState(left: TurnState, right: TurnState): boolean {
+  return (
+    left.turnId === right.turnId && left.failed === right.failed && (left.turnId === undefined || left.turnCreated === right.turnCreated)
+  );
+}
 
 export function createChatStream(sessionID: string, forkedAt?: number) {
   let messages: readonly MessageInfo[] = [];
   let snapshot: ChatStreamSnapshot = { items: [], head: [], running: false, turnId: null };
   let rows: ChatRow[] = [];
   let previousBoundary = -1;
+  let previousHead: string | undefined;
   const messageRows: MessageRowCache = new WeakMap();
   const itemCache = new WeakMap<ChatRow, { turnId: string | undefined; item: StreamItem }>();
   // Per-message turn bookkeeping, kept incrementally for the changed suffix of a streamed reply.
-  const turnOf: (string | undefined)[] = [];
-  const createdOf: number[] = [];
-  const turnAfter: (string | undefined)[] = [];
-  const turnCreatedAfter: number[] = [];
-  const failedAfter: boolean[] = [];
+  let log = emptyTurnLog();
+
+  /** The turn `message` is in; `state` moves on to the message after it. */
+  function advance(state: TurnState, message: MessageInfo): string | undefined {
+    if (isForkNotice(message, sessionID)) return state.turnId;
+    if (state.turnId && forkedAt !== undefined && state.turnCreated < forkedAt && message.time.created >= forkedAt) {
+      state.turnId = undefined;
+      state.failed = false;
+    }
+    if (!state.turnId && startsExecution(message, sessionID)) {
+      state.turnId = message.id;
+      state.turnCreated = message.time.created;
+    }
+    const turn = state.turnId;
+    if (message.type === "assistant")
+      state.failed =
+        !message.retry && (!!message.error || message.finish === "error" || message.finish === "content-filter");
+    if (message.type === "idle") {
+      state.turnId = undefined;
+      state.failed = false;
+    }
+    return turn;
+  }
+
+  function record(into: TurnLog, index: number, message: MessageInfo, state: TurnState) {
+    into.turnOf[index] = advance(state, message);
+    const last = index > 0 ? into.after[index - 1]! : START;
+    into.after[index] =
+      last.turnId === state.turnId && last.turnCreated === state.turnCreated && last.failed === state.failed ? last : { ...state };
+  }
+
   function update(next: readonly MessageInfo[]): ChatStreamSnapshot {
     if (next === messages) return snapshot;
     const previous = messages;
-    const shared = Math.min(previous.length, next.length);
+    // A page of older history changes the start of the list and nothing else.
+    const lead = addedInFront(previous, next);
+    const pageRows = lead > 0 ? projectRowsInFront(next.slice(0, lead), previous, messageRows) : undefined;
     let prefix = 0;
-    while (prefix < shared && next[prefix] === previous[prefix]) prefix++;
-    if (prefix === shared && previous.length === next.length) {
-      messages = next;
-      return snapshot;
-    }
-    if (prefix === 0 && previous.length > 0) chatStreamWork.fullRebuilds++;
-    let turnId = prefix === 0 ? undefined : turnAfter[prefix - 1];
-    let turnCreated = prefix === 0 ? 0 : turnCreatedAfter[prefix - 1]!;
-    let failed = prefix === 0 ? false : failedAfter[prefix - 1]!;
-    turnOf.length = prefix;
-    createdOf.length = prefix;
-    turnAfter.length = prefix;
-    turnCreatedAfter.length = prefix;
-    failedAfter.length = prefix;
-    for (let index = prefix; index < next.length; index++) {
-      const message = next[index]!;
-      if (isForkNotice(message, sessionID)) {
-        turnOf.push(turnId);
-        createdOf.push(0);
-        turnAfter.push(turnId);
-        turnCreatedAfter.push(turnCreated);
-        failedAfter.push(failed);
-        continue;
-      }
-      if (turnId && forkedAt !== undefined && turnCreated < forkedAt && message.time.created >= forkedAt) {
-        turnId = undefined;
-        failed = false;
-      }
-      if (!turnId && startsExecution(message, sessionID)) {
-        turnId = message.id;
-        turnCreated = message.time.created;
-      }
-      turnOf.push(turnId);
-      createdOf.push(message.time.created);
-      if (message.type === "assistant")
-        failed =
-          !message.retry && (!!message.error || message.finish === "error" || message.finish === "content-filter");
-      if (message.type === "idle") {
-        turnId = undefined;
-        failed = false;
-      }
-      turnAfter.push(turnId);
-      turnCreatedAfter.push(turnCreated);
-      failedAfter.push(failed);
-    }
-    if (turnId && forkedAt !== undefined && turnCreated < forkedAt) turnId = undefined;
-    messages = next;
+    let turnId: string | undefined;
+    let failed: boolean;
     let nextRows: ChatRow[];
     let streamed = false;
-    const lastIndex = next.length - 1;
-    const previousLast = prefix === lastIndex && next.length === previous.length ? (previous[lastIndex] as AssistantMessage | undefined) : undefined;
-    const nextLast = previousLast ? (next[lastIndex] as AssistantMessage) : undefined;
-    if (
-      previousLast &&
-      nextLast &&
-      previousLast.type === "assistant" &&
-      nextLast.type === "assistant" &&
-      previousLast.id === nextLast.id &&
-      previousLast.finish === nextLast.finish &&
-      previousLast.error === nextLast.error &&
-      previousLast.retry === nextLast.retry &&
-      previousLast.time.created === nextLast.time.created &&
-      previousLast.time.completed === nextLast.time.completed &&
-      !previousLast.error &&
-      !previousLast.retry &&
-      !nextLast.error &&
-      !nextLast.retry &&
-      previousLast.finish !== "error" &&
-      nextLast.finish !== "error" &&
-      !previousLast.content.some((part) => part.type === "tool" && part.name === "todowrite") &&
-      !nextLast.content.some((part) => part.type === "tool" && part.name === "todowrite")
-    ) {
-      // A streamed text/reasoning delta in the last assistant message: earlier rows stay, rebuild its own.
-      streamed = true;
-      let start = rows.length;
-      while (start > 0 && rows[start - 1]!.messageID === nextLast.id) start--;
-      nextRows = rows.slice(0, start);
-      for (const row of rowsForMessage(nextLast, undefined)) nextRows.push(row);
-    } else {
-      nextRows = projectChatRows(next, messageRows);
-    }
     let rowPrefix = 0;
-    const sharedRows = Math.min(nextRows.length, rows.length);
-    while (rowPrefix < sharedRows && nextRows[rowPrefix] === rows[rowPrefix]) rowPrefix++;
-    // Turn ids may change across every row when only the start of the list changed.
-    if (prefix === 0) rowPrefix = 0;
-    else if (!streamed && prefix < previous.length) {
-      // A change inside the list (a removed or inserted message) can move later messages into another turn: re-resolve them.
-      const changed = new Set<string>();
-      for (let index = prefix; index < next.length; index++) changed.add(next[index]!.id);
-      let first = 0;
-      while (first < nextRows.length && !changed.has(nextRows[first]!.messageID)) first++;
-      if (first < rowPrefix) rowPrefix = first;
-    }
-    // Resolve only the changed rows' items; unchanged rows keep their cached items.
+    // Rows from `rowPrefix` to `resolveEnd` are given their items afresh; the others keep the ones they had.
+    let resolveEnd: number;
     const changedItems: StreamItem[] = [];
-    {
+    if (pageRows) {
+      // The page's messages walk the turns from the start. The messages after it keep their turns, except until the
+      // walk reaches the state theirs began from (a turn the page opened and the next messages close).
+      const state: TurnState = { ...START };
+      const page = emptyTurnLog();
+      for (let index = 0; index < lead; index++) record(page, index, next[index]!, state);
+      let region = 0;
+      if (!sameTurnState(state, START)) {
+        for (let index = 0; index < previous.length; index++) {
+          const before = log.after[index]!;
+          record(log, index, previous[index]!, state);
+          region = index + 1;
+          if (sameTurnState(state, before)) break;
+        }
+      }
+      // The first message after the page continues from the page's end, not from where the chat began.
+      log = { turnOf: page.turnOf.concat(log.turnOf), after: page.after.concat(log.after) };
+      const final = log.after[next.length - 1]!;
+      turnId = final.turnId;
+      failed = final.failed;
+      if (turnId && forkedAt !== undefined && final.turnCreated < forkedAt) turnId = undefined;
+      messages = next;
+      nextRows = pageRows.concat(rows);
+      // Only the page's rows and the rows of the messages whose turn moved need their items made again. Rows stand in the
+      // order of their messages, so those are the first ones; but a task card refreshed by a later message stands among
+      // them with that message's id, and keeps the turn it had.
+      const touched = new Set<string>();
+      for (let index = 0; index < lead + region; index++) touched.add(next[index]!.id);
+      let messageAt = 0;
+      let index = 0;
+      for (; index < nextRows.length; index++) {
+        const row = nextRows[index]!;
+        if (index >= pageRows.length && !touched.has(row.messageID)) {
+          if (!refreshedRows.has(row)) break;
+          changedItems.push(itemCache.get(row)!.item);
+          continue;
+        }
+        let at = messageAt;
+        while (at < next.length && next[at]!.id !== row.messageID) at++;
+        if (at === next.length) {
+          at = 0;
+          while (at < next.length && next[at]!.id !== row.messageID) at++;
+        }
+        messageAt = at;
+        changedItems.push(resolveItem(row, next, at));
+      }
+      resolveEnd = index;
+    } else {
+      const shared = Math.min(previous.length, next.length);
+      while (prefix < shared && next[prefix] === previous[prefix]) prefix++;
+      if (prefix === shared && previous.length === next.length) {
+        messages = next;
+        return snapshot;
+      }
+      if (prefix === 0 && previous.length > 0) chatStreamWork.fullRebuilds++;
+      const state: TurnState = { ...(prefix === 0 ? START : log.after[prefix - 1]!) };
+      log.turnOf.length = prefix;
+      log.after.length = prefix;
+      for (let index = prefix; index < next.length; index++) record(log, index, next[index]!, state);
+      turnId = state.turnId;
+      failed = state.failed;
+      if (turnId && forkedAt !== undefined && state.turnCreated < forkedAt) turnId = undefined;
+      messages = next;
+      const lastIndex = next.length - 1;
+      const previousLast = prefix === lastIndex && next.length === previous.length ? (previous[lastIndex] as AssistantMessage | undefined) : undefined;
+      const nextLast = previousLast ? (next[lastIndex] as AssistantMessage) : undefined;
+      if (
+        previousLast &&
+        nextLast &&
+        previousLast.type === "assistant" &&
+        nextLast.type === "assistant" &&
+        previousLast.id === nextLast.id &&
+        previousLast.finish === nextLast.finish &&
+        previousLast.error === nextLast.error &&
+        previousLast.retry === nextLast.retry &&
+        previousLast.time.created === nextLast.time.created &&
+        previousLast.time.completed === nextLast.time.completed &&
+        !previousLast.error &&
+        !previousLast.retry &&
+        !nextLast.error &&
+        !nextLast.retry &&
+        previousLast.finish !== "error" &&
+        nextLast.finish !== "error" &&
+        !previousLast.content.some((part) => part.type === "tool" && part.name === "todowrite") &&
+        !nextLast.content.some((part) => part.type === "tool" && part.name === "todowrite")
+      ) {
+        // A streamed text/reasoning delta in the last assistant message: earlier rows stay, rebuild its own.
+        streamed = true;
+        let start = rows.length;
+        while (start > 0 && rows[start - 1]!.messageID === nextLast.id) start--;
+        nextRows = rows.slice(0, start);
+        for (const row of rowsForMessage(nextLast, undefined)) nextRows.push(row);
+      } else {
+        nextRows = projectChatRows(next, messageRows);
+      }
+      const sharedRows = Math.min(nextRows.length, rows.length);
+      while (rowPrefix < sharedRows && nextRows[rowPrefix] === rows[rowPrefix]) rowPrefix++;
+      // Turn ids may change across every row when only the start of the list changed.
+      if (prefix === 0) rowPrefix = 0;
+      else if (!streamed && prefix < previous.length) {
+        // A change inside the list (a removed or inserted message) can move later messages into another turn: re-resolve them.
+        const changed = new Set<string>();
+        for (let index = prefix; index < next.length; index++) changed.add(next[index]!.id);
+        let first = 0;
+        while (first < nextRows.length && !changed.has(nextRows[first]!.messageID)) first++;
+        if (first < rowPrefix) rowPrefix = first;
+      }
+      // Resolve only the changed rows' items; unchanged rows keep their cached items.
       let messageAt = prefix;
       for (let index = rowPrefix; index < nextRows.length; index++) {
         const row = nextRows[index]!;
@@ -986,26 +1099,34 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
           while (at < next.length && next[at]!.id !== row.messageID) at++;
         }
         messageAt = at;
-        const turn = at < next.length ? turnOf[at] : undefined;
-        const created = at < next.length ? createdOf[at]! : 0;
-        let cached = itemCache.get(row);
-        if (!cached || cached.turnId !== turn) {
-          cached = { turnId: turn, item: streamItem(row, created, turn) };
-          itemCache.set(row, cached);
-        }
-        changedItems.push(cached.item);
+        changedItems.push(resolveItem(row, next, at));
       }
+      resolveEnd = nextRows.length;
     }
     const previousRowsLength = rows.length;
     rows = nextRows;
     const itemAt = (index: number): StreamItem =>
-      index >= rowPrefix ? changedItems[index - rowPrefix]! : itemCache.get(nextRows[index]!)!.item;
+      index >= rowPrefix && index < resolveEnd ? changedItems[index - rowPrefix]! : itemCache.get(nextRows[index]!)!.item;
     const currentTurn = turnId ?? (snapshot.running ? snapshot.turnId : undefined);
-    const boundary = liveHeadBoundary(next, rows, turnOf, currentTurn);
+    const headMessage = liveHeadMessage(next, rows, log.turnOf, currentTurn);
+    // The first row of the head's message. A page of older history in front moves it by the rows the page has.
+    let boundary = rows.length;
+    if (headMessage) {
+      const moved = pageRows && headMessage === previousHead && previousBoundary >= 0 ? previousBoundary + pageRows.length : -1;
+      boundary = moved >= 0 && rows[moved]?.messageID === headMessage ? moved : -1;
+      for (let index = 0; boundary < 0 && index < rows.length; index++) if (rows[index]!.messageID === headMessage) boundary = index;
+    }
+    previousHead = headMessage;
     const same = (left: StreamItem[], right: StreamItem[]) =>
       left.length === right.length && left.every((item, index) => item === right[index]);
+    // A page of older history moves the live head's boundary by the rows it adds and leaves the head as it was.
+    const kept = pageRows !== undefined && boundary === previousBoundary + pageRows.length && resolveEnd <= boundary;
     let tail: StreamItem[];
-    if (boundary === previousBoundary && rowPrefix >= boundary) {
+    if (kept) {
+      tail = changedItems.concat(snapshot.items.slice(resolveEnd - pageRows.length));
+      if (same(tail, snapshot.items)) tail = snapshot.items;
+      else madeInFront(tail, snapshot.items, resolveEnd - pageRows.length, resolveEnd);
+    } else if (boundary === previousBoundary && rowPrefix >= boundary) {
       tail = snapshot.items;
     } else {
       tail = [];
@@ -1013,7 +1134,7 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
       if (same(tail, snapshot.items)) tail = snapshot.items;
     }
     let head: StreamItem[];
-    if (boundary === previousBoundary && rowPrefix === nextRows.length && previousRowsLength === nextRows.length) {
+    if (kept || (boundary === previousBoundary && rowPrefix === nextRows.length && previousRowsLength === nextRows.length)) {
       head = snapshot.head;
     } else {
       head = [];
@@ -1029,6 +1150,20 @@ export function createChatStream(sessionID: string, forkedAt?: number) {
     };
     return snapshot;
   }
+
+  /** `row`'s item, made again only when its turn is not the one it was made for. */
+  function resolveItem(row: ChatRow, next: readonly MessageInfo[], at: number): StreamItem {
+    const turn = at < next.length ? log.turnOf[at] : undefined;
+    const created = at < next.length && !isForkNotice(next[at]!, sessionID) ? next[at]!.time.created : 0;
+    let cached = itemCache.get(row);
+    if (!cached || cached.turnId !== turn) {
+      chatStreamWork.itemsMade += 1;
+      cached = { turnId: turn, item: streamItem(row, created, turn) };
+      itemCache.set(row, cached);
+    }
+    return cached.item;
+  }
+
   return {
     /** Projects `next` (cheap when nothing changed). */
     update,

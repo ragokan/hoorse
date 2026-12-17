@@ -5,7 +5,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { COMPACT_PHONE_HEADER_HEIGHT } from "../../../app/constants";
 import { warmUp } from "../../../testing/warm-up";
-import { fixtureIds } from "../../../core/fixtures";
+import { FOLDERS, fixtureIds } from "../../../core/fixtures";
 import { LONG_REPLY_END, MEDIA_IMAGES, TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
 import { compactToolImageTile } from "../../timeline/logic/tool-image-tile";
 import { FLOATING_HEADER_FADE_OVERHANG } from "../header";
@@ -17,7 +17,7 @@ const FIXTURE_KEY = "@hoorse:dev/session-fixture";
 const DRAWER_PROBE_KEY = "@hoorse:dev/session-drawer-probe";
 const DOWNLOADS_KEY = "@hoorse:dev/session-downloads";
 const DOWNLOADS_RECORD_KEY = "@hoorse:dev/session-downloads-record";
-const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const ANDROID = { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
 const IPAD_PORTRAIT = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
 const IPAD_LANDSCAPE = { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
 const IPAD_SPLIT = { platform: "ios" as const, width: 375, height: 1194, safeArea: { top: 24, bottom: 20 } };
@@ -28,12 +28,15 @@ const LAST_PROMPT = "text:Finish the loop conversion and run the whole suite.";
 await warmUp(ENTRY, { ...ANDROID, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
 await warmUp(TIMELINE_ENTRY, ANDROID);
 
-async function openSession(size: Size, sessionId: string = fixtureIds.longTimeline): Promise<App> {
-  const app = await open(ENTRY, { ...size, storage: { [ROUTE_KEY]: sessionId } });
+async function openSession(size: Size, sessionId: string = fixtureIds.longTimeline, storage: Record<string, string> = {}): Promise<App> {
+  const app = await open(ENTRY, { clock: {}, ...size, storage: { [ROUTE_KEY]: sessionId, ...storage } });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10_000 });
   await app.waitFor("id:session-header", { timeout: 10_000 });
   return app;
 }
+
+/** The phone drawer rests open: its panel is drawn, and it fades out once it settles closed. */
+const drawerOpen = (app: App) => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
 
 const box = (app: App, selector: string) => app.layout(selector)!;
 /** The last view `selector` names (`nth=` counts from the start only). */
@@ -63,7 +66,7 @@ test("android and the Mac draw the overlay bar in the transcript", async () => {
   using phone = await openSession(ANDROID);
   await phone.waitFor(LAST_PROMPT);
   expect(await overlayBars(phone)).toBe(1);
-  using mac = await open(ENTRY, { platform: "macos", width: 1100, height: 800, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
+  using mac = await open(ENTRY, { clock: {}, platform: "macos", width: 1100, height: 800, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
   await mac.waitFor(LAST_PROMPT);
   expect(await overlayBars(mac)).toBe(1);
 });
@@ -109,7 +112,7 @@ for (const size of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
 
 test("mac: a column narrower than 500 pt beside the docked side panel takes the compact header", async () => {
   const width = 1100;
-  using app = await open(ENTRY, {
+  using app = await open(ENTRY, { clock: {},
     platform: "macos",
     width,
     height: 800,
@@ -156,7 +159,7 @@ for (const size of [ANDROID, IPAD_PORTRAIT, MAC]) {
   const native = size.platform !== "macos";
   const label = native ? "Share image" : "Save image";
   test(`${size.platform} ${size.width}×${size.height}: a tool image's ${label} ${native ? "writes it to the data folder and opens the share sheet" : "saves it into Downloads with a toast"}`, async () => {
-    using app = await open(ENTRY, {
+    using app = await open(ENTRY, { clock: {},
       ...size,
       storage: {
         [ROUTE_KEY]: TIMELINE_FIXTURE_IDS.media,
@@ -208,6 +211,27 @@ test("android: the compact menu is a sheet titled Agent actions; Archive leaves 
   await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
 });
 
+test("android: archiving the open session from the phone drawer keeps the drawer open on its archive draft", async () => {
+  using app = await openSession(ANDROID, fixtureIds.idle, { "@hoorse:dev/session-sidebar": "1" });
+  await app.waitFor("id:session-composer");
+  await app.press("id:header-menu-button");
+  await app.waitFor("id:sidebar-session-row-" + fixtureIds.idle, { timeout: 10_000 });
+  await app.wait(300);
+  expect(drawerOpen(app)).toBe(true);
+  await app.press("id:sidebar-session-kebab-" + fixtureIds.idle);
+  await app.waitFor("id:sidebar-workspace-menu-archive-" + fixtureIds.idle);
+  await app.press("id:sidebar-workspace-menu-archive-" + fixtureIds.idle);
+  // The archive exit replaces the open session with its project's new-session draft behind the drawer.
+  await app.waitFor("id:sidebar-session-row-" + fixtureIds.idle, { state: "gone", timeout: 10_000 });
+  await app.waitUntil(() => (app.storage()["@hoorse:app/last-route"] ?? "").includes('"draftId":"archive-'), { timeout: 10_000 });
+  await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
+  await app.wait(400);
+  const last = JSON.parse(app.storage()["@hoorse:app/last-route"]!) as { kind: string; hostId: string; folder?: string; draftId?: string };
+  expect([last.kind, last.hostId, last.folder]).toEqual(["new", "local", FOLDERS.aurora]);
+  expect(last.draftId).toMatch(/^archive-/);
+  expect(drawerOpen(app)).toBe(true);
+});
+
 test("ios iPad: the wide menu has no sheet title and no Archive", async () => {
   using app = await openSession(IPAD_PORTRAIT, fixtureIds.idle);
   await app.waitFor("id:session-composer");
@@ -246,7 +270,7 @@ test("android: a running edit awaiting permission shows its proposed diff in the
 });
 
 test("mac: a running edit awaiting permission shows its proposed diff under its row", async () => {
-  using app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
+  using app = await open(ENTRY, { clock: {}, ...MAC, storage: { [ROUTE_KEY]: fixtureIds.longTimeline } });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10_000 });
   await app.waitFor("id:permission-request-card >> id:diff-viewer", { timeout: 10_000 });
   await app.press(last(app, "id:tool-call-badge-header"));
@@ -344,14 +368,14 @@ test("android: tool images fill the column; iPad keeps OpenCode's 132 × 88 tile
 test("android and iPad render a long reply whole; the Mac caps it", async () => {
   const storage = { [ROUTE_KEY]: TIMELINE_FIXTURE_IDS.longReply, [FIXTURE_KEY]: JSON.stringify({ longReply: true }) };
   for (const size of [ANDROID, IPAD_PORTRAIT]) {
-    using app = await open(ENTRY, { ...size, storage });
+    using app = await open(ENTRY, { clock: {}, ...size, storage });
     await app.waitFor("id:assistant-message", { timeout: 10_000 });
     await app.wait(500);
     expect(app.count("id:assistant-message-capped-notice")).toBe(0);
     expect(app.count(`text:${LONG_REPLY_END}`)).toBe(1);
   }
   // The notice is below the fold: it is counted in the tree, not waited for on screen.
-  using mac = await open(ENTRY, { platform: "macos", width: 1200, height: 800, storage });
+  using mac = await open(ENTRY, { clock: {}, platform: "macos", width: 1200, height: 800, storage });
   await mac.waitFor("id:assistant-message", { timeout: 10_000 });
   await mac.waitUntil(() => mac.count("id:assistant-message-capped-notice") === 1, { timeout: 10_000 });
   expect(mac.count(`text:${LONG_REPLY_END}`)).toBe(0);
@@ -457,7 +481,7 @@ test("android: a code block takes the theme's Monokai Pro code colours", async (
 });
 
 test("macOS: a code block takes another theme's code colours", async () => {
-  using mac = await open(TIMELINE_ENTRY, {
+  using mac = await open(TIMELINE_ENTRY, { clock: {},
     platform: "macos",
     width: 1100,
     height: 900,

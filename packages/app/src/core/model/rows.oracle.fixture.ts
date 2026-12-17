@@ -348,13 +348,19 @@ function subagentMarker(message: SyntheticMessage): ChatRow | undefined {
   };
 }
 
-function automationMarker(message: UserMessage) {
+/** OpenCode 2.6.0 delivers an automation's prompt as a synthetic message; it reads as the prompt it was before. */
+export function isAutomationWake(message: MessageInfo): message is SyntheticMessage {
+  return message.type === "synthetic" && message.metadata?.source === "automation";
+}
+
+function automationMarker(message: UserMessage | SyntheticMessage) {
   // OpenCode 2.3.1 records `automation`; transcripts from older schedules keep `schedule`.
   const info = (message.metadata?.automation ?? message.metadata?.schedule) as Record<string, unknown> | undefined;
   if (!info || typeof info !== "object" || Array.isArray(info)) return;
   if (typeof info.id !== "string" || !info.id.trim()) return;
   if (typeof info.run !== "number" || !Number.isSafeInteger(info.run) || info.run < 1) return;
-  const owned = info.name === POOL_RESUME_NAME && message.text === POOL_RESUME_PROMPT && !message.files?.length;
+  const files = message.type === "user" ? message.files : undefined;
+  const owned = info.name === POOL_RESUME_NAME && message.text === POOL_RESUME_PROMPT && !files?.length;
   const name = typeof info.name === "string" ? info.name.trim() : "";
   let label = "Automation";
   if (name) label += `: ${name}`;
@@ -378,7 +384,7 @@ function peerMarker(message: SyntheticMessage): ChatRow | undefined {
 
 function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
   const rows: ChatRow[] = [];
-  if (message.type === "synthetic") {
+  if (message.type === "synthetic" && !isAutomationWake(message)) {
     const marker = peerMarker(message) ?? subagentMarker(message) ?? shellMarker(message) ?? mediaMarker(message);
     return marker ? [marker] : [];
   }
@@ -393,8 +399,9 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
     });
     return rows;
   }
-  if (message.type === "user") {
+  if (message.type === "user" || message.type === "synthetic") {
     const automation = automationMarker(message);
+    const files = message.type === "user" ? message.files : undefined;
     if (automation?.compact)
       return [
         {
@@ -414,12 +421,12 @@ function rowsForMessage(message: MessageInfo, ending?: IdleMessage): ChatRow[] {
         timestamp: message.time.created,
         ...(automation ? { automationLabel: automation.label } : {}),
         ...(message.metadata ? { metadata: message.metadata } : {}),
-        ...(message.files?.length
+        ...(files?.length
           ? {
-              images: message.files
+              images: files
                 .filter((file) => file.mime.startsWith("image/"))
                 .map((file) => ({ uri: `data:${file.mime};base64,${file.data}`, name: file.name ?? "Image" })),
-              attachments: message.files
+              attachments: files
                 .filter((file) => !file.mime.startsWith("image/"))
                 .map((file) => ({
                   type: "uploaded_file" as const,
@@ -757,24 +764,6 @@ function streamItem(row: ChatRow, created: number, turnId: string | undefined): 
         },
       };
   }
-}
-
-/** The composer's live tracks: the latest todo list and the background shells still running. */
-export function composerTracks(items: readonly StreamItem[]) {
-  let tasks: TodoEntry[] | undefined;
-  const shells = new Map<string, { id: string; command: string }>();
-  for (const item of items) {
-    if (item.kind === "todo_list") tasks = item.items;
-    if (item.kind !== "tool_call" || item.payload.source !== "agent") continue;
-    const { metadata, detail } = item.payload.data;
-    if (detail.type !== "shell" || typeof metadata?.shellID !== "string") continue;
-    if (metadata.source === "shell") {
-      shells.delete(metadata.shellID);
-      continue;
-    }
-    if (metadata.status === "running") shells.set(metadata.shellID, { id: metadata.shellID, command: detail.command });
-  }
-  return { tasks, shells: [...shells.values()] };
 }
 
 function liveHeadBoundary(

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { startService } from "./fixture-service.js";
+import type { Fixture } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
@@ -16,8 +17,10 @@ import {
   settled,
 } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
 async function launchChild(
-  service: Awaited<ReturnType<typeof startService>>,
+  service: Fixture,
   parentID: string,
   description: string,
   extra: Record<string, unknown> = {},
@@ -32,11 +35,7 @@ async function launchChild(
   return childTitled(service, parentID, description);
 }
 
-async function archiveThroughTool(
-  service: Awaited<ReturnType<typeof startService>>,
-  parentID: string,
-  sessionID: string,
-) {
+async function archiveThroughTool(service: Fixture, parentID: string, sessionID: string) {
   const inspection = toolValue(
     await callTool(service.client, parentID, "subagent_archive", { sessionID }),
   );
@@ -47,7 +46,7 @@ async function archiveThroughTool(
 }
 
 test("follow-ups queue behind idle work, steer into running work and refuse what they must", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchChild(service, parent.id, "Follow-up child");
@@ -107,12 +106,12 @@ test("follow-ups queue behind idle work, steer into running work and refuse what
       JSON.stringify(await service.client.session.context({ sessionID: sibling.id })),
     ).not.toContain("Not yours");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("an archived parent cannot send to its children", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchChild(service, parent.id, "Orphaned child");
@@ -136,12 +135,12 @@ test("an archived parent cannot send to its children", async () => {
       JSON.stringify(await service.client.session.context({ sessionID: child.id })),
     ).not.toContain("Too late");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a refused send leaves an automatically archived child archived", async () => {
-  const service = await startService({ subagentDepth: 1, autoArchiveAfterMs: 500 });
+  const service = await shared({ subagentDepth: 1, autoArchiveAfterMs: 500 });
   try {
     const parent = await rootSession(service);
     const child = await launchChild(service, parent.id, "Archived by timer");
@@ -174,12 +173,12 @@ test("a refused send leaves an automatically archived child archived", async () 
     expect(modelRequests(service, "worker")).toBe(before + 1);
     expect(await archivedAt()).toBeUndefined();
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("failed and cancelled children report their own state and remain readable", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const notifying = (description: string, extra: Record<string, unknown> = {}) =>
@@ -228,12 +227,12 @@ test("failed and cancelled children report their own state and remain readable",
     );
     expect(status).toMatchObject({ running: false, session: { outcome: "failed" } });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 120_000);
 
 test("a continuation's edge supersedes its launch's and announces the change", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   const events: string[] = [];
   const stop = new AbortController();
   try {
@@ -290,12 +289,21 @@ test("a continuation's edge supersedes its launch's and announces the change", a
     expect(await childrenOf(service, parent.id)).toHaveLength(1);
   } finally {
     stop.abort();
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("no archive or stop path leaves an archived or finished session marked running", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
+  // A running child stays running until the test lets its reply go, not for a stretch of time: on a loaded host
+  // the first tool calls took longer than a 2 s delay, the turn ended before the archive, and the queued
+  // follow-up then ran as it should (a second model request).
+  const releases: (() => void)[] = [];
+  const slowTurn = () => {
+    const gate = Promise.withResolvers<void>();
+    releases.push(gate.resolve);
+    return { text: "Slow", responseGate: gate.promise };
+  };
   try {
     const parent = await rootSession(service);
     const idleAfter = async (ms = 0) => {
@@ -304,9 +312,10 @@ test("no archive or stop path leaves an archived or finished session marked runn
     };
 
     // Archive a running child that has a queued follow-up: nothing may start behind the archive.
-    scriptNext(service, "worker", { text: "Slow", delayMs: 2000 });
+    scriptNext(service, "worker", slowTurn());
     const running = await launchChild(service, parent.id, "Running with queue");
     await eventually(async () => expect(await activeIDs(service)).toEqual([running.id]));
+    await eventually(async () => expect(modelRequests(service, "worker")).toBe(1));
     await callTool(service.client, parent.id, "subagent_send", {
       sessionID: running.id,
       prompt: "Queued behind the archive",
@@ -324,7 +333,7 @@ test("no archive or stop path leaves an archived or finished session marked runn
       (await service.client.session.get({ sessionID: running.id })).time.archived,
     ).toBeNumber();
 
-    scriptNext(service, "worker", { text: "Slow", delayMs: 2000 });
+    scriptNext(service, "worker", slowTurn());
     const cancelled = await launchChild(service, parent.id, "Cancel then archive");
     await eventually(async () => expect(await activeIDs(service)).toEqual([cancelled.id]));
     await callTool(service.client, parent.id, "subagent_cancel", { sessionID: cancelled.id });
@@ -343,7 +352,7 @@ test("no archive or stop path leaves an archived or finished session marked runn
     // Archive a whole tree whose child is still running.
     {
       const root = await rootSession(service);
-      scriptNext(service, "worker", { text: "Slow", delayMs: 2000 });
+      scriptNext(service, "worker", slowTurn());
       const child = await launchChild(service, root.id, "Working child");
       await eventually(async () => expect(await activeIDs(service)).toContain(child.id));
       await archiveTree(service, root.id);
@@ -354,14 +363,15 @@ test("no archive or stop path leaves an archived or finished session marked runn
         expect((await service.client.session.get({ sessionID: id })).time.archived).toBeNumber();
     }
   } finally {
-    await service.close();
+    for (const release of releases) release();
+    await shared.release(service);
   }
 }, 180_000);
 
 test("a parent woken by its cancelled child during an archive is stopped again once archived", async () => {
   // Native tells the parent when its running child is interrupted, even an already-archived
   // parent, and the wake can start after the archive's own interrupt of that parent.
-  const service = await startService({ subagentDepth: 1, skipSecondInterrupt: true });
+  const service = await shared({ subagentDepth: 1, skipSecondInterrupt: true });
   try {
     const parent = await rootSession(service);
     scriptNext(service, "worker", { text: "Slow", delayMs: 5000 });
@@ -377,12 +387,12 @@ test("a parent woken by its cancelled child during an archive is stopped again o
     await Bun.sleep(1000);
     expect(await activeIDs(service)).toEqual([]);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("automatic archive takes a finished subtree and waits for pending input", async () => {
-  const service = await startService({ subagentDepth: 2, autoArchiveAfterMs: 700 });
+  const service = await shared({ subagentDepth: 2, autoArchiveAfterMs: 700 });
   try {
     const root = await rootSession(service);
     const archivedAt = async (id: string) =>
@@ -447,13 +457,13 @@ test("automatic archive takes a finished subtree and waits for pending input", a
     expect((await archiveThroughTool(service, root.id, ordinary.id)).status).toBe("completed");
     expect(await archivedAt(ordinary.id)).toBeNumber();
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 120_000);
 
 test("a notifying continuation through the subagent tool reports every turn", async () => {
   // Native reports both tool continuations and direct parent sends on every idle.
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     scriptNext(service, "worker", { text: "First answer" });
@@ -483,6 +493,6 @@ test("a notifying continuation through the subagent tool reports every turn", as
       await settled(service, parent.id);
     }
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);

@@ -11,8 +11,9 @@
 // outline and the prompt jump picker (chat-outline/), tool image mosaics
 // (`renderToolImages`) and the image lightbox.
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, List, type ListRef, reduceMotion, signal, untracked, View } from "nsh";
-import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, touchPrimaryPointer, usePageShown, usePaneFocus } from "../../../app";
+import { appLifecycle, chatColumnSidePadding, isAndroid, isCompact, isDesktop, isIOS, isNative, PHONE_TRANSCRIPT_TEXT_INSET, usePageShown, usePaneFocus } from "../../../app";
 import { createChatStream, sameElements, type SessionTimeline } from "../../../core/index";
+import { frontChange } from "../../../core/model/prepend";
 import { appearanceSettings, chatWidthMax } from "../../../ui/appearance";
 import { CHROMIUM_WHEEL_LINE, SCROLLBAR_THEME } from "../../../ui/controls/layout";
 import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
@@ -22,13 +23,13 @@ import { revealTextRange } from "../../../ui/controls/text-range";
 import { Icon } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
 import type { GroupableItem } from "../logic/grouping";
-import { layoutStream, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
+import { createStreamLayout, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
 import type { ReadingRowReplacements } from "../logic/reading-anchor";
 import { isQuestionCard } from "../logic/question-model";
 import { createStreamPresentation, type StreamPresentation } from "../logic/stream-presentation";
 import { WEB_STREAM_STRATEGY } from "../logic/stream-strategy";
 import { isAgentMessageRow, type StreamItem, type ToolCallItem } from "../logic/stream-types";
-import { deriveStreamTurnTiming } from "../logic/turn-time";
+import { createStreamTurnTiming } from "../logic/turn-time";
 import { Pressable } from "../../../ui/controls/pressable";
 import { TimelineContext, type DisclosureHoldRequest, type TimelineEnvironment, useTimeline } from "../view-state";
 import { resolveAssistantTurnForkBoundary } from "../logic/turn-boundary";
@@ -115,9 +116,9 @@ const COLUMN = "w-full max-w-(--content-max-width) self-center";
 /** The scroll-to-bottom button keeps at least this far from the list's bottom (`resolveBottomOverlayControlOffset`). */
 const SCROLL_TO_BOTTOM_OFFSET = 16;
 /** Its disc: 40 with 2 pt of hit slop on compact phones, 44 on wide touch screens and 32 with a pointer. */
-const jumpButtonSize = () => (isCompact() ? 40 : touchPrimaryPointer ? 44 : 32);
-const jumpButtonClass = () => (isCompact() ? "size-[40px]" : touchPrimaryPointer ? "size-11" : "size-8");
-const jumpButtonGlyph = () => (touchPrimaryPointer ? (isCompact() ? 18 : 20) : 16);
+const jumpButtonSize = () => (isCompact() ? 40 : isNative ? 44 : 32);
+const jumpButtonClass = () => (isCompact() ? "size-[40px]" : isNative ? "size-11" : "size-8");
+const jumpButtonGlyph = () => (isNative ? (isCompact() ? 18 : 20) : 16);
 /** Pending cards that end the transcript keep the track pills' clearance above the composer or its pills, like the composer's dock slot. */
 const DOCK_GAP = COMPOSER_PILL_CLEARANCE;
 
@@ -148,7 +149,7 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
   if (question) {
     return <QuestionAnswerCard detail={(props.item().payload.data as { detail: Parameters<typeof QuestionAnswerCard>[0]["detail"] }).detail} />;
   }
-  // Only a needs_user call can become the Needs you block (section 9.6). Every other call returns the generic row
+  // Only a needs_user call can become the Needs You block (section 9.6). Every other call returns the generic row
   // directly: a wrapping <If> re-evaluates on every streamed chunk (the row's item is handed over as a new object)
   // and remounts the row, and an opened tool group's calls with it.
   if (!untracked(() => isNeedsUserItem(props.item()))) {
@@ -516,12 +517,6 @@ export interface AgentStreamController {
 
 export interface AgentStreamViewProps {
   env: TimelineEnvironment;
-  /**
-   * Tappable starting points in place of the empty line while they show (the session's empty starters:
-   * an empty, writable draft). `shown` false is the plain line. The overlay takes presses only while
-   * they show; otherwise it stays click-through, as the line always was.
-   */
-  emptyStarters?: { shown: () => boolean; render: () => JSX.Element };
   testID?: string;
   /** Receives the stream's controller once it mounts. */
   controller?: (controller: AgentStreamController) => void;
@@ -619,7 +614,9 @@ export function AgentStreamView(props: AgentStreamViewProps) {
       isTurnActive: running(),
     }),
   );
-  const timing = computed(() => deriveStreamTurnTiming({ isTurnActive: running(), tail: presentation().tail, head: presentation().head }).byItemId);
+  const deriveTiming = createStreamTurnTiming();
+  const layoutStream = createStreamLayout();
+  const timing = computed(() => deriveTiming({ isTurnActive: running(), tail: presentation().tail, head: presentation().head }).byItemId);
   const layout = computed(() =>
     layoutStream({
       strategy: WEB_STREAM_STRATEGY,
@@ -637,7 +634,14 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     const head = layout().liveHead;
     if (shown && shown.history === history && sameElements(shown.head, head)) return shown.rows;
     const next = head.length === 0 ? history : [...history, ...head];
-    if (shown && shown.rows[0]?.item.id !== next[0]?.item.id) keepRunKeys(shown.rows, presentation().readingRowReplacements);
+    if (shown && shown.rows[0]?.item.id !== next[0]?.item.id) {
+      // A page of older history changes the first rows of the history only; the rows after them are the ones the reader had.
+      const front = frontChange(shown.history, history);
+      keepRunKeys(
+        front ? [...shown.rows.slice(0, front.previousFront), ...shown.rows.slice(shown.history.length)] : shown.rows,
+        presentation().readingRowReplacements,
+      );
+    }
     shown = { history, head, rows: next };
     return next;
   });
@@ -696,7 +700,6 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const footerShown = () => props.footer?.shown() ?? false;
   // Empty only when there is nothing at the tail either (no turn footer, no pending card).
   const empty = () => ready() && rows().length === 0 && !running() && !layout().auxiliaryTurnFooter && !requestsShown();
-  const startersShown = () => props.emptyStarters?.shown() ?? false;
   // The empty state is centred in the stream, which the keyboard lifts (`keyboardLift`). It follows the lift, but never
   // above the header's inset: rendered, its top is min(lift, topOverlayInset). Keyboard down, that is 0, as it was.
   const emptyStateTop = () => {
@@ -711,7 +714,10 @@ export function AgentStreamView(props: AgentStreamViewProps) {
   const pagination = signal(createHistoryStartPaginationState());
   // offsetY: the distance from the history's start (historyStartDistance); endDistance: from the transcript's end
   // (transcriptEndDistance). Both read the same far from their end, so a scroll there writes nothing.
-  const metrics = signal({ offsetY: 0, viewportHeight: 0, endDistance: 0 });
+  // `offsetKey`: the progress key the offset was read at. A page that lands prepends rows above the viewport and the list
+  // keeps the reader's place by moving the offset, which no scroll event reports until the next frame; until one does,
+  // the offset is the one from before the page and says nothing about where the reader is now.
+  const metrics = signal({ offsetY: 0, offsetKey: "", viewportHeight: 0, endDistance: 0 });
   // A resize of the list's viewport (the keyboard, the composer lane leaving fullscreen) can leave
   // the offset where it was while the viewport regrows: the tail, and a docked pending card with it,
   // sinks below the lane. While the reader was at the tail, re-pin to the end after the resize.
@@ -731,7 +737,9 @@ export function AgentStreamView(props: AgentStreamViewProps) {
     // The List reports no content height until it scrolls, and a short chat never scrolls: the
     // rows are underfilled exactly when every loaded row is viewable at once.
     return {
-      distanceFromHistoryStart: historyStartDistance(m.offsetY),
+      // An offset from before the last page landed counts as away from the start: reading it as the start loaded a
+      // page after every page (the whole history at once from a host that answers at once), however far the list had moved.
+      distanceFromHistoryStart: historyStartDistance(m.offsetKey === progressKey() ? m.offsetY : Infinity),
       hasOlderHistory: timeline.hasOlder(),
       isLoadingOlderHistory: timeline.loadingOlder(),
       isReady: ready() && !restoring() && m.viewportHeight > 0,
@@ -1463,9 +1471,10 @@ export function AgentStreamView(props: AgentStreamViewProps) {
             // commit runs per scroll frame.
             const resized = m.viewportHeight > 0 && event.size.height !== m.viewportHeight;
             const offsetY = historyStartDistance(event.offset.y);
+            const offsetKey = untracked(progressKey);
             const endDistance = transcriptEndDistance(event.contentSize.height, event.size.height, event.offset.y);
-            if (m.offsetY !== offsetY || m.viewportHeight !== event.size.height || m.endDistance !== endDistance)
-              metrics.set({ offsetY, viewportHeight: event.size.height, endDistance });
+            if (m.offsetY !== offsetY || m.offsetKey !== offsetKey || m.viewportHeight !== event.size.height || m.endDistance !== endDistance)
+              metrics.set({ offsetY, offsetKey, viewportHeight: event.size.height, endDistance });
             sendFollow = sendFollowReachedEnd(sendFollow, endDistance);
             if (resized && wasNearBottom) repinToTail();
             onReadingScroll(event.size.height);
@@ -1525,15 +1534,10 @@ export function AgentStreamView(props: AgentStreamViewProps) {
           </View>
         </If>
         <If when={empty()}>
-          <View class="absolute inset-x-0 bottom-0 items-center justify-center py-12" style={{ top: emptyStateTop(), pointerEvents: startersShown() ? "box-none" : "none" }} testID="agent-stream-empty">
-            <If when={startersShown()}>
-              {() => props.emptyStarters!.render()}
-            </If>
-            <If when={!startersShown()}>
-              <UiText size="base" color="foreground-muted" class="text-center" testID="agent-stream-empty-text">
-                Start chatting with this agent...
-              </UiText>
-            </If>
+          <View class="absolute inset-x-0 bottom-0 items-center justify-center py-12" style={{ top: emptyStateTop(), pointerEvents: "none" }} testID="agent-stream-empty">
+            <UiText size="base" color="foreground-muted" class="text-center" testID="agent-stream-empty-text">
+              Welcome!
+            </UiText>
           </View>
         </If>
         <If when={railShown()}>

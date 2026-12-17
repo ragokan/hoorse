@@ -14,14 +14,12 @@ import { OpenCodeServiceSection } from "../host-settings/opencode-section";
 import { DeviceHostPage, DeviceHostsSection } from "./pages";
 import { registerHostsSurface } from "./host-picker";
 
-export { AddHostDialogs, openAddHost, closeAddHost } from "./add-host";
-export { configureHostProber, HostProbeError, HostSaveError, probeAndUpsertDirectConnection, type HostProber } from "./probe";
+export { openAddHost } from "./add-host";
+export { configureHostProber } from "./probe";
 export { HostStatusDot } from "./HostStatusDot";
-export { activeConnectionLabel, closeHostsSurface, HostsSurface, openHostsSurface } from "./host-picker";
-export { HostBadge, DeviceHostPage, DeviceHostsSection, renameHost, setClientVersionForCompare, SettingsInfoTip } from "./pages";
+export { HostBadge } from "./pages";
 /** Host appearance is core's now (`core.registry.appearance(id)`, `setHostColor`, `setHostBadgeDisplay`). */
-export { resolveHostBadgeDisplay, type HostAppearance, type HostBadgeDisplay, type HostColor } from "../../core";
-export { hostLabel, hostAddress, sortedHosts, formatConnectionStatus } from "./model";
+export { hostLabel, sortedHosts } from "./model";
 
 /** Saved hosts: the list, local daemon and local OpenCode status; with a host, that host's page. */
 export function SavedHostsPage(props: { hostId?: string }) {

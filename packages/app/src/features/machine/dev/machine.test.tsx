@@ -4,7 +4,7 @@ import { type App, expect, open, test } from "nsh/test";
 import { DEVBOX_ID, REFUSED, TIMED_OUT } from "./Entry";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { platform: "macos" as const, width: 1200, height: 800, clock: {} };
 const at = (storage: Record<string, string> = {}) => ({ ...WINDOW, storage });
 
 test("a live snapshot: header, metadata, rings and apps", async () => {

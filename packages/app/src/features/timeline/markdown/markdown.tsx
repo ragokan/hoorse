@@ -16,12 +16,11 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { weightClass } from "../../../ui/design/weights";
+import { weightClass, weightValue } from "../../../ui/design/weights";
 import { chatBodyWeightClass, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
 import { hasDesktopOpenBridge, isNative } from "../../../app";
-import { touchPrimaryPointer } from "../../../app/platform/form-factor";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { useOptionalTimeline } from "../view-state";
 import { BlockCopyButton, FIND_MARK_CLASS, hasFencedCodeBlock, prepareCodeBlocks } from "./code-block";
@@ -59,7 +58,7 @@ const BLOCK_GAP_CLASS = "gap-2";
 /** TextView's built-in copy action over each code block ("Copy code", the port's block button label). */
 const CODE_BLOCK_ACTIONS = [{ id: "copy", label: "Copy code" }];
 /** A code block's padding (the mockup's `.cb`): 11 × 14 pointer, 10 × 12 wide touch, 8 × 10 on compact phones. */
-const CODE_BLOCK_PADDING = touchPrimaryPointer ? "px-[10px] py-2 md:px-3 md:py-[10px]" : "px-[14px] py-[11px]";
+const CODE_BLOCK_PADDING = isNative ? "px-[10px] py-2 md:px-3 md:py-[10px]" : "px-[14px] py-[11px]";
 /** A quote is a bare rule with its text 12 in: 2 above and below, nothing after. */
 const QUOTE_PADDING = { paddingLeft: 12, paddingRight: 0, paddingTop: 2, paddingBottom: 2 };
 /** The desktop quote keeps a gutter for the copy control: small frame 20 + glyph inset 12. */
@@ -232,7 +231,7 @@ interface Typography {
   colorClass: string;
   /** The root's weight, when the text has one of its own (the question's book); else the text's regular. */
   weightClass?: string;
-  /** One weight step (50) heavier (the session stream asks): body book, headings and strong extrabold; code stays regular. */
+  /** One weight step (50) heavier (the session stream asks): body book, code stays regular; headings and strong stay bold (600, the heaviest weight there is). */
   heavier: boolean;
 }
 
@@ -314,7 +313,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     root: cx(text, t.colorClass, t.weightClass, BLOCK_GAP_CLASS, "selection:bg-terminal-selection-background"),
     paragraph: text,
     // 6 over the block gap puts a heading 14 under what precedes it.
-    heading: cx("mt-[6px]", weightClass(t.heavier ? "extrabold" : "bold")),
+    heading: cx("mt-[6px]", weightClass("bold")),
     heading6: "text-foreground-muted",
     list: cx(text, "gap-[2px]"),
     unorderedList: bullet,
@@ -336,7 +335,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     code,
     // Inline code in a heading, bold text or a table header (code-weight.ts): the same, at that bolder weight.
     keyboard: code,
-    strong: weightClass(t.heavier ? "extrabold" : "bold"),
+    strong: weightClass("bold"),
     // Find in chat's mark (the `highlight` parts markDocumentOccurrence draws in).
     highlight: FIND_MARK_CLASS,
     link: "text-accent-bright no-underline hover:underline",
@@ -348,7 +347,7 @@ function partClasses(t: Typography, codeInherits = true): TextViewClasses {
     tableRow: "bg-surface0",
     tableHead: "bg-surface2",
     tableCell: cx(text, "border-table-grid px-3 py-2"),
-    tableHeaderCell: cx(t.sizeClass, weightClass(t.heavier ? "extrabold" : "bold"), "text-foreground"),
+    tableHeaderCell: cx(t.sizeClass, weightClass("bold"), "text-foreground"),
     rule: "my-0 border-t border-border",
     image: "rounded-(--radius-legacy-8)",
     // GitHub alerts: NSH draws the box, glyph and title. The box takes the app's surface, and each kind its theme tint.
@@ -370,8 +369,9 @@ function partStyles(t: Typography): TextViewStyles {
     // reply, a plain indented block) draws its code in a horizontal scroll, where a long line keeps one row, and so wraps in the
     // column as a fence's `wrap` does (prepareCodeBlocks) instead of jumping when the reply settles.
     codeBlockCode: { ...codeTextStyle(), lineHeight: lineHeightOf(appearanceSettings().codeFontSize, "code"), width: "100%" },
-    // Code in a heading, bold text or a table header inherits their weight, as the browser's `code` does (code-weight.ts).
-    keyboard: { fontFamily: codeFontStyle().fontFamily },
+    // Code in a heading, bold text or a table header draws their weight, bold (600): the browser's `code` inherits it, and the native
+    // engines would take their own bold face (700) for a run in bold, so it is set here (code-weight.ts).
+    keyboard: { fontFamily: codeFontStyle().fontFamily, fontWeight: `${weightValue("bold")}` },
     heading1: heading(t.headingSizes.h1),
     heading2: heading(t.headingSizes.h2),
     heading3: heading(t.headingSizes.h3),

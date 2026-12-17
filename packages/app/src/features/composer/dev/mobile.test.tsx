@@ -6,8 +6,8 @@ import { composerToolbarGeometry } from "../logic/geometry";
 
 const ENTRY = "./Entry.tsx";
 const SESSION = "../../session/dev/Entry.tsx";
-const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
-const IPAD = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } };
+const PHONE = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 }, clock: {} };
+const IPAD = { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 }, clock: {} };
 const ROUTE = "@hoorse:dev/composer-route";
 const INPUT = "id:message-input";
 const SHORT_PLACEHOLDER = "text:Message, @files, $skills, /commands";

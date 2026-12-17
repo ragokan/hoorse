@@ -1,6 +1,6 @@
-// A needs_user item in session metadata gives the sidebar row the same attention a pending
+// A needs_user item in a root session's metadata gives the sidebar row the same attention a pending
 // question does: the session and its ancestors in the rollup read needs_input, and the row clears
-// when the item resolves. Fixture sessions only.
+// when the item resolves. A subagent's stored item marks nothing. Fixture sessions only.
 import { describe, expect, test } from "nsh/test";
 import { WORK_KEY, type WorkNeed } from "@hoorse/protocol/work";
 import { createFixtureCore, fixtureIds, fixtureTransport, FOLDERS } from "../fixtures";
@@ -54,9 +54,9 @@ describe("needs_user attention in the sidebar", () => {
     await until(() => host.sessionBucket(target) === "needs_input", "the needs_user attention");
     expect(host.sessionNeedsInput(target)).toBe(true);
     expect(host.sessionStatusModel(target).bucket).toBe("needs_input");
-    expect(host.sessionStatusModel(target).label).toBe("Needs input");
+    expect(host.sessionStatusModel(target).label).toBe("Needs You");
     await until(() => model.bucket(row(model, target)!) === "needs_input", "the row's rolled-up bucket");
-    expect(model.model(row(model, target)!).label).toBe("Needs input");
+    expect(model.model(row(model, target)!).label).toBe("Needs You");
     // Exactly the model a pending question produces on this fixture.
     expect(host.sessionStatusModel(target)).toEqual(host.sessionStatusModel(fixtureIds.needsAnswer));
 
@@ -65,7 +65,7 @@ describe("needs_user attention in the sidebar", () => {
     await until(() => host.sessionBucket(target) === "idle", "the resolved row");
     expect(host.sessionNeedsInput(target)).toBe(false);
     await until(() => model.bucket(row(model, target)!) === "idle", "the cleared row");
-    // A resolved status group no longer lists it under Needs input.
+    // A resolved status group no longer lists it under Needs You.
     await until(() => {
       const groups = model.statusGroups();
       const needsInput = groups.find((group) => group.key === "needs_input");
@@ -78,7 +78,7 @@ describe("needs_user attention in the sidebar", () => {
     core.dispose();
   });
 
-  test("a subagent's needs_user item stays on its own row; its permission still rolls up to the parent's row and group", async () => {
+  test("a subagent's stored needs_user item marks nothing; its permission still rolls up to the parent's row and group", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
     const parent = fixtureIds.parent;
@@ -97,18 +97,19 @@ describe("needs_user attention in the sidebar", () => {
       return rollupBuckets(core.hosts(), [sidebarRowSource(node)]).get(sidebarRowSource(node));
     };
 
-    // The need lives on the child's own record: the child's row shows it; the parent's row and group do not.
+    // A subagent has no Work card to dismiss a need from, so one it filed before (on its own record) marks neither
+    // its row nor the parent's row and group.
+    const childBucket = host.sessionBucket(child);
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
-    await until(() => host.sessionBucket(child) === "needs_input", "the child's attention");
-    expect(host.sessionStatusModel(child).bucket).toBe("needs_input");
-    expect(treeBucket(child)).toBe("needs_input");
+    await until(() => (host.session(child)?.metadata as { [WORK_KEY]?: unknown } | undefined)?.[WORK_KEY] !== undefined, "the child's record");
+    expect(host.sessionBucket(child)).toBe(childBucket);
+    expect(host.sessionNeedsInput(child)).toBe(false);
+    expect(treeBucket(child)).not.toBe("needs_input");
     expect(model.bucket(row(model, parent)!)).toBe(before);
     expect(inNeedsGroup()).toBe(false);
     expect(treeBucket(parent)).toBe(before);
 
     // A permission on the child still rolls up to the parent's row, its tree node and the needs_input group.
-    fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, []) });
-    await until(() => host.sessionBucket(child) !== "needs_input", "the child's need resolved");
     fake.emit("permission.asked", { id: "per_child", sessionID: child, action: "edit", resources: [] });
     await until(() => host.sessionBucket(child) === "needs_input", "the child's permission");
     await until(() => model.bucket(row(model, parent)!) === "needs_input", "the parent's row");
@@ -120,7 +121,7 @@ describe("needs_user attention in the sidebar", () => {
     core.dispose();
   });
 
-  test("a subagent's need stays on its own row, out of its parent's row and the Dock count", async () => {
+  test("a subagent's stored need stays out of its parent's row and the Dock count; a root's own counts", async () => {
     const { core, host } = await ready();
     const fake = fixtureTransport(core);
     const parent = fixtureIds.parent;
@@ -133,8 +134,8 @@ describe("needs_user attention in the sidebar", () => {
     const rowBefore = model.bucket(row(model, parent)!);
 
     fake.emit("session.metadata.updated", { sessionID: child, metadata: metadata(child, [need("need_child")]) });
-    await until(() => host.sessionBucket(child) === "needs_input", "the child's attention");
-    expect(host.sessionStatusModel(child).bucket).toBe("needs_input");
+    await until(() => (host.session(child)?.metadata as { [WORK_KEY]?: unknown } | undefined)?.[WORK_KEY] !== undefined, "the child's record");
+    expect(host.sessionStatusModel(child).bucket).not.toBe("needs_input");
     expect(model.bucket(row(model, parent)!)).toBe(rowBefore);
     expect(dock()).toBe(before);
 

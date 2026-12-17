@@ -1,15 +1,16 @@
 # Composer triggers
 
-Three characters open three lists in the composer, on the Mac, iPad and Android.
+Four characters open four lists in the composer, on the Mac, iPad and Android.
 
-| Trigger | Lists                                                                                                 | On selection                                                       | Opens                            |
-| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------- |
-| `@`     | Files and folders of the session's directory                                                          | The path                                                           | Unless a word character precedes |
-| `$`     | Skills (`skill.list`)                                                                                 | `$<skill-id>`                                                      | At a word start, outside code    |
-| `/`     | OpenCode's registered commands and Hoorse's own: `btw`, `side`, `account`, `exit`, `clear`, `compact` | Inserts `/name` for a registered command; invokes a client command | Only at the start of the message |
+| Trigger | Lists                                                                                                 | On selection                                                       | Opens                                        |
+| ------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| `@`     | Files and folders of the session's directory                                                          | The path                                                           | Unless a word character precedes             |
+| `$`     | Skills (`skill.list`)                                                                                 | `$<skill-id>`                                                      | At a word start, outside code                |
+| `#`     | Open issues and pull requests of the GitHub repositories in the session's folder (`work.search`)      | `#<number>`, and its address joins the message on send             | At a word start, outside code, not a heading |
+| `/`     | OpenCode's registered commands and Hoorse's own: `btw`, `side`, `account`, `exit`, `clear`, `compact` | Inserts `/name` for a registered command; invokes a client command | Only at the start of the message             |
 
 A skill does not run, it attaches to the prompt, so it has its own trigger and `/` lists only what
-runs.
+runs. A `#` mention is neither: it stays in the text and the agent gets its address beside it.
 
 ## `$` skills
 
@@ -30,6 +31,50 @@ runs.
   (`skillMentionPattern`) or fill a whole inline code span. `/` hints look up commands, not skills;
   `$` hints look up skills, not commands.
 
+## `#` issues and pull requests
+
+`#671` lists the open issues and pull requests of the GitHub repositories in the session's folder and
+gives the agent the address of the one you pick.
+
+- **Trigger.** A `#` opens the list at a word start outside code, with the rules `$` has, when the
+  caret is right after it or after a letter, digit, `_` or `-`; the first character after it is a
+  letter or digit. A Markdown heading (`# Title`, up to `######`: the `#`s at a line's start, up to three
+  spaces in, then a space), `C#`, `a#b`, a URL fragment and code stay text. A New session draft has no
+  folder to read, so its `#` is text.
+- **Rows.** The list shows each item's kind glyph, number, title, a draft, merged or closed state, and
+  the repository's name when the folder holds more than one repository. Digits match the start of a
+  number and a typed whole number comes first (`#67` lists 671 and 672); words match the title.
+  Newest first, at most 30 rows. A number that is not among the open ones (a closed issue) is read on
+  its own when you type all of it.
+- **Where it runs.** The plugin reads `gh` for `work.state`, so it answers `work.search` (the list) and
+  `work.resolve` (a send's lookup), both `session.read` RPCs on the control folder. The daemon only
+  tunnels them. The app asks 180 ms after the last keystroke and cancels the read when you type on.
+  Nothing scans until the first `#`.
+- **Repositories.** A folder inside a work tree is that repository alone. Any other folder is scanned
+  as `work.state` scans it (`REPO_SCAN`: two levels, 64 checkouts, hidden folders and `node_modules`
+  skipped), keeping the checkouts with a GitHub remote, `origin` first, and each repository once. The
+  folder's list is kept 5 minutes; a stale one answers at once and refreshes in the background. One
+  search reads at most 24 repositories, six at a time, in 12 seconds, and says when it left some out.
+- **Reads.** One `gh api graphql` call per repository returns its 50 newest open issues and 50 newest
+  open pull requests, cached 30 seconds for every session of the process. A number read on its own is
+  cached 60 seconds, a missing one too. A number above a repository's newest is not read there.
+- **Without `gh`** (missing or signed out, as on Trustme) the list opens with one line saying so, and
+  the `#` stays text on send. A folder with no GitHub repository and a number nobody has say so too.
+- **On selection** the draft gets `#671` and a space, and the app remembers the address of the pick.
+  If the draft already holds a `#671` picked from another repository, the second reads
+  `owner/repo#671`, so each keeps its own address.
+- **On send** the text goes out as typed with each resolved mention followed by its address in
+  parentheses: `Fix #671 (https://github.com/acme/api/pull/671)`. The sentence stays what you wrote,
+  and the parentheses end the address where a bare URL would take the punctuation after it. A typed
+  `#N` that was not picked is looked up by `work.resolve`, waiting at most 1.5 seconds, and is linked
+  only when exactly one repository has it and every repository was read. Two repositories with the
+  number, none, a failed or slow read, and no `gh` leave it as typed. A mention in code, one already
+  followed by its address, one inside a Markdown link, and one followed by a word character
+  (`#12abc`) are left alone; a number has at most 7 digits and no leading zero. Only `https://github.com/`
+  addresses are inserted.
+- The links go in before skills are routed, so a skill's mention offsets are those of the text that is
+  sent.
+
 ## `/` commands
 
 - The list shows only at the start of the message (leading whitespace allowed, as send trims it).
@@ -46,5 +91,7 @@ runs.
 
 ## Regression checks
 
-See `packages/app/src/features/composer/dev/completions.test.tsx` for `@` and `$` completions.
+See `packages/app/src/features/composer/dev/composer.completions.test.tsx` for the `@`, `$` and `#` completions and
+`composer-logic.test.ts` for the `#` trigger and send-time links; the plugin's side is `src/work/search.test.ts` and
+`search.e2e.test.ts`.
 When testing `/compact` with a fake model, check both idle and mid-turn behavior.

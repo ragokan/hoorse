@@ -6,10 +6,8 @@ import { registerAction, registerOverlay } from "../../app";
 import { UsageModal } from "./modal";
 import { closeUsageModal, openUsageModal } from "./state";
 
-export { UsageModal } from "./modal";
 export { UsageSidebarItem } from "./sidebar-item";
-export { sidebarUsageAverages } from "../../core/stores/usage";
-export { openUsageModal, closeUsageModal, usageModalOpen, usageHostSelection, usagePreferences, updateUsagePreferences } from "./state";
+export { openUsageModal, usageHostSelection } from "./state";
 
 let removers: (() => void)[] | null = null;
 

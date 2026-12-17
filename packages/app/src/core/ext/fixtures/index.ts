@@ -21,7 +21,6 @@ import { FakeCallError, FakeLink, FakeTransport, FIXTURE_CONTROL, FIXTURE_HOME, 
 import type { HostStore } from "../../stores/host-store";
 import type { OpenCodeCall, OpenCodeCallResult } from "../../transport";
 import type { Project } from "../../types";
-import type { JsonValue } from "../config";
 import { setExtDaemon, type DaemonStatus, type ExtDaemon, type HostLogsListing, type OpenDesignUsageReply, type RemoteMachineSnapshotReply } from "../daemon";
 
 const MIN = 60_000;
@@ -671,5 +670,3 @@ export function extFixture(core: Core, hostId = "local"): ExtFixtureHost {
   if (!fixture) throw new Error(`${hostId} has no ext fixtures; call withExtFixtures(core) first.`);
   return fixture;
 }
-
-export type { JsonValue };

@@ -19,7 +19,7 @@ export const DESKTOP_TRAFFIC_LIGHT_WIDTH = 78;
 export const DESKTOP_TRAFFIC_LIGHT_HEIGHT = 45;
 /**
  * Every header row from `md` up (screen headers, the sidebar's chrome row, the side panel's tab rail): 44, one
- * touch target and the mockup's `.hd`, with a pointer too (ui `BAR_HEIGHT`).
+ * touch target and the mockup's `.hd`, with a pointer too (ui `TOUCH_TARGET`).
  */
 export const HEADER_INNER_HEIGHT = 44;
 /** The compact layout's header row (`HEADER_INNER_HEIGHT_MOBILE`), below the safe area and its top padding. */

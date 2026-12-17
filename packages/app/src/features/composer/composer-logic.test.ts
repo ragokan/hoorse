@@ -1,8 +1,11 @@
 // Merged into this file from several smaller test files; each former file keeps its tests under its own describe.
 // Run: nsh test src/features/composer/composer-logic.test.ts
-import { describe, expect, test } from "nsh/test";
+import { beforeEach, describe, expect, test } from "nsh/test";
+import type { HostStore } from "../../core";
 import { createCompletions } from "./completions";
-import { attachComposerEditor, attachComposerFile, insertComposerCommand, insertComposerTrigger, openComposerModelPicker, withInsertedCommand, withInsertedTrigger } from "./insert-command";
+import { forgetHashPicks, hashPicksOf, HASH_RESOLVE_WAIT_MS, linkHashRefs, pickHash } from "./hash-links";
+import { hashMentions, insertHashLinks } from "./logic/hash-mention";
+import { attachComposerEditor, insertComposerCommand, withInsertedCommand } from "./insert-command";
 import { activeTrigger } from "./logic/autocomplete";
 import { signal } from "nsh";
 import { sessionAgentControls } from "./controls";
@@ -72,46 +75,6 @@ describe("insert-command.test", () => {
     detachNewer();
     insertComposerCommand("local", "ses_a", "/review");
     expect(newer.text()).toBe("Existing $native-skill ");
-  });
-
-  test("a bare trigger stays at the caret, so its list opens", () => {
-    expect(withInsertedTrigger("", "/")).toBe("/");
-    expect(withInsertedTrigger("Existing", "@")).toBe("Existing @");
-    expect(withInsertedTrigger("Existing ", "$")).toBe("Existing $");
-    const log: string[] = [];
-    let text = "";
-    const detach = attachComposerEditor("local", "ses_trig", {
-      getText: () => text,
-      replaceText: (next) => void (text = next),
-      focus: () => void log.push("focus"),
-    });
-    insertComposerTrigger("local", "ses_trig", "/");
-    expect([text, log]).toEqual(["/", ["focus"]]);
-    // The caret at the end of the inserted trigger is inside the command finder: the list opens.
-    expect(activeTrigger(text, text.length)?.kind).toBe("command");
-    detach();
-    insertComposerTrigger("local", "ses_trig", "/");
-    expect(text).toBe("/");
-  });
-
-  test("the starters reach the mounted composer's attach and model actions, and nothing else", () => {
-    const calls: string[] = [];
-    const detach = attachComposerEditor("local", "ses_start", {
-      getText: () => "",
-      replaceText: () => {},
-      focus: () => calls.push("focus"),
-      attachFile: () => void calls.push("attach"),
-      openModelPicker: () => void calls.push("model"),
-    });
-    attachComposerFile("local", "ses_start");
-    openComposerModelPicker("local", "ses_start");
-    attachComposerFile("local", "ses_other");
-    openComposerModelPicker("other", "ses_start");
-    expect(calls).toEqual(["attach", "model"]);
-    detach();
-    attachComposerFile("local", "ses_start");
-    openComposerModelPicker("local", "ses_start");
-    expect(calls).toEqual(["attach", "model"]);
   });
 });
 
@@ -208,5 +171,196 @@ describe("agent-controls hints", () => {
     ]);
     expect(effortDescription("extra_high")).toBe("Even more thinking");
     expect(effortOptions(model).every((option) => option.description === undefined || option.description.length <= 45)).toBe(true);
+  });
+});
+
+describe("hash-mention.test", () => {
+  const trigger = (text: string, caret = text.length) => activeTrigger(text, caret);
+  const hash = (text: string, caret = text.length) => {
+    const found = trigger(text, caret);
+    return found?.kind === "hash" ? found.range.query : null;
+  };
+
+  test("a # at a word start opens the list: empty, digits or a word after it", () => {
+    expect(hash("#")).toBe("");
+    expect(hash("#67")).toBe("67");
+    expect(hash("fix #67")).toBe("67");
+    expect(hash("fix #login")).toBe("login");
+    expect(hash("(see #6")).toBe("6");
+    expect(hash("[#6")).toBe("6");
+    expect(hash("first line\n#6")).toBe("6");
+    expect(hash("#über")).toBe("über");
+    expect(hash("#e2e-tests")).toBe("e2e-tests");
+    // The caret decides: the part of the word before it is the query.
+    expect(hash("fix #671 now", 7)).toBe("67");
+  });
+
+  test("a Markdown heading, C#, a word's inside, a URL fragment and code are text", () => {
+    for (const text of ["# Title", "## Title", "   # Title", "first\n# Title", "#\tTitle"]) {
+      expect(hash(text, text.indexOf("#") + 1)).toBeNull();
+      expect(hash(text)).toBeNull();
+    }
+    // A caret right after the `#` of a heading that already has its space is no mention either.
+    expect(hash("# Title", 1)).toBeNull();
+    expect(hash("## Title", 2)).toBeNull();
+    for (const text of ["C#", "C#6", "a#b", "a#", "https://example.com/page#section", "https://example.com/#/route", "https://github.com/o/r/pull/1#issuecomment-5"])
+      expect(hash(text)).toBeNull();
+    // Not a word after the #: a symbol, a hyphen or underscore first, a second #, a space.
+    for (const text of ["#!", "#-1", "#_a", "##", "#6.", "#6 ", "#6,", "# ", "#6)"]) expect(hash(text)).toBeNull();
+    // Code: a fence (open or closed), an inline span, the rest of a line after an unmatched backtick.
+    for (const text of ["```\n#6", "```\n#6\n```", "`#6", "`echo #6`", "use `x` and `#6"]) expect(hash(text)).toBeNull();
+    // After the code ends it opens again.
+    expect(hash("`x` #6")).toBe("6");
+    expect(hash("```\ncode\n```\n#6")).toBe("6");
+    // The same word-start rule as $: a quote does not start a word.
+    expect(hash('"#6')).toBeNull();
+  });
+
+  test("a # typed at the start of a heading opens the list until the space closes it; a # alone on a line may become either", () => {
+    expect(hash("#")).toBe("");
+    expect(hash("# ")).toBeNull();
+    expect(hash("\n#")).toBe("");
+  });
+
+  test("@, / and $ keep their own triggers", () => {
+    expect(trigger("@src/#6")?.kind).toBe("file");
+    expect(trigger("/rev")?.kind).toBe("command");
+    expect(trigger("use $front")?.kind).toBe("skill");
+    expect(trigger("see #6 and $front")?.kind).toBe("skill");
+    expect(trigger("see $front and #6")?.kind).toBe("hash");
+  });
+
+  test("hashMentions finds each #N at a word start outside code, and nothing else", () => {
+    const text = "Fix #671, then (#672) and [#673]; not C#12, #12abc, #012, #12345678 or `#9`.\n```\n#10\n```\n#11";
+    expect(hashMentions(text).map(({ token, number }) => [token, number])).toEqual([
+      ["#671", 671],
+      ["#672", 672],
+      ["#673", 673],
+      ["#11", 11],
+    ]);
+    expect(hashMentions("no hash here")).toEqual([]);
+    expect(hashMentions("#1 and #9999999")).toHaveLength(2);
+  });
+
+  test("a #N that already has its address, or is a Markdown link's text, is not linked again", () => {
+    expect(hashMentions("see #671 (https://github.com/o/r/issues/671) now")).toEqual([]);
+    expect(hashMentions("see [#671](https://github.com/o/r/issues/671) now")).toEqual([]);
+    expect(hashMentions("see #671 (not a link)").map((mention) => mention.number)).toEqual([671]);
+  });
+
+  test("a pick made with its repository (owner/repo#N) is found by that text, in order with the plain ones", () => {
+    const picked = new Map([["acme/api#7", "https://github.com/acme/api/issues/7"]]);
+    expect(hashMentions("#7 and acme/api#7, then #8 and xacme/api#7", picked).map(({ token, end }) => [token, end])).toEqual([
+      ["#7", 2],
+      ["acme/api#7", 17],
+      ["#8", 26],
+    ]);
+  });
+
+  test("insertHashLinks puts ' (url)' after each mention the lookup knows, keeping the text as typed", () => {
+    const text = "Fix #671's bug, then #672.";
+    const mentions = hashMentions(text);
+    expect(insertHashLinks(text, mentions, (mention) => `https://github.com/o/r/issues/${mention.number}`)).toBe(
+      "Fix #671 (https://github.com/o/r/issues/671)'s bug, then #672 (https://github.com/o/r/issues/672).",
+    );
+    expect(insertHashLinks(text, mentions, (mention) => (mention.number === 672 ? "https://github.com/o/r/pull/672" : undefined))).toBe(
+      "Fix #671's bug, then #672 (https://github.com/o/r/pull/672).",
+    );
+    expect(insertHashLinks(text, mentions, () => undefined)).toBe(text);
+    expect(insertHashLinks("(#5)", hashMentions("(#5)"), () => "https://github.com/o/r/issues/5")).toBe("(#5 (https://github.com/o/r/issues/5))");
+  });
+});
+
+describe("hash-links.test", () => {
+  const A = "https://github.com/acme/api/issues/671";
+  const B = "https://github.com/acme/web/pull/671";
+  const item = (repo: string, number: number, url: string) => ({ repo, number, url });
+  const SESSION = "ses_hash";
+
+  /** A host whose work.resolve answers `answer` (or never, or fails) and records its calls. */
+  function hostWith(answer: unknown) {
+    const calls: number[][] = [];
+    const host = {
+      resolveHash: (_session: string, numbers: number[]) => {
+        calls.push(numbers);
+        if (answer === "never") return new Promise(() => {});
+        if (answer === "fails") return Promise.reject(new Error("offline"));
+        return Promise.resolve(answer);
+      },
+    } as unknown as HostStore;
+    return { host, calls };
+  }
+  const found = (refs: Record<string, { repo: string; number: number; url: string }[]>, rest: object = {}) => ({ gh: "ok", repos: 2, complete: true, refs, ...rest });
+
+  beforeEach(() => forgetHashPicks(SESSION));
+
+  test("a pick is bare, or carries its repository when another repository's number is already picked", () => {
+    expect(pickHash(SESSION, item("acme/api", 671, A), "")).toBe("#671");
+    // The same pick again stays bare; another repository's #671 is told apart.
+    expect(pickHash(SESSION, item("acme/api", 671, A), "#671 ")).toBe("#671");
+    expect(pickHash(SESSION, item("acme/web", 671, B), "#671 ")).toBe("acme/web#671");
+    expect([...hashPicksOf(SESSION)]).toEqual([
+      ["#671", A],
+      ["acme/web#671", B],
+    ]);
+    // What the text no longer holds is forgotten at the next pick; a send spends them all.
+    expect(pickHash(SESSION, item("acme/api", 5, "https://github.com/acme/api/issues/5"), "")).toBe("#5");
+    expect([...hashPicksOf(SESSION).keys()]).toEqual(["#5"]);
+    forgetHashPicks(SESSION);
+    expect(hashPicksOf(SESSION).size).toBe(0);
+    // Only a GitHub address is kept.
+    expect(pickHash(SESSION, item("acme/api", 6, "https://evil.example/x"), "")).toBe("#6");
+    expect(hashPicksOf(SESSION).size).toBe(0);
+  });
+
+  test("a picked #N links to the address it came with, with no lookup", async () => {
+    const { host, calls } = hostWith(found({}));
+    const token = pickHash(SESSION, item("acme/api", 671, A), "Fix ");
+    expect(await linkHashRefs(host, SESSION, `Fix ${token} please`)).toBe(`Fix #671 (${A}) please`);
+    expect(calls).toEqual([]);
+  });
+
+  test("two repositories' #671, each picked, each link to its own", async () => {
+    const { host } = hostWith(found({}));
+    const first = pickHash(SESSION, item("acme/api", 671, A), "");
+    const second = pickHash(SESSION, item("acme/web", 671, B), first);
+    expect(await linkHashRefs(host, SESSION, `${first} vs ${second}`)).toBe(`#671 (${A}) vs acme/web#671 (${B})`);
+  });
+
+  test("a typed #N links when exactly one repository has it, and the lookup asks for the numbers once", async () => {
+    const { host, calls } = hostWith(found({ "671": [item("acme/api", 671, A)] }));
+    expect(await linkHashRefs(host, SESSION, "Fix #671 and #671, not C#12")).toBe(`Fix #671 (${A}) and #671 (${A}), not C#12`);
+    expect(calls).toEqual([[671]]);
+  });
+
+  test("a typed #N that two repositories have, that none has, or that the lookup is not sure of stays as typed", async () => {
+    const both = hostWith(found({ "671": [item("acme/api", 671, A), item("acme/web", 671, B)] }));
+    expect(await linkHashRefs(both.host, SESSION, "Fix #671")).toBe("Fix #671");
+    const none = hostWith(found({}));
+    expect(await linkHashRefs(none.host, SESSION, "Fix #671")).toBe("Fix #671");
+    const unsure = hostWith(found({ "671": [item("acme/api", 671, A)] }, { complete: false }));
+    expect(await linkHashRefs(unsure.host, SESSION, "Fix #671")).toBe("Fix #671");
+    const noGh = hostWith({ gh: "missing", repos: 0, complete: false, refs: {} });
+    expect(await linkHashRefs(noGh.host, SESSION, "Fix #671")).toBe("Fix #671");
+    const offline = hostWith("fails");
+    expect(await linkHashRefs(offline.host, SESSION, "Fix #671")).toBe("Fix #671");
+    const foreign = hostWith(found({ "671": [item("acme/api", 671, "https://evil.example/671")] }));
+    expect(await linkHashRefs(foreign.host, SESSION, "Fix #671")).toBe("Fix #671");
+  });
+
+  test("code and text with no #N never ask", async () => {
+    const { host, calls } = hostWith(found({ "671": [item("acme/api", 671, A)] }));
+    for (const text of ["no hash", "C#671 and a#671", "`#671`", "```\n#671\n```", "#671abc", "see #671 (https://github.com/acme/api/issues/671)"])
+      expect(await linkHashRefs(host, SESSION, text)).toBe(text);
+    expect(calls).toEqual([]);
+  });
+
+  test("an answer that is not back within the bound sends the message as typed", async () => {
+    const { host, calls } = hostWith("never");
+    const started = Date.now();
+    expect(await linkHashRefs(host, SESSION, "Fix #671")).toBe("Fix #671");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(HASH_RESOLVE_WAIT_MS - 50);
+    expect(Date.now() - started).toBeLessThan(HASH_RESOLVE_WAIT_MS + 1500);
+    expect(calls).toEqual([[671]]);
   });
 });

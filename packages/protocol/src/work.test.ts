@@ -10,6 +10,19 @@ test("work.state is a control-folder read an app with session.read may call", ()
   });
 });
 
+test("work.search and work.resolve are control-folder reads, so an app with session.read may call them and a write-only one may not", () => {
+  expect(openCodeRpcMethods["work.search"]).toEqual({
+    permissions: ["session.read"],
+    folder: "control",
+    timeoutMs: 20_000,
+  });
+  expect(openCodeRpcMethods["work.resolve"]).toEqual({
+    permissions: ["session.read"],
+    folder: "control",
+    timeoutMs: 10_000,
+  });
+});
+
 test("the app reads the plugin's record through the protocol package", () => {
   const record = { v: 1 as const, sessionID: "ses_a", rev: 2, links: [], needs: [] };
   expect(readWork({ id: "ses_a", metadata: { [WORK_KEY]: record } })).toEqual(record);

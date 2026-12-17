@@ -33,7 +33,6 @@ import { NotificationsPage } from "./NotificationsPage";
 
 export * from "./local-daemon";
 export * from "./notifications";
-export { NotificationsPage, readNotificationPermission } from "./NotificationsPage";
 export * from "./open";
 
 /** The session on screen while the app is actively visible. */

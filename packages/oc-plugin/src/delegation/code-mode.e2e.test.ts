@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import type { ModelTurn } from "../../test-utils/opencode-model.js";
-import { startService, type Fixture } from "./fixture-service.js";
+import { type Fixture } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { callRPC, record, toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
 import { delegationNamespace } from "./code-mode.js";
 import { childTitled, modelRequests, rootSession } from "./subagent-fixture.js";
+
+const shared = sharedServices();
 
 const delegationTools = [
   "models",
@@ -61,7 +64,7 @@ function json(state: Awaited<ReturnType<typeof callTool>>) {
 }
 
 test("delegation reads are Code Mode only; webfetch keeps its native direct placement", async () => {
-  const service = await startService();
+  const service = await shared();
   const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("hello web") });
   try {
     const parent = await rootSession(service);
@@ -144,12 +147,12 @@ test("delegation reads are Code Mode only; webfetch keeps its native direct plac
     ]);
   } finally {
     web.stop(true);
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("denying execute lists the same tools directly, and denying a tool removes only that tool", async () => {
-  const service = await startService({
+  const service = await shared({
     agents: {
       noexec: deny("execute"),
       nowait: deny("subagent_wait"),
@@ -215,7 +218,7 @@ test("denying execute lists the same tools directly, and denying a tool removes 
     expect(noweb.direct).not.toContain("webfetch");
     expect(noweb.direct).toContain("execute");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
@@ -227,7 +230,7 @@ function results(state: Awaited<ReturnType<typeof callTool>>): string[] {
 
 test("cancel and archive give the same outcome when a script repeats them or runs again", async () => {
   // Both tools are safe across retries independently of the per-call ID.
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const workerTurns = () => modelRequests(service, "worker");
@@ -301,12 +304,12 @@ test("cancel and archive give the same outcome when a script repeats them or run
       stamp,
     );
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("subagent_send stays a direct tool and a script cannot reach it", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     await callTool(service.client, parent.id, "subagent", {
@@ -344,20 +347,26 @@ test("subagent_send stays a direct tool and a script cannot reach it", async () 
     expect(delivered).toContain("first direct");
     expect(delivered).toContain("second direct");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("subagent (launch) stays a direct tool: a script cannot launch, and direct launches are tracked", async () => {
   // OpenCode exposes launch directly. The plugin adds placement and tracking without moving it.
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     const sent = await ask(service, parent.id, [{ text: "Nothing to run" }]);
     expect(sent.direct).toContain("subagent");
     expect(sent.instructions).not.toContain("tools.delegation.subagent(");
     const children = async () => (await service.client.session.list({ parentID: parent.id })).data;
-    const edges = async () => record(await callRPC(service, "edges.list", {})).edges as unknown[];
+    // A shared service's plugin storage holds every case's edges; read this case's tree.
+    const edges = async () =>
+      record(
+        await callRPC(service, "edges.list", {
+          sessionIDs: [parent.id, ...(await children()).map((child) => child.id)],
+        }),
+      ).edges as unknown[];
 
     const nested = await callTool(service.client, parent.id, "execute", {
       code: `return await tools.delegation.subagent({ agent: "worker", description: "From a script", prompt: "Never runs" });`,
@@ -397,6 +406,6 @@ test("subagent (launch) stays a direct tool: a script cannot launch, and direct 
       expect(reported.toSorted()).toEqual(launched.map((child) => child.id).toSorted());
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);

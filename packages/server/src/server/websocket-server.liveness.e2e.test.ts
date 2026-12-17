@@ -6,6 +6,7 @@ import { problemFromPinoLine } from "./problem-log/pino-line.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
 import {
   BunPhysicalSocket,
+  APPLICATION_SOCKET_LEASE_MS,
   MAX_PHYSICAL_SOCKET_BUFFERED_BYTES,
 } from "./websocket/physical-socket.js";
 import { expect, spyOn, test } from "bun:test";
@@ -725,6 +726,10 @@ test("a client that stops pinging, as a suspended phone does, is closed at its l
     { level: "info" },
     { write: (chunk: string) => void lines.push(JSON.parse(chunk)) },
   );
+  // The lease runs on Date.now (read when the daemon is built): the test moves it past the lease
+  // instead of waiting 45 s; the daemon's ten-second check then reaps the socket.
+  let now = Date.now();
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
   const daemon = await createTestHoorseDaemon({ logger });
   try {
     const socket = await connectSocket(daemon.port, "suspended-phone");
@@ -732,6 +737,7 @@ test("a client that stops pinging, as a suspended phone does, is closed at its l
     const closed = new Promise<number>((resolve) =>
       socket.addEventListener("close", (event) => resolve(event.code)),
     );
+    now += APPLICATION_SOCKET_LEASE_MS + 1_000;
     expect(await closed).toBe(1006);
     expect(
       lines
@@ -739,6 +745,7 @@ test("a client that stops pinging, as a suspended phone does, is closed at its l
         .map((line) => line.level),
     ).toEqual([30]);
   } finally {
+    clock.mockRestore();
     await daemon.close();
   }
-}, 90_000);
+}, 30_000);

@@ -2,7 +2,7 @@
 // so never use Tailwind's fixed `text-sm` / `text-base`.
 
 import { type AccessibilityRole, context, Text as NshText, type JSX, type StyleProp, type TextStyle, type Tokens } from "nsh";
-import { touchPrimaryPointer } from "../app/platform/form-factor";
+import { isNative } from "../app/platform/form-factor";
 import { codeFontStyle, codeFontWeight, fontSizes } from "./appearance/store";
 import { UI_STEPS, type UiStep } from "./appearance/theme";
 import { weightClass } from "./design/weights";
@@ -42,8 +42,8 @@ export type ColorToken = {
   [K in keyof Tokens]: Tokens[K] extends string ? (K extends `font-${string}` ? never : K) : never;
 }[keyof Tokens];
 
-/** The weights (`nsh.json` `tailwind.fontWeight`: normal 350, book 450, medium 500, semibold 550, bold 600, extrabold 650). */
-export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold" | "extrabold";
+/** The weights (`nsh.json` `tailwind.fontWeight`: normal 350, book 450, medium 500, semibold 550, bold 600). */
+export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold";
 
 /**
  * Letter spacing, in em of the text's size: `snug` −0.005em (the Mac's header title), `tight` −0.01em (titles and
@@ -66,21 +66,20 @@ export function composerTextWeightClass(): string {
   return chatBodyWeightClass();
 }
 
-/** The stream's lift per weight: regular text to the book (450) reading weight, then a step (50) up. */
+/** The stream's lift per weight: regular text to the book (450) reading weight, then a step (50) up; bold (600) is the heaviest and stays. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
   normal: "book",
   book: "medium",
   medium: "semibold",
   semibold: "bold",
-  bold: "extrabold",
-  extrabold: "extrabold",
+  bold: "bold",
 };
 
 const HeavierTextContext = context<boolean>(false);
 
 /**
  * Asks the texts inside to draw heavier: regular text (350) at the book reading weight (450), and a weight a text
- * set itself a step heavier (book 450 -> medium 500, bold 600 -> extrabold 650). The session stream asks, so its
+ * set itself a step heavier (book 450 -> medium 500, semibold 550 -> bold 600; bold stays). The session stream asks, so its
  * chat, tool rows and cards read bolder without the rest of the app moving. Code (`mono`) keeps its regular
  * weight: the mono faces snap a step up to bold.
  */
@@ -199,7 +198,7 @@ const TEXT_ROLES = {
 export type TextRole = keyof typeof TEXT_ROLES;
 
 /** A role's props on this device's input (or the given one). */
-export function textRole(role: TextRole, input: "pointer" | "touch" = touchPrimaryPointer ? "touch" : "pointer"): TextRoleProps {
+export function textRole(role: TextRole, input: "pointer" | "touch" = isNative ? "touch" : "pointer"): TextRoleProps {
   return TEXT_ROLES[role][input];
 }
 

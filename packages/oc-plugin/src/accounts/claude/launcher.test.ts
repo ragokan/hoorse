@@ -4,8 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { marker } from "./marker";
 import { proxyInvocation } from "./invocation";
+import { launcherStamp, STAMP_ARGUMENT } from "./launcher-binary";
 
 const launcher = join(import.meta.dir, "launcher.ts");
+// The compiled launcher behaves the same: scripts/smoke-binary.test.ts runs this file against the
+// binary it built, which it names in HOORSE_CLAUDE_LAUNCHER_UNDER_TEST.
+const compiled = process.env.HOORSE_CLAUDE_LAUNCHER_UNDER_TEST;
+const command = compiled ? [compiled] : [process.execPath, launcher];
 const base = await mkdtemp(join(tmpdir(), "cc-proxy-launcher-"));
 afterAll(() => rm(base, { recursive: true, force: true }));
 
@@ -117,7 +122,7 @@ test("the launcher starts ccProxyPath as cc-proxy run, whatever the binary's fil
     await Bun.spawn(["chmod", "0700", binary]).exited;
     // With input the bash feeder execs the binary; without it the launcher execs it directly.
     for (const stdin of [new Blob([`init${token}\nlater\n`]), "ignore" as const]) {
-      const child = Bun.spawn([process.execPath, launcher, "--model=sonnet"], {
+      const child = Bun.spawn([...command, "--model=sonnet"], {
         env: { PATH: process.env.PATH, TMPDIR: root, OPENCODE_IMPROVED_CC_PROXY_PATH: binary },
         stdin,
         stdout: "pipe",
@@ -137,10 +142,25 @@ test("the launcher starts ccProxyPath as cc-proxy run, whatever the binary's fil
       });
     }
   }
+}, 60_000);
+
+test("the stamp argument names the build and launches nothing", async () => {
+  const child = Bun.spawn([...command, STAMP_ARGUMENT], {
+    env: { PATH: process.env.PATH },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [output, error] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect({ exit: await child.exited, error }).toEqual({ exit: 0, error: "" });
+  expect(output).toBe(compiled ? launcherStamp() : "source");
 });
 
 test("missing cc-proxy binary fails with a clear installation error", async () => {
-  const child = Bun.spawn([process.execPath, launcher], {
+  const child = Bun.spawn([...command], {
     env: { PATH: process.env.PATH, OPENCODE_IMPROVED_CC_PROXY_PATH: "/nonexistent/test-cc-proxy" },
     stdin: "ignore",
     stdout: "pipe",
@@ -155,7 +175,7 @@ test("missing cc-proxy binary fails with a clear installation error", async () =
 test("launcher preserves PID, trailing bytes and the still-open SDK input pipe", async () => {
   const root = await scratch();
   const proxy = await envProxy(join(root, "fake-proxy"));
-  const child = Bun.spawn([process.execPath, launcher, "--model=sonnet"], {
+  const child = Bun.spawn([...command, "--model=sonnet"], {
     env: {
       PATH: process.env.PATH,
       TMPDIR: root,
@@ -189,7 +209,7 @@ test("a launch before plugin setup waits for setup's cc-proxy path", async () =>
   await mkdir(join(root, "bin"));
   await writeFile(join(root, "bin/cc-proxy"), "#!/usr/bin/env bash\nexit 1\n", { mode: 0o700 });
   const options = join(root, "cc-proxy-path");
-  const child = Bun.spawn([process.execPath, launcher, "--model=sonnet"], {
+  const child = Bun.spawn([...command, "--model=sonnet"], {
     env: {
       PATH: `${join(root, "bin")}:${process.env.PATH}`,
       TMPDIR: root,
@@ -218,7 +238,7 @@ test("a launch hands cc-proxy only the relay its own OpenCode published", async 
   const options = join(root, "cc-proxy-path");
   const launch = async (published: Record<string, string>) => {
     await Bun.write(options, JSON.stringify({ path: proxy, ...published }));
-    const child = Bun.spawn([process.execPath, launcher], {
+    const child = Bun.spawn([...command], {
       env: {
         PATH: process.env.PATH,
         TMPDIR: root,
@@ -243,7 +263,7 @@ test("a launch that gives up waiting for setup marks the miss and resolves cc-pr
   await mkdir(join(root, "bin"));
   await envProxy(join(root, "bin/cc-proxy"));
   const options = join(root, "cc-proxy-path");
-  const child = Bun.spawn([process.execPath, launcher, "--model=sonnet"], {
+  const child = Bun.spawn([...command, "--model=sonnet"], {
     env: {
       PATH: `${join(root, "bin")}:${process.env.PATH}`,
       TMPDIR: root,
@@ -261,7 +281,7 @@ test("a launch that gives up waiting for setup marks the miss and resolves cc-pr
 });
 
 test("launcher keeps the 2 MiB initialization bound", async () => {
-  const child = Bun.spawn([process.execPath, launcher], {
+  const child = Bun.spawn([...command], {
     env: { PATH: process.env.PATH, OPENCODE_IMPROVED_CC_PROXY_PATH: process.execPath },
     stdin: new Blob(["x".repeat(2 * 1024 * 1024 + 1)]),
     stdout: "pipe",
@@ -279,7 +299,7 @@ test.each([75, 23])("early exit %i preserves stderr without feeder noise", async
   const message =
     code === 75 ? "All accounts are spent; retry in 3798 seconds" : "synthetic launch failure";
   await writeFile(proxy, `#!/bin/sh\necho "${message}" >&2\nexit ${code}\n`, { mode: 0o700 });
-  const child = Bun.spawn([process.execPath, launcher], {
+  const child = Bun.spawn([...command], {
     env: { PATH: process.env.PATH, TMPDIR: root, OPENCODE_IMPROVED_CC_PROXY_PATH: proxy },
     // More than the pipe can buffer: the feeder must observe the closed consumer.
     stdin: new Blob(["x".repeat(256 * 1024) + "\n"]),
@@ -303,7 +323,7 @@ test("direct PID cancellation still terminates the consumer and closes the feede
   try {
     const proxy = join(root, "fake-proxy");
     await writeFile(proxy, '#!/bin/sh\necho "ready $$"\nexec sleep 30\n', { mode: 0o700 });
-    const launched = Bun.spawn([process.execPath, launcher], {
+    const launched = Bun.spawn([...command], {
       env: { PATH: process.env.PATH, TMPDIR: root, OPENCODE_IMPROVED_CC_PROXY_PATH: proxy },
       stdin: new Blob(["x".repeat(256 * 1024) + "\n"]),
       stdout: "pipe",
@@ -329,7 +349,7 @@ const replays = (root: string) =>
   readdir(root).then((files) => files.filter((f) => f.endsWith(".init")));
 
 async function launchWith(root: string, path: string, proxy: string, stdin: Blob | "ignore") {
-  const child = Bun.spawn([process.execPath, launcher], {
+  const child = Bun.spawn([...command], {
     env: { PATH: path, TMPDIR: root, OPENCODE_IMPROVED_CC_PROXY_PATH: proxy },
     stdin,
     stdout: "pipe",
@@ -369,7 +389,7 @@ test("the initialization file is gone before the consumer reads it", async () =>
     const proxy = join(root, "fake-proxy");
     // Never reads stdin, so the feeder stays blocked writing the replay into a full pipe.
     await writeFile(proxy, "#!/bin/sh\necho ready\nexec sleep 30\n", { mode: 0o700 });
-    const launched = Bun.spawn([process.execPath, launcher], {
+    const launched = Bun.spawn([...command], {
       env: { PATH: process.env.PATH, TMPDIR: root, OPENCODE_IMPROVED_CC_PROXY_PATH: proxy },
       stdin: new Blob(["x".repeat(512 * 1024) + "\n"]),
       stdout: "pipe",

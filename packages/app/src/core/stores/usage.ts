@@ -9,14 +9,11 @@ import type { HostStore } from "./host-store";
 import { resolveClaudeSidebarAverage } from "../ext/usage/claude-pool";
 import type { UsagePreferences } from "../ext/usage/preferences";
 import type { SourceUsageAverage } from "../ext/usage/averages";
-import { CLAUDE_POOL_EVENT, claudePool } from "../ext/usage/store";
+import { claudePool } from "../ext/usage/store";
 import type { ReadState } from "../ext/resource";
 
 export type { SourceUsageAverage } from "../ext/usage/averages";
 export type { UsagePreferences } from "../ext/usage/preferences";
-
-/** The Claude pool event the plugin sends when the pool changes (the quota is stale then). */
-export const CLAUDE_POOL_EVENTS: ReadonlySet<string> = new Set([CLAUDE_POOL_EVENT]);
 
 /** The host's Claude pool read (cc-proxy quota through the plugin), tracked. */
 export function hostClaudePool(host: HostStore): ReadState<CcProxyQuota> {

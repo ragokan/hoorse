@@ -233,9 +233,3 @@ export function uncommittedTotals(files: readonly GitFileStatus[]): { additions:
   }
   return { additions, deletions, count: files.length };
 }
-
-/** A file's status text for a diff heading: "Modified · +2 −1". */
-export function fileStatusSummary(file: GitListFile): string {
-  const counts = file.binary ? "Binary" : `+${file.additions} −${file.deletions}`;
-  return `${file.statusLabel} · ${counts}`;
-}

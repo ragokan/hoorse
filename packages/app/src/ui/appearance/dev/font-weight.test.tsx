@@ -45,10 +45,10 @@ test("code draws at the regular 400 (SF Mono Regular on the Mac) unless a role a
   mac.dispose();
 });
 
-test("a role asks for bold in code (650); tracking is em of the size, in points", async () => {
+test("a role asks for bold in code (600); tracking is em of the size, in points", async () => {
   const mac = await open(ENTRY, { platform: "macos", width: 900, height: 700 });
   await mac.waitFor("text:Mono bold text");
-  expect(mac.spanStyle("text:Mono bold text").fontWeight).toBe(650);
+  expect(mac.spanStyle("text:Mono bold text").fontWeight).toBe(600);
   expect(mac.spanStyle("text:Tight text").fontSize).toBe(16.5);
   const thousandths = (n: number | undefined) => Math.round((n ?? 0) * 1000);
   expect(thousandths(mac.spanStyle("text:Tight text").letterSpacing)).toBe(-165);

@@ -1,8 +1,16 @@
 // Shared helpers for trustme/install scripts (run with Bun from the Hoorse checkout).
 // No repo dependencies: node builtins and Bun APIs only, so the scripts run before bun install too.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 /** Exit codes shared by every install script. */
 export const EXIT_OK = 0;
@@ -35,10 +43,54 @@ export function homeDir(): string {
   return process.env.HOME ?? homedir();
 }
 
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** True when `path` exists with exactly `mode`; a missing file is a difference the caller reports. */
+export function sameMode(path: string, mode: number): boolean {
+  try {
+    return (statSync(path).mode & 0o777) === mode;
+  } catch {
+    return false;
+  }
+}
+
+/** The plan line for a difference the install found, worded as the action that fixes it. */
+export function verbLine(line: string): string {
+  if (line.startsWith("missing ")) return `write ${line.slice(8)}`;
+  if (line.startsWith("differs ")) return `rewrite ${line.slice(8)}`;
+  if (line.startsWith("mode ")) return `chmod 0600 ${line.split(" ")[1]}`;
+  return line;
+}
+
 export function expandHome(path: string): string {
   if (path === "~") return homeDir();
   if (path.startsWith("~/")) return join(homeDir(), path.slice(2));
   return path;
+}
+
+/**
+ * The OpenCode binary the machine's owner switched a launchd label to, or undefined while it runs the
+ * installed one. The machine's switch tooling (outside this repo) writes the binary's absolute path to
+ * ~/.opencode-aot/active/<label> and deletes the file on rollback. A plist regenerated from the installed
+ * default while the file exists would put the installed binary back without a word, so a marker that names
+ * a missing binary is an error, not a fallback.
+ */
+export function activeBinary(label: string, home: string): string | undefined {
+  const marker = join(home, ".opencode-aot", "active", label);
+  if (!existsSync(marker)) return undefined;
+  const binary = readFileSync(marker, "utf8").trim();
+  if (!isAbsolute(binary) || !existsSync(binary)) {
+    throw new UsageError(
+      `${marker} names ${binary || "nothing"}, which is not an installed binary; fix or remove the marker, or pass --opencode`,
+    );
+  }
+  return binary;
 }
 
 export function uid(): number {
@@ -141,34 +193,36 @@ export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * The directory name (and expected `bun --version`/`--revision` output) of the CI Bun a checkout pins in
- * scripts/bun-version.txt: the version itself, or for the canary channel the build recorded in the
- * checkout's scripts/bun-canary.json (the canary release tag moves, so the pin is its revision).
+ * The expected id/revision of the CI Bun named in scripts/bun-version.txt: the version itself, or
+ * for the canary channel the revision of the installed tools/bun-canary build. The canary cache is
+ * keyed by revision (tools/bun-<revision>); tools/bun-canary points at the latest one ci-local installed.
  */
-export function ciBunId(version: string, checkout?: string): string | undefined {
+export function ciBunId(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (version !== "canary") return version || undefined;
-  if (!checkout) return undefined;
+  const dir = join(cacheRoot(env), "tools", "bun-canary");
+  const candidate = join(dir, "bun");
+  if (!existsSync(candidate)) return undefined;
+  const result = run([candidate, "--revision"], { env });
+  if (result.code !== 0) return undefined;
+  const id = result.stdout.trim();
   try {
-    const pin = JSON.parse(readFileSync(join(checkout, "scripts/bun-canary.json"), "utf8")) as {
-      revision?: unknown;
-    };
-    return typeof pin.revision === "string" && pin.revision ? pin.revision : undefined;
+    return basename(realpathSync(dir)) === `bun-${id}` ? id : undefined;
   } catch {
     return undefined;
   }
 }
 
 /** The CI Bun for a checkout's scripts/bun-version.txt, under ~/.cache/hoorse/tools. */
-export function ciBun(
-  version: string,
-  env: NodeJS.ProcessEnv = process.env,
-  checkout?: string,
-): string | undefined {
-  const id = ciBunId(version, checkout);
+export function ciBun(version: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const id = ciBunId(version, env);
   if (!id) return undefined;
+  if (version === "canary") {
+    const candidate = join(cacheRoot(env), "tools", "bun-canary", "bun");
+    return existsSync(candidate) ? candidate : undefined;
+  }
   const candidate = join(cacheRoot(env), "tools", `bun-${id}`, "bun");
   if (!existsSync(candidate)) return undefined;
-  const result = run([candidate, version === "canary" ? "--revision" : "--version"], { env });
+  const result = run([candidate, "--version"], { env });
   return result.code === 0 && result.stdout.trim() === id ? candidate : undefined;
 }
 

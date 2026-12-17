@@ -3,7 +3,7 @@
 // appears once the host's archive has it, and a session restored leaves the list at once.
 //   nsh test src/features/history/model.test.ts
 import { expect, test } from "nsh/test";
-import { createFixtureCore, fixtureIds } from "../../core/fixtures";
+import { createFixtureCore, fixtureIds, fixtureTransport } from "../../core/fixtures";
 import { testNode } from "../../core/fixtures/test-helpers";
 import { ALL_HOSTS } from "../../ui";
 import { historyFilters, historyFiltersReady } from "./logic/filters";
@@ -84,6 +84,22 @@ test("a session restored from History leaves the list at once, before the next c
   expect(listed()).toContain(fixtureIds.idle);
   await host.unarchive(fixtureIds.idle);
   expect(listed()).not.toContain(fixtureIds.idle);
+  await host.unarchive(fixtureIds.archivedDone);
+  expect(listed()).toEqual([fixtureIds.archived, fixtureIds.archivedFailed].sort());
+  core.dispose();
+});
+
+test("History still lists the archived sessions of a hidden project and of a throwaway one", async () => {
+  const { core, host, listed } = openHistory();
+  await until(() => historyFiltersReady() && host.phase() === "ready" && host.archivedSessions() !== undefined, "the fixture host's archive");
+  expect(listed()).toEqual(ARCHIVED);
+  // The user hides Harbor; the host marks Aurora temporary: both leave the project lists only.
+  await host.hideProject("prj_harbor");
+  Object.assign(fixtureTransport(core).data.projects.find((project) => project.id === "prj_aurora")!, { temporary: true });
+  await host.retryProjects();
+  expect(host.hiddenProjectIDs()).toEqual(["prj_harbor"]);
+  expect(listed()).toEqual(ARCHIVED);
+  // Restoring one from History still works.
   await host.unarchive(fixtureIds.archivedDone);
   expect(listed()).toEqual([fixtureIds.archived, fixtureIds.archivedFailed].sort());
   core.dispose();

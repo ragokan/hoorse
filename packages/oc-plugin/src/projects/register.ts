@@ -10,6 +10,7 @@ import { ownService, OwnServiceError, type OwnServiceClient } from "../runtime/o
 import { text, icon, project, hidden, errors } from "./schemas";
 import { withProjectIcons } from "./icons";
 import { projectRows } from "./projection";
+import { isTemporaryPath, temporaryRoots } from "./temp";
 
 class ProjectsPolicyError extends Error {}
 function object(value: unknown): Record<string, unknown> {
@@ -120,7 +121,15 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
               },
               context.signal,
             );
-            return withProjectIcons(visible, context.signal);
+            const listed = await withProjectIcons(visible, context.signal);
+            // Throwaway folders (temp roots, tmp/.tmp/temp segments) stay listed, marked, so the
+            // app's project lists leave them out while their sessions and folder routes still work.
+            const roots = await temporaryRoots();
+            return listed.map((row) =>
+              isTemporaryPath(row.canonical, roots)
+                ? Object.assign({}, row, { temporary: true })
+                : row,
+            );
           },
           context.signal,
         ),

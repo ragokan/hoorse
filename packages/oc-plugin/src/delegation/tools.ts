@@ -12,7 +12,6 @@ import {
   hostID,
   currentEdges,
   digest,
-  logicalDepth,
   unarchiveAutomaticChild,
   type Edge,
 } from "./state.js";
@@ -32,7 +31,6 @@ import { runtime } from "./runtime.js";
 import { delegationCodeMode, delegationNames, delegationUsage } from "./code-mode.js";
 import { activeWork, working } from "./active-work.js";
 import { locationMissingInput, missingLocation } from "./native-errors.js";
-import { subagentDepthLimit } from "./depth.js";
 import { deliveryMode, object } from "./values.js";
 import { waitForInput, watchLocalInput } from "./input.js";
 import { restartLocalInput } from "./local-input.js";
@@ -159,15 +157,9 @@ export async function createDelegation(ctx: Context) {
       async execute(input: unknown, context) {
         const nativeInput = object(input);
         await requireLocalSession(ctx, nativeInput);
-        const client = await ownService(context.signal);
-        const limit = subagentDepthLimit(
-          await client.config.get(
-            { location: { directory: ctx.location.directory } },
-            { signal: context.signal },
-          ),
-        );
-        if ((await logicalDepth(ctx, context.sessionID)) >= limit)
-          throw new ToolError({ message: `Subagent depth limit reached (${limit})` });
+        // The depth limit is OpenCode's: since 2.6.0 it hides the subagent tool from a session at
+        // `experimental.subagent_depth` (default 2), and native.execute below still refuses a launch past it
+        // before it creates anything.
         const launchInput = { ...nativeInput };
         let edge: Edge | undefined;
         async function execute(permit: NativeAdmissionPermit) {

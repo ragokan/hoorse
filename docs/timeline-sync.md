@@ -651,6 +651,12 @@ host snapshot, because cached rows can be shorter than the chat the host holds. 
 rows the layout has not finished measuring, so a fill can load one page more than the viewport
 needed.
 
+Pagination reads the list's offset as of the last page that landed. A landed page moves the offset to hold the reader's
+place, and no scroll event reports that until the next frame; the offset from before the page said the reader was at the
+start, so each page loaded another, and a host that answers within a frame loaded the whole chat (99 reads for a
+2000-message chat from one scroll to the loaded start). The stored offset carries the progress key it was read at
+(`offsetKey` in `agent-stream-view.tsx`), and one from before the last page counts as away from the start.
+
 Keep explicitly loaded pages while a screen shows the session. Demand changes and reconnects preserve
 that range; once no screen shows it, it trims to the newest page as described in
 [Changing demand on a live stream](#changing-demand-on-a-live-stream), and reopening after eviction

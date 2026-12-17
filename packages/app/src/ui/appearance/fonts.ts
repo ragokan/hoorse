@@ -62,7 +62,7 @@ const POSTSCRIPT_FACES: Record<string, ResolvedFont> = {
   "sfmono-semibold": { family: "SF Mono", weight: 600 },
   "sfmono-regular": { family: "SF Mono" },
   "sfmono-medium": { family: "SF Mono", weight: 500 },
-  "sfmono-bold": { family: "SF Mono", weight: 700 },
+  "sfmono-bold": { family: "SF Mono", weight: 600 }, // no text draws over 600 (`MAX_TEXT_WEIGHT`), so Bold is SemiBold
 };
 
 /** Splits a CSS family list, unquoting names (`"A, 'B C', d"` → `["A", "B C", "d"]`). */

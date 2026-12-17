@@ -1,4 +1,5 @@
 // Small builders shared by the core's headless tests.
+import { fixtureTokens } from "./builders";
 import { createFixtureCore, type FixtureCoreOptions } from "./index";
 import type { Project, SessionInfo } from "../types";
 import type { SessionNode } from "../model/tree";
@@ -10,7 +11,7 @@ export function testSession(id: string, changes: Partial<SessionInfo> = {}): Ses
     projectID: "prj_test",
     title: id,
     cost: 0,
-    tokens: {},
+    tokens: fixtureTokens(),
     time: { created: 1, updated: 1 },
     location: { directory: "/repo" },
     ...changes,

@@ -1,4 +1,4 @@
-// The bundled fonts ship in the macOS package only (assets/fonts/SOURCES.md); the iOS and Android packages hold none.
+// The bundled fonts ship in the macOS and Android packages (and the desktop web build); the iOS packages hold none.
 //   node scripts/check-bundled-fonts.mjs <nsh build out dir | .app | .apk>...         fails when a font or licence is missing
 //   node scripts/check-bundled-fonts.mjs --none <nsh build out dir | .app | .apk>...  fails when any font or licence is there
 // A build's `.nsh/out/assets/assets/fonts/` and every package's `assets/.../assets/fonts/` keep the asset paths.
@@ -56,7 +56,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (none) {
       const found = [...present, ...extra];
       if (found.length) {
-        console.error(`${path}: ships bundled fonts, which only the Mac bundles: ${found.join(", ")}`);
+        console.error(`${path}: ships bundled fonts, which iOS does not bundle: ${found.join(", ")}`);
         failed = true;
       } else {
         console.log(`${path}: no bundled fonts or licences`);

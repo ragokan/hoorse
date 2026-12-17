@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { locked } from "../runtime/locks.js";
 import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
 import { diagnosticReason } from "../runtime/problems";
-import { applyOps, WorkError } from "./ops.js";
+import { applyOps, applyOpsEach, WorkError } from "./ops.js";
 import { sameRef } from "./refs.js";
 import { readWork, WORK_KEY, type WorkOp, type WorkRecord } from "./shared.js";
 import { watchIndex } from "./watch-index.js";
@@ -19,6 +19,8 @@ export interface WorkWrite {
   after: WorkRecord;
   /** The session as read under the shared lock, before the update. */
   session: SessionInfo;
+  /** For a write that goes on past a refused op: each op's refusal, undefined when it applied. */
+  refused?: (WorkError | undefined)[];
 }
 
 export type WorkStorage = Context["storage"];
@@ -115,12 +117,15 @@ export async function writeSessionWork(
   ops: readonly WorkOp[],
   signal: AbortSignal,
   storage?: WorkStorage,
+  tolerant = false,
 ): Promise<WorkWrite> {
   const before = currentWork(session);
-  const after = applyOps(before, ops);
+  const { record: after, refused } = tolerant
+    ? applyOpsEach(before, ops)
+    : { record: applyOps(before, ops), refused: undefined };
   // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
   if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
-    return { before, after: before, session };
+    return { before, after: before, session, ...(refused ? { refused } : {}) };
   // Sets go first: a refusal (work_limit) or other failure propagates with no record written.
   if (storage) await reserveWatchEntries(storage, session.id, before, after);
   await client.session.update(
@@ -134,7 +139,7 @@ export async function writeSessionWork(
       failedWatchIndex(error);
     }
   }
-  return { before, after, session };
+  return { before, after, session, ...(refused ? { refused } : {}) };
 }
 
 /**
@@ -147,6 +152,8 @@ export async function applyWorkOpsTracked(
   ops: WorkOp[],
   signal?: AbortSignal,
   storage?: WorkStorage,
+  /** Go on past a refused op, which is reported in `refused`, instead of failing the whole write. */
+  tolerant = false,
 ): Promise<WorkWrite> {
   return locked(
     `annotations:${sessionID}`,
@@ -154,7 +161,7 @@ export async function applyWorkOpsTracked(
       const client = await ownService();
       const active = signal ?? current;
       const session = await client.session.get({ sessionID }, { signal: active });
-      return writeSessionWork(client, session, ops, active, storage);
+      return writeSessionWork(client, session, ops, active, storage, tolerant);
     },
     signal,
   );

@@ -365,10 +365,16 @@ describe("timeline per-delta work", () => {
     expect(chatStreamWork.fullRebuilds).toBe(fullBefore);
     expect(second.items).toBe(first.items);
     expect([...second.items, ...second.head].some((item) => item.kind === "assistant_message" && item.text === "start more ")).toBe(true);
-    // A prepend changes the start: the turns and rows rebuild once.
+    // A page of older history lands in front: its own messages are projected and the rest keep their rows, with no full rebuild.
     const prepended = [user("u_old", -10), assistant("a_old", -9, "older", -8), idle("i_old", -7), ...next];
     const third = stream.update(prepended);
-    expect(chatStreamWork.fullRebuilds).toBe(fullBefore + 1);
+    expect(chatStreamWork.fullRebuilds).toBe(fullBefore);
     expect([...third.items, ...third.head].some((item) => item.kind === "assistant_message" && item.text === "older")).toBe(true);
+    expect(third.items.slice(-second.items.length)).toEqual(second.items);
+    // The first message changing is not a page in front: the turns and rows rebuild once.
+    const edited = prepended.slice();
+    edited[0] = user("u_old_edited", -11);
+    stream.update(edited);
+    expect(chatStreamWork.fullRebuilds).toBe(fullBefore + 1);
   });
 });

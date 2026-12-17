@@ -1,13 +1,20 @@
 // The completion list above the composer (pointer sizing): surface1, 1 px border-accent, radius lg,
-// shadow md; rows min 36, px 12, py 8, a leading slot 18 wide, `surface2` while highlighted.
+// shadow md; rows min 36, px 12, py 8, a leading slot 18 wide, `surface2` while highlighted. A `#` row (an issue or
+// pull request) is the Work card's link row in a list: its kind glyph, the number, the title, the state of a draft, merged
+// or closed one and, with more than one repository, the repository's name; touch-sized it is 44 pt tall.
 // It sits 12 pt above the composer (`OFFSET_FROM_ANCHOR`), and its height stops at the room above it
 // (`anchorRoom`, the composer's top measured at rest, less the keyboard's
 // lift and the top inset), though never under one whole row (min 46).
 import { effect, Scroll, View, windowSize, type ViewRef } from "nsh";
 import { isNative } from "../../../app";
-import { anchorRoom, cx, FileIcon, Icon, Spinner, UiText } from "../../../ui";
+import { anchorRoom, cx, FileIcon, Icon, sizingClass, Spinner, UiText } from "../../../ui";
+import { LinkRowStatusValue } from "../../work";
 import type { CompletionsState } from "../completions";
 import { removeBoltGlyphs, resolveAutocompleteEmptyText, resolveAutocompleteLoadingText } from "../logic/autocomplete";
+
+const HASH_ROW_HEIGHT = sizingClass("min-h", { touch: 44, pointer: 36 });
+/** The Work card's status for a `#` row's state: an open issue or pull request says nothing. */
+const hashStatus = (state: "open" | "draft" | "merged" | "closed") => (state === "open" ? ({ kind: "none" } as const) : ({ kind: state } as const));
 
 export function CompletionsPopover(props: { completions: CompletionsState }) {
   const c = props.completions;
@@ -42,7 +49,7 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
                   ? resolveAutocompleteLoadingText(c.kind())
                   : c.needsProject() && c.kind() === "command"
                     ? "Choose a project to see commands"
-                    : (c.failure() ?? resolveAutocompleteEmptyText(c.kind()))}
+                    : (c.failure() ?? c.emptyText() ?? resolveAutocompleteEmptyText(c.kind()))}
               </UiText>
             </View>
           }
@@ -52,7 +59,8 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
               {(option, index) => (
                 <View
                   class={cx(
-                    "min-h-9 flex-row items-center px-3 py-2 hover:bg-surface2",
+                    option().item ? HASH_ROW_HEIGHT : "min-h-9",
+                    "flex-row items-center px-3 py-2 hover:bg-surface2",
                     index() === c.activeIndex() && "bg-surface2"
                   )}
                   ref={(node) => rows.set(option().id, node)}
@@ -64,6 +72,13 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
                   testID={`composer-autocomplete-option-${option().id}`}
                   onPress={() => c.select(option())}
                 >
+                  <If when={option().item}>
+                    {(item) => (
+                      <View class="mr-1 items-center justify-center" style={{ width: 18 }}>
+                        <Icon name={item().kind === "pr" ? "git-pull-request" : "circle-dot"} size={14} color="foreground-muted" />
+                      </View>
+                    )}
+                  </If>
                   <If when={option().kind === "file" || option().kind === "directory"}>
                     <View class="mr-1 items-center justify-center" style={{ width: 18 }}>
                       <If when={option().kind === "directory"} else={<FileIcon fileName={option().label} size={14} />}>
@@ -83,6 +98,20 @@ export function CompletionsPopover(props: { completions: CompletionsState }) {
                       )}
                     </If>
                   </View>
+                  <If when={option().item}>
+                    {(item) => (
+                      <View class="ml-2 shrink-0 flex-row items-center gap-2">
+                        <LinkRowStatusValue status={hashStatus(item().state)} />
+                        <If when={option().repo}>
+                          {(repo) => (
+                            <UiText size="sm" color="foreground-muted" numberOfLines={1} testID={`composer-autocomplete-repo-${option().id}`}>
+                              {repo()}
+                            </UiText>
+                          )}
+                        </If>
+                      </View>
+                    )}
+                  </If>
                 </View>
               )}
             </Each>

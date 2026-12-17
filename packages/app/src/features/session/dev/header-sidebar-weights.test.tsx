@@ -1,4 +1,4 @@
-// The reading weights at 500: the session header title stays 650; its subtitle, the sidebar row's title
+// The reading weights at 500: the session header title stays 600; its subtitle, the sidebar row's title
 // and folder/branch line, the nav rows and the host callout draw at book (500), on the Mac and on Android.
 //   nsh test src/features/session/dev/header-sidebar-weights.test.tsx
 import { type App, expect, open, test } from "nsh/test";
@@ -21,7 +21,7 @@ async function openSession(platform: "android" | "macos", width: number): Promis
 }
 
 for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
-  test(platform + ": header title 650, subtitle, row title and folder 500", async () => {
+  test(platform + ": header title 600, subtitle, row title and folder 500", async () => {
     const app = await openSession(platform, width);
     expect(app.spanStyle("id:session-header >> text:Explain the event bus >> nth=0").fontWeight).toBe(600);
     expect(app.spanStyle("id:workspace-header-subtitle >> text:aurora >> nth=0").fontWeight).toBe(450);
@@ -41,7 +41,7 @@ for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
 
   test(platform + ": the sidebar's status group headings draw at 550 (the user's -50 from 600)", async () => {
     const app = await openSession(platform, width);
-    expect(app.spanStyle("id:sidebar-status-group-needs_input >> text:Needs input >> nth=0").fontWeight).toBe(500);
+    expect(app.spanStyle("id:sidebar-status-group-needs_input >> text:Needs You >> nth=0").fontWeight).toBe(500);
     app.dispose();
   });
 

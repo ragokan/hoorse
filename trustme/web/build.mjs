@@ -24,7 +24,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { acquireManifestLock } from "./manifest-lock.mjs";
+import { withTrustmeApp } from "./trustme-app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../..");
@@ -139,30 +139,17 @@ function expandHome(path) {
 }
 
 /**
- * Builds the site into `out` (default packages/app/artifacts/web/trustme), replacing it.
- * `options.appDir` is packages/app (a prepared copy may already hold the Trustme manifest when
- * `options.manifest === "ready"`). Returns the output path and the manifest it wrote.
+ * Builds the site into `out` (default packages/app/artifacts/web/trustme), replacing it. `options.appDir` is
+ * packages/app; the build runs in a copy of it with Trustme's manifest (trustme-app.mjs). Returns the output path and
+ * the manifest it wrote.
  */
 export async function buildTrustmeWeb(options = {}) {
   const appDir = resolve(options.appDir ?? DEFAULT_APP);
   const out = resolve(expandHome(options.out ?? join(appDir, "artifacts/web/trustme")));
   const env = options.env ?? process.env;
-  const manifestPath = join(appDir, "nsh.json");
-  const swap = options.manifest !== "ready";
   const stage = mkdtempSync(join(tmpdir(), "trustme-web-"));
-  // The release-bundle check swaps the same folder's manifest for its own Trustme build in the gate.
-  // Read the original only while holding the lock: the other build may hold the Trustme manifest now.
-  const lock = swap ? await acquireManifestLock(appDir) : null;
-  let restore = null;
   try {
-    if (swap) {
-      const original = readFileSync(manifestPath);
-      const channel = await import(pathToFileURL(join(appDir, "scripts/channel.mjs")).href);
-      const manifest = channel.channelManifest(JSON.parse(original.toString("utf8")), "trustme");
-      writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-      restore = () => writeFileSync(manifestPath, original);
-    }
-    runNshPackage(appDir, stage, env);
+    await withTrustmeApp(appDir, (dir) => runNshPackage(dir, stage, env));
     const dirs = readdirSync(stage).filter((name) => statSync(join(stage, name)).isDirectory());
     if (dirs.length !== 1)
       fail(`nsh package wrote ${dirs.length} directories into its output (${dirs.join(", ")})`);
@@ -174,8 +161,6 @@ export async function buildTrustmeWeb(options = {}) {
     cpSync(built, out, { recursive: true });
     return { out, manifest, files: readdirSync(out).sort() };
   } finally {
-    restore?.();
-    lock?.release();
     rmSync(stage, { recursive: true, force: true });
   }
 }

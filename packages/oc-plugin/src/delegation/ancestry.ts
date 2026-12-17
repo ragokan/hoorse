@@ -3,7 +3,7 @@ import { Error as ToolError } from "@opencode/plugin/promise/tool";
 import type { SessionInfo } from "@opencode/client";
 import type { OwnServiceClient } from "../runtime/own-service.js";
 import { ownService } from "./service.js";
-import { isContextSessionNotFound, isNativeError } from "./native-errors.js";
+import { isNativeError, isSessionNotFound } from "./native-errors.js";
 import { readCatalog } from "./native-catalog.js";
 
 /**
@@ -19,7 +19,7 @@ export async function namedSession(ctx: Pick<Context, "session">, sessionID: str
     // Native decodes the ID before it looks it up: a title fails there, the Context's only schema.
     if (isNativeError(error, "SchemaError"))
       throw new ToolError({ message: `${JSON.stringify(sessionID)} is not a session ID; ${hint}` });
-    if (isContextSessionNotFound(error))
+    if (isSessionNotFound(error))
       throw new ToolError({ message: `Session ${sessionID} was not found; ${hint}` });
     throw error;
   }

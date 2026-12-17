@@ -1,6 +1,6 @@
 // The bundled font files as assets (`?url` imports ship them): Geist, Inter and Geist Mono, with their OFL licences.
-// Sources, versions and hashes: assets/fonts/SOURCES.md. The macOS and desktop web builds resolve `#bundled-font-files`
-// (package.json "imports") here; the iOS and Android packages resolve it to font-files-none.ts and ship none of them.
+// Sources, versions and hashes: assets/fonts/SOURCES.md. The macOS, desktop web and Android builds resolve
+// `#bundled-font-files` (package.json "imports") here; the iOS package resolves it to font-files-none.ts and ships none.
 import geistUrl from "../../../assets/fonts/Geist-Variable.woff2?url";
 import geistMonoUrl from "../../../assets/fonts/GeistMono-Variable.woff2?url";
 import interUrl from "../../../assets/fonts/Inter-Variable.woff2?url";

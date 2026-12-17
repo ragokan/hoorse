@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { eventually, git, improvedPlugin, repository, requests } from "../../test-utils/fixtures";
 
-test("project presentation discovers static icons without changing native icon ownership", async () => {
+test("project presentation shows static icons without changing native icon ownership", async () => {
   const service = await startOpenCode({ plugins: [improvedPlugin], config: { snapshots: false } });
   const api = requests(service);
   const svg =
@@ -44,13 +44,14 @@ test("project presentation discovers static icons without changing native icon o
       service.client.project
         .list()
         .then((rows) => rows.find((row) => row.id === session.projectID));
-    expect((await raw())?.icon?.url).toBeUndefined();
+    // OpenCode 2.6.0 discovers `static/favicon.svg` itself; the projection leaves native's icon as it is.
+    await eventually(async () => expect((await raw())?.icon?.url).toBe(expected));
     const projected = async () =>
       (await api.rpc(control, "projects.list", null)).find(
         (row: { id: string }) => row.id === session.projectID,
       );
     expect((await projected()).icon.url).toBe(expected);
-    expect((await raw())?.icon?.url).toBeUndefined();
+    expect((await raw())?.icon?.url).toBe(expected);
     expect((await raw())?.icon?.override).toBeUndefined();
     const manual =
       "data:image/svg+xml;base64," + Buffer.from(svg.replace("blue", "red")).toString("base64");
@@ -59,13 +60,14 @@ test("project presentation discovers static icons without changing native icon o
       icon: { override: manual, color: "red" },
     });
     expect((await projected()).icon.override).toBe(manual);
-    expect((await projected()).icon.url).toBeUndefined();
+    // Native's own icon stays beside the override; the plugin discovers nothing more.
+    expect((await projected()).icon.url).toBe(expected);
     await api.rpc(control, "projects.update", {
       projectID: session.projectID,
       icon: { override: "" },
     });
     expect((await projected()).icon).toMatchObject({ url: expected, color: "red" });
-    expect((await raw())?.icon?.url).toBeUndefined();
+    expect((await raw())?.icon?.url).toBe(expected);
     expect((await raw())?.icon?.override).toBeUndefined();
     const nativeDirectory = await repository(service.root, "native-icons");
     // Native identity uses the root commit; these independent fixtures must not share it.
@@ -147,6 +149,56 @@ test("projects update preserves commands and hide round-trips with a revision", 
         data: expect.objectContaining({ code: "control_folder_required" }),
       }),
     );
+  } finally {
+    await service.stop();
+  }
+}, 35000);
+
+test("projects.list marks throwaway folders and leaves them, their sessions and the hidden set alone", async () => {
+  const service = await startOpenCode({
+    plugins: [improvedPlugin],
+    config: { snapshots: false },
+  });
+  const api = requests(service);
+  try {
+    // The service's TMPDIR is <root>/tmp and its HOME is <root>: one project in each.
+    const throwaway = await repository(join(service.root, "tmp"), "scratch-work");
+    const kept = await repository(service.root, "kept");
+    // Native identity uses the root commit; these independent fixtures must not share it.
+    await Bun.write(join(kept, "file.txt"), "kept fixture\n");
+    await git(kept, "add", "file.txt");
+    await git(kept, "commit", "--amend", "--no-edit");
+    const session = await service.client.session.create({ location: { directory: throwaway } });
+    const other = await service.client.session.create({ location: { directory: kept } });
+    expect(other.projectID).not.toBe(session.projectID);
+    const control = join(service.root, "data/opencode-improved/control");
+    await mkdir(control, { recursive: true });
+    const listed = async (projectID: string) =>
+      (await api.rpc(control, "projects.list", null)).find(
+        (row: { id: string }) => row.id === projectID,
+      );
+    expect(await listed(session.projectID)).toMatchObject({
+      canonical: throwaway,
+      temporary: true,
+    });
+    expect(await listed(other.projectID)).not.toHaveProperty("temporary");
+    // The mark hides the project from Hoorse's lists only: native rows and sessions are as they were.
+    expect(
+      (await service.client.project.list()).find((row) => row.id === session.projectID),
+    ).not.toHaveProperty("temporary");
+    expect((await service.client.session.list()).data.some((row) => row.id === session.id)).toBe(
+      true,
+    );
+    // The temp rule is not the manual hidden set: that stays empty, and a hide and a show leave the mark alone.
+    expect((await api.rpc(control, "projects.hidden.list", null)).projectIDs).toEqual([]);
+    await api.rpc(control, "projects.hide", { projectID: other.projectID, hidden: true });
+    expect((await api.rpc(control, "projects.hidden.list", null)).projectIDs).toEqual([
+      other.projectID,
+    ]);
+    expect(await listed(other.projectID)).not.toHaveProperty("temporary");
+    await api.rpc(control, "projects.hide", { projectID: other.projectID, hidden: false });
+    expect((await api.rpc(control, "projects.hidden.list", null)).projectIDs).toEqual([]);
+    expect(await listed(session.projectID)).toMatchObject({ temporary: true });
   } finally {
     await service.stop();
   }

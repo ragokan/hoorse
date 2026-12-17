@@ -35,3 +35,27 @@ export function junitFailures(xml: string) {
     ),
   ];
 }
+
+const unescape = (text: string) =>
+  text.replaceAll(
+    /&(#10|#13|quot|apos|lt|gt|amp);/g,
+    (_, name: string) =>
+      ({ "#10": "\n", "#13": "\r", quot: '"', apos: "'", lt: "<", gt: ">", amp: "&" })[name]!,
+  );
+
+/** The first failing case of each failing file in a Bun JUnit report: its name and message line. */
+export function junitCauses(xml: string) {
+  const causes = new Map<string, string>();
+  const suite = /<testsuite name="([^"]+)" file="\1"[^>]*>([\s\S]*?)<\/testsuite>/g;
+  for (const [, file, body] of xml.matchAll(suite)) {
+    const failed =
+      /<testcase name="([^"]*)"[^>]*>\s*<(?:failure|error)[^>]*?message="([^"]*)"/.exec(body!);
+    if (!failed) continue;
+    const line =
+      unescape(failed[2]!)
+        .split("\n")
+        .find((text) => text.trim()) ?? "";
+    causes.set(file!.replace(/^\.\//, ""), `${unescape(failed[1]!)}: ${line.trim()}`.slice(0, 200));
+  }
+  return causes;
+}

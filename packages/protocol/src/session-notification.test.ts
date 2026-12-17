@@ -162,7 +162,7 @@ test("a usage flag cannot relabel success, permissions, or questions", () => {
       attention: question,
     }),
   ).toEqual({
-    title: "Needs input: Task",
+    title: "Needs You: Task",
     body: "Question asked.",
     data: { serverId: "srv_pool", sessionID: "ses_task" },
   });

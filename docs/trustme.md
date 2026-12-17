@@ -51,7 +51,7 @@ imports only types, so OpenCode loads it from Trustme's checkout with no install
 
 The Dashboard keeps its three reads on the device, the agents, the people (and so who "me" is) and the host-wide
 automations, and shows them while the host is away or a read runs ([connected hosts](connected-hosts.md#offline-the-last-data)).
-Needs you says it cannot tell offline, agent statuses read Unknown, and an agent opens the conversation the device
+Needs You says it cannot tell offline, agent statuses read Unknown, and an agent opens the conversation the device
 already knows (`openAgentSession`), read-only. The cache belongs to a person: `HostStore.setPerson` is called with
 the web bootstrap's `me` before the first frame and with each `trustme.people.list` answer, and what was saved for
 another person is deleted before it shows ([security](security.md#cached-data)).

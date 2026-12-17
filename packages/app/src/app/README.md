@@ -209,7 +209,7 @@ Session and folder headers (the `WorkspaceDesktopHeader` right side):
 
 One shell for the Mac, iPad and Android (packages/app/docs/mobile.md). The platform facts come from
 `platform/form-factor.ts`: `isCompact()` (the window narrower than 600 pt, reactive), `isNative`,
-`isDesktop`, `isMacOS`, `isIOS`, `isAndroid`, `touchPrimaryPointer`. The desktop bridges (editors, Finder,
+`isDesktop`, `isMacOS`, `isIOS`, `isAndroid`, `isNative`. The desktop bridges (editors, Finder,
 the default app, the folder picker) gate on `isMacOS` (`platform.os`), never `process.platform`: that names the
 machine running the runtime, the Mac under every headless test, so a headless `platform: "android"` run would
 still offer them. Read the breakpoint inside JSX or an `If`:
@@ -268,7 +268,7 @@ first. Elsewhere Back goes back in the route history, and at its root the catch-
 
 **Side panel sheet** (`panels/SidePanelSheet.tsx`): where the main column can't hold the chat beside
 the narrowest panel (`sidePanelPresentation() === "sheet"`: every phone, Split View, a narrow Mac
-window), an open side panel is a bottom sheet (92 %, its one snap point, as `FULL_SHEET_SNAP_POINTS`; a drag down on
+window), an open side panel is a bottom sheet (92 %, its one snap point; a drag down on
 its handle or header, the X or Android Back closes it):
 the active tab's icon and label, the tab row (`SidePanelTabRowSlot`) and the tab's body.
 `sidePanelSheetVisible()` says it shows. The sheet has its own per-folder `sidePanelSheetOpen(scope)`

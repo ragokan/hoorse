@@ -1,10 +1,10 @@
 // Dev entry for the Work card: the card over the fixture host in one placement, as a screenshot or test opens it.
 // Storage "@hoorse:dev/work-card" holds JSON { session, variant, sidebar? }: session "card" is the mockup's data (two needs, four links,
-// a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
+// a checkout and 6 more, gh ok), "card-3" adds a pending permission (three needs), "card-sub" its subagent's pending permission and human question (four needs; the subagent's parent-routed question and stored need are not listed), "gh-footer" has gh signed out, "tree" and "tree-pr" are a
 // work tree without and with a pull request, "no-gh" a session whose gh is missing, "watch" links with watches (the Watching row: a pull
 // request with checks, review and merge, an issue with comment and close, an unwatched pull request), "watch-long" the same with all five events
 // on the pull request, "tree-worktrees" a work tree with its other worktrees listed, "farm" a folder with one repository of 46 linked worktrees listed under it and "farm-before" the same folder as an older
-// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts); variant "column" | "popover" | "tab" | "sheet";
+// plugin answered (every worktree its own checkout), "many" a card taller than the window (6 needs, 8 links, 50 checkouts), "long" a need title and a last-commit subject wider than a phone with a long multi-line message, a one-line need, a subagent's need and a permission with a message, "clip" long one-line text that truncates in the card (the hover tooltips); variant "column" | "popover" | "tab" | "sheet";
 // sidebar draws a 280 pt sidebar at the left (the 1200 pt window with the sidebar open).
 //   nsh build src/features/work/dev/Entry.tsx -o .nsh/work-out
 import { mount, signal, Storage, View } from "nsh";
@@ -24,6 +24,7 @@ const config = signal<{ session: string; variant: WorkVariant; sidebar?: boolean
 const SESSIONS: Record<string, string> = {
   card: WORK_IDS.card,
   "card-3": WORK_IDS.card,
+  "card-sub": WORK_IDS.card,
   "gh-footer": WORK_IDS.card,
   tree: WORK_IDS.tree,
   "tree-pr": WORK_IDS.tree,
@@ -34,6 +35,8 @@ const SESSIONS: Record<string, string> = {
   farm: WORK_IDS.farm,
   "farm-before": WORK_IDS.farm,
   many: WORK_IDS.many,
+  long: WORK_IDS.long,
+  clip: WORK_IDS.clip,
 };
 
 async function start() {
@@ -45,11 +48,14 @@ async function start() {
   const session = config().session;
   seedWorkFixture(fake, Date.now(), {
     permission: session === "card-3" || session === "tree" || session === "tree-pr" || session === "tree-worktrees" || session === "no-gh",
+    subagent: session === "card-sub",
     gh: session === "gh-footer" ? "signed-out" : "ok",
     watched: session === "watch" || session === "watch-long",
     longWatch: session === "watch-long",
     farm: session === "farm" ? "after" : session === "farm-before" ? "before" : undefined,
     many: session === "many",
+    long: session === "long",
+    clip: session === "clip",
   });
   if (config().session === "tree-pr") fake.workStates.set(WORK_IDS.tree, workTreeWithPr());
   if (config().session === "tree-worktrees") fake.workStates.set(WORK_IDS.tree, workTreeWithWorktrees());
@@ -82,7 +88,7 @@ function Page() {
           </View>
         </If>
         <If when={!tab() && !sheet()}>
-          <View class="absolute right-[16px] top-[12px]" testID="work-dev-slot">
+          <View class="absolute right-[16px] top-[12px] w-[240px]" testID="work-dev-slot">
             <WorkCard hostId="local" sessionId={sessionId()} variant={config().variant} />
           </View>
         </If>

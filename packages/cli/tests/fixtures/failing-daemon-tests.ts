@@ -142,7 +142,9 @@ test("a daemon start spawned directly in a test directory, then a failed asserti
   throw new Error("forced failure after a daemon start spawned directly");
 });
 
-// Test 23's shape: a daemon spawned directly, which no CLI command names before the timeout.
+// Test 23's shape: a daemon spawned directly, which no CLI command names before the timeout. The daemon
+// takes its lock after the test starts, and on a loaded Mac that took over 2 s: the timeout came first, the
+// daemon was never reported, and the checking test failed. The timeout leaves room for the start.
 test("a daemon spawned directly, then a timeout", async () => {
   const home = await testDirectory("hoorse-cleanup-daemon-");
   spawnTestProcess(process.execPath, ["../server/src/server/daemon-process.ts"], {
@@ -152,7 +154,7 @@ test("a daemon spawned directly, then a timeout", async () => {
   });
   await reportLocked("daemon", home);
   await new Promise(() => {});
-}, 2_000);
+}, 8_000);
 
 // A lock whose owner started after it was written, as a process that reused a daemon's PID did. The
 // owner started during the test, from a process that exits at once, so it is in no recorded group

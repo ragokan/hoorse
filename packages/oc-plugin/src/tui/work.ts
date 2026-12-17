@@ -1,5 +1,6 @@
-// The Work part of the TUI sidebar: Needs you (the session's `needs_user` items plus native pending
+// The Work part of the TUI sidebar: Needs You (the session's `needs_user` items plus native pending
 // permissions, forms and the last run error), Links (live state from `work.state`) and Repository.
+// A root session's own only: a subagent has no Work card, so nothing is drawn, read or polled for it.
 // Pure row layout lives in work-rows.ts; this file turns rows into nodes on the Dom interface,
 // polls `work.state` every 30 s while the shown session has links or a repository and plays the
 // attention sound when a need appears after mount.
@@ -107,7 +108,7 @@ export function openUrl(url: string): void {
   } catch {}
 }
 
-/** Pending permissions, forms and the last run error of a session as Needs you entries. */
+/** Pending permissions, forms and the last run error of a session as Needs You entries. */
 export function nativeNeeds(
   context: Pick<Plugin.Context, "data">,
   sessionID: string,
@@ -280,8 +281,8 @@ export function createWorkSidebar(
     void Promise.resolve(
       context.attention?.notify({
         title: session?.title,
-        message: "Needs you",
-        notification: session?.parentID === undefined ? { when: "blurred" } : false,
+        message: "Needs You",
+        notification: { when: "blurred" },
         sound: { name: "question", when: "always" },
       }),
     ).catch(() => {});
@@ -293,10 +294,6 @@ export function createWorkSidebar(
       return;
     }
     if (action.kind === "session") {
-      navigate(action.sessionID);
-      return;
-    }
-    if (!action.own) {
       navigate(action.sessionID);
       return;
     }
@@ -348,38 +345,11 @@ export function createWorkSidebar(
     void poll(current);
   }
 
-  /** needs_user items of the shown session's native descendants: clicking one opens that session. */
-  function descendantNeeds(sessionID: string): NeedEntry[] {
-    const family = context.data.session.family?.(sessionID) ?? [];
-    const out: NeedEntry[] = [];
-    for (const id of family) {
-      if (id === sessionID) continue;
-      const record = recordOf(id);
-      if (!record) continue;
-      const source = context.data.session.get(id)?.title;
-      for (const need of record.needs)
-        out.push({
-          key: `need:${id}:${need.id}`,
-          title: source ? `${need.title} · ${source}` : need.title,
-          created: need.created,
-          action: { kind: "need", sessionID: id, needID: need.id, own: false },
-        });
-    }
-    return out;
-  }
-
   /** Returns true when a need appeared after this session's first drawn state. */
-  function watchNeeds(
-    current: string,
-    record: WorkRecord | null,
-    native: readonly NeedEntry[],
-  ): boolean {
+  function watchNeeds(current: string, record: WorkRecord | null): boolean {
     // Only needs_user items sound the question alert: native permissions, forms and errors have
-    // their own host prompts. Descendant needs carry a `need:` key.
-    const ids = new Set<string>([
-      ...(record?.needs ?? []).map((need) => need.id),
-      ...native.filter((entry) => entry.action?.kind === "need").map((entry) => entry.key),
-    ]);
+    // their own host prompts.
+    const ids = new Set<string>((record?.needs ?? []).map((need) => need.id));
     const before = mountedNeeds.get(current);
     if (!before) {
       mountedNeeds.set(current, ids);
@@ -401,6 +371,13 @@ export function createWorkSidebar(
     let nodes: object[] = [];
     return () => {
       const current = sessionID();
+      // A subagent has no Work card (a session the catalog does not list yet counts as a root).
+      if (context.data.session.get(current)?.parentID !== undefined) {
+        shownSession = undefined;
+        shownKey = undefined;
+        if (nodes.length > 0) nodes = [];
+        return nodes;
+      }
       if (current !== shownSession) {
         shownSession = current;
         sawFirst = false;
@@ -411,10 +388,7 @@ export function createWorkSidebar(
       // Reading the store's clock makes the 30 s tick redraw the ages.
       const clock = state.clock;
       const at = clock > 0 ? clock : now();
-      const native = [
-        ...nativeNeeds(context, current, errors, seen, at),
-        ...descendantNeeds(current),
-      ];
+      const native = nativeNeeds(context, current, errors, seen, at);
       const sections = workSections({
         sessionID: current,
         record,
@@ -430,7 +404,7 @@ export function createWorkSidebar(
       if (keyNow === shownKey && shownTheme === themeKey) return nodes;
       shownKey = keyNow;
       shownTheme = themeKey;
-      if (watchNeeds(current, record, native) && sawFirst) attention(current, true);
+      if (watchNeeds(current, record) && sawFirst) attention(current, true);
       sawFirst = true;
       const theme = workTheme(context);
       nodes = build(theme, sections);

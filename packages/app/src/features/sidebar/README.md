@@ -33,8 +33,9 @@ host is taken at once, none opens Add host). The New session nav row opens New
 session in the route's folder (New session's Project picker lists every project of the host). Off a host's route the row opens on the sidebar's host (the host Usage shows, else the oldest by `hostsByAge`). Add project (footer, empty state) opens the
 add-project flow; the chosen folder opens its `folder` route (`buildHostFolderRoute`). With no host, the empty
 state's Add project and the New session row open Add host (`openAddHost` from src/features/hosts). The footer's Hosts button runs the shell's `hosts.open` with itself as the anchor (the hosts feature's host picker); while no feature registers that action it opens
-Settings › Saved hosts. Project settings and Remove project live in Settings › Projects (a project's header row, which had
-them, is gone with project grouping). The footer's
+Settings › Saved hosts. Project settings and Hide project live in Settings › Projects (a project's header row, which had
+them, is gone with project grouping). A hidden or throwaway project has no rows here (`groupProjectSessions`);
+its sessions stay in Command Center search. The footer's
 rows mount the usage feature's `UsageSidebarItem`, one per visible footer item.
 
 ## The list
@@ -87,8 +88,8 @@ ignores one it reads before that).
     groups stay open; a collapsed group's count position, style and 12 pt floor.
   - `dev/menus.test.tsx` (10): the kebab menu (Copy session ID), the context menu (Mark as read clears
     Ready to review), Mark as done, Mark as unread (before Mark as done; the row turns Ready to review and the
-    menu offers Mark as read), Rename in ui's `InlineTextField` (Enter saves, Escape cancels), Archive without a
-    question and with one (Cancel keeps, Archive removes); Rename from the kebab and from the context menu takes the focus with the title selected.
+    menu offers Mark as read), Rename in ui's `InlineTextField` (Enter saves, Escape cancels), Archive with nothing running (no
+    question) and with running work (Cancel keeps, Archive removes); descendants archive with the session; Rename from the kebab and from the context menu takes the focus with the title selected.
   - display preferences (two tests in `dev/states.test.tsx` below): no display menu (Sessions is its label alone); a saved grouping, sort, filters, manual order
     and display settings change nothing (Status grouping, the row items, the timestamp and the session title).
     `src/core/stores/small-stores.test.ts` and `src/app/settings/device-settings.test.ts` cover clearing the stored

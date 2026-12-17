@@ -1,10 +1,18 @@
-import { readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { proxyInvocation } from "./invocation";
 import { sweepStaleReplays } from "./replay";
 import { REMOTE_RELAY_ENV } from "cc-proxy/control";
 import { rememberTransport } from "./transport";
+
+// launcher-binary.ts asks a compiled launcher which source it was built from, and runs it from source
+// when that is not this checkout's. scripts/build-binaries.ts defines the stamp; source has none.
+declare const HOORSE_LAUNCHER_STAMP: string | undefined;
+if (process.argv[2] === "--hoorse-launcher-stamp") {
+  writeSync(1, typeof HOORSE_LAUNCHER_STAMP === "string" ? HOORSE_LAUNCHER_STAMP : "source");
+  process.exit(0);
+}
 
 // OpenCode's startup model probe can launch before plugin setup has published ccProxyPath.
 function published() {

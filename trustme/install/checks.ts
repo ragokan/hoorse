@@ -25,9 +25,11 @@ import {
   EXIT_USAGE,
   INSTANCE_LABEL,
   UsageError,
+  errorMessage,
   expandHome,
   fail,
   homeDir,
+  isRecord,
   log,
   readJsonFile,
   run,
@@ -285,10 +287,6 @@ function parseJson(body: string): unknown {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isPidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -410,7 +408,7 @@ async function instanceInfoProblem(
     }
     return undefined;
   } catch (error) {
-    return `/api/info unreachable: ${error instanceof Error ? error.message : String(error)}`;
+    return `/api/info unreachable: ${errorMessage(error)}`;
   }
 }
 
@@ -512,7 +510,7 @@ async function checkPluginsActive(options: ChecksOptions): Promise<CheckResult> 
     return {
       name,
       ok: false,
-      detail: `instance unreachable: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `instance unreachable: ${errorMessage(error)}`,
     };
   }
 }
@@ -752,7 +750,7 @@ async function runClaudeTurn(
     } catch (error) {
       return {
         ok: false,
-        detail: `session ${sessionID}: turn did not finish: ${error instanceof Error ? error.message : String(error)}`,
+        detail: `session ${sessionID}: turn did not finish: ${errorMessage(error)}`,
       };
     }
     const context = await request({
@@ -849,7 +847,7 @@ async function checkClaudeTurn(options: ChecksOptions): Promise<CheckResult> {
     return {
       name,
       ok: false,
-      detail: `instance unreachable: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `instance unreachable: ${errorMessage(error)}`,
     };
   }
 }
@@ -896,9 +894,7 @@ async function checkCodingPidUnchanged(
       if (info.status === 200 && isRecord(body) && body.pid !== before)
         problems.push(`coding /api/info answers as pid ${String(body.pid)}, not ${before}`);
     } catch (error) {
-      problems.push(
-        `coding service unreachable: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      problems.push(`coding service unreachable: ${errorMessage(error)}`);
     }
   }
   return {
@@ -920,9 +916,7 @@ async function checkDaemonLocally(options: ChecksOptions): Promise<CheckResult> 
       problems.push(`/api/health returned ${health.status}: ${excerpt(health.body)}`);
     }
   } catch (error) {
-    problems.push(
-      `/api/health unreachable: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    problems.push(`/api/health unreachable: ${errorMessage(error)}`);
   }
   let password: string | undefined;
   if (existsSync(options.daemonPasswordFile))
@@ -945,9 +939,7 @@ async function checkDaemonLocally(options: ChecksOptions): Promise<CheckResult> 
         problems.push(`/api/status returned ${status.status}: ${excerpt(status.body)}`);
       }
     } catch (error) {
-      problems.push(
-        `/api/status unreachable: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      problems.push(`/api/status unreachable: ${errorMessage(error)}`);
     }
   }
   return {
@@ -973,7 +965,7 @@ async function checkTunnelHostWithoutJwt(options: ChecksOptions): Promise<CheckR
           `${path} without a JWT on ${options.hostname} returned ${reply.status}, want 403`,
         );
     } catch (error) {
-      problems.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+      problems.push(`${path}: ${errorMessage(error)}`);
     }
   }
   return {
@@ -1063,7 +1055,7 @@ async function checkTunnelPlainRoutesRefused(options: ChecksOptions): Promise<Ch
       if (status !== 403)
         problems.push(`${attempt.label} on ${options.hostname} returned ${status}, want 403`);
     } catch (error) {
-      problems.push(`${attempt.label}: ${error instanceof Error ? error.message : String(error)}`);
+      problems.push(`${attempt.label}: ${errorMessage(error)}`);
     }
   }
   return {
@@ -1157,7 +1149,7 @@ async function probeBootstrap(get: MemberGet): Promise<{ problem?: string; summa
     };
   } catch (error) {
     return {
-      problem: `/trustme/bootstrap.json: ${error instanceof Error ? error.message : String(error)}`,
+      problem: `/trustme/bootstrap.json: ${errorMessage(error)}`,
       summary: "",
     };
   }
@@ -1188,7 +1180,7 @@ async function probeShell(
       return { problem: `/ does not match ${indexPath}`, detail: "" };
     return { detail: `, / 200 text/html ${Buffer.byteLength(shell.body)} bytes` };
   } catch (error) {
-    return { problem: `/: ${error instanceof Error ? error.message : String(error)}`, detail: "" };
+    return { problem: `/: ${errorMessage(error)}`, detail: "" };
   }
 }
 
@@ -1304,7 +1296,7 @@ if (import.meta.main) {
       fail(error.message);
       process.exit(EXIT_USAGE);
     }
-    fail(`checks: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`checks: ${errorMessage(error)}`);
     process.exit(EXIT_FAIL);
   }
 }

@@ -1,7 +1,9 @@
 // How a prompt goes out: a leading /command goes through the command route, `$skill`
-// mentions go along as skill attachments, anything else is a plain prompt.
+// mentions go along as skill attachments, anything else is a plain prompt. A `#671` in it first gets its
+// GitHub address beside it (hash-links.ts).
 import type { HostStore } from "../../core";
 import type { Submission } from "./draft";
+import { forgetHashPicks, linkHashRefs } from "./hash-links";
 import type { QueueFirst } from "./queue-first";
 import { needsSkillCatalog, routeNativeSubmission } from "./logic/native-command";
 
@@ -10,6 +12,19 @@ export const QUEUE_FIRST_COMMAND_ERROR = "Queue first is unavailable for command
 
 /** `admitFirst`: Queue first's admission (the prompt goes ahead of the queued ones; commands refuse). */
 export async function submitRoutedPrompt(
+  host: HostStore,
+  directory: string | null,
+  submission: Submission,
+  options?: { signal: AbortSignal; admitFirst?: QueueFirst },
+): Promise<unknown> {
+  // The links go in before anything reads the text, so a skill's mention offsets are those of the text that is sent.
+  const text = await linkHashRefs(host, submission.sessionID, submission.text).catch(() => submission.text);
+  const sent = await submitLinked(host, directory, text === submission.text ? submission : { ...submission, text }, options);
+  forgetHashPicks(submission.sessionID);
+  return sent;
+}
+
+async function submitLinked(
   host: HostStore,
   directory: string | null,
   submission: Submission,

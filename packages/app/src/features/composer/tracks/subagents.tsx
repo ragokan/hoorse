@@ -7,7 +7,7 @@ import { type JSX, View } from "nsh";
 import type { HostStore, SessionInfo, SessionNode } from "../../../core";
 import { modelKey, projectSessionTree, sessionActivity } from "../../../core";
 import { Icon, IconButton, STATUS_GEOMETRY, StatusRing, TOOLTIP_DELAY, UiText } from "../../../ui";
-import { isCompact, touchPrimaryPointer } from "../../../app";
+import { isCompact, isNative } from "../../../app";
 import { modelProviderBrand } from "../logic/agent-controls";
 import type { ArchiveFinishedStatus } from "../archive";
 import { ComposerTrackActions, ComposerTrackPill, ComposerTrackRow, type ComposerTrackPillSegment, type TrackBucket } from "./bar";
@@ -121,7 +121,7 @@ function statusLabel(bucket: ActiveBucket, count: number): string {
     case "usage_limited":
       return `${count} usage limited`;
     case "needs_input":
-      return count === 1 ? "1 needs input" : `${count} need input`;
+      return count === 1 ? "1 needs you" : `${count} need you`;
     case "attention":
       return `${count} ready to review`;
   }
@@ -212,7 +212,7 @@ export function SubagentsTrack(props: {
 
 function SubagentsTrackRow(props: { row: SubagentRow; onOpen: () => void; onArchive: () => void }) {
   const label = () => (props.row.title || props.row.unavailable ? rowLabel(props.row) : "Loading...");
-  const showAction = (hovered: boolean) => touchPrimaryPointer || hovered;
+  const showAction = (hovered: boolean) => isNative || hovered;
   return (
     <ComposerTrackRow accessibilityLabel={label()} testID={`subagents-track-row-${props.row.id}`} onPress={props.onOpen}>
       {(active) => (

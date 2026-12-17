@@ -3,7 +3,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const shown = (app: App, text: string) => app.texts().includes(text);
 const AURORA_FOLDER = "/Users/demo/code/aurora";
 const newRoute = (hostId: string, folder?: string) =>
@@ -41,7 +41,7 @@ test("the nav rows read New session, History, Automations, Machine, top to botto
 });
 
 test("a phone's drawer shows the same nav order", async () => {
-  const app = await open(ENTRY, { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
+  const app = await open(ENTRY, { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   // mobile.test.tsx openDrawer: a cold start may open the drawer already; press the menu button only when it is shut.
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
@@ -87,7 +87,7 @@ test("the New session row is styled exactly like History's: same height, inset, 
 });
 
 test("on a phone, New session matches History inside the shared line, and the close X keeps its 44 pt target", async () => {
-  const app = await open(ENTRY, { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
+  const app = await open(ENTRY, { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
@@ -114,7 +114,7 @@ test("on a phone, New session matches History inside the shared line, and the cl
 });
 
 test("on a phone the drawer's nav rows are 40 pt on a 40 pt pitch, 24 pt to the divider and 18 pt to SESSIONS", async () => {
-  const app = await open(ENTRY, { platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 } });
+  const app = await open(ENTRY, { clock: {}, platform: "android" as const, width: 384, height: 832, safeArea: { top: 24, bottom: 24 } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   const drawerOpen = () => (app.viewStyle("id:mobile-panel-agent-list")?.effectiveOpacity ?? 0) > 0.5;
   await app.waitUntil(() => drawerOpen() || app.shows("id:header-menu-button"));
@@ -151,7 +151,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
   expect(Math.abs(macRows[1]!.y - macRows[0]!.y - 31)).toBeLessThan(0.5);
   expect(Math.abs(macRows[2]!.y - macRows[1]!.y - 31)).toBeLessThan(0.5);
   mac.dispose();
-  const ipad = await open(ENTRY, { platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } });
+  const ipad = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 834, height: 1194, safeArea: { top: 24, bottom: 20 } });
   await ipad.waitFor("id:sidebar-history");
   const ipadRows = ["sidebar-new-agent", "sidebar-history", "sidebar-automations"].map((id) => ipad.layout(`id:${id}`)!);
   expect(ipadRows.map((box) => box.height)).toEqual([44, 44, 44]);
@@ -161,7 +161,7 @@ test("the Mac and iPad sidebars keep their nav rows: 30 pt on a 31 pt pitch on t
 });
 
 test("on a phone the Usage pin is 32 pt tall with a 44 pt press area, 6 pt above the footer icons", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     platform: "android" as const,
     width: 384,
     height: 832,
@@ -296,7 +296,7 @@ test("footer buttons: Add project, Hosts and Settings", async () => {
 test("Cmd+1…9 opens the nth row; Cmd+] and Cmd+[ step through rows", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  // The first row is the first Needs input session, the second the permission request.
+  // The first row is the first Needs You session, the second the permission request.
   await app.keyboard.press("mod+1");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_timeline")?.selected === true);
   await app.keyboard.press("mod+2");
@@ -435,7 +435,7 @@ test("hiding every nav item collapses the section", async () => {
 });
 
 test("a phone drawer with every nav item hidden keeps its close button", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     platform: "android" as const,
     width: 384,
     height: 832,
@@ -500,7 +500,7 @@ test("a nav row's context menu hides it and saves the preference", async () => {
 
 
 test("the Settings footer tooltip ends at the button, inside the sidebar", async () => {
-  const app = await open(ENTRY, { platform: "web" as const, width: 1200, height: 800 });
+  const app = await open(ENTRY, { clock: {}, platform: "web" as const, width: 1200, height: 800 });
   await app.waitFor("id:sidebar-settings");
   await app.hover("id:sidebar-settings");
   await app.waitFor("text:Settings");

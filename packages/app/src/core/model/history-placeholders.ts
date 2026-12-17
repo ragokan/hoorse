@@ -6,6 +6,7 @@ import type { MessageInfo } from "../types";
 import type { NotificationItem, StreamItem } from "./chat-types";
 import { isMessagePlaceholder } from "./fork";
 import { OVERSIZE_MESSAGE_TEXT } from "./message-index";
+import { addedInFront, madeInFront } from "./prepend";
 import { createChatStream, type ChatStreamSnapshot } from "./rows";
 
 export const nativeHistoryWork = { projects: 0 };
@@ -17,7 +18,8 @@ export function createNativeHistoryStream(sessionID: string, forkedAt?: number, 
   let input: readonly MessageInfo[] | undefined;
   let projected: readonly MessageInfo[] = [];
   let projectedIdentity = true;
-  let shownThrough: number[] = [];
+  // How many messages are shown through each message; null while they all are, as they are.
+  let shownThrough: number[] | null = null;
   let previous: ChatStreamSnapshot | undefined;
   let previousIDs: readonly string[] | undefined;
   let snapshot: ChatStreamSnapshot | undefined;
@@ -54,7 +56,35 @@ export function createNativeHistoryStream(sessionID: string, forkedAt?: number, 
   }
 
   function update(messages: readonly MessageInfo[]): ChatStreamSnapshot {
-    if (messages !== input) {
+    const lead = input && messages !== input ? addedInFront(input, messages) : 0;
+    if (lead > 0) {
+      // A page of older history: the messages already shown keep their projection, shifted by what the page adds.
+      const page: MessageInfo[] = [];
+      let pageIdentity = true;
+      const through: number[] = [];
+      for (let index = 0; index < lead; index++) {
+        const message = messages[index]!;
+        const shown = project(message);
+        if (shown) {
+          page.push(shown);
+          if (shown !== message) pageIdentity = false;
+        } else pageIdentity = false;
+        through.push(page.length);
+      }
+      if (shownThrough || !pageIdentity) {
+        const before = shownThrough ?? Array.from({ length: input!.length }, (_, index) => index + 1);
+        for (const count of before) through.push(count + page.length);
+        shownThrough = through;
+      }
+      const previousProjected = projected;
+      if (projectedIdentity && pageIdentity) projected = messages;
+      else {
+        projected = page.concat(projected);
+        projectedIdentity = false;
+      }
+      madeInFront(projected, previousProjected, 0, page.length);
+      input = messages;
+    } else if (messages !== input) {
       const previousInput = input;
       let prefix = 0;
       if (previousInput) {
@@ -62,12 +92,12 @@ export function createNativeHistoryStream(sessionID: string, forkedAt?: number, 
         while (prefix < shared && messages[prefix] === previousInput[prefix]) prefix++;
       }
       input = messages;
-      const prefixShown = prefix > 0 ? shownThrough[prefix - 1]! : 0;
+      const prefixShown = prefix > 0 ? (shownThrough ? shownThrough[prefix - 1]! : prefix) : 0;
       const prefixIdentity = prefix === 0 ? true : projectedIdentity && prefixShown === prefix;
       const suffixShown: MessageInfo[] = [];
+      const suffixThrough: number[] = [];
       let suffixIdentity = true;
       let shownCount = prefixShown;
-      shownThrough.length = prefix;
       for (let index = prefix; index < messages.length; index++) {
         const message = messages[index]!;
         const shown = project(message);
@@ -78,20 +108,25 @@ export function createNativeHistoryStream(sessionID: string, forkedAt?: number, 
         } else {
           suffixIdentity = false;
         }
-        shownThrough.push(shownCount);
+        suffixThrough.push(shownCount);
       }
       if (prefixIdentity && suffixIdentity) {
         projected = messages;
         projectedIdentity = true;
-      } else if (prefixIdentity) {
-        const next = messages.slice(0, prefix);
-        for (const message of suffixShown) next.push(message);
-        projected = next;
-        projectedIdentity = false;
+        shownThrough = null;
       } else {
-        const next = projected.slice(0, prefixShown);
-        for (const message of suffixShown) next.push(message);
-        projected = next;
+        const through = shownThrough ? shownThrough.slice(0, prefix) : Array.from({ length: prefix }, (_, index) => index + 1);
+        for (const count of suffixThrough) through.push(count);
+        shownThrough = through;
+        if (prefixIdentity) {
+          const next = messages.slice(0, prefix);
+          for (const message of suffixShown) next.push(message);
+          projected = next;
+        } else {
+          const next = projected.slice(0, prefixShown);
+          for (const message of suffixShown) next.push(message);
+          projected = next;
+        }
         projectedIdentity = false;
       }
     }

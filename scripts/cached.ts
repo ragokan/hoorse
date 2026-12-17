@@ -117,7 +117,7 @@ const COMMAND: Record<Runner, string[]> = {
   bun: ["test", "--isolate"],
 };
 
-/** CI's pinned Bun and Node, so a run here is CI's run; without them, this Bun and the caller's PATH. */
+/** CI's Bun and Node, so a run here is CI's run; without them, this Bun and the caller's PATH. */
 async function pinnedTools() {
   try {
     const dirs = await ensureTools((line) => log(`t: ${line}`));

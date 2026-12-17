@@ -260,7 +260,7 @@ describe("session notifications", () => {
     });
     const shown = await notificationFor(host, human, null);
     // Named for the root session, not the subagent.
-    expect(shown?.title).toBe("Needs input: Audit dependencies for license issues");
+    expect(shown?.title).toBe("Needs You: Audit dependencies for license issues");
     // A root session's answerable question still notifies from its own session.
     const root = event("form.created", {
       form: { sessionID: fixtureIds.idle, title: "Which file?", metadata: { kind: "question" }, fields: [] },

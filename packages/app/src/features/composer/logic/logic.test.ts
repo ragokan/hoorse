@@ -53,6 +53,7 @@ describe("model-provider-brand.test", () => {
       ["opencode", "opencode"],
       ["opencode-go", "opencode"],
       ["opendesign", "opendesign"],
+      ["aigateway", "gateway"],
       ["gomodel", "gateway"],
       ["bifrost", "gateway"],
     ] as const) {
@@ -61,7 +62,7 @@ describe("model-provider-brand.test", () => {
   });
 
   test("keeps the OpenCode mark for every other provider, matching the provider ID, not the model or a lookalike", () => {
-    for (const providerID of ["openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "Azure", "azure_openai", "azure", "architect", "architect/deepseek-v4.1-flash-1214", "azure-image", "azure-mai", "azure-westus3", "azure-openai", "azure-cognitive-services", "OpenDesign", "open-design", "Architect", "architect-inference", "Architect Inference", "inference.ai.exchange", "Bifrost", "bifrost-gateway", "maximhq/bifrost", "gomodel-proxy", "GoModel", "ai-gateway"]) {
+    for (const providerID of ["openrouter", "github-copilot", "example-provider", "", undefined, "openrouter/claude-opus-5-5", "Claude-Agent", "openai-compatible", "openrouter/gemini-4-neon", "azure/gpt-6.2-sol", "Azure", "azure_openai", "azure", "architect", "architect/deepseek-v4.1-flash-1214", "azure-image", "azure-mai", "azure-westus3", "azure-openai", "azure-cognitive-services", "OpenDesign", "open-design", "Architect", "architect-inference", "Architect Inference", "inference.ai.exchange", "Bifrost", "bifrost-gateway", "maximhq/bifrost", "gomodel-proxy", "GoModel", "ai-gateway", "aigateway-proxy", "AIGateway", "aigateway/deepseek-v4.1-flash"]) {
       expect(`${providerID}: ${modelProviderBrand(providerID)}`).toBe(`${providerID}: opencode`);
     }
   });
@@ -74,7 +75,8 @@ describe("model-provider-brand.test", () => {
     expect(ICON_ASSETS.opendesign).not.toBe(ICON_ASSETS.opencode);
   });
 
-  test("the gomodel and bifrost providers resolve to the gateway mark, not the OpenCode fallback", () => {
+  test("the aigateway, gomodel and bifrost providers resolve to the gateway mark, not the OpenCode fallback", () => {
+    expect(ICON_ASSETS[modelProviderBrand("aigateway")]).toBe(ICON_ASSETS.gateway);
     expect(ICON_ASSETS[modelProviderBrand("gomodel")]).toBe(ICON_ASSETS.gateway);
     expect(ICON_ASSETS[modelProviderBrand("bifrost")]).toBe(ICON_ASSETS.gateway);
     expect(ICON_ASSETS.gateway).not.toBe(ICON_ASSETS.opencode);

@@ -67,7 +67,9 @@ plugin, because native durable automations survive the code that created them.
 
 ## Claude launch
 
-OpenCode uses oc-plugin's thin launcher, which calls `cc-proxy run` to start Claude Code.
+OpenCode uses oc-plugin's thin launcher, which calls `cc-proxy run` to start Claude Code. It runs as the AOT
+`claude-launcher` when the install has one built from the checkout's launcher source, else as source
+([launcher binary](../packages/oc-plugin/README.md#claude-launcher-binary)).
 Configure the plugin with these resolved host-local paths:
 
 | Option              | Release configuration   |

@@ -1,16 +1,8 @@
+import { spawnCapture } from "./spawn.js";
+
 const TIMEOUT_MS = 10_000;
 
 export type GitResult = { ok: true; stdout: string } | { ok: false; message: string };
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function isMissing(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const code = (error as { code?: unknown }).code;
-  return code === "ENOENT" || (error instanceof Error && /ENOENT/.test(error.message));
-}
 
 /** Run git in `cwd` without prompts or optional locks. Never throws when git is missing. */
 export async function runGit(
@@ -18,65 +10,25 @@ export async function runGit(
   opts: { cwd: string; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<GitResult> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  let proc: ReturnType<typeof Bun.spawn>;
-  try {
-    proc = Bun.spawn(["git", ...args], {
-      cwd: opts.cwd,
-      env: {
-        ...process.env,
-        GIT_TERMINAL_PROMPT: "0",
-        LC_ALL: "C",
-        GIT_OPTIONAL_LOCKS: "0",
-      },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-  } catch (error) {
-    if (isMissing(error)) return { ok: false, message: "git isn't installed on this host" };
-    return { ok: false, message: errorMessage(error) };
-  }
-  const controller = new AbortController();
-  const stop = () => {
-    try {
-      proc.kill();
-    } catch {
-      // Already gone.
-    }
-  };
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onCallerAbort = () => controller.abort();
-  if (opts.signal?.aborted) controller.abort();
-  else opts.signal?.addEventListener("abort", onCallerAbort, { once: true });
-  controller.signal.addEventListener("abort", stop, { once: true });
-  const stopped = new Promise<"stopped">((resolve) => {
-    if (controller.signal.aborted) resolve("stopped");
-    else controller.signal.addEventListener("abort", () => resolve("stopped"), { once: true });
+  const result = await spawnCapture(["git", ...args], {
+    cwd: opts.cwd,
+    env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" },
+    stdin: "ignore",
+    signal: opts.signal,
+    timeoutMs,
   });
-  try {
-    const settled = await Promise.race([
-      Promise.all([
-        new Response(proc.stdout as ReadableStream).text(),
-        new Response(proc.stderr as ReadableStream).text(),
-        proc.exited,
-      ]),
-      stopped,
-    ]);
-    if (settled === "stopped") {
-      if (opts.signal?.aborted) return { ok: false, message: "git was cancelled" };
+  switch (result.kind) {
+    case "missing":
+      return { ok: false, message: "git isn't installed on this host" };
+    case "cancelled":
+      return { ok: false, message: "git was cancelled" };
+    case "timeout":
       return { ok: false, message: `git timed out after ${timeoutMs}ms` };
-    }
-    const [stdout, stderr, code] = settled;
-    if (code === 0) return { ok: true, stdout };
-    return { ok: false, message: stderr.trim() || `git exited with code ${code ?? 1}` };
-  } catch (error) {
-    if (isMissing(error)) return { ok: false, message: "git isn't installed on this host" };
-    if (controller.signal.aborted && !opts.signal?.aborted)
-      return { ok: false, message: `git timed out after ${timeoutMs}ms` };
-    return { ok: false, message: errorMessage(error) };
-  } finally {
-    clearTimeout(timer);
-    opts.signal?.removeEventListener("abort", onCallerAbort);
+    case "error":
+      return { ok: false, message: result.message };
+    case "exited":
+      if (result.code === 0) return { ok: true, stdout: result.stdout };
+      return { ok: false, message: result.stderr.trim() || `git exited with code ${result.code}` };
   }
 }
 

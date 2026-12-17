@@ -255,7 +255,7 @@ export class OpenCodePush {
       .catch((err) => this.options.logger.error({ err, sessionID }, "Failed to send needs push"));
   }
 
-  /** "Needs you" and the session's title only: nothing from the item's text leaves the host. */
+  /** "Needs You" and the session's title only: nothing from the item's text leaves the host. */
   private async pushNeed(sessionID: string): Promise<void> {
     // The audience names whose phones hear about this session, as for completions.
     await this.readAudience(sessionID);
@@ -266,8 +266,9 @@ export class OpenCodePush {
     const session = await this.readSession(sessionID, signal);
     signal.throwIfAborted();
     if (!session || session.time?.archived || this.focused(sessionID)) return;
-    // A subagent's item waits in its root session's Work card, which lists its descendants' items;
-    // only the root's own items page the user. A child whose parent is gone has no card to wait in.
+    // A subagent has no Work card (it cannot file an item any more): one it filed before stays in its
+    // record, unpaged. Only the root's own items page the user. A child whose parent is gone has no
+    // root to wait for.
     const quiet = await this.hasLiveParent(session, signal);
     signal.throwIfAborted();
     if (quiet) return;
@@ -677,7 +678,7 @@ export class OpenCodePush {
   ): Promise<"done" | "retry"> {
     const { sessionID } = attention;
     // A child's permission or human-only form pages the user once, under its root session's name
-    // (the root's Work card lists it): the child's own title never reaches the phone.
+    // (the child's own tab holds it, and the root's row rolls it up): the child's own title never reaches the phone.
     const subject =
       needsReply(attention) && session.parentID ? await this.rootOf(session, signal) : session;
     signal.throwIfAborted();

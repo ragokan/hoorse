@@ -47,12 +47,3 @@ export function setSelectedRepoRoot(scope: SidePanelScope, root: string | null):
 export function setSelectedFile(scope: SidePanelScope, path: string | null, section: GitFileSection | null = null): void {
   write(scope, { filePath: path, fileSection: section });
 }
-
-/** Forgets a scope's selection (tests). */
-export function forgetGitSelection(scope: SidePanelScope): void {
-  const key = gitSelectionKey(scope);
-  if (!selections().has(key)) return;
-  const map = new Map(selections());
-  map.delete(key);
-  selections.set(map);
-}

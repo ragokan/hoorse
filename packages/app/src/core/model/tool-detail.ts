@@ -94,7 +94,9 @@ export function mediaWake(message: SyntheticMessage) {
 function savedFiles(media: GeneratedMedia["media"], body: string, path: unknown): string[] {
   if (media === "image") {
     const match = /^Image request finished\. Saved image: ([\s\S]+) \([^\n]+\)\.(?:\n|$)/.exec(body);
-    return match?.[1] ? [match[1]] : [];
+    if (match?.[1]) return [match[1]];
+    const multi = /^Image request finished\. Saved (\d+) images: ([\s\S]+) \([^\n]+\)\.(?:\n|$)/.exec(body);
+    return multi?.[2] ? numberedImages(multi[2], Number(multi[1])) : [];
   }
   const single = /^Video request finished\. Saved video: ([\s\S]+)\.$/.exec(body);
   if (single?.[1]) return [single[1]];
@@ -106,6 +108,34 @@ function savedFiles(media: GeneratedMedia["media"], body: string, path: unknown)
   const stem = path.slice(0, path.length - ext.length);
   const files = Array.from({ length: count }, (_, index) => (index === 0 ? path : `${stem}-${index}${ext}`));
   return files.join(", ") === multi[2] ? files : [];
+}
+
+/**
+ * OpenCode 2.6.0 keeps every image a model returns: the first at its path, each other one beside it with `-1`, `-2`, …
+ * before its own extension (its real format's). The first path's stem is what splits the comma-joined list, whatever
+ * commas a path holds; a list that does not follow it reads as no files.
+ */
+function numberedImages(list: string, count: number): string[] {
+  if (count < 2) return [];
+  for (let end = list.indexOf(", "); end > 0; end = list.indexOf(", ", end + 1)) {
+    const first = list.slice(0, end);
+    const stem = first.slice(0, first.length - (/\.[^./\\]+$/.exec(first)?.[0].length ?? 0));
+    const files = [first];
+    let at = end + 2;
+    for (let index = 1; index < count; index++) {
+      const prefix = `${stem}-${index}`;
+      const ext = list.startsWith(prefix, at) ? /^\.[A-Za-z0-9]+/.exec(list.slice(at + prefix.length))?.[0] : undefined;
+      if (!ext) break;
+      files.push(prefix + ext);
+      at += prefix.length + ext.length;
+      if (index < count - 1) {
+        if (!list.startsWith(", ", at)) break;
+        at += 2;
+      }
+    }
+    if (files.length === count && at === list.length) return files;
+  }
+  return [];
 }
 
 // ---- result-images.ts ----

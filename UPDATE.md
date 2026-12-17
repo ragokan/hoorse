@@ -100,10 +100,12 @@ light and dark; Tinted and Clear are the system's.
 
 `package-macos.sh --beta` builds the bundled `hoorse-beta` with the Bun 1.5 canary (`~/.bun-canary/bin/bun`, or
 `BUN_CANARY`; it stops when that is missing), AOT with bounds-check hardening, and puts the AOT
-`mcp-supervise` beside it in `Contents/MacOS`. `--sign-only` signs it as
-`com.ragokan.hoorse.mcp-supervise.beta` with the daemon's entitlements. The oc-plugin spawns that binary for an MCP
-server configured as `bun … mcp-supervise.ts`, and falls back to the source when the binary is missing
-([plugin README](packages/oc-plugin/README.md)).
+`mcp-supervise` and `claude-launcher` beside it in `Contents/MacOS`. `--sign-only` signs them as
+`com.ragokan.hoorse.mcp-supervise.beta` and `com.ragokan.hoorse.claude-launcher.beta` with the daemon's entitlements.
+The oc-plugin spawns `mcp-supervise` for an MCP server configured as `bun … mcp-supervise.ts`, and runs
+`claude-launcher` as the launcher of every Claude launch. Each falls back to its source when the binary is missing;
+`claude-launcher` also when it was built from other launcher source than the checkout the plugin loads
+([plugin README](packages/oc-plugin/README.md#claude-launcher-binary)).
 
 A host with no signing keys builds with `package-macos.sh --beta --no-sign` (the APK is debug-signed; the
 iPad's `.app` is unsigned with `ios-device --beta --no-sign`) and a host that holds the keys finishes:
@@ -283,9 +285,12 @@ background" on.
 
 Roll back with the same gates, in reverse order: Hoorse first, then the native stack. Stop writers
 and back up the current database before restoring the old matched native binary, plugin and config.
-On an isolated copy of a 2.5.1 database, OpenCode 2.5.0 reopened the 2.5.1 migration, read the same
-sessions and left the journal unchanged, ignoring the added `env_secret` table. That rollback keeps
-the database and pairs 2.5.0 with its compatible plugin. Rehearse other downgrades on a private copy;
+OpenCode's SQLite migrations are forward-only. On isolated databases, 2.5.0 reopened a 2.5.1 one
+(ignoring the added `env_secret` table), and 2.5.1 reopened one 2.6.0 had migrated (its three migrations:
+`session_media_blobs`, `automation_timeout`, `session_asset`): each read the same sessions and
+automations, wrote a new session and left the `migration` journal unchanged, and the newer release
+reopened the result. Media that 2.6.0 stored in its new blob tables can be missing under 2.5.1. Such a
+rollback keeps the database and pairs the older release with its compatible plugin. Rehearse other downgrades on a private copy;
 check writes and required artifacts as well as reads. Restore the pre-upgrade database only for a
 deliberate data rollback or integrity failure; this discards intervening writes.
 
@@ -350,14 +355,14 @@ times out, retry the relevant check below on an idle machine from a normal-prior
 `HOORSE_NORMAL_PRIORITY=1`. That flag skips the wrapper's clamp; it cannot lift a clamp inherited from
 a parent process. Keep the smoke deadlines unchanged.
 
-| Artifact                     | Command / check                                                                                                                                                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun 1.5 canary, the only release target; `mcp-supervise-darwin-arm64` is written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
-| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                          |
-| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                              |
-| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                           |
-| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                  |
-| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                           |
+| Artifact                     | Command / check                                                                                                                                                                                                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed `hoorse-darwin-arm64` | `bun run build:binaries -- darwin-arm64` (AOT with bounds-check hardening on the Bun 1.5 canary, the only release target; `mcp-supervise-darwin-arm64` and `claude-launcher-darwin-arm64` are written beside it); run `bun scripts/smoke-binary.ts artifacts/hoorse-darwin-arm64` |
+| Mac app (`Hoorse.app`)       | `HOORSE_MAC_SIGN_IDENTITY=<SHA-1> sh packages/app/scripts/package-macos.sh <out>`; the script verifies the signature                                                                                                                                                              |
+| ARM64 APK                    | `sh packages/app/scripts/package-mobile.sh android --no-install` with `GOOGLE_SERVICES_FILE` and the signing env set; inspect package ID (`com.ragokan.hoorse`), signer SHA-256 and the local-network permission                                                                  |
+| Signed iOS app               | `sh packages/app/scripts/package-mobile.sh ios-device` (signed `.ipa`, not installed); see [iPad](#iphone-and-ipad)                                                                                                                                                               |
+| oc-plugin source             | Each host loads `packages/oc-plugin` from its own live Hoorse checkout ([plugin checkout](#plugin-checkout))                                                                                                                                                                      |
+| `cc-proxy` CLI               | Build it from its pinned source ([cc-proxy build](#build-cc-proxy))                                                                                                                                                                                                               |
 
 The Mac packaging verifies the signature and designated requirement (`codesign --verify --deep
 --strict` in `package-macos.sh`); it does not launch the app. Build each artifact with its own log.
@@ -377,7 +382,7 @@ Neither the binary nor the Mac app bundles OpenCode or the plugin. Each host nee
 cc-proxy and a live checkout. The service resolves the installed binary on each launch; never
 substitute a CI-cache binary for production.
 
-In an SSH build shell put the CI-pinned Bun (`scripts/bun-version.txt`) on PATH and set
+In an SSH build shell put the CI Bun (`scripts/bun-version.txt`) on PATH and set
 `ANDROID_HOME="$HOME/Library/Android/sdk"`. Set `JAVA_HOME` if the packaging script's JDK 21 default is
 unavailable. Android packaging requires a Firebase config covering `com.ragokan.hoorse`: it is read from
 `~/.config/hoorse/secrets/google-services.json` (outside the repo, so every build host needs its own copy) or
@@ -478,7 +483,9 @@ restart this service. Stop it with `launchctl bootout gui/<uid>/<label>` (`KeepA
 after `opencode service stop`), start it with
 `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist`, and restart it with
 `opencode service restart`. For an explicit launchd deployment restart, use
-`launchctl kickstart -k gui/<uid>/<label>`.
+`launchctl kickstart -k gui/<uid>/<label>`. On a host that runs our AOT OpenCode build (see the machine
+notes), restart only with `launchctl kickstart -k`: `opencode service restart` starts the CLI found on `PATH`
+outside launchd and replaces the plist's binary.
 
 Readiness on each machine:
 
@@ -581,7 +588,7 @@ automation or turn running.
    previous release's commit.
 
    On **each machine**, rehearse the exact commit in a disposable checkout with a fresh Bun cache
-   and the same GUI Git credential helper. Run the CI-pinned Bun's `bun install --frozen-lockfile`,
+   and the same GUI Git credential helper. Run the CI Bun's `bun install --frozen-lockfile`,
    check `node_modules/cc-proxy/.bun-tag` against the root lockfile, and check the cc-proxy
    artifact's SHA-256 against the build record. A warm cache or a Hoorse-only fetch does not prove
    access to cc-proxy. Stop before downtime if any rehearsal fails; never put credentials in URLs or
@@ -599,7 +606,7 @@ automation or turn running.
    or Desktop meanwhile: each would launch a server onto a half-updated checkout.
    1. Make the recorded move.
    2. `git status --porcelain` prints nothing.
-   3. Run the CI-pinned Bun's `bun install --frozen-lockfile` in the checkout using the rehearsed GUI
+   3. Run the CI Bun's `bun install --frozen-lockfile` in the checkout using the rehearsed GUI
       Git context.
    4. Install the matching [cc-proxy build](#build-cc-proxy).
    5. `bun scripts/opencode/config.ts <commit>`, run in the live checkout, passes. On a move

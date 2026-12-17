@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const SCENARIO_KEY = "@hoorse:dev/sidebar-scenario";
 
 test("the kebab opens the session menu; Copy session ID copies it", async () => {
@@ -144,19 +144,34 @@ test("archiving an idle session with no subagents asks nothing", async () => {
   app.dispose();
 });
 
-test("archiving a session with subagents asks first; Cancel keeps it, Archive removes it", async () => {
+test("archiving a session with subagents and nothing running asks nothing and archives its descendants", async () => {
+  const app = await open(ENTRY, WINDOW);
+  await app.waitFor("id:sidebar-session-row-ses_fx_parent");
+  // The fixture's running child is what the question is for; with it finished, the tree archives quietly.
+  await app.host.send("dev.sidebar.finish-running", null);
+  await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_parent"));
+  await app.rightClick("id:sidebar-session-row-ses_fx_parent");
+  await app.press("role:menuitem[Archive]");
+  await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
+  expect(app.shows("id:confirm-dialog")).toBe(false);
+  app.dispose();
+});
+
+test("archiving a session whose descendant is running asks about the running work; Cancel keeps it, Archive removes the tree", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
-  await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");
+  await app.waitFor("id:confirm-dialog");
+  expect(app.texts()).toContain("This stops the running work. Archive anyway?");
+  expect(app.texts().some((text) => text.includes("subagent"))).toBe(false);
   await app.press("role:button[Cancel]");
-  await app.waitUntil(() => !app.texts().includes("Archive \"Audit dependencies for license issues\"?"));
+  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
   // The optimistic archive hid the row at once; a declined confirmation restores it on the next render.
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_parent"));
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
-  await app.waitFor("text:Archive \"Audit dependencies for license issues\"?");
+  await app.waitFor("id:confirm-dialog");
   await app.press("role:button[Archive]");
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
   app.dispose();

@@ -5,20 +5,18 @@ import { useCore } from "../../core";
 import { emptyWorkModel, workModel, type WorkModel } from "./store";
 
 export { WorkCard } from "./card";
-export type { WorkCardProps, WorkVariant } from "./card";
+export { LinkRowStatusValue } from "./link-row";
 export type { WorkModel } from "./store";
 export { cardHidden, setCardHidden, workCardStateReady } from "./card-state";
 export {
   workPlacement,
   workButtonAction,
-  WORK_CARD_WIDTH,
+  workCardWidth,
+  workColumnFits,
   WORK_CARD_RIGHT,
   WORK_CARD_TOP,
   WORK_CARD_GAP,
-  WORK_MIN_TRANSCRIPT,
-  WORK_COLUMN_THRESHOLD,
   type WorkPlacement,
-  type WorkButtonAction,
   type WorkPlacementInput,
 } from "./layout";
 

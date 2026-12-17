@@ -3,7 +3,7 @@
 // A press from a panel session opens the parent in the side panel, or its route when it is the
 // route's own session (through the shell's `openSessionInSidePanel`);
 // from a full-screen child it navigates to the parent's route.
-import { batch, signal, View } from "nsh";
+import { signal, View } from "nsh";
 import { navigate, openSessionInSidePanel, setSidePanelFocus, setSidePanelSheetOpen, usePaneFocus } from "../../../app";
 import type { HostStore } from "../../../core";
 import { sessionActivity, sessionTitle } from "../../../core";
@@ -54,12 +54,11 @@ export function ParentAgentPill(props: { host: HostStore; hostId: string; parent
               // as every other open path does, not into the archive exit.
               const info = parent();
               const archivedParent = !props.host.session(props.parentId) && !!info;
-              if (info)
-                batch(() => {
-                  const scope = { hostId: props.hostId, folder: info.location.directory, sessionId: props.parentId };
-                  setSidePanelFocus(scope, "chat");
-                  setSidePanelSheetOpen(scope, false);
-                });
+              if (info) {
+                const scope = { hostId: props.hostId, folder: info.location.directory, sessionId: props.parentId };
+                setSidePanelFocus(scope, "chat");
+                setSidePanelSheetOpen(scope, false);
+              }
               navigate({
                 kind: "session",
                 hostId: props.hostId,

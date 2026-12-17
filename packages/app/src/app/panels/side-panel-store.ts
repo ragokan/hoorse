@@ -707,10 +707,6 @@ export function setSidePanelOpen(scope: SidePanelScope, open: boolean): void {
   store.setSidePanelOpen(scope, open);
 }
 
-export function toggleSidePanel(scope: SidePanelScope): void {
-  store.toggleSidePanel(scope);
-}
-
 /** The folder's sheet is up (reactive). */
 export function sidePanelSheetOpen(scope: SidePanelScope): boolean {
   return store.sidePanelSheetOpen(scope);

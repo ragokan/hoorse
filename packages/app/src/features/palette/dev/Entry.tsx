@@ -20,7 +20,7 @@ import { registerHistoryFeature } from "../../history";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerSessionFeature } from "../../session";
 import { registerShortcutsFeature } from "../../shortcuts";
-import { registerSidebar } from "../../sidebar/register";
+import { registerSidebarFeature } from "../../sidebar/register";
 import { registerPaletteFeature, setFolderFileSearcher } from "../index";
 import { commandCenterRegistry } from "../state";
 import { fixtureFileSearcher } from "./fixture-files";
@@ -56,7 +56,7 @@ setFolderFileSearcher(async (input) => {
 registerPaletteFeature();
 registerShortcutsFeature();
 registerHistoryFeature();
-registerSidebar();
+registerSidebarFeature();
 registerAddProjectFeature();
 keymap.bind(FILES_SCOPE_DEV_KEY, () => runAction("command-center.files", { source: "keyboard" }), { when: "always" });
 const selectionOwner = { sourceId: "dev-selection", token: Symbol("dev-selection") };

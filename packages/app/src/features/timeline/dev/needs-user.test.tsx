@@ -1,5 +1,5 @@
-// The Needs you block and the stream jump (INTERFACES.md section 6 H2 and 9.6): the block renders for
-// every needs_user state with and without detail; work_link and needs_user_done keep the generic tool
+// The Needs You block and the stream jump (INTERFACES.md section 6 H2 and 9.6): the block renders for
+// every needs_user state with and without detail; edit_work_items and needs_user_done keep the generic tool
 // row; a jump picks the tool row for the call id, else the message's first row, loads older pages,
 // lands 8 pt below the top, and tints the row surface2 for 1.2 s (never with Reduce Motion).
 //   nsh test src/features/timeline/dev/needs-user.test.tsx
@@ -34,7 +34,7 @@ async function jump(app: App, target: { messageID: string; callID?: string }, re
 const deepBlock = `text:${DEEP_NEED_TITLE}`;
 const DEEP_ROW = "id:stream-row >> id:needs-user-row";
 
-test("needs_user renders a Needs you block for running, completed and no-detail calls; work_link and needs_user_done stay generic rows", async () => {
+test("needs_user renders a Needs You block for running, completed and no-detail calls; edit_work_items and needs_user_done stay generic rows", async () => {
   const app = await start();
   try {
     // The tail shows the three needs_user states; each is its own block, never a generic tool row.
@@ -43,23 +43,23 @@ test("needs_user renders a Needs you block for running, completed and no-detail 
     await app.waitFor("text:Confirm the release branch");
     await app.waitUntil(() => app.count("id:needs-user-row") === 3);
     // A needs_user call is not grouped: each is its own block. The generic needs_user_done and
-    // work_link calls after them still group into the one tool summary row.
+    // edit_work_items calls after them still group into the one tool summary row.
     await app.waitFor("text:Used 2 other tools");
     expect(app.texts().filter((text) => text.includes("needs_user"))).toEqual([]);
-    expect(app.texts().some((text) => text.includes("Needs user done") || text.includes("Work link"))).toBe(false);
+    expect(app.texts().some((text) => text.includes("Needs user done") || text.includes("Edit work items"))).toBe(false);
 
-    // Line 1: flag glyph, "Needs you" at the xs step (12.5 pointer), 550, pill yellow.
-    const label = app.spanStyle("id:needs-user-row >> nth=0 >> text:/^Needs you$/");
+    // Line 1: flag glyph, "Needs You" at the xs step (12.5 pointer), 550, pill yellow.
+    const label = app.spanStyle("id:needs-user-row >> nth=0 >> text:/^Needs You$/");
     expect(label.fontWeight).toBe(550);
     expect(label.fontSize).toBe(12.5);
     expect(label.color).toBe("#9e9e9eff");
-    expect(app.count("text:/^Needs you$/")).toBe(3);
+    expect(app.count("text:/^Needs You$/")).toBe(3);
 
     // Line 2: the title at base 15, weight 500, foreground; 4 pt below the label.
     const runningTitle = app.spanStyle("id:needs-user-row >> nth=0 >> text:Approve the deploy");
     expect([runningTitle.fontSize, runningTitle.fontWeight]).toEqual([15, 500]);
     // The label's line is 15 pt tall (12.5 × 1.4 rounded); the title sits 4 pt below it.
-    const labelBox = app.layout("id:needs-user-row >> nth=0 >> text:/^Needs you$/")!;
+    const labelBox = app.layout("id:needs-user-row >> nth=0 >> text:/^Needs You$/")!;
     const titleBox = app.layout("id:needs-user-title >> nth=0")!;
     expect(Math.round(titleBox.y - (labelBox.y + labelBox.height))).toBeGreaterThanOrEqual(2);
     expect(Math.round(titleBox.y - (labelBox.y + labelBox.height))).toBeLessThanOrEqual(6);
@@ -117,7 +117,7 @@ test("the block's frame: 2 pt accent left border, right-only radius 10, padding 
   }
 });
 
-test("jumpToMessage loads older pages to a callID's tool row (the Needs you block), not the message's first row", async () => {
+test("jumpToMessage loads older pages to a callID's tool row (the Needs You block), not the message's first row", async () => {
   const app = await start();
   try {
     // The deep reply is on an older page: its prompt is not loaded at first.
@@ -140,15 +140,15 @@ test("jumpToMessage loads older pages to a callID's tool row (the Needs you bloc
 test("jumpToMessage with a callID picks that call's row; a message without a call id lands on its first row", async () => {
   const app = await start();
   try {
-    // The work_link call is the message's first row.
+    // The edit_work_items call is the message's first row.
     await jump(app, { messageID: DEEP_LINK_MESSAGE_ID, callID: DEEP_LINK_CALL_ID });
-    expect(inView(app, "id:tool-call-badge >> text:/work_link|Linked|work link/i")).toBe(true);
-    // Without a call id, the same message's first row (the work_link row) is the target, not the block.
+    expect(inView(app, "id:tool-call-badge >> text:/edit_work_items|Edit work items/i")).toBe(true);
+    // Without a call id, the same message's first row (the edit_work_items row) is the target, not the block.
     await jump(app, { messageID: DEEP_PROMPT_ID });
     expect(inView(app, "id:agent-stream-list >> text:/^Split #675/")).toBe(true);
     // A call id that is not in the message falls back to the message's first row.
     await jump(app, { messageID: DEEP_NEED_MESSAGE_ID, callID: "call_not_here" });
-    expect(inView(app, "id:tool-call-badge >> text:/work_link|Linked|work link/i")).toBe(true);
+    expect(inView(app, "id:tool-call-badge >> text:/edit_work_items|Edit work items/i")).toBe(true);
   } finally {
     app.dispose();
   }

@@ -8,7 +8,7 @@
 //        [--pool-key-source FILE] [--restart] [--dry-run] [--json]
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the instance is running).
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -19,16 +19,20 @@ import {
   EXIT_USAGE,
   INSTANCE_LABEL,
   UsageError,
+  activeBinary,
   bootstrap,
   bootout,
   emitResult,
   ensurePrivateDir,
+  errorMessage,
   expandHome,
   fail,
   homeDir,
   isRunning,
   readJsonFile,
+  sameMode,
   uid,
+  verbLine,
   waitUntil,
   writePrivateFile,
 } from "./lib";
@@ -119,7 +123,14 @@ export function parseBootstrapArgs(argv: string[], home: string): BootstrapOptio
     ocPlugin: resolve(
       expandHome(args.get("oc-plugin", join(home, "coding/hoorse-live/packages/oc-plugin"))!),
     ),
-    opencode: resolve(expandHome(args.get("opencode", join(home, ".opencode/bin/opencode"))!)),
+    opencode: resolve(
+      expandHome(
+        args.get(
+          "opencode",
+          activeBinary(INSTANCE_LABEL, home) ?? join(home, ".opencode/bin/opencode"),
+        )!,
+      ),
+    ),
     ccProxyPath,
     claudePath,
     browserPerson: args.get("browser-person"),
@@ -184,15 +195,6 @@ export function instanceOptionsFrom(
     ...(options.browserPerson ? { browserPerson: options.browserPerson } : {}),
     ...providerOptions(generator, options.root),
   };
-}
-
-function sameMode(path: string, mode: number): boolean {
-  try {
-    return (statSync(path).mode & 0o777) === mode;
-  } catch {
-    // Missing files are reported as a difference by the caller.
-    return false;
-  }
 }
 
 interface BootstrapContext {
@@ -294,13 +296,6 @@ async function applyBootstrap(context: BootstrapContext, label: string): Promise
   return lines;
 }
 
-function verbLine(line: string): string {
-  if (line.startsWith("missing ")) return `write ${line.slice(8)}`;
-  if (line.startsWith("differs ")) return `rewrite ${line.slice(8)}`;
-  if (line.startsWith("mode ")) return `chmod 0600 ${line.split(" ")[1]}`;
-  return line;
-}
-
 function planLines(up: boolean, label: string, differences: string[], dry: boolean): string[] {
   const action = dry ? "would" : "will";
   const lines: string[] = [];
@@ -396,7 +391,7 @@ if (import.meta.main) {
       fail(error.message);
       process.exit(EXIT_USAGE);
     }
-    fail(`bootstrap: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`bootstrap: ${errorMessage(error)}`);
     process.exit(EXIT_FAIL);
   }
 }

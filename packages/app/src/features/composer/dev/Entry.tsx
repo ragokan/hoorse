@@ -12,11 +12,15 @@
 // fixture: "Bulk Model 001" … "Bulk Model 300", ids bulk-model-001 …). = "providers" is "extended" with a second
 // OpenAI and OpenDesign model and five more providers (OpenCode Go 2, Mistral 2, xAI 2, Groq 1, Together 1): 8 in the rail
 // (the picker's height). = "five" is the user's own list: AI Gateway 1, Claude Agent 3, OpenAI 2, OpenCode API 1,
-// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "ai-gateway" is "extended" with the AI Gateway, `gomodel/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
+// OpenCode Go 2, OpenDesign 2 (the picker's rail width). = "ai-gateway" is "extended" with the AI Gateway, `aigateway/deepseek-v4.1-flash`. Core's ext fixtures answer config and MCP. Storage
 // "@hoorse:dev/composer-shells" (JSON [{ sessionID, title }]) starts background shells at launch.
+// "@hoorse:dev/composer-jobs" (JSON [FakeJob with ageMs in place of time]) adds those jobs at launch, started ageMs ago.
 // "@hoorse:dev/composer-btw" (JSON array of "empty" | { "error": string }) scripts that many session.generate
 // answers ("empty": OpenCode's 200 with no text; { "error" }: its 503 ServiceUnavailableError message) before
 // the fixture's own answer: ["empty"] empties the first /btw answer and lets a Retry answer.
+// Storage "@hoorse:dev/composer-hash" (JSON { gh?, repos?, items, complete?, resolveDelayMs? }) answers the `#` list
+// (`work.search`) and a send's lookup (`work.resolve`) from `items`, newest first, as the plugin would: `repos` is how many
+// GitHub repositories the folder holds (default 1), `gh` the host's gh status, `complete` what `work.resolve` says of its read.
 // Storage "@hoorse:dev/composer-diff": "events" (a button changes the branch diff, another touches an
 // ignored file), "not-git", or "busy" (the diff answers in 400 ms while the working tree changes and
 // filesystem.changed arrives every 150 ms). Storage "@hoorse:dev/composer-script-job" (JSON { sessionID, after?,
@@ -26,11 +30,12 @@
 // Storage "@hoorse:dev/composer-subagent-models" (JSON [{ title?, agent?, model: { providerID, id, variant? } }])
 // replaces the parent session's fixture subagents with those rows (each a real fixture child on that model).
 import { cleanup, effect, host, mount, signal, Storage, Text, View } from "nsh";
+import type { HashItem } from "@hoorse/protocol/work";
 import { addFileToChat, navigate, HoorseApp, registerScreen, route, runSessionAction, shellHosts, type ScreenProps } from "../../../app";
 import { Button } from "../../../ui";
 import type { AssistantMessage, Core, MessageInfo, OpenCodeCall, OpenCodeCallResult, SessionInfo } from "../../../core";
 import { useCore } from "../../../core";
-import { createFixtureCore, FakeCallError, FOLDERS, fixtureIds, fixtureTransport } from "../../../core/fixtures";
+import { createFixtureCore, FakeCallError, type FakeJob, FOLDERS, fixtureIds, fixtureTokens, fixtureTransport } from "../../../core/fixtures";
 import { withExtFixtures } from "../../../core/ext/fixtures";
 import { registerNewSessionFeature } from "../../new-session";
 import { registerAddProjectFeature } from "../../add-project";
@@ -39,6 +44,7 @@ import { Composer, prepareNewSessionDraft } from "..";
 export const ROUTE_KEY = "@hoorse:dev/composer-route";
 export const CALLS_KEY = "@hoorse:dev/composer-calls";
 export const SHELLS_KEY = "@hoorse:dev/composer-shells";
+export const JOBS_KEY = "@hoorse:dev/composer-jobs";
 export const FAIL_CANCELS_KEY = "@hoorse:dev/composer-fail-cancels";
 /** The route the shell shows, as JSON (where a control navigated: Settings routes are not remembered). */
 export const SHOWN_ROUTE_KEY = "@hoorse:dev/composer-shown-route";
@@ -54,6 +60,7 @@ const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 const BTW_KEY = "@hoorse:dev/composer-btw";
+const HASH_KEY = "@hoorse:dev/composer-hash";
 // Milliseconds a fail-create refusal is delayed (leaving the launcher while Create is pending).
 const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
@@ -108,11 +115,11 @@ const OPENDESIGN_MODEL = {
   limit: { context: 1_048_000, output: 393_216 },
 };
 
-/** The AI Gateway, as in `gomodel/deepseek-v4.1-flash` (the OpenCode config's provider name): the "ai-gateway" catalog only. */
-const AI_GATEWAY = { id: "gomodel", name: "AI Gateway" };
+/** The AI Gateway, as in `aigateway/deepseek-v4.1-flash` (the OpenCode config's provider name): the "ai-gateway" catalog only. */
+const AI_GATEWAY = { id: "aigateway", name: "AI Gateway" };
 const AI_GATEWAY_MODEL = {
   id: "deepseek-v4.1-flash",
-  providerID: "gomodel",
+  providerID: "aigateway",
   name: "DeepSeek V4.1 Flash",
   family: "deepseek",
   enabled: true,
@@ -149,7 +156,7 @@ const FIVE_PROVIDERS = [
   OPENDESIGN,
 ];
 const FIVE_MODELS = [
-  ["gomodel", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
+  ["aigateway", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash"],
   ["openai", "gpt-5.5-mini", "GPT-5.5 Mini"],
   ["opencode-api", "big-pickle", "Big Pickle"],
   ["opencode-go", "kimi-k3", "Kimi K3"],
@@ -228,6 +235,42 @@ function devFailure(input: OpenCodeCall): OpenCodeCallResult | null {
     return json({ name: "UnknownError", data: { message } }, 500);
   }
   return null;
+}
+
+interface HashFixture {
+  gh?: "ok" | "missing" | "signed-out";
+  repos?: number;
+  items: HashItem[];
+  complete?: boolean;
+  resolveDelayMs?: number;
+}
+
+/** The plugin's `work.search` and `work.resolve` over fixed items: a number's start or a title's part matches, the exact number first. */
+function installHashFixture(core: Core, fixture: HashFixture) {
+  const repos = fixture.repos ?? 1;
+  const gh = fixture.gh ?? "ok";
+  fixtureTransport(core).addRpcHandler(async (method, input) => {
+    if (method === "work.search") {
+      if (gh !== "ok") return { output: { gh, repos: 0, searched: 0, failed: 0, items: [] } };
+      const query = String(input?.query ?? "").trim().toLowerCase();
+      const whole = /^[1-9]\d*$/.test(query) ? Number(query) : undefined;
+      const items = fixture.items
+        .filter((item) => (query === "" ? true : /^\d+$/.test(query) ? String(item.number).startsWith(query) : item.title.toLowerCase().includes(query)))
+        .toSorted((a, b) => Number(b.number === whole) - Number(a.number === whole));
+      return { output: { gh, repos, searched: repos, failed: 0, items } };
+    }
+    if (method === "work.resolve") {
+      if (fixture.resolveDelayMs) await new Promise((resolve) => setTimeout(resolve, fixture.resolveDelayMs));
+      if (gh !== "ok") return { output: { gh, repos: 0, complete: false, refs: {} } };
+      const refs: Record<string, HashItem[]> = {};
+      for (const number of (input?.numbers ?? []) as number[]) {
+        const found = fixture.items.filter((item) => item.number === number);
+        if (found.length) refs[String(number)] = found;
+      }
+      return { output: { gh, repos, complete: fixture.complete !== false, refs } };
+    }
+    return undefined;
+  });
 }
 
 function cut(value: unknown): unknown {
@@ -494,6 +537,11 @@ const flags = Promise.all([
     .then((value) => {
       if (value) fixtureTransport(core).generateScript.push(...(JSON.parse(value) as Array<"empty" | { error: string }>));
     }),
+  Storage.getItem(HASH_KEY)
+    .catch(() => null)
+    .then((value) => {
+      if (value) installHashFixture(core, JSON.parse(value) as HashFixture);
+    }),
   Storage.getItem(FAIL_CREATE_DELAY_KEY).then((value) => (failCreateDelay = Number(value ?? 0))),
   Storage.getItem(SUBAGENT_JOB_KEY).then((sessionID) => {
     if (!sessionID) return;
@@ -528,7 +576,7 @@ const flags = Promise.all([
         agent: row.agent ?? "general",
         model: row.model,
         cost: 0,
-        tokens: {},
+        tokens: fixtureTokens(),
         outcome: "succeeded",
         time: { created: parent.time.created + index + 1, updated: parent.time.updated, idle: parent.time.updated },
         title: row.title ?? `Subagent ${index + 1}`,
@@ -591,8 +639,10 @@ const flags = Promise.all([
   Storage.getItem(BLOCKING_SHELL_KEY).then((value) => {
     if (!value) return;
     // "true" is the original fixture (a shell that started 4 s ago); JSON sets the session,
-    // clock age, tool name, permission state and a delayed completion for the offer tests.
-    const config: { sessionID?: string; ageMs?: number; startedAt?: number; name?: string; shellID?: string | null; completeAfterMs?: number } =
+    // clock age, tool name, permission state and a delayed completion for the offer tests. `script` runs a Code Mode
+    // script as OpenCode's job instead (`false`: one that runs as no job); `permission` leaves a request for it pending;
+    // `alsoShell` adds a started shell beside it.
+    const config: { sessionID?: string; ageMs?: number; startedAt?: number; name?: string; shellID?: string | null; completeAfterMs?: number; script?: boolean; permission?: boolean; alsoShell?: boolean } =
       value === "true" ? {} : JSON.parse(value);
     const sessionID = config.sessionID ?? fixtureIds.working;
     const fake = fixtureTransport(core);
@@ -602,10 +652,25 @@ const flags = Promise.all([
     const started = config.startedAt ?? Date.now() - (config.ageMs ?? 4_000);
     const shellID = config.shellID === undefined ? "shl_fx_blocking" : config.shellID;
     reply.content.push({
-      type: "tool", id: "prt_fx_blocking", name: config.name ?? "shell",
-      state: { status: "running", input: { command: "sleep 10" }, metadata: shellID === null ? {} : { shellID } },
+      type: "tool", id: "prt_fx_blocking", name: config.script === undefined ? (config.name ?? "shell") : "execute",
+      state:
+        config.script === undefined
+          ? { status: "running", input: { command: "sleep 10" }, metadata: shellID === null ? {} : { shellID } }
+          : {
+              status: "running",
+              input: { code: 'await tools.shell({ command: "sleep 10" });' },
+              metadata: { toolCalls: [{ tool: "shell", status: "running", input: { command: "sleep 10" } }], ...(config.script ? { background: true } : {}) },
+            },
       time: { created: started, ran: started },
     });
+    if (config.alsoShell)
+      reply.content.push({
+        type: "tool", id: "prt_fx_blocking_shell", name: "shell",
+        state: { status: "running", input: { command: "sleep 10" }, metadata: { shellID: "shl_fx_blocking_also" } },
+        time: { created: started, ran: started },
+      });
+    if (config.permission)
+      fake.permissions.push({ id: "per_fx_blocking", sessionID, action: "shell", resources: ["sleep 10"], metadata: {}, message: "Run sleep 10?" });
     if (config.completeAfterMs !== undefined) {
       setTimeout(() => {
         fake.emit("session.tool.success", {
@@ -622,6 +687,10 @@ const flags = Promise.all([
         throw new FakeCallError(409, { error: { code: "busy", message: "Backgrounding was refused." } });
       return undefined;
     });
+  }),
+  Storage.getItem(JOBS_KEY).then((value) => {
+    const jobs = value ? (JSON.parse(value) as (FakeJob & { ageMs?: number })[]) : [];
+    for (const { ageMs = 0, ...job } of jobs) fixtureTransport(core).addJob({ ...job, time: { started: Date.now() - ageMs } });
   }),
   Storage.getItem(SHELLS_KEY).then((value) => {
     const shells = value ? (JSON.parse(value) as { sessionID: string; title?: string }[]) : [];

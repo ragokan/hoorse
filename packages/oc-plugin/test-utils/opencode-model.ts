@@ -196,6 +196,18 @@ export function startFakeModel(options: FakeModelOptions) {
     get activeStreams() {
       return streams.size;
     },
+    /**
+     * Back to a fresh fake for the next case of a service a file shares: no requests or events,
+     * every script at its first turn (the caller refills the script arrays), open streams cut.
+     * Gates and pauses are one-shot and stay as they are, so a case that holds a gate or pause
+     * is not for a shared fake.
+     */
+    reset() {
+      for (const stream of streams) stream.abort();
+      requests.length = 0;
+      events.length = 0;
+      cursors.clear();
+    },
     url: `http://127.0.0.1:${server.port}/v1`,
     async stop() {
       for (const stream of streams) stream.abort();

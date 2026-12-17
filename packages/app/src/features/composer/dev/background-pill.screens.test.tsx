@@ -3,6 +3,8 @@
 // Run each target separately (the other target's open fails and the test stands down):
 //   nsh test --target macos src/features/composer/dev/background-pill.screens.test.tsx
 //   scripts/device-test.sh android src/features/composer/dev/background-pill.screens.test.tsx
+// A long Code Mode script, which is what an agent runs under full Code Mode, has its own frames, headless in Chrome:
+//   nsh test --target web src/features/composer/dev/background-pill.screens.test.tsx   (artifacts/bg-offer/script-*.png)
 import { type App, expect, open, test } from "nsh/test";
 
 const COMPOSER_ENTRY = "./Entry.tsx";
@@ -116,3 +118,41 @@ test("android: Move to background frames", async () => {
   await composerFrames("android");
   await sessionFrames("android");
 }, 240_000);
+
+// The web target takes a desktop platform only; a 390 pt viewport is the phone layout (isCompact is width-based).
+async function scriptFrame(width: number, height: number, name: string) {
+  const app = await open(COMPOSER_ENTRY, {
+    platform: "macos" as const,
+    width,
+    height,
+    colorScheme: "dark",
+    // ses_fx_working: ses_fx_timeline keeps a permission request pending, which holds a script's offer back.
+    storage: {
+      [ROUTE_KEY]: "session:ses_fx_working",
+      [SHELLS_KEY]: JSON.stringify([{ sessionID: "ses_fx_working", title: "bun run dev" }]),
+      [BLOCKING_SHELL_KEY]: JSON.stringify({ sessionID: "ses_fx_working", script: true, ageMs: 4_000 }),
+    },
+  });
+  await waitReady(app);
+  await closeDrawer(app);
+  await app.waitFor("id:background-work-pill");
+  await app.wait(1_500);
+  // The frame first: before the fix it shows the row with no offer while the script has run past 3 s.
+  await app.screenshot(`artifacts/bg-offer/script-${name}.png`);
+  await app.waitFor("id:move-to-background", { timeout: 5_000 });
+  expect(app.accessibility("id:move-to-background")?.label).toBe("Move to background");
+  app.dispose();
+}
+
+async function webOnly(run: () => Promise<void>) {
+  try {
+    const probe = await open(COMPOSER_ENTRY, { platform: "macos" as const, width: 1200, height: 800, storage: storage(null) });
+    probe.dispose();
+  } catch {
+    return;
+  }
+  await run();
+}
+
+test("web: Move to background frames for a running Code Mode script, desktop", () => webOnly(() => scriptFrame(1200, 800, "desktop")), 240_000);
+test("web: Move to background frames for a running Code Mode script, phone", () => webOnly(() => scriptFrame(390, 844, "phone")), 240_000);

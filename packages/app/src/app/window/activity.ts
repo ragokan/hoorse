@@ -45,31 +45,3 @@ export function appActivelyVisible(): boolean {
   if (!appVisible() || lifecycle() !== "active") return false;
   return windowless || isNative || focusedWindow() !== null;
 }
-
-/**
- * Runs `listener` each time the app comes back to the front after it went to the background (a
- * phone unlocked, the app switched back to), for
- * Core's reconnects and readers. Call it in a component (or a service's register function's
- * component): it stops listening with it.
- */
-export function useAppForeground(listener: () => void): void {
-  let wasBackground = untracked(lifecycle) === "background";
-  effect(() => {
-    const state = lifecycle();
-    if (state === "background") wasBackground = true;
-    else if (state === "active" && wasBackground) {
-      wasBackground = false;
-      untracked(listener);
-    }
-  });
-}
-
-/** Runs `listener` each time the app goes to the background. Call it in a component, as `useAppForeground`. */
-export function useAppBackground(listener: () => void): void {
-  let previous = untracked(lifecycle);
-  effect(() => {
-    const state = lifecycle();
-    if (state === "background" && previous !== "background") untracked(listener);
-    previous = state;
-  });
-}

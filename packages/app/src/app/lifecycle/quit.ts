@@ -49,11 +49,6 @@ let stopListening: (() => void) | null = null;
 let phase: Phase = "idle";
 let then: "quit" | "restart" = "quit";
 
-/** Where the quit is (`idle` while none runs). */
-export function quitPhase(): Phase {
-  return phase;
-}
-
 function hideWindows(): void {
   for (const win of windows()) {
     try {
@@ -158,15 +153,4 @@ export function onQuitRequest(participant: QuitParticipant, options: QuitPartici
       Application.setQuitRequestOptions({ system: false });
     }
   };
-}
-
-/**
- * Quits the way the user's ⌘Q does, cleanups first (a Quit button, "Restart to update" with
- * `{ restart: true }`). Resolves false when a quit already runs.
- */
-export async function requestQuit(options: { restart?: boolean } = {}): Promise<boolean> {
-  if (phase !== "idle") return false;
-  then = options.restart ? "restart" : "quit";
-  handleQuitRequest();
-  return true;
 }

@@ -2,8 +2,9 @@
 
 The Work card tells you what a session is waiting on and what it is working on, without scrolling
 the transcript. It lists what needs you, the GitHub issues and pull requests the session works on,
-and the state of its folder's repositories. The app draws it as a column, a popover, a side-panel
-tab or a phone sheet. The TUI draws the same sections in its sidebar.
+and the state of its folder's repositories; as a column it also lists the session's tasks. The app
+draws it as a column, a popover, a side-panel tab or a phone sheet. The TUI draws Needs You, Links and
+Repository in its sidebar.
 
 ## Data
 
@@ -22,22 +23,59 @@ Two sources, kept apart:
 `work.state` and the tools run without `gh` or `git`: they answer with what they have or refuse
 with a plain reason and never throw out of a handler. Trustme's OpenCode loads the same plugin and
 has neither. The tools and the RPC are in the [plugin README](../packages/oc-plugin/README.md#work).
+The composer's `#` list reuses the plugin's `gh` reads and repository scan through `work.search` and
+`work.resolve`; see [composer triggers](composer-triggers.md#-issues-and-pull-requests).
 
 ## Needs
 
-A need is an open `needs_user` item, a pending question, form or permission of the session or one of
-its native subagents, or the last run's error until the next prompt. Only `needs_user` items can be
-dismissed; the others resolve where they live. A subagent's need shows with the subagent's title.
+A need is an open `needs_user` item, a pending question, form or permission of the session, or the last
+run's error until the next prompt. Only `needs_user` items can be dismissed; the others resolve where they
+live. Only a root session has a card. It also lists what only the user can answer in its native
+subagents (grandchildren included): a pending permission and a human-only form, under the subagent's
+title. A question the plugin routes to the parent agent is not listed (the agent answers it, and an
+escalation reaches the user as a form of the parent's own). A subagent's `needs_user` items and failed
+runs are not listed: it files no item any more, and the parent agent gets its reports.
+
+`needs_user` is for what is not a question: a step only the user can take (a sign-in, a secret or a
+file, an approval, something on their own machine) or a finding that changes their plan (a wrong
+premise, a risk, a blocker ahead). A question, meaning a choice, a decision or a preference, goes to
+the question tool, and its pending state already shows here, so nothing is lost on the card. A
+decision an agent goes ahead on with an assumption is not a need: it states the assumption in its
+reply.
+
+A need's row is its title (one line, ellipsized) and, under it, its message in muted text, two lines
+at most with an ellipsis; a subagent's title or "Permission" is the last and smallest line. The message is
+a `needs_user` item's `detail`, a permission's `message` and the description of the field a
+question's title comes from, each with its line breaks folded into spaces. A need without one is the title
+alone. The row grows with its lines and never goes under 44 pt on touch or 28 pt with a pointer. The full
+text is in the transcript block the row jumps to.
 
 A need jumps to its row in the transcript. A pending question, form or permission of the card's own
 session scrolls to the dock instead, and a subagent's opens that session. A `needs_user` call draws
-as the Needs you block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
+as the Needs You block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
 A `needs_user` call is never folded into a tool group.
 
 The timeline owns the jump registry (`features/timeline/jump.ts`): a mounted stream registers
 itself, and a jump to a session whose stream mounts later waits up to 3 s. `callID` is the tool
 part's bare id, which the tool stores; the stream's own row id is `<messageID>:tool:<part id>`, and
 the matcher takes both.
+
+## Tasks
+
+A window wide enough for the column has the session's task list there, as a Tasks section after Needs
+you and before Links, and the composer leaves its Tasks pill out. Every other place keeps the pill and
+has no Tasks section: the popover, the side-panel tab and the phone sheet never list tasks, and a
+column the user hid hands them back to the pill. The section's note is done over all ("3/7"), as the
+pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
+pill's rows (`taskLine`), so they follow the Work card size. A list with every task done stays, as the
+pill does; a failed read shows the pill's alert with Retry inside the section.
+
+Both places read one source, `createSessionTasks` (`features/composer/tracks/session-tasks.ts`): the
+full-history todo read once it lands, the loaded transcript before. A source reads only while its place
+has the tasks, so one holds the read at a time: the session screen's for the column (only where the column
+fits), the composer's for the pill. The composer's `tasksInWork` follows the Work placement, a computed
+of the layout and the tasks, so a resize across the column threshold hands the tasks from one place to
+the other together: never a second copy, never a gap.
 
 ## Where it shows
 
@@ -46,13 +84,29 @@ The card is a column only while the transcript keeps 720 pt beside it (`WORK_MIN
 beside the sidebar must be at least 992 pt. Below that, the header's Work button opens a popover. The
 button also hides and shows the column; see [Kept state](#kept-state).
 
-| Situation                    | Placement                                                                |
-| ---------------------------- | ------------------------------------------------------------------------ |
-| Nothing to show              | No card, no button, no tab                                               |
-| Phone, or any compact layout | The Work tab in the side-panel sheet, opened from the Agent actions menu |
-| The side panel is showing    | The fixed Work tab, and no column or popover                             |
-| Wide enough, not hidden      | The column beside the transcript                                         |
-| Otherwise                    | The popover under the header's Work button                               |
+The column grows to 264 pt (`workCardWidth()`, 10% wider) once the transcript still keeps its full 900 pt chat
+width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
+sidebar (1616 pt) gets 264. It is a function of the content width alone, so a window resize changes it with the
+layout and nothing animates. The popover keeps 240 pt, and the tab and the sheet fill their body. The 900 pt is the
+Standard chat width, not the Chat width setting, so a Wide or Wider chat does not move the threshold.
+
+| Situation                      | Placement                                                                |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| Nothing to show, or a subagent | No card, no button, no tab                                               |
+| Phone, or any compact layout   | The Work tab in the side-panel sheet, opened from the Agent actions menu |
+| The side panel is showing      | The fixed Work tab, and no column or popover                             |
+| Wide enough, not hidden        | The column beside the transcript                                         |
+| Otherwise                      | The popover under the header's Work button                               |
+
+Tasks are the one thing that makes a column and nothing else: a session with tasks and no needs, links
+or repository gets the column where it fits (`workPlacement`'s `hasTasks`), and no popover, tab or
+sheet. Its header Work button shows only where it toggles that column, and a column the user hid keeps
+the button so it can come back. The button's count and the fixed Work tab follow `hasContent`, which
+tasks don't touch. A subagent has no card, so its tasks never make a column (SessionScreen passes `hasTasks` for root sessions only) and stay in the composer's pill. See [Tasks](#tasks).
+
+Every text of the card is a step of its own ladder (`workFontSizes()`, `features/work/text.tsx`), set in Settings › Appearance › Work card
+size: 16 px on a pointer (a point over the Interface size's 15), 15 px, the phone's own sizes, on a touch device. The shared
+ramp is not touched, and a detail row's 21 pt height grows with the card's `xs`. See [design](design.md#components-and-hierarchy).
 
 The card scrolls inside its own area in every placement: it is a scroll view that shrinks to what its holder
 leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
@@ -100,14 +154,15 @@ own, still draws.
 ## Attention
 
 A session with an open `needs_user` item shows as `needs_input` in the sidebar, like a pending
-question (`workNeedsUser` in `core/model/status.ts`). The daemon also pushes once per new item of a
-root session, never for a subagent's; see [notifications](notifications.md#needs-you).
+question (`workNeedsUser` in `core/model/status.ts`). A subagent has no card to dismiss an item from, so
+one in its record, filed before subagents lost the tools, counts nowhere. The daemon also pushes once per
+new item of a root session, never for a subagent's; see [notifications](notifications.md#needs-you).
 
 ## Watches
 
-`work_link` takes a `watch`: the events the plugin reports into the session while it runs. A pull
-request takes `checks`, `review`, `comment`, `merge` and `close`, an issue `comment` and `close`. The
-set sits on the link in the record. One poller per process, on the service that owns it, reads every
+An item `edit_work_items` adds takes a `watch`: the events the plugin reports into the session while it
+runs. A pull request takes `checks`, `review`, `comment`, `merge` and `close`, an issue `comment` and `close`.
+The set sits on the link in the record. One poller per process, on the service that owns it, reads every
 watched item with one `gh api graphql` per repository a minute and says nothing about what was already
 true when the watch began. It reads nothing while `gh` is missing or signed out. A link's unfolded
 details show its set as a Watching row.
@@ -120,14 +175,22 @@ automatic input, so it never renews Claude's auto-resume budget.
 
 A merge, a close, or ten readings that never find the item end the watch and clear it from the
 record. A session that is archived or gone loses its watches, and unarchiving does not resume them:
-the agent calls `work_link` again. At most 10 items per session and 100 per host are watched; the
+the agent adds the item again with `edit_work_items`. At most 10 items per session and 100 per host are watched; the
 plugin's storage keeps an index of them, which the writer sets before it writes the record and the
 poller trims against it.
 
 ## Agent guidance
 
+The Work tools and their guidance belong to root sessions. A subagent's context, compaction and generate
+requests drop `needs_user`, `needs_user_done` and `edit_work_items` (`work/root-only.ts`
+reads the session's `parentID` in a `session.hook`), so the model neither sees them nor can force a call:
+OpenCode refuses a tool its request left out. A subagent that needs the user asks its parent with the
+question tool or raises a permission, and the root links the pull requests its subagents open or push to.
+The guidance below follows from that, since it is added only to requests that still have `needs_user`. A
+session lookup that fails hides the tools, because the card is the root's.
+
 A tool's description says what it does, and an agent reads it only when it already means to call the
-tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt
+tool. When to call `needs_user` (never for a question) and `edit_work_items`, and when to watch, is in the system prompt
 (`work/guidance.ts`), added only for sessions that have the tools, to context and compaction
 requests alike, and never to title or generate requests. The text is one constant, and compaction
 carries it where context does: OpenCode's background summary is the main turn's request plus one
@@ -136,9 +199,20 @@ it on compaction, each summary re-read the whole conversation and the session wa
 `claude-agent` builds its instructions from `system` before plugin hooks run, so for it the plugin
 prepends the text to `claudeCodeInstructions`.
 
+The card holds the issues and pull requests a session works on because the agent puts them there: the
+plugin never links one it only saw in a tool's output (several sessions push to one branch and open
+pull requests side by side, so a push or a printed URL does not say whose item it is). The guidance asks
+for every pull request the session opens or pushes to and every issue it works on, in one
+`edit_work_items` call where it can, and tells the agent not to list those URLs in its reply: the card
+shows them, and a reply names an item by its number only where the prose needs it.
+
+The same hooks add one more line, "Tasks (todowrite): Keep task items short and plain. Update
+regularly.", to every request that has OpenCode's `todowrite` tool, subagents included, after the Work
+block when both apply. The tool is off by default (`experimental.todo`).
+
 ## TUI
 
-The sidebar draws Needs you, Links and Repository above Usage. Rows are 36 columns wide: the host's
-sidebar is 42 with its padding and scrollbar. Clicking a `needs_user` need of this session opens a
-dialog, where `d` dismisses it and `esc` closes. The attention sound plays only for `needs_user`
-items that appear after the sidebar opened.
+The sidebar of a root session draws Needs You, Links and Repository above Usage; a subagent's draws
+none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
+Clicking a `needs_user` need opens a dialog, where `d` dismisses it and `esc` closes. The attention sound
+plays only for `needs_user` items that appear after the sidebar opened.

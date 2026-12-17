@@ -19,7 +19,7 @@ async function show(app: App, toggle: string, target: string) {
 }
 
 test("a tool row with the hover open-file control mounts without a duplicate row and places the control after the labels", async () => {
-  const app = await open(ENTRY, { platform: "macos", width: 800, height: 600 });
+  const app = await open(ENTRY, { clock: {}, platform: "macos", width: 800, height: 600 });
   await app.waitFor("id:badge-mount-toggle");
   await app.wait(200);
   // Base: 127 mount items, 122 layouts, 140 ops (the copy adds 4 hidden texts and their views).

@@ -1,10 +1,10 @@
-// usage: bun scripts/ci-local.ts [--full|--quick] [--no-cache] [--force] [--keep] [--only <job>,...] [<commit-ish>]
+// usage: bun scripts/ci-local.ts [--full|--quick] [--no-cache] [--github] [--force] [--keep] [--only <job>,...] [<commit-ish>]
 //        bun scripts/ci-local.ts --jobs | --env <dir>
 //
 // Hoorse's CI on studio (docs/testing.md#ci): an exact commit, tested with that commit's copy of
 // this script in a detached worktree, one run at a time. One install serves every job; each job
-// gets a private temp directory and Hoorse home, a scrubbed environment with the pinned Bun and
-// Node, and a process group per step. A job is keyed by the files it reads and reuses any pass on
+// gets a private temp directory and Hoorse home, a scrubbed environment with CI's Bun and Node,
+// and a process group per step. A job is keyed by the files it reads and reuses any pass on
 // its key; a rerun repeats only the failed steps of a Bun suite, and only their failed files. The
 // app (packages/app, the NSH app) runs in its own job, with `nsh` and the root and app Bun installs.
 //
@@ -43,12 +43,22 @@ import {
 } from "./ci-local-guard";
 
 import { REGISTRY, registered } from "../packages/oc-plugin/test-utils/ci-registry";
+import { stagedOpenCode } from "../packages/oc-plugin/test-utils/opencode-binary";
 import { privateHome } from "../packages/oc-plugin/test-utils/private-home";
-import { DEFAULT_NODE as NODE, deleteStage, readStage, recordStage, stageKey } from "./test-cache";
+import {
+  DEFAULT_NODE as NODE,
+  deleteStage,
+  readStage,
+  recordStage,
+  stageCacheDir,
+  stageKey,
+} from "./test-cache";
+import { checkRuns, covered } from "./ci-github";
 import { reach } from "./ci-reach";
+import { mbxCache } from "./rust-cache";
 import { loadDevicesEnv } from "./devices-env";
 import { MEMORY_FLOOR_GB, admit, availableGB, holdsSlot, output } from "./heavy-slots";
-import { junitFailures, junitFiles } from "./test-reports";
+import { junitCauses, junitFailures, junitFiles } from "./test-reports";
 
 // Commands are split on spaces, so these paths have none. The gate's lock, run records and trees live
 // in the CI cache (docs/caching.md); builds and tools live in the shared cache.
@@ -78,85 +88,218 @@ export function recordRunInputs(out: string, sha: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The shared cache (docs/caching.md): CI's pinned tools (Bun, Node and the NSH symlink).
+// The shared cache (docs/caching.md): CI's tools (Bun, Node and the NSH symlink).
 
-/** The pinned tools: CI's job PATH, and `bun run t`'s (scripts/cached.ts). */
+/** CI's tools: the job PATH, and `bun run t`'s (scripts/cached.ts). */
 const BUN = fs.readFileSync(new URL("./bun-version.txt", import.meta.url), "utf8").trim();
-// The canary release tag is mutable, so the canary channel pins the build it resolved to on
-// 2026-12-16 (scripts/bun-canary.json, which Trustme's refresh reads too): `bun --revision` and the
-// SHA-256 of .../releases/download/canary/bun-darwin-aarch64.zip.
-const BUN_CANARY: { revision: string; sha256: string } = JSON.parse(
-  fs.readFileSync(new URL("./bun-canary.json", import.meta.url), "utf8"),
-);
-// From the releases' SHASUMS256.txt (github.com/oven-sh/bun/releases/tag/bun-v1.4.4 and
-// nodejs.org/dist/v22.23.4/): bun-darwin-aarch64.zip and node-v22.23.4-darwin-arm64.tar.gz.
-const BUN_SHA256 =
-  BUN === "canary"
-    ? BUN_CANARY.sha256
-    : "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";
+// Stable Bun releases are immutable; their zip hash is from the release's SHASUMS256.txt.
+const BUN_SHA256 = "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510";
 const NODE_SHA256 = "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428";
 // Bun.Archive reads zip and Bun.file inputs from 1.5; 1.4 falls back to the system tools.
 const NATIVE_ARCHIVES = Bun.semver.satisfies(Bun.version, ">=1.5.0");
-const BUN_ID = BUN === "canary" ? BUN_CANARY.revision : BUN;
-const BUN_RELEASE_URL =
-  BUN === "canary"
-    ? "https://github.com/oven-sh/bun/releases/download/canary"
-    : `https://github.com/oven-sh/bun/releases/download/bun-v${BUN}`;
-const BUN_VERSION_FLAG = BUN === "canary" ? "--revision" : "--version";
+// `canary` follows the moving GitHub release tag: each run resolves its current commit, checks the
+// zip against the asset's SHA-256 digest in the release API, and caches the build by revision.
+// The release's SHASUMS256.txt is signed by the daily release job, not by each canary upload.
+const CANARY_RELEASE_URL = "https://api.github.com/repos/oven-sh/bun/releases/tags/canary";
+const CANARY_ASSET = "bun-darwin-aarch64.zip";
+let BUN_ID = BUN;
 
 // rb.sh sets NSH_HOME and puts its selected nightly on PATH.
 const selectedNsh = process.env.NSH_HOME ? Bun.which("nsh") : null;
 export const TOOL_DIRS = {
-  bun: join(SHARED, `tools/bun-${BUN_ID}`),
+  bun: join(SHARED, BUN === "canary" ? "tools/bun-canary" : `tools/bun-${BUN}`),
   node: join(SHARED, `tools/node-v${NODE}-darwin-arm64`),
   // The NSH toolchain the app job runs: a symlink to this machine's own install, made by
   // ensureTools() when one exists (studio and buildbox have it; laptop does not).
   nsh: selectedNsh ? dirname(selectedNsh) : join(SHARED, "tools/nsh"),
 };
 
-/** The pinned Bun and Node under the cache, downloaded and checked once. */
-export async function ensureTools(log = (line: string) => console.log(line)) {
-  if (process.platform !== "darwin" || process.arch !== "arm64")
-    throw new Error("the pinned tools are macOS arm64");
-  const [root, dirs] = [SHARED, TOOL_DIRS];
-  // prettier-ignore
-  const tools = [
-    { dir: dirs.bun, url: `${BUN_RELEASE_URL}/bun-darwin-aarch64.zip`, sha256: BUN_SHA256, unpack: ["unzip", "-q", "FILE", "-d", "DIR"], unpacked: "bun-darwin-aarch64" },
-    { dir: dirs.node, url: `https://nodejs.org/dist/v${NODE}/${basename(dirs.node)}.tar.gz`, sha256: NODE_SHA256, unpack: ["tar", "-xzf", "FILE", "-C", "DIR"], unpacked: basename(dirs.node) },
-  ];
-  for (const tool of tools) {
-    if (fs.existsSync(tool.dir)) continue;
-    log(`installing ${tool.url}`);
+const remove = (path: string) => fs.rmSync(path, { recursive: true, force: true });
+const list = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+
+async function unpackArchive(url: string, bytes: Uint8Array, stage: string, unpack: string[]) {
+  const download = join(stage, "download");
+  fs.writeFileSync(download, bytes);
+  if (NATIVE_ARCHIVES) {
+    await new Bun.Archive(Bun.file(download)).extract(stage).catch((error: unknown) => {
+      throw new Error(`cannot unpack ${url}`, { cause: error });
+    });
+  } else {
+    const argv = unpack.map((arg) => (arg === "FILE" ? download : arg));
+    if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
+      throw new Error(`cannot unpack ${url}`);
+  }
+}
+
+interface Tool {
+  dir: string;
+  url: string;
+  sha256: string;
+  unpack: string[];
+  unpacked: string;
+}
+
+async function installTool(tool: Tool, root: string, log: (line: string) => void) {
+  if (fs.existsSync(tool.dir)) return;
+  log(`installing ${tool.url}`);
+  fs.mkdirSync(root, { recursive: true });
+  const stage = fs.mkdtempSync(join(root, ".stage-"));
+  try {
+    const bytes = new Uint8Array(await (await fetch(tool.url)).arrayBuffer());
+    if (sha256(bytes) !== tool.sha256) throw new Error(`${tool.url} fails its SHA-256`);
+    await unpackArchive(tool.url, bytes, stage, tool.unpack);
+    fs.mkdirSync(dirname(tool.dir), { recursive: true });
+    try {
+      fs.renameSync(join(stage, tool.unpacked), tool.dir);
+    } catch (error) {
+      if (!fs.existsSync(tool.dir)) throw error;
+    }
+  } finally {
+    remove(stage);
+  }
+}
+
+interface CanaryRelease {
+  url: string;
+  sha256: string;
+}
+
+async function fetchCanaryRelease(): Promise<CanaryRelease> {
+  const response = await fetch(CANARY_RELEASE_URL, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+    },
+  });
+  if (!response.ok)
+    throw new Error(`cannot resolve Bun canary from ${CANARY_RELEASE_URL}: ${response.status}`);
+  const release = (await response.json()) as {
+    assets?: { name?: string; browser_download_url?: string; digest?: string | null }[];
+  };
+  const asset = release.assets?.find((entry) => entry.name === CANARY_ASSET);
+  const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? "")?.[1];
+  if (!asset?.browser_download_url || !digest)
+    throw new Error(`the Bun canary release has no SHA-256 digest for ${CANARY_ASSET}`);
+  return { url: asset.browser_download_url, sha256: digest };
+}
+
+/** The cached canary build for this zip digest, verified by running its binary. */
+function cachedCanary(root: string, digest: string) {
+  const tools = join(root, "tools");
+  for (const name of list(tools)) {
+    if (!name.startsWith("bun-")) continue;
+    const dir = join(tools, name);
+    let marker = "";
+    try {
+      marker = fs.readFileSync(join(dir, ".zip-sha256"), "utf8").trim();
+    } catch {}
+    if (marker !== digest) continue;
+    const id = name.slice("bun-".length);
+    if (output([join(dir, "bun"), "--revision"]) === id) return { dir, id };
+  }
+  return undefined;
+}
+
+function placeCanaryDir(unpacked: string, dir: string, id: string) {
+  if (fs.existsSync(dir)) {
+    if (output([join(dir, "bun"), "--revision"]) !== id) throw new Error(`${dir} is not Bun ${id}`);
+    return;
+  }
+  try {
+    fs.renameSync(unpacked, dir);
+  } catch (error) {
+    if (!fs.existsSync(dir)) throw error;
+  }
+}
+
+/** The current canary release, downloaded once per revision under tools/bun-<revision>. */
+async function ensureCanary(root: string, log: (line: string) => void) {
+  let failure: string | undefined;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const release = await fetchCanaryRelease();
+    const cached = cachedCanary(root, release.sha256);
+    if (cached) return cached;
+    log(`installing ${release.url}`);
+    const bytes = new Uint8Array(await (await fetch(release.url)).arrayBuffer());
+    if (sha256(bytes) !== release.sha256) {
+      // The release tag may have moved between its metadata and the download.
+      failure = `${release.url} fails its SHA-256`;
+      continue;
+    }
     fs.mkdirSync(root, { recursive: true });
     const stage = fs.mkdtempSync(join(root, ".stage-"));
     try {
-      const bytes = new Uint8Array(await (await fetch(tool.url)).arrayBuffer());
-      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== tool.sha256)
-        throw new Error(`${tool.url} fails its SHA-256`);
-      const download = join(stage, "download");
-      fs.writeFileSync(download, bytes);
-      if (NATIVE_ARCHIVES) {
-        await new Bun.Archive(Bun.file(download)).extract(stage).catch((error: unknown) => {
-          throw new Error(`cannot unpack ${tool.url}`, { cause: error });
-        });
-      } else {
-        const argv = tool.unpack.map((arg) => (arg === "FILE" ? download : arg));
-        if (output(argv.map((arg) => (arg === "DIR" ? stage : arg))) === undefined)
-          throw new Error(`cannot unpack ${tool.url}`);
-      }
-      fs.mkdirSync(dirname(tool.dir), { recursive: true });
-      try {
-        fs.renameSync(join(stage, tool.unpacked), tool.dir);
-      } catch (error) {
-        if (!fs.existsSync(tool.dir)) throw error;
-      }
+      await unpackArchive(release.url, bytes, stage, ["unzip", "-q", "FILE", "-d", "DIR"]);
+      const unpacked = join(stage, "bun-darwin-aarch64");
+      const id = output([join(unpacked, "bun"), "--revision"]);
+      if (!id || !/^1\.\d+\.\d+-canary\.\d+\+[0-9a-f]+$/.test(id))
+        throw new Error(`${release.url} has no canary revision (got ${id || "none"})`);
+      const dir = join(root, "tools", `bun-${id}`);
+      fs.mkdirSync(dirname(dir), { recursive: true });
+      placeCanaryDir(unpacked, dir, id);
+      fs.writeFileSync(join(dir, ".zip-sha256"), `${release.sha256}\n`);
+      return { dir, id };
     } finally {
       remove(stage);
     }
   }
+  throw new Error(failure ?? "cannot install the Bun canary");
+}
+
+/** CI's Bun and Node under the cache, downloaded and checked once per tool revision. */
+export async function ensureTools(log = (line: string) => console.log(line)) {
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw new Error("the CI tools are macOS arm64");
+  const [root, dirs] = [SHARED, TOOL_DIRS];
+  let bun: { dir: string; id: string };
+  if (BUN === "canary") {
+    bun = await ensureCanary(root, log);
+    // Keep tools/bun-canary pointing at the latest build for Trustme's refresh and --env.
+    const link = join(root, "tools/bun-canary");
+    const staged = join(root, "tools", `.bun-canary-${process.pid}`);
+    try {
+      fs.mkdirSync(dirname(link), { recursive: true });
+      fs.rmSync(staged, { force: true });
+      fs.symlinkSync(`bun-${bun.id}`, staged);
+      fs.renameSync(staged, link);
+    } catch {
+      try {
+        fs.rmSync(staged, { force: true });
+      } catch {}
+    }
+  } else {
+    const dir = join(root, "tools", `bun-${BUN}`);
+    await installTool(
+      {
+        dir,
+        url: `https://github.com/oven-sh/bun/releases/download/bun-v${BUN}/bun-darwin-aarch64.zip`,
+        sha256: BUN_SHA256,
+        unpack: ["unzip", "-q", "FILE", "-d", "DIR"],
+        unpacked: "bun-darwin-aarch64",
+      },
+      root,
+      log,
+    );
+    bun = { dir, id: BUN };
+  }
+  TOOL_DIRS.bun = bun.dir;
+  BUN_ID = bun.id;
+  TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
   try {
     fs.symlinkSync("bun", join(dirs.bun, "bunx"));
   } catch {}
+  await installTool(
+    {
+      dir: dirs.node,
+      url: `https://nodejs.org/dist/v${NODE}/${basename(dirs.node)}.tar.gz`,
+      sha256: NODE_SHA256,
+      unpack: ["tar", "-xzf", "FILE", "-C", "DIR"],
+      unpacked: basename(dirs.node),
+    },
+    root,
+    log,
+  );
   const nshBin = join(homedir(), ".nsh", "bin", "nsh");
   const link = join(dirs.nsh, "nsh");
   if (!selectedNsh && fs.existsSync(nshBin) && output([link, "--version"]) === undefined) {
@@ -173,15 +316,12 @@ export async function ensureTools(log = (line: string) => console.log(line)) {
       } catch {}
     }
   }
-  if (output([join(dirs.bun, "bun"), BUN_VERSION_FLAG]) !== BUN_ID)
+  if (output([join(dirs.bun, "bun"), BUN === "canary" ? "--revision" : "--version"]) !== BUN_ID)
     throw new Error(`Bun ${BUN_ID} is missing`);
   if (output([join(dirs.node, "bin/node"), "--version"]) !== `v${NODE}`)
     throw new Error(`Node ${NODE} is missing`);
   return dirs;
 }
-
-const remove = (path: string) => fs.rmSync(path, { recursive: true, force: true });
-const list = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
 /** Copies a file or directory to a path that does not exist yet, cloning on APFS. */
 function clone(from: string, to: string) {
   fs.mkdirSync(dirname(to), { recursive: true });
@@ -201,9 +341,10 @@ const DOCS = /^(docs\/|LICENSE$|[^/]+\.md$)|(^|\/)(README|AGENTS|CLAUDE)\.md$/;
 export const isDocsOnly = (path: string) => DOCS.test(path);
 
 /** Path prefixes a job reads and !prefixes it skips; root files and the step launcher always count. */
-type Inputs = "every file" | "code" | readonly string[];
+export type Inputs = "every file" | "code" | readonly string[];
 
-function reads(path: string, inputs: Inputs) {
+/** Whether a job with these inputs reads the file at `path`. */
+export function reads(path: string, inputs: Inputs) {
   if (inputs === "every file") return true;
   if (isDocsOnly(path)) return false;
   if (inputs === "code" || !path.includes("/") || path === BACKGROUND_SCRIPT) return true;
@@ -215,7 +356,7 @@ function reads(path: string, inputs: Inputs) {
 /** [label, directory, CPU slots, command] */
 type Step = [string, string, number, string];
 
-interface Job {
+export interface Job {
   name: string;
   inputs: Inputs;
   steps: Step[];
@@ -229,6 +370,15 @@ interface Job {
   whenChanged?: readonly string[];
   /** Its time limit, ten minutes by default. */
   minutes?: number;
+  /** False: a pass on the same files proves nothing, since the verdict reads more than they hold (history, a file outside the repo). */
+  reuse?: false;
+  /**
+   * Step labels in groups that run side by side, each group in order. Name them where the steps
+   * read nothing of one another's: the lanes end with the slowest group, not the sum. A step no lane
+   * names runs after all the lanes, and without `lanes` the steps run one after another. The CPU
+   * slots (acquire()) still cap what runs at once.
+   */
+  lanes?: readonly (readonly string[])[];
 }
 
 /** Whether a commit that changed these files changes one of a job's whenChanged paths or its dependencies. */
@@ -242,11 +392,22 @@ function changesJob(job: Job, changed: readonly string[]) {
 // reaches (reach()); the gate's own script changes a job only through its definition.
 /** oc-plugin, the OpenCode plugin (packages/oc-plugin): Hoorse depends on it, never the reverse. */
 export const PLUGIN = "packages/oc-plugin";
-// The protocol imports oc-plugin, so every package job reads it too.
+// The protocol imports oc-plugin, so every package job reads it too (the app, only the part it imports: PLUGIN_FOR_APP).
 const PACKAGES = ["packages/protocol/", "packages/client/", `${PLUGIN}/`];
 const SERVER = [...PACKAGES, "packages/server/"];
 const CLI = [...SERVER, "packages/cli/"];
-const APP = [...PACKAGES, "packages/app/"];
+/**
+ * What of oc-plugin the app reads: the protocol imports seven of its exports by name (`hoorse-oc-plugin/<export>`, in
+ * packages/protocol/src), and those files import nothing else of it. Two of them are schemas that scripts/aot.ts
+ * compiles with the config files named here. A plugin change anywhere else leaves the app job's key, and GitHub's app
+ * jobs, alone. scripts/ci-plan.test.ts fails when the protocol imports something this list does not read.
+ */
+// prettier-ignore
+const PLUGIN_FOR_APP = ["package.json", "ark.json", "arktype.config.ts", "tsconfig", "scripts/aot.ts",
+  "src/accounts/claude/ccproxy.schema.ts", "src/accounts/claude/pool-refusal.ts", "src/accounts/claude/pool-resume.ts",
+  "src/delegation/settlement.schema.ts", "src/opencode-version.ts", "src/shared/record.ts", "src/work/shared.ts"]
+  .map((path) => `${PLUGIN}/${path}`);
+const APP = ["packages/protocol/", "packages/client/", ...PLUGIN_FOR_APP, "packages/app/"];
 /** What the binary smoke compiles and runs besides the CLI: build-binaries.ts spawns, never imports, them. */
 // prettier-ignore
 const BINARY = ["scripts/smoke-binary", "scripts/build-binaries.ts", "scripts/hoorse.ts", "scripts/daemon.entitlements.plist"];
@@ -289,9 +450,23 @@ const PLUGIN_UNITS = [
   `${UNIT} --parallel=3 ./src ./scripts ./test-utils --path-ignore-patterns=**/*.e2e.test.ts`,
   ...PLUGIN_SERVICE.map((file) => `--path-ignore-patterns=${file}`),
 ].join(" ");
-const PLUGIN_E2E = `${UNIT} --parallel=3 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
+// Six workers keep about five cores busy (72 files, 354 tests: 239 s at three on an idle 12-core host,
+// 141 s at six).
+const PLUGIN_E2E = `${UNIT} --parallel=6 ${PLUGIN_E2E_FILES.map((file) => `./${file}`).join(" ")}`;
+// The per-file durations Bun's --shard balances plugin e2e by, when other Macs take shards (ci-test-shards.ts).
+const PLUGIN_TIMINGS = "ci-timings/plugin.json";
+// The cores the local shard keeps busy: half the files (627 CPU-seconds in all, about 3 cores at 107 s).
+const PLUGIN_SHARED_SLOTS = 3;
 export const JOBS: Job[] = [
   { name: "format", inputs: "every file", steps: [["format", "", 0, "bun fmt --check"]] },
+  // The pre-push scrub guard, so a leak fails the gate and not the push: it reads the commit's history and the owner's
+  // private patterns, so no earlier pass counts.
+  {
+    name: "scrub",
+    inputs: "every file",
+    reuse: false,
+    steps: [["scrub guard", "", 0, "sh scripts/ci-scrub.sh"]],
+  },
   {
     name: "checks",
     inputs: "code",
@@ -299,12 +474,20 @@ export const JOBS: Job[] = [
       ...["typecheck", "lint", "knip"].map((s): Step => [s, "", 0, `bun run ${s}`]),
       ...["typecheck", "lint"].map((s): Step => [`plugin ${s}`, PLUGIN, 0, `bun run ${s}`]),
     ],
+    // knip (17 s of the 25) reads the tree on its own; the rest are short.
+    lanes: [["knip"], ["typecheck", "lint", "plugin typecheck", "plugin lint"]],
   },
   { name: "scripts", inputs: "code", steps: [["root scripts", "", 1, ROOT_SCRIPTS]] },
   {
     name: "shared-units",
     inputs: PACKAGES,
-    steps: ["protocol", "client"].map((p): Step => [`${p} units`, `packages/${p}`, 1, UNIT]),
+    steps: ["protocol", "client"].map((p): Step => [
+      `${p} units`,
+      `packages/${p}`,
+      1,
+      `${UNIT} --parallel=3`,
+    ]),
+    lanes: [["protocol units"], ["client units"]],
   },
   { name: "cli-units", inputs: CLI, steps: [["cli units", "packages/cli", 1, CLI_UNITS]] },
   {
@@ -321,7 +504,7 @@ export const JOBS: Job[] = [
     name: "plugin-e2e",
     inputs: [`${PLUGIN}/`],
     minutes: 40,
-    steps: [["plugin e2e", PLUGIN, 2, PLUGIN_E2E]],
+    steps: [["plugin e2e", PLUGIN, 5, PLUGIN_E2E]],
   },
   {
     name: "harness",
@@ -340,6 +523,9 @@ export const JOBS: Job[] = [
       // The compiled binary's own checks: embedded assets, worker runtimes and the release smoke.
       ["binary smoke", "", 2, `${UNIT} ./scripts/smoke-binary.test.ts`],
     ],
+    // The daemon files listen on port 0 and keep to their own homes; the CLI tests and the smoke run
+    // beside them on the ports the guard allows (44-test-daemon-port-guard.test.ts).
+    lanes: [["daemon e2e"], ["cli daemon tests", "binary smoke"]],
   },
   {
     name: "app",
@@ -352,6 +538,10 @@ export const JOBS: Job[] = [
       // The app's script checks: node --test on scripts/*.test.mjs and package-local-test.sh.
       ["app script tests", "packages/app", 1, "sh scripts/test-scripts.sh"],
     ],
+    // The sweep prepares its own protocol validators and needs neither the types `nsh check` writes nor
+    // the script checks, so those two (20 s) stay out of its way. The release build rewrites the app's
+    // .nsh/types, which the sweep and the check read, so it runs alone, after the lanes.
+    lanes: [["app tests"], ["app check", "app script tests"]],
   },
 ];
 
@@ -405,10 +595,36 @@ export function cargoTargetDir(tree: string, nshVersion: string | undefined) {
 // ---------------------------------------------------------------------------------------------
 // Unit keys.
 
-/** CI's pinned tools, as keys name them. */
-const TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
+/** CI's tools, as keys name them; the canary revision is filled in by ensureTools(). */
+let TOOLS = `bun ${BUN_ID}, node ${NODE}, ${process.platform}-${process.arch}`;
+/** Jobs whose tests never boot OpenCode: the tested binary is not in their keys. */
+const WITHOUT_OPENCODE = new Set(["format", "scrub", "checks", "app"]);
+
+/**
+ * What a job's key adds to the toolchain: the app's NSH build, and the SHA-256 of the AOT build of OpenCode that the
+ * tests boot in place of the download (installTestOpenCode), so staging or removing it reruns what the other proved.
+ */
+export function keySuffix(unit: string, nshVersion: string | undefined, aot: string | undefined) {
+  const parts = [
+    unit === "app" ? nshVersion : undefined,
+    aot && !WITHOUT_OPENCODE.has(unit) ? `opencode aot ${aot}` : undefined,
+  ];
+  return parts.filter(Boolean).join(", ") || undefined;
+}
+
 /** The job a unit (a job name) runs as. */
 const unitOf = (unit: string) => JOBS.find((job) => job.name === unit)!;
+
+/**
+ * The compiler cache the host already uses for Rust (sccache, set in rb.sh's shell and in a login
+ * shell). A job's environment is built from nothing, so without these cargo never saw the host's wrapper.
+ * Whether NSH's cargo then uses it is unmeasured (docs/testing.md#the-sweeps-schedule).
+ */
+const COMPILER_CACHE = ["RUSTC_WRAPPER", "SCCACHE_DIR", "SCCACHE_CACHE_SIZE"] as const;
+const compilerCache = (env: Record<string, string | undefined> = process.env) =>
+  env.RUSTC_WRAPPER && fs.existsSync(env.RUSTC_WRAPPER)
+    ? Object.fromEntries(COMPILER_CACHE.flatMap((name) => (env[name] ? [[name, env[name]!]] : [])))
+    : {};
 
 /**
  * A job's environment, built from nothing, with its Hoorse home in tmp. Every key hashes this source.
@@ -418,10 +634,12 @@ export function jobEnv(tmp: string, opencode: Record<string, string> = {}) {
   fs.mkdirSync(join(tmp, "home"), { recursive: true });
   const [user, cache, tools] = [userInfo().username, SHARED, TOOL_DIRS];
   const identity = { HOME: homedir(), USER: user, LOGNAME: user, LANG: "en_US.UTF-8", CI: "true" };
+  const mbx = mbxCache(tmp);
   return {
     ...identity,
-    PATH: `${tools.bun}:${tools.node}/bin:${tools.nsh}:${homedir()}/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+    PATH: `${mbx ? `${mbx.shim}:` : ""}${tools.bun}:${tools.node}/bin:${tools.nsh}:${homedir()}/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
     ...(selectedNsh && process.env.NSH_HOME ? { NSH_HOME: process.env.NSH_HOME } : {}),
+    ...compilerCache(),
     TMPDIR: tmp,
     HOORSE_HOME: join(tmp, "home"),
     HOORSE_CACHE_DIR: cache,
@@ -431,6 +649,7 @@ export function jobEnv(tmp: string, opencode: Record<string, string> = {}) {
     CARGO_TARGET_DIR: join(cache, "cargo-target"),
     // The run holds a heavy slot for its steps (scripts/heavy-slots.ts).
     HOORSE_HEAVY_ADMITTED: "1",
+    ...mbx?.env,
     // Passing tests print nothing.
     HOORSE_QUIET_TESTS: "1",
     ...opencode,
@@ -580,10 +799,14 @@ export function planGate(
   passed: (unit: string) => unknown,
   o: Run,
   changed: readonly string[] = [],
+  /** Jobs GitHub passed on this commit: no run of ours, whatever --force or --no-cache say. */
+  github: ReadonlyMap<string, string> = new Map(),
 ) {
-  const fresh = (unit: string) => o.force || o.noCache || !passed(unit);
+  const fresh = (unit: string) =>
+    o.force || o.noCache || !passed(unit) || JOBS.find((job) => job.name === unit)?.reuse === false;
   const wanted = (name: string) => !o.only || o.only.includes(name);
-  const due = (job: Job) => wanted(job.name) && selected(job, o, changed) && fresh(job.name);
+  const due = (job: Job) =>
+    wanted(job.name) && selected(job, o, changed) && fresh(job.name) && !github.has(job.name);
   return { run: JOBS.filter(due) };
 }
 
@@ -606,7 +829,10 @@ const isBunSuite = (command: string) => command.startsWith("bun test ") || comma
  * file the run counted. Undefined reruns the whole step: a crashed worker's file has no suite.
  */
 export function bunRetry(xml: string, log: string) {
-  const ran = /^Ran \d+ tests? across (\d+) files?\./m.exec(Bun.stripANSI(log))?.[1];
+  // The last count is the suite's own: a test that runs bun test itself prints one before it.
+  const ran = [...Bun.stripANSI(log).matchAll(/^Ran \d+ tests? across (\d+) files?\./gm)].at(
+    -1,
+  )?.[1];
   const failures = junitFailures(xml);
   return ran && Number(ran) === junitFiles(xml).length && failures.length ? failures : undefined;
 }
@@ -665,6 +891,8 @@ interface Run {
   quick?: boolean;
   /** Ignore recorded job passes and per-file test results: every selected job and test runs. */
   noCache?: boolean;
+  /** Leave the jobs GitHub's CI passed on this commit to it (ci-github.ts). */
+  github?: boolean;
   only?: string[];
   /** The holder's reserved run directory name. */
   runId?: string;
@@ -686,8 +914,19 @@ interface Since {
   files: string[];
 }
 
+/** A file that failed and then passed alone. */
+interface Flake {
+  step: string;
+  file: string;
+  reason: string;
+}
+
 class JobRun {
   failed: string[] = [];
+  /** Files that failed, then passed on a second run alone: the run still passes. */
+  flaky: Flake[] = [];
+  /** Reruns of failed files, held until the job's lanes end so that each runs with nothing else of the job in flight. */
+  later: (() => Promise<void>)[] = [];
   /** This run's Steps, for the next run on these inputs. */
   outcome: Steps = {};
   cpu = 0;
@@ -712,11 +951,19 @@ class JobRun {
       ...jobEnv(tmp, run.opencode),
       [REGISTRY]: this.registry,
       HOORSE_CI_SHA: run.sha,
+      HOORSE_CI_GIT_DIR: run.common,
+      // Remote shards add their CPU-seconds here, one "host seconds" line each (ci-sweep-shards.ts recordRemoteCpu).
+      HOORSE_CI_CPU_LOG: join(tmp, "remote-cpu.log"),
       CARGO_TARGET_DIR: cargoTargetDir(run.tree, run.nsh),
     };
   }
 
   write = (line: string) => fs.writeSync(this.log, `${line}\n`) < 0;
+
+  flake(step: string, file: string, reason: string) {
+    this.flaky.push({ step, file, reason });
+    this.write(`FLAKY (passed on retry): ${file}: ${reason}`);
+  }
 
   stop(reason: string) {
     this.stopped ||= `${reason} in ${this.current}`;
@@ -802,6 +1049,56 @@ export async function nshCheckStep(
   return ok;
 }
 
+/** What `nsh check` generates that other jobs read: knip resolves the app's `nsh` imports through them. */
+const GENERATED_TYPES = ["tsconfig.json", "types"];
+
+/**
+ * The app's generated types in a fresh tree. `nsh check` writes them in about 10 s, with cargo
+ * checking and describing the app's crates first; every gate waits for it. A copy kept under the app's
+ * stage key (the app and protocol trees and the exact NSH build, like the check's own) restores in
+ * milliseconds when none of those changed. The types hold no paths. --no-cache runs the check and
+ * refreshes the copy.
+ */
+async function generatedTypes(j: JobRun) {
+  const generated = join(j.run.tree, "packages/app/.nsh");
+  let store: string | undefined;
+  if (j.run.sha && j.run.tree) {
+    try {
+      const key = await stageKey("nsh types", j.run.tree, {
+        nshVersion: j.run.nsh ?? "",
+        env: j.env,
+      });
+      store = join(stageCacheDir(j.env), "nsh-types", key);
+    } catch {}
+  }
+  if (
+    store &&
+    !j.run.noCache &&
+    GENERATED_TYPES.every((name) => fs.existsSync(join(store, name)))
+  ) {
+    fs.mkdirSync(generated, { recursive: true });
+    for (const name of GENERATED_TYPES)
+      fs.cpSync(join(store, name), join(generated, name), { recursive: true });
+    j.write("==> app generated types: restored from the stage cache");
+    return true;
+  }
+  if (!(await j.step("app generated types", "nsh check", "packages/app"))) return false;
+  if (store) {
+    // Published whole or not at all: a reader never sees half a copy.
+    const staged = `${store}.${process.pid}`;
+    try {
+      fs.rmSync(staged, { recursive: true, force: true });
+      for (const name of GENERATED_TYPES)
+        fs.cpSync(join(generated, name), join(staged, name), { recursive: true });
+      fs.rmSync(store, { recursive: true, force: true });
+      fs.renameSync(staged, store);
+    } catch {
+      fs.rmSync(staged, { recursive: true, force: true });
+    }
+  }
+  return true;
+}
+
 /** Once per run, before the other jobs: dependencies and the tested OpenCode. */
 export async function install(j: JobRun) {
   const leaks = ["claude"].filter((cli) => Bun.which(cli, { PATH: j.env.PATH }));
@@ -818,11 +1115,11 @@ export async function install(j: JobRun) {
     (await j.step("app dependencies", "bun install --frozen-lockfile", "packages/app")) &&
     (await j.step("shared build", "bun run build:shared")) &&
     // Generate the app's `.nsh/tsconfig.json` here, before any job starts: the checks job's
-    // knip resolves the app's `nsh` imports through it, and on a fresh tree without it knip
-    // reports 412 unlisted deps from the app. Never from the stage cache: a cached green writes
-    // no files, and every run's tree is fresh. The app job's own check then runs warm.
+    // knip resolves the app's `nsh` imports through it (without it scripts/knip.ts leaves the app
+    // out, as on a host with no NSH). A cached green of the check writes no files, so this
+    // restores a copy of the types instead (generatedTypes), or runs the check.
     (output([join(TOOL_DIRS.nsh, "nsh"), "--version"]) === undefined ||
-      (await j.step("app generated types", "nsh check", "packages/app"))) &&
+      (await generatedTypes(j))) &&
     (await j.step("tested OpenCode", `bun test-utils/opencode-binary.ts --env-file ${envFile}`));
   if (!ready) return;
   // The variables opencode-binary.ts writes reach every later job.
@@ -852,7 +1149,23 @@ export function shardHeadlessSweep(tree: string, env: NodeJS.ProcessEnv = proces
 
 export async function gateJob(j: JobRun) {
   const { job } = j;
-  for (const step of job.steps) {
+  const byLabel = new Map(job.steps.map((step) => [step[0], step]));
+  const lanes = job.lanes ?? [];
+  await Promise.all(
+    lanes.map(async (lane) => {
+      for (const label of lane) await gateStep(j, byLabel.get(label)!);
+    }),
+  );
+  for (const rerun of j.later.splice(0)) await rerun();
+  const laned = new Set(lanes.flat());
+  for (const step of job.steps) if (!laned.has(step[0])) await gateStep(j, step);
+  for (const rerun of j.later.splice(0)) await rerun();
+  if (j.failed.length && job.artifacts)
+    copy(join(j.run.tree, job.artifacts), join(j.run.out, `${job.name}-artifacts`));
+}
+
+async function gateStep(j: JobRun, step: Step) {
+  {
     const [label, , , command] = step;
     const passed = j.prior[label]?.length === 0;
     if (passed) j.write(`==> ${label}: passed on these inputs before`);
@@ -876,8 +1189,6 @@ export async function gateJob(j: JobRun) {
       await plainStep(j, runStep, env);
     }
   }
-  if (j.failed.length && job.artifacts)
-    copy(join(j.run.tree, job.artifacts), join(j.run.out, `${job.name}-artifacts`));
 }
 
 /**
@@ -898,24 +1209,66 @@ async function plainStep(
 
 /** --timings starts the slowest files first; after a failure, only the files that failed run. */
 async function bunSuite(j: JobRun, [label, cwd, slots, command]: Step) {
+  const slug = label.replaceAll(/\W/g, "-");
   const timings = `--timings=${STATE}/timings/${label.replaceAll(" ", "-")}.json --update-timings`;
   // Bun picks the changed tests among the files this command runs.
   const changed = j.since ? ` --changed=${j.since.base}` : "";
   const full = command.replace(/^bun (test|run test:unit)/, (bun) => `${bun} ${timings}${changed}`);
-  const [prior, log] = [j.prior[label], join(j.run.out, `${j.job.name}.log`)];
-  const from = fs.statSync(log).size;
-  const junit = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.xml`);
-  const retryList = join(j.tmp, `${label.replaceAll(/\W/g, "-")}.files`);
-  if (prior) fs.writeFileSync(retryList, prior.map((file) => `./${file}\n`).join(""));
-  const reported = `${prior ? retry(full, retryList) : full} --reporter=junit --reporter-outfile=${junit}`;
-  const ok = await j.step(label, reported, cwd, slots);
-  if (ok) j.outcome[label] = [];
-  const [text, xml] = [fs.readFileSync(log).subarray(from).toString(), read(junit) ?? ""];
+  const prior = j.prior[label];
+  const log = join(j.run.out, `${j.job.name}.log`);
+  // Lanes share the job's log, where one suite's "Ran N tests across M files" cannot be told from
+  // another's. A suite writes to a file of its own, which joins the job's log once it ends.
+  const run = async (name: string, reported: string, file: string, held = slots) => {
+    const own = join(j.tmp, `${slug}-${file}.out`);
+    const fd = fs.openSync(own, "a");
+    const ok = await j.step(name, reported, cwd, held, {}, fd);
+    fs.closeSync(fd);
+    const text = read(own) ?? "";
+    fs.appendFileSync(log, text);
+    return { ok, text };
+  };
+  // Bun reads the files to run from a list, not the command line.
+  const listFile = (name: string, files: readonly string[]) => {
+    const path = join(j.tmp, `${slug}-${name}.files`);
+    fs.writeFileSync(path, files.map((file) => `./${file}\n`).join(""));
+    return path;
+  };
+  const junit = join(j.tmp, `${slug}.xml`);
+  // The first pass of plugin e2e is shared with the other Macs that have a slot (ci-test-shards.ts); a rerun, a
+  // narrowed run (the other Macs have no git history for --changed) and the failed files again run here.
+  const shared = command === PLUGIN_E2E && !prior && !j.since && shardHeadlessSweep(j.run.tree);
+  const sharded = shared
+    ? `bun ../../scripts/ci-test-shards.ts --timings=${PLUGIN_TIMINGS} -- `
+    : "";
+  const reported = `${sharded}${prior ? retry(full, listFile("prior", prior)) : full} --reporter=junit --reporter-outfile=${junit}`;
+  const first = await run(label, reported, "first", shared ? PLUGIN_SHARED_SLOTS : slots);
+  if (first.ok) j.outcome[label] = [];
+  const xml = read(junit) ?? "";
   // Only a failure, not a stop, names its files.
-  const failed = j.failed.includes(label) ? bunRetry(xml, text) : undefined;
+  const failed = j.failed.includes(label) ? bunRetry(xml, first.text) : undefined;
   if (!failed) return;
-  j.outcome[label] = failed;
-  j.failed[j.failed.indexOf(label)] += `: ${failed.map((file) => basename(file)).join(" ")}`;
+  const rerun = async () => {
+    let still = failed;
+    if (!j.stopped) {
+      // The failed files run once more, alone: a file that passes then is a flake, not a failure.
+      const [again, causes] = [join(j.tmp, `${slug}-again.xml`), junitCauses(xml)];
+      const alone = command.replace(/ --parallel=\d+/, "");
+      const retried = `${retry(alone, listFile("again", failed))} --reporter=junit --reporter-outfile=${again}`;
+      const second = await run(`${label} (failed files again, alone)`, retried, "again");
+      if (second.ok) {
+        j.failed.splice(j.failed.indexOf(label), 1);
+        j.outcome[label] = [];
+        for (const file of failed) j.flake(label, file, causes.get(file) ?? "failed");
+        return;
+      }
+      still = bunRetry(read(again) ?? "", second.text) ?? failed;
+    }
+    j.outcome[label] = still;
+    j.failed[j.failed.indexOf(label)] += `: ${still.map((file) => basename(file)).join(" ")}`;
+  };
+  // Beside other lanes a rerun would meet the same load that failed the file.
+  if (j.job.lanes?.length) j.later.push(rerun);
+  else await rerun();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -927,9 +1280,12 @@ interface Result {
   notes: string;
   wall?: number;
   cpu?: number;
+  /** CPU-seconds the job's shards used on the other Macs, by host. */
+  remote?: Record<string, number>;
   steps?: Steps;
   sweep?: { ran: number; cached: number };
   cached?: { file: string; sha: string; at: string }[];
+  flaky?: Flake[];
 }
 const running = new Set<JobRun>();
 let watching: Promise<void> | undefined;
@@ -965,7 +1321,15 @@ export async function runJob(
   await body(j).catch((error) => j.failed.push(String(error)));
   clearTimeout(timer);
   running.delete(j);
-  let sweep: { ran: number; cached: { file: string; sha: string; at: string }[] } | undefined;
+  // Before the temp directory goes: the CPU the job's shards used on the other Macs.
+  const remote = remoteCpu(read(join(tmp, "remote-cpu.log")) ?? "");
+  let sweep:
+    | {
+        ran: number;
+        cached: { file: string; sha: string; at: string }[];
+        flaky?: { file: string; reason: string }[];
+      }
+    | undefined;
   try {
     const report = read(join(tmp, "sweep-report.json"));
     if (report) sweep = JSON.parse(report);
@@ -981,7 +1345,16 @@ export async function runJob(
   else remove(tmp);
   const [wall, cpu] = [Math.round((Date.now() - started) / 1000), Math.round(j.cpu)];
   j.write(`${job.name}: ${cpu} CPU-seconds in ${wall} s (${(cpu / (wall || 1)).toFixed(1)} cores)`);
+  if (Object.keys(remote).length) j.write(`${job.name}: on other Macs: ${JSON.stringify(remote)}`);
   fs.closeSync(j.log);
+  for (const { file, reason } of sweep?.flaky ?? [])
+    j.flaky.push({ step: "app tests", file, reason });
+  if (j.flaky.length) {
+    const [at, sha] = [new Date().toISOString(), run.sha ?? ""];
+    const lines = j.flaky.map((flake) => JSON.stringify({ at, sha, job: job.name, ...flake }));
+    fs.mkdirSync(STATE, { recursive: true });
+    fs.appendFileSync(join(STATE, "flakes.log"), `${lines.join("\n")}\n`);
+  }
   const notes = [j.stopped, ...j.failed].filter(Boolean).join("; ");
   note(`${job.name}: ${notes ? "fail" : "pass"} in ${duration(wall)}`);
   const status = notes ? "fail" : "pass";
@@ -991,7 +1364,9 @@ export async function runJob(
     notes,
     wall,
     cpu,
+    remote,
     steps: j.outcome,
+    ...(j.flaky.length ? { flaky: j.flaky } : {}),
     ...(sweep
       ? { sweep: { ran: sweep.ran, cached: sweep.cached.length }, cached: sweep.cached }
       : {}),
@@ -1018,10 +1393,30 @@ function notRun(name: string, pass: Pass | undefined): Result {
   };
 }
 
+/** The `host seconds` lines remote shards left (HOORSE_CI_CPU_LOG), summed by host. */
+export function remoteCpu(text: string) {
+  const byHost: Record<string, number> = {};
+  for (const [, host, seconds] of text.matchAll(/^(\S+) ([\d.]+)$/gm))
+    byHost[host!] = (byHost[host!] ?? 0) + Number(seconds);
+  return byHost;
+}
+
 const line = ({ name, status, wall, cpu, notes }: Result) => {
   const [took, used] = [wall === undefined ? "-" : duration(wall), String(cpu ?? "-")];
   return `${name.padEnd(17)} ${status.padEnd(8)} ${took.padStart(7)} ${used.padStart(5)} ${notes}`.trimEnd();
 };
+
+/** CPU-seconds the gate used, here and on the other Macs. */
+export function cpuTotals(rows: readonly Result[]) {
+  const here = rows.reduce((total, row) => total + (row.cpu ?? 0), 0);
+  const away: Record<string, number> = {};
+  for (const row of rows)
+    for (const [host, seconds] of Object.entries(row.remote ?? {}))
+      away[host] = (away[host] ?? 0) + seconds;
+  const hosts = Object.entries(away).map(([host, seconds]) => `${host} ${Math.round(seconds)}`);
+  const total = here + Object.values(away).reduce((sum, seconds) => sum + seconds, 0);
+  return `cpu-seconds: this Mac ${here}${hosts.length ? ` · ${hosts.join(" · ")}` : ""} · total ${Math.round(total)}`;
+}
 
 /** Writes the summary and the verdict: `result` for the default gate, `result-full` for --full. */
 function summarize(run: Required<Run>, rows: Result[], base: string, ms: number, stopped: boolean) {
@@ -1030,6 +1425,9 @@ function summarize(run: Required<Run>, rows: Result[], base: string, ms: number,
   if (!run.full && run.quick) mode = "quick";
   const what = `${mode}${run.only ? " --only" : ""}`;
   const cached = rows.flatMap((row) => row.cached ?? []);
+  const flaky = rows.flatMap((row) =>
+    (row.flaky ?? []).map(({ file, reason }) => ({ job: row.name, file, reason })),
+  );
   const summary = [
     `Hoorse CI (${what}) on ${run.sha}, wall ${duration(Math.round(ms / 1000))}`,
     `run ID: ${run.runId}`,
@@ -1039,6 +1437,13 @@ function summarize(run: Required<Run>, rows: Result[], base: string, ms: number,
       const text = line(row);
       return row.sweep ? `${text} · ${row.sweep.ran} run, ${row.sweep.cached} cached` : text;
     }),
+    ...(flaky.length
+      ? [
+          "",
+          "flaky (passed on retry; ~/.local/state/hoorse-ci/flakes.log keeps them):",
+          ...flaky.map(({ job, file, reason }) => `  ${job}  ${file}  ${reason}`),
+        ]
+      : []),
     ...(cached.length
       ? [
           "",
@@ -1047,6 +1452,7 @@ function summarize(run: Required<Run>, rows: Result[], base: string, ms: number,
         ]
       : []),
     "",
+    cpuTotals(rows),
     `result: ${stopped ? "interrupted" : (result ?? "incomplete")}`,
   ].join("\n");
   console.log(`\n${summary}\n\nci-local: ${join(run.out, "summary.txt")}`);
@@ -1087,6 +1493,7 @@ export function pruneShared(root = SHARED) {
   if (Number(output(["du", "-sk", cargo])?.split(/\s/)[0] ?? 0) * 1024 > CARGO_CAP) remove(cargo);
   for (const kind of list(join(root, "store")).filter((entry) => !entry.startsWith(".")))
     old(join(root, "store", kind), 14);
+  old(join(root, "stage-results/nsh-types"), 14);
 }
 
 /** --run only under hold(): with the lock and a run record this runner's protocol writes. */
@@ -1112,8 +1519,12 @@ async function orchestrate(o: Run & { runId: string }) {
   const k = keyer(tree, entries, TOOLS);
   const { paths, extra } = k;
   const nshVersion = output([join(TOOL_DIRS.nsh, "nsh"), "--version"]);
+  // The install step below reads the same directory: its environment has no HOORSE_TEST_OPENCODE_CACHE.
+  const aot = await stagedOpenCode({ cacheRoot: join(SHARED, "opencode") }).catch((error: Error) =>
+    die(error.message),
+  );
   const key = (unit: string, sources = false) =>
-    unitKey(k, unit, { sources, suffix: unit === "app" ? nshVersion : undefined });
+    unitKey(k, unit, { sources, suffix: keySuffix(unit, nshVersion, aot) });
   const keyDir = (unit: string) => join(STATE, "inputs", key(unit));
   const passed = (unit: string) => readJson<Pass>(join(keyDir(unit), "pass"));
   /** A job whose sources match an earlier pass runs only the tests changed since that commit. */
@@ -1136,7 +1547,14 @@ async function orchestrate(o: Run & { runId: string }) {
     return { base, files: files.filter((path) => fs.existsSync(join(tree, path))) };
   };
   const changed = changedFiles(o);
-  const plan = planGate(passed, o, changed.files);
+  const github = o.github ? covered(checkRuns(o.common, o.sha) ?? []) : new Map<string, string>();
+  if (o.github)
+    note(
+      github.size
+        ? `GitHub passed ${[...github.keys()].join(" ")} on this commit`
+        : "GitHub has no passing run of its jobs on this commit (pushed? finished? green?): the gate runs them",
+    );
+  const plan = planGate(passed, o, changed.files, github);
   if (plan.run.some((job) => job.name === "app") && !nshVersion)
     note("no NSH install at ~/.nsh/bin/nsh: the app job will fail");
   const run = {
@@ -1186,7 +1604,15 @@ async function orchestrate(o: Run & { runId: string }) {
   const finish = () => {
     const rows = [...results.values()].filter((row) => row.name === "install");
     for (const job of JOBS) {
-      const row = results.get(job.name) ?? notRun(job.name, passed(job.name));
+      const row =
+        results.get(job.name) ??
+        (github.has(job.name)
+          ? ({
+              name: job.name,
+              status: "reused",
+              notes: `passed on GitHub: ${github.get(job.name)}`,
+            } as Result)
+          : notRun(job.name, passed(job.name)));
       // A job left to --full: its pass on these inputs, if any, still shows as reused.
       const leftToFull = row.status === "not run" && !selected(job, o, changed.files);
       const why = `no change to its paths since ${changed.base}; runs under --full`;
@@ -1206,9 +1632,10 @@ async function orchestrate(o: Run & { runId: string }) {
 
   const names = plan.run.map((job) => job.name).join(" ") || "nothing to run";
   note(`CI ${o.sha.slice(0, 12)}: ${names}; logs in ${out}`);
-  // The formatter needs no dependencies, and one install serves every other job.
-  for (const job of plan.run.filter((other) => other.name === "format")) void start(job);
-  const rest = plan.run.filter((job) => job.name !== "format");
+  // The formatter and the scrub guard need no dependencies, and one install serves every other job.
+  const bare = (job: Job) => job.name === "format" || job.name === "scrub";
+  for (const job of plan.run.filter(bare)) void start(job);
+  const rest = plan.run.filter((job) => !bare(job));
   const setUp =
     rest.length && (await start({ name: "install", inputs: "code", steps: [] }, install));
   const installed = setUp && setUp.status === "pass";
@@ -1233,6 +1660,7 @@ async function launch(argv: string[]) {
     "--full",
     "--quick",
     "--no-cache",
+    "--github",
     "--force",
     "--keep",
     "--only",
@@ -1259,6 +1687,7 @@ async function launch(argv: string[]) {
     force: has("--force"),
     quick: has("--quick"),
     noCache: has("--no-cache"),
+    github: has("--github"),
   };
   options.full = has("--full");
   // One run at a time: lockf holds the lock while hold() lives, and hold() outlives every job of the

@@ -3,7 +3,7 @@
 import { signal } from "nsh";
 import { describe, expect, test } from "nsh/test";
 import type { HostStore, SessionInfo } from "../../../core";
-import { createBackgroundWork } from "./background";
+import { createBackgroundWork, jobProgress } from "./background";
 import { mcpLabel } from "./mcp";
 import { subagentFacts, subagentPill, subagentRows } from "./subagents";
 
@@ -48,6 +48,25 @@ describe("background.test", () => {
     await until(() => work.loadFailed(), "the second failure to latch");
     await work.retry();
     expect(work.loadFailed()).toBe(false);
+  });
+
+  test("a running job's progress reads as OpenCode's TUI shows it, and leaves when the job ends", async () => {
+    expect(jobProgress(undefined)).toBeUndefined();
+    expect(jobProgress({ progress: 0.426 })).toBe("43%");
+    expect(jobProgress({ progress: 3, total: 8, message: "Rendering" })).toBe("38%");
+    expect(jobProgress({ progress: 1.4 })).toBe("100%");
+    expect(jobProgress({ message: "Queued", phase: "queued" })).toBe("Queued");
+    expect(jobProgress({ phase: "finalizing" })).toBe("finalizing");
+    const jobs = signal<object[]>([
+      { id: "vid1", kind: "video", sessionID: "ses_x", path: "/w/out.mp4", status: "running", time: { started: 1000 }, progress: { progress: 0.42 } },
+    ]);
+    const inventory = { state: () => ({ phase: "ready", data: jobs() }), data: () => jobs(), retain: () => () => {}, refresh: async () => {} };
+    const host = { backgroundJobs: () => inventory, session: () => undefined, connected: () => true } as unknown as HostStore;
+    const work = createBackgroundWork(() => host, "ses_x", true);
+    await until(() => work.rows()[0]?.progress === "42%", "the progress to show");
+    jobs.set([{ ...jobs()[0]!, status: "completed", time: { started: 1000, completed: 9000 } }]);
+    await until(() => work.rows()[0]?.active === false, "the job to end");
+    expect(work.rows()[0]!.progress).toBeUndefined();
   });
 });
 

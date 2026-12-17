@@ -1,4 +1,4 @@
-// Frames for the AI Gateway's mark (provider `gomodel`) in the composer's model picker: the desktop rail and row, and the
+// Frames for the AI Gateway's mark (provider `aigateway`) in the composer's model picker: the desktop rail and row, and the
 // phone's model page, in the app's dark appearance (the only one: nsh.json pins dark), with the "ai-gateway" catalog (Entry.tsx). These open a window
 // (macos) or run in headless Chrome (web), so they run on the GUI build host (packages/app/AGENTS.md, Commands):
 //   nsh test --target macos src/features/composer/dev/ai-gateway-mark.screens.test.tsx   desktop frames, in a window
@@ -8,7 +8,7 @@ import { type App, open, test } from "nsh/test";
 
 const ENTRY = "./Entry.tsx";
 const STORAGE = { "@hoorse:dev/composer-catalog": "ai-gateway" };
-const ROW = "id:model-row-gomodel-deepseek-v4.1-flash";
+const ROW = "id:model-row-aigateway-deepseek-v4.1-flash";
 const DRAWER = "id:mobile-panel-agent-list";
 const DIR = "artifacts/ai-gateway-mark";
 const SCHEMES = ["dark"] as const;
@@ -30,8 +30,8 @@ for (const colorScheme of SCHEMES) {
     await app.waitFor("id:combined-model-selector");
     await app.press("id:combined-model-selector");
     await app.waitFor("id:model-picker");
-    await app.waitFor("id:model-picker-rail-provider-gomodel");
-    await app.press("id:model-picker-rail-provider-gomodel");
+    await app.waitFor("id:model-picker-rail-provider-aigateway");
+    await app.press("id:model-picker-rail-provider-aigateway");
     await app.waitFor(ROW);
     await shot(app, `desktop-${colorScheme}`);
   }, 240_000);
@@ -57,8 +57,8 @@ for (const colorScheme of SCHEMES) {
       await app.type("id:model-search-input", "deepseek");
       await app.waitFor("id:phone-model-search-results");
     } else {
-      await app.waitFor("id:model-picker-rail-provider-gomodel");
-      await app.press("id:model-picker-rail-provider-gomodel");
+      await app.waitFor("id:model-picker-rail-provider-aigateway");
+      await app.press("id:model-picker-rail-provider-aigateway");
     }
     await app.waitFor(ROW);
     await shot(app, `phone-${colorScheme}-search`);

@@ -416,7 +416,7 @@ async function ready(app: App) {
 }
 
 test("Welcome on native shows the GitHub link and goes to the compact Settings list", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-route": "welcome", "@hoorse:dev/add-project-hosts": "none" },
   });
@@ -437,7 +437,7 @@ test("Welcome on native shows the GitHub link and goes to the compact Settings l
 
 test("compact (Android phone & iPad Split View): CompactHeader, full-width tile, no Browse/footer hints", async () => {
   for (const viewport of [ANDROID, IPAD_SPLIT]) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",
@@ -476,7 +476,7 @@ test("compact (Android phone & iPad Split View): CompactHeader, full-width tile,
 });
 
 test("Add project on a phone is a bottom sheet over the lower part of the window, not a panel under the top", async () => {
-  const app = await open(ENTRY, {
+  const app = await open(ENTRY, { clock: {},
     ...ANDROID,
     storage: { "@hoorse:dev/add-project-hosts": "both", "@hoorse:dev/add-project-browse": `${HOME}/notes` },
   });
@@ -492,7 +492,7 @@ test("Add project on a phone is a bottom sheet over the lower part of the window
 
 test("iPad wide (portrait 834 & landscape 1194): 220×132 tile, no Browse/footer hints", async () => {
   for (const viewport of [IPAD_PORTRAIT, IPAD_LANDSCAPE]) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       ...viewport,
       storage: {
         "@hoorse:dev/add-project-hosts": "both",

@@ -1,15 +1,15 @@
-// The app's bundled variable fonts (Geist, Inter, Geist Mono) on the Mac and in the desktop web app: sources, versions,
-// hashes and licences in assets/fonts/SOURCES.md. The font files ship as assets (font-files.ts); the chosen ones are
-// registered before the root mounts (store.prepareBundledFonts), and other choices are registered on demand from Settings.
-// iOS and Android bundle no font: they draw the system font, and their packages hold no font file (font-files-none.ts).
+// The app's bundled variable fonts (Geist, Inter, Geist Mono) on the Mac, in the desktop web app and on Android: sources,
+// versions, hashes and licences in assets/fonts/SOURCES.md. The font files ship as assets (font-files.ts); the chosen ones
+// are registered before the root mounts (store.prepareBundledFonts), and other choices are registered on demand from
+// Settings. iOS bundles no font: it draws the system font, and its package holds no font file (font-files-none.ts).
 import { registerFont, signal } from "nsh";
 import { BUNDLED_FONT_URLS, BUNDLED_FONT_LICENSES } from "#bundled-font-files";
-import { isMobilePlatform } from "../../app/platform/form-factor";
+import { isAndroid, isMobilePlatform } from "../../app/platform/form-factor";
 
 export { BUNDLED_FONT_URLS, BUNDLED_FONT_LICENSES };
 
-/** The Mac and the desktop web draw the bundled fonts; iOS, Android and a browser in the phone idiom draw the system font. */
-export const BUNDLED_FONTS_SUPPORTED: boolean = !isMobilePlatform;
+/** The Mac, the desktop web and Android draw the bundled fonts; iOS and a browser in the phone idiom draw the system font. */
+export const BUNDLED_FONTS_SUPPORTED: boolean = !isMobilePlatform || isAndroid;
 
 /** The family each bundled font file registers under, by Settings › Appearance choice id. */
 export const BUNDLED_FONT_FAMILIES: Record<string, string> = {
@@ -22,7 +22,7 @@ export const BUNDLED_FONT_FAMILIES: Record<string, string> = {
 export const bundledFontRegistry = signal<Record<string, string>>({});
 const pending: Record<string, Promise<string>> = {};
 
-/** Registers one bundled font file (once) and resolves with its NSH family name ("" for an id with no file, as on iOS and Android). */
+/** Registers one bundled font file (once) and resolves with its NSH family name ("" for an id with no file, as on iOS). */
 export function registerBundledFont(
   id: string,
   register: (source: string) => Promise<{ family: string }> = registerFont,
@@ -49,9 +49,4 @@ export function registerBundledFont(
     });
   pending[id] = next;
   return next;
-}
-
-/** The family currently registered for a choice id, or undefined when it is not registered yet. */
-export function registeredBundledFamily(id: string): string | undefined {
-  return bundledFontRegistry()[id];
 }

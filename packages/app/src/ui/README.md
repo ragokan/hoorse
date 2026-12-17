@@ -57,10 +57,10 @@ mount(() => (
 ```
 
 - `AppearanceProvider` reads `@hoorse:app-settings` from NSH `Storage`, probes the installed fonts a default stack
-  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts register on demand: `App.tsx` awaits `prepareBundledFonts()` before mounting the root, which reads the saved choice from `Storage` and registers only the selected bundled font(s) (`bundled-fonts.ts`); System registers none, and picking another bundled font registers it then. They need no probe. The bundled fonts are Mac (and desktop web) only (`BUNDLED_FONTS_SUPPORTED`, `!isMobilePlatform`): on iOS, Android and the phone/tablet idiom nothing is registered or offered, and the iOS and Android packages hold no font file (`#bundled-font-files`, `font-files-none.ts`).
+  needs (one family per stack at a time, so no "font not available" warnings), calls `setTheme`, then renders its children. It fills its parent (`flex-1`). The bundled fonts register on demand: `App.tsx` awaits `prepareBundledFonts()` before mounting the root, which reads the saved choice from `Storage` and registers only the selected bundled font(s) (`bundled-fonts.ts`); System registers none, and picking another bundled font registers it then. They need no probe. The bundled fonts are Mac, desktop web and Android only (`BUNDLED_FONTS_SUPPORTED`, `!isMobilePlatform || isAndroid`): on iOS and the phone/tablet idiom nothing is registered or offered, and the iOS packages hold no font file (`#bundled-font-files`, `font-files-none.ts`).
 - `appearanceSettings()` (tracked) → `{ theme, uiFont, codeFont, uiBaseFontSize, contentFontSize, codeFontSize }`:
   `uiFont` and `codeFont` are ids of `UI_FONT_CHOICES` / `CODE_FONT_CHOICES` (`settings.ts`), `"default"` for the system face.
-  The sizes are half points (13.5) and default by input (`DEFAULT_APPEARANCE_SETTINGS`, picked by `touchPrimaryPointer`): the
+  The sizes are half points (13.5) and default by input (`DEFAULT_APPEARANCE_SETTINGS`, picked by `isNative`): the
   Mac 14.5 / 15 / 13.5, a phone or iPad 15 / 15.5 / 13. See Type scale below.
 - `updateAppearance(partial | (current) => partial)` applies at once (clamped and sanitized) and saves
   behind.
@@ -68,7 +68,7 @@ mount(() => (
   **other keys in that object are preserved**, so a general settings store may share the key (it must preserve
   these keys too). Other windows' changes are followed (`Storage.on("change")`).
 - Font menus: `uiFontOptions` / `codeFontOptions` (tracked) are Default, then every listed bundled font
-  (`UI_FONT_CHOICES`, `CODE_FONT_CHOICES` in `settings.ts`), with no installed-font check; on a phone or tablet they are Default alone, and the font rows in Settings › Appearance are hidden. `uiFontChoice` /
+  (`UI_FONT_CHOICES`, `CODE_FONT_CHOICES` in `settings.ts`), with no installed-font check; on iOS and a phone/tablet web browser they are Default alone, and the font rows in Settings › Appearance are hidden. `uiFontChoice` /
   `codeFontChoice` are the one in effect (an unknown saved id is Default). Choosing a listed font resolves directly to
   the family its bundled font file registers under (`BUNDLED_FONT_FAMILIES`: Geist → `Geist`, Inter → `Inter Variable`,
   Geist Mono → `Geist Mono`); the menu label for Inter stays "Inter".
@@ -79,7 +79,7 @@ mount(() => (
   `FONT_STACK_PLATFORM`): the Mac keeps the desktop stacks (`-apple-system, …` / `SFMono-Regular, Menlo, …`), iOS
   takes `system-ui` / `ui-monospace`, Android takes `normal` (React Native's name for Roboto) / `monospace`, and a
   browser in the phone or tablet idiom takes `system-ui` / `ui-monospace`. All mobile stacks are the system faces at
-  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`; no other font is offered there) and "Default (SF Pro)"
+  their regular weight. The Default label is "System" on phones and tablets (`isMobilePlatform`; on iOS no other font is offered there) and "Default (SF Pro)"
   / "Default (SF Mono)" on the desktop (where the mono default still probes SF Mono, falling back to Menlo). On the
   desktop and mobile web the UI default's first entry is generic (`system-ui`), so it resolves with no probe.
   `DEFAULT_UI_FONT_STACK` / `DEFAULT_MONO_FONT_STACK` are this platform's.
@@ -91,7 +91,7 @@ mount(() => (
   `ui-monospace` is the system's SF Mono at every weight. The family is still probed first, so a Mac without SF
   Mono falls to Menlo. `SFMono-*`, `SF Mono` and `SFMono` all resolve this way.
 - Code weight: the default stack is `SFMono-Regular`, so every code surface draws the regular 400 (the mockup's). `UiText mono` and `TextField mono` take
-  `codeFontWeight(requested?)`: the face's weight if the stack names one, or the asked one (`weight="bold"` is 650); `undefined` otherwise. Code `Text` with
+  `codeFontWeight(requested?)`: the face's weight if the stack names one, or the asked one (`weight="bold"` is 600); `undefined` otherwise. Code `Text` with
   the raw `font-mono` class takes the face with `style={codeFontStyle()}` (its weight includes the user's Font weight offset).
 - Pure helpers: `scaleFontSize(ui, content, code, input)`, `FONT_SIZE` (the ladder per input), `LINE_HEIGHT_RATIO` / `lineHeightOf(size, ratio)` (every computed line height), `buildNshTheme(...)`.
 - Colour maths: `src/ui/color.ts` (`parseHexColor`, `hexColorWithAlpha`, `flattenColorOver`, `oklabLightness`,
@@ -130,11 +130,11 @@ frame, the iPad too), scaled by the base's ratio to that input's default in half
 `round(base × 1.4)`), `content` 1.62 (prose), `bubble` 1.55, `code` 1.6 (a code block's 22 px lines at 13.5 px). `leading` on a
 `UiText` takes `sm`, `base`, `content`, `bubble` or `code`.
 
-**Weights** live in `ui/design/weights.ts`, the only file with a weight number: `WEIGHT_BASE` (equal to `nsh.json` `tailwind.fontWeight`, which `weights.test.ts` and `scripts/weights.test.mjs` check): regular 400 (the code face's, which keeps its old numbers), normal 350, book 450, medium 500, semibold 550, bold 600, extrabold 650 (each 50 under
-the former 400 / 500 / 550 / 600 / 650 / 700: `auto` smoothing draws text heavier than `antialiased` did).
-Settings › Appearance › Fonts › **Font weight** (`fontWeightOffset`: −100, −50, 0, +50, +100; default 0) adds its step to every weight, held to 300–800. `weightClass(name)` (a `font-[NNN]` class) and `weightValue(name)` read it, tracked: use them in JSX or a closure, never a `font-<name>` class or a numeric `fontWeight` (`scripts/weights.test.mjs` fails on both, outside the module; test files are skipped). NSH's `font-<name>` classes are build-time constants and `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, which is why the weight is a number resolved in JS. `AppearanceProvider`'s root carries the regular weight at the offset, which every `Text` with no weight of its own inherits; code (`codeFontStyle`, `codeFontWeight`), the Editor and the DiffView take the offset through the code face's weight. What the offset does not reach: native menus and pickers, notifications and window titles, TextView's task-list check and the syntax colours' own weights. The sidebar rows,
+**Weights** live in `ui/design/weights.ts`, the only file with a weight number: `WEIGHT_BASE` (equal to `nsh.json` `tailwind.fontWeight`, which `weights.test.ts` and `scripts/weights.test.mjs` check): regular 400 (the code face's, which keeps its old numbers), normal 350, book 450, medium 500, semibold 550, bold 600 (each 50 under
+the former 400 / 500 / 550 / 600 / 650 / 700: `auto` smoothing draws text heavier than `antialiased` did). Bold is the heaviest: nothing draws over 600 (`MAX_TEXT_WEIGHT`; the code face's `CODE_WEIGHT_BASE` stops at 600 too, and a stack's `SFMono-Bold` is 600).
+Settings › Appearance › Fonts › **Font weight** (`fontWeightOffset`: −100, −50, 0, +50, +100; default 0) adds its step to every weight, held to 300–600 (bold stays 600 at +50 and +100). `weightClass(name)` (a `font-[NNN]` class) and `weightValue(name)` read it, tracked: use them in JSX or a closure, never a `font-<name>` class or a numeric `fontWeight` (`scripts/weights.test.mjs` fails on both, outside the module; test files are skipped). NSH's `font-<name>` classes are build-time constants and `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, which is why the weight is a number resolved in JS. `AppearanceProvider`'s root carries the regular weight at the offset, which every `Text` with no weight of its own inherits; code (`codeFontStyle`, `codeFontWeight`), the Editor and the DiffView take the offset through the code face's weight. What the offset does not reach: native menus and pickers, notifications and window titles, TextView's task-list check and the syntax colours' own weights. The sidebar rows,
 chat and Markdown body, the cards' labels and the composer's text and toolbar labels draw at book (450); in the stream the
-cards' titles and buttons keep medium (500) and headings and strong text go to extrabold (650). The settings-like views (Choose host,
+cards' titles and buttons keep medium (500) and headings and strong text stay bold (600; the stream's one-step lift stops there). The settings-like views (Choose host,
 Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
 side panel's tab rows (the shared tab label carries no `control` flag, so only wrapped rows lift) and the Files panel
 wrap in `BookTextProvider`, which draws their regular text
@@ -146,7 +146,7 @@ weight (the default stack is `SFMono-Regular`): a role asks for bold with `weigh
 **Tracking** is the `tracking` prop of `UiText` (`TRACKING`, em of the size, drawn as points): `snug` −0.005em (the Mac's header title), `tight`
 −0.01em (titles, headings), `wide` 0.08em (uppercase section labels).
 
-**Roles** (`textRole(name)`, spread on a `UiText`; one table for both inputs): `meta` (`meta`), `title` (Mac `base` 650 snug; phone `lg` 650 tight),
+**Roles** (`textRole(name)`, spread on a `UiText`; one table for both inputs): `meta` (`meta`), `title` (Mac `base` 600 snug; phone `lg` 600 tight),
 `question` (Mac `compact` 600; phone `lg` 600), `placeholder` (`base`, the input's size), `picker` (`picker` 14 on both), `verb` (`compact`
 medium), `section` (`xs` 600 wide).
 
@@ -258,7 +258,7 @@ Class constants for custom popups: `MENU_POPUP_CLASS`, `MENU_ITEM_CLASS`, `MENU_
 ## Mobile: `mobile/`
 
 The phone and tablet side of the controls (packages/app/docs/mobile.md), exported from `src/ui` (`mobile/index.ts`). The
-platform facts come from `src/app/platform/form-factor.ts` (`isCompact()`, `isNative`, `touchPrimaryPointer`), a
+platform facts come from `src/app/platform/form-factor.ts` (`isCompact()`, `isNative`), a
 leaf module, so importing it makes no cycle. The Mac never changes: its window is at least 600 pt wide, so it is
 never compact, and touch is not its primary input. Every branch below is pointer-sized and desktop-shaped there.
 
@@ -266,8 +266,8 @@ never compact, and touch is not its primary input. Every branch below is pointer
 | --- | --- |
 | `controlSizing()`, `resolveControlSizing`, `controlSizingForLayout`, `bySizing`, `TOUCH_TARGET` (44) | The one gate: `"touch"` in the compact layout (below `md`, 600 pt) or on iOS and Android, `"pointer"` otherwise. `bySizing({ touch, pointer })` is a breakpoint value `{ xs, md }` |
 | `layoutClass(utility, { xs, md })`, `sizingClass(utility, sizes)`, `layoutValue`, `sizedValue` | A breakpoint value as classes: `layoutClass("h", { xs: 44, md: 26 })` is `"h-[44px] md:h-[26px]"` (`nsh.json` `tailwind.breakpoints`: sm 576, md 600, lg 992, xl 1200), or as a reactive number |
-| `ICON_BUTTON_SIZING`, `OVERLAY_TOOLBAR_GAPS`, `OVERLAY_TOOLBAR_INSET`, `TOOLBAR_*`, `TOUCH_ICON_SIZE`, `iconSizeFor`, `toolbarGlyphsFor`, `density`, `densityIconBox`, `densityIconSize`, `MENU_ITEM_HEIGHT`, `BAR_HEIGHT` | The sizes in both sizings (`OVERLAY_TOOLBAR_GAPS` / `OVERLAY_TOOLBAR_INSET`: the image viewer toolbar's gap and edge inset, 12 / 16 pointer and 4 / 8 touch; `BAR_HEIGHT` the 44 pt chrome bars: the sidebar's top row, the side panel's tab rail, the Files toolbars) |
-| `BottomSheet`, `BottomSheetScroll`, `useSheetHiddenBottom`, `snapPointHeight`, `DEFAULT_SHEET_SNAP_POINTS` (65 %, 90 %), `FULL_SHEET_SNAP_POINTS` (92 %), `SHEET_BACKDROP_OPACITY` (0.52: every scrim but the lightbox's), `SHEET_GRABBER_CLASS` (40 × 5 pt bar, 10 pt margins), `SHEET_SURFACE_CLASS` (28 pt top corners), `FIT_CONTENT_MAX_HEIGHT` (0.8) | `BottomSheet { open, onClose, onOpen?, onDismiss?, snapPoints? ("65%" or points; none: fits its content up to `maxHeight`, default 80 % of the window), index?, maxHeight?, backdropOpacity? (none: clear, and a press on it doesn't close), closeOnSwipe?, dismissible?, handle?, surface?, backEnabled?/onBack?, keepsKeyboard?, footer?, padBottom?, accessibilityLabel?, testID?, children }` over `nsh/base`'s Sheet: detents from the snap points, gorhom's handle (the 40 × 5 pt `SHEET_HANDLE_BAR_CLASS` bar, 10 pt of padding), `SHEET_SURFACE_CLASS` (`surface0`, 28 pt top corners), the keyboard dismissed as it opens on iOS and Android unless `keepsKeyboard`. With snap points the content frame fills NSH's panel (as tall as the largest snap point), so it moves with the panel's native drag at every drag frame while the part below a smaller detent's visible bottom stays hidden; `footer` sits in NSH's footer slot at the bottom of what shows over the safe area, and a scroller inside it pads its content's end by the hidden part (`useSheetHiddenBottom`), so the last content still reaches the visible bottom at a smaller detent. `backEnabled`: Escape and Android Back call `onBack` and the sheet stays. `BottomSheetScroll { fill?, extraBottom?, padBottom?, … }` is `BottomSheetScrollView`: no indicator, `keyboardShouldPersistTaps="handled"`, the safe area under the content |
+| `ICON_BUTTON_SIZING`, `OVERLAY_TOOLBAR_GAPS`, `OVERLAY_TOOLBAR_INSET`, `TOOLBAR_*`, `TOUCH_ICON_SIZE`, `iconSizeFor`, `toolbarGlyphsFor`, `density`, `densityIconBox`, `densityIconSize`, `MENU_ITEM_HEIGHT` | The sizes in both sizings (`OVERLAY_TOOLBAR_GAPS` / `OVERLAY_TOOLBAR_INSET`: the image viewer toolbar's gap and edge inset, 12 / 16 pointer and 4 / 8 touch; `TOUCH_TARGET` the 44 pt chrome bars: the sidebar's top row, the side panel's tab rail, the Files toolbars) |
+| `BottomSheet`, `BottomSheetScroll`, `useSheetHiddenBottom`, `snapPointHeight`, `DEFAULT_SHEET_SNAP_POINTS` (65 %, 90 %), `SHEET_BACKDROP_OPACITY` (0.52: every scrim but the lightbox's), `SHEET_GRABBER_CLASS` (40 × 5 pt bar, 10 pt margins), `SHEET_SURFACE_CLASS` (28 pt top corners), `FIT_CONTENT_MAX_HEIGHT` (0.8) | `BottomSheet { open, onClose, onOpen?, onDismiss?, snapPoints? ("65%" or points; none: fits its content up to `maxHeight`, default 80 % of the window), index?, maxHeight?, backdropOpacity? (none: clear, and a press on it doesn't close), closeOnSwipe?, dismissible?, handle?, surface?, backEnabled?/onBack?, keepsKeyboard?, footer?, padBottom?, accessibilityLabel?, testID?, children }` over `nsh/base`'s Sheet: detents from the snap points, gorhom's handle (the 40 × 5 pt `SHEET_HANDLE_BAR_CLASS` bar, 10 pt of padding), `SHEET_SURFACE_CLASS` (`surface0`, 28 pt top corners), the keyboard dismissed as it opens on iOS and Android unless `keepsKeyboard`. With snap points the content frame fills NSH's panel (as tall as the largest snap point), so it moves with the panel's native drag at every drag frame while the part below a smaller detent's visible bottom stays hidden; `footer` sits in NSH's footer slot at the bottom of what shows over the safe area, and a scroller inside it pads its content's end by the hidden part (`useSheetHiddenBottom`), so the last content still reaches the visible bottom at a smaller detent. `backEnabled`: Escape and Android Back call `onBack` and the sheet stays. `BottomSheetScroll { fill?, extraBottom?, padBottom?, … }` is `BottomSheetScrollView`: no indicator, `keyboardShouldPersistTaps="handled"`, the safe area under the content |
 | `menuPresentsAsPopup(compactMode)`, `selectPresentsAsPopup()`, `SHEET_BACKDROP_CLASS`, `pickerSheetMaxHeight()`, `SheetHandleBar` | Which presentation `nsh/base`'s pickers take (a Menu is a popup on desktops and in any regular-width window, at least 600 pt, on iPad, Android or web alike, an anchored popover by default and a sheet below 600 pt when `compactMode` is `"sheet"`, the `isCompact && compactMode === "sheet"` rule in menu-context.ts; a Select or Combobox only on desktops), and the sheet look they share |
 | `dismissKeyboardOnOpen(open, enabled?)` | `Keyboard.dismiss()` as a surface opens: at once, on the next frame and 150 ms later. `Menu` calls it on iOS and Android (menu-context.ts), `ComboboxPopover` in the compact layout (combobox.tsx) |
 

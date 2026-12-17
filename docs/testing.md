@@ -53,6 +53,9 @@ explicitly asked; the CI gate and other agents use the same machine. From the re
 `bun test` reads only the root `bunfig.toml`: the package preloads, including the server's 30 s
 default timeout, do not apply, and a case that takes more than Bun's 5 s default fails with a
 timeout even though it passes from its package.
+The oc-plugin package has no default-timeout preload either, so every plugin e2e test that boots a service gives its own
+timeout (30_000 or 60_000, the third argument): Bun's 5 s default fails it on a loaded host, and the timeout of one case
+on a shared service fails the cases after it.
 
 | Code                                           | Runner                                                                                         |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -63,9 +66,11 @@ timeout even though it passes from its package.
 From the repository root, `bun run t -- <file>...` picks the Bun runner for each Bun test file and
 runs it from a CI job's environment, in a heavy slot ([test files](caching.md#test-files)). It
 refuses the NSH app's files: those run under `nsh test` (see [app fixture](#app-fixture)).
-On a fresh clone, run `nsh check` in `packages/app` once before `bun run knip`: root knip resolves
-the app's `nsh` imports through the generated `.nsh/tsconfig.json`. CI's install phase generates
-it before the checks job.
+On a fresh clone, run `nsh check` in `packages/app` once before `bun run knip`: knip resolves
+the app's `nsh` imports through the generated `.nsh/tsconfig.json`. Without it `bun run knip`
+(`scripts/knip.ts`) leaves the app out, saying so, rather than reporting every `nsh` import as an
+unlisted dependency; so does a host with no NSH. The gate's install phase generates the types where
+NSH is installed, before the checks job. The GitHub workflow runs no root knip.
 
 Collocate unit tests. `*.e2e.test.ts` denotes a real service/process boundary; the filename alone
 does not put it in CI. Check the [gate's jobs](#jobs) to see whether it runs there. Every CLI test and every server test not in `SERVER_UNRUN` runs in exactly one step. Keep the
@@ -117,10 +122,28 @@ The project uses the server's `lib` (DOM included). These follow from that and f
 - A `let` assigned only inside a callback narrows to its initial `null` and becomes `never` where
   you call it. Use `Promise.withResolvers` for a promise you settle from outside.
 
+### Runner and tool settings measured
+
+Measured on a 14-core Mac under utility QoS at load 4-15, Bun 1.4.4. None of these changed the gate; the
+numbers keep the question closed.
+
+| Setting                            | Measured                                                                                                                                  | Why it stays as it is                                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun check` as the typechecker     | `bun run typecheck` 0.2-0.5 s warm for six projects. tsgo (TypeScript 7): 0.15-0.57 s per project. `tsc -b`: 10 s cold, 0.1 s incremental | Seeded mistakes in server, CLI and tests came out of all three with the same files, lines and codes. Nothing to gain                                          |
+| `bun test --no-isolate`            | Protocol 35% faster; server units 31 s against 35 s                                                                                       | Two server tests fail at 5.0 s (push `N4`, the server that never answers) where `--isolate` passes them                                                       |
+| `--parallel` above 3               | Server units: 35 s at 3 workers, 33 s at 6, 32 s at 10                                                                                    | The floor is `push/index.test.ts`: 97 serial cases of about 1 s each on real timers. Concurrent cases or fake timers move it; workers do not                  |
+| Bun 1.5 canary                     | Protocol units 15-25% faster; server units 34.6 s against 34.9 s                                                                          | The suites that dominate the wall do not move; the gate follows the latest canary until 1.5 stable                                                            |
+| `bun install --ignore-scripts`     | 3.7 s to 0.3 s for the root install                                                                                                       | The 3.4 s is cc-proxy's `prepare` (`aot.ts`, 11.8 CPU-s). A copy keyed by the lockfile would save about 3.5 s per fresh tree; not worth a second install path |
+| `knip --cache`                     | 1.3 s warm                                                                                                                                | Nothing to save                                                                                                                                               |
+| Cargo `debug = 0` for dependencies | App runner build 2,432 CPU-s against 2,617; target 3.2 GB against 4.5 GB                                                                  | 7%, and [the Rust cache](caching.md#the-rust-cache) leaves no cold build to shorten                                                                           |
+
 ### Shared machine
 
 A build Mac often runs CI beside its user's daemon, OpenCode and apps and other agents' test runs.
 Run heavy standalone commands with the gate's macOS utility QoS clamp (`taskpolicy -c utility`).
+Do not go lower (`taskpolicy -b`, `-c background`): that class runs on the efficiency cores only and yields to
+everything, so a CPU-bound Bun process took 8–34 s against 2 s at load 8–15, and the steps with a timeout (the 5 s
+OpenCode version probe, 240 s per sweep file) failed for lack of CPU.
 Other work on the machine can load it far past a gate's own load (stray CPU burners once ran at
 load 50–97). Record the load beside a gate run before reading its failures as flakes. Compare stall times across workers before blaming an app wait. If workers
 stall together, try fewer workers before raising timeouts. Reproduce timing failures without
@@ -192,6 +215,29 @@ matching exact SDK/plugin dependencies. `test-utils/opencode-binary.ts` download
 npm CLI artifact and checks registry integrity; cached executables have a SHA-512 receipt. The
 default cache is `opencode/<version>/<platform>-<arch>/opencode` in the [shared cache](caching.md),
 separate from the installed user runtime.
+
+A build of that version that the host made itself, an AOT build, sits beside the download as
+`opencode-aot` with `opencode-aot.sha256` (the hex digest). `installTestOpenCode` returns it instead of the
+download when the digest matches, fails like the download does when it does not, and ignores a file with no
+receipt. The file is a copy, not a link. The gate's steps (`ci-local.ts`, `ci-test-shards.ts` on the other Macs) and
+every test that asks for the tested binary pick it up with no setting; a runner without the file, GitHub's
+included, downloads and tests the official binary. One harness boot (private home, the plugin loaded, the fake
+model, the first Location, stop) costs 1.75 CPU-seconds and 1.69 s on the official 2.6.0 binary and 1.09 CPU-seconds
+and 1.44 s on the AOT 2.6.0 build: −38% CPU and −15% wall per boot (median of 8 interleaved pairs on a quiet build
+host). A plugin e2e file that boots several times saves about half its CPU. The cache is keyed by version, so stage a
+build once the host's tested version is the build's. The gate's job keys carry the staged build's SHA-256
+(`stagedOpenCode`; every job but `format`, `scrub`, `checks` and `app`), so staging or removing it reruns those jobs
+once, and a pass on one build never stands for the other. The key is the Mac running the gate's: stage the build on
+every Mac that runs its shards, or the shards on one without it boot the official binary under the AOT key. Stage a
+build after the machine's OpenCode tooling installs it:
+
+```bash
+d=~/.cache/hoorse/opencode/<version>/darwin-arm64
+cp ~/.local/share/opencode-aot/<version>-aot.<n>/opencode $d/opencode-aot
+shasum -a 256 $d/opencode-aot | cut -d' ' -f1 > $d/opencode-aot.sha256
+```
+
+Delete the two files to test the official binary again, or point `HOORSE_TEST_OPENCODE_BIN` at it (below).
 
 ```bash
 bun test-utils/opencode-binary.ts
@@ -273,17 +319,29 @@ The oc-plugin and app jobs build against the private cc-proxy git dependency: oc
 hard-fails without it. They clone it through a read-only deploy-key secret
 (`CC_PROXY_DEPLOY_KEY`, created by `scripts/ci-keys.sh`) over an SSH host alias
 (`scripts/ci-private-deps.sh`); `deps-access` probes with the key when it exists and anonymously
-otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. The
-`plugin` job runs oc-plugin's typecheck, lint and tests (`bun run test`, its private home). The
-app jobs are the app check, a
-release-bundle build, the headless sweep (five shards, balanced by measured file time) and
-experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
+otherwise, so forks and outside PRs skip those jobs with a notice and the run succeeds. On a pull
+request, `plan` (`scripts/ci-plan.ts`) leaves out the jobs the diff cannot reach: the gate's own
+inputs for them (`JOBS`: the app reads protocol, client, the oc-plugin files the protocol imports and the app; the plugin reads oc-plugin),
+the files their code imports outside those paths, root files, the workflow and the files it runs by path. A
+server-only or docs-only pull request runs only the scrub guard. Any other event (a push to main,
+`beta/**`, `release/**` or `wp/**`, a manual run) and any failure to plan runs everything, which is what
+catches what the graph misses. A skipped matrix job reports under its unexpanded name, so branch protection
+requires `CI result` (it fails on a failed or cancelled job and passes the skipped ones) and `Scrub guard`, not
+the shards. The
+`plugin` job runs oc-plugin's typecheck (shard 1 only), lint and tests (`bun run test`, its private
+home) as two shards: Bun's `--shard` weighs the files by `packages/oc-plugin/ci-timings/plugin.json`
+(per-file milliseconds from the gate's `--timings` tables; refresh it from
+`~/.local/state/hoorse-ci/timings/plugin-*.json` when files move). The app jobs are the app check, a
+release-bundle build, the headless sweep (five shards, balanced by measured file time; they start
+beside the app check, which they do not read) and experimental Android-emulator and iOS-simulator device tests (the iOS job also runs the
 `*.screens.test.*` set, on a simulator named "Hoorse NSH iPad" like `scripts/device-test.sh`).
 Packaging and signing never run there.
 
 GitHub caches, all keyed by OS and architecture and never holding secrets (deploy keys live in
-`~/.ssh`, outside every cached path): the Bun install cache (`~/.cache/hoorse/bun-install-cache`,
-where `bunfig.toml` puts it), the NSH release tarball (keyed by the pinned SHA-256), and the Cargo
+`~/.ssh`, outside every cached path): `setup-bun` reads `scripts/bun-version.txt` and resolves the
+current build of the GitHub `canary` release tag each run, and the Bun install cache
+(`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision; the
+NSH release tarball is keyed by the pinned SHA-256, and the Cargo
 registry and git checkouts (keyed by the Rust version and the `Cargo.lock` files) save from every
 run. The cargo target dir (`CARGO_TARGET_DIR`, incremental artifacts pruned before saving) and
 the Android SDK/AVD save only on push, never from PRs, and restore with fallbacks that keep the
@@ -292,6 +350,9 @@ target dirs (roughly 1-3 GB each for macOS, Android and iOS) and the SDK (roughl
 otherwise eat from both sides. PRs restore the newest push cache. sccache was rejected for the
 target dir: NSH drives cargo itself, and a warm target cache also preserves build-script and
 incremental outputs that sccache does not cache.
+The `App check + build` job warms both runners into the pushed cache, the app's in `<target>` and
+`native/harness`'s in `<target>/harness`, the same split the sweep builds in; without the second, the shard that runs
+the four harness files builds it cold on every pull request.
 
 **The local gate** ([scripts/ci-local.ts](../scripts/ci-local.ts)) runs every job, including the
 root workspace jobs (format, typecheck, lint, knip, scripts, the protocol/client/server/CLI units,
@@ -306,6 +367,7 @@ bun scripts/ci-local.ts [<commit-ish>]           # the default gate, on HEAD by 
 bun scripts/ci-local.ts --quick <commit-ish>     # same: affected jobs, cached test results reused
 bun scripts/ci-local.ts --full <commit-ish>      # every job: release candidates
 bun scripts/ci-local.ts --no-cache <commit-ish>  # ignore job passes and the test-result cache: run everything
+bun scripts/ci-local.ts --github <commit-ish>    # leave the jobs GitHub's CI passed on that commit to it
 bun scripts/ci-local.ts --only app,checks        # some jobs
 bun scripts/ci-local.ts --force <commit-ish>     # run jobs that already passed on these inputs
 bun scripts/ci-local.ts --keep <commit-ish>      # keep the run's worktree for debugging
@@ -320,10 +382,21 @@ outlives every step of the run, also when the launcher or the run's orchestrator
 ([job isolation](#job-isolation)). Under the lock, the run also takes one
 [heavy slot](caching.md#heavy-commands).
 
+### GitHub results
+
+`--github` asks GitHub for the commit's check runs (`gh api`, the `origin` repository) and leaves a gate job to GitHub
+when every run of the GitHub job that runs its tests is on the commit, finished and green
+([scripts/ci-github.ts](../scripts/ci-github.ts)): the plugin job's shards for `plugin-units` and `plugin-e2e`, the app
+check and all five sweep shards for `app`. The summary lists them as reused, with the run's URL, and they count toward
+the verdict whatever `--force` and `--no-cache` say. A missing shard, a skipped job (the plan left it out of a pull
+request), a run still going, a red run, a commit GitHub has not seen and a failed `gh` call cover nothing: the gate runs
+those jobs itself. The plugin jobs are 44% of a cold gate's CPU-seconds (992 of 2,271) and the app 32% (731), so push the
+branch, let the plugin job finish, then gate it with `--github`.
+
 ### Reuse
 
 Each job lists the packages it reads in the script's `JOBS` table (`scripts/ci-local.ts`). A job's
-key hashes the pinned tools, its definition (paths, commands and the job environment), every
+key hashes the resolved tools (the canary revision included), its definition (paths, commands and the job environment), every
 tracked file under its paths, and every file its code reaches outside them: relative paths in
 string literals (imports, `new URL(…, import.meta.url)`, `resolve(dir, "../…")`), followed
 transitively through tracked files (`scripts/ci-reach.ts`, which resolves each reference with
@@ -332,7 +405,7 @@ An extensionless reference reaches every file it can resolve to.
 Type-only imports are skipped, since no runtime loads them, and so are packages imported by name:
 list those among the job's paths. That is how a job reads the parts of `scripts/` and `test-utils/`
 it uses, and nothing else of them: a comment in a script no job reaches reruns only `format`,
-`checks` and `scripts`. A pass is recorded under `~/.local/state/hoorse-ci/inputs/<key>/`, and every
+`checks` and `scripts` (and `scrub`, which always runs). A pass is recorded under `~/.local/state/hoorse-ci/inputs/<key>/`, and every
 later run with the same key reuses it instead of running the job; a failure on the key removes it.
 So a rerun of a commit runs only what failed, a commit that changed only the server runs only the
 jobs that read the server, and a documentation commit after a green one runs only `format` (Bun's
@@ -352,11 +425,18 @@ another input file names (by path, or as an import) runs the whole job, since th
 too. The app job's steps take no paths, so an app test change reruns them whole at job level; the
 headless sweep then skips each test file whose content key matches a cached green.
 
+A source change never narrows a Bun suite below its job. The key follows imports, and a test that
+starts the daemon, OpenCode or the CLI runs that package's whole source in the process it spawns:
+49 of the server's 90 test files, 15 of the CLI's 25 and 132 of the plugin's 198 reach such a
+spawner, and every daemon and plugin e2e file does, so `--changed` would skip tests that a change can
+still break. The jobs a change leaves out and the app's per-file cache are the narrowing that is sound;
+a one-line server change runs the daemon e2e files whole, 1-1.5 minutes.
+
 The app sweep's result cache (`scripts/test-cache.ts`, `~/.cache/hoorse/test-results/`) is keyed
 per test file and target by the test's Bun.build import closure, the NSH-observed bundle sources
 of the entries it opens (`.nsh/test/build/<pid>-*/N.js.map`), global inputs (`nsh.json`,
 `nsh.lock`, `theme.json`, the protocol AOT digest, Rust sources under `native/` and `ext/`, the
-harness and fixtures) and the exact toolchain: NSH version string and binary hash, pinned Bun and
+harness and fixtures) and the exact toolchain: NSH version string and binary hash, the CI Bun and
 Node, host platform/arch, and target/device class. Unknown dynamic constructs, unresolved imports
 or a missing observation make a file uncacheable: it always runs. Only green runs are stored; the
 summary lists every cached file with the SHA where it went green. A red on an identical key deletes
@@ -369,36 +449,125 @@ forces every test to run; `--force` still reuses cached test results unless `--n
 A release `--full` may accept cache hits because the key covers the exact NSH build and device
 class; use `--no-cache` when a run with no cached greens is required.
 
+### The sweep's schedule
+
+`packages/app/scripts/test-headless.mjs` starts files longest first (the times table, the median
+for a file it does not know), so the tail is made of short files, and starts another only while the
+machine's CPU is under `HOORSE_SWEEP_CPU` (default 0.8) busy, with at least two files in flight
+and at most `HOORSE_SWEEP_JOBS` (default: the cores less two, at least four; `scripts/test-headless-schedule.mjs`).
+A sweep file mostly waits: four at a time kept a 14-core Mac at 1.1 cores, where a quiet
+12-core host ran the 353 files in 245 s at the governed width and in 450 s at four wide. Because the width
+follows the CPU, the sweep slows down beside the gate's other jobs instead of starving their
+timeouts. A cold target builds the runner once for the app and once for `native/harness` (its own NSH app
+with its own Rust workspace); the files that start first wait for it behind cargo's and NSH's locks, with a
+30-minute limit in place of the watchdog, and nothing runs alone first: a warm target builds the runner in
+seconds, and the lone warm-up file this replaced saved the batch nothing (18 files, warm: 24-25 s without it,
+25-27 s with it; cold, no mbx: all 18 passed behind a 5 m 33 s build). The files in `SERIAL` (full apps whose 30 s case limit a loaded batch can pass)
+run one at a time beside the batch.
+
+The describe lock (`.nsh/rust/.describe.lock`) serializes only the cargo freshness check at the
+start of each `nsh test`: a file with a warm target costs about 0.2 s of process time, so the
+schedule, not the per-file overhead, sets the sweep's wall time. The headless
+runner is the one cold cost, once for the app and once for `native/harness`. With a warm shared
+target (`CARGO_TARGET_DIR`, per NSH commit and manifest hash) its build takes 3 s. A cold target
+takes 2-6 minutes when the crates compile (150 s for the app, 75 s for the harness, measured on a
+quiet host). The app and `native/harness` are two NSH apps with two Rust workspaces; built into one
+target, the harness replaces the registry crates the app's runner links, so the app's next build
+compiles about 35 crates again (219 s on a 14-core Mac, 6 s when each workspace has a target of its
+own), which is why most gate runs paid a rebuild. The sweep gives `native/harness` files the
+`harness` subdirectory of `CARGO_TARGET_DIR`. A harness build also compiles again from scratch in a
+checkout at another path (147 s, against 4-9 s at the same path); that cost stays, once per gate tree, and
+only when a harness file runs. A job's environment
+is built from nothing, so it passes `RUSTC_WRAPPER`, `SCCACHE_DIR` and `SCCACHE_CACHE_SIZE` on
+from the host (`jobEnv`). That sccache then answers the builds is not shown: after a full gate
+with them set, `sccache --show-stats` read zero requests (NSH starts cargo itself); check a
+build with `nsh test -v` and the process list before relying on it.
+
+The Trustme builds (the release-bundle check, the harness job's Trustme web test) leave
+`packages/app/nsh.json` alone: they run in a copy of the app folder whose `nsh.json` is Trustme's manifest
+(`trustme/web/trustme-app.mjs`). Every `nsh test` reads that file when it starts, and a build that swapped it in
+place gave a file that started meanwhile Trustme's palette (`#eceae6` text, not Darker's `#f4f4f4`: two Gallery colour
+reads) and the script checks Trustme's name and id; a lock kept them apart, and made the sweep and the checks take
+turns. The copy holds the app folder's files by copy-on-write (milliseconds) and links `node_modules` and `target`; it
+sits in a temporary `packages/` of links to the real siblings, because the app imports `../../../../client/src`. It
+builds the same `bundle.js`, bytecode and `app.json` as the swap did. `package-macos.sh --beta` and `--trustme`
+still swap in place (restored on exit): do not run a hand-run `nsh test` beside one in a checkout.
+
 The headless sweep is sharded across hosts when the gate runs on one of them and the build-runner
 script `rb.sh` is installed (`RB_SH` is its path, with no default): `scripts/ci-sweep-shards.ts` runs one
-shard per host — its own directly in the gate tree, the others through `rb.sh` — with
+shard per host — its own directly in the gate tree, the others through `rb.sh` from a twin worktree
+(`trees/<sha>/gate-sweep`, a checkout of the same commit; see below) — with
 `HOORSE_SWEEP_SHARD=i/n`, balanced by the measured per-file seconds in
 `packages/app/scripts/test-headless-times.json` (regenerate it from a sweep log with
 `bun packages/app/scripts/test-headless.mjs --record-times <log>`). `HOORSE_SWEEP_FILES=<path>`
 restricts a sweep to the newline-separated files in `<path>`. `HOORSE_SWEEP_HOSTS` sets the
-comma-separated host names (short names; unset, there are none and one local sweep runs),
-`HOORSE_SWEEP_SHARDS` their count, and `HOORSE_CI_LOCAL_SWEEP=1` forces one local sweep (also the
+comma-separated host names (short names; unset, there are none and one local sweep runs). A host gets
+shards only if rb.sh would give it a slot when the sweep starts (`RB_PLAN=2`, as for plugin e2e below: asleep or away
+after five seconds, a laptop on battery under 50%, load over rb.sh's limit and full slots all say no), and the others take
+its files. A shard whose rb.sh fails before the sweep runs, as with an rsync race against the local shard (exit 23),
+starts once more and then runs here; if the host no longer has a slot by then (it went to sleep mid-gate), there is no
+second start (rb.sh would wait for the Mac), the shard runs here and the host is dealt no more. Remote shards run under
+`rb.sh --timeout 600`, so a stuck Mac costs ten minutes, not rb.sh's hour. The sweep splits into three shards per host and deals them as hosts free up:
+the Macs are not equally busy (this one also runs the gate's other jobs; the other automatic hosts take other
+agents' builds), and with two equal shards the same weight took 92 s on one and 228 s on the other, or the
+reverse when the other host was the busy one. `HOORSE_SWEEP_SHARDS` sets the count, `HOORSE_SWEEP_CAPS=host=n` caps the shards a host takes while another host can (the Mac that hosts the Claude pool: its CPU is not the gate's to use up; a capped host takes more only when no other host is left), and `HOORSE_CI_LOCAL_SWEEP=1` forces one local sweep and one local plugin e2e (also the
 fallback on a host without `rb.sh`, or one not in `HOORSE_SWEEP_HOSTS`). `RB_SH`, `HOORSE_SWEEP_HOSTS`,
 `HOORSE_DEVCACHE` and `HOORSE_TEST_RESULTS_REMOTE` belong to the machine, not the repo: set them in
 `~/.config/hoorse/devices.env` ([host and device settings](development.md#host-and-device-settings)). Each shard log is kept as
 `sweep-shard-<i>-<host>.log` beside the job log; the summary merges their `N run, M cached`
 counts and cached files.
 
+Remote shards mirror a twin worktree, not the gate tree: the gate tree is written to while the jobs run (the app's
+`.nsh/types`, build outputs), and an rsync of it races them (exit 23); every shard mirrors again, so the more shards, the
+likelier the race. The shard that runs here reads the gate tree.
+
 The app job's `nsh check` is cached by a
 stage key like the test key — global inputs, every file of the app and protocol trees, the exact
 NSH build and toolchain — under `~/.cache/hoorse/stage-results/`. A cached green is skipped with
 `cached (green at …)` in the log; a red deletes the green for that key (strict), and
-`--no-cache` bypasses the cache while still recording a green or removing a red key. Install's
-generated-types `nsh check` always runs: a cached green writes no files, and knip needs
-`packages/app/.nsh/tsconfig.json` in the fresh tree.
+`--no-cache` bypasses the cache while still recording a green or removing a red key. A cached green writes
+no files, and knip needs `packages/app/.nsh/tsconfig.json` and `.nsh/types` in the fresh tree, so install
+restores a copy of them (`stage-results/nsh-types/<key>`, keyed like the check)
+and runs `nsh check` only when there is none: 10 s on every gate whose app and protocol trees changed,
+milliseconds on every other.
 
 For CI reuse, documentation means `docs/`, root `*.md`, any `README.md`, `AGENTS.md` or
 `CLAUDE.md` and `LICENSE`. A Markdown fixture under a package's `src` is a test
-input. Root files, the protocol
-and client packages are every job's inputs except the app job's, which reads only `packages/app/`
-(the app vendors its own protocol and client copies). Keep a job's paths complete when it starts
+input. Root files and the
+protocol, client and oc-plugin packages are every package job's inputs. The app job reads the protocol, the client and
+the app, and of oc-plugin only the files the protocol imports by package name (`PLUGIN_FOR_APP` in
+`ci-local.ts`): an oc-plugin change elsewhere leaves its key, and GitHub's app jobs, alone (13% of the last 300
+commits touched only such files). `ci-plan.test.ts` fails when the protocol imports an oc-plugin export
+that list does not read; the reach graph follows relative imports, never package names. Keep a job's paths complete when it starts
 reading another package by name, or a file by a computed path: a job that reads a file outside its
 paths and its reach can be reused after that file breaks it.
+
+### Plugin e2e on several hosts
+
+`plugin-e2e` is CPU-bound: 355 tests in 72 files, six workers keeping about five cores busy for
+2 m 20 s on one host, while the sweep's other host sat at 20 % CPU. Its first pass is shared with the
+Macs in `HOORSE_SWEEP_HOSTS`: `scripts/ci-test-shards.ts` runs shard 1 here and the others through
+`rb.sh`, one per host that rb.sh would give a slot to at that moment (`RB_PLAN=2`: a train, full slots, a
+load over rb.sh's limit, a laptop on battery or a Mac that does not answer ssh leaves its files here; the sweep uses the same
+check, `freeHosts` in `scripts/ci-sweep-shards.ts`).
+The files are split into one list per host, balanced by `packages/oc-plugin/ci-timings/plugin.json` (a file
+the table lacks counts as the median): the heaviest file first, into the lightest list. A sharded run reads
+the table for the order of its files and does not write it. The lists are fixed, not dealt as hosts free up like
+the sweep's: a start on another Mac costs about ten seconds, which a job of two minutes cannot spend twice.
+
+- The other host runs the shard from a twin worktree, `trees/<sha>/gate-plugin`. rb.sh mirrors a
+  worktree under its own name and counts a host busy by it: from `gate` the shard would wait for the
+  sweep's own shard on the same host.
+- The step runs under oc-plugin's private home, where ssh finds no keys and `devices.env` is not
+  read. The script takes the real home (`userInfo().homedir`) for ssh and rb.sh; the shard that runs here
+  keeps the private one. The other host builds its own private home and tested OpenCode (`--here`), and
+  declines (exit 255, so the files run here) when its Bun is not the gate's.
+- One JUnit report and one "Ran N tests across M files." line come back, so `bunSuite` retries failed
+  files as for a local run. The retry runs here, whole and alone. A narrowed run (`--changed`: the
+  mirror has no git history) and a retry list are not sharded.
+- A shard that never started (rsync 23/24, ssh 255, rb.sh's 124) starts once more, then runs here
+  (`runShard`, as the sweep's); a shard that ran and failed is reported as it is.
+- A host's first shard sets up its `gate-plugin` mirror (install and shared build); it stays warm.
 
 ### Reading a result
 
@@ -406,7 +575,10 @@ A run writes to `~/.local/state/hoorse-ci/<full-sha>/`:
 
 - `result`: the default gate's `pass` or `fail`; a `--full` pass writes it too. `result-full` is
   `--full`'s `pass` or `fail`.
-- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes.
+- `summary.txt`: the latest run's job results, wall time, CPU-seconds and notes. The CPU column is this
+  Mac's; the shards other Macs ran report theirs (`/usr/bin/time -p`) into the job log (`on other Macs:`) and
+  the summary's last line, `cpu-seconds: this Mac N · <host> N · total N`. CPU-seconds grow with load: the same
+  work took 1,168 on a quiet run and 1,810 beside other work, so compare gates run under the same load.
 - `<run-id>/summary.txt` (this run's summary, including its run ID), `<run-id>/inputs.json` (the run
   ID, target SHA and companion plugin path and commit, or null for the pinned plugin),
   `<run-id>/<job>.log` (a job's output, ending with its CPU-seconds and cores) and
@@ -422,38 +594,63 @@ earlier one. A `reused` row names the commit whose run passed. Logs go after 30 
 `result-full`, `summary.txt` and `commit` stay. Bun steps using `--only-failures` omit individual
 passing cases from their output.
 
+A failed file runs once more, alone, before the gate calls it red: a Bun step reruns its failed files
+(one worker, nothing narrowed) when its report names them, and the app sweep reruns its failed
+files one at a time once everything else has finished (the first twelve; more failures than that
+are a broken change). A file that passes only on the rerun counts as a pass. The summary lists it
+under `flaky (passed on retry)` with its first error, and every flake is appended to
+`~/.local/state/hoorse-ci/flakes.log` (one JSON line: time, commit, job, step, file, error). A flake
+still needs a root-cause fix: read the log across runs before choosing which. A file that fails
+twice is red.
+
 To classify a red job, run the gate on the commit again: it repeats only the failed units. A unit
 that fails the same way again is a regression. One that passes is a flake: its pass names the failed
-run, a later `reused` row says `passed after a failure`, a follow-up note records it, and it
-still needs a root-cause fix.
+run, a later `reused` row says `passed after a failure`, and it still needs a root-cause fix.
 
 ### Jobs
 
 `bun scripts/ci-local.ts --jobs` lists them; `JOBS` in `scripts/ci-local.ts` defines them.
 
 - `install` runs once for all jobs: dependencies (root and the app's), the shared build, the tested
-  OpenCode and the NSH symlink. `format` (`bun fmt --check`) runs before it; every other job starts
-  once it passes.
+  OpenCode and the NSH symlink. `format` (`bun fmt --check`) and `scrub` run before it; every other job
+  starts once it passes. `scrub` is the pre-push guard (`.githooks/scrub-guard.sh`) over the commits this one adds to
+  what the remotes hold, with the private patterns file (`HOORSE_SCRUB_PRIVATE`, default
+  `~/.config/hoorse/scrub-private.txt`), so a leak fails the gate and not the push. It reads history and that
+  file, so no earlier pass counts (`reuse: false` in `JOBS`), and it skips, saying so, where the file is absent: GitHub's
+  scrub-guard job runs the public patterns.
 - `checks` is typecheck, lint and knip; `scripts` is the root script tests; `shared-units` is the
   protocol and client Bun suites.
 - `cli-units` runs CLI files that start no daemon or OpenCode service; `daemon-e2e` runs the
-  [daemon manifest](../test-utils/opencode-ci.ts), CLI daemon and binary smoke.
+  [daemon manifest](../test-utils/opencode-ci.ts) beside the CLI daemon tests and the binary smoke. A
+  file of the manifest that waits on a service or a clock stays short: split it by case (the bridge's
+  cold-plugin cases have files of their own) or give its daemon the short timeout the case needs
+  (`httpIdleTimeoutSeconds`, a moved `Date.now`) rather than waiting out the production value.
 - `server-units` runs server unit files, without the files `SERVER_UNRUN` names.
 - `harness` runs the OpenCode harness type check and tests that start real services.
 - `plugin-units` and `plugin-e2e` run oc-plugin's tests (`packages/oc-plugin`), split by whether a
   file starts OpenCode services (`*.e2e.test.ts` and `PLUGIN_SERVICE`), each under the plugin's
   private home and PATH (`packages/oc-plugin/test-utils/private-home.ts`); `checks` also runs its
-  typecheck and lint. Every plugin test file runs in exactly one step (ci-local.test.ts). A change
-  to oc-plugin reruns every package job too: the protocol imports it.
+  typecheck and lint; `plugin-e2e` shares its files with the other hosts ([plugin e2e on several
+  hosts](#plugin-e2e-on-several-hosts)). Every plugin test file runs in exactly one step (ci-local.test.ts). A change
+  to oc-plugin reruns every package job but the app, which reruns only for the files the protocol imports.
 - `app` runs the NSH app: its own install, `nsh check`, the release-bundle check
   (`packages/app/scripts/check-release-bundle.mjs`) and the headless sweep
   (`packages/app/scripts/test-headless.sh`: every `*.test.ts(x)` in the app — `src/`, `ext/`,
-  `dev/`, `native/harness/` and `App.test.tsx` — each test file in its own process, up to four at
-  a time, device and screens tests left out; unchanged files are skipped by the result cache),
-  then the app's script checks (`packages/app/scripts/test-scripts.sh`: `node --test
-  scripts/*.test.mjs` and `package-local-test.sh`).
+  `dev/`, `native/harness/` and `App.test.tsx` — each test file in its own process, device and
+  screens tests left out; unchanged files are skipped by the result cache; [how the sweep
+  schedules](#the-sweeps-schedule)) and the app's script checks
+  (`packages/app/scripts/test-scripts.sh`: `node --test scripts/*.test.mjs` and
+  `package-local-test.sh`). The sweep is one lane of the job and the check and script checks
+  another; the release build rewrites the app's `.nsh/types`, which the sweep and the check read, so it
+  runs alone after the lanes.
 
-A job runs its later steps after a failed one, so one run shows every red step. A new workspace
+A job runs its later steps after a failed one, so one run shows every red step. A job's `lanes`
+(`JOBS`) run side by side, each lane in order: name them only where the steps read nothing of one
+another (`checks`: knip beside the rest; `shared-units`: protocol beside client; `daemon-e2e`: the daemon
+files beside the CLI daemon tests and the smoke). A Bun suite in
+a lane writes its output to a file of its own that joins the job's log when it ends, so its
+failed files still run again alone: the rerun waits until the job's other lanes have ended, so it does not meet
+the load that failed it. A new workspace
 package needs a job, or a step and its path in an existing job, in `JOBS`. A server test file that
 runs in no step goes in `SERVER_UNRUN` with its reason; none does today. Hoorse's daemon and app
 jobs load oc-plugin from the same tree.
@@ -465,13 +662,19 @@ installs the root and app dependencies, builds the shared packages and installs 
 there for every other job.
 
 Each job gets a private `/tmp/hoorse-ci.*` temp directory and Hoorse home. Its environment is built
-from nothing: HOME, USER, `LANG=en_US.UTF-8`, `CI=true`, a PATH of the pinned Bun, Node and NSH
+from nothing: HOME, USER, `LANG=en_US.UTF-8`, `CI=true`, a PATH of CI's Bun, Node and NSH
 symlink plus `~/.cargo/bin` and the system directories, the cache directories and the tested
 OpenCode. Agent shells carry `NODE_ENV=production`, provider keys, `OPENCODE_*` and the installed
 `HOORSE_HOME`; none of it reaches a job. Setup fails when `claude` resolves on the job's PATH. The
 private plugin dependency installs over HTTPS through the existing credential helper. The script
-pins Bun and Node (`BUN` in `scripts/bun-version.txt`, `NODE` in `scripts/ci-local.ts`) and
-downloads them, checksum-verified, into the shared cache. The NSH binary is symlinked from this
+reads the Bun channel from `scripts/bun-version.txt` (`canary` follows the latest Bun 1.5 canary
+until 1.5 stable) and pins Node in `scripts/ci-local.ts`. For the canary it resolves the release
+tag's current revision at run start, verifies the downloaded zip against the release asset's SHA-256
+digest (the release's `SHASUMS256.txt` is updated by the daily release job, not each canary upload),
+and caches the build under `~/.cache/hoorse/tools/bun-<revision>`, with `tools/bun-canary` linking
+the current one; stable versions use their `SHASUMS256.txt` hash. The job keys include the canary
+revision, and the formatter ships inside Bun, so a canary update can fail `format:check` on an
+unchanged tree: commit `bun run format` when it does. The NSH binary is symlinked from this
 machine's `~/.nsh/bin/nsh` when one exists. With `rb.sh` on the side-by-side NSH, the gate uses the
 launcher-selected `nsh` and `NSH_HOME`. `nsh check` also needs cargo, hence `~/.cargo/bin` on
 the job PATH; the app job fails without an NSH install.
@@ -537,13 +740,15 @@ script that parses command output after an interrupt must check it
 
 The gate runs build and test commands and their descendants at [utility QoS](#shared-machine).
 A step holds CPU slots for the cores it was measured to keep busy (12 slots, or
-`HOORSE_CI_CPU_SLOTS` on a smaller Mac; the app build holds 2, the app sweep 4, a Bun suite 1), and every step that
+`HOORSE_CI_CPU_SLOTS` on a smaller Mac; the app build holds 2, the app sweep 4 and then follows the
+CPU by itself, plugin e2e 5 for its six workers, or 3 for its local half when other hosts take the rest, a Bun suite 1), and every step that
 holds slots waits while less than 3 GB of memory is free, so the user's apps keep their share of
 the machine. The daemon files mostly wait on real services (0.8 cores at three at a time), so
 they run eight at a time. Each Bun suite passes `--timings` `--update-timings` with its own table
 under `~/.local/state/hoorse-ci/timings/`, so `--parallel` starts the slowest files first; the
 tables stay out of the repository, or a tracked table would change keys on every refresh.
 
-Bun's install cache, the pinned tools and the tested OpenCode live in the [shared cache](caching.md).
+Bun's install cache, the CI tools and the tested OpenCode live in the [shared cache](caching.md).
+A job's Rust builds restore from the [mbx store](caching.md#the-rust-cache) when the host has mbx (`HOORSE_MBX`).
 Keep release and native build caches out of test cleanup. Do not erase another run's directories or
 restart services to recover from a single test timeout.

@@ -21,7 +21,7 @@ test("the sidebar lists the fixture's sessions under the nav rows and Sessions h
     expect(texts).toContain(text);
   // Rows: title, compact time and the status pill; the remote host's rows carry its badge.
   expect(texts).toContain("Explain the event bus");
-  expect(texts).toContain("Needs input");
+  expect(texts).toContain("Needs You");
   expect(texts).toContain("Build box");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.label).toBe("Aurora, Explain the event bus, Idle");
   expect(app.accessibility("id:sidebar-session-row-ses_fx_idle")?.role).toBe("link");
@@ -147,10 +147,10 @@ test("the selected row's edge takes the session's status colour, and changes wit
   await app.press("id:sidebar-session-row-ses_fx_parent");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_parent")?.selected === true);
   expect(edge("ses_fx_parent")).toBe("#5ad4e6ff");
-  // Idle: the neutral idle dot (Monokai Pro Darker: #b4b4b4), not the accent yellow.
+  // Idle: the soft-yellow idle dot (Monokai Pro Darker: #ead97a), not the accent's full yellow and not Done's grey.
   await app.press("id:sidebar-session-row-ses_fx_idle");
   await app.waitUntil(() => app.accessibility("id:sidebar-session-row-ses_fx_idle")?.selected === true);
-  expect(edge("ses_fx_idle")).toBe("#b4b4b4ff");
+  expect(edge("ses_fx_idle")).toBe("#ead97aff");
   // Done starts collapsed: open it so the row marked done stays listed.
   await app.press("id:sidebar-status-group-done");
   await app.waitFor("id:sidebar-session-row-ses_fx_done");
@@ -228,7 +228,7 @@ test("meta line: beside a status pill the branch stays whole and only the folder
     const pill = app.layout(`${row} >> id:sidebar-workspace-status-chip`)!;
     // The branch is not cut beside the pill: it measures what it measures with room to spare.
     expect(Math.abs(branchText.width - naturalBranch)).toBeLessThan(0.5);
-    // The pill (11 pt label, 7 pt padding) was 80 wide for Needs input, 101 for Ready to review. At the 12.5 pt
+    // The pill (11 pt label, 7 pt padding) was 80 wide for Needs You, 101 for Ready to review. At the 12.5 pt
     // label (an earlier build used 13) with the padding taken back, the pill is no wider than that plus the label's
     // own growth.
     expect(pill.width).toBeLessThanOrEqual(pillMax);

@@ -14,7 +14,7 @@ import {
 import { setProjectColor } from "../../core/ext";
 import { reportProjectWrite } from "./outcome";
 import { ColorSwatch, controlSizing, cx, Dialog, Icon, Pressable, sizedValue, toast, UiText } from "../../ui";
-export { applyPickedProjectImage, PROJECT_ICON_EDGE, PROJECT_ICON_MAX_BYTES, projectIconSvgDataUri } from "./image";
+export { applyPickedProjectImage } from "./image";
 
 /** A swatch's size: 44 pt on touch, 28 pt on a pointer (the Mac). */
 const SWATCH_SIZE = { touch: 44, pointer: 28 };

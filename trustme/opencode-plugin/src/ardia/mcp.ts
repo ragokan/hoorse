@@ -1,6 +1,7 @@
 // A minimal MCP stdio client for a session's `ardia mcp` child: newline-delimited JSON-RPC,
 // initialize handshake, tools/call. Kept here (no runtime dependency on an MCP SDK) so the
 // Trustme plugin loads straight from the checkout with no install of its own.
+import { isRecord } from "../record";
 
 export interface McpContentPart {
   type?: string;
@@ -28,9 +29,6 @@ interface Pending {
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 export async function connectMcp(
   command: readonly string[],

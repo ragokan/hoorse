@@ -88,7 +88,9 @@ The app has no create form: agents create automations with their `automation` to
 OpenCode authorizes against the creating session. The daemon keeps `experimental.automation.create`
 routed for the plugin.
 
-OpenCode has no update endpoint. Keep details read-only and omit Save. Use one native list read per host; OpenCode filters each row by its Location. A session-scoped
+Keep details read-only and omit Save. OpenCode 2.6.0 added `experimental.automation.update`
+(`PATCH /api/experimental/automation/{id}`), but the tunnel does not route it and no edit form uses it;
+adding one is a design change. Use one native list read per host; OpenCode filters each row by its Location. A session-scoped
 list shows automations created by that session and can return the feature-disabled refusal even
 when automations are available elsewhere on the host. Without change events, refresh after
 mutations, on reconnect or foreground return, and on demand.

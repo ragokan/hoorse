@@ -94,10 +94,30 @@ test(`the compiled ${target} binary passes the release smoke`, async () => {
       HOORSE_CLI: path.join(outDir, "unrelated-caller-cli"),
     },
   });
-  expect((await readdir(outDir)).sort()).toEqual([`hoorse-${target}`, `mcp-supervise-${target}`]);
+  expect((await readdir(outDir)).sort()).toEqual([
+    `claude-launcher-${target}`,
+    `hoorse-${target}`,
+    `mcp-supervise-${target}`,
+  ]);
   expect(smoke.code, `${smoke.stderr}\n${smoke.stdout}`).toBe(0);
   expect(smoke.stdout).toContain(`PASS ${target}: `);
 }, 300_000);
+
+// The plugin runs this program as the Claude launcher of every Claude launch (launcher-binary.ts):
+// launcher.test.ts, which tests the source, runs against the binary this build wrote.
+test("the compiled Claude launcher passes the launcher's own tests", async () => {
+  const tests = await run(
+    [process.execPath, "--no-env-file", "scripts/test.ts", "src/accounts/claude/launcher.test.ts"],
+    {
+      cwd: path.join(root, "packages/oc-plugin"),
+      env: {
+        ...process.env,
+        HOORSE_CLAUDE_LAUNCHER_UNDER_TEST: path.join(outDir, `claude-launcher-${target}`),
+      },
+    },
+  );
+  expect(tests.code, `${tests.stdout}\n${tests.stderr}`).toBe(0);
+}, 120_000);
 
 test("the compiled manager-output role supports the daemon service's private collector contract", async () => {
   const home = await mkdtemp(path.join(outDir, "manager-output-"));

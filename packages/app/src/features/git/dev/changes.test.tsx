@@ -22,7 +22,7 @@ function has(app: App, selector: string): boolean {
 }
 
 async function openMac(): Promise<App> {
-  const app = await open(ENTRY, { ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });
+  const app = await open(ENTRY, { clock: {}, ...MAC, storage: { [ROUTE_KEY]: SESSION_ROUTE, [PANEL_KEY]: CLOSED_PANEL } });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
   return app;
@@ -213,7 +213,7 @@ test("a folder that is not a repository shows the not-a-repository state", async
 });
 
 test("phone: the sheet lists the files, a tap drills into the diff with a Back button, and the toolbar is touch-sized", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");
@@ -401,7 +401,7 @@ test("the pill lands on the only repository with uncommitted changes; Track C's 
 });
 
 test("phone: stage/unstage actions are touch-sized buttons inside the drill-in; files rows are 44 pt", async () => {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
+  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: { [ROUTE_KEY]: SESSION_ROUTE } });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
   await app.waitFor("id:session-composer", { timeout: 15000 });
   await app.waitFor("id:composer-diff-stat-pill");

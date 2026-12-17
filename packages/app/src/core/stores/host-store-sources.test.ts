@@ -1,5 +1,5 @@
 // The HostStore's round-2 status inputs over a fixture host: isLocal, question audiences (a
-// delegated child's question reads Working, a root's Needs input), pool usage limits, background
+// delegated child's question reads Working, a root's Needs You), pool usage limits, background
 // shells, Mark as done, and folder identities (missing folders hide quiet rows; another spelling
 // stays its own folder).
 import { readyFixtureCore, until } from "../fixtures/test-helpers";
@@ -45,7 +45,7 @@ describe("isLocal", () => {
 });
 
 describe("question audience (native ancestry)", () => {
-  test("a native child's question reads Working at once; a root's reads Needs input at once", async () => {
+  test("a native child's question reads Working at once; a root's reads Needs You at once", async () => {
     const { core, host } = await ready({ offlineHost: false });
     const fake = fixtureTransport(core);
     // The root's question needs a person, with no read in between.
@@ -62,7 +62,7 @@ describe("question audience (native ancestry)", () => {
     expect(host.sessionBucket(fixtureIds.childDone)).toBe("running");
     expect(host.sessionNeedsInput(fixtureIds.childDone)).toBe(false);
     expect(host.sessionStatusModel(fixtureIds.childDone).bucket).toBe("running");
-    // A parent's row doesn't show its child's routed question as Needs input.
+    // A parent's row doesn't show its child's routed question as Needs You.
     const parent = findNode(sessionTree(core.hosts()), fixtureIds.parent)!;
     expect(rollupBuckets(core.hosts(), [parent]).get(parent)).not.toBe("needs_input");
     expect(fake.calls.some((call) => JSON.stringify(call).includes("question_audience"))).toBe(false);

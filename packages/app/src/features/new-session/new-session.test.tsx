@@ -44,6 +44,24 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   app.dispose();
 });
 
+test("a project row in the Project picker hides it (the chosen project has no Hide), and the host is asked once", async () => {
+  const app = await openNew();
+  const option = (id: string) => `id:new-workspace-project-picker-option-srv_fixture:${id}`;
+  await app.press("id:new-workspace-project-picker-trigger");
+  await app.waitFor(option("prj_lab"));
+  await app.waitFor("id:new-workspace-project-picker-hide-prj_lab");
+  // The form is on Aurora: its row keeps no Hide, so hiding cannot leave the form without a project.
+  expect(app.count("id:new-workspace-project-picker-hide-prj_aurora")).toBe(0);
+  expect(app.count(option("prj_aurora"))).toBe(1);
+  await app.press("id:new-workspace-project-picker-hide-prj_lab");
+  await waitForCall(app, "POST", "/api/rpc/opencode-improved/projects.hide");
+  await app.waitUntil(() => !app.shows(option("prj_lab")));
+  expect(find(app, "POST", "/api/rpc/opencode-improved/projects.hide")).toHaveLength(1);
+  // The other rows stay, and the form still targets Aurora.
+  expect(app.shows(option("prj_harbor"))).toBe(true);
+  app.dispose();
+});
+
 test("on the Mac the launcher's picker labels take the composer input's content size (15.5 pt), with scaled glyphs, carets and Attach disc", async () => {
   const app = await openNew();
   await app.waitFor("id:agent-thinking-selector");

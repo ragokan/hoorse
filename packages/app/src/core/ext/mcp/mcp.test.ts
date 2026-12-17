@@ -1,7 +1,7 @@
 import { describe, expect, test as it, test } from "nsh/test";
 import { each, extReady, until } from "../test-support";
 import { connectionStatus, notRunning } from "./connection-failure";
-import { FOLDERS, FIXTURE_CONTROL } from "../../fixtures";
+import { FOLDERS, FIXTURE_CONTROL, fixtureTransport } from "../../fixtures";
 import { createMcpActions } from "./actions";
 import { hostMcp, mcpProjectOptions } from "./store";
 
@@ -144,6 +144,22 @@ describe("MCP store", () => {
       expect(options.find((option) => option.id === FOLDERS.aurora)?.label).toBe("Aurora");
       expect(mcpProjectOptions([{ canonical: "/a/b/" }], null)).toEqual([]);
       expect(mcpProjectOptions([{ canonical: "/a/repo" }], "/c")[0]!.label).toBe("repo");
+      release();
+      core.dispose();
+    });
+
+    test("leaves out the projects the user hid and the throwaway ones the host marked", async () => {
+      const { core, host } = await extReady();
+      const mcp = hostMcp(host);
+      const release = mcp.retain();
+      await until(() => mcp.state().phase === "ready", "the catalog read");
+      await host.hideProject("prj_harbor");
+      Object.assign(fixtureTransport(core).data.projects.find((project) => project.id === "prj_lab")!, { temporary: true });
+      await host.retryProjects();
+      const folders = mcp.projectOptions().map((option) => option.id);
+      expect(folders).toContain(FOLDERS.aurora);
+      expect(folders).not.toContain(FOLDERS.harbor);
+      expect(folders).not.toContain(FOLDERS.lab);
       release();
       core.dispose();
     });

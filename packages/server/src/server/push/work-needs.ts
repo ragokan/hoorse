@@ -1,4 +1,4 @@
-// One push per newly appearing needs_user item: "Needs you" and the session's title only, never
+// One push per newly appearing needs_user item: "Needs You" and the session's title only, never
 // anything from the item's own text (docs/notifications.md). Needs live in session metadata under
 // the work record, so the daemon reads them from native session.metadata.updated events and from
 // the catch-up inventory; a session's needs present at first sight never notify.
@@ -9,7 +9,7 @@ import { readWork } from "@hoorse/protocol/work";
 import type { PushPayload } from "./push-service.js";
 
 /** What every needs push is titled; the body names only the session. */
-export const NEEDS_PUSH_TITLE = "Needs you";
+export const NEEDS_PUSH_TITLE = "Needs You";
 const UNTITLED = "Untitled session";
 const MAX_BODY_GRAPHEMES = 160;
 const MAX_BODY_BYTES = 768;
@@ -136,7 +136,7 @@ function boundedTitle(text: string): string {
 }
 
 /**
- * The push payload for a needs_user item: "Needs you" and the session's name only. The name is
+ * The push payload for a needs_user item: "Needs You" and the session's name only. The name is
  * OpenCode's prompt-derived title, else the folder's, cleaned and redacted like every other push.
  */
 export function buildNeedsPush(input: {

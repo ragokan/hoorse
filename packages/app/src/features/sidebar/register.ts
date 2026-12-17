@@ -14,5 +14,3 @@ export function registerSidebarFeature(): () => void {
   if (trustmeSidebar) return trustmeSidebar();
   return SidebarSlot.register(Sidebar);
 }
-/** The former name, still imported by src/features/palette/dev/Entry.tsx. */
-export const registerSidebar = registerSidebarFeature;

@@ -1,4 +1,4 @@
-// Needs you pushes: one per newly appearing needs_user item, title "Needs you", body the session
+// Needs You pushes: one per newly appearing needs_user item, title "Needs You", body the session
 // title only, deduplicated by need id, never for items present at first sight, quiet for a focused
 // session. Fake events and a fake sender only; no push service is contacted.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -188,7 +188,7 @@ describe("needs you push", () => {
     return { ...chat(id, title), parentID };
   }
 
-  test("a subagent's need waits on its root's Work card: no push for a child or a grandchild, one for the root's own", async () => {
+  test("a subagent's stored need never pushes (it has no Work card): none for a child or a grandchild, one for the root's own", async () => {
     const push = harness([
       chat("ses_root", "Root chat"),
       subagent("ses_kid", "ses_root", "Kid chat"),
@@ -233,7 +233,7 @@ describe("needs you push", () => {
     });
   });
 
-  test("a new need pushes once: title Needs you, body the session title only, tap data server and session", async () => {
+  test("a new need pushes once: title Needs You, body the session title only, tap data server and session", async () => {
     const push = harness([chat("ses_a")]);
     await push.catchUp();
     const target = push.sessions.get("ses_a")!;
@@ -324,7 +324,7 @@ describe("needs you push", () => {
     await push.catchUp();
     await waitFor(() => expect(push.delivered).toHaveLength(1));
     expect(push.delivered[0]).toEqual({
-      title: "Needs you",
+      title: "Needs You",
       body: "Better Auth reads (#675)",
       data: { serverId: "needs-host", sessionID: "ses_a" },
     });
@@ -367,7 +367,7 @@ describe("needs you push", () => {
         location: { directory: "/" },
       },
     })!;
-    expect(secret.title).toBe("Needs you");
+    expect(secret.title).toBe("Needs You");
     expect(secret.body).toContain("[redacted]");
     expect(secret.body).not.toContain("ghp_");
     expect(secret.body).not.toContain("alice");

@@ -5,6 +5,7 @@ import { expect, test } from "nsh/test";
 import { DEFAULT_APPEARANCE_SETTINGS } from "./appearance/settings";
 import { buildThemeTokens } from "./appearance/theme";
 import { flattenColorOver, oklabLightness, parseHexColor } from "./color";
+import { STATUS_PRESENTATION } from "./controls/status";
 import { FOCUS_RING_COLOR, isThemePreference, SHADOW_CLASS, SHADOW_ELEVATION, SHADOWS, THEME_OPTIONS, type ThemePreference } from "./tokens";
 
 const byName = (name: string) => THEME_OPTIONS.find((option) => option.name === name)!.colors as unknown as Record<string, string>;
@@ -87,9 +88,6 @@ const NEUTRAL_TOKENS = [
   "selectionTint",
   "selectionBorder",
   "choiceTint",
-  "statusIdle",
-  "statusPillIdle",
-  "statusPillIdleTint",
   "statusPillMutedTint",
 ] as const;
 
@@ -193,7 +191,7 @@ test("Monokai Pro Dark's page is neutral (#1a1a1a, R=G=B) and brighter than Dark
   expect(contrastRatio(proDark.foregroundMuted!, proDark.surface2!)).toBeGreaterThanOrEqual(4.5);
 });
 
-test("Monokai Pro Dark's neutral chrome: neutral text, lines, idle and selected-option tokens; yellow stays only the accent", () => {
+test("Monokai Pro Dark's neutral chrome: neutral text, lines and selected-option tokens; idle is a soft yellow and the accent stays the full yellow", () => {
   const option = THEME_OPTIONS.find((o) => o.name === "monokaiProDark")!;
   const c = option.colors as unknown as Record<string, string>;
   // Near-white text is neutral (#fcfcfc), so every tone, ring and guide mixed from it is a pure grey.
@@ -210,10 +208,10 @@ test("Monokai Pro Dark's neutral chrome: neutral text, lines, idle and selected-
   expect(c.borderAccentOverPage).toBe("#373737");
   expect(c.borderOverSidebar).toBe("#2b2b2b");
   expect(c.tableGrid).toBe("#3b3b3b");
-  // Idle is a neutral grey status and pill on a neutral text tint, not the yellow accent.
-  expect(c.statusIdle).toBe("#bbbbbb");
-  expect(c.statusPillIdle).toBe("#a4a4a4");
-  expect(c.statusPillIdleTint).toBe("rgba(252, 252, 252, 0.07)");
+  // Idle is a soft yellow (the accent's yellow settled toward grey) on its own 11 % tint; Done keeps the grey muted tint.
+  expect(c.statusIdle).toBe("#eed17b");
+  expect(c.statusPillIdle).toBe("#cfb66e");
+  expect(c.statusPillIdleTint).toBe("rgba(238, 209, 123, 0.11)");
   expect(c.statusPillMutedTint).toBe("rgba(252, 252, 252, 0.07)");
   // Selected option rows and chosen settings rows use neutral fills/rings.
   expect(c.selectionTint).toBe("rgba(252, 252, 252, 0.08)");
@@ -237,7 +235,7 @@ test("Monokai Pro Dark's neutral chrome: neutral text, lines, idle and selected-
     type: { color: "#78dce8" },
   });
   // Hoorse Dark keeps its accent-tinted selection tokens (byte-identical to the old bg-accent/8 etc.);
-  // Monokai Pro, Even Darker and Darkest now tint idle and selection chrome from their own text colour (below).
+  // Monokai Pro, Even Darker and Darkest tint selection chrome from their own text colour, and idle is a soft yellow (below).
   expect(byName("dark").selectionTint).toBe("rgba(32, 116, 74, 0.08)");
   expect(byName("dark").choiceTint).toBe("rgba(32, 116, 74, 0.06)");
 });
@@ -248,9 +246,9 @@ test("Monokai Pro Dark has no warm neutral fill, text or border (chroma <= 2)", 
     const spread = chroma(c[token]!);
     expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
   }
-  // Neutral option and idle fills stay neutral once painted on every surface they sit on.
+  // Neutral option fills stay neutral once painted on every surface they sit on.
   for (const surface of NEUTRAL_SURFACES) {
-    for (const token of ["selectionTint", "selectionBorder", "choiceTint", "statusPillIdleTint"]) {
+    for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
       const spread = chroma(paintOver(c[surface]!, c[token]!));
       expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
     }
@@ -259,13 +257,12 @@ test("Monokai Pro Dark has no warm neutral fill, text or border (chroma <= 2)", 
   expect(chroma(c.accent!)).toBe(153);
 });
 
-test("Monokai Pro Dark's neutral chrome keeps body, muted and idle-pill text at WCAG AA", () => {
+test("Monokai Pro Dark's chrome keeps body, muted and idle-pill text at WCAG AA", () => {
   const c = byName("monokaiProDark");
   for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
     expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
     expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
     const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
-    expect([surface, "idle pill neutral", chroma(pill) <= 2]).toEqual([surface, "idle pill neutral", true]);
     expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
   }
   expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
@@ -273,7 +270,7 @@ test("Monokai Pro Dark's neutral chrome keeps body, muted and idle-pill text at 
   expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
 });
 
-test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines, idle and selected-option tokens; yellow stays only the accent", () => {
+test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines and selected-option tokens; idle is a soft yellow and the accent stays the full yellow", () => {
   const option = THEME_OPTIONS.find((o) => o.name === "monokaiDarker")!;
   const c = option.colors as unknown as Record<string, string>;
   // Near-white text is neutral #f4f4f4 (the same OKLab lightness as Spectrum's #f7f1ff), so every tone, ring,
@@ -300,10 +297,10 @@ test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines, idle a
   expect(c.borderAccentOverPage).toBe("#343434");
   expect(c.borderOverSidebar).toBe("#282828");
   expect(c.tableGrid).toBe("#373737");
-  // Idle is a neutral grey status and pill on a neutral text tint, not the yellow accent.
-  expect(c.statusIdle).toBe("#b4b4b4");
-  expect(c.statusPillIdle).toBe("#9e9e9e");
-  expect(c.statusPillIdleTint).toBe("rgba(244, 244, 244, 0.07)");
+  // Idle is a soft yellow (the accent's yellow settled toward grey) on its own 11 % tint; Done keeps the grey muted tint.
+  expect(c.statusIdle).toBe("#ead97a");
+  expect(c.statusPillIdle).toBe("#cbbd6d");
+  expect(c.statusPillIdleTint).toBe("rgba(234, 217, 122, 0.11)");
   expect(c.statusPillMutedTint).toBe("rgba(244, 244, 244, 0.07)");
   // Selected option rows and chosen settings rows use neutral fills/rings.
   expect(c.selectionTint).toBe("rgba(244, 244, 244, 0.08)");
@@ -326,8 +323,8 @@ test("Monokai Pro Darker's neutral chrome: neutral text, surfaces, lines, idle a
     attribute: { color: "#fd9353", font_style: "italic" },
     type: { color: "#5ad4e6" },
   });
-  // Even Darker and Darkest keep Spectrum's lavender text and own backgrounds/surfaces; only their idle and
-  // selection chrome changes to text tints (checked in the next test).
+  // Even Darker and Darkest keep Spectrum's lavender text and own backgrounds/surfaces; only their selection
+  // chrome changes to text tints and their idle to a soft yellow (checked in the next tests).
   expect(byName("monokaiEvenDarker").foreground).toBe("#e9e4f1");
   expect(byName("monokaiEvenDarker").surface0).toBe("#141414");
   expect(byName("monokaiDarkest").foreground).toBe("#e9e4f1");
@@ -340,9 +337,9 @@ test("Monokai Pro Darker has no warm neutral fill, text or border (chroma <= 2)"
     const spread = chroma(c[token]!);
     expect([token, spread, spread <= 2]).toEqual([token, spread, true]);
   }
-  // Neutral option and idle fills stay neutral once painted on every surface they sit on.
+  // Neutral option fills stay neutral once painted on every surface they sit on.
   for (const surface of NEUTRAL_SURFACES) {
-    for (const token of ["selectionTint", "selectionBorder", "choiceTint", "statusPillIdleTint"]) {
+    for (const token of ["selectionTint", "selectionBorder", "choiceTint"]) {
       const spread = chroma(paintOver(c[surface]!, c[token]!));
       expect([surface, token, spread, spread <= 2]).toEqual([surface, token, spread, true]);
     }
@@ -351,13 +348,12 @@ test("Monokai Pro Darker has no warm neutral fill, text or border (chroma <= 2)"
   expect(chroma(c.accent!)).toBe(150);
 });
 
-test("Monokai Pro Darker's neutral chrome keeps body, muted and idle-pill text at WCAG AA", () => {
+test("Monokai Pro Darker's chrome keeps body, muted and idle-pill text at WCAG AA", () => {
   const c = byName("monokaiDarker");
   for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
     expect([surface, "foreground", contrastRatio(c.foreground!, c[surface]!) >= 4.5]).toEqual([surface, "foreground", true]);
     expect([surface, "foregroundMuted", contrastRatio(c.foregroundMuted!, c[surface]!) >= 4.5]).toEqual([surface, "foregroundMuted", true]);
     const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
-    expect([surface, "idle pill neutral", chroma(pill) <= 2]).toEqual([surface, "idle pill neutral", true]);
     expect([surface, "statusPillIdle", contrastRatio(c.statusPillIdle!, pill) >= 4.5]).toEqual([surface, "statusPillIdle", true]);
   }
   expect(contrastRatio(c.foreground!, c.surface0!)).toBeGreaterThan(13);
@@ -365,7 +361,7 @@ test("Monokai Pro Darker's neutral chrome keeps body, muted and idle-pill text a
   expect(contrastRatio(c.statusPillIdle!, paintOver(c.surface2!, c.statusPillIdleTint!))).toBeGreaterThanOrEqual(4.5);
 });
 
-test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from their own text colour, not the yellow accent", () => {
+test("Monokai Pro, Even Darker and Darkest take a soft-yellow idle and selection chrome from their own text colour, not the yellow accent", () => {
   const cases = [
     {
       name: "monokaiPro",
@@ -384,8 +380,9 @@ test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from t
       statusSuccess: "#a9dc76",
       statusWarning: "#fc9867",
       statusDanger: "#ff6188",
-      statusIdle: "#bbbaba",
-      statusPillIdle: "#aaaaa9",
+      statusIdle: "#efd17c",
+      statusPillIdle: "#d1b770",
+      statusPillIdleTint: "rgba(239, 209, 124, 0.11)",
     },
     {
       name: "monokaiEvenDarker",
@@ -404,8 +401,9 @@ test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from t
       statusSuccess: "#7bd88f",
       statusWarning: "#fd9353",
       statusDanger: "#fc618d",
-      statusIdle: "#b3afb9",
-      statusPillIdle: "#9d9aa2",
+      statusIdle: "#ead87b",
+      statusPillIdle: "#cbbb6d",
+      statusPillIdleTint: "rgba(234, 216, 123, 0.11)",
     },
     {
       name: "monokaiDarkest",
@@ -424,14 +422,15 @@ test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from t
       statusSuccess: "#7bd88f",
       statusWarning: "#fd9353",
       statusDanger: "#fc618d",
-      statusIdle: "#bdb9c3",
-      statusPillIdle: "#a4a1a9",
+      statusIdle: "#ead87b",
+      statusPillIdle: "#cabb6d",
+      statusPillIdleTint: "rgba(234, 216, 123, 0.11)",
     },
   ] as const;
   for (const item of cases) {
     const c = byName(item.name);
     const [r, g, b] = item.text;
-    // Backgrounds, surfaces and text tint stay the theme's own: only idle and selection chrome changes.
+    // Backgrounds, surfaces and text tint stay the theme's own: only idle and selection chrome change.
     for (const key of [
       "surface0",
       "surface1",
@@ -450,23 +449,19 @@ test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from t
     ] as const) {
       expect([item.name, key, c[key]]).toEqual([item.name, key, item[key]]);
     }
-    // Idle status/dot, pill label and pill tint are the theme's text mixed into its page or used at 7 %, not yellow.
+    // Idle status/dot, pill label and pill tint are a soft yellow, softer than the accent; Done's muted tint stays the text at 7 %.
     expect([item.name, c.statusIdle]).toEqual([item.name, item.statusIdle]);
     expect([item.name, c.statusIdle === c.accent]).toEqual([item.name, false]);
     expect([item.name, c.statusPillIdle]).toEqual([item.name, item.statusPillIdle]);
-    expect([item.name, c.statusPillIdleTint]).toEqual([item.name, `rgba(${r}, ${g}, ${b}, 0.07)`]);
+    expect([item.name, c.statusPillIdleTint]).toEqual([item.name, item.statusPillIdleTint]);
     expect([item.name, c.statusPillMutedTint]).toEqual([item.name, `rgba(${r}, ${g}, ${b}, 0.07)`]);
     // Selected-option fills/ring and chosen settings rows take the text's own tints, not the accent's yellow.
     expect([item.name, c.selectionTint]).toEqual([item.name, `rgba(${r}, ${g}, ${b}, 0.08)`]);
     expect([item.name, c.selectionBorder]).toEqual([item.name, `rgba(${r}, ${g}, ${b}, 0.35)`]);
     expect([item.name, c.choiceTint]).toEqual([item.name, `rgba(${r}, ${g}, ${b}, 0.06)`]);
-    // Nothing idle or selected reads yellow: blue stays at least red (the yellow accent drops blue far below red).
-    for (const token of ["statusIdle", "statusPillIdle"] as const) {
-      const channels = rgbChannels(c[token]!);
-      expect([item.name, token, channels[2]! >= channels[0]! - 2]).toEqual([item.name, token, true]);
-    }
+    // Nothing selected reads yellow: blue stays at least red (the yellow accent drops blue far below red).
     for (const surface of NEUTRAL_SURFACES) {
-      for (const token of ["selectionTint", "selectionBorder", "choiceTint", "statusPillIdleTint"] as const) {
+      for (const token of ["selectionTint", "selectionBorder", "choiceTint"] as const) {
         const channels = rgbChannels(paintOver(c[surface]!, c[token]!));
         expect([item.name, surface, token, channels[2]! >= channels[0]! - 2]).toEqual([item.name, surface, token, true]);
       }
@@ -474,7 +469,7 @@ test("Monokai Pro, Even Darker and Darkest tint idle and selection chrome from t
   }
 });
 
-test("Monokai Pro, Even Darker and Darkest keep text and text-tinted idle pills at WCAG AA on every surface", () => {
+test("Monokai Pro, Even Darker and Darkest keep text and soft-yellow idle pills at WCAG AA on every surface", () => {
   for (const name of ["monokaiPro", "monokaiEvenDarker", "monokaiDarkest"]) {
     const c = byName(name);
     for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
@@ -487,11 +482,42 @@ test("Monokai Pro, Even Darker and Darkest keep text and text-tinted idle pills 
   }
 });
 
-test("Monokai Pro Darkest's idle pill keeps a 4.6 : 1 margin on every surface it sits on", () => {
-  const c = byName("monokaiDarkest");
-  for (const surface of ["surface0", "surface1", "surface2", "surfaceSidebar", "surfaceSidebarHover", "surfaceSidebarSelected", "surfaceWell"]) {
-    const pill = paintOver(c[surface]!, c.statusPillIdleTint!);
-    expect([surface, contrastRatio(c.statusPillIdle!, pill) >= 4.6]).toEqual([surface, true]);
+test("Idle and Done resolve to different colours in every theme: the glyph, the pill label and the pill tint", () => {
+  const key = (token: string) => token.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  const idle = STATUS_PRESENTATION.idle;
+  const done = STATUS_PRESENTATION.done;
+  // The badge variants map to these tokens (status.tsx `PILL_TEXT` / `PILL_FILL`): idle's own, muted for Done.
+  expect([idle.badge, done.badge]).toEqual(["idle", "muted"]);
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    const pairs = [
+      [c[key(idle.glyphColor)], c[key(done.glyphColor)]],
+      [c.statusPillIdle, c.foregroundSecondary],
+      [c.statusPillIdleTint, c.statusPillMutedTint],
+    ] as const;
+    for (const [idleColour, doneColour] of pairs) {
+      expect([option.name, idleColour === doneColour]).toEqual([option.name, false]);
+    }
+    // Not a lightness nudge of the same grey: idle is a warm yellow (red and green well above blue) while Done is grey.
+    const [r, g, b] = rgbChannels(c[key(idle.glyphColor)]!);
+    expect([option.name, r! - b! >= 60 && g! - b! >= 50]).toEqual([option.name, true]);
+    expect([option.name, chroma(c[key(done.glyphColor)]!) <= 12]).toEqual([option.name, true]);
+  }
+});
+
+test("the Work count, the Needs you row and the machine Swap ring keep the colours idle had before it turned yellow", () => {
+  // They read statusNeutral / statusPillNeutral: idle's old grey in the Monokai themes, the palette's yellow in Dark.
+  const expected: Record<string, readonly [string, string]> = {
+    dark: ["#fbbf24", "#d9a725"],
+    monokaiPro: ["#bbbaba", "#aaaaa9"],
+    monokaiProDark: ["#bbbbbb", "#a4a4a4"],
+    monokaiDarker: ["#b4b4b4", "#9e9e9e"],
+    monokaiEvenDarker: ["#b3afb9", "#9d9aa2"],
+    monokaiDarkest: ["#bdb9c3", "#a4a1a9"],
+  };
+  for (const option of THEME_OPTIONS) {
+    const c = option.colors as unknown as Record<string, string>;
+    expect([option.name, c.statusNeutral, c.statusPillNeutral]).toEqual([option.name, ...expected[option.name]!]);
   }
 });
 
@@ -534,7 +560,7 @@ test("status, pill and diff colours come from the theme's own signals", () => {
     "#a9dc76",
     "#ff6188",
     "#78dce8",
-    "#bbbaba",
+    "#efd17c",
     "#ab9df2",
   ]);
   // The pill's text is the signal dimmed toward its fill, not the dot's own colour.
@@ -562,11 +588,11 @@ test("status pill text is the dimmed signal, and meets WCAG AA on the pill in ev
   // pill sits on), kept at AA there: a signal already under 4.5 : 1 is lifted toward the foreground.
   const expected: Record<string, readonly string[]> = {
     dark: ["#47b26b", "#db8880", "#c79650", "#6ba3d9", "#6ba3d9", "#d9a725"],
-    monokaiPro: ["#96c16b", "#fc809e", "#e09d7b", "#6dc1cb", "#6dc1cb", "#aaaaa9"],
-    monokaiProDark: ["#95c06a", "#fd7294", "#dd9470", "#6cc0ca", "#6cc0ca", "#a4a4a4"],
-    monokaiDarker: ["#6ebc7f", "#fa6d95", "#dd8f5f", "#52b9c8", "#52b9c8", "#9e9e9e"],
-    monokaiEvenDarker: ["#6dbc7e", "#fb6791", "#dc8a59", "#52b8c8", "#52b8c8", "#9d9aa2"],
-    monokaiDarkest: ["#6dbc7e", "#fc638f", "#dc8855", "#51b8c7", "#51b8c7", "#a4a1a9"],
+    monokaiPro: ["#96c16b", "#fc809e", "#e09d7b", "#6dc1cb", "#6dc1cb", "#d1b770"],
+    monokaiProDark: ["#95c06a", "#fd7294", "#dd9470", "#6cc0ca", "#6cc0ca", "#cfb66e"],
+    monokaiDarker: ["#6ebc7f", "#fa6d95", "#dd8f5f", "#52b9c8", "#52b9c8", "#cbbd6d"],
+    monokaiEvenDarker: ["#6dbc7e", "#fb6791", "#dc8a59", "#52b8c8", "#52b8c8", "#cbbb6d"],
+    monokaiDarkest: ["#6dbc7e", "#fc638f", "#dc8855", "#51b8c7", "#51b8c7", "#cabb6d"],
   };
   for (const option of THEME_OPTIONS) {
     const colors = option.colors as unknown as Record<string, string>;

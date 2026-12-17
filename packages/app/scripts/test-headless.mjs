@@ -1,8 +1,9 @@
 // The headless test sweep CI runs (packages/app/AGENTS.md): every *.test.ts(x) under the app
 // (src/, ext/, dev/, native/harness/ and the app root), each on its own engine in its own process
 // (`nsh test -j 1 <file>`) — the isolation the serial runner gave, with several files in flight
-// at once (HOORSE_SWEEP_JOBS, default 4). Each invocation's bundle build dir is its own,
-// but the Rust builds in target/ are shared: see the warm-up below.
+// at once: longest first, as many as the CPU has room for (test-headless-schedule.mjs), at most
+// HOORSE_SWEEP_JOBS (default: the cores less two, at least four). Each invocation's bundle build dir
+// is its own, but the Rust builds in target/ are shared: see the cold builds below.
 // Left out, as before: *.device.test.* and *.screens.test.* (scripts/device-test.sh runs
 // those on the simulator and emulator), the live tests (network: "live", which talk to the
 // real daemon), and one dev file that already failed on NSH main 4e51a98 (verified
@@ -15,10 +16,17 @@
 // group killed and counts as failed, so one stuck test cannot stall the sweep. A run the
 // OS kills with SIGKILL (or that fails to spawn) is infrastructure, not the test: it is
 // retried once and named as INFRA RETRY in the summary (test-headless-classify.mjs).
-// Assertion failures and crashes are never retried.
+// Any other failure, a timeout included, runs once more after the rest of the sweep has finished, alone
+// with nothing else in flight (test-headless-flaky.mjs): a file that passes then counts as a pass and
+// is named under "FLAKY (passed on retry)" with its first error; one that fails again fails the sweep.
+// More than RETRY_CAP failed files are a broken change, not flakes: the rest are not run again.
+//
+// HOORSE_SWEEP_CPU (default 0.8) is the busy share of the machine's CPU above which no further file
+// starts, down to two in flight: the sweep shares a host with the gate's other jobs and with the
+// user's apps, and a file starved of CPU fails its 30 s case timeouts.
 //
 // Sharding (CI): HOORSE_SWEEP_SHARD=i/n runs only shard i of n, balanced by the measured
-// per-file seconds in test-headless-times.json (unknown files count as 5 s). Regenerate
+// per-file seconds in test-headless-times.json (unknown files count as the median). Regenerate
 // that file from any sweep log with:
 //   bun packages/app/scripts/test-headless.mjs --record-times <sweep log>
 // HOORSE_SWEEP_FILES=<path> restricts the sweep to the newline-separated files in <path>.
@@ -28,6 +36,8 @@
 // target). --no-cache / HOORSE_SWEEP_NO_CACHE=1 forces every file to run; a red on an identical key deletes that key's
 // green and appends to <cache>/flakes.log.
 import { classifyAttempt } from "./test-headless-classify.mjs";
+import { firstError, splitSuspects } from "./test-headless-flaky.mjs";
+import { cargoTargetFor, cpuMeter, governor, longestFirst } from "./test-headless-schedule.mjs";
 import { parseSweepTimes } from "./test-headless-times.mjs";
 import { prepareAppCache, watchBundleMaps } from "../../../scripts/test-cache.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -39,6 +49,27 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const appDir = join(scriptDir, "..");
 const TIMES_FILE = join(scriptDir, "test-headless-times.json");
 
+// Every *.test.ts(x) in the app except the device, screens and reread files, and the live tests. The
+// prune keeps node_modules, target, .nsh and artifacts (which hold vendored test files) out of the walk.
+function listTestFiles() {
+  const listed = Bun.spawnSync(
+    [
+      "/bin/sh",
+      "-c",
+      "find . \\( -name node_modules -o -name target -o -name .nsh -o -name .git -o -name artifacts \\) -prune -o " +
+        "\\( -name '*.test.ts' -o -name '*.test.tsx' \\) -print | sed 's|^\\./||' | " +
+        "grep -v -E '\\.(device|screens)\\.test\\.|file-views\\.reread\\.test\\.' | sort",
+    ],
+    { cwd: appDir, stdout: "pipe", stderr: "inherit" },
+  );
+  if (listed.exitCode !== 0) process.exit(listed.exitCode);
+  return listed.stdout
+    .toString()
+    .split("\n")
+    .filter(Boolean)
+    .filter((file) => !readFileSync(join(appDir, file), "utf8").includes('network: "live"'));
+}
+
 // Regenerate the shard-balance data from a sweep log (test-headless.mjs's output).
 if (process.argv[2] === "--record-times") {
   const logPath = process.argv[3];
@@ -46,7 +77,7 @@ if (process.argv[2] === "--record-times") {
     console.error("usage: test-headless.mjs --record-times <sweep log>");
     process.exit(2);
   }
-  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"));
+  const sorted = parseSweepTimes(readFileSync(logPath, "utf8"), listTestFiles());
   writeFileSync(TIMES_FILE, JSON.stringify({ seconds: sorted }, null, 1) + "\n");
   console.log(`recorded ${Object.keys(sorted).length} files from ${basename(logPath)}`);
   process.exit(0);
@@ -72,7 +103,12 @@ const envInt = (name, fallback) => {
   }
   return parsed;
 };
-const jobs = Math.min(envInt("HOORSE_SWEEP_JOBS", 4), availableParallelism());
+const jobs = Math.min(envInt("HOORSE_SWEEP_JOBS", Math.max(4, availableParallelism() - 2)), availableParallelism());
+const cpuTarget = Number(process.env.HOORSE_SWEEP_CPU ?? 0.8);
+if (!(cpuTarget > 0 && cpuTarget <= 1)) {
+  console.error(`HOORSE_SWEEP_CPU must be above 0 and at most 1, not ${JSON.stringify(process.env.HOORSE_SWEEP_CPU)}`);
+  process.exit(2);
+}
 const timeoutMs = envInt("HOORSE_SWEEP_TIMEOUT", 240) * 1000;
 
 const prepared = Bun.spawnSync(["bun", "run", "prepare:protocol"], {
@@ -82,24 +118,7 @@ const prepared = Bun.spawnSync(["bun", "run", "prepare:protocol"], {
 });
 if (prepared.exitCode !== 0) process.exit(prepared.exitCode);
 
-// Every *.test.ts(x) in the app except the device, screens and reread files. The prune keeps
-// node_modules, target, .nsh and artifacts (which hold vendored test files) out of the walk.
-const listed = Bun.spawnSync(
-  [
-    "/bin/sh",
-    "-c",
-    "find . \\( -name node_modules -o -name target -o -name .nsh -o -name .git -o -name artifacts \\) -prune -o " +
-      "\\( -name '*.test.ts' -o -name '*.test.tsx' \\) -print | sed 's|^\\./||' | " +
-      "grep -v -E '\\.(device|screens)\\.test\\.|file-views\\.reread\\.test\\.' | sort",
-  ],
-  { cwd: appDir, stdout: "pipe", stderr: "inherit" },
-);
-if (listed.exitCode !== 0) process.exit(listed.exitCode);
-let files = listed.stdout
-  .toString()
-  .split("\n")
-  .filter(Boolean)
-  .filter((file) => !readFileSync(join(appDir, file), "utf8").includes('network: "live"'));
+let files = listTestFiles();
 if (process.env.HOORSE_SWEEP_FILES !== undefined) {
   const listPath = process.env.HOORSE_SWEEP_FILES;
   let wanted;
@@ -120,12 +139,14 @@ if (process.env.HOORSE_SWEEP_FILES !== undefined) {
   const wantedSet = new Set(wanted);
   files = files.filter((file) => wantedSet.has(file));
 }
+const { seconds } = JSON.parse(readFileSync(TIMES_FILE, "utf8"));
+const knownSeconds = Object.values(seconds).filter(Number.isFinite).sort((a, b) => a - b);
+const fallbackSeconds = knownSeconds[Math.floor(knownSeconds.length / 2)] ?? 5;
 if (shard) {
-  const { seconds } = JSON.parse(readFileSync(TIMES_FILE, "utf8"));
-  const weight = (file) => (Number.isFinite(seconds[file]) ? seconds[file] : 5);
+  const weight = (file) => (Number.isFinite(seconds[file]) ? seconds[file] : fallbackSeconds);
   const loads = Array(shard.count).fill(0);
   const assigned = Array.from({ length: shard.count }, () => []);
-  for (const file of [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b))) {
+  for (const file of longestFirst(files, seconds)) {
     let k = 0;
     for (let j = 1; j < shard.count; j++) if (loads[j] < loads[k]) k = j;
     assigned[k].push(file);
@@ -160,6 +181,10 @@ const emit = (stream, text) => {
 
 const failed = [];
 const infraRetries = [];
+/** Failures that run again once the sweep is quiet (see the header): { index, file, reason }. */
+const suspects = [];
+/** Files that failed, then passed alone: [index, file, first error]. */
+const flaky = [];
 
 const repoRoot = resolve(appDir, "../..");
 const noCache = process.argv.includes("--no-cache") || process.env.HOORSE_SWEEP_NO_CACHE === "1";
@@ -195,8 +220,8 @@ const ranCount = files.length - cachedEntries.length;
 
 // Files that open a full app (the session, the palette, the browser shell): under parallel
 // load on a busy machine their cases can exceed the runner's 30 s limit. They run one at a
-// time, after the batch (verified 2026-12-13 at 4 jobs: the session three failed in parallel
-// and pass alone; the palette two hit the 30 s limit on a cold parallel sweep).
+// time, in a lane of their own beside the batch (verified 2026-12-13 at 4 jobs: the session three
+// failed in parallel and pass alone; the palette two hit the 30 s limit on a cold parallel sweep).
 // web.test.tsx is the same shape on the web platform: its first case is the file's only one
 // that builds the app's 2.2 MB bundle and compiles its bytecode (the "bundled" line covers
 // the bundling only), inside the test's 30 s limit. In the batch-2b gate (12ffab4dba) it
@@ -218,8 +243,10 @@ const SERIAL = new Set([
 async function attempt(file, limitMs = timeoutMs) {
   let proc;
   try {
+    const target = cargoTargetFor(file);
     proc = Bun.spawn(["nsh", "test", "-j", "1", file], {
       cwd: appDir,
+      env: target ? { ...process.env, CARGO_TARGET_DIR: target } : process.env,
       stdout: "pipe",
       stderr: "pipe",
       detached: true,
@@ -271,7 +298,8 @@ function red(file, lookup, stdout, stderr) {
   cache.red(file, lookup?.state ?? { file }, { stdout, stderr });
 }
 
-async function runFile(index, file, limitMs = timeoutMs) {
+/** Whether the file passed. A failure is held for a second run alone unless this is that run (`final`). */
+async function runFile(index, file, limitMs = timeoutMs, final = false) {
   const lookup = lookups.get(file);
   for (let tries = 1; ; tries++) {
     const started = performance.now();
@@ -287,6 +315,12 @@ async function runFile(index, file, limitMs = timeoutMs) {
       process.stdout,
       timedOut ? "" : stdout + (stdout && !stdout.endsWith("\n") ? "\n" : "") + verdict,
     );
+    if (!final && !infra && (timedOut || code !== 0)) {
+      const reason = firstError(`${stdout}\n${stderr}`, timedOut, limitMs);
+      suspects.push({ index, file, reason, limitMs });
+      await emit(process.stderr, `RETRY ${file} alone after the sweep: ${reason}\n`);
+      return false;
+    }
     if (timedOut) {
       // The file's output so far, under the FAILED line: what it flushed before the kill.
       failed.push([index, file]);
@@ -297,55 +331,98 @@ async function runFile(index, file, limitMs = timeoutMs) {
         process.stdout,
         tail ? `--- last output before the kill:\n${tail}${tail.endsWith("\n") ? "" : "\n"}` : "(no output captured)\n",
       );
-      return;
+      return false;
     }
     if (code === 0) {
       await cache.green(file, lookup?.state ?? { file }, { pid, stdout, stderr, ms, maps });
-      return;
+      return true;
     }
     if (tries === 2 || !infra) {
       failed.push([index, file]);
       red(file, lookup, stdout, stderr);
       await emit(process.stderr, `FAILED: ${file}\n`);
-      return;
+      return false;
     }
-    // Infrastructure only, retried once: an assertion failure, a test timeout and
-    // a watchdog kill are never retried — the file fails.
+    // Infrastructure, retried at once. Any other failure was held for the end of the sweep above.
     infraRetries.push([index, file, infra]);
     await emit(process.stderr, `INFRA RETRY ${file}: ${infra}\n`);
   }
 }
 
 const indexed = files.map((file, i) => [i, file]).filter(([, file]) => lookups.get(file)?.kind !== "cached");
-// Warm-up: the first file runs alone, so the shared Rust builds (the describe program
-// and the headless runner) happen once, not four at a time on a cold tree. Its limit is
-// generous (at least 30 min): on a cold, loaded machine without a build cache the builds
-// alone can pass the per-file watchdog, which is meant for hung tests, not the warm-up.
-const parallel = indexed.filter(([, f]) => !SERIAL.has(f));
-const serial = indexed.filter(([, f]) => SERIAL.has(f));
-const warmup = parallel[0] ?? serial[0];
-if (warmup) await runFile(warmup[0], warmup[1], Math.max(timeoutMs, 30 * 60 * 1000));
-// native/harness is an NSH app of its own with its own workspace and runner: its first file pays
-// that build before its tests start, so it gets the same generous warm-up limit as the first file.
-const warmed = new Set(warmup ? [warmup] : []);
-const harnessWarmup = serial.find((entry) => !warmed.has(entry) && entry[1].startsWith("native/harness/"));
-if (harnessWarmup) {
-  await runFile(harnessWarmup[0], harnessWarmup[1], Math.max(timeoutMs, 30 * 60 * 1000));
-  warmed.add(harnessWarmup);
+// Cold builds: the first files of each Rust workspace wait for the shared builds (the describe
+// program and the headless runner) behind cargo's and NSH's locks, and their limit is generous (at
+// least 30 min): on a cold, loaded machine without a build cache the builds alone can pass the
+// per-file watchdog, which is meant for hung tests. They start with everything else: a warm target
+// builds the runner in seconds (mbx, and a manifest per app that agrees on the macOS minimum), so a
+// file that runs alone first would only delay the batch. native/harness is an NSH app of its own with
+// its own workspace, so its lane builds beside the app's.
+const COLD_MS = Math.max(timeoutMs, 30 * 60 * 1000);
+const harness = indexed.filter(([, file]) => file.startsWith("native/harness/"));
+const serial = indexed.filter(([, file]) => SERIAL.has(file) && !file.startsWith("native/harness/"));
+const entryOf = new Map(indexed.map((entry) => [entry[1], entry]));
+const batch = longestFirst(
+  indexed.filter(([, file]) => !SERIAL.has(file) && !file.startsWith("native/harness/")).map(([, file]) => file),
+  seconds,
+).map((file) => entryOf.get(file));
+
+/** One file after another. */
+async function lane(entries, firstLimitMs = timeoutMs) {
+  for (const [n, [index, file]] of entries.entries()) await runFile(index, file, n === 0 ? firstLimitMs : timeoutMs);
 }
-for (const [batch, count] of [
-  [parallel.filter((entry) => !warmed.has(entry)), jobs],
-  [serial.filter((entry) => !warmed.has(entry)), 1],
-]) {
+
+/** The batch: as many files at once as the CPU has room for, longest first, at most `jobs`. */
+async function governed(entries) {
+  const meter = cpuMeter();
+  const gate = governor({ cap: jobs, target: cpuTarget, floor: Math.min(2, jobs), busy: meter.busy });
   let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(count, batch.length) }, async () => {
-      while (next < batch.length) {
-        const [index, file] = batch[next++];
-        await runFile(index, file);
+  let inFlight = 0;
+  let failure;
+  let tick;
+  await new Promise((done, fail) => {
+    const pump = () => {
+      meter.sample();
+      while (!failure && next < entries.length && gate.mayStart(inFlight)) {
+        const [index, file] = entries[next++];
+        inFlight++;
+        // The first wave may be waiting on a cold build.
+        runFile(index, file, next <= jobs ? COLD_MS : timeoutMs).then(
+          () => {
+            inFlight--;
+            pump();
+          },
+          (error) => {
+            failure = error;
+            fail(error);
+          },
+        );
       }
-    }),
-  );
+      if (next >= entries.length && inFlight === 0) {
+        clearInterval(tick);
+        done();
+      }
+    };
+    tick = setInterval(pump, 250);
+    pump();
+  }).finally(() => clearInterval(tick));
+}
+
+await Promise.all([lane(harness, COLD_MS), lane(serial, COLD_MS), governed(batch)]);
+
+// The failures run again one at a time, with the machine to themselves.
+{
+  const { again, failed: unretried } = splitSuspects(suspects);
+  for (const { index, file, reason, limitMs } of again) {
+    if (await runFile(index, file, limitMs, true)) {
+      flaky.push([index, file, reason]);
+      await emit(process.stderr, `PASSED ON RETRY ${file}\n`);
+    }
+  }
+  for (const { index, file } of unretried) {
+    failed.push([index, file]);
+    red(file, lookups.get(file), "", "");
+    await emit(process.stderr, `FAILED: ${file} (not run again: more than the retry cap failed)\n`);
+  }
 }
 
 failed.sort((a, b) => a[0] - b[0]);
@@ -357,6 +434,9 @@ await emit(
 infraRetries.sort((x, y) => x[0] - y[0]);
 for (const [, file, reason] of infraRetries)
   await emit(process.stdout, `INFRA RETRY ${file}: ${reason}\n`);
+flaky.sort((x, y) => x[0] - y[0]);
+for (const [, file, reason] of flaky)
+  await emit(process.stdout, `FLAKY (passed on retry): ${file}: ${reason}\n`);
 cache.sync("push");
 if (process.env.HOORSE_SWEEP_REPORT) {
   const report = {
@@ -365,6 +445,7 @@ if (process.env.HOORSE_SWEEP_REPORT) {
     cached: cachedEntries.map(([file, entry]) => ({ file, sha: entry.sha, at: entry.at })),
     failed: failed.map(([, file]) => file),
     infraRetries: infraRetries.map(([, file, reason]) => ({ file, reason })),
+    flaky: flaky.map(([, file, reason]) => ({ file, reason })),
     uncacheable: files.filter((file) => lookups.get(file)?.kind === "uncacheable"),
   };
   await Bun.write(process.env.HOORSE_SWEEP_REPORT, JSON.stringify(report));

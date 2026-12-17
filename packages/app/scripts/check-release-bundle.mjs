@@ -1,11 +1,11 @@
 // With no argument, build and check a release bundle for local CI, and a Trustme bundle beside it.
 // Pass a bundle.js path to check a release already built by a packager (add --trustme for a Trustme one).
 import { $ } from "bun";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkBundles } from "../../../scripts/check-arktype-bundle.ts";
-import { acquireManifestLock } from "../../../trustme/web/manifest-lock.mjs";
+import { checkBundles, effectModules } from "../../../scripts/check-arktype-bundle.ts";
+import { withTrustmeApp } from "../../../trustme/web/trustme-app.mjs";
 
 // Trustme (scripts/channel.mjs trustme) is this app built with the `hoorse-trustme` resolve condition: its code is in
 // src/trustme/ behind the `#trustme` import (package.json "imports"), and every other build bundles only off.ts. A
@@ -20,6 +20,9 @@ async function check(bundle, { trustme = false } = {}) {
   // NSH's sourcemap records the resolved module paths, including the AOT generation
   // if the bundler followed the symlink. Check the shipping graph, not the import text.
   const { sources } = await Bun.file(`${bundle}.map`).json();
+  // The app never loads effect (about 44 ms and 27 MB at import); only the OpenCode plugin does.
+  const effect = effectModules(sources.map((source) => `/${source}`));
+  if (effect.length) throw new Error(`effect in ${bundle}: ${effect[0]}`);
   const protocol = new Set();
   const arkType = new Set();
   const trustmeModules = [];
@@ -72,33 +75,7 @@ if (path) {
   await check(path, { trustme: args.includes("--trustme") });
 } else {
   const app = join(import.meta.dirname, "..");
-  // The gate runs this check beside the harness job, whose Trustme web test builds a web shell from the
-  // same app folder and swaps nsh.json to the Trustme manifest too. Hold the folder's manifest lock for
-  // both builds, so neither build reads the other's manifest; the Trustme build swaps the manifest and
-  // puts the original back before the lock is released.
-  const manifest = join(app, "nsh.json");
-  const lock = await acquireManifestLock(app);
-  try {
-    const original = readFileSync(manifest);
-    const restore = () => writeFileSync(manifest, original);
-    await buildAndCheck(app);
-    // Trustme's build: the manifest scripts/channel.mjs makes, in place of nsh.json for the build and put back on every way
-    // out, as package-macos.sh --beta does (NSH reads the manifest of the app's real folder, so a folder of links won't do).
-    const onSignal = (signal) => {
-      restore();
-      process.exit(signal === "SIGINT" ? 130 : 143);
-    };
-    process.once("SIGINT", onSignal);
-    process.once("SIGTERM", onSignal);
-    try {
-      await $`node ${join(app, "scripts", "channel.mjs")} trustme ${manifest} ${manifest}`.quiet();
-      await buildAndCheck(app, { trustme: true });
-    } finally {
-      restore();
-      process.off("SIGINT", onSignal);
-      process.off("SIGTERM", onSignal);
-    }
-  } finally {
-    lock.release();
-  }
+  await buildAndCheck(app);
+  // Trustme's build runs in a copy of the app folder with Trustme's manifest as its nsh.json (trustme/web/trustme-app.mjs).
+  await withTrustmeApp(app, (dir) => buildAndCheck(dir, { trustme: true }));
 }

@@ -1,4 +1,4 @@
-// The Work card: Needs you, Links and Repositories sections for a session, drawn in the column,
+// The Work card: Needs You, Tasks (the column only), Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
 // surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
@@ -7,15 +7,18 @@ import { computed, effect, List, signal, View, type JSX } from "nsh";
 import type { WorkLink } from "@hoorse/protocol/work";
 import { useCore } from "../../core";
 import { useRetainedPanelActive } from "../../app";
-import { ScrollArea, UiText, cx } from "../../ui";
+import { Alert, Button, ScrollArea, cx } from "../../ui";
 import { controlSizing } from "../../ui/mobile/sizing";
 import { jumpToNeed, openCheckout, openRepositoryUrl } from "./actions";
-import { jumpToMessage } from "../timeline";
+import { jumpToMessage, taskCompleted } from "../timeline";
+import type { SessionTasks } from "../composer";
 import { toggleLinkUnfolded, unfoldedLinks, workCardStateReady } from "./card-state";
 import { workModel, type WorkModel } from "./store";
 import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
 import { RepoRows } from "./repo-rows";
+import { TaskRow } from "./task-row";
+import { WorkText } from "./text";
 import { repositoryHeading } from "./format";
 
 export type WorkVariant = "column" | "popover" | "tab" | "sheet";
@@ -26,34 +29,60 @@ export interface WorkCardProps {
   variant: WorkVariant;
   /** Called before a jump (the phone sheet closes; the popover closes). */
   onNavigate?: () => void;
+  /**
+   * The session's task list, drawn as the Tasks section after Needs you. Only the column passes it, on a wide window,
+   * where the composer leaves its Tasks pill out; the popover, the tab and the sheet never list tasks.
+   */
+  tasks?: SessionTasks;
 }
 
-/** The section label row: 26 pt tall, padding 0 8, label 12 pt medium muted; right count/note 12 pt tabular. */
+/** The section label row: 26 pt tall, padding 0 8, label xs medium muted; right count/note xs tabular. */
 function SectionHeader(props: { label: string; note?: string }): JSX.Element {
   return (
     <View class="h-[26px] flex-row items-center gap-[6px] px-[8px]">
-      <UiText size="xs" weight="medium" color="foreground-muted" numberOfLines={1}>
+      <WorkText size="xs" weight="medium" color="foreground-muted" numberOfLines={1}>
         {props.label}
-      </UiText>
+      </WorkText>
       <If when={props.note}>
         {(note) => (
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>
+          <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>
             {note()}
-          </UiText>
+          </WorkText>
         )}
       </If>
     </View>
   );
 }
 
-/** The gh footer: a 6 pt dot and GH_NOTE[gh], 12 pt muted. The same row says the last read failed (`stale`). */
+/** The gh footer: a 6 pt dot and GH_NOTE[gh], xs muted. The same row says the last read failed (`stale`). */
 function GhFooter(props: { note: string; testID?: string }): JSX.Element {
   return (
     <View class="flex-row items-center gap-[6px] px-[8px] pt-[6px] pb-[2px]" testID={props.testID ?? "work-gh-note"}>
       <View class="size-[6px] shrink-0 rounded-(--radius-round) bg-foreground-muted" />
-      <UiText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
+      <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="min-w-0 flex-1">
         {props.note}
-      </UiText>
+      </WorkText>
+    </View>
+  );
+}
+
+/** The Tasks section: done over all as its note (the pill's "3/7 tasks"), the rows, and the read's error with Retry. */
+function TaskSection(props: { tasks: SessionTasks; touch: boolean }): JSX.Element {
+  const list = () => props.tasks.tasks() ?? [];
+  const note = () => (list().length ? `${list().filter(taskCompleted).length}/${list().length}` : "unavailable");
+  return (
+    <View class="flex-col" testID="work-tasks">
+      <SectionHeader label="Tasks" note={note()} />
+      <If when={props.tasks.error()}>
+        {(error) => (
+          <View class="px-[2px] pb-[4px]">
+            <Alert variant="error" description={error()}>
+              <Button onPress={props.tasks.retry}>Retry</Button>
+            </Alert>
+          </View>
+        )}
+      </If>
+      <Each of={[...list()]}>{(task) => <TaskRow task={task()} touch={props.touch} />}</Each>
     </View>
   );
 }
@@ -65,7 +94,7 @@ function parentTitleOf(link: WorkLink, links: readonly WorkLink[]): string {
 }
 
 /** The card's body. */
-function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVariant; onNavigate?: () => void }): JSX.Element {
+function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVariant; onNavigate?: () => void; tasks?: SessionTasks }): JSX.Element {
   const core = useCore();
   const model = (): WorkModel => {
     const host = core.host(props.hostId);
@@ -103,10 +132,18 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
   const hasLinks = () => links().length > 0;
   const hasRepo = () => repo() !== null;
   const surface = () => {
-    if (props.variant === "tab" || props.variant === "sheet") return "grow";
+    // The tab and the sheet sit in a side-panel body that lays its child out as a row (the retained body's inline display:flex
+    // drops NSH's column default), and a row item with an auto basis is as wide as its content: a need title or a commit
+    // subject wider than the panel would widen the whole card past it, taking the dismiss ✓ and the section counts with it.
+    // w-full holds the card to the panel's width, so the rows ellipsize.
+    if (props.variant === "tab" || props.variant === "sheet") return "grow w-full";
     // The column sits on the page: no fill of its own, only the hairline. The popover floats over the transcript, so it
     // keeps the lowest surface that still separates it from the page, inside the same hairline, and no shadow.
-    return cx("min-h-0 w-[240px] shrink rounded-(--radius-legacy-10) border border-border-over-page", props.variant === "popover" ? "bg-surface1" : "bg-surface0");
+    // The popover is 240 pt; the column fills its slot, whose width the shell sets (workCardWidth).
+    return cx(
+      "min-h-0 shrink rounded-(--radius-legacy-10) border border-border-over-page",
+      props.variant === "popover" ? "w-[240px] bg-surface1" : "w-full bg-surface0",
+    );
   };
   const padding = () => (props.variant === "tab" || props.variant === "sheet" ? "px-[10px] py-[6px]" : "p-[6px]");
   const jump = (need: Parameters<typeof jumpToNeed>[2]) => {
@@ -144,7 +181,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
           each={needs()}
           keyExtractor={(need) => need.key}
           estimatedItemSize={28}
-          header={<SectionHeader label="Needs you" note={String(needs().length)} />}
+          header={<SectionHeader label="Needs You" note={String(needs().length)} />}
           testID="work-needs-list"
         >
           {(need) => (
@@ -156,6 +193,9 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
             />
           )}
         </List>
+      </If>
+      <If when={props.tasks?.visible()}>
+        <TaskSection tasks={props.tasks!} touch={touch()} />
       </If>
       <If when={hasLinks()}>
         <List
@@ -222,7 +262,7 @@ function emptyWork(): WorkModel {
   };
 }
 
-/** The Work card for a session in the given placement. Renders nothing when there is no content. */
+/** The Work card for a session in the given placement. Renders nothing when there is no content (and, in the column, no tasks). */
 export function WorkCard(props: WorkCardProps): JSX.Element {
   const core = useCore();
   const model = (): WorkModel => {
@@ -230,8 +270,8 @@ export function WorkCard(props: WorkCardProps): JSX.Element {
     return host ? workModel(host, props.sessionId) : emptyWork();
   };
   return (
-    <If when={model().hasContent() && workCardStateReady()}>
-      <WorkBody hostId={props.hostId} sessionId={props.sessionId} variant={props.variant} onNavigate={props.onNavigate} />
+    <If when={(model().hasContent() || !!props.tasks?.visible()) && workCardStateReady()}>
+      <WorkBody hostId={props.hostId} sessionId={props.sessionId} variant={props.variant} onNavigate={props.onNavigate} tasks={props.tasks} />
     </If>
   );
 }

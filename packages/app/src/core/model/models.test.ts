@@ -6,6 +6,7 @@ import { resolveTimelineSyncState } from "./sync-status";
 import { OWNER_PERMISSIONS } from "@hoorse/protocol/messages";
 import type { ConnectedClient } from "@hoorse/protocol/connected-clients";
 import { clientHint, clientTitle, describeClientDevice, describeClientRoute, groupClients, summarizePermissions } from "./connected-clients";
+import type { JsonValue } from "@opencode/client";
 import type { MessageInfo } from "../types";
 import { scriptJob } from "./script-job";
 
@@ -268,7 +269,7 @@ describe("script jobs", () => {
   const JOB = "cm_job_1";
   const model = { providerID: "anthropic", id: "claude-sonnet-5-5" };
 
-  function call(input: Record<string, unknown>, jobID: string | undefined, status: "completed" | "streaming" = "completed", name = "execute"): MessageInfo {
+  function call(input: Record<string, JsonValue>, jobID: string | undefined, status: "completed" | "streaming" = "completed", name = "execute"): MessageInfo {
     return {
       id: "msg_call_" + String(input.code),
       type: "assistant",

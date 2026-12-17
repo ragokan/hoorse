@@ -6,7 +6,7 @@
 // (`showMobileAgentList`, the menu button, a session row) animate it in 220 ms.
 import { Easing, View, cleanup, createAnimatedValue, effect, platform, signal, untracked, type JSX, type PanEvent } from "nsh";
 import { BackHandler } from "nsh/mobile";
-import { back, isStartupReplacement, route } from "../navigation/router";
+import { back, isStartupReplacement, keepsMobileDrawer, route } from "../navigation/router";
 import { isCompact } from "../platform/form-factor";
 import { leaveApp } from "../platform/leave-app";
 import {
@@ -81,14 +81,15 @@ export function MobilePanels(props: { children?: JSX.Element; drawer: () => JSX.
   });
 
   // Opening a route from the drawer (a session row, Settings) shows it: the drawer closes, unless a
-  // switch holds it until the chat shows its rows (`holdMobileDrawerUntilShown`).
+  // switch holds it until the chat shows its rows (`holdMobileDrawerUntilShown`), or the archive exit
+  // replaces the chat behind an open drawer (`keepsMobileDrawer`).
   let lastRoute = untracked(route);
   effect(() => {
     const next = route();
     const previous = lastRoute;
     if (next === previous) return;
     lastRoute = next;
-    if (isStartupReplacement(previous, next)) return;
+    if (isStartupReplacement(previous, next) || keepsMobileDrawer(previous, next)) return;
     untracked(() => {
       if (isCompact() && mobilePanel().target === "agent-list" && !isMobileDrawerHeld()) showMobileAgent();
     });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { startOpenCode, type OpenCodeService, registerService } from "../../test-utils/opencode";
@@ -9,27 +9,38 @@ import { waitFor } from "../../test-utils/bun";
 
 let service: OpenCodeService;
 let model: ReturnType<typeof startFakeModel>;
+// The folders of the current case: one service serves the file, and each case gets two Locations of
+// its own (one case removes its folder), so no case sees another's sessions.
+let project: string;
 let other: string;
+let generation = 0;
 
-beforeEach(async () => {
+beforeAll(async () => {
   model = startFakeModel({ turns: [{ text: "First answer" }, { text: "Second answer" }] });
   service = await startOpenCode({
     config: model.config,
     plugins: [join(import.meta.dir, "../..")],
   });
-  other = join(service.root, "other");
-  await mkdir(other);
   await registerService(service);
-  await service.client.plugin.list({ location: { directory: service.directory } });
+}, 30_000);
+
+beforeEach(async () => {
+  model.reset();
+  generation++;
+  project = join(service.root, `project-${generation}`);
+  other = join(service.root, `other-${generation}`);
+  await mkdir(project);
+  await mkdir(other);
+  await service.client.plugin.list({ location: { directory: project } });
   await service.client.plugin.list({ location: { directory: other } });
 }, 30_000);
 
-afterEach(async () => {
+afterAll(async () => {
   await service?.stop();
   await model?.stop();
 });
 
-async function rpc(method: string, input: JsonValue, directory = service.directory) {
+async function rpc(method: string, input: JsonValue, directory = project) {
   const reply = await service.client.rpc.call({
     rpcID: "opencode-improved",
     method,
@@ -41,7 +52,7 @@ async function rpc(method: string, input: JsonValue, directory = service.directo
 
 test("concurrent annotation writers retain Side chats, unread and other metadata", async () => {
   const session = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
     metadata: { other: { nested: ["keep", 7] } },
   });
   await service.client.session.prompt({ sessionID: session.id, text: "Fork history" });
@@ -86,7 +97,7 @@ test("concurrent annotation writers retain Side chats, unread and other metadata
 
 test("malformed owned annotations are refused without overwriting metadata", async () => {
   const session = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
   });
   const metadata = {
     other: "preserve",
@@ -104,7 +115,7 @@ test("malformed owned annotations are refused without overwriting metadata", asy
 
 test("unread edits honor revisions and refuse missing sessions", async () => {
   const session = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
   });
   await rpc("annotations.apply", {
     sessionID: session.id,
@@ -135,7 +146,7 @@ test("unread edits honor revisions and refuse missing sessions", async () => {
 
 test("children and native forks keep copied annotations inert and start their own revision", async () => {
   const parent = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
     metadata: { other: "preserved" },
   });
   await service.client.session.prompt({ sessionID: parent.id, text: "Fork history" });
@@ -168,7 +179,7 @@ test("children and native forks keep copied annotations inert and start their ow
 
 test("open Side chats are revisioned and disappear when closed, archived or deleted elsewhere", async () => {
   const parent = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
     metadata: { other: "keep" },
   });
   await service.client.session.prompt({ sessionID: parent.id, text: "Fork history" });
@@ -212,7 +223,7 @@ test("open Side chats are revisioned and disappear when closed, archived or dele
 
 test("open Side chat IDs must identify a native fork of this parent", async () => {
   const parent = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
     metadata: { other: "unchanged" },
   });
 
@@ -244,8 +255,8 @@ test("Side chat observation survives removal of the folder that first opened it"
   expect(
     (await service.client.session.get({ sessionID: parent.id })).metadata?.["opencode-improved"],
   ).toMatchObject({ sideChats: [fork.id] });
-  await service.client.debug.location.evict({ location: { directory: service.directory } });
-  await rm(service.directory, { recursive: true });
+  await service.client.debug.location.evict({ location: { directory: project } });
+  await rm(project, { recursive: true });
   await service.client.session.update({ sessionID: fork.id, archived: true });
   await waitFor(
     async () => {
@@ -261,7 +272,7 @@ test("Side chat observation survives removal of the folder that first opened it"
 
 test("opens descendant forks in their outer session and refuses unrelated forks", async () => {
   const parent = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
   });
   const child = await service.client.session.create({ parentID: parent.id });
   const grandchild = await service.client.session.create({ parentID: child.id });
@@ -288,7 +299,7 @@ test("opens descendant forks in their outer session and refuses unrelated forks"
 
 test("legacy background and parent metadata do not affect unread updates", async () => {
   const session = await service.client.session.create({
-    location: { directory: service.directory },
+    location: { directory: project },
   });
   await service.client.session.update({
     sessionID: session.id,

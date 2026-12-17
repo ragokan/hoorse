@@ -96,11 +96,17 @@ test("MCP folder toggles persist through reload without repo writes or leaks", a
     await set(server.directory, true);
     expect(await status(server.directory)).toBe("connected");
     expect(await Bun.file(path.join(server.root, "mcp-starts.jsonl")).text()).toBe(starts);
+    // OpenCode's idle sweep runs once a minute and takes no setting (location_idle_timeout only says
+    // how long a Location may sit idle), so the case unloads both folders itself: evict runs the
+    // Location shutdown the sweep would, and the folders load again on their next request.
     const controller = new AbortController();
     const stream = await server.events(controller.signal);
-    const timeout = setTimeout(() => controller.abort(), 140_000);
+    const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
-      await waitForUnloads(stream);
+      const unloads = waitForUnloads(stream);
+      for (const folder of [server.directory, other])
+        await server.client.debug.location.evict({ location: { directory: folder } });
+      await unloads;
     } finally {
       clearTimeout(timeout);
       controller.abort();
@@ -117,4 +123,4 @@ test("MCP folder toggles persist through reload without repo writes or leaks", a
   } finally {
     await server.stop();
   }
-}, 170_000);
+}, 60_000);

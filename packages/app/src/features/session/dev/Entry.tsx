@@ -68,6 +68,8 @@ export const PROJECTS_FAIL_KEY = "@hoorse:dev/session-projects-fail";
 export const PROJECTS_FAIL_RECORD_KEY = "@hoorse:dev/session-projects-fail-record";
 /** Counts the demand reads a hidden kept screen must stop: `{ status, mcp }`. */
 export const CALL_COUNTS_KEY = "@hoorse:dev/session-call-counts";
+/** How many message page reads (`GET /api/session/<id>/message`) the transport has answered. */
+export const PAGE_READS_KEY = "@hoorse:dev/session-page-reads";
 const CREATED_READS_KEY = "@hoorse:dev/session-created-reads";
 
 function lagCreatedSession(core: Core) {
@@ -129,8 +131,11 @@ function recordDemandCalls(core: Core) {
   const call = fake.call.bind(fake);
   const counts = { status: {} as Record<string, number>, mcp: {} as Record<string, number> };
   const save = () => void Storage.setItem(CALL_COUNTS_KEY, JSON.stringify(counts));
+  let pageReads = 0;
   fake.call = async (input) => {
     const result = await call(input);
+    if (input.method === "GET" && /^\/api\/session\/[^/]+\/message$/.test(input.path))
+      void Storage.setItem(PAGE_READS_KEY, String(++pageReads));
     const location = input.query?.["location[directory]"];
     const directory = Array.isArray(location) ? (location[0] ?? "") : (location ?? "");
     if (input.method === "GET" && input.path === "/api/vcs/status") {

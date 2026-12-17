@@ -20,7 +20,7 @@ class Asset {
     this.native = input.native;
   }
   inline() {
-    return { mime: this.source.mediaType, base64: this.source.data };
+    return { mediaType: this.source.mediaType, base64: this.source.data };
   }
 }
 

@@ -1,6 +1,6 @@
 // In the timeline the stream's gaps space the rows, so none of these rows has outer margins.
 import { Image, signal, Text, View, type Edges, type ViewRef } from "nsh";
-import { isCompact, isNative, touchPrimaryPointer, UserMessageAuthorSlot } from "../../../app";
+import { isCompact, isNative, UserMessageAuthorSlot } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
 import { Spinner, SyncedLoader } from "../../../ui/controls/spinner";
@@ -195,7 +195,7 @@ function MessagePreview(props: { itemId: string; children: unknown; /** Find's m
             variant="ghost"
             size="sm"
             class="min-h-0 self-start border-0 px-0"
-            hitSlop={showMoreHitSlop(labelHeight(), touchPrimaryPointer)}
+            hitSlop={showMoreHitSlop(labelHeight(), isNative)}
             testID="user-message-preview-toggle"
             onPress={toggle}
           >
@@ -395,10 +395,19 @@ export function AssistantMessage(props: { itemId: string; message: string; phase
 // ---------------------------------------------------------------------------------------------
 // Tasks
 
+export const taskCompleted = (task: TodoEntry) => task.completed || task.status === "completed";
+
+/** What a task row shows: its state, and its line (the active form while it runs). The composer pill and the Work card draw it. */
+export function taskLine(task: TodoEntry): { completed: boolean; running: boolean; text: string } {
+  const completed = taskCompleted(task);
+  const running = !completed && task.status === "in_progress";
+  return { completed, running, text: running && task.activeForm ? task.activeForm : task.text };
+}
+
 export function TaskListRow(props: { task: TodoEntry }) {
-  const completed = () => props.task.completed || props.task.status === "completed";
-  const running = () => !completed() && props.task.status === "in_progress";
-  const text = () => (running() && props.task.activeForm ? props.task.activeForm : props.task.text);
+  const completed = () => taskLine(props.task).completed;
+  const running = () => taskLine(props.task).running;
+  const text = () => taskLine(props.task).text;
   return (
     <View class="flex-row items-start gap-2" accessibilityLabel={text()} testID="task-list-row">
       <View class="w-[14px] shrink-0">

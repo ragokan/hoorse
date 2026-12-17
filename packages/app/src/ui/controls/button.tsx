@@ -1,7 +1,7 @@
 import type { Edges, JSX, StyleProp, ViewStyle } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
-import { touchPrimaryPointer } from "../../app/platform/form-factor";
+import { isNative } from "../../app/platform/form-factor";
 import { type ColorToken, type TextSize, type TextWeight, UiText } from "../text";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 import { verticalHitSlop } from "./hit-slop";
@@ -97,7 +97,7 @@ const LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
  */
 function labelSize(size: ButtonSize, ownGeometry: boolean): TextSize {
   if (ownGeometry) return "base";
-  if (!touchPrimaryPointer) return "compact";
+  if (!isNative) return "compact";
   return size === "xs" ? "compact" : "base";
 }
 

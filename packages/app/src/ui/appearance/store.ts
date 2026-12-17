@@ -2,7 +2,7 @@
 // `@hoorse:app-settings`, applied with `setTheme`.
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
-import { touchPrimaryPointer } from "../../app/platform/form-factor";
+import { isNative } from "../../app/platform/form-factor";
 import { applyWeightOffset, bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, fontWeightOffset, WEIGHT_BASE } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
@@ -22,7 +22,7 @@ import {
   UI_FONT_CHOICES,
 } from "./settings";
 import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
-import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, type UiStep } from "./theme";
+import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, type UiStep, type WorkFontSizes } from "./theme";
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_MONO_FONT_STACK,
@@ -39,7 +39,7 @@ import {
 } from "./fonts";
 
 /** What this device is used with: it picks the type ladder and the starting sizes (the phone frame's on a touch screen). */
-const SIZE_INPUT: SizeInput = touchPrimaryPointer ? "touch" : "pointer";
+const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
@@ -62,6 +62,9 @@ export const fontSizes = computed<FontSizes>(() => {
   return scaleFontSize(s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, SIZE_INPUT);
 });
 
+/** The Work card's steps now (tracked): this device's ladder at the saved Work card size (`scaleWorkFontSize`). */
+export const workFontSizes = computed<WorkFontSizes>(() => scaleWorkFontSize(settings().workFontSize, SIZE_INPUT));
+
 /** A UI step's line height now, in points (tracked): `lineHeightOf` its size at `ui` (1.4) or `tight` (1.25). */
 export function stepLineHeight(step: UiStep, ratio: "ui" | "tight" = "ui"): number {
   return lineHeightOf(fontSizes()[step], ratio);
@@ -79,10 +82,10 @@ function isInstalled(family: string): boolean {
   return installedFamilies()[family] === true;
 }
 
-/** The listed font the id names; none where the platform bundles no font (a saved choice there reads as System). */
+/** The listed font the id names; none on iOS, where the platform bundles no font (a saved choice there reads as System). */
 const choiceFor = <T extends FontChoice>(choices: readonly T[], id: string): T | undefined =>
   BUNDLED_FONTS_SUPPORTED ? choices.find((c) => c.id === id) : undefined;
-/** The fonts a menu lists: none where the platform bundles no font, so the menu has only Default (System) and its row is hidden. */
+/** The fonts a menu lists: none on iOS, where the platform bundles no font, so the menu has only Default (System) and its row is hidden. */
 const listedFonts = (choices: readonly FontChoice[]): readonly FontChoice[] => (BUNDLED_FONTS_SUPPORTED ? choices : []);
 /** The listed Interface font the saved id names (tracked): bundled, registered before mount or on demand. */
 const uiChoice = computed(() => choiceFor(UI_FONT_CHOICES, settings().uiFont));
@@ -131,7 +134,7 @@ export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}` }
 
 /**
  * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one
- * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (550, 650); NSH needs
+ * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (550, 600); NSH needs
  * the weight as a style. `undefined` when the face has none and nothing is asked. Tracked: read it in JSX.
  */
 export function codeFontWeight(requested?: CodeWeightName): `${number}` | undefined {

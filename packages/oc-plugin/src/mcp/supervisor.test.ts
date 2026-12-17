@@ -59,7 +59,7 @@ test("prefers the checkout artifacts binary when no installed helper exists", as
   const binary = await executable(path.join(checkout, "artifacts", "mcp-supervise-darwin-arm64"));
   const choice = rewriteSupervisorCommand(
     { type: "local", command: ["bun", "--no-env-file", script, "cua-driver", "mcp"] },
-    { env: {}, home, platform: "darwin", arch: "arm64" },
+    { env: {}, home, applicationRoots: [], platform: "darwin", arch: "arm64" },
   );
   expect(choice.changed).toBe(true);
   expect(choice.used).toBe("binary");
@@ -101,7 +101,7 @@ test("leaves non-supervisor commands and non-executable candidates unchanged", a
 
   const fallback = rewriteSupervisorCommand(
     { type: "local", command: sourceCommand },
-    { env: {}, home, platform: "darwin", arch: "arm64" },
+    { env: {}, home, applicationRoots: [], platform: "darwin", arch: "arm64" },
   );
   expect(fallback.changed).toBe(false);
   expect(fallback.used).toBe("source");

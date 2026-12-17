@@ -8,25 +8,9 @@ import { openAddProject } from "./flow-store";
 import { HostChooserHost } from "./host-chooser";
 import { OpenProjectScreen } from "./OpenProjectScreen";
 
-export { AddProjectFlow, AddProjectFlowHost, type AddProjectFlowProps } from "./AddProjectFlow";
 export { configureAddProjectBrowse } from "./browse";
-export {
-  addProjectRequest,
-  closeAddProject,
-  openAddProject,
-  openNewSessionInFolder,
-  type OpenAddProjectInput,
-} from "./flow-store";
-export {
-  chooseHost,
-  closeHostChooser,
-  HostChooserHost,
-  hostChooserRequest,
-  type ChooseHostInput,
-  type HostChoiceHandler,
-  type HostFilter,
-} from "./host-chooser";
-export { OpenProjectScreen } from "./OpenProjectScreen";
+export { openAddProject } from "./flow-store";
+export { chooseHost } from "./host-chooser";
 
 export function registerAddProjectFeature(): () => void {
   const offs = [

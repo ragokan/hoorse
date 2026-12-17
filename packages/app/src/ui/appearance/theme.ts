@@ -95,6 +95,24 @@ export function scaleFontSize(uiBaseSize: number, contentSize: number, codeSize:
   };
 }
 
+/** The steps the Work card draws: its `base` and the three ladder steps below it that its rows use. */
+export type WorkFontSizes = Pick<FontSizes, "base" | "sm" | "meta" | "xs">;
+
+/** The smallest the Work card's text draws, whatever its size setting. */
+export const WORK_FONT_FLOOR = 12;
+
+/**
+ * The Work card's own ladder: `input`'s table scaled by `workBase` over the UI default of that input (as `scaleFontSize` scales
+ * from Interface size, in half points), floored at `WORK_FONT_FLOOR`. It does not read Interface size: the card's sizes move
+ * only with its own setting, and the shared `text-size-*` tokens stay as they are.
+ */
+export function scaleWorkFontSize(workBase: number, input: SizeInput = "pointer"): WorkFontSizes {
+  const ratio = workBase / DEFAULT_APPEARANCE_SETTINGS[input].uiBaseFontSize;
+  const table = FONT_SIZE[input];
+  const at = (step: "xs" | "meta" | "sm") => Math.max(WORK_FONT_FLOOR, toHalf(table[step] * ratio));
+  return { base: Math.max(WORK_FONT_FLOOR, workBase), sm: at("sm"), meta: at("meta"), xs: at("xs") };
+}
+
 /** `foregroundMuted` → `foreground-muted`; digits stay attached (`surface0`). */
 export function kebabToken(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -112,7 +130,7 @@ export interface NshThemeInput {
   uiFamily: string;
   /** One installed family for `font-mono`. */
   monoFamily: string;
-  /** What the device is used with (`touchPrimaryPointer`): the titles' sizes follow its default. Default `pointer`. */
+  /** What the device is used with (`isNative`): the titles' sizes follow its default. Default `pointer`. */
   sizeInput?: SizeInput;
 }
 

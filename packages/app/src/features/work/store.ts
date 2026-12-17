@@ -1,6 +1,8 @@
-// The Work model of one session: its record (from session metadata), the Needs you rows gathered
-// from the session family, the links, and the live `work.state` polled only while a placement shows
-// it. Optimistic needs.resolve through `annotations.apply`, restored with a toast on failure.
+// The Work model of one root session: its record (from session metadata), the Needs You rows (the
+// session's own, plus its subagents' pending permissions and human forms), the links, and the live
+// `work.state` polled only while a placement shows it. Optimistic needs.resolve through
+// `annotations.apply`, restored with a toast on failure. A subagent has no Work card: its model is empty,
+// and what its record holds is not read.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 //
 // The model is cached per host and session for the life of the app, but whichever component or effect
@@ -30,7 +32,7 @@ const WORK_STATE_RETRIES = 5;
 export interface WorkModel {
   /** The session's Work record (readWork on its metadata), or null. */
   record: Accessor<WorkRecord | null>;
-  /** Needs you rows of the session and its native descendants, oldest first, minus optimistically resolved ones. */
+  /** Needs You rows of the session and its subagents' pending permissions and human forms, oldest first, minus optimistically resolved ones. */
   needs: Accessor<Need[]>;
   /** The record's links, each parent followed by its nested children. */
   links: Accessor<WorkLink[]>;
@@ -53,10 +55,10 @@ export interface WorkModel {
   /** Whether some placement currently shows the card. */
   visible: Accessor<boolean>;
   /**
-   * The body of an effect (call inside `effect()`): reads the session family and the record's links,
+   * The body of an effect (call inside `effect()`): reads the session and the record's links,
    * reads `work.state` when the links change, when it was never read, and when the last read is older than
-   * a poll interval, and makes sure a failed run's idle message is read once per execution. Returns no
-   * cleanup of its own (the effect owns its reruns).
+   * a poll interval, and makes sure a failed run's idle message is read once per execution. Reads nothing for
+   * a subagent. Returns no cleanup of its own (the effect owns its reruns).
    */
   observe(): void;
 }
@@ -161,8 +163,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   const keptName = `work:${sessionId}`;
   /** needs_user keys resolved optimistically, awaiting the metadata event or read. */
   const resolved = signal<ReadonlySet<string>>(new Set());
-  /** Failed-run reads of descendants (and of sessions without a loaded timeline), by session id and execution boundary. */
-  const failedReads = signal<ReadonlyMap<string, { boundary: string; run: FailedRun | null }>>(new Map());
+  /** The failed-run read of the session while its timeline is not loaded, by execution boundary. */
+  const runRead = signal<{ boundary: string; run: FailedRun | null } | null>(null);
   /** The last good `work.state` answer of this session: only an answer replaces it. */
   const state = signal<WorkStateResponse | null>(null);
   /** The last read failed (an answer is stale only when there is an older one to show: `stale`). */
@@ -182,40 +184,48 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   let disposed = false;
 
   // Derived by plain functions, not `computed()`: see the note at the top of this file.
-  const session = () => host.session(sessionId);
+  const listed = () => host.session(sessionId);
+  /** Only a root session has a Work card; a session the catalog does not list yet counts as one. */
+  const subagent = () => listed()?.parentID !== undefined;
+  const session = (): SessionInfo | undefined => (subagent() ? undefined : listed());
   const recordOf = lastOf((info: SessionInfo | undefined) => (info ? readWork(info) : null));
   const linksOf = lastOf((work: WorkRecord | null) => orderLinks(work?.links ?? []));
   const record = (): WorkRecord | null => recordOf(session());
-  const members = (): NeedSession[] => {
-    const info = session();
-    if (!info) return [];
-    const family = host.descendants([info]);
-    const reads = failedReads();
-    return family.map((member) => {
-      const timeline = host.timeline(member.id);
-      const messages = timeline && timeline.state() !== "loading" ? timeline.messages() : [];
-      const loaded = failedFromMessages(messages);
-      const read = reads.get(member.id);
-      const boundary = executionBoundary(member);
-      const error = loaded !== undefined ? loaded : read && read.boundary === boundary ? read.run : null;
-      return {
+  const needs = (): Need[] => {
+    const own = session();
+    if (!own) return [];
+    const timeline = host.timeline(own.id);
+    const messages = timeline && timeline.state() !== "loading" ? timeline.messages() : [];
+    const loaded = failedFromMessages(messages);
+    const read = runRead();
+    const error = loaded !== undefined ? loaded : read && read.boundary === executionBoundary(own) ? read.run : null;
+    const skip = resolved();
+    // What only the user can answer in a subagent, grandchildren included: its permissions and human forms.
+    const subagents: NeedSession[] = host
+      .descendants([own])
+      .filter((member) => member.id !== own.id)
+      .map((member) => ({
         session: member,
         permissions: host.sessionPermissions(member.id),
         forms: humanForms(member, host.sessionForms(member.id)),
+      }));
+    const raw = collectNeeds(
+      {
+        session: own,
+        permissions: host.sessionPermissions(own.id),
+        forms: host.sessionForms(own.id),
         // The error row clears as soon as the next run starts (the outcome stays "failed" while busy).
-        ...(isFailedIdle(host, member) ? { error } : {}),
-      };
-    });
-  };
-  const needs = (): Need[] => {
-    const skip = resolved();
-    const raw = collectNeeds({ sessionID: sessionId, members: members() });
+        ...(isFailedIdle(host, own) ? { error } : {}),
+      },
+      subagents,
+    );
     return skip.size === 0 ? raw : raw.filter((need) => !skip.has(needKey(need)));
   };
   const links = (): WorkLink[] => linksOf(record());
   const count = (): number => needs().length;
-  // The cheap answers first: with links or a repository the rows of the family are not read at all.
-  const hasContent = (): boolean => links().length > 0 || (state()?.repo ?? null) !== null || count() > 0;
+  // The cheap answers first: with links or a repository the needs (and the subagents') are not read at all.
+  const hasContent = (): boolean =>
+    !subagent() && (links().length > 0 || (state()?.repo ?? null) !== null || count() > 0);
   const gh = () => state()?.gh;
   const ghNote = (): string | null => {
     const status = gh();
@@ -248,7 +258,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
 
   const refresh = (): Promise<void> => {
     if (inFlight) return inFlight;
-    if (!host.connected()) return Promise.resolve();
+    if (!host.connected() || subagent()) return Promise.resolve();
     attemptAt = Date.now();
     const request = host.api
       .workState(sessionId)
@@ -262,39 +272,32 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
   };
 
   /** Reads the failing session's last idle message once per execution boundary (a loaded transcript answers directly). */
-  const readFailure = (member: SessionInfo, loaded: FailedRun | null | undefined): void => {
-    const boundary = executionBoundary(member);
-    const reads = untracked(failedReads);
-    if (reads.get(member.id)?.boundary === boundary) return;
+  const readFailure = (own: SessionInfo, loaded: FailedRun | null | undefined): void => {
+    const boundary = executionBoundary(own);
+    if (untracked(runRead)?.boundary === boundary) return;
     const remember = (run: FailedRun | null) => {
-      if (disposed) return;
-      const next = new Map(untracked(failedReads));
-      next.set(member.id, { boundary, run });
-      failedReads.set(next);
+      if (!disposed) runRead.set({ boundary, run });
     };
     if (loaded !== undefined) {
       remember(loaded);
       return;
     }
     host.api
-      .listMessages(member.id, { limit: 1, order: "desc", type: "idle" })
+      .listMessages(own.id, { limit: 1, order: "desc", type: "idle" })
       .then((page) => remember(idleFailure(page)))
       .catch(() => {
         // A failed read leaves the row out until the next observation.
       });
   };
 
-  /** Follows the session family's failed runs (tracked: descendants, their timelines and their outcomes). */
+  /** Follows the session's failed run (tracked: its timeline and its outcome). */
   const watchFailures = (): void => {
-    const info = session();
-    if (!info) return;
-    for (const member of host.descendants([info])) {
-      if (!isFailedIdle(host, member)) continue;
-      const timeline = host.timeline(member.id);
-      if (timeline?.state() === "loading") continue;
-      const loaded = timeline ? untracked(() => failedFromMessages(timeline.messages())) : undefined;
-      untracked(() => readFailure(member, loaded));
-    }
+    const own = session();
+    if (!own || !isFailedIdle(host, own)) return;
+    const timeline = host.timeline(own.id);
+    if (timeline?.state() === "loading") return;
+    const loaded = timeline ? untracked(() => failedFromMessages(timeline.messages())) : undefined;
+    untracked(() => readFailure(own, loaded));
   };
 
   /**
@@ -309,6 +312,7 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     return readAt === 0 ? now - attemptAt >= retryMs : now - readAt >= pollMs;
   };
   const observe = (): void => {
+    if (subagent()) return;
     const key = linkKey(links());
     const online = host.connected();
     watchFailures();

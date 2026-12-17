@@ -14,7 +14,7 @@ The catalog holds only active sessions, and History never lists one: an unarchiv
 
 Filters compose: a session must pass all of them. Every row is archived, so there is no archive or status filter. Older saved `archive` and `status` keys are dropped on load.
 
-- **Folder** selects one project folder by host and directory. It is not saved: folders come and go, and a stale key would hide everything.
+- **Folder** selects one project folder by host and directory. It is not saved: folders come and go, and a stale key would hide everything. Hidden and throwaway projects leave the project lists only: History still lists their archived sessions.
 - **Host** is offered when more than one host is connected.
 - **Age is strict.** For "Last active," choose "Older than" 1, 7, 30 or 90 days, or enter a whole number from 1 to 3650. The cutoff uses `time.updated`: a session exactly N days old does not match. History holds one `now` per pass, renewed every five minutes and on refresh, so a row does not cross the line while you are selecting.
 - **Subagents** are hidden by default. A search looks through that filter but never past age or folder: hiding old sessions and then searching for one would otherwise bring back what you asked not to see.
@@ -39,7 +39,7 @@ On OpenCode 2.4.4 and later, HTTP input from any client does not restore an arch
 
 One race remains: an archive that commits after the daemon has read the session as live and before OpenCode admits the input. The window runs from OpenCode's answer to that read through forwarding and OpenCode's preparation of the input, attachment reads included, to its admission. Nothing bounds its length; it depends on the input and the host. An archive from any client can race this way: Hoorse's own, from this device or another, the native TUI, Desktop or CLI, another HTTP client, and the plugin's own archives, such as a finished subagent's.
 
-A Hoorse archive inspects the tree again just before it commits. When that inspection sees a change since the one the user confirmed, such as input admitted to a session in the tree, the plugin refuses the archive with `stale_revision` and the app asks for a fresh inspection. Input admitted after that last inspection is not seen. The daemon does not order its own archives against input: that meant holding both past their callers, and recovering from a hold whose answer was lost cost more than the window. Closing the window needs OpenCode to check the archive inside admission.
+A Hoorse archive inspects the tree again just before it commits. Archiving a session takes its whole descendant tree; the app asks only when running work in that tree would stop, or for a local-only recoverable folder. When that inspection sees a change since the one the user confirmed, such as input admitted to a session in the tree, the plugin refuses the archive with `stale_revision` and the app asks for a fresh inspection. Input admitted after that last inspection is not seen. The daemon does not order its own archives against input: that meant holding both past their callers, and recovering from a hold whose answer was lost cost more than the window. Closing the window needs OpenCode to check the archive inside admission.
 
 ### Keyboard ownership
 

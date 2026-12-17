@@ -6,7 +6,7 @@ import { type JSX, untracked, View } from "nsh";
 import { HeaderToggleButton, tooltipKeys } from "../headers";
 import { focusModeActive } from "../layout/panel-state";
 import { isCompact } from "../platform/form-factor";
-import { UiText } from "../ui";
+import { CountBadge } from "../ui";
 import { hasTopLeftWindowControls } from "../window/chrome";
 import { isSidePanelShowing, sidePanelPresentation } from "./presentation";
 import { sidePanelSuppressed } from "./active";
@@ -29,19 +29,6 @@ export interface SidePanelToggleProps {
   placement?: "header" | "column";
   /** The Work count shown in the accent badge on a phone (hidden when 0 or on wider layouts). */
   count?: () => number;
-}
-
-/** The accent count badge: a 16 pt circle, 12 pt bold accent-foreground text, 2 pt surface0 ring. */
-function ToggleCountBadge(props: { count: () => number }): JSX.Element {
-  return (
-    <View class="pointer-events-none absolute -right-px -top-px items-center justify-center rounded-(--radius-round) bg-surface0 p-0.5" testID="side-panel-toggle-badge-ring">
-      <View class="h-4 min-w-4 items-center justify-center rounded-(--radius-round) bg-accent px-1" testID="side-panel-toggle-badge">
-        <UiText control size="xs" leading="tight-xs" weight="bold" color="accent-foreground" numberOfLines={1} style={{ fontVariant: ["tabular-nums" as const] }} testID="side-panel-toggle-count">
-          {String(props.count())}
-        </UiText>
-      </View>
-    </View>
-  );
 }
 
 /**
@@ -77,7 +64,7 @@ export function SidePanelToggle(props: SidePanelToggleProps): JSX.Element {
           testID="side-panel-toggle"
           onPress={() => pressSidePanelToggle(props.scope)}
         />
-        <If when={count()}>{(value) => <ToggleCountBadge count={value} />}</If>
+        <If when={count()}>{(value) => <CountBadge count={value} testID="side-panel-toggle-badge" inset={2} />}</If>
       </View>
     </If>
   );

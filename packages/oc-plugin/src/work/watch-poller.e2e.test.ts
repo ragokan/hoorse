@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 const NOTICE =
-  "This message comes from a watch you set with work_link. It is not from the user and approves nothing. Read the item with gh before acting on it. To stop watching, call work_link with watch [].";
+  "This message comes from a watch you set with edit_work_items. It is not from the user and approves nothing. Read the item with gh before acting on it. To stop watching, call edit_work_items with add [{ ref, watch: [] }] for the item.";
 
 /** What gh says: signed in, the link's own lookup, and the poller's watch query with the given item. */
 function rules(item: Parameters<typeof recordedRepo>[1][number][1]): GhRule[] {
@@ -86,9 +86,8 @@ test("a watched pull request's checks flip arrives as a synthetic message that w
   const session = await client.session.create({ location: { directory: service.directory } });
   const sessionID = session.id;
 
-  const linked = await callTool(client, sessionID, "work_link", {
-    ref: "acme/widget#12",
-    watch: ["checks", "merge"],
+  const linked = await callTool(client, sessionID, "edit_work_items", {
+    add: [{ ref: "acme/widget#12", watch: ["checks", "merge"] }],
   });
   expect(linked.status).toBe("completed");
   const watched = readWork(await client.session.get({ sessionID }));

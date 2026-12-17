@@ -87,7 +87,7 @@ export function buildBuiltInRows(core: Core, archiveDemand: boolean): BuiltInRow
     const controlFolder = host.controlFolder();
     if (controlFolder === null) continue;
     const known = new Map<string, CommandCenterFolderResult["project"]>();
-    for (const project of projectOptions(host.projects(), controlFolder)) {
+    for (const project of projectOptions(host.projects(), controlFolder, host.hiddenProjectIDs())) {
       const presentation = folderProject(project, presentations);
       for (const directory of [project.canonical, ...project.sandboxes]) known.set(directory, presentation);
     }

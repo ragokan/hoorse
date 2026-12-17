@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { startService, type Fixture } from "./fixture-service.js";
+import { type Fixture } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { eventually } from "../../test-utils/fixtures";
 import {
@@ -10,6 +11,8 @@ import {
 } from "../accounts/claude/auto-resume-fixture.js";
 import { startFakeModel } from "../../test-utils/opencode-model.js";
 import { rootSession } from "./subagent-fixture.js";
+
+const shared = sharedServices();
 
 /** Count a notice once whether it is still queued or has entered the transcript. */
 async function notices(client: Fixture["client"], parentID: string, childID: string) {
@@ -51,7 +54,7 @@ function scriptedTurns(service: Fixture) {
 }
 
 test("a quoted background heading does not make a completed native report read as running", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     const parent = await rootSession(service);
     service.worker[0] = { text: 'The old heading said "Background work still running".' };
@@ -63,7 +66,7 @@ test("a quoted background heading does not make a completed native report read a
       expect(notice?.text).toContain("Background work still running");
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
@@ -82,7 +85,7 @@ async function launch(service: Fixture, parentID: string, extra: Record<string, 
 }
 
 test("each later turn reports once with its latest answer and wakes an idle parent", async () => {
-  const source = await startService();
+  const source = await shared();
   const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   try {
     source.worker[0] = { text: "First answer" };
@@ -117,12 +120,12 @@ test("each later turn reports once with its latest answer and wakes an idle pare
     expect(await notices(source.client, parent.id, childID)).toHaveLength(3);
   } finally {
     for (const gate of gates) gate.resolve();
-    await source.close();
+    await shared.release(source);
   }
 }, 90_000);
 
 test("sends that settle together produce one native notice with the latest answer", async () => {
-  const service = await startService();
+  const service = await shared();
   try {
     service.worker[0] = { text: "First answer" };
     service.worker[1] = { text: "Answer to first send", delayMs: 1500 };
@@ -147,12 +150,12 @@ test("sends that settle together produce one native notice with the latest answe
     await Bun.sleep(500);
     expect(await notices(service.client, parent.id, childID)).toHaveLength(2);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);
 
 test("a follow-up joining a still-running child is reported by the launch notice only", async () => {
-  const source = await startService();
+  const source = await shared();
   try {
     source.worker[0] = { text: "Slow first answer", delayMs: 1500 };
     source.worker[1] = { text: "Steered answer" };
@@ -173,7 +176,7 @@ test("a follow-up joining a still-running child is reported by the launch notice
     await Bun.sleep(500);
     expect(await notices(source.client, parent.id, childID)).toHaveLength(1);
   } finally {
-    await source.close();
+    await shared.release(source);
   }
 }, 90_000);
 

@@ -1,5 +1,5 @@
-// The archive questions: an idle agent archives without asking, but a
-// local-only archive (a folder that cannot be inspected) always asks its explicit warning.
+// The archive questions: an idle agent archives without asking, even when subagents go with it;
+// running work asks, and a local-only archive (a folder that cannot be inspected) always asks its explicit warning.
 //   nsh test src/features/history/logic/archive-question.test.ts
 import { expect, test } from "nsh/test";
 import { reviewQuestion } from "../../composer/archive";
@@ -8,8 +8,8 @@ import { buildLocalArchiveQuestion, inspectionArchiveQuestion } from "./archive-
 const idle = { sessions: [{ session: { id: "ses_1", title: "One" }, running: false }] };
 
 test("an idle inspection asks nothing; a local one always asks the local-only warning", () => {
-  expect(inspectionArchiveQuestion(["ses_1"], idle)).toBeNull();
-  const local = inspectionArchiveQuestion(["ses_1"], {
+  expect(inspectionArchiveQuestion(idle)).toBeNull();
+  const local = inspectionArchiveQuestion({
     ...idle,
     scope: "local",
     recovery: { available: false, pendingInputUnknownSessionIDs: ["ses_1"] },
@@ -35,21 +35,36 @@ test("the local question names running local work", () => {
 });
 
 test("the composer review asks the local question on a local inspection", () => {
-  const facts = { agents: 1, name: "One", subagents: 0, running: 0 };
-  expect(reviewQuestion({ check: { inspection: idle }, facts })).toBeNull();
-  const local = reviewQuestion({ check: { inspection: { ...idle, scope: "local" } }, facts });
+  expect(reviewQuestion({ check: { inspection: idle } })).toBeNull();
+  const local = reviewQuestion({ check: { inspection: { ...idle, scope: "local" } } });
   expect(local?.title).toBe("Archive local chats only?");
 });
 
-test("the question names running work and the subagents that go with it", () => {
-  expect(inspectionArchiveQuestion(["ses_1"], { sessions: [{ session: { id: "ses_1", title: "X" }, running: true }] })?.message).toBe(
-    "It is still running and will be stopped.",
-  );
-  const tree = (title?: string, running = false) => ({
-    sessions: [{ session: { id: "ses_1", title }, running }, { session: { id: "sub_1" } }, { session: { id: "sub_2" } }],
+test("an inspection with no running work asks nothing, whatever subagents go with it", () => {
+  expect(inspectionArchiveQuestion({ sessions: [{ session: { id: "ses_1" } }, { session: { id: "sub_1" } }, { session: { id: "sub_2" } }] })).toBeNull();
+});
+
+test("the question asks only about running work", () => {
+  expect(inspectionArchiveQuestion({ sessions: [{ session: { id: "ses_1", title: "X" }, running: true }] })).toEqual({
+    title: "Archive session?",
+    message: "This stops the running work. Archive anyway?",
+    confirmLabel: "Archive",
+    cancelLabel: "Cancel",
+    destructive: true,
   });
-  const both = inspectionArchiveQuestion(["ses_1"], tree("Audit", true));
-  expect(both?.title).toBe('Archive "Audit"?');
-  expect(both?.message).toBe("It also archives its 2 subagents. 1 agent is still running and will be stopped.");
-  expect(inspectionArchiveQuestion(["ses_1"], tree())?.title).toBe("Archive this agent?");
+  expect(
+    inspectionArchiveQuestion({
+      sessions: [
+        { session: { id: "ses_1", title: "Audit" }, running: true },
+        { session: { id: "sub_1" } },
+        { session: { id: "sub_2" }, running: true },
+      ],
+    }),
+  ).toEqual({
+    title: "Archive session?",
+    message: "This stops the running work. Archive anyway?",
+    confirmLabel: "Archive",
+    cancelLabel: "Cancel",
+    destructive: true,
+  });
 });

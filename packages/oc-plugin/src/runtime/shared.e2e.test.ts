@@ -841,8 +841,11 @@ test("RPC calls wait for a cold Location's plugins, the server's default Locatio
     await mkdir(cold);
     const call = (location?: { directory: string }) =>
       client.rpc.call({ rpcID: "opencode-improved", method: "test.alpha", input: null, location });
-    expect(await call({ directory: cold })).toEqual({ output: { shared: true } });
-    expect(await call()).toEqual({ output: { shared: true } });
+    // Both Locations are cold: asked together, each waits out its own 5.5 s setup.
+    expect(await Promise.all([call({ directory: cold }), call()])).toEqual([
+      { output: { shared: true } },
+      { output: { shared: true } },
+    ]);
   } finally {
     await service.stop();
     await rm(slow, { recursive: true, force: true });

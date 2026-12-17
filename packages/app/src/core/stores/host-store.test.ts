@@ -523,7 +523,7 @@ describe("actions", () => {
     core.dispose();
   });
 
-  test("answers a permission and a form, which clears Needs input", async () => {
+  test("answers a permission and a form, which clears Needs You", async () => {
     const { core, host } = await ready({ autoReply: false });
     const [request] = host.sessionPermissions(fixtureIds.needsPermission);
     await host.replyPermission(request!, "once");

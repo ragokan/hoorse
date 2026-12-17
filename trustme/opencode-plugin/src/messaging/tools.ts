@@ -2,6 +2,7 @@
 // folders its trustme-agents.json entry lists in messageAgents. The message is posted as an
 // authorless user message (no metadata.trustme.author) starting with "Sent by agent <name>." so
 // the receiving turn knows no person started it. agents.json is read, never written.
+import { isRecord } from "../record";
 import { readFile, realpath } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type { Plugin } from "@opencode/plugin";
@@ -48,9 +49,6 @@ export function resolveTarget(to: string, allowed: readonly string[]): string | 
   return undefined;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 async function mainSessionFor(agentsFile: string, targetDir: string): Promise<string | undefined> {
   let parsed: unknown;
   try {
@@ -58,11 +56,11 @@ async function mainSessionFor(agentsFile: string, targetDir: string): Promise<st
   } catch {
     throw new Error("The agents list couldn't be read.");
   }
-  if (!isObject(parsed) || !isObject(parsed.agents)) return undefined;
+  if (!isRecord(parsed) || !isRecord(parsed.agents)) return undefined;
   const wanted = await canonical(targetDir);
   for (const [dir, entry] of Object.entries(parsed.agents)) {
     if ((await canonical(dir)) !== wanted) continue;
-    if (!isObject(entry)) return undefined;
+    if (!isRecord(entry)) return undefined;
     const sessionID = entry.mainSessionId;
     return typeof sessionID === "string" && sessionID.length > 0 && sessionID.length <= 256
       ? sessionID
@@ -100,7 +98,7 @@ export function createMessagingTools(ctx: Plugin.Context, options: TrustmeToolsO
       "Send a message to another agent's main conversation. Only agents this one is allowed to reach are accepted. The message starts an authorless turn in that agent's main session; it is not from a person.",
     input: schema as unknown as Info["input"],
     async execute(rawInput: unknown, _context: ToolContext) {
-      if (!isObject(rawInput)) throw new Error("Give to (an agent name or folder) and text.");
+      if (!isRecord(rawInput)) throw new Error("Give to (an agent name or folder) and text.");
       const to = rawInput.to;
       const text = rawInput.text;
       if (typeof to !== "string" || to.trim() === "" || to.length > MAX_TO)

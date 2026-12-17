@@ -1,8 +1,8 @@
-// The Work card's cross-feature seams: opening a repository and navigating to a need's session.
+// The Work card's cross-feature seams: opening a repository and jumping to a need.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §6
 import { openUrl } from "nsh";
 import type { CheckoutState } from "@hoorse/protocol/work";
-import { navigate, openSessionInSidePanel, type SidePanelScope } from "../../app";
+import { openSessionInSidePanel, type SidePanelScope } from "../../app";
 import { openRepository } from "./open-repository";
 import { jumpToMessage, scrollStreamToEnd, type JumpTarget } from "../timeline";
 import type { Need } from "./needs";
@@ -29,13 +29,7 @@ export function openRepositoryUrl(url: string | null | undefined): void {
   void openUrl(url).catch(() => undefined);
 }
 
-/** Opens a descendant session (in the side panel when one is open, else the route) and jumps to its message. */
-async function jumpToDescendant(target: JumpTarget): Promise<void> {
-  openSessionInSidePanel({ hostId: target.hostId, sessionId: target.sessionId });
-  await jumpToMessage(target);
-}
-
-/** Follows a need's jump: this session's message jumps; a descendant's opens that session then jumps; the dock scrolls to the end; a session opens it. */
+/** Follows a need's jump: the session's message jumps; the dock scrolls to the end; a subagent's opens that session. */
 export function jumpToNeed(hostId: string, cardSessionId: string, need: Need): void {
   const jump = need.jump;
   if (jump.kind === "dock") {
@@ -43,19 +37,10 @@ export function jumpToNeed(hostId: string, cardSessionId: string, need: Need): v
     return;
   }
   if (jump.kind === "session") {
-    // A native descendant's need: open it where the card lives (the side panel when one is open).
+    // A subagent's pending input: open it where the card lives (the side panel when one is open).
     openSessionInSidePanel({ hostId, sessionId: jump.sessionID });
     return;
   }
   const target: JumpTarget = { hostId, sessionId: jump.sessionID, messageID: jump.messageID, ...(jump.callID ? { callID: jump.callID } : {}) };
-  if (jump.sessionID !== cardSessionId) {
-    void jumpToDescendant(target);
-    return;
-  }
   void jumpToMessage(target);
-}
-
-/** Opens a session from the route (used when no side panel is open). */
-export function openSession(hostId: string, sessionId: string): void {
-  navigate({ kind: "session", hostId, sessionId });
 }

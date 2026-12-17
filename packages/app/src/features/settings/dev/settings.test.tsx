@@ -383,6 +383,36 @@ test("Appearance: sizes commit on Return, clamped; junk goes back", async () => 
   app.dispose();
 });
 
+test("Appearance: the Work card size follows the Code size row, 16 on the Mac, clamped to 12 to 21 and saved", async () => {
+  const app = await open(ENTRY, at("appearance"));
+  await app.waitFor("id:appearance-work-size");
+  expect(app.shows("text:Work card size")).toBe(true);
+  expect(app.shows("text:Used for the Work card: needs, links and repositories")).toBe(true);
+  // It sits right after Code size, before Font weight.
+  const y = (id: string) => app.layout(id)?.y ?? 0;
+  expect(y("id:appearance-work-size-row")).toBeGreaterThan(y("id:appearance-code-size-row"));
+  expect(y("id:appearance-work-size-row")).toBeLessThan(y("id:appearance-weight-row"));
+  expect(app.value("id:appearance-work-size")).toBe("16");
+  await app.clear("id:appearance-work-size");
+  await app.type("id:appearance-work-size", "30");
+  await app.submit("id:appearance-work-size");
+  await app.waitUntil(() => app.value("id:appearance-work-size") === "21");
+  await app.waitUntil(() => settings(app).workFontSize === 21);
+  await app.clear("id:appearance-work-size");
+  await app.type("id:appearance-work-size", "8");
+  await app.submit("id:appearance-work-size");
+  await app.waitUntil(() => settings(app).workFontSize === 12);
+  // The other sizes did not move.
+  expect(app.value("id:appearance-ui-size")).toBe("15");
+  expect(app.value("id:appearance-code-size")).toBe("15");
+  app.dispose();
+  // The phone's default is 15.
+  const phone = await open(ENTRY, { ...at("appearance"), platform: "android" });
+  await phone.waitFor("id:appearance-work-size");
+  expect(phone.value("id:appearance-work-size")).toBe("15");
+  phone.dispose();
+});
+
 test("Appearance: a comma decimal separator enters half sizes in the size fields", async () => {
   const app = await open(ENTRY, at("appearance"));
   await app.waitFor("id:appearance-preview-diff");
@@ -674,9 +704,11 @@ test("phone: the root is the list of islands; a page pushes over it and Back ret
   await app.press("id:settings-section-appearance");
   await app.waitFor("id:settings-appearance");
   expect(app.count("id:settings-section-general")).toBe(0);
-  // No bundled fonts on the phone: it draws the system font, so there is no font choice to show.
-  expect(app.count("id:appearance-ui-font-row")).toBe(0);
-  expect(app.count("id:appearance-code-font-row")).toBe(0);
+  // Android ships the bundled fonts: the font rows show with the Default label "System".
+  expect(app.count("id:appearance-ui-font-row")).toBe(1);
+  expect(app.count("id:appearance-code-font-row")).toBe(1);
+  expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: System");
+  expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: System");
   expect(app.shows("id:appearance-ui-size-row")).toBe(true);
   // The chat column is the whole phone width: the wide-layout Chat width row is hidden on compact.
   expect(app.count("id:appearance-chat-width-row")).toBe(0);

@@ -54,6 +54,8 @@ export interface ComposerProps {
   writable?: () => boolean;
   /** Registers this composer's file-drop sink with the session's drop zone (null on unmount). */
   registerDropSink?: (sink: FileDropSink | null) => void;
+  /** The session's tasks show in the Work column (a wide window): the pill row leaves them out. */
+  tasksInWork?: () => boolean;
 }
 
 /** The session composer. A different host or session makes a new one (with that session's draft). */
@@ -73,6 +75,7 @@ export function Composer(props: ComposerProps) {
           inlineCapacity={props.inlineCapacity}
           writable={props.writable}
           registerDropSink={props.registerDropSink}
+          tasksInWork={props.tasksInWork}
         />
       )}
     </Each>
@@ -202,6 +205,7 @@ function SessionComposer(props: ComposerProps) {
   const completions = createCompletions({
     host,
     directory,
+    sessionId,
     onClientCommand: clientCommand,
     canExecuteClientCommand: () => writable() && !clientCommandPending(),
     text: () => draft.text(),
@@ -360,9 +364,6 @@ function SessionComposer(props: ComposerProps) {
       getText: () => untracked(draft.text),
       replaceText: (text) => input?.replace(text),
       focus: () => input?.focus(),
-      // The empty session's Attach a file row: the attach menu's Upload file, picker and all.
-      attachFile: () => attachments.menu.find((item) => item.id === "file")?.onSelect(),
-      openModelPicker: () => controls.model.setModelPickerOpen(true),
     }),
   );
   cleanup(
@@ -408,6 +409,7 @@ function SessionComposer(props: ComposerProps) {
           backgroundMovePending={pending() === "Moving to background"}
           onMoveToBackground={moveToBackground}
           onVisibleChange={(visible) => props.onTracksChange?.(visible)}
+          tasksInWork={props.tasksInWork}
         />
       </If>
       {/* Over the pill rail (z-10), so the completion list rising out of the input covers the pills as the

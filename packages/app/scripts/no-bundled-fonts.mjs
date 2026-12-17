@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Adds the `hoorse-no-bundled-fonts` resolve condition to an nsh.json, in place: with it package.json's
 // `#bundled-font-files` import resolves to src/ui/appearance/font-files-none.ts, so the build imports no font file and
-// ships none (the iOS and Android apps draw the system font). scripts/package-mobile.sh runs it on its target's mirror.
+// ships none (the iOS app draws the system font). scripts/package-mobile.sh runs it on an iOS target's mirror.
 //   node scripts/no-bundled-fonts.mjs <nsh.json>
 //   node --test scripts/no-bundled-fonts.test.mjs
 import { readFileSync, writeFileSync } from "node:fs";

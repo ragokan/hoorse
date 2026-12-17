@@ -11,7 +11,7 @@ const OPEN = "agent-list";
 const CLOSED = "agent";
 
 async function launch(route: unknown): Promise<App> {
-  const app = await open(ENTRY, { ...PHONE, storage: { [ROUTE_KEY]: JSON.stringify(route) } });
+  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: { [ROUTE_KEY]: JSON.stringify(route) } });
   await app.waitFor("id:launch-cover", { state: "gone" });
   return app;
 }
@@ -117,7 +117,7 @@ test("after several sidebar switches, one Back from the root list leaves; the ro
 
 test("Back closes the cold-start drawer, then leaves from the new-session composer", async () => {
   // No stored route: the app starts on New session, a non-session screen at the root of the route history.
-  const app = await open(ENTRY, { ...PHONE, storage: {} });
+  const app = await open(ENTRY, { clock: {}, ...PHONE, storage: {} });
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitUntil(() => drawer(app) === OPEN);
   await app.back();

@@ -3,7 +3,7 @@ import { View, type Edges, type JSX, type StyleProp, type ViewStyle } from "nsh"
 import { isCompact } from "../../../app";
 import {
   cx,
-  BAR_HEIGHT,
+  TOUCH_TARGET,
   Icon,
   IconButton,
   iconButtonFrameSize,
@@ -20,8 +20,8 @@ export const FOLDER_TREE_ICON_SIZE = 16;
 export const FOLDER_TREE_LOADING_ICON_SIZE = 14;
 /** FOLDER_PANE_TRAILING_GLYPH_RAIL: SPACING[2]. */
 export const FOLDER_PANE_TRAILING_GLYPH_RAIL = 8;
-/** `BAR_HEIGHT`: a toolbar is one touch target tall, as tall as the header above it. */
-const PANE_TOOLBAR_HEIGHT_CLASS = `h-[${BAR_HEIGHT}px]`;
+/** `TOUCH_TARGET`: a toolbar is one touch target tall, as tall as the header above it. */
+const PANE_TOOLBAR_HEIGHT_CLASS = `h-[${TOUCH_TARGET}px]`;
 
 /** paneContentToolbarIconSize(isCompact): a toolbar glyph, 14 with a pointer, 20 touch-sized. Reactive. */
 export function paneContentToolbarIconSize(): number {

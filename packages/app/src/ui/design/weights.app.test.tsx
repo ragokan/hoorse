@@ -19,7 +19,7 @@ async function page(offset: number): Promise<App> {
 }
 
 const weightOf = (app: App, selector: string) => app.spanStyle(selector).fontWeight;
-const clamp = (n: number) => Math.min(800, Math.max(300, n));
+const clamp = (n: number) => Math.min(600, Math.max(300, n));
 
 for (const offset of OFFSETS) {
   test(`offset ${offset}: UI text, content, Markdown and code move by the offset`, async () => {
@@ -42,7 +42,7 @@ for (const offset of OFFSETS) {
       medium: clamp(500 + offset),
       bold: clamp(600 + offset),
       mono: clamp(400 + offset),
-      monoBold: clamp(650 + offset),
+      monoBold: clamp(600 + offset),
       heading: clamp(600 + offset),
       strong: clamp(600 + offset),
       inlineCode: clamp(400 + offset),
@@ -56,6 +56,6 @@ test("at offset 0 every text draws the weight it drew before the setting existed
   const app = await page(0);
   expect(weightOf(app, "text:Plain page text")).toBe(400);
   expect(weightOf(app, "text:Normal text")).toBe(350);
-  expect(weightOf(app, "text:Mono bold text")).toBe(650);
+  expect(weightOf(app, "text:Mono bold text")).toBe(600);
   app.dispose();
 });

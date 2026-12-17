@@ -71,8 +71,9 @@ under its root session's name: the daemon walks `parentID` to the top of the anc
 that cannot be read ends the walk where it is, so a child whose parent is gone is its own root), and
 the desktop does the same over its catalog. The push and the desktop notification name that root,
 pressing it opens the root, and a client focused on the root or the child silences it. The root's
-[Work card](work-card.md) lists the request with a jump to the child. A root's own requests are
-unchanged. An escalation creates a parent form and notifies there. Global forms do not notify.
+[Work card](work-card.md) lists the request under the child's title with a jump to the child, and the
+sidebar rolls it up into the root's row. A root's own requests are unchanged. An escalation creates a
+parent form and notifies there. Global forms do not notify.
 [Presentation state](agent-lifecycle.md#presentation-state) uses the same rule without changing
 native pending forms.
 
@@ -89,9 +90,9 @@ activity and a Side chat tab's unread dot leave out a session's unread completio
 unarchived catalog descendant is busy or retrying, or owns a running job of any kind: shell, Code
 Mode, subagent launch or media. OpenCode wakes the session when that work reports, so the completion
 counts once, after its last turn; the sidebar shows Waiting meanwhile. The dock does not count a
-nested child's unread or its needs_user item, but still counts its human input and usage limit. A
-child's needs_user item stays on its own row and in its Work card; it does not move its parent's row or
-the sidebar's status groups. Needs input, failure and
+nested child's unread, but still counts its human input and usage limit. A needs_user item in a
+subagent's record counts nowhere (a subagent has no Work card to dismiss it from): not its own row, its
+parent's row, the sidebar's status groups or the dock. Needs You, failure and
 usage limit count at once. The phone app icon carries no badge, and the app shows no in-app
 completion banner. See [`readSettledActivities`](../packages/app/src/core/model/status.ts).
 
@@ -176,19 +177,18 @@ so receipt-only failures do not revoke tokens.
 Enhanced push security uses `daemon.push.expoAccessToken` or `HOORSE_EXPO_ACCESS_TOKEN`.
 Configuration takes effect when the daemon starts; follow [release restart rules](../UPDATE.md#deployment-execution).
 
-## Needs you
+## Needs You
 
 A `needs_user` item that appears in a session's [Work card](work-card.md) pushes once, titled
-"Needs you", with the session's name as the body and nothing from the item's own text, as for any
+"Needs You", with the session's name as the body and nothing from the item's own text, as for any
 other event. The daemon reads items from the native `session.metadata.updated` events and the
 catch-up inventory. A session's items present when the daemon first sees it never notify, and an item
 notifies once however often its record is rewritten. Only a root session's own items push. A
-subagent's item (a session with a `parentID`, whose parent is not proved missing) never does: it
-waits in its root session's Work card, which lists its descendants' items with the subagent named,
-and the sidebar shows the root as needing input. `needs_user` is non-blocking by definition, so
-a subagent that must stop for a person uses the question tool (its parent agent answers it or
-escalates to the user, with no push from the child) or raises a permission request (one push, named
-for the root). The audience and the presence rules are the
+subagent's item (a session with a `parentID`, whose parent is not proved missing) never does. A subagent
+has no `needs_user` tool, so it files none; one filed before stays in its record, unpaged and
+unlisted. A subagent that must stop for a person uses the question tool (its parent agent answers it
+or escalates to the user, with no push from the child) or raises a permission request (one push,
+named for the root). The audience and the presence rules are the
 completion push's: a recently active client focused on the session suppresses the push.
 
 ## Presence

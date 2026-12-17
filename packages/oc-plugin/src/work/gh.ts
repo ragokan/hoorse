@@ -1,3 +1,4 @@
+import { spawnCapture } from "./spawn.js";
 import type { GhStatus, LinkKind, LinkStateName } from "./shared.js";
 
 export interface GhFailure {
@@ -29,16 +30,6 @@ function failure(reason: GhFailure["reason"], message: string, stdout?: string):
   return { ok: false, reason, message, ...(stdout?.trim() ? { stdout } : {}) };
 }
 
-function isMissing(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const code = (error as { code?: unknown }).code;
-  return code === "ENOENT" || (error instanceof Error && /ENOENT/.test(error.message));
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function classify(stderr: string, code: number, stdout: string): GhFailure {
   const lower = stderr.toLowerCase();
   if (lower.includes("not logged in") || lower.includes("gh auth login"))
@@ -55,66 +46,25 @@ export async function runGh(
   opts: { cwd?: string; signal?: AbortSignal; timeoutMs?: number; input?: string } = {},
 ): Promise<GhOk<string> | GhFailure> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  let proc: ReturnType<typeof Bun.spawn>;
-  try {
-    proc = Bun.spawn(["gh", ...args], {
-      cwd: opts.cwd,
-      env: {
-        ...process.env,
-        GH_PROMPT_DISABLED: "1",
-        NO_COLOR: "1",
-        GH_NO_UPDATE_NOTIFIER: "1",
-        GH_PAGER: "cat",
-      },
-      stdin: opts.input === undefined ? "ignore" : new TextEncoder().encode(opts.input),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-  } catch (error) {
-    if (isMissing(error)) return failure("missing", "gh isn't installed on this host");
-    return failure("failed", errorMessage(error));
-  }
-  const controller = new AbortController();
-  const stop = () => {
-    try {
-      proc.kill();
-    } catch {
-      // Already gone.
-    }
-  };
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onCallerAbort = () => controller.abort();
-  if (opts.signal?.aborted) controller.abort();
-  else opts.signal?.addEventListener("abort", onCallerAbort, { once: true });
-  controller.signal.addEventListener("abort", stop, { once: true });
-  const stopped = new Promise<"stopped">((resolve) => {
-    if (controller.signal.aborted) resolve("stopped");
-    else controller.signal.addEventListener("abort", () => resolve("stopped"), { once: true });
+  const result = await spawnCapture(["gh", ...args], {
+    cwd: opts.cwd,
+    env: { GH_PROMPT_DISABLED: "1", NO_COLOR: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_PAGER: "cat" },
+    stdin: opts.input === undefined ? "ignore" : new TextEncoder().encode(opts.input),
+    signal: opts.signal,
+    timeoutMs,
   });
-  try {
-    const settled = await Promise.race([
-      Promise.all([
-        new Response(proc.stdout as ReadableStream).text(),
-        new Response(proc.stderr as ReadableStream).text(),
-        proc.exited,
-      ]),
-      stopped,
-    ]);
-    if (settled === "stopped") {
-      if (opts.signal?.aborted) return failure("failed", "gh was cancelled");
+  switch (result.kind) {
+    case "missing":
+      return failure("missing", "gh isn't installed on this host");
+    case "cancelled":
+      return failure("failed", "gh was cancelled");
+    case "timeout":
       return failure("failed", `gh timed out after ${timeoutMs}ms`);
-    }
-    const [stdout, stderr, code] = settled;
-    if (code === 0) return { ok: true, value: stdout };
-    return classify(stderr, code ?? 1, stdout);
-  } catch (error) {
-    if (isMissing(error)) return failure("missing", "gh isn't installed on this host");
-    if (controller.signal.aborted && !opts.signal?.aborted)
-      return failure("failed", `gh timed out after ${timeoutMs}ms`);
-    return failure("failed", errorMessage(error));
-  } finally {
-    clearTimeout(timer);
-    opts.signal?.removeEventListener("abort", onCallerAbort);
+    case "error":
+      return failure("failed", result.message);
+    case "exited":
+      if (result.code === 0) return { ok: true, value: result.stdout };
+      return classify(result.stderr, result.code, result.stdout);
   }
 }
 

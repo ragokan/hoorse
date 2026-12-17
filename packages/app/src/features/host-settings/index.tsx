@@ -8,14 +8,6 @@ import { McpPage } from "./mcp";
 import { ModelsPage } from "./models";
 import { ProjectsPage } from "./projects";
 
-export { DevicesPage } from "./devices";
-export { ModelsPage } from "./models";
-export { ProjectsPage } from "./projects";
-export { McpPage } from "./mcp";
-export { LogsPage } from "./logs";
-export { OpenCodeServiceSection } from "./opencode-section";
-export { SettingsWriteScope, useSettingsWritesAllowed } from "./shared";
-
 let removers: (() => void)[] | null = null;
 
 /** Fills the Host pages (Projects, Models, MCP servers, Devices) and the Logs page. Returns a remover. */

@@ -41,6 +41,7 @@ import type {
   SessionInfo,
   StoredFileAttachment,
 } from "../types";
+import { fixtureTokens } from "./builders";
 import { FIXTURE_CONTROL, FIXTURE_HOME, type FixtureSnapshot } from "./data";
 import { FakeGit, FakeGitError } from "./fake-git";
 import { MESSAGE_CHUNK_LIMIT, MESSAGE_CONTENT_LIMIT } from "../model/message-index";
@@ -1473,17 +1474,27 @@ export class FakeTransport implements HostTransport {
       this.backgrounded.push(sessionID);
       // OpenCode settles each running foreground shell as completed with status "running" and
       // its shell ID, so the row reads "Shell · Backgrounded" while the job keeps going.
+      // A Code Mode script that runs as a job (`metadata.background`) settles as completed with its job's ID.
       const current = this.timelines.get(sessionID)?.messages.findLast((message) => message.type === "assistant" && !message.time.completed);
       if (current?.type === "assistant") {
         for (const part of current.content) {
-          if (part.type !== "tool" || part.name !== "shell" || part.state.status !== "running" || typeof part.state.metadata?.shellID !== "string") continue;
-          const shellID = part.state.metadata.shellID;
-          this.emit("session.tool.success", {
-            sessionID, assistantMessageID: current.id, id: part.id,
-            content: [{ type: "text", text: `Command moved to the background (shell ID: ${shellID}).` }],
-            metadata: { ...part.state.metadata, status: "running", shellID },
-            executed: true,
-          });
+          if (part.type !== "tool" || part.state.status !== "running") continue;
+          const at = { sessionID, assistantMessageID: current.id, id: part.id, executed: true };
+          if (part.name === "shell" && typeof part.state.metadata?.shellID === "string") {
+            const shellID = part.state.metadata.shellID;
+            this.emit("session.tool.success", {
+              ...at,
+              content: [{ type: "text", text: `Command moved to the background (shell ID: ${shellID}).` }],
+              metadata: { ...part.state.metadata, status: "running", shellID },
+            });
+          } else if (part.name === "execute" && part.state.metadata?.background === true) {
+            const jobID = `cm_fx_${part.id}`;
+            this.emit("session.tool.success", {
+              ...at,
+              content: [{ type: "text", text: `Script ${jobID} is still running after 2 minutes and moved to the background. Its result will arrive as a <background-result> message, even after you end your turn. Do other work or end your turn; don't poll or run it again.` }],
+              metadata: { jobID, truncated: false },
+            });
+          }
         }
       }
       return empty();
@@ -1820,7 +1831,7 @@ export class FakeTransport implements HostTransport {
       agent: body.agent ?? "build",
       model: body.model ?? { providerID: "anthropic", id: "claude-sonnet-5-5" },
       cost: 0,
-      tokens: {},
+      tokens: fixtureTokens(),
       time: { created: now, updated: now },
       ...(body.title ? { title: body.title } : {}),
       location: { directory },

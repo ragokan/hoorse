@@ -4,7 +4,7 @@ import { expect, open, test } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
 
 const ENTRY = "./Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const at = (storage: Record<string, string> = {}) => ({ ...WINDOW, storage });
 const ROUTE = "@hoorse:dev/automations-route";
 

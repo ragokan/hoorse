@@ -37,7 +37,7 @@ function launcherDirectory(host: HostStore, session: SessionInfo): string {
 }
 
 /**
- * archiveClientSession: inspect, ask when work stops or subagents go with it, archive. /exit stays
+ * archiveClientSession: inspect, ask only when running work would stop, archive. /exit stays
  * pending until the archive is done; /clear moves to its fresh draft at acceptance and reports a
  * later failure as a toast.
  */

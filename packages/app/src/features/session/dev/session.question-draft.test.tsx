@@ -13,8 +13,8 @@ const FORMS_RECORD_KEY = "@hoorse:dev/session-forms-record";
 const SIDEBAR_KEY = "@hoorse:dev/session-sidebar";
 const FORMS_EXTERNAL_KEY = "@hoorse:dev/session-forms-external";
 const LAST_ROUTE_KEY = "@hoorse:app/last-route";
-const MAC = { platform: "macos" as const, width: 1280, height: 900 };
-const ANDROID = { platform: "android" as const, width: 390, height: 844, safeArea: { top: 24, bottom: 24 } };
+const MAC = { platform: "macos" as const, width: 1280, height: 900, clock: {} };
+const ANDROID = { platform: "android" as const, width: 390, height: 844, safeArea: { top: 24, bottom: 24 }, clock: {} };
 /** Nine other fixture chats (past any screen retention). */
 const DETOURS = [
   fixtureIds.working,

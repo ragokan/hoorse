@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootstrapInstance, parseBootstrapArgs, type BootstrapOptions } from "./bootstrap";
+import { UsageError } from "./lib";
 
 const GENERATOR = `// Minimal stand-in for trustme/instance/config.ts with the same exported surface.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -154,6 +155,34 @@ describe("trustme instance bootstrap", () => {
     expect(options.opencode).toBe("/Users/alex/.opencode/bin/opencode");
     expect(options.poolKeySource).toBe("/Users/alex/.cc-proxy/secrets/remote-key");
     expect(options.dryRun).toBe(true);
+  });
+
+  test("defaults --opencode to the build a machine marker names; an explicit flag wins", () => {
+    const home = mkdtempSync(join(tmpdir(), "trustme-marker-"));
+    try {
+      const dir = join(home, ".opencode-aot/build-1");
+      const build = join(dir, "opencode");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(build, "#!/bin/sh\n", { mode: 0o755 });
+      const installed = join(home, ".opencode/bin/opencode");
+      expect(parseBootstrapArgs([], home).opencode).toBe(installed);
+
+      const active = join(home, ".opencode-aot/active");
+      mkdirSync(active, { recursive: true });
+      // Another service's marker does not move this instance.
+      writeFileSync(join(active, "com.ragokan.opencode-service"), "/nonexistent/opencode\n");
+      expect(parseBootstrapArgs([], home).opencode).toBe(installed);
+
+      writeFileSync(join(active, "com.ragokan.trustme-opencode"), build + "\n");
+      expect(parseBootstrapArgs([], home).opencode).toBe(build);
+      expect(parseBootstrapArgs(["--opencode", "/opt/oc"], home).opencode).toBe("/opt/oc");
+
+      // A marker naming a missing build is an error, never a silent fall back to the installed binary.
+      rmSync(build);
+      expect(() => parseBootstrapArgs([], home)).toThrow(UsageError);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   test("--dry-run prints the plan and writes nothing", async () => {

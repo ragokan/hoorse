@@ -11,7 +11,7 @@
 //
 // Exit codes: 0 ok, 1 failed, 2 usage, 3 refused (files changed while the daemon is running, or a
 // password hash exists without its plain file).
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   Args,
@@ -26,12 +26,16 @@ import {
   bootout,
   emitResult,
   ensurePrivateDir,
+  errorMessage,
   expandHome,
   fail,
   homeDir,
+  isRecord,
   isRunning,
   readJsonFile,
+  sameMode,
   uid,
+  verbLine,
   waitUntil,
   writePrivateFile,
 } from "./lib";
@@ -208,10 +212,6 @@ export interface DaemonConfig {
   [key: string]: unknown;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Canonical JSON (sorted keys) for comparing without depending on key order. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -237,15 +237,6 @@ function verifyPassword(password: string, hash: string): boolean {
     return Bun.password.verifySync(Buffer.from(password).subarray(0, 72), hash, "bcrypt");
   } catch {
     // A malformed or truncated hash never verifies.
-    return false;
-  }
-}
-
-function sameMode(path: string, mode: number): boolean {
-  try {
-    return (statSync(path).mode & 0o777) === mode;
-  } catch {
-    // A missing file is a difference the caller reports.
     return false;
   }
 }
@@ -394,13 +385,6 @@ function writeDaemonFiles(plan: DaemonPlan): void {
   plan.differences = lines;
 }
 
-function verbLine(line: string): string {
-  if (line.startsWith("missing ")) return `write ${line.slice(8)}`;
-  if (line.startsWith("differs ")) return `rewrite ${line.slice(8)}`;
-  if (line.startsWith("mode ")) return `chmod 0600 ${line.split(" ")[1]}`;
-  return line;
-}
-
 function planSummary(
   options: DaemonOptions,
   plan: DaemonPlan,
@@ -529,7 +513,7 @@ if (import.meta.main) {
       fail(error.message);
       process.exit(EXIT_USAGE);
     }
-    fail(`daemon: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`daemon: ${errorMessage(error)}`);
     process.exit(EXIT_FAIL);
   }
 }

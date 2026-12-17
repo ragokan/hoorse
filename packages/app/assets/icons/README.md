@@ -9,7 +9,7 @@
 - `custom/opendesign.svg` is OpenDesign's own mark, `/favicon.svg` from
   [open-design.ai](https://open-design.ai) (read 2026-12-08). The project's files are Apache-2.0;
   "OpenDesign" and its logo belong to the project's owners.
-- `custom/gateway.svg` is the AI Gateway's mark (providers `gomodel` and `bifrost`, or any provider named "AI Gateway"): a glyph drawn for
+- `custom/gateway.svg` is the AI Gateway's mark (providers `aigateway`, `gomodel` and `bifrost`, or any provider named "AI Gateway"): a glyph drawn for
   the app, one input fanning out to three outputs, stroked like the Lucide icons. It has no outside source.
 - `files/`: the Material file icons, toned by OKLab desaturation, picked by `src/ui/icons/file-icon-registry.ts`.
   See [file icons](../../../../docs/file-icons.md) for maintenance rules.

@@ -14,7 +14,7 @@ const PROMPT = "Check the transcript ends at this prompt.";
 const last = (app: App, selector: string) => `${selector} >> nth=${app.count(selector) - 1}`;
 
 function openTranscript(): Promise<App> {
-  return open("./StreamFollowEntry.tsx", { platform: "macos", width: 1470, height: 900, storage: { [ROUTE]: SESSION } });
+  return open("./StreamFollowEntry.tsx", { platform: "macos", width: 1470, height: 900, clock: {}, storage: { [ROUTE]: SESSION } });
 }
 
 /** How far the last view `selector` names ends above (positive) or below (negative) the list's bottom edge. */

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { startService } from "./fixture-service.js";
+import type { Fixture } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
@@ -14,8 +15,10 @@ import {
   settled,
 } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
 async function launchNotifying(
-  service: Awaited<ReturnType<typeof startService>>,
+  service: Fixture,
   parentID: string,
   description: string,
   extra: Record<string, unknown> = {},
@@ -36,7 +39,7 @@ async function launchNotifying(
 }
 
 function send(
-  service: Awaited<ReturnType<typeof startService>>,
+  service: Fixture,
   parentID: string,
   sessionID: string,
   prompt: string,
@@ -46,7 +49,7 @@ function send(
 }
 
 test("a follow-up turn that fails or is cancelled reports its own outcome once", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchNotifying(service, parent.id, "Outcome child");
@@ -85,12 +88,12 @@ test("a follow-up turn that fails or is cancelled reports its own outcome once",
       expect(found.at(-1)!.text).toContain("Recovered answer");
     });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("a child reports follow-ups and status reads its latest answer", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchNotifying(service, parent.id, "Follow-up");
@@ -108,12 +111,12 @@ test("a child reports follow-ups and status reads its latest answer", async () =
       ),
     ).toMatchObject({ running: false, output: `${child.title} second` });
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("a follow-up joined by a native continuation job is reported once", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchNotifying(service, parent.id, "Joined child");
@@ -144,12 +147,12 @@ test("a follow-up joined by a native continuation job is reported once", async (
     expect(found).toHaveLength(2);
     expect(found.at(-1)!.text).toContain("Joined answer");
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);
 
 test("archiving the parent retires an open follow-up turn instead of waking it", async () => {
-  const service = await startService({ subagentDepth: 1 });
+  const service = await shared({ subagentDepth: 1 });
   try {
     const parent = await rootSession(service);
     const child = await launchNotifying(service, parent.id, "Retired follow-up");
@@ -168,6 +171,6 @@ test("archiving the parent retires an open follow-up turn instead of waking it",
     // Native's own cancelled report for an interrupted job may start at most the one wake.
     expect(modelRequests(service, "scripted") - turns).toBeLessThanOrEqual(1);
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 90_000);

@@ -5,8 +5,6 @@ export interface BuildTrustmeWebOptions {
   appDir?: string;
   /** Environment for the nsh child process (default process.env). */
   env?: Record<string, string | undefined>;
-  /** "ready" skips rewriting nsh.json (the caller already applied the Trustme manifest). */
-  manifest?: "ready" | "swap";
 }
 
 export interface TrustmeWebManifest {

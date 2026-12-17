@@ -8,18 +8,13 @@ export function isNativeError(error: unknown, ...tags: readonly string[]) {
   return isRecord(error) && typeof error._tag === "string" && tags.includes(error._tag);
 }
 
-/** The session does not exist (any longer): deleted, or never created. */
+/**
+ * The session does not exist (any longer): deleted, or never created. The HTTP client and, since
+ * OpenCode 2.6.0, the plugin Context's Promise methods (`ctx.session.get` and its siblings) both
+ * raise this tag.
+ */
 export function isSessionNotFound(error: unknown) {
   return isNativeError(error, "SessionNotFoundError");
-}
-
-/**
- * The plugin Context (`ctx.session.get` and its siblings) raises the in-process service's errors
- * under a dotted tag: `Session.NotFoundError` where the HTTP client raises `SessionNotFoundError`.
- * A read through the Context must test this tag; `isSessionNotFound` never matches it.
- */
-export function isContextSessionNotFound(error: unknown) {
-  return isNativeError(error, "Session.NotFoundError");
 }
 
 /** `.catch(missingSession)`: a missing session reads as `undefined`, every other failure rethrows. */

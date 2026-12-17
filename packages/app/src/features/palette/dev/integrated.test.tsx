@@ -11,10 +11,10 @@ import { warmUp } from "../../../testing/warm-up";
 import { commandCenterTabHitSlop } from "../ui/CommandCenter";
 
 const FIXTURE_APP = "../../../../dev/FixtureApp.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const ENTRY = "./Entry.tsx";
-const ANDROID = { platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
-const IPAD_LANDSCAPE = { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
+const ANDROID = { clock: {}, platform: "android" as const, width: 412, height: 915, safeArea: { top: 24, bottom: 24 } };
+const IPAD_LANDSCAPE = { clock: {}, platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } };
 const NEW_SESSION_ROW = "id:command-center-result-root:new-session";
 
 await warmUp(FIXTURE_APP, WINDOW);
@@ -350,7 +350,7 @@ test("Android phone: the compact Command Center keeps its No matches line when t
 
 test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via slop on the Mac", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    const app = await open(ENTRY, { platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
+    const app = await open(ENTRY, { clock: {}, platform: "android" as const, width, height, safeArea: { top: 24, bottom: 24 } });
     await openPalette(app);
     for (const id of ["command-center-tab-all", "command-center-tab-workspaces", "command-center-tab-actions"]) {
       expect(app.layout(`id:${id}`)!.width).toBeGreaterThanOrEqual(44);
@@ -358,7 +358,7 @@ test("Command Center tabs: All is at least 44 wide on a phone and reaches 28 via
     expect(commandCenterTabHitSlop("touch")).toBeUndefined();
     app.dispose();
   }
-  const mac = await open(ENTRY, { platform: "macos" as const, width: 1280, height: 800 });
+  const mac = await open(ENTRY, { clock: {}, platform: "macos" as const, width: 1280, height: 800 });
   await openPalette(mac);
   const all = mac.layout("id:command-center-tab-all")!;
   expect(all.width).toBe(22);

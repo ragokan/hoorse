@@ -10,7 +10,7 @@ const state = (app: { texts(): string[] }) => app.texts().find((t) => t.startsWi
 const finds = (app: { texts(): string[] }) => /finds:(\S*)/.exec(state(app))?.[1] ?? "";
 
 test("⌘F goes to the focused pane: the chat or the side panel's tab", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:chat-surface");
   await app.waitUntil(() => state(app).startsWith("focus:chat open:false"));
   // A click on plain content (not a control): a touch down and up.
@@ -79,7 +79,7 @@ test("⌘F goes to the focused pane: the chat or the side panel's tab", async ()
   app.dispose();
 });
 test("a click on a control moves the focus too, and ⌘F follows", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:chat-surface");
   await app.press("id:open-viewer");
   await app.waitFor("id:viewer-button");
@@ -95,7 +95,7 @@ test("a click on a control moves the focus too, and ⌘F follows", async () => {
 });
 
 test("switching panel tabs keeps recent tabs mounted: local state survives the round trip", async () => {
-  const app = await open(ENTRY, { ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
+  const app = await open(ENTRY, { clock: {}, ...WINDOW, storage: { "@hoorse:app/last-route": SESSION } });
   await app.waitFor("id:chat-surface");
   const presses = () => /pressed:(\d+)/.exec(app.texts().find((t) => t.startsWith("pressed:")) ?? "")?.[1] ?? "";
   await app.press("id:open-viewer");

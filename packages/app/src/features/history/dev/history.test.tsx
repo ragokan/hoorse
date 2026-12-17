@@ -8,7 +8,7 @@ import { resolveEmptyText } from "../ui/HistoryScreen";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
-const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
+const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
 const FILTERS_KEY = "@hoorse:history-filters";
 // The fixture's archived sessions: three top-level ones (newest first: failed, done, old) and an archived subagent whose
 // parent is still active. Subagents are hidden by default, so the summary reads "3 of 4".
@@ -318,7 +318,7 @@ test("at phone width History insets 12, rows keep 4 pt under them, and the box s
 });
 
 test("on an iPad in landscape History keeps the sidebar and the wide list: archived rows, the age filter, no Archive or Status filter, the row menu", async () => {
-  const app = await open(ENTRY, { platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } });
+  const app = await open(ENTRY, { clock: {}, platform: "ios" as const, width: 1194, height: 834, safeArea: { top: 24, bottom: 20 } });
   // The launch cover sits over the sidebar until the app has settled; a press before then lands on it.
   await app.waitFor("id:launch-cover", { state: "gone" });
   await openHistory(app);
@@ -505,7 +505,7 @@ test("Tab walks the rows four stops at a time: select, the row, Delete, the menu
 
 test("on a phone the History host filter rows are 44 pt tall", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    const app = await open(ENTRY, {
+    const app = await open(ENTRY, { clock: {},
       platform: "android" as const,
       width,
       height,

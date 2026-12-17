@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { version } from "../package.json";
 import { precompile } from "@ark/aot/unplugin";
-import { checkBundles } from "./check-arktype-bundle";
+import { launcherStamp } from "hoorse-oc-plugin/launcher-binary";
+import { checkBundles, effectModules } from "./check-arktype-bundle";
 import { COMPILED_EXECUTABLE_AUTOLOAD } from "./compiled-executable";
 import { describeMacSignIdentity, resolveMacSignIdentity } from "./mac-sign-identity.mjs";
 
@@ -30,7 +31,11 @@ const flags = new Set([
   "--aot-harden=bounds-checks",
   "--trustme",
 ]);
-const requestedTargets = requested.filter((arg) => !flags.has(arg));
+// --only=<program> (repeatable) builds just those programs: Trustme's installer builds only claude-launcher.
+const only = requested
+  .filter((arg) => arg.startsWith("--only="))
+  .map((arg) => arg.slice("--only=".length));
+const requestedTargets = requested.filter((arg) => !flags.has(arg) && !arg.startsWith("--only="));
 const hostTarget = `${process.platform}-${process.arch}`;
 const canAot = Bun.semver.satisfies(Bun.version, ">=1.5.0");
 const selected = requestedTargets.length > 0 ? requestedTargets : targets;
@@ -82,6 +87,16 @@ const PROGRAMS = [
     unconditionalTrimOnAot: true,
   },
   {
+    // The plugin's Claude launcher is spawned as its own process on every Claude launch: about 80 ms
+    // of CPU as bun + source, 12 ms as AOT (scripts/bench/process-start.ts). The stamp names the source it is built from; the plugin
+    // runs the launcher from source when the binary's stamp is not its checkout's (launcher-binary.ts).
+    name: "claude-launcher",
+    entry: "packages/oc-plugin/src/accounts/claude/launcher.ts",
+    signIdentifier: "com.ragokan.hoorse.claude-launcher",
+    precompile: true,
+    unconditionalTrimOnAot: true,
+  },
+  {
     name: "trustme",
     entry: "trustme/daemon/main.ts",
     signIdentifier: "com.ragokan.trustme.daemon",
@@ -89,6 +104,12 @@ const PROGRAMS = [
     unconditionalTrimOnAot: false,
   },
 ] as const;
+
+for (const name of only)
+  if (!PROGRAMS.some((program) => program.name === name))
+    throw new Error(
+      `--only=${name}: no such program (${PROGRAMS.map((program) => program.name).join(", ")})`,
+    );
 
 let signHash: string;
 try {
@@ -122,7 +143,34 @@ interface AotCompileOptions extends Bun.Build.CompileOptions {
 const outDir = path.resolve(root, process.env.HOORSE_BINARY_OUT_DIR ?? "artifacts");
 await mkdir(outDir, { recursive: true });
 
-async function buildProgram(program: (typeof PROGRAMS)[number], target: string) {
+type Program = (typeof PROGRAMS)[number];
+
+function definesOf(program: Program) {
+  return {
+    HOORSE_VERSION: JSON.stringify(process.env.HOORSE_BETA_BINARY_VERSION ?? version),
+    ...(program.name === "claude-launcher"
+      ? { HOORSE_LAUNCHER_STAMP: JSON.stringify(launcherStamp()) }
+      : {}),
+  };
+}
+
+// The launcher bundles cc-proxy's control module, which has generated validators of its own.
+function aotDependenciesOf(program: Program): Record<string, "aot"> {
+  return program.name === "claude-launcher"
+    ? { "hoorse-oc-plugin": "aot", "cc-proxy": "aot" }
+    : { "hoorse-oc-plugin": "aot" };
+}
+
+// Only the OpenCode plugin may load effect (check-arktype-bundle.ts).
+// The metafile lists every module the build bundled.
+function assertNoEffect(name: string, build: Bun.BuildOutput) {
+  if (!build.metafile) throw new Error(`Bun returned no metafile for ${name}`);
+  const [first] = effectModules(Object.keys(build.metafile.inputs));
+  if (first)
+    throw new Error(`${name} bundles effect (${first}), which only the OpenCode plugin may load`);
+}
+
+async function buildProgram(program: Program, target: string) {
   const aot = usesAot();
   const trim = aot && (trimFlag || program.unconditionalTrimOnAot);
   const outfile = path.join(outDir, `${program.name}-${target}`);
@@ -152,7 +200,7 @@ async function buildProgram(program: (typeof PROGRAMS)[number], target: string) 
     // `--compile` doesn't minify in Bun 1.4.4. Identifiers stay: mangled names ruin stack frames.
     minify: { whitespace: true, syntax: true, identifiers: false },
     ...(aot ? {} : { sourcemap: "linked" as const }),
-    define: { HOORSE_VERSION: JSON.stringify(process.env.HOORSE_BETA_BINARY_VERSION ?? version) },
+    define: definesOf(program),
     // "production" has the precompiler prune what nothing reads and leave out its development checks.
     conditions: ["production"],
     // AOT type-checks ArkType's transformed modules, whose virtual ~arktype/... imports its type
@@ -161,11 +209,10 @@ async function buildProgram(program: (typeof PROGRAMS)[number], target: string) 
     // The pinned plugin exports generated validators. Include it in this build's AOT scope so
     // those modules resolve against the same ArkType runtime as Hoorse.
     ...(program.precompile
-      ? {
-          plugins: [precompile.bun({ cwd: root, dependencies: { "hoorse-oc-plugin": "aot" } })],
-        }
+      ? { plugins: [precompile.bun({ cwd: root, dependencies: aotDependenciesOf(program) })] }
       : {}),
     compile,
+    metafile: true,
   });
   for (const message of build.logs) {
     if (aot && explainFlag && message.level === "verbose") console.log(message.message);
@@ -181,6 +228,7 @@ async function buildProgram(program: (typeof PROGRAMS)[number], target: string) 
       `${outfile} holds ArkType's parser or compiler: ${arktype.found[0]!.markers.join("; ")}`,
     );
   }
+  assertNoEffect(program.name, build);
   await codesign([
     "--force",
     "--sign",
@@ -204,7 +252,8 @@ async function buildProgram(program: (typeof PROGRAMS)[number], target: string) 
 
 for (const target of selected) {
   for (const program of PROGRAMS) {
-    if (program.name === "trustme" && !trustmeFlag) continue;
+    if (only.length > 0 && !only.includes(program.name)) continue;
+    if (program.name === "trustme" && !trustmeFlag && !only.includes("trustme")) continue;
     await buildProgram(program, target);
   }
 }

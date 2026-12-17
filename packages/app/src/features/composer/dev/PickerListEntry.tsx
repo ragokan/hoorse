@@ -2,10 +2,11 @@
 // (30 under Storage "@hoorse:dev/picker-list-mode" = "small"), sized exactly as WideModelControl
 // sizes it (modelPickerSize), within the window as WideModelControl's room above its chip caps it.
 import { computed, mount, signal, Storage, Text, View, windowSize } from "nsh";
-import type { Agent, CatalogModel, Provider } from "../../../core";
+import type { CatalogModel, Provider } from "../../../core";
+import { fixtureAgent, fixtureModel, fixtureProvider } from "../../../core/fixtures";
 import { buildPickerInput, MODEL_PICKER_RAIL_WIDTH, ModelPickerBody, modelPickerSize } from "../ui/model-picker";
 
-const model = (providerID: string, id: string, name: string): CatalogModel => ({ id, providerID, name, variants: [] });
+const model = (providerID: string, id: string, name: string): CatalogModel => fixtureModel({ id, providerID, name });
 
 const mode = signal("large");
 void Storage.getItem("@hoorse:dev/picker-list-mode").then((value) => {
@@ -14,7 +15,7 @@ void Storage.getItem("@hoorse:dev/picker-list-mode").then((value) => {
 
 function catalog(count: number): { providers: Provider[]; models: CatalogModel[] } {
   return {
-    providers: [{ id: "big", name: "Big" }],
+    providers: [fixtureProvider({ id: "big", name: "Big" })],
     models: Array.from({ length: count }, (_, i) => model("big", `m${String(i + 1).padStart(3, "0")}`, `Model ${String(i + 1).padStart(3, "0")}`)),
   };
 }
@@ -25,7 +26,7 @@ function Demo() {
     buildPickerInput({
       ...catalog(mode() === "small" ? 30 : 300),
       // One configured Agent, so a search lists it under an "Agents" heading.
-      agents: [{ id: "agent-1", name: "Model Agent 001" } as unknown as Agent],
+      agents: [fixtureAgent({ id: "agent-1", name: "Model Agent 001" })],
       selected: null,
       defaultModel: null,
     }),

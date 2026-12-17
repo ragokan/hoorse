@@ -189,6 +189,13 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
       transport.git.repo(input.directory).branch.current = input.branch;
       if (input.event !== false) transport.emit("vcs.branch.updated", {}, { location: { directory: input.directory } });
     });
+    // `app.host.send("dev.sidebar.finish-running", null)`: the fixture's running subagent finishes (as the host
+    // reports a finished turn), so archiving its parent has no running work to stop.
+    host.on("dev.sidebar.finish-running", () => {
+      const transport = fixtureTransport(core);
+      const info = transport.sessions.get(fixtureIds.childRunning);
+      if (info) transport.emit("session.execution.succeeded", { sessionID: fixtureIds.childRunning }, { location: info.location });
+    });
     withExtFixtures(core);
     // Storage "@hoorse:dev/sidebar-opendesign": "quota" has the daemon answer an OpenDesign quota.
     if (opendesign === "quota") extFixture(core).daemon.opendesign = { kind: "quota", quota: fixtureOpenDesignQuota() };

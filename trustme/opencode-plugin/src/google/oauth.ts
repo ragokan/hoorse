@@ -6,6 +6,7 @@
 //
 // The connect flow (trustme/instance/google.ts) uses the same functions as the plugin's token
 // refresh, so authorization, token exchange and rotation are one implementation.
+import { isRecord } from "../record";
 import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -90,9 +91,6 @@ export function googlePersonDir(googleDir: string, personId: string): string {
   return join(googleDir, "tokens", personId + ".json");
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 
@@ -106,7 +104,7 @@ const isUrl = (value: string): boolean => {
 };
 
 export function parseClientConfig(value: unknown): GoogleClientConfig {
-  if (!isObject(value)) throw new GoogleAuthError("config");
+  if (!isRecord(value)) throw new GoogleAuthError("config");
   const clientId = text(value.clientId, 512);
   const redirectUri = text(value.redirectUri, 2048);
   if (!clientId || !redirectUri || !isUrl(redirectUri)) throw new GoogleAuthError("config");
@@ -118,7 +116,7 @@ export function parseClientConfig(value: unknown): GoogleClientConfig {
     throw new GoogleAuthError("config");
   const endpoints: GoogleEndpoints = { ...GOOGLE_ENDPOINTS };
   if (value.endpoints !== undefined) {
-    if (!isObject(value.endpoints)) throw new GoogleAuthError("config");
+    if (!isRecord(value.endpoints)) throw new GoogleAuthError("config");
     for (const key of Object.keys(GOOGLE_ENDPOINTS) as Array<keyof GoogleEndpoints>) {
       const override = value.endpoints[key];
       if (override === undefined) continue;
@@ -152,7 +150,7 @@ export async function readClientConfig(googleDir: string): Promise<GoogleClientC
 }
 
 function parseTokenRecord(value: unknown): GoogleTokenRecord | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   const email = text(value.email, 320);
   const refreshToken = text(value.refreshToken, 8192);
   if (!email || !refreshToken) return undefined;
@@ -275,7 +273,7 @@ async function requestJson(
 }
 
 function parseTokenResponse(body: unknown): GoogleTokenResponse {
-  if (!isObject(body)) throw new GoogleAuthError("unavailable");
+  if (!isRecord(body)) throw new GoogleAuthError("unavailable");
   const accessToken = text(body.access_token, 8192);
   const tokenType = text(body.token_type, 50);
   const expiresIn = typeof body.expires_in === "number" ? body.expires_in : undefined;
@@ -299,7 +297,7 @@ function parseTokenResponse(body: unknown): GoogleTokenResponse {
 }
 
 function oauthFailure(body: unknown): GoogleAuthError {
-  if (isObject(body) && body.error === "invalid_grant") return new GoogleAuthError("invalid_grant");
+  if (isRecord(body) && body.error === "invalid_grant") return new GoogleAuthError("invalid_grant");
   return new GoogleAuthError("unavailable");
 }
 
@@ -369,7 +367,7 @@ export function fetchIdentity(
     { method: "GET", headers: { authorization: "Bearer " + accessToken } },
     options,
   ).then((result) => {
-    if (!result.ok || !isObject(result.body))
+    if (!result.ok || !isRecord(result.body))
       throw new GoogleAuthError(result.status === 401 ? "consent" : "unavailable");
     const sub = text(result.body.sub, 255);
     const email = text(result.body.email, 320);
@@ -393,10 +391,10 @@ export function revokeGoogleToken(
     options,
   ).then((result) => {
     if (result.ok) return;
-    if (result.status === 400 && isObject(result.body) && result.body.error === "invalid_token")
+    if (result.status === 400 && isRecord(result.body) && result.body.error === "invalid_token")
       return;
     throw new GoogleAuthError(
-      result.status === 400 && isObject(result.body) && result.body.error === "invalid_grant"
+      result.status === 400 && isRecord(result.body) && result.body.error === "invalid_grant"
         ? "invalid_grant"
         : "unavailable",
     );

@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
-import { startService } from "./fixture-service.js";
+import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
 import { callRPC } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
 import { rootSession } from "./subagent-fixture.js";
 
+const shared = sharedServices();
+
 test("an active native automation holds a failed child until deleted without holding an independent child", async () => {
-  const service = await startService({ autoArchiveAfterMs: 2000, automations: true });
+  const service = await shared({ autoArchiveAfterMs: 2000, automations: true });
   try {
     service.worker[0] = { error: { message: "Scheduled failure", status: 400 } };
     service.worker[1] = { error: { message: "Independent failure", status: 400 } };
@@ -47,12 +49,12 @@ test("an active native automation holds a failed child until deleted without hol
       ).toBeNumber(),
     );
   } finally {
-    await service.close();
+    await shared.release(service);
   }
 }, 30_000);
 
 test("a quiet native automation run holds settlement and archives with its delegated ancestor", async () => {
-  const service = await startService({ automations: true, autoArchiveAfterMs: 2000 });
+  const service = await shared({ automations: true, autoArchiveAfterMs: 2000 });
   const release = Promise.withResolvers<void>();
   try {
     service.worker[0] = { text: "Owner finished" };
@@ -91,6 +93,6 @@ test("a quiet native automation run holds settlement and archives with its deleg
     expect(service.model.requests.filter((request) => request.model === "worker")).toHaveLength(2);
   } finally {
     release.resolve();
-    await service.close();
+    await shared.release(service);
   }
 }, 60_000);

@@ -19,8 +19,8 @@ void (async () => {
   await until(() => local.phase() === "ready", "the fixture host");
   const fake = fixtureTransport(core);
   const sessionId = (await Storage.getItem(SHEET_ROUTE_KEY).catch(() => null)) || WORK_IDS.card;
-  const DIRECTORY = sessionId === WORK_IDS.card ? "/Users/demo/code/rendair" : FOLDERS.aurora;
-  seedWorkFixture(fake, Date.now());
+  const DIRECTORY = sessionId === WORK_IDS.card || sessionId === WORK_IDS.long ? "/Users/demo/code/rendair" : FOLDERS.aurora;
+  seedWorkFixture(fake, Date.now(), { long: true });
   fake.permissions = fake.permissions.filter((permission) => permission.id !== "per_fx_work_edit");
   await local.sync();
   host.on<{ clean: boolean }>("sheet.git", (data) => {

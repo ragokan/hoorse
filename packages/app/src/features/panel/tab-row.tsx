@@ -65,7 +65,7 @@ function WorkTabCount(props: { scope: SidePanelScope }): JSX.Element {
             size="xs"
             leading="tight-xs"
             weight="bold"
-            color="status-pill-idle"
+            color="status-pill-neutral"
             numberOfLines={1}
             style={{ fontVariant: ["tabular-nums" as const] }}
           >

@@ -54,6 +54,6 @@ local gate, `bun scripts/ci-local.ts`; see [testing](docs/testing.md#ci).
 ## License
 
 Apache-2.0. Hoorse contains portions of software licensed under the Apache License 2.0; see
-[LICENSE](LICENSE). The Mac app (and the desktop web app) bundles the Geist, Geist Mono and Inter variable fonts under the SIL Open Font
-License 1.1 (the iOS and Android apps bundle none); their sources, versions and hashes are in
+[LICENSE](LICENSE). The Mac app, the desktop web app and the Android app bundle the Geist, Geist Mono and Inter variable fonts under the SIL Open Font
+License 1.1 (the iOS app bundles none); their sources, versions and hashes are in
 [packages/app/assets/fonts/SOURCES.md](packages/app/assets/fonts/SOURCES.md).

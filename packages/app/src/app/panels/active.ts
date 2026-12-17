@@ -41,7 +41,7 @@ export function activeSidePanelScope(): SidePanelScope | null {
   return activeScope();
 }
 
-export { isSidePanelShowing, sidePanelPresentation, type SidePanelPresentation } from "./presentation";
+export { sidePanelPresentation } from "./presentation";
 
 /** How many screens hide the side panel now (`useSidePanelSuppressed`). */
 const suppressions = signal(0);

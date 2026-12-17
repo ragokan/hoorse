@@ -1,5 +1,5 @@
 // The session stream draws at the reading weights: chat and Markdown body, thinking, turn meta, tool rows, todo
-// rows and the cards' labels at book (450); headings and strong text at 600 -> 650; code stays regular (400, the
+// rows and the cards' labels at book (450); headings and strong text at bold (600, the heaviest weight there is); code stays regular (400, the
 // mono faces snap 600 to bold). The cards' titles and buttons stay at 500 (a step over the 450 body), the question
 // tabs at 450, and the header title at 600. The composer under the stream is outside the stream's lift: its toolbar
 // label draws at book (450); its typed text and placeholder take the chat body's book on every platform
@@ -25,13 +25,13 @@ async function openSession(platform: "android" | "macos", width: number, session
 }
 
 for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
-  test(platform + ": stream text at book (450), headings 650, code 400, composer label 450, header title 600", async () => {
+  test(platform + ": stream text at book (450), headings 600, code 400, composer label 450, header title 600", async () => {
     const app = await openSession(platform, width);
     const weight = (selector: string) => app.spanStyle(selector).fontWeight;
     // Markdown body, a heading, strong text.
     expect(weight("text:Here's the plan for hardening the dispatcher: >> nth=0")).toBe(450);
-    expect(weight("text:What changes >> nth=0")).toBe(650);
-    expect(weight("text:Backoff gets full jitter, so retries from many deliveries don't line up. >> nth=0")).toBe(650);
+    expect(weight("text:What changes >> nth=0")).toBe(600);
+    expect(weight("text:Backoff gets full jitter, so retries from many deliveries don't line up. >> nth=0")).toBe(600);
     // Your own message's bubble and the turn footer's meta.
     expect(weight("text:The webhook dispatcher retries in lockstep after an outage. Add jitter and tests. >> nth=0")).toBe(450);
     expect(weight("text:Let me look at how retries are scheduled. >> nth=0")).toBe(450);

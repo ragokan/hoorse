@@ -28,7 +28,7 @@ Match on word or field starts; finishing a word doesn't boost a command. Equal f
 
 Actions includes query-only commands that stay out of All's initial list. Files searches the current folder through OpenCode and opens results in the existing side panel. It is omitted without a folder. Space removes the focused Files chip; Backspace on an empty Files query returns to All.
 
-Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row's own Rename edits in place. Archive checks the session tree and asks for confirmation when running sessions, descendants or relevant worktrees require it. Agent settings remains searchable from the Command Center without focusing the covered composer.
+Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row's own Rename edits in place. Archive archives the session and its descendants without asking, and asks for confirmation only when running work would stop. Agent settings remains searchable from the Command Center without focusing the covered composer.
 
 **Jump to earlier prompt** searches the complete native user-message index, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
 
@@ -60,7 +60,7 @@ Hold the modifier for the effective session-number shortcut for 150 ms to reveal
 
 The Settings shortcut toggles it; on wide layouts Escape returns to the remembered session. Shortcut Help stays out of text inputs and cannot open over an active picker.
 
-Move to background claims its key only when the focused session has an eligible foreground command (after three seconds); otherwise the key remains available to its usual action. Overlay and Command Center ownership still take precedence. The pill works without a keyboard; on layouts that show shortcut hints, show only the binding that wins in context and omit the pill hint on compact layouts. See [native background commands](opencode.md#background-commands).
+Move to background claims its key only when the focused session has an eligible foreground command or Code Mode script (after three seconds); otherwise the key remains available to its usual action. Overlay and Command Center ownership still take precedence. The pill works without a keyboard; on layouts that show shortcut hints, show only the binding that wins in context and omit the pill hint on compact layouts. See [native background commands](opencode.md#background-commands).
 
 Escape Escape stops a running turn in the active conversation. When an overlay or single-key action consumes a press, clear chord progress so the press cannot arm a later chord.
 

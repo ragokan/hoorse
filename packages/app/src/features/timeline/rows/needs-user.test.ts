@@ -1,4 +1,4 @@
-// The Needs you block's input (INTERFACES.md sections 4 and 9.6): a needs_user call shows its block once its
+// The Needs You block's input (INTERFACES.md sections 4 and 9.6): a needs_user call shows its block once its
 // input reads, a title in a complete JSON object; a call still streaming its JSON keeps its generic row.
 //   nsh test src/features/timeline/rows/needs-user.test.ts
 import { describe, expect, test } from "nsh/test";
@@ -24,7 +24,7 @@ describe("needs_user input", () => {
   });
 
   test("a call that is not needs_user, or has no title, is not a block", () => {
-    expect(needsUserContent("work_link", undefined, { title: "Not a need" })).toBeUndefined();
+    expect(needsUserContent("edit_work_items", undefined, { title: "Not a need" })).toBeUndefined();
     expect(needsUserContent("NEEDS_USER", undefined, { title: "Case-insensitive name" })).toEqual({ title: "Case-insensitive name" });
     expect(needsUserContent("needs_user", undefined, { title: "   " })).toBeUndefined();
     expect(needsUserContent("needs_user", undefined, { detail: "No title" })).toBeUndefined();

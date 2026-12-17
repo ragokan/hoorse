@@ -2,8 +2,8 @@
 // at 390 x 844. Frames land in artifacts/phone-panel-compact/.
 //   nsh test --target web --browser <chrome-headless-shell> src/features/panel/dev/sheet-frames.screens.test.tsx
 //   scripts/device-test.sh android src/features/panel/dev/sheet-frames.screens.test.tsx   (the emulator frames)
-// Frames go to artifacts/phone-panel-compact/web/, or artifacts/mobile/<platform>/ on a device. Headless runs draw nothing: there the test only walks the screens.
-import { type App, open, test } from "nsh/test";
+// Frames go to artifacts/phone-panel-compact/web/, or artifacts/mobile/<platform>/ on a device. Headless runs draw nothing: there the tests only walk the screens (the last one also measures).
+import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds, WORK_IDS } from "../../../core/fixtures";
 import { createShot } from "../../../testing/screenshot";
 import { SHEET_ROUTE_KEY } from "./SheetFramesEntry";
@@ -85,4 +85,32 @@ test("frames: Work", async () => {
   await shot(app, "work-open");
   await expand(app);
   await shot(app, "work-expanded");
+}, 120_000);
+
+// The sheet holds the card to its own width: a need title and a commit subject far wider than the phone ellipsize in their rows,
+// so the dismiss ✓ and the section's count stay on screen. The side-panel body lays its child out as a row, where a Scroll
+// without a width grows to its widest row; headless and the device both measure it (the card is 1023 pt wide in 390 without its w-full).
+test("frames: Work, a need title and a commit subject wider than the phone stay inside the sheet", async () => {
+  using app = await openSheet(WORK_IDS.long);
+  await app.waitFor("id:side-panel-sheet >> id:work-card");
+  await app.waitFor("id:side-panel-sheet >> id:work-tree-commit");
+  await shot(app, "work-long");
+  const sheet = app.layout("id:side-panel-sheet")!;
+  expect(sheet).not.toBeNull();
+  const inside = (id: string) => {
+    const box = app.layout("id:" + id);
+    if (!box) throw new Error(id + " is not laid out");
+    // Named, so a failure says which row ran past the sheet.
+    expect([id, box.x >= sheet.x - 0.5, box.x + box.width <= sheet.x + sheet.width + 0.5]).toEqual([id, true, true]);
+    return box;
+  };
+  const key = "needs_user:" + WORK_IDS.long + ":need_fx_long";
+  inside("work-card");
+  inside("work-need-" + key);
+  inside("work-need-title-" + key);
+  expect(inside("work-need-dismiss-need_fx_long").width).toBeGreaterThanOrEqual(30);
+  inside("work-tree-commit");
+  inside("work-tree-sha");
+  await expand(app);
+  await shot(app, "work-long-expanded");
 }, 120_000);

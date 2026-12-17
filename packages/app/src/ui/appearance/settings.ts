@@ -13,6 +13,9 @@ export const MIN_CONTENT_FONT_SIZE = 10;
 export const MAX_CONTENT_FONT_SIZE = 21;
 export const MIN_CODE_FONT_SIZE = 9;
 export const MAX_CODE_FONT_SIZE = 22;
+/** The Work card's base size: its ladder never draws under 12 pt (`scaleWorkFontSize`), so its setting starts there. */
+export const MIN_WORK_FONT_SIZE = 12;
+export const MAX_WORK_FONT_SIZE = 21;
 
 /** The transcript's column (`content-max-width`), centred; Markdown previews take it too. The dock takes it as well. */
 export const CONTENT_MAX_WIDTH = 900;
@@ -87,6 +90,8 @@ export interface AppearanceSettings {
   contentFontSize: number;
   /** 9–22 in half points: `text-size-code`. */
   codeFontSize: number;
+  /** 12–21 in half points: the Work card's own `base`, and the scale of its `xs`, `meta` and `sm` (`scaleWorkFontSize`); not the shared `text-size-*` tokens. */
+  workFontSize: number;
   /** -100…100 in steps of 50, added to every text weight (`ui/design/weights.ts`); 0 is the weights as designed. */
   fontWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
@@ -123,21 +128,23 @@ export const APPEARANCE_SETTING_KEYS = [
   "uiBaseFontSize",
   "contentFontSize",
   "codeFontSize",
+  "workFontSize",
   "fontWeightOffset",
   "chatWidth",
   "sidebarNavItems",
 ] as const satisfies readonly (keyof AppearanceSettings)[];
 
-/** How the device is used: a pointer (the Mac) or a finger (iPhone, Android, iPad: `touchPrimaryPointer`). */
+/** How the device is used: a pointer (the Mac) or a finger (iPhone, Android, iPad: `isNative`). */
 export type SizeInput = "pointer" | "touch";
 
 /**
  * The defaults by input: a pointer (the Mac) reads UI 15, chat text 15.5 and code 15; a finger (the phone and iPad)
- * UI 15, chat text 15.5 and code 13 (the phone's width). Only these differ; every step derives from them (`scaleFontSize`).
+ * UI 15, chat text 15.5 and code 13 (the phone's width). The Work card reads 16 on a pointer (a point over the UI 15) and 15 on a
+ * finger (the phone's own sizes). Only these differ; every step derives from them (`scaleFontSize`, `scaleWorkFontSize`).
  */
 export const DEFAULT_APPEARANCE_SETTINGS: Record<SizeInput, AppearanceSettings> = {
-  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
-  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  pointer: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 15, workFontSize: 16, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
+  touch: { theme: DEFAULT_THEME_PREFERENCE, uiFont: DEFAULT_FONT_ID, codeFont: DEFAULT_FONT_ID, uiBaseFontSize: 15, contentFontSize: 15.5, codeFontSize: 13, workFontSize: 15, fontWeightOffset: 0, chatWidth: DEFAULT_CHAT_WIDTH, sidebarNavItems: [] },
 };
 
 /** Rounds to the nearest half point and clamps a number or numeric string (a comma is a decimal separator too); `null` when it is not one. */
@@ -247,6 +254,9 @@ export function parseAppearanceSettings(raw: unknown, d: AppearanceSettings): Ap
     codeFontSize:
       parseClampedFontSize(source.codeFontSize, { min: MIN_CODE_FONT_SIZE, max: MAX_CODE_FONT_SIZE }) ??
       d.codeFontSize,
+    workFontSize:
+      parseClampedFontSize(source.workFontSize, { min: MIN_WORK_FONT_SIZE, max: MAX_WORK_FONT_SIZE }) ??
+      d.workFontSize,
     fontWeightOffset: parseFontWeightOffset(source.fontWeightOffset) ?? d.fontWeightOffset,
     chatWidth: parseChatWidth(source.chatWidth),
     sidebarNavItems: parseSidebarNavItems(source.sidebarNavItems),
