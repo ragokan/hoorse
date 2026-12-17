@@ -338,7 +338,10 @@ beside the app check, which they do not read) and experimental Android-emulator 
 Packaging and signing never run there.
 
 GitHub caches, all keyed by OS and architecture and never holding secrets (deploy keys live in
-`~/.ssh`, outside every cached path): `setup-bun` reads `scripts/bun-version.txt` and resolves the
+`~/.ssh`, outside every cached path): `.github/actions/setup-bun` passes `scripts/bun-version.txt` to
+`setup-bun` as `bun-version` (its own `bun-version-file` knows only `package.json`, `.tool-versions`,
+`.bumrc` and `.bun-version` by file name, and installs the latest stable Bun for any other, which
+`lint` refuses) and fails when the installed Bun is not the one named. `canary` resolves the
 current build of the GitHub `canary` release tag each run, and the Bun install cache
 (`~/.cache/hoorse/bun-install-cache`, where `bunfig.toml` puts it) is keyed by that revision; the
 NSH release tarball is keyed by the pinned SHA-256, and the Cargo
