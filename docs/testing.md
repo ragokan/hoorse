@@ -365,9 +365,8 @@ limit of a shard's first files, after which every file in it timed out (50136310
 
 An entry is immutable once saved, so a saver must hold the whole state. The app check builds the app's runner, then the
 harness's, and runs the four `native/harness` files itself (the sweep shards set `HOORSE_SWEEP_EXCLUDE=native/harness/`).
-A cold run takes about an hour (50165867908: 7 minutes of checks, the app's crates 5 minutes and runner 16, the harness's
-crates 6 minutes and its runner still building at minute 38), and a job cancelled by its limit saves nothing, so the limit
-is 90 minutes. Until a branch has a Cargo state, the jobs restore the three earlier entries at their exact keys; delete that
+A cold run took 43 minutes (50177511908: 5 minutes of checks, the app's crates 4.5 minutes and runner 14, the harness's
+crates 5 minutes and runner 14), and a job cancelled by its limit saves nothing, so the limit is 90 minutes. Until a branch has a Cargo state, the jobs restore the three earlier entries at their exact keys; delete that
 fallback once `main` has its own.
 
 **A job that GitHub never gives a runner** ends `cancelled` after 15-70 minutes, with no runner and no steps ("The job was
