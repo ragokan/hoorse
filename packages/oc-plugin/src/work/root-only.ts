@@ -16,13 +16,15 @@ import { WORK_TOOL_NAMES } from "./tools";
  * turn's tools, so they lose the same ones and keep its prompt-cache prefix.
  *
  * Register it before `registerWorkGuidance`: hooks run in registration order, and the guidance
- * reads the tools this one left. A session lookup that fails hides the tools: the card is the root's.
+ * reads the tools this one left. A session lookup or tools read that fails hides the tools: the card is the root's.
  */
 export async function registerWorkRootOnly(ctx: Plugin.Context) {
   const registrations: Registration[] = [];
   const hide = async (event: SessionContext) => {
-    if (!WORK_TOOL_NAMES.some((name) => event.tools[name])) return;
+    // OpenCode stops a request's hooks at the first that throws, so nothing here may throw: the
+    // guidance and every later plugin's hook still run.
     try {
+      if (!WORK_TOOL_NAMES.some((name) => event.tools[name])) return;
       const session = await ctx.session.get({ sessionID: event.sessionID });
       if (session.parentID === undefined) return;
     } catch (error) {
