@@ -8,6 +8,7 @@ import { warmUp } from "../../../testing/warm-up";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
 import { LONG_REPLY_END, MEDIA_IMAGES, TIMELINE_FIXTURE_IDS } from "../../timeline/dev/fixture";
 import { compactToolImageTile } from "../../timeline/logic/tool-image-tile";
+import { rowIconRunHitSlop } from "../../../ui";
 import { FLOATING_HEADER_FADE_OVERHANG } from "../header";
 
 const ENTRY = "./Entry.tsx";
@@ -209,6 +210,11 @@ test("android: the compact menu is a sheet titled Agent actions; Archive leaves 
   await app.waitFor("id:workspace-header-archive-session");
   await app.press("id:workspace-header-archive-session");
   await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
+  // The Archived notice sits above the new-session composer, not over it.
+  await app.waitFor("id:toast");
+  const notice = app.layout("id:toast")!;
+  const composer = app.layout("id:message-input-surface")!;
+  expect(notice.y + notice.height).toBeLessThanOrEqual(composer.y);
 });
 
 test("android: archiving the open session from the phone drawer keeps the drawer open on its archive draft", async () => {
@@ -330,6 +336,25 @@ for (const size of [ANDROID, IPAD_PORTRAIT]) {
   });
 }
 
+test("android: Rewind and Copy message reach the touch floor through slop without overlapping", async () => {
+  using app = await openSession(ANDROID, TIMELINE_FIXTURE_IDS.media);
+  await app.waitFor("text:Write the changelog entry.");
+  await app.waitUntil(() => app.count("id:rewind-menu-trigger") > 0);
+  const rewind = box(app, last(app, "id:rewind-menu-trigger"));
+  const copy = box(app, last(app, "id:user-message-copy"));
+  expect([rewind.width, rewind.height]).toEqual([24, 24]);
+  expect([copy.width, copy.height]).toEqual([22, 22]);
+  // The trailing row's 8 pt gap: the outer sides reach the floor, the facing sides meet at 4 each.
+  expect(copy.x - (rewind.x + rewind.width)).toBe(8);
+  const rewindSlop = rowIconRunHitSlop(24, 8, "first");
+  const copySlop = rowIconRunHitSlop(22, 8, "last");
+  expect(rewindSlop).toEqual({ top: 10, bottom: 10, left: 10, right: 4 });
+  expect(copySlop).toEqual({ top: 11, bottom: 11, left: 4, right: 11 });
+  expect([rewind.height + rewindSlop.top! + rewindSlop.bottom!, copy.height + copySlop.top! + copySlop.bottom!]).toEqual([44, 44]);
+  expect([rewind.width + rewindSlop.left! + rewindSlop.right!, copy.width + copySlop.left! + copySlop.right!]).toEqual([38, 37]);
+  expect(rewind.x + rewind.width + rewindSlop.right!).toBeLessThanOrEqual(copy.x - copySlop.left!);
+});
+
 test("android: a sub-agent's notice puts its preview on a line of its own", async () => {
   using app = await openSession(ANDROID, "ses_tl_media");
   await app.waitFor("id:agent-message-row");
@@ -390,10 +415,10 @@ test("android: a permission card puts Deny | Accept side by side (edit) and the 
   expect(eDeny.y).toBe(eAccept.y);
   expect(eAccept.x).toBe(eDeny.x + eDeny.width + 8);
   expect(eAccept.width).toBeGreaterThan(eDeny.width);
-  // The 38 pt card buttons keep the 44 pt touch target with 3 pt of vertical hit slop.
+  // The 32 pt card buttons keep the 44 pt touch target with the Button's 6 pt vertical hit slop.
   for (const button of [eDeny, eAccept]) {
-    expect(Math.round(button.height)).toBe(38);
-    expect(button.height + 2 * 3).toBeGreaterThanOrEqual(44);
+    expect(Math.round(button.height)).toBe(32);
+    expect(button.height + 2 * 6).toBeGreaterThanOrEqual(44);
   }
   using shell = await openSession(ANDROID, fixtureIds.needsPermission);
   await shell.waitFor("id:permission-request-card");
@@ -407,8 +432,8 @@ test("android: a permission card puts Deny | Accept side by side (edit) and the 
   expect(accept.x).toBe(deny.x);
   expect(accept.width).toBe(deny.width + 8 + always.width);
   for (const button of [deny, always, accept]) {
-    expect(Math.round(button.height)).toBe(38);
-    expect(button.height + 2 * 3).toBeGreaterThanOrEqual(44);
+    expect(Math.round(button.height)).toBe(32);
+    expect(button.height + 2 * 6).toBeGreaterThanOrEqual(44);
   }
 });
 

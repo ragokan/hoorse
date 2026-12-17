@@ -26,7 +26,7 @@ import type { WorkPlacement } from "../work";
  * tablet), the phone toggle's count, and the compact menu's Work item.
  */
 export interface WorkHeaderChrome {
-  /** Open needs of the session. */
+  /** Open needs of the session that block the agent (a pending question, form, permission or error). */
   count: () => number;
   hasContent: () => boolean;
   placement: () => WorkPlacement;

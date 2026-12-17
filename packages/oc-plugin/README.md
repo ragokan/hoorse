@@ -486,11 +486,11 @@ the live state.
 Three direct tools, not Code Mode ones, work without a terminal and refuse with a plain reason
 instead of throwing:
 
-| Tool              | Does                                                                                                                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs_user`      | Files something only the user can do, or a finding that changes their plan (`title`, optional `detail`); returns its id. Never a question: those go to the `question` tool, which already shows in Needs You.                         |
-| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                                                                                                                                                                |
-| `edit_work_items` | Adds, updates and removes the session's issues and pull requests in one call: `add` (refs, each as text or `{ ref, parent?, watch? }`) and `remove` (refs), at most 20 of each. Answers what was added, updated, removed and refused. |
+| Tool              | Does                                                                                                                                                                                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs_user`      | Puts something the user really needs to read or do, or a finding that changes their plan, in the card's Attention section (`title`, optional `detail`); returns its id. It notifies no one. Never a question or progress: questions go to the `question` tool, which blocks and notifies. |
+| `needs_user_done` | Resolves one by id. An unknown or already resolved id is not an error.                                                                                                                                                                                                                    |
+| `edit_work_items` | Adds, updates and removes the session's issues and pull requests in one call: `add` (refs, each as text or `{ ref, parent?, watch? }`) and `remove` (refs), at most 20 of each. Answers what was added, updated, removed and refused.                                                     |
 
 The tools are for root sessions. `work/root-only.ts` hooks `context`, `compaction` and `generate` and
 removes the three from a session that has a `parentID`, so a subagent neither sees them nor can force a
@@ -549,7 +549,7 @@ record write, which is where the 10 per session and 100 per host limits refuse, 
 the poller only trims. A merge, a close, ten readings that find nothing, or an archived session end a
 watch. A plugin older than this one rewrites the record without `watch`.
 
-The guidance on when to call `needs_user` (a step only the user can take or a finding that changes their plan, never a question or a decision the agent goes ahead on) and `edit_work_items`, when to watch, and not to repeat the
+The guidance on when to call `needs_user` (only for something the user really needs to read or do, never a question, progress or a decision the agent goes ahead on) and `edit_work_items`, when to watch, and not to repeat the
 items' URLs in a reply, lives in the system prompt
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
@@ -558,7 +558,7 @@ cache; generate and title requests get none. The same hooks add the task line ("
 task items short and plain. Update regularly.") to every request that has OpenCode's `todowrite` tool,
 subagents included.
 
-The TUI part adds Needs You, Links and Repository sections to the sidebar of a root session, polling
+The TUI part adds Attention, Links and Repository sections to the sidebar of a root session, polling
 `work.state` every 30 seconds while it shows a session with links or a repository. A subagent's sidebar
 has none of them.
 
@@ -738,7 +738,8 @@ access in that process.
 Set context windows per model with native `providers.<provider>.models.<model>.limit.context`
 in `opencode.jsonc`; aliases and newly discovered models need their own entries. In isolated
 OpenCode 2.2.7 tests, context-only retained existing input and output limits after discovery.
-For Claude models whose native
+Claude models need no entry: OpenCode 2.6 caps their window at 432,000 itself (automatic compaction near
+367,200), and a pin would override that cap. If a Claude model does get an entry whose native
 output limit is known to be zero, set `limit.output: 0` too: before Claude's discovery finishes,
 a context-only entry can temporarily use OpenCode's default output limit instead.
 

@@ -3,7 +3,6 @@ import { isCompact } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { Icon } from "../../../ui/icons/Icon";
 import { controlSizing } from "../../../ui/mobile/sizing";
-import { verticalHitSlop } from "../../../ui/controls/hit-slop";
 import { UiText } from "../../../ui/text";
 import { SHADOW_CLASS, SHADOW_ELEVATION } from "../../../ui/tokens";
 import {
@@ -82,10 +81,14 @@ function requestTool(request: PermissionRequest, messages: readonly MessageInfo[
 
 /**
  * The card's answer as a real `Button`: the primary one filled, the others quiet outlines; a spinner while it sends.
- * 30 pt (`xs`) with a pointer; a touch device in the wide layout (an iPad) keeps the default 44 pt; a compact phone's is a 38 pt
- * visual with 3 pt of vertical hit slop, so the press area is 44 pt.
+ * 30 pt (`xs`) with a pointer; 32 pt (`sm`) wherever touch is the sizing, with the Button's own 6 pt vertical hit
+ * slop for the 44 pt press area and the label at `compact` (14 pt), the glyph `sm`'s 14 pt.
  */
-const CARD_BUTTON_TOUCH_HEIGHT = 38;
+// The pending cards' button sizing: 30 pt (`xs`) with a pointer; 32 pt (`sm`) wherever touch is the sizing, with
+// the Button's own 6 pt vertical hit slop for the 44 pt press area and the label a step down the ladder
+// (`compact`, 14 pt; the glyph is `sm`'s 14 pt). A wide touch layout (an iPad) takes touch sizing too.
+const cardButtonSize = () => (controlSizing() === "pointer" ? "xs" : "sm");
+const cardButtonLabelSize = () => (controlSizing() === "pointer" ? undefined : "compact");
 function PermissionActionButton(props: { action: PermissionAction; responding: boolean; busy: boolean; class?: string; style?: StyleProp<ViewStyle>; onPress: () => void }) {
   return (
     <Button
@@ -93,9 +96,9 @@ function PermissionActionButton(props: { action: PermissionAction; responding: b
       variant={props.action.primary ? "default" : "outline"}
       // Every answer at the card's 550, the primary too: its fill marks it (the user: two weights per card).
       labelWeight="medium"
-      size={controlSizing() === "pointer" ? "xs" : undefined}
-      style={isCompact() ? [{ minHeight: CARD_BUTTON_TOUCH_HEIGHT, height: CARD_BUTTON_TOUCH_HEIGHT }, props.style] : props.style}
-      hitSlop={isCompact() ? verticalHitSlop(CARD_BUTTON_TOUCH_HEIGHT) : undefined}
+      size={cardButtonSize()}
+      labelSize={cardButtonLabelSize()}
+      style={props.style}
       leftIcon={props.action.behavior === "allow" ? "check" : "x"}
       loading={props.responding}
       disabled={props.busy}

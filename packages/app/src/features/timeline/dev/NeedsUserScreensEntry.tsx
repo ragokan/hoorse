@@ -1,4 +1,4 @@
-// Screenshot entry for the Needs You block (INTERFACES.md section 9.6): the 02-jump transcript of the
+// Screenshot entry for the Attention block (INTERFACES.md section 9.6): the 02-jump transcript of the
 // Work card mockups over the local fixture host. Host command `tint` jumps to the needs_user call,
 // tinting the block surface2 for 1.2 s.
 import { cleanup, host, mount, View } from "nsh";
@@ -134,7 +134,7 @@ function Page() {
 }
 
 mount(() => (
-  <Window id="main" title="Needs You screens" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
+  <Window id="main" title="Attention screens" defaultSize={{ width: 1280, height: 720 }} titleBar={{ style: "hidden", controlsOffset: { x: 16, y: 14 } }}>
     <AppearanceProvider>
       <Page />
     </AppearanceProvider>

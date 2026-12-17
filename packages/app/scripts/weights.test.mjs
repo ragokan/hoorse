@@ -1,5 +1,5 @@
-// Text weight rules: every weight in packages/app/src comes from ui/design/weights.ts (the base table, the user's
-// Font weight offset). A raw weight class or a numeric fontWeight anywhere else would not follow the offset.
+// Text weight rules: every weight in packages/app/src comes from ui/design/weights.ts (the text and code tables).
+// A raw weight class or a numeric fontWeight anywhere else would bypass the module.
 //   node --test scripts/weights.test.mjs   (run from packages/app; scripts/test-scripts.sh and CI run it)
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

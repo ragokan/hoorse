@@ -34,7 +34,7 @@ export interface DaemonExtension {
   /** What a principal sees through the OpenCode tunnel; undefined sees everything, as Hoorse's owner does. */
   openCodeScope?(principalId: string): OpenCodeScope | undefined;
   /**
-   * Who may hear about a session (completion, needs-you): a test over principals, read before each notification. A
+   * Who may hear about a session (completion, question, permission): a test over principals, read before each notification. A
    * failure skips this attempt; the notification is retried.
    */
   pushAudience?(sessionID: string): Promise<(principalId: string) => boolean>;

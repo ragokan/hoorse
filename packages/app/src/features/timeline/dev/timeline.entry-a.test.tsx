@@ -2,7 +2,7 @@
 // Run: nsh test src/features/timeline/dev/timeline.entry-a.test.tsx
 import { describe, expect, open, test, type App } from "nsh/test";
 import { warmUp } from "../../../testing/warm-up";
-import { rowIconHitSlop } from "../../../ui";
+import { rowIconRunHitSlop } from "../../../ui";
 import { last, openTimeline, scrollBy, scrollUpTo } from "./test-support";
 
 await warmUp("./Entry.tsx", { width: 1100, height: 1400 });
@@ -154,10 +154,10 @@ describe("timeline.cards.test", () => {
     expect(card.width - details.width).toBe(2);
   });
 
-  test("the question's title is book at the role's size (15 on the Mac): 450 here, 500 in the stream (card-weights.test.tsx)", async () => {
+  test("the question's title is book at the role's size (15 on the Mac): 400 here, 450 in the stream (card-weights.test.tsx)", async () => {
     const app = await cards({ platform: "macos" });
     const title = app.spanStyle("id:question-form-current-question >> text:/\\S/ >> nth=0");
-    expect(title.fontWeight).toBe(450);
+    expect(title.fontWeight).toBe(400);
     expect(title.fontSize).toBe(15);
   });
 
@@ -307,10 +307,23 @@ describe("timeline.controls.test", () => {
     expect([copy.width, copy.height]).toEqual([24, 24]);
     expect([stats.width, stats.height]).toEqual([24, 24]);
     expect([message.width, message.height]).toEqual([22, 22]);
-    // The shared row-icon rule lifts them to the touch floor: 10 a side for 24, 11 for 22; the footer's 2 pt
-    // gap keeps 1 a side, the message row's 8 pt gap 4 a side.
-    expect(rowIconHitSlop(24, 2)).toEqual({ top: 10, bottom: 10, left: 1, right: 1 });
-    expect(rowIconHitSlop(22, 8)).toEqual({ top: 11, bottom: 11, left: 4, right: 4 });
+    // The shared row-icon rule lifts them to the touch floor: 10 a side for 24, 11 for 22. In the footer's 2 pt
+    // run each outer side reaches the floor and each facing side takes half the gap, so the press areas meet
+    // without overlapping: Copy turn and Turn stats are 35 wide, a middle Fork 26. They stay short of 44 because
+    // the unchanged 2 pt gaps cannot fit two 44 pt targets.
+    expect(stats.x - (copy.x + copy.width)).toBe(2);
+    const footer = [rowIconRunHitSlop(24, 2, "first"), rowIconRunHitSlop(24, 2, "last")];
+    expect(footer).toEqual([
+      { top: 10, bottom: 10, left: 10, right: 1 },
+      { top: 10, bottom: 10, left: 1, right: 10 },
+    ]);
+    expect(footer.map((slop) => 24 + slop.left! + slop.right!)).toEqual([35, 35]);
+    expect(footer.map((slop) => 24 + slop.top! + slop.bottom!)).toEqual([44, 44]);
+    expect(copy.x + copy.width + footer[0].right!).toBeLessThanOrEqual(stats.x - footer[1].left!);
+    // Copy message stands alone in this trailing row (no Rewind): both sides reach the floor, 44 x 44.
+    const messageSlop = rowIconRunHitSlop(22, 8, "only");
+    expect(messageSlop).toEqual({ top: 11, bottom: 11, left: 11, right: 11 });
+    expect([message.width + messageSlop.left! + messageSlop.right!, message.height + messageSlop.top! + messageSlop.bottom!]).toEqual([44, 44]);
     app.dispose();
   });
 

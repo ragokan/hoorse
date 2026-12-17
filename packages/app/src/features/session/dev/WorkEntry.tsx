@@ -1,5 +1,5 @@
 // Dev entry for the Work card shell: the fixture Core with the Work fixtures seeded (the card
-// session's pending permission dropped so the sample shows two needs like the mockups), every
+// session's pending permission swapped for as many as it has needs, so the badge reads 2 like the mockups), every
 // feature registered, opened on the session named by storage "@hoorse:dev/work-route"
 // (default: WORK_IDS.card; fixtureIds.idle is the no-content case; WORK_SUBAGENT_ROUTE opens the card's
 // subagent with its parent archived, which keeps it the main session instead of a tab of its parent;
@@ -16,6 +16,8 @@ import { registerFeatures } from "../..";
 export const WORK_ROUTE_KEY = "@hoorse:dev/work-route";
 /** The card session's count of needs (default: the sample's two), for the badge frames. */
 export const WORK_NEEDS_KEY = "@hoorse:dev/work-needs";
+/** The card session's count of pending permissions, the needs that badge the Work button (a needs_user item does not). Default: as many as its needs. */
+export const WORK_BLOCKING_KEY = "@hoorse:dev/work-blocking";
 /** "open" or "done": the card session gets a task list, and WORK_IDS.tasks (tasks and nothing else) is seeded (seedWorkFixture's 'tasks'). */
 export const WORK_TASKS_KEY = "@hoorse:dev/work-tasks";
 export const WORK_SUBAGENT_ROUTE = "subagent";
@@ -41,9 +43,19 @@ void (async () => {
     const parent = fake.sessions.get(WORK_IDS.card)!;
     fake.sessions.set(parent.id, { ...parent, time: { ...parent.time, archived: Date.now() } });
   }
-  // The visual spec's sample session has two needs (its own): drop the fixture permission so the counts read 2
-  // like the mockups.
-  fake.permissions = fake.permissions.filter((permission) => permission.id !== "per_fx_work_edit");
+  // The visual spec's sample session has two needs (its own) and the counts read 2 like the mockups: a needs_user item
+  // is Attention and counts for nothing, so the fixture permission gives way to as many pending permissions.
+  const blocking = Number((await Storage.getItem(WORK_BLOCKING_KEY).catch(() => null)) ?? needs ?? 2);
+  fake.permissions = [
+    ...fake.permissions.filter((permission) => permission.id !== "per_fx_work_edit"),
+    ...Array.from({ length: blocking }, (_, index) => ({
+      id: `per_fx_work_blocking_${index}`,
+      sessionID: WORK_IDS.card,
+      action: "shell",
+      resources: [`bun run test:${index + 1}`],
+      metadata: { command: `bun run test:${index + 1}` },
+    })),
+  ];
   await host.sync();
   // The mockups' sample has working gh statuses (link statuses, no signed-out footer).
   const cardState = fake.workStates.get(WORK_IDS.card);

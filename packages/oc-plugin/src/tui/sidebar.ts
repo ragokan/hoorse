@@ -223,7 +223,7 @@ export function registerUsageSidebar(
 
   /**
    * One prepend claim always draws the Work sections between Context (when the built-in is off)
-   * and Usage (when the built-in is off): Context, Needs You, Links, Repository, Usage. Each part
+   * and Usage (when the built-in is off): Context, Attention, Links, Repository, Usage. Each part
    * is an accessor merged into one list so Solid tracks every figure, record and state it reads.
    */
   function topView(input: { sessionID: string }) {

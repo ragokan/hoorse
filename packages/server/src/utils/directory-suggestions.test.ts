@@ -638,6 +638,54 @@ describe("home search with excluded discovery paths", () => {
     );
   });
 
+  // macOS asks the user before a process opens Desktop, Documents or Downloads, and Bun's
+  // `realpath` opens its path. A search that resolved those folders to exclude them raised the
+  // prompts, and every search behind a prompt nobody answered came back empty at its deadline.
+  it("a home search never touches the protected folders it skips", async () => {
+    const protectedNames = ["Desktop", "Documents", "Downloads", "Library"];
+    for (const name of protectedNames)
+      mkdirSync(path.join(homeDir, name, "private-needle"), { recursive: true });
+    mkdirSync(path.join(homeDir, "projects", "public-needle"));
+    const moduleUrl = new URL(
+      "../server/session/server-control/server-control-session.ts",
+      import.meta.url,
+    ).href;
+    const output = await runNodeFixture(`
+      import fs from "node:fs/promises";
+      import { syncBuiltinESMExports } from "node:module";
+      import { createLogger } from ${JSON.stringify(loggerModuleUrl)};
+      process.env.HOME = ${JSON.stringify(homeDir)};
+      const touched = [];
+      for (const name of ["realpath", "stat", "lstat", "readdir", "open", "opendir", "access"]) {
+        const native = fs[name];
+        fs[name] = (...args) => { touched.push(String(args[0])); return native(...args); };
+      }
+      syncBuiltinESMExports();
+      const { ServerControlSession } = await import(${JSON.stringify(moduleUrl)});
+      const messages = [];
+      const session = new ServerControlSession({
+        host: { emit: message => messages.push(message) }, clientId: "directory-test",
+        onLifecycleIntent: null, sessionLogger: createLogger({ level: "silent" }),
+      });
+      for (const query of ["needle", "~", "~/projects/pub"])
+        await session.handleDirectorySuggestionsRequest({ query, requestId: query, limit: 30 });
+      process.stdout.write(JSON.stringify({ touched, messages }));
+    `);
+    const { touched, messages } = JSON.parse(output);
+    // The searches ran, and read the home folder...
+    expect(
+      messages.map((message: { payload: { error: unknown } }) => message.payload.error),
+    ).toEqual([null, null, null]);
+    expect(messages[0].payload.entries.map((entry: { path: string }) => entry.path)).toEqual([
+      path.join(homeDir, "projects", "public-needle"),
+    ]);
+    expect(touched).toContain(homeDir);
+    // ...without ever naming a protected folder.
+    const protectedRoots = protectedNames.map((name) => path.join(homeDir, name));
+    const inProtected = (target: string) =>
+      protectedRoots.some((root) => target === root || target.startsWith(root + path.sep));
+    expect(touched.filter(inProtected)).toEqual([]);
+  });
   it("resolves an exact typed path inside an excluded path", async () => {
     await expect(searchHome("~/Library/sub/match-me")).resolves.toEqual([
       path.join(libraryDir, "sub", "match-me"),

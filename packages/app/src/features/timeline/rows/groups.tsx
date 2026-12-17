@@ -15,7 +15,7 @@ import type { AgentMessageEvent } from "../logic/stream-types";
 import { Pressable } from "../../../ui/controls/pressable";
 import { useOptionalTimeline, useTimeline } from "../view-state";
 import { ExpandableBadge, TOOL_ROW_BLEED } from "./expandable-badge";
-import { rowIconHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
+import { rowIconHitSlop, rowIconRunHitSlop, verticalHitSlop } from "../../../ui/controls/hit-slop";
 import { TurnCopyButton } from "./messages";
 import { ToolCallGroupSheet } from "./tool-call-sheet";
 import { useSheetHiddenBottom } from "../../../ui/mobile/bottom-sheet";
@@ -349,7 +349,7 @@ export function AgentMessageRow(props: AgentMessageRowProps) {
                 <UiText size="meta" color="foreground-muted">
                   {formatMessageTimestamp(props.timestamp)}
                 </UiText>
-                <TurnCopyButton getContent={() => model().body} class="mt-0 self-center p-1" accessibilityLabel="Copy message" hitSlop={rowIconHitSlop(22, 8)} />
+                <TurnCopyButton getContent={() => model().body} class="mt-0 self-center p-1" accessibilityLabel="Copy message" hitSlop={rowIconRunHitSlop(22, 8, "only")} />
               </View>
             </View>
           </IndentRail>

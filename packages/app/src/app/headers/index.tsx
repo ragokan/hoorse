@@ -124,7 +124,7 @@ export function FocusModeHeader(props: { children?: JSX.Element }) {
   );
 }
 
-/** The screen title in a header: the `title` role (`textRole`: base 600 snug on the Mac, lg 600 tight on touch), one line. */
+/** The screen title in a header: the `title` role (`textRole`: base 550 snug on the Mac, lg 550 tight on touch), one line. */
 export function ScreenTitle(props: { children?: JSX.Element; testID?: string }) {
   return (
     <UiText {...textRole("title")} class="min-w-0 shrink" numberOfLines={1} testID={props.testID ?? "screen-title"}>

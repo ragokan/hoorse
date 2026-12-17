@@ -58,6 +58,9 @@ const SUBAGENT_TASK_KEY = "@hoorse:dev/composer-subagent-task";
 // = JSON [{ title?, agent?, model: { providerID, id, variant? } }]: replaces the parent's fixture subagents
 // with these rows (the session's reported model), e.g. one per provider for the provider-label tests.
 const SUBAGENT_MODELS_KEY = "@hoorse:dev/composer-subagent-models";
+// = "missing" (a host without the context usage route: 404) or JSON { sessionID, measured, limit, compactionTrigger? }: the window
+// OpenCode reports for that session.
+const CONTEXT_KEY = "@hoorse:dev/composer-context";
 const FAIL_CREATE_KEY = "@hoorse:dev/composer-fail-create";
 const BTW_KEY = "@hoorse:dev/composer-btw";
 const HASH_KEY = "@hoorse:dev/composer-hash";
@@ -66,6 +69,9 @@ const FAIL_CREATE_DELAY_KEY = "@hoorse:dev/composer-fail-create-delay";
 const BLOCKING_SHELL_KEY = "@hoorse:dev/composer-blocking-shell";
 const FAIL_BACKGROUND_KEY = "@hoorse:dev/composer-background-fail";
 const SCRIPT_JOB_KEY = "@hoorse:dev/composer-script-job";
+/** A fixture project id whose icon becomes a square data URI (the project icon picker tests). */
+const PROJECT_ICON_KEY = "@hoorse:dev/composer-project-icon";
+const PROJECT_ICON_SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#0d9488"/><circle cx="16" cy="16" r="7" fill="#ffffff"/></svg>')}`;
 const SCRIPT_JOB_ID = "cm_fx_script";
 /** A line of the script: the tests look for these. */
 const scriptLine = (index: number) => `const step${index} = await tools.delegation.models({ query: "fixture-${index}" });`;
@@ -497,6 +503,20 @@ const core = createFixtureCore();
 registerNewSessionFeature(core);
 withExtFixtures(core);
 recordCalls(core);
+// A test ends a step (`session.step.ended`, its tokens) or a turn (`session.execution.succeeded`, with the window OpenCode then reports):
+// `app.host.send("dev.composer-step-ended", { sessionID, tokens })`, `app.host.send("dev.composer-turn-ended", { sessionID, window })`.
+host.on("dev.composer-step-ended", (payload) => {
+  const { sessionID, tokens } = (payload ?? {}) as { sessionID?: string; tokens?: Record<string, unknown> };
+  const fake = fixtureTransport(core);
+  if (sessionID) fake.emit("session.step.ended", { sessionID, finish: "stop", cost: 0, tokens }, { location: fake.sessions.get(sessionID)?.location });
+});
+host.on("dev.composer-turn-ended", (payload) => {
+  const { sessionID, window } = (payload ?? {}) as { sessionID?: string; window?: { measured: number; limit: number; compactionTrigger?: number } };
+  if (!sessionID) return;
+  const fake = fixtureTransport(core);
+  if (window) fake.contextWindows.set(sessionID, window);
+  fake.emit("session.execution.succeeded", { sessionID }, { location: fake.sessions.get(sessionID)?.location });
+});
 // A test moves a subagent's actual model as OpenCode's provider fallback does (`session.model.selected`):
 // `app.host.send("dev.composer-subagent-model", { sessionID, model })`.
 host.on("dev.composer-subagent-model", (payload) => {
@@ -536,6 +556,17 @@ const flags = Promise.all([
     .catch(() => null)
     .then((value) => {
       if (value) fixtureTransport(core).generateScript.push(...(JSON.parse(value) as Array<"empty" | { error: string }>));
+    }),
+  Storage.getItem(CONTEXT_KEY)
+    .catch(() => null)
+    .then((value) => {
+      if (!value) return;
+      const fake = fixtureTransport(core);
+      if (value === "missing") fake.contextUsageMissing = true;
+      else {
+        const { sessionID, ...window } = JSON.parse(value) as { sessionID: string; measured: number; limit: number; compactionTrigger?: number };
+        fake.contextWindows.set(sessionID, window);
+      }
     }),
   Storage.getItem(HASH_KEY)
     .catch(() => null)
@@ -586,6 +617,12 @@ const flags = Promise.all([
       fake.timelines.set(id, { messages: [], pending: [], info });
       fake.data.edges.push({ parentSessionID: parent.id, sessionID: id, operationID: `op_fx_subagent_${index + 1}` });
     });
+    await core.host("local")?.sync();
+  }),
+  Storage.getItem(PROJECT_ICON_KEY).then(async (id) => {
+    if (!id) return;
+    const project = fixtureTransport(core).data.projects.find((row) => row.id === id);
+    if (project) project.icon = { ...project.icon, url: PROJECT_ICON_SVG };
     await core.host("local")?.sync();
   }),
   Storage.getItem(SCRIPT_JOB_KEY).then((value) => {

@@ -270,6 +270,15 @@ export class FakeTransport implements HostTransport {
       content: "",
     },
   ];
+  /**
+   * The window `GET /api/experimental/session/:id/context/usage` reports, by session. A session without one gets its
+   * last assistant's prompt against its model's window, compacting 15 % (at least 16k) short of it, as OpenCode does.
+   */
+  readonly contextWindows = new Map<string, { measured: number; limit: number; compactionTrigger?: number }>();
+  /** The host has no context usage route (OpenCode before 2.6.0): it answers 404. */
+  contextUsageMissing = false;
+  /** `GET …/context/usage` calls (session ids). */
+  readonly contextUsageReads: string[] = [];
   /** `POST /api/session/:id/command` calls, as sent. */
   readonly commandRuns: { sessionID: string; name: string; text: string; files?: PromptFile[]; skills?: unknown[]; delivery?: string }[] = [];
   /** `POST /api/session/:id/compact` calls (/compact), as sent. */
@@ -1024,8 +1033,9 @@ export class FakeTransport implements HostTransport {
   /**
    * A location's folder: `spelled` as given, `physical` after aliases, and its project. Throws the
    * daemon's refusal (policy.ts `checkFolder`) for a folder that is not absolute and normalized (a
-   * `~` spelling or a trailing slash), and its folder-missing refusal for a folder marked missing
-   * or neither on disk nor known to a project or session.
+   * trailing slash), and its folder-missing refusal for a folder marked missing or neither on disk
+   * nor known to a project or session. `location.get` alone takes a `~` path (the host's home,
+   * which the daemon expands); other routes get absolute folders.
    */
   private fakeFolder(raw: string) {
     if (!raw.startsWith("/") || normalizeAbsolute(raw) !== raw) {
@@ -1219,6 +1229,15 @@ export class FakeTransport implements HostTransport {
         }
     }
     return out;
+  }
+
+  private derivedContextWindow(session: SessionInfo) {
+    const step = this.timelines.get(session.id)?.messages.findLast((message) => message.type === "assistant" && message.tokens);
+    const tokens = step?.type === "assistant" ? step.tokens : undefined;
+    const measured = tokens ? tokens.input + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0) : 0;
+    const model = this.data.models.find((entry) => entry.id === session.model?.id && entry.providerID === session.model?.providerID);
+    const limit = model?.limit?.context ?? 0;
+    return { measured, limit, ...(limit > 0 ? { compactionTrigger: Math.round(limit - Math.max(limit * 0.15, 16_000)) } : {}) };
   }
 
   private session(id: string): SessionInfo {
@@ -1517,6 +1536,12 @@ export class FakeTransport implements HostTransport {
       const end = Math.min(size, from + Number(q("limit") ?? 65536));
       return json({ data: { output: shell.output.slice(from, end), cursor: end, size, truncated: from > 0 } });
     }
+    if (method === "GET" && (match = /^\/api\/experimental\/session\/([^/]+)\/context\/usage$/.exec(path))) {
+      this.contextUsageReads.push(match[1]!);
+      if (this.contextUsageMissing) throw new HttpError(404, "Not found");
+      const session = this.session(match[1]!);
+      return json({ data: { sessionID: session.id, window: this.contextWindows.get(session.id) ?? this.derivedContextWindow(session) } });
+    }
     if (path === "/api/experimental/usage/limits" && method === "GET") {
       this.openCodeUsageReads++;
       if (this.openCodeUsageLimits instanceof Error) throw this.openCodeUsageLimits;
@@ -1570,7 +1595,10 @@ export class FakeTransport implements HostTransport {
     if (path === "/api/location" && method === "GET") {
       // `location.get` keeps the folder as spelled: a symlink or another spelling is its own
       // Location of the target's project. A missing folder is refused.
-      const folder = this.fakeFolder(q("location[directory]") ?? "");
+      const typed = q("location[directory]") ?? "";
+      const folder = this.fakeFolder(
+        typed === "~" || typed.startsWith("~/") ? normalizeAbsolute(FIXTURE_HOME + typed.slice(1)) : typed,
+      );
       // The project holding the folder (a subfolder's too), as native VCS reports it.
       const project = this.projectFor(folder.physical);
       return json({

@@ -2,7 +2,7 @@
 // Hover shows the stats in a card (src/ui `HoverCard`, off while the press popover is open: never two
 // floating layers at once, and off on compact); a press opens them in a popover, 350 wide on compact with
 // the two sections stacked.
-import { Scroll, signal, View, windowSize } from "nsh";
+import { type Edges, Scroll, signal, View, windowSize } from "nsh";
 import { isCompact } from "../../../app";
 import { cx } from "../../../ui/controls/shared";
 import { HoverCard, Popover } from "../../../ui/controls/popover";
@@ -107,7 +107,7 @@ function TurnStatsContent(props: { snapshot: TurnStatsSnapshot; compact: boolean
 /** `SPACING[4]`: the hover card keeps this far from the window's edge. */
 const HOVER_EDGE = 16;
 
-export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: string }) {
+export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: string; hitSlop?: Partial<Edges> }) {
   const open = signal(false);
   // Keep the tall details off their trigger (`measureHoverSpace`): the card is at most as tall as the
   // room above or below the pointer, so edge clamping never lays it over the trigger.
@@ -129,7 +129,13 @@ export function TurnStatsButton(props: { stats: TurnStatsSource; messageId: stri
             align="start"
             testID="turn-stats-popover"
             trigger={
-              <Pressable class="group items-center justify-center p-[5px]" accessibilityLabel="Turn stats" expanded={open()} testID="turn-stats-trigger" hitSlop={rowIconHitSlop(24, 2)}>
+              <Pressable
+                class="group items-center justify-center p-[5px]"
+                accessibilityLabel="Turn stats"
+                expanded={open()}
+                testID="turn-stats-trigger"
+                hitSlop={props.hitSlop ?? rowIconHitSlop(24, 2)}
+              >
                 <Icon name="info" size={14} color={open() ? "foreground" : "foreground-muted"} hoverColor="foreground" />
               </Pressable>
             }

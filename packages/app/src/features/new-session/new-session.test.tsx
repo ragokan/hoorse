@@ -33,7 +33,7 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   const projectInitial = app.spanStyle("id:new-workspace-project-picker-trigger >> id:project-icon-fallback >> text:A");
   // 16 pt tile: 16 × 0.5 + 2.5 = 10.5, lifted to the 12 pt type floor.
   expect(projectInitial.fontSize).toBe(12);
-  expect(projectInitial.fontWeight).toBe(550);
+  expect(projectInitial.fontWeight).toBe(500);
   await app.waitFor("id:new-session-title-input");
   await app.waitFor("id:mode-control");
   expect(app.count("label:Workspace isolation")).toBe(0);
@@ -41,6 +41,28 @@ test("the launcher shows an optional title, Host and Project, and the composer c
   await app.waitFor("id:combined-model-selector");
   expect(app.enabled("id:workspace-create-submit")).toBe(true);
   expect(app.accessibility("id:workspace-create-submit")?.label).toBe("Create");
+  app.dispose();
+});
+
+test("a project with an icon shows its image in the Project picker row and in the chip", async () => {
+  const app = await open(ENTRY, {
+    ...WINDOW,
+    storage: { [ROUTE_KEY]: "new", "@hoorse:dev/composer-project-icon": "prj_lab" },
+  });
+  await app.waitFor("id:workspace-create-submit");
+  const trigger = "id:new-workspace-project-picker-trigger";
+  const option = "id:new-workspace-project-picker-option-srv_fixture:prj_lab";
+  await app.press(trigger);
+  await app.waitFor(option);
+  expect(app.count(`${option} >> id:project-icon-image`)).toBe(1);
+  expect(app.count(`${option} >> id:project-icon-fallback`)).toBe(0);
+  await app.press(option);
+  await app.waitUntil(() => !app.shows(option));
+  await app.waitFor("id:new-workspace-project-picker-trigger >> text:Signal Lab");
+  await app.waitUntil(() => app.count(`${trigger} >> id:project-icon-image`) === 1);
+  expect(app.count(`${trigger} >> id:project-icon-fallback`)).toBe(0);
+  const icon = app.layout(`${trigger} >> id:project-icon-image`)!;
+  expect([icon.width, icon.height]).toEqual([16, 16]);
   app.dispose();
 });
 
@@ -69,7 +91,7 @@ test("on the Mac the launcher's picker labels take the composer input's content 
   // The input and its placeholder use the content step (BareInput size="content"); the labels take the same token.
   const content = scaleFontSize(DEFAULT_APPEARANCE_SETTINGS.pointer.uiBaseFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.contentFontSize, DEFAULT_APPEARANCE_SETTINGS.pointer.codeFontSize, "pointer").content;
   expect(content).toBe(15.5);
-  const expected = { color: "#b2b2b2ff", fontSize: content, fontWeight: 450, letterSpacing: 0 };
+  const expected = { color: "#b2b2b2ff", fontSize: content, fontWeight: 400, letterSpacing: 0 };
   const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
   const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
   const access = app.spanStyle("id:mode-control >> text:Full access");

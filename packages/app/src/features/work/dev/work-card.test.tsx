@@ -20,7 +20,8 @@ async function start(session: string, variant: string, width = 1280, height = 72
 test("the column card shows needs, links and repositories", async () => {
   using app = await start("card", "column");
   await app.waitFor("id:work-need-needs_user:ses_fx_work_card:need_fx_slug");
-  expect(app.shows("text:Needs You")).toBe(true);
+  expect(app.shows("text:Attention")).toBe(true);
+  expect(app.shows("text:Needs You")).toBe(false);
   expect(app.shows("text:Links")).toBe(true);
   await app.waitFor("text:Repositories");
   expect(app.shows("text:in rendair")).toBe(true);
@@ -37,7 +38,7 @@ test("the column card shows needs, links and repositories", async () => {
 // base 15). A macOS window at 390 pt is touch-sized: its rows ask for base where the column asks for sm.
 const SETTINGS_KEY = "@hoorse:app-settings";
 const ROLES = {
-  section: "text:Needs You",
+  section: "text:Attention",
   needTitle: "text:Run gh pr review 679",
   needSub: "text:Review PR 2 of 3 >> nth=0",
   linkNumber: "text:#675",
@@ -253,7 +254,7 @@ test("a work tree shows its four rows", async () => {
 
 test("the tab and sheet variants show the same sections", async () => {
   using tab = await start("card", "tab");
-  expect(tab.shows("text:Needs You")).toBe(true);
+  expect(tab.shows("text:Attention")).toBe(true);
   using sheet = await start("card", "sheet", 390, 844);
   await sheet.waitFor("id:work-link-rendair/rendair#680");
 });

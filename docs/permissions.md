@@ -21,8 +21,8 @@ forks, archiving, annotations and MCP folder choices. Session deletion, executio
 changes and project/worktree mutations require `session.manage`. File and VCS reads use
 `files.read`; file writes and Git actions use `files.write`.
 
-Pausing, resuming or deleting an Automation requires `automation.manage`; creating one through
-the daemon also requires `session.write`. For a native shell action, OpenCode authorizes the stored
+Pausing, resuming or deleting an Automation requires `automation.manage`; creating or editing one
+through the daemon also requires `session.write`, since either can set the action a session's authority runs. For a native shell action, OpenCode authorizes the stored
 command once against the session's Agent and permission overrides. Scheduled shell runs do not
 recheck that approval; pause or delete the Automation to prevent future runs.
 

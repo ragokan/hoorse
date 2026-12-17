@@ -44,12 +44,12 @@
       "base": 4
     },
     "fontWeight": {
-      "regular": 400,
-      "normal": 350,
-      "book": 450,
-      "medium": 500,
-      "semibold": 550,
-      "bold": 600
+      "regular": 350,
+      "normal": 300,
+      "book": 400,
+      "medium": 450,
+      "semibold": 500,
+      "bold": 550
     },
     "shadow": {
       "sm": "0px 2px 4px rgba(0, 0, 0, 0.25)",

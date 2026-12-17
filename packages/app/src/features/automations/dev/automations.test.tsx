@@ -333,13 +333,130 @@ test("iPad wide (portrait 834 & landscape 1194): ScreenHeader, 24 pt side inset,
 });
 
 
-test("weights: automation regular lines are 450; the name stays 550", async () => {
+test("weights: automation regular lines are 400; the name stays 500", async () => {
   const app = await open(ENTRY, WINDOW);
   await app.waitFor("id:automation-row-aut_fx_standup");
-  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Prompt the creating session · studio").fontWeight).toBe(450);
-  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Morning standup notes").fontWeight).toBe(550);
-  // Control labels keep their weight inside the wrapped view: the status segmented control's labels stay 350.
-  expect(app.spanStyle("id:automations-filter >> text:Active").fontWeight).toBe(350);
-  expect(app.spanStyle("id:automations-filter >> text:Done").fontWeight).toBe(350);
+  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Prompt the creating session · studio").fontWeight).toBe(400);
+  expect(app.spanStyle("id:automation-row-aut_fx_standup >> text:Morning standup notes").fontWeight).toBe(500);
+  // Control labels keep their weight inside the wrapped view: the status segmented control's labels stay 300.
+  expect(app.spanStyle("id:automations-filter >> text:Active").fontWeight).toBe(300);
+  expect(app.spanStyle("id:automations-filter >> text:Done").fontWeight).toBe(300);
+  app.dispose();
+});
+
+const UPDATES = "@hoorse:dev/automations-updates";
+const updatesSent = (app: App) => JSON.parse(app.storage()[UPDATES] ?? "[]") as unknown[];
+const PHONE = { clock: {}, platform: "web" as const, width: 390, height: 844 };
+
+async function openDetails(app: App, id: string) {
+  await app.waitFor(`id:automation-row-${id}`);
+  await app.press(`id:automation-row-${id}`);
+  await app.waitFor("id:automation-detail-sheet");
+}
+
+async function replaceText(app: App, id: string, text: string) {
+  await app.clear(`id:${id}`);
+  await app.type(`id:${id}`, text);
+}
+
+test("the details show the timeout; Edit changes the name and timeout, sends only those and the details show them", async () => {
+  const app = await open(ENTRY, at());
+  await openDetails(app, "aut_fx_deps");
+  expect(app.texts()).toContain("Timeout");
+  expect(app.texts()).toContain("5 minutes");
+  expect(app.shows("id:automation-edit")).toBe(false);
+  await app.press("id:automation-detail-edit");
+  await app.waitFor("id:automation-edit");
+  expect(app.texts()).toContain("Edit automation");
+  expect(app.value("id:automation-edit-name")).toBe("Check dependency updates");
+  expect(app.value("id:automation-edit-timeout")).toBe("5 minutes");
+  expect(app.value("id:automation-edit-action")).toBe("await tools.shell({ command: 'bun outdated' })");
+  expect(app.enabled("id:automation-edit-save")).toBe(false);
+  await replaceText(app, "automation-edit-name", "Check outdated packages");
+  await replaceText(app, "automation-edit-timeout", "15 minutes");
+  expect(app.enabled("id:automation-edit-save")).toBe(true);
+  await app.press("id:automation-edit-save");
+  await app.waitUntil(() => !app.shows("id:automation-edit"));
+  expect(updatesSent(app)).toEqual([{ name: "Check outdated packages", timeout: "15 minutes" }]);
+  await app.waitUntil(() => app.texts().includes("15 minutes") && app.texts().includes("Check outdated packages"));
+  app.dispose();
+});
+
+test("Edit changes the trigger, the prompt and the expiry; a prompt has no timeout field", async () => {
+  const app = await open(ENTRY, at());
+  await openDetails(app, "aut_fx_standup");
+  expect(app.texts()).not.toContain("Timeout");
+  await app.press("id:automation-detail-edit");
+  await app.waitFor("id:automation-edit");
+  expect(app.shows("id:automation-edit-timeout")).toBe(false);
+  expect(app.value("id:automation-edit-trigger")).toBe("0 9 * * 1-5");
+  await app.press("id:automation-edit-kind-every");
+  expect(app.value("id:automation-edit-trigger")).toBe("");
+  await app.type("id:automation-edit-trigger", "2 hours");
+  await replaceText(app, "automation-edit-action", "Summarize the week");
+  await app.type("id:automation-edit-expires", "2027-03-01T09:00:00Z");
+  await app.press("id:automation-edit-save");
+  await app.waitUntil(() => !app.shows("id:automation-edit"));
+  expect(updatesSent(app)).toEqual([
+    {
+      trigger: { type: "every", every: "2 hours", tz: "UTC" },
+      action: { type: "prompt", prompt: "Summarize the week", to: { session: "ses_fx_working" } },
+      expires: "2027-03-01T09:00:00Z",
+    },
+  ]);
+  await app.waitUntil(() => app.texts().includes("Every 2 hours") && app.texts().includes("Summarize the week"));
+  app.dispose();
+});
+
+test("an incomplete form shows what is missing on Save; a refused save keeps the form and says why", async () => {
+  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "update-error" }));
+  await openDetails(app, "aut_fx_deps");
+  await app.press("id:automation-detail-edit");
+  await app.waitFor("id:automation-edit");
+  await replaceText(app, "automation-edit-name", "");
+  expect(app.texts()).toContain("Name is required");
+  await app.press("id:automation-edit-save");
+  expect(updatesSent(app)).toEqual([]);
+  await replaceText(app, "automation-edit-name", "Outdated");
+  expect(app.texts()).not.toContain("Name is required");
+  await replaceText(app, "automation-edit-timeout", "soon");
+  await app.press("id:automation-edit-save");
+  await app.waitFor("id:automation-edit-error");
+  expect(app.texts().some((text) => text.startsWith("Invalid timeout: soon"))).toBe(true);
+  expect(app.shows("id:automation-edit")).toBe(true);
+  await replaceText(app, "automation-edit-timeout", "1 minute");
+  expect(app.shows("id:automation-edit-error")).toBe(false);
+  await app.press("id:automation-edit-cancel");
+  await app.waitUntil(() => !app.shows("id:automation-edit"));
+  expect(app.texts()).toContain("Check dependency updates");
+  app.dispose();
+});
+
+test("Edit is left out without manage and write, and for an MCP event watch with its reason", async () => {
+  for (const grants of ["read-only", "no-write"]) {
+    const app = await open(ENTRY, at({ "@hoorse:dev/automations-grants": grants }));
+    await openDetails(app, "aut_fx_standup");
+    expect(app.shows("id:automation-detail-edit")).toBe(false);
+    app.dispose();
+  }
+  const app = await open(ENTRY, at({ "@hoorse:dev/automations-data": "event" }));
+  await openDetails(app, "aut_fx_standup");
+  expect(app.shows("id:automation-detail-edit")).toBe(false);
+  expect(app.texts().some((text) => text.includes("automation_update"))).toBe(true);
+  app.dispose();
+});
+
+// The compact layout shows the form as a bottom sheet; its fields and actions are the shared controls, so touch sizing
+// (44 pt press areas) comes from them and is not asserted again here.
+test("on a phone the edit form is a sheet with Save and Cancel in its footer", async () => {
+  const app = await open(ENTRY, { ...PHONE, storage: {} });
+  await openDetails(app, "aut_fx_deps");
+  await app.press("id:automation-detail-edit");
+  await app.waitFor("id:automation-edit");
+  await replaceText(app, "automation-edit-timeout", "20 minutes");
+  await app.press("id:automation-edit-save");
+  await app.waitUntil(() => !app.shows("id:automation-edit"));
+  expect(updatesSent(app)).toEqual([{ timeout: "20 minutes" }]);
+  await app.waitUntil(() => app.texts().includes("20 minutes"));
   app.dispose();
 });

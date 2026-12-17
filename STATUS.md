@@ -6,14 +6,14 @@ history keeps earlier states.
 
 ## 0.1.0 (2026-12-17)
 
-Hoorse 0.1.0, the first release (the app, the daemon, the CLI and Hoorse Beta), was released on 2026-12-17
-([changelog](CHANGELOG.md)). Later Betas build toward 0.1.1 on `beta/0.1.1`. Nothing is published from this
-repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
+Hoorse 0.1.0, the first release (the app, the daemon, the CLI and Hoorse Beta), was released on 2026-12-17 and
+includes every change in the [changelog](CHANGELOG.md), up to Beta 30 on `beta/0.1.1`. There is no separate 0.1.1.
+Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building and installing a release.
 
 | Part                  | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Version               | `0.1.0` in every `package.json` and in `packages/app/nsh.json`; app build `101000999`, beta builds `1010000NN`                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Work card             | The [Work card](docs/work-card.md) is built: the plugin's record, tools, `work.state` and TUI section; the app's card (its wide column also lists the session's tasks), Work tab, header button and Needs You block; the needs push (a root's own items; a subagent has no card or `needs_user`) and sidebar attention. Watches are built                                                                                                                                                                                             |
+| Work card             | The [Work card](docs/work-card.md) is built: the plugin's record, tools, `work.state` and TUI section; the app's card (its wide column also lists the session's tasks), Work tab, header button and Attention block (a `needs_user` item has no badge, push, sound or sidebar status). Watches are built                                                                                                                                                                                                                              |
 | Hidden projects       | Hide (picker, Settings › Projects with Show) and the host's throwaway mark (`temporary`, temp roots and tmp/.tmp/temp segments) leave Hoorse's project lists; sessions stay in History and search. Needs the matching plugin ([data model](docs/data-model.md#plugin-storage))                                                                                                                                                                                                                                                        |
 | Git (wp/git-features) | Daemon `git.*` RPCs, client, HostTransport and fixtures landed (commit `Daemon git RPCs`): status/diff/branches/commits/commitDiff/stage/unstage/discard/commit/checkout/stash/sync, with e2e + wire tests, plus `git.repos` discovery for nested repos; the fixed Git side-panel tab (always after Files, focused by the pressable composer pill and Repository rows; file list/tree, virtualized unified/split diff, stage/unstage/discard, repo switcher) is built in `features/git`; commit, branch, sync and history are Track C |
 | NSH                   | `v0.10.0` (`138a434c0`), pinned in `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](packages/app/AGENTS.md#nsh-version))                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -59,17 +59,23 @@ or released:
   inspection requires no confirmation and keep `sessions.archive` for confirmed paths. Not
   implemented: it needs a coordinated plugin, protocol allowlist and app change across the pinned
   dependency.
-- **Predictive back (Android):** opting in alone did not show back-to-home. Verify on NSH before
-  deciding whether to add a native toggle.
-- **Keyboard dismissal on touch:** verify the intended behavior on NSH (a fast flick dismisses the
-  keyboard, a slow drag keeps it open) before choosing between on-drag and a distance rule.
-- **Android phone checks to run on a device:** emoji, Turkish letters, autocorrect and the
-  composing-word commit, app switch with a draft, rename, Settings and Add host fields, Back
-  through Settings subpages, reopening from the recents card, and insets in Settings and sheets.
-- **Outline and 2.6.0 automation wakes:** the prompt index reads `type: "user"` messages only, so an
-  automation wake (synthetic since OpenCode 2.6.0) is missing from the outline and its reply marks the prompt
-  before it. Listing it means a second paged read of synthetic messages with its own continuation cursor
-  (`features/timeline/outline/prompt-index.ts`).
+- **Predictive back (Android):** NSH needs no toggle (the manifest already opts in): the system plays
+  back-to-home only while the window holds no Back callback, and the app always held one at the root. Now a task the
+  launcher started registers none there, and Back above the root (drawer, sheets, Settings subpages, route
+  history) is unchanged ([Android Back](docs/android.md#hardware-back)). Checked on an Android 16 emulator
+  with an edge swipe: the Welcome screen (the root with no host) plays the system animation, an `am start -n` start
+  still backgrounds with its state, and Settings subpages pop. Open: a thumb gesture on a phone, a real notification
+  start, and the root session list with a connected host (headless runs cover it); the app has one activity, so no
+  cross-activity animation exists to check.
+- **Keyboard dismissal on touch:** the existing release classifier already does it on Android (a flick toward
+  older messages dismisses, a slow drag keeps the keyboard); NSH's `keyboardDismissMode` can't express a velocity
+  rule, and `on-drag` would dismiss a slow drag too. Kept as is. Open: a thumb's flick on glass (emulator
+  measurements used `adb` swipes), and iOS.
+- **Android phone checks:** on 2026-12-17 the emulator (API 36, Gboard) passed emoji, Turkish
+  letters, autocorrect and the composing-word commit, app switch with a draft, rename, Settings
+  and Add host fields, Back through Settings subpages and Settings search, reopening from the
+  recents card, and insets in Settings and sheets. Still to confirm on a physical phone: the
+  vendor IME with the same inputs, gesture Back, and real cutout insets.
 - **Plugin bundle for an AOT OpenCode:** the plugin's in-process code loads from disk interpreted, about 110 ms of
   CPU once per load; one minified bundle would take 45 ms, but the live checkout could no longer be edited in place.
   Not pursued ([why](docs/opencode.md#plugin-code-in-an-aot-opencode)). The plugin's own processes

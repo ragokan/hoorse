@@ -32,6 +32,13 @@ impl HoorseAndroidTask {
         move_task_to_back_on_ui_thread().await
     }
 
+    /// Whether the home app (the launcher) started the activity, on the UI thread: Android's own Back at its root then
+    /// moves the task to the background and plays the system's back-to-home animation, which needs the app to have no
+    /// Back listener there. `false` for any other start and where there is no activity (off Android).
+    pub async fn started_from_home() -> Result<bool, String> {
+        started_from_home_on_ui_thread().await
+    }
+
     /// The local-network permission's state ("granted" / "denied" / "default" / "undeclared"), or
     /// "unavailable" where the module is not linked (off Android): "granted" below Android 17,
     /// where the permission does not exist yet.
@@ -55,6 +62,18 @@ async fn move_task_to_back_on_ui_thread() -> Result<bool, String> {
 
 #[cfg(not(target_os = "android"))]
 async fn move_task_to_back_on_ui_thread() -> Result<bool, String> {
+    Ok(false)
+}
+
+#[cfg(target_os = "android")]
+async fn started_from_home_on_ui_thread() -> Result<bool, String> {
+    run_on_main_thread(android::started_from_home)
+        .await
+        .map_err(|error| format!("the task's start couldn't be read: {error}"))?
+}
+
+#[cfg(not(target_os = "android"))]
+async fn started_from_home_on_ui_thread() -> Result<bool, String> {
     Ok(false)
 }
 

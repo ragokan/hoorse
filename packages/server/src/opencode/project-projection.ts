@@ -1,7 +1,6 @@
 import { projectRows } from "hoorse-oc-plugin/project-projection";
 import type { OpenCodeConnection, OpenCodeEndpoint } from "./connection.js";
 import { nativeResponse } from "./response.js";
-import { isRecord } from "@hoorse/protocol/guards";
 
 export { createProjectFolderProbe } from "hoorse-oc-plugin/project-projection";
 
@@ -21,9 +20,10 @@ export function projectListProjection(
         { signal: readSignal },
       );
       if (!response.ok) return undefined;
+      // OpenCode 2.6 answers a bare array (the SDK's `WorktreeList`), not a `data` wrapper.
       const worktrees = await nativeResponse(response, false);
-      return worktrees.body.encoding === "json" && isRecord(worktrees.body.data)
-        ? worktrees.body.data.data
+      return worktrees.body.encoding === "json" && Array.isArray(worktrees.body.data)
+        ? worktrees.body.data
         : undefined;
     },
     signal,

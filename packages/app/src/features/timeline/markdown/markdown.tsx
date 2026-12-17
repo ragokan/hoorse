@@ -16,7 +16,7 @@ import {
   type TextViewStyles,
 } from "nsh/base";
 import { appearanceSettings, codeFontStyle, lineHeightOf, scaleFontSize } from "../../../ui/appearance";
-import { weightClass, weightValue } from "../../../ui/design/weights";
+import { codeWeightValue, weightClass } from "../../../ui/design/weights";
 import { chatBodyWeightClass, codeTextStyle, heavierText, lineHeight, textRole, textSize, TRACKING } from "../../../ui/text";
 import { cx } from "../../../ui/controls/shared";
 import { toast } from "../../../ui/controls/toast";
@@ -68,7 +68,7 @@ export interface MarkdownProps {
   text: string;
   /**
    * Base size instead of the content size (cards, details); `"compact"` the `compact` step (13, a phone's 14: the answered
-   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (450, 500 in the stream), its line).
+   * card's lines); `"question"` the question card's title (`textRole("question")`: its size, book (400, 450 in the stream), its line).
    */
   compact?: boolean | "compact" | "question";
   /** Muted text color (`"secondary"`: one step under the text, the answered question's). Compact surfaces only. */
@@ -231,7 +231,7 @@ interface Typography {
   colorClass: string;
   /** The root's weight, when the text has one of its own (the question's book); else the text's regular. */
   weightClass?: string;
-  /** One weight step (50) heavier (the session stream asks): body book, code stays regular; headings and strong stay bold (600, the heaviest weight there is). */
+  /** One weight step (50) heavier (the session stream asks): body book, code stays regular; headings and strong stay bold (550, the heaviest text weight there is). */
   heavier: boolean;
 }
 
@@ -295,7 +295,7 @@ function bulletClasses(fontSize: number): string | null {
   return `text-[${size}px] leading-[${leading}px]`;
 }
 
-/** A heading: its size, the content line and the `tight` tracking (−0.01 em); the weight is the class's (bold, 600). */
+/** A heading: its size, the content line and the `tight` tracking (−0.01 em); the weight is the class's (bold, 550). */
 function heading(fontSize: number) {
   return { fontSize, lineHeight: lineHeightOf(fontSize, "content"), letterSpacing: fontSize * TRACKING.tight };
 }
@@ -369,9 +369,9 @@ function partStyles(t: Typography): TextViewStyles {
     // reply, a plain indented block) draws its code in a horizontal scroll, where a long line keeps one row, and so wraps in the
     // column as a fence's `wrap` does (prepareCodeBlocks) instead of jumping when the reply settles.
     codeBlockCode: { ...codeTextStyle(), lineHeight: lineHeightOf(appearanceSettings().codeFontSize, "code"), width: "100%" },
-    // Code in a heading, bold text or a table header draws their weight, bold (600): the browser's `code` inherits it, and the native
-    // engines would take their own bold face (700) for a run in bold, so it is set here (code-weight.ts).
-    keyboard: { fontFamily: codeFontStyle().fontFamily, fontWeight: `${weightValue("bold")}` },
+    // Code in a heading, bold text or a table header draws the code face's bold (600): the browser's `code` inherits the heading's
+    // weight, and the native engines would take their own bold face (700) for a run in bold, so it is set here (code-weight.ts).
+    keyboard: { fontFamily: codeFontStyle().fontFamily, fontWeight: `${codeWeightValue("bold")}` },
     heading1: heading(t.headingSizes.h1),
     heading2: heading(t.headingSizes.h2),
     heading3: heading(t.headingSizes.h3),

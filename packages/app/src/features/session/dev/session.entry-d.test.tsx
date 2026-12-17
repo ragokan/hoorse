@@ -58,11 +58,21 @@ describe("session.questions.test", () => {
     expect(bottom(box(app, CARD))).toBeGreaterThanOrEqual(bottom(status));
     expect(app.shows(`${CARD} >> text:Choose an option or type your own answer.`)).toBe(true);
     expect(app.enabled(`${CARD} >> id:question-form-primary-action`)).toBe(false);
+    // Compact touch buttons are 32 pt with a `compact` (14) label; the reason's own line sits under them.
+    expect(Math.round(dismiss.height)).toBe(32);
+    expect(app.spanStyle(`${CARD} >> id:question-form-dismiss >> text:Dismiss`).fontSize).toBe(14);
 
     // Answered end to end through the card: an option, Next; another option, Next; the confirmation, Submit.
     await app.press("label:Redis");
     await app.waitUntil(() => app.enabled(`${CARD} >> id:question-form-primary-action`));
     expect(app.accessibility(`${CARD} >> id:question-form-primary-action`)?.label).toBe("Next");
+    // With no reason to show, the buttons sit directly on the card's own bottom inset: equal to its side padding
+    // (input x less the card's x, 1 pt ring inside), so no reserved empty line stands under them.
+    await app.waitFor("id:question-form-status", { state: "gone" });
+    const side = Math.round(input.x - box(app, CARD).x);
+    expect(side).toBe(16);
+    expect(Math.round(bottom(box(app, CARD)) - bottom(box(app, `${CARD} >> id:question-form-primary-action`)))).toBe(side);
+    expect(Math.round(bottom(box(app, CARD)) - bottom(box(app, `${CARD} >> id:question-form-dismiss`)))).toBe(side);
     await app.press(`${CARD} >> id:question-form-primary-action`);
     await app.waitFor("text:Which invalidation signals apply?");
     await app.press("label:TTL");
@@ -77,31 +87,36 @@ describe("session.questions.test", () => {
     await app.waitFor(CARD, { state: "gone" });
   });
 
-  test("android: the active question's title sits as one bold line under the numbered tabs and follows the tab", async () => {
+  test("android: the question tabs show each question's title, take a 44 pt press and mark the answered ones", async () => {
     using app = await session(ANDROID, fixtureIds.needsAnswer);
     await app.waitFor(`${CARD} >> id:question-form-question-nav-1`);
-    await app.waitFor("text:Which cache should search results use?");
-    // One visible line under the chips, same size as the old tab label (the numbered chip's text), bold.
-    expect(app.shows("id:question-form-active-title")).toBe(true);
-    expect(app.layout("id:question-form-active-title")!.height).toBeGreaterThan(0);
-    const headerStyle = app.spanStyle("text:Which cache should search results use?")!;
-    const tabStyle = app.spanStyle(`${CARD} >> id:question-form-question-nav-1 >> text:1`)!;
-    expect(headerStyle.fontSize).toBe(tabStyle.fontSize);
-    expect(headerStyle.fontWeight).toBeGreaterThanOrEqual(600);
-    // 26 pt tabs with 9 pt vertical hit slop = 44 pt touch target, one row, numbered.
     const first = box(app, `${CARD} >> id:question-form-question-nav-1`);
-    for (const n of [1, 2, 3]) {
-      const tab = box(app, `${CARD} >> id:question-form-question-nav-${n}`);
-      expect(Math.round(tab.height)).toBe(26);
-      expect(tab.height + 2 * 9).toBeGreaterThanOrEqual(44);
-      expect(Math.round(tab.width)).toBe(44);
+    const titles = ["Which cache should search results use?", "Which invalidation signals apply?", "Warm the cache on deploy?"];
+    // The last question is a boolean that defaults to false, so its tab already carries the check; the first two start unanswered.
+    const initiallyAnswered = [false, false, true];
+    for (const [index, title] of titles.entries()) {
+      const tab = box(app, `${CARD} >> id:question-form-question-nav-${index + 1}`);
+      expect(Math.round(tab.height)).toBe(28);
+      expect(tab.height + 2 * 8).toBeGreaterThanOrEqual(44);
+      expect(tab.width).toBeGreaterThanOrEqual(72);
+      expect(tab.width).toBeLessThanOrEqual(320);
       expect(Math.round(tab.y)).toBe(Math.round(first.y));
-      expect(app.shows(`${CARD} >> id:question-form-question-nav-${n} >> text:${n}`)).toBe(true);
+      expect(app.shows(`${CARD} >> id:question-form-question-nav-${index + 1} >> text:${title}`)).toBe(true);
+      expect(app.spanStyle(`${CARD} >> id:question-form-question-nav-${index + 1} >> text:${title}`).fontSize).toBe(14);
+      expect(app.shows(`${CARD} >> id:question-form-question-nav-${index + 1}-check`)).toBe(initiallyAnswered[index]);
     }
-    // Switching tabs changes the header: the old question's title disappears and the new one shows.
+    // No separate active-question line under the tabs: the chosen tab carries its title already.
+    expect(app.count("id:question-form-active-title")).toBe(0);
+    // Answer the first question: its tab takes the check; the active tab is the foreground one.
+    await app.press("label:Redis");
+    await app.waitFor(`${CARD} >> id:question-form-question-nav-1-check`);
+    expect(app.spanStyle(`${CARD} >> id:question-form-question-nav-1 >> text:${titles[0]}`).color).toBe("#e7e7e7ff");
+    // Moving to the second question reveals it and its own answer state (unanswered: no check yet).
     await app.press(`${CARD} >> id:question-form-question-nav-2`);
-    await app.waitFor("text:Which invalidation signals apply?");
-    expect(app.shows("text:Which cache should search results use?")).toBe(false);
+    await app.waitUntil(() => app.accessibility(`${CARD} >> id:question-form-question-nav-2`)?.selected === true);
+    expect(app.shows(`${CARD} >> id:question-form-question-nav-2-check`)).toBe(false);
+    await app.press("label:TTL");
+    await app.waitFor(`${CARD} >> id:question-form-question-nav-2-check`);
   });
 
   test("android: Dismiss in the card dismisses the question", async () => {
@@ -177,11 +192,11 @@ describe("session.questions.test", () => {
     // The question's Markdown at the question role (15 on the phone; Markdown compact="question") on 21 pt lines.
     const paragraph = app.spanStyle(`text:${LONG_QUESTION.description.split("\n\n")[0]}`);
     expect([paragraph.fontSize, paragraph.lineHeight]).toEqual([15, 21]);
-    // The reason at note (13 on the phone, the mockup's `.qhint`); the answers are `Button`s at base, and the shared
-    // `md` height sets their box now that `actionText`'s pinned 18 pt label line is gone with the hand-rolled button.
+    // The reason at note (13 on the phone, the mockup's `.qhint`); the answers are `Button`s at `sm` (32 pt on
+    // touch) with their labels a step down (`compact`, 14).
     expect(app.spanStyle(`${CARD} >> text:Choose an option or type your own answer.`).fontSize).toBe(13);
-    expect(app.spanStyle(`${CARD} >> text:Next`).fontSize).toBe(15);
-    expect(Math.round(box(app, `${CARD} >> id:question-form-primary-action`).height)).toBe(38);
+    expect(app.spanStyle(`${CARD} >> text:Next`).fontSize).toBe(14);
+    expect(Math.round(box(app, `${CARD} >> id:question-form-primary-action`).height)).toBe(32);
   });
 
   test("android: a question that arrives while the reader is at the transcript's end comes into view", async () => {
@@ -428,55 +443,89 @@ describe("session.questions.test", () => {
     });
   }
 
-  // A compact phone's card buttons are 38 tall with 3 pt of vertical hit slop (44 pressed); a touch device in the wide layout
-  // (an iPad) keeps the default 44 pt button; only a pointer takes the 30 pt `xs`.
-  for (const [name, size, height] of [
-    ["ios iPad 834", IPAD, 44],
-    ["android 384", PHONE_384, 38],
-    ["macos 1280", MAC, 30],
+  // Touch card buttons are 32 pt (`sm`) with the Button's own 6 pt vertical hit slop (44 pressed) and a `compact`
+  // label (14); only a pointer takes the 30 pt `xs` (its label 14.5). Both labels and glyphs are a step down.
+  for (const [name, size, height, label] of [
+    ["ios iPad 834", IPAD, 32, 14],
+    ["android 384", PHONE_384, 32, 14],
+    ["macos 1280", MAC, 30, 14.5],
   ] as const) {
     test(`${name}: the question card's and the permission card's buttons are ${height} tall`, async () => {
       using ask = await session(size, fixtureIds.needsAnswer);
       await ask.waitFor(`${CARD} >> id:question-form-primary-action`);
-      for (const id of ["question-form-dismiss", "question-form-primary-action"]) expect(Math.round(box(ask, `${CARD} >> id:${id}`).height)).toBe(height);
+      for (const id of ["question-form-dismiss", "question-form-primary-action"]) {
+        const button = box(ask, `${CARD} >> id:${id}`);
+        expect(Math.round(button.height)).toBe(height);
+        if (height === 32) expect(button.height + 2 * 6).toBeGreaterThanOrEqual(44);
+      }
+      expect(ask.spanStyle(`${CARD} >> id:question-form-primary-action >> text:Next`).fontSize).toBe(label);
+      expect(ask.spanStyle(`${CARD} >> id:question-form-dismiss >> text:Dismiss`).fontSize).toBe(label);
       using permit = await session(size, fixtureIds.needsPermission);
       await permit.waitFor("id:permission-request-card");
-      for (const id of ["permission-request-deny", "permission-request-action-always", "permission-request-accept"]) expect(Math.round(box(permit, `id:${id}`).height)).toBe(height);
+      for (const id of ["permission-request-deny", "permission-request-action-always", "permission-request-accept"]) {
+        const button = box(permit, `id:${id}`);
+        expect(Math.round(button.height)).toBe(height);
+        if (height === 32) expect(button.height + 2 * 6).toBeGreaterThanOrEqual(44);
+      }
+      expect(permit.spanStyle("id:permission-request-accept >> text:Accept").fontSize).toBe(label);
     });
   }
 
-  test("android 384: ten questions keep every numbered chip inside the card and pressable, in rows 44 apart", async () => {
+  test("android 384: ten questions' titled tabs scroll sideways in one strip, mark each answer and keep the active tab in view", async () => {
     using app = await session(PHONE_384, fixtureIds.needsAnswer, { manyQuestions: 10 });
-    const chip = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
-    const title = (n: number) => `text:Is step ${n} done? >> nth=0`;
-    await app.waitFor(chip(10));
-    // Seven answers, one after another through Next: each answered chip is wider by its check.
-    for (let n = 1; n <= 7; n++) {
-      await app.waitFor(title(n));
-      await app.press(`${CARD} >> label:Yes`);
-      await app.waitUntil(() => app.enabled(`${CARD} >> id:question-form-primary-action`));
-      await app.press(`${CARD} >> id:question-form-primary-action`);
-    }
-    await app.waitFor(title(8));
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    const title = (n: number) => `Is step ${n} done?`;
+    const current = `${CARD} >> id:question-form-current-question`;
+    const primary = `${CARD} >> id:question-form-primary-action`;
+    const strip = "id:question-form-question-nav-scroll";
+    await app.waitFor(tab(10));
     const card = box(app, CARD);
-    const chips = Array.from({ length: 10 }, (_, index) => box(app, chip(index + 1)));
-    for (const { x, y, width, height } of chips) {
-      expect(x).toBeGreaterThanOrEqual(card.x);
-      expect(x + width).toBeLessThanOrEqual(card.x + card.width);
-      expect(y).toBeGreaterThanOrEqual(card.y);
-      expect(y + height).toBeLessThanOrEqual(card.y + card.height);
+    const view = box(app, strip);
+    const nav = box(app, "id:question-form-question-nav");
+    // One horizontal strip wider than its viewport: the tabs keep their titled widths (72 to 320) on one 28 pt row and scroll sideways rather than wrapping.
+    expect(nav.width).toBeGreaterThan(view.width);
+    expect(nav.height).toBe(28);
+    let width = 0;
+    for (let n = 1; n <= 10; n++) {
+      expect(app.shows(`${tab(n)} >> text:${title(n)}`)).toBe(true);
+      const layout = box(app, tab(n));
+      expect(Math.round(layout.height)).toBe(28);
+      expect(layout.width).toBeGreaterThanOrEqual(72);
+      expect(layout.width).toBeLessThanOrEqual(320);
+      expect(Math.round(layout.y)).toBe(Math.round(view.y));
+      if (n === 1) width = layout.width;
+      // Seven tabs are the same width, and each keeps it once its check shows (the check sits in the tab's gap before its label).
+      if (n <= 7) expect(layout.width).toBe(width);
     }
-    // Each chip is the 44 pt touch width by itself, answered (with its check) or not: no chip shifts the others as answers come in.
-    for (const { width } of chips) expect(Math.round(width)).toBe(44);
-    // They do not fit one row: the rest wrap, a row 44 down (26 + 18), so no press area of one meets another's.
-    const rows = [...new Set(chips.map((layout) => Math.round(layout.y)))].sort((p, q) => p - q);
-    expect(rows.length).toBeGreaterThan(1);
-    expect(rows[1]! - rows[0]!).toBe(44);
-    // The last chips take a press where they stand.
-    for (const n of [10, 9]) {
-      await app.press(chip(n));
-      await app.waitFor(title(n));
+    // Answer seven questions through Next: each answered tab takes its check.
+    for (let n = 1; n <= 7; n++) {
+      await app.waitFor(`${current} >> text:${title(n)}`);
+      await app.press(`${CARD} >> label:Yes`);
+      await app.waitUntil(() => app.enabled(primary));
+      if (n < 7) await app.press(primary);
     }
+    for (let n = 1; n <= 10; n++) expect(app.shows(`${tab(n)}-check`)).toBe(n <= 7);
+    // Move to the last question: its tab is scrolled fully into view inside the strip, clear of the clipping edge.
+    await app.press(primary);
+    await app.waitUntil(() => app.accessibility(tab(8))?.selected === true);
+    await app.waitFor(`${current} >> text:${title(8)}`);
+    await app.press(`${CARD} >> label:Yes`);
+    await app.waitUntil(() => app.enabled(primary));
+    await app.press(primary);
+    await app.waitUntil(() => app.accessibility(tab(9))?.selected === true);
+    await app.waitFor(`${current} >> text:${title(9)}`);
+    await app.press(`${CARD} >> label:Yes`);
+    await app.waitUntil(() => app.enabled(primary));
+    await app.press(primary);
+    await app.waitUntil(() => app.accessibility(tab(10))?.selected === true);
+    await app.waitFor(`${current} >> text:${title(10)}`);
+    const shown = app.layout(tab(10))!;
+    const viewport = box(app, strip);
+    expect(shown.clipped).toBe(false);
+    expect(shown.x).toBeGreaterThanOrEqual(viewport.x - 0.5);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(viewport.x + viewport.width + 0.5);
+    expect(shown.y).toBeGreaterThanOrEqual(card.y);
+    expect(shown.y + shown.height).toBeLessThanOrEqual(card.y + card.height);
   });
 
   test("mac: a long Allow always pattern list is one truncated line, its full text the accessibility label", async () => {
@@ -538,24 +587,24 @@ describe("session.questions.test", () => {
     expect(Object.entries(ratios.chosen).filter(([, ratio]) => ratio < 4.5)).toEqual([]);
   });
 
-  test("android 384: a numbered chip takes a press in its slop, above and below it and sideways into the 6 pt gap", async () => {
+  test("android 384: a titled tab takes a press in its slop, above and below it and sideways into the 6 pt gap", async () => {
     using app = await session(PHONE_384, fixtureIds.needsAnswer);
-    const chip = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
-    await app.waitFor(chip(3));
-    const second = box(app, chip(2));
-    expect(box(app, chip(3)).x - (second.x + second.width)).toBe(6);
-    const selected = (n: number) => app.accessibility(chip(n))?.selected === true;
-    // A press just outside chip 2's 44 × 26 box selects it (chip 1 is selected before each press). Sideways the press area
-    // takes half the gap (3 pt: `rowIconHitSlop`), so two chips' areas never meet; above and below it takes 9 (44 pressed).
+    const tab = (n: number) => `${CARD} >> id:question-form-question-nav-${n}`;
+    await app.waitFor(tab(3));
+    const second = box(app, tab(2));
+    expect(box(app, tab(3)).x - (second.x + second.width)).toBe(6);
+    const selected = (n: number) => app.accessibility(tab(n))?.selected === true;
+    // A press just outside tab 2's box selects it (tab 1 is selected before each press). Sideways the press area takes
+    // half the gap (3 pt: `rowIconHitSlop`), so two tabs' areas never meet; above and below it takes 8 (44 pressed).
     for (const [x, y] of [
       [-2, second.height / 2],
       [second.width + 2, second.height / 2],
-      [second.width / 2, -8],
-      [second.width / 2, second.height + 6],
+      [second.width / 2, -7],
+      [second.width / 2, second.height + 7],
     ] as const) {
-      await app.press(chip(1));
+      await app.press(tab(1));
       await app.waitUntil(() => selected(1));
-      await app.press(chip(2), { position: { x, y } });
+      await app.press(tab(2), { position: { x, y } });
       await app.waitUntil(() => selected(2));
     }
   });

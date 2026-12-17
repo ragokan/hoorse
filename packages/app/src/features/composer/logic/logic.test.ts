@@ -3,6 +3,7 @@
 import { describe, expect, test } from "nsh/test";
 import { pendingSelectionSettled, shownSelection, modelProviderBrand } from "./agent-controls";
 import { ICON_ASSETS } from "../../../ui/icons/registry";
+import { compactionShare, deriveContextUsage, windowUsage } from "./context-window";
 
 describe("agent-controls.test", () => {
   const session = { agent: "build", model: { providerID: "p", id: "alpha", variant: "high" } };
@@ -87,5 +88,32 @@ describe("model-provider-brand.test", () => {
     expect(modelProviderBrand(undefined, "AI Gateway")).toBe("gateway");
     expect(modelProviderBrand("openai", "AI Gateway")).toBe("openai");
     for (const name of ["ai gateway", "AI Gateway 2", "Gateway", "Bifrost LLM Gateway", "", undefined]) expect(modelProviderBrand("some-proxy", name)).toBe("opencode");
+  });
+});
+
+describe("context-window.test", () => {
+  test("windowUsage takes OpenCode's measured prompt, limit and compaction point as they are", () => {
+    const usage = windowUsage({ measured: 129_600, limit: 432_000, compactionTrigger: 367_200 });
+    expect(usage).toEqual({ usedTokens: 129_600, maxTokens: 432_000, percentage: 30, compactionTrigger: 367_200 });
+  });
+
+  test("the tick sits at the compaction point's share of the window", () => {
+    expect(compactionShare(windowUsage({ measured: 1, limit: 432_000, compactionTrigger: 367_200 }))).toBe(367_200 / 432_000);
+    expect(compactionShare(windowUsage({ measured: 1, limit: 400_000, compactionTrigger: 340_000 }))).toBe(0.85);
+    expect(compactionShare(windowUsage({ measured: 1, limit: 200_000, compactionTrigger: 100_000 }))).toBe(0.5);
+  });
+
+  test("no tick without a compaction point inside a known window, and an unknown prompt or window reads as no data", () => {
+    expect(compactionShare(windowUsage({ measured: 5, limit: 432_000 }))).toBeNull();
+    expect(compactionShare(windowUsage({ measured: 5, limit: 0, compactionTrigger: 100 }))).toBeNull();
+    expect(compactionShare(windowUsage({ measured: 5, limit: 100, compactionTrigger: 100 }))).toBeNull();
+    expect(compactionShare(windowUsage({ measured: 5, limit: 100, compactionTrigger: 150 }))).toBeNull();
+    expect(windowUsage({ measured: 0, limit: 432_000, compactionTrigger: 367_200 })).toMatchObject({ usedTokens: null, percentage: null, compactionTrigger: 367_200 });
+    expect(windowUsage({ measured: 9, limit: 0 })).toMatchObject({ usedTokens: 9, maxTokens: null, percentage: null });
+  });
+
+  test("the sum from the transcript, for a host without the route, has no compaction point", () => {
+    const usage = deriveContextUsage([], [], null);
+    expect(usage).toEqual({ usedTokens: null, maxTokens: null, percentage: null, compactionTrigger: null });
   });
 });

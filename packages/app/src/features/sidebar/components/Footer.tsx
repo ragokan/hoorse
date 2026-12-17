@@ -1,7 +1,7 @@
 // The sidebar's footer: the footer rows (Usage) and one line of icon buttons under a hairline: Add project, Usage, Hosts,
 // then Settings. The Usage line is the usage feature's (src/features/usage).
-import { View, type ViewRef } from "nsh";
-import { toggleSettings } from "../../../app";
+import { cleanup, View, type ViewRef } from "nsh";
+import { reportSidebarFooterHeight, toggleSettings } from "../../../app";
 import { densityIconSize, Icon, PRESSABLE_FOCUS_RING, TooltipContent, type IconName, cx, sizingClass } from "../../../ui";
 import { addProject, openHosts, openUsage } from "../actions";
 import { UsageSidebarItem } from "../../usage";
@@ -12,8 +12,9 @@ const BOTTOM_LINE_CLASS = cx("flex-row items-center gap-0.5 border-t border-bord
 
 export function SidebarFooter() {
   let hostsButton: ViewRef | undefined;
+  cleanup(() => reportSidebarFooterHeight(0));
   return (
-    <View testID="sidebar-footer">
+    <View testID="sidebar-footer" onLayout={(e) => reportSidebarFooterHeight(e.bounds.size.height)}>
       <SidebarFooterRows />
       <View class={BOTTOM_LINE_CLASS} testID="sidebar-footer-bottom-line">
         <FooterIconButton

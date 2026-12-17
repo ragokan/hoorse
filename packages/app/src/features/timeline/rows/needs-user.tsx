@@ -1,4 +1,4 @@
-// The transcript's "Needs You" block (INTERFACES.md section 9.6): a `needs_user` tool call shows this
+// The transcript's "Attention" block (INTERFACES.md section 9.6): a `needs_user` tool call shows this
 // block in place of the generic tool row, while it runs and after it finishes (the block has no
 // resolved state). A jump landing on it tints the block `surface2` for 1.2 s (agent-stream-view.tsx).
 import { Text, View } from "nsh";
@@ -121,7 +121,7 @@ export interface NeedsUserRowProps {
   tinted: () => boolean;
 }
 
-/** The Needs You block: accent-yellow left rule, right-rounded, flag label, title, optional detail. */
+/** The Attention block: accent-yellow left rule, right-rounded, flag label, title, optional detail. */
 export function NeedsUserRow(props: NeedsUserRowProps) {
   return (
     <View
@@ -135,7 +135,7 @@ export function NeedsUserRow(props: NeedsUserRowProps) {
       <View class="flex-row items-center gap-1.5">
         <Icon name="flag" size={14} color="status-pill-neutral" />
         <UiText size="xs" weight="semibold" control color="status-pill-neutral" testID="needs-user-label">
-          Needs You
+          Attention
         </UiText>
       </View>
       {/* The base step at weight 500 (medium); control keeps it from the stream's HeavierTextProvider lift. */}

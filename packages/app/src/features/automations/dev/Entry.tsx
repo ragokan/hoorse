@@ -4,9 +4,11 @@
 //   nsh test src/features/automations/dev/automations.test.tsx
 // Storage "@hoorse:dev/automations-route": the route to open (default { kind: "automations" }), e.g.
 //   { kind: "host-automations", hostId, sessionId?, status? } for a session's automations on its host.
-// Storage "@hoorse:dev/automations-grants": "read-only" drops `automation.manage`.
+// Storage "@hoorse:dev/automations-grants": "read-only" drops `automation.manage`; "no-write" drops `session.write`.
+// Storage "@hoorse:dev/automations-updates": the bodies of the automation updates (PATCH) the app sent, as a JSON array.
 // Storage "@hoorse:dev/automations-data": "empty" starts with no automations; "archived" points the
-//   standup automation at the archived fixture session; "detail-error" refuses the first detail read.
+//   standup automation at the archived fixture session; "detail-error" refuses the first detail read; "event" turns
+//   the standup automation into an MCP event watch; "update-error" refuses automation updates.
 // Storage "@hoorse:dev/automations-hosts": "one" leaves out the offline host; "reconnects" lets the host
 //   filter's retry on opening bring it online (by default it stays down).
 // Storage "@hoorse:dev/automations-pool-resume": "on" adds an automatic Claude resume of "Add jittered
@@ -32,6 +34,7 @@ export const ROUTE_KEY = "@hoorse:dev/automations-route";
 export const GRANTS_KEY = "@hoorse:dev/automations-grants";
 export const DATA_KEY = "@hoorse:dev/automations-data";
 export const HOSTS_KEY = "@hoorse:dev/automations-hosts";
+export const UPDATES_KEY = "@hoorse:dev/automations-updates";
 export const ROUTE_NOW_KEY = "@hoorse:dev/automations-route-now";
 export const POOL_RESUME_KEY = "@hoorse:dev/automations-pool-resume";
 export const POOL_RESUME_ROWS_KEY = "@hoorse:dev/automations-pool-resume-rows";
@@ -147,9 +150,22 @@ void Promise.all([
     // retry.
     if (hosts !== "one" && hosts !== "reconnects") fixtureLink(core, "buildbox").retry = () => {};
     if (detail) probeDetail(core, detail);
+    const updates: unknown[] = [];
+    fixtureTransport(core).addRoute(async (call) => {
+      if (call.method !== "PATCH" || !call.path.startsWith("/api/experimental/automation/")) return undefined;
+      updates.push(call.body);
+      void Storage.setItem(UPDATES_KEY, JSON.stringify(updates));
+      if (data !== "update-error") return undefined;
+      return { status: 400, headers: {}, body: { encoding: "json" as const, data: { message: "Invalid timeout: soon. Use a positive duration like \"10 minutes\", or omit for no limit." } } };
+    });
     withExtFixtures(core);
     const fixture = extFixture(core);
     if (grants === "read-only") fixture.daemon.grants.set(fixture.daemon.grants().filter((grant) => grant !== "automation.manage"));
+    if (grants === "no-write") fixture.daemon.grants.set(fixture.daemon.grants().filter((grant) => grant !== "session.write"));
+    if (data === "event")
+      fixture.automations = fixture.automations.map((automation) =>
+        automation.id === "aut_fx_standup" ? { ...automation, trigger: { type: "event", server: "forge", event: "merge" } } : automation,
+      );
     if (data === "empty") fixture.automations = [];
     if (data === "detail-error") {
       let refused = false;

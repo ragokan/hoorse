@@ -21,7 +21,7 @@ export {
 } from "./layout";
 
 /**
- * The session's Work summary for the shell's Work tab and header button: the count of open needs,
+ * The session's Work summary for the shell's Work tab and header button: the count of open needs that block the agent (not `needs_user` items),
  * whether there is content to show, and the model itself. Call in a component body (needs the
  * Core context); the model is shared per host and session. The count and the content are memos made
  * here, owned by the calling component: the shared model derives with plain accessors (store.ts).

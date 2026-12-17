@@ -28,7 +28,7 @@ test("display width counts CJK and emoji as two columns", () => {
   expect(displayWidth("😀")).toBe(2);
 });
 
-test("a full sidebar lays out Needs You, Links and Repositories in 36 columns", () => {
+test("a full sidebar lays out Attention, Links and Repositories in 36 columns", () => {
   const rec = record({
     needs: [
       {
@@ -135,7 +135,7 @@ test("a full sidebar lays out Needs You, Links and Repositories in 36 columns", 
   };
   const out = lines(workSections({ sessionID: "ses_1", record: rec, state, now: NOW }));
   expect(out).toEqual([
-    "Needs You",
+    "Attention",
     "● Pick the admin route slug      12m",
     "● Permission · Review PR 2 of 3   2m",
     "Links",

@@ -126,8 +126,8 @@ Claude account picks or bindings; `/account` explains that Claude is proxy-manag
 
 cc-proxy owns offline fallback; see its [launcher contract](https://github.com/ragokan/cc-proxy#use).
 Startup probes and turns use the cc-proxy launcher. Do not hand-write a
-`providers["claude-agent"]` model list: it masks cc-proxy's model IDs and context windows. Per-model
-context caps ([OpenCode](opencode.md#config-and-plugin)) are the only Claude entries.
+`providers["claude-agent"]` model list or pin Claude windows: an entry masks cc-proxy's model IDs and context
+windows. OpenCode's own Claude cap sets the window ([OpenCode](opencode.md#config-and-plugin)).
 
 ## Remote pool host
 

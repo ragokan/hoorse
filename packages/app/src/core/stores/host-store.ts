@@ -74,7 +74,6 @@ import {
   settleActivities,
   subtreesWorking,
   withDescendants,
-  workNeedsUser,
   type ActivityState,
   type QuestionAudience,
   type SessionUsageLimit,
@@ -126,6 +125,7 @@ import {
   type ShellDetails,
   type ShellOutputPage,
 } from "./background-jobs";
+import { SessionContextWindow } from "./session-context-window";
 import { SessionTodos, todoScanSlot, type TodoScanSlot } from "./session-todos";
 import type { Page } from "../api";
 import { findProjectByID, foldWorktreeProjects, hasProjectID } from "../client/opencode/project-worktrees";
@@ -341,6 +341,8 @@ export class HostStore {
   private refreshQueue = new Set<string>();
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private projectsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The newest projects read; a late plugin answer from an older read is ignored. */
+  private projectsReadGeneration = 0;
   private disposed = false;
   /**
    * The chat pages this device keeps for the host (cache/tail-store.ts), or null where nothing is
@@ -450,6 +452,7 @@ export class HostStore {
     for (const { timeline } of this.timelines.values()) timeline.dispose();
     for (const jobs of this.jobReads.values()) jobs.dispose();
     for (const todos of this.todoReads.values()) todos.dispose();
+    for (const usage of this.windowReads.values()) usage.dispose();
     this.timelines.clear();
     this.timelineRevisionSignals.clear();
     this.pageLimits.clear();
@@ -1337,7 +1340,7 @@ export class HostStore {
    */
   settlingActivity(session: SessionInfo, ids: ReadonlySet<string>): SettlingActivity {
     const status = this.sessionStatus(session.id);
-    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's needs_user item
+    // The parent check the push uses (quietChild, the daemon's live parent): a nested child's unread
     // stays on its own row and out of the Dock and folder counts (notifications.md).
     const nested = Boolean(session.parentID && ids.has(session.parentID));
     return {
@@ -1503,12 +1506,10 @@ export class HostStore {
   }
 
   sessionNeedsInput(id: string): boolean {
-    const session = this.session(id);
     return nodeNeedsInput({
       permissions: this.sessionPermissions(id),
       forms: this.sessionForms(id),
       questionAudience: this.questionAudience(id),
-      needsUser: !!session && workNeedsUser(session),
     });
   }
 
@@ -1799,6 +1800,7 @@ export class HostStore {
 
   private readonly jobReads = new Map<string, SessionBackgroundJobs>();
   private readonly todoReads = new Map<string, SessionTodos>();
+  private readonly windowReads = new Map<string, SessionContextWindow>();
   private readonly todoSlots = new Map<string, TodoScanSlot>();
   private launchedIndex = new WeakMap<readonly JobInfo[], ReadonlySet<string>>();
 
@@ -1894,6 +1896,19 @@ export class HostStore {
       this.todoReads.set(sessionID, todos);
     }
     return todos;
+  }
+
+  /**
+   * A session's context window from OpenCode (the composer's meter): one shared read per session, kept while the app
+   * runs; retain it while it shows (`retainWhileMounted(host.contextWindow(id))`), read `state()`.
+   */
+  contextWindow(sessionID: string): SessionContextWindow {
+    let usage = this.windowReads.get(sessionID);
+    if (!usage) {
+      usage = new SessionContextWindow(this, sessionID);
+      this.windowReads.set(sessionID, usage);
+    }
+    return usage;
   }
 
   /** The page budget an open session learned (`messagePageLimit`); undefined before any refusal. */
@@ -2088,32 +2103,73 @@ export class HostStore {
     this.foldersAnsweredSignal.set({ ...current, ...Object.fromEntries(parts.map((part) => [part, true])) });
   }
 
-  /** projects.list (1.5 s deadline, then native /api/project), worktrees folded. */
+  /**
+   * projects.list (1.5 s deadline, then native /api/project), worktrees folded. The native fallback lacks
+   * plugin-discovered icons and throwaway marks; when projects.list answers late, its rows replace the fallback.
+   */
   private async readProjects(): Promise<CatalogProject[]> {
+    const generation = ++this.projectsReadGeneration;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let metadata: Project[] = [];
-    const plugin = this.api.listProjects().then((projects) => {
-      metadata = projects;
-      return projects;
-    });
+    let pluginAnswer: Project[] | undefined;
+    let pluginSettled = false;
+    const plugin = this.api.listProjects().then(
+      (projects) => {
+        metadata = projects;
+        pluginAnswer = projects;
+        pluginSettled = true;
+        return projects;
+      },
+      (error) => {
+        pluginSettled = true;
+        throw error;
+      },
+    );
     const deadline = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), PROJECTS_PLUGIN_DEADLINE_MS);
     });
     let rows: Project[];
+    let fallback = false;
     try {
-      rows = (await Promise.race([plugin, deadline])) ?? (await this.api.listNativeProjects());
+      const answer = await Promise.race([plugin, deadline]);
+      if (answer) rows = answer;
+      else {
+        fallback = true;
+        rows = await this.api.listNativeProjects();
+      }
     } catch {
       rows = await this.api.listNativeProjects();
     } finally {
       clearTimeout(timer);
     }
-    plugin.catch(() => {});
-    const folded = await foldWorktreeProjects(
-      rows.map((row) => ({ ...row, sandboxes: row.sandboxes ?? [] })) as CatalogProject[],
-      (projectID) => this.api.listWorktrees(projectID),
-      undefined,
-      chooseProject,
-    );
+    const fold = (list: readonly Project[]) =>
+      foldWorktreeProjects(
+        list.map((row) => ({ ...row, sandboxes: row.sandboxes ?? [] })) as CatalogProject[],
+        (projectID) => this.api.listWorktrees(projectID),
+        undefined,
+        chooseProject,
+      );
+    const folded = await fold(rows);
+    if (fallback) {
+      if (pluginSettled) {
+        if (pluginAnswer) return fold(pluginAnswer);
+      } else {
+        void plugin.then(
+          async (projects) => {
+            if (this.disposed || generation !== this.projectsReadGeneration) return;
+            const late = await fold(projects);
+            if (this.disposed || generation !== this.projectsReadGeneration) return;
+            batch(() => {
+              this.projectsSignal.set(late);
+              this.setProjectReadError("projects", null);
+              this.markFoldersAnswered("projects");
+            });
+            this.saveReplica();
+          },
+          () => {},
+        );
+      }
+    }
     return retainProjectIcons(folded, metadata);
   }
 
@@ -2204,6 +2260,11 @@ export class HostStore {
       if (todos) {
         this.todoReads.delete(id);
         todos.dispose();
+      }
+      const usage = this.windowReads.get(id);
+      if (usage) {
+        this.windowReads.delete(id);
+        usage.dispose();
       }
     }
     const drop = <V>(signalMap: { (): ReadonlyMap<string, V>; set(v: ReadonlyMap<string, V>): void }) => {
@@ -3858,6 +3919,10 @@ export class HostStore {
     try {
       folder = await this.api.folderLocation(path);
     } catch (error) {
+      // A daemon from before `location.get` expanded `~` refuses the path as typed when the home
+      // lookup found nothing; the host's message names no way out.
+      if (path.startsWith("~") && errorMessage(error) === "Folders must be absolute, normalized paths")
+        throw new Error("Could not read this host's home folder. Type the full path.");
       if (!isFolderMissingError(error)) throw error;
       folder = null;
     }

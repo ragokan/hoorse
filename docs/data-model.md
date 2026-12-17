@@ -33,7 +33,10 @@ See [Side chat state](side-panel.md#stored-state) and [problem retention](diagno
 
 Projects remain native records. In the projected plugin list, the daemon removes confirmed-missing
 sandboxes and omits a non-global project only when all its folders and recorded worktrees are
-absent. The app folds the listed rows with the same canonical path on one host. Git initialization, a rewritten root or a
+absent. It reads the worktrees from `GET /api/worktree`, which OpenCode 2.6 answers as a bare array
+(the SDK's `WorktreeList`), not in a `{ data }` wrapper like the session and file routes. OpenCode's
+own sweep archives a project whose folder is gone, and `/api/project` omits archived rows, so this
+omission shows only for the time before the sweep. The app folds the listed rows with the same canonical path on one host. Git initialization, a rewritten root or a
 remote change can leave several native IDs for that path. The directory identifies the displayed
 folder. It represents a Git row before a non-Git row, then prefers latest activity, latest update,
 and a stable ID tie-break. Do not resolve a native Location to rank catalog rows: even a GET can
@@ -74,7 +77,16 @@ cannot set `time.archived`, which only its sweep sets for projects whose folders
   dropped and, under the home folder, only the segments below it count, so a home on `/var` or a user
   named `temp` hides nothing; a `~/tmpwork` stays visible. The mark does not reach the native
   `/api/project` fallback the app reads when the plugin is slow, so a throwaway project can show until the
-  next plugin read.
+  plugin's late answer replaces the fallback; the same late answer brings back its detected project icons.
+- **Probed once, then remembered.** `projects.list` is read at every app start and connect and each read
+  used to stat every project folder and sandbox, read the worktrees of every git project whose folder is
+  gone and scan every icon-less folder for an icon, in order, one await after another. A busy OpenCode
+  (about ten running sessions) answers each await in tens to hundreds of milliseconds, so one read took
+  10 to 14 s. The plugin now keeps a folder check and a worktree read for 60 seconds and an icon scan
+  (an icon-less folder too) for 10 minutes: a folder you delete or restore shows within a minute, an icon
+  you add within ten. A scan that timed out is not kept, so a slow host does not lose icons for ten
+  minutes. The daemon's own `/api/project` projection keeps nothing and shows a folder change at its next
+  read.
 
 The sidebar also hides session-folder groups only after identity confirms absence. It keeps folders
 with running, retrying, usage-limited, unseen, unknown-status or human-actionable sessions visible,

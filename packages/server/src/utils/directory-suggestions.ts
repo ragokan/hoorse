@@ -259,12 +259,19 @@ async function withResolvedSpelling(
   return resolvedPath;
 }
 
+// Resolves each path's parent, never the path itself: these are the folders discovery must not
+// open (macOS asks the user before a process opens Desktop or Documents, and Bun's realpath opens
+// its path), so a search that resolved them raised the prompts and then waited on them.
 async function resolveExistingPaths(
   paths: readonly string[],
   signal?: AbortSignal,
 ): Promise<Set<string>> {
   const resolved = await Promise.all(
-    paths.map((candidate) => realpath(path.resolve(candidate), signal).catch(() => null)),
+    paths.map(async (candidate) => {
+      const absolute = path.resolve(candidate);
+      const parent = await realpath(path.dirname(absolute), signal).catch(() => null);
+      return parent && path.join(parent, path.basename(absolute));
+    }),
   );
   return new Set(resolved.filter((candidate): candidate is string => candidate !== null));
 }

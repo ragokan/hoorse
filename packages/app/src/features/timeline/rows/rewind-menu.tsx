@@ -2,7 +2,7 @@
 // message" menu (a warning header, then conversation / files / both). "Rewind files" stays disabled: OpenCode
 // can't rewind files without the conversation. The menu stays open on its pending item until the rewind
 // settles; the session action owns the error feedback.
-import { signal, View } from "nsh";
+import { type Edges, signal, View } from "nsh";
 import { Icon, type IconName, Menu, MenuItem, MenuSeparator, Pressable, rowIconHitSlop, TooltipContent, UiText } from "../../../ui";
 
 type RewindMode = "conversation" | "files" | "both";
@@ -20,6 +20,8 @@ export interface RewindMenuProps {
   onSelect: (files: boolean) => Promise<void>;
   /** Another session action (a rewind elsewhere) is running: the trigger and items lock. */
   isPending?: boolean;
+  /** The press slop for its place in the trailing row's button run; defaults to the shared row-icon rule for an 8 pt gap. */
+  hitSlop?: Partial<Edges>;
 }
 
 export function RewindMenu(props: RewindMenuProps) {
@@ -57,8 +59,8 @@ export function RewindMenu(props: RewindMenuProps) {
             disabled={locked()}
             expanded={open()}
             hasPopup
-            // The 24 pt box (`p-1` around the 16 pt glyph): its press area reaches the floor, the sides half of the trailing row's 8 pt gap.
-            hitSlop={rowIconHitSlop(24, 8)}
+            // The 24 pt box (`p-1` around the 16 pt glyph): its press area reaches the floor, the side toward Copy takes half the trailing row's 8 pt gap.
+            hitSlop={props.hitSlop ?? rowIconHitSlop(24, 8)}
             accessibilityLabel="Rewind to this message"
             tooltip={
               <TooltipContent placement="top" align="center" offset={8} delay={250}>

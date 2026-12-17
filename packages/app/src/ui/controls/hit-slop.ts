@@ -23,6 +23,30 @@ export function rowIconHitSlop(frame: number, gap?: number, sizing: ControlSizin
   return { top: slop, bottom: slop, left: horizontal, right: horizontal };
 }
 
+/** Where a button sits in a run of row icons: alone, at an end of the run, or between two neighbours. */
+export type RowIconPlacement = "only" | "first" | "middle" | "last";
+
+/**
+ * The row-icon rule for one button of a run: the vertical sides reach the floor; each side toward a neighbour
+ * takes at most half of `gap`, while a free outer side of the run reaches the floor. Two close neighbours still
+ * cap each other inside the gap, so their press areas meet without overlapping.
+ */
+export function rowIconRunHitSlop(
+  frame: number,
+  gap: number | undefined,
+  placement: RowIconPlacement,
+  sizing: ControlSizing = controlSizing(),
+): Partial<Edges> {
+  const slop = floorSlop(frame, sizing);
+  const inner = gap === undefined ? slop : Math.min(slop, gap / 2);
+  return {
+    top: slop,
+    bottom: slop,
+    left: placement === "only" || placement === "first" ? slop : inner,
+    right: placement === "only" || placement === "last" ? slop : inner,
+  };
+}
+
 /** Vertical-only press slop: the top and bottom sides reach the floor; left and right stay the frame's. */
 export function verticalHitSlop(frame: number, sizing: ControlSizing = controlSizing()): Partial<Edges> {
   const slop = floorSlop(frame, sizing);

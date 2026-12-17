@@ -242,27 +242,26 @@ Automations and MCP event support need no experimental flags; to disable Automat
 Inspect effective config against the [release setup](../UPDATE.md) after deployment.
 
 Set model windows in native `opencode.jsonc` at `providers.<provider>.models.<model>.limit.context`.
-Hosts pin every `claude-agent` model, aliases included, at 400000, after reading the host's live native
-model list; other providers keep OpenCode's caps below. Change only non-disabled models whose known window is
-larger than the pin.
-Keep smaller or unknown windows, including zero, and never delete their context property.
+Hosts pin every non-Claude chat model at 400000, after reading the host's live native model list; `claude-agent`
+models have no entry (see the caps below). Change only non-disabled models whose known window is larger than the
+pin. Keep smaller or unknown windows, including zero, and never delete their context property.
 Preserve model filters, reasoning overrides and native input/output limits. Do not add compaction
-buffer settings or change output-fitting rules. OpenCode and Hoorse read the same native metadata
-for their meters, and automatic compaction keeps OpenCode's existing reserve rule.
+buffer settings or change output-fitting rules. Automatic compaction keeps OpenCode's existing reserve rule.
+The composer's context meter shows OpenCode's own reading, not a sum of Hoorse's: the prompt it measured, the
+window and the compaction point (`GET /api/experimental/session/:id/context/usage`, 2.6.0 and later), so the meter
+follows these windows and its tick sits where OpenCode compacts. See [context usage](protocol-compatibility.md#context-usage).
 
-Context-only entries preserve input/output once catalog discovery settles. For Claude,
-copy the current catalog output into the native limit too when adding an entry: an explicit
-`output: 0` preserves the catalog's unknown-output value during cold discovery instead of exposing
-a temporary fallback. Never substitute a guessed output budget.
+Context-only entries preserve input/output once catalog discovery settles.
 
 OpenCode caps a window only where no entry sets one: since 2.6.0, every Claude model above 432k
-(`claude-agent` included) gets 432,000, so automatic compaction starts near 367,200, and the OpenAI cap
-covers direct API keys as well as ChatGPT sign-ins. A configured `limit.context` is applied after those
-caps and wins in both directions, so the 400000 pin holds and the Claude cap never acts on a pinned model.
-Keep the caps on: 2.6.0 gives a Claude model whose window cc-proxy does not report a 1M fallback, and the cap
-brings a model added without a pin to 432,000. `"-opencode.provider.claude-context-caps"` or
+(`claude-agent` included) gets 432,000, so automatic compaction starts near 367,200 (15% of the window kept
+free), the point Anthropic's default uses for 1M models, and the OpenAI cap covers direct API keys as well as
+ChatGPT sign-ins. A configured `limit.context` is applied after those caps and wins in both directions: a Claude
+pin below the cap compacts earlier (400000 compacts near 340,000), and one above a model's real window raises it.
+Claude models therefore get no entry, aliases included; a model with an unreported window gets 2.6.0's 1M
+fallback, which the cap brings to 432,000. Keep the caps on: `"-opencode.provider.claude-context-caps"` or
 `"-opencode.provider.openai-context-caps"` in `plugins` turns a cap off; the plugin adds no cap of its
-own. Configure each model or alias explicitly; inspect newly discovered models before adding an entry. The release generator does
+own. Configure every other model or alias explicitly; inspect newly discovered models before adding an entry. The release generator does
 not select models or overwrite host-specific limits. Preserve comments, mode and symlink targets,
 then re-add only the edited JSONC to that host's dotfiles repository, if it keeps one. Config changes need no service
 restart; confirm the effective model list and record whether they apply live or at the next Location load.
@@ -427,7 +426,8 @@ to. Display and send share the loaded catalogs. If a missing catalog cannot be r
 send applies the controls already known and leaves unknown native choices unchanged. Resolve the
 selected Agent's permissions and model from the full catalog, including hidden and subagent entries;
 filter only the picker choices. Keep Unknown when the catalog is unavailable or no longer contains
-the selected Agent. Configure automation execution on the [creating session](forms.md#automations).
+the selected Agent. Configure automation execution on the [creating session](forms.md#automations). The app edits an
+automation through OpenCode's own `automation.update`; it keeps no copy of one.
 
 The plugin keeps a host policy (an appended system prompt and the Hoorse-tools switch) in its own
 storage. Hoorse does not show or edit it; a saved non-default value keeps applying.

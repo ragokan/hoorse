@@ -108,7 +108,7 @@ test("11 a session in a worktree lists the repository's other worktrees: column 
   await shot(sheet, "11-tree-worktrees-sheet");
 });
 
-// Needs you rows with their messages: a long title over a long multi-line message (two lines, then an ellipsis), a need that is only a title,
+// Attention rows with their messages: a long title over a long multi-line message (two lines, then an ellipsis), a need that is only a title,
 // a subagent's pending permission with a message (its title last) and a permission with a message.
 test("12 needs with messages: column and phone sheet", async () => {
   using column = await frame("long", "column", 1280, 900);

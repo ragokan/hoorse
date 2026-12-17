@@ -1,89 +1,59 @@
-// The weights module: the base table against nsh.json, the offset steps and clamp, and the saved setting's parsing.
+// The weights module: the text and code tables against nsh.json, the family ceilings, and the removed setting's old key.
 //   nsh test src/ui/design/weights.test.ts
 import { expect, test } from "nsh/test";
 import nshJson from "../../../nsh.json";
-import { DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings } from "../appearance/settings";
+import { APPEARANCE_SETTING_KEYS, DEFAULT_APPEARANCE_SETTINGS, parseAppearanceSettings } from "../appearance/settings";
 import { candidateFor, DEFAULT_FONT_STACKS, parseFontStack } from "../appearance/fonts";
 import {
-  applyWeightOffset,
-  bindWeightOffset,
   CODE_WEIGHT_BASE,
+  codeWeightValue,
+  MAX_CODE_WEIGHT,
   MAX_TEXT_WEIGHT,
   MIN_TEXT_WEIGHT,
-  parseFontWeightOffset,
   weightClass,
   WEIGHT_BASE,
-  WEIGHT_OFFSETS,
   weightValue,
 } from "./weights";
 
-test("nsh.json's tailwind.fontWeight is the module's base table", () => {
+test("nsh.json's tailwind.fontWeight is the module's text table", () => {
   expect(nshJson.tailwind.fontWeight).toEqual(WEIGHT_BASE);
 });
 
-test("the offsets are −100…100 in steps of 50, and 0 leaves every weight as designed", () => {
-  expect([...WEIGHT_OFFSETS]).toEqual([-100, -50, 0, 50, 100]);
-  for (const base of Object.values(WEIGHT_BASE)) expect(applyWeightOffset(base, 0)).toBe(base);
+test("text weights are the former design's minus 50: regular 350, normal 300, book 400, medium 450, semibold 500, bold 550", () => {
+  expect(WEIGHT_BASE).toEqual({ regular: 350, normal: 300, book: 400, medium: 450, semibold: 500, bold: 550 });
 });
 
-test("an effective weight is held to 300…600: normal (350) at −100 stays 300, bold (600) stays 600 at +100", () => {
-  expect([MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT]).toEqual([300, 600]);
-  expect(applyWeightOffset(WEIGHT_BASE.normal, -100)).toBe(300);
-  expect(applyWeightOffset(WEIGHT_BASE.bold, 100)).toBe(600);
-  expect(applyWeightOffset(WEIGHT_BASE.semibold, 50)).toBe(600);
-  expect(applyWeightOffset(WEIGHT_BASE.book, 100)).toBe(550);
-  expect(applyWeightOffset(CODE_WEIGHT_BASE.bold, 100)).toBe(600);
-  expect(applyWeightOffset(900, 100)).toBe(600);
-  expect(Object.values(WEIGHT_BASE).every((weight) => weight <= 600)).toBe(true);
+test("code keeps its former weights: normal 400, book 500, medium 550, semibold 600, bold 600", () => {
+  expect(CODE_WEIGHT_BASE).toEqual({ normal: 400, book: 500, medium: 550, semibold: 600, bold: 600 });
 });
 
-test("no weight draws over 600: every token, code token and font face, at every offset", () => {
-  // Faces a code font stack can name (a custom stack's `SFMono-Bold` is 600 too) and the default stacks' first-choice faces.
+test("nothing draws over its family's max: text 550 and code 600, and numeric bases are clamped to them", () => {
+  expect([MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT, MAX_CODE_WEIGHT]).toEqual([300, 550, 600]);
+  expect(Object.values(WEIGHT_BASE).every((weight) => weight <= MAX_TEXT_WEIGHT)).toBe(true);
+  expect(Object.values(WEIGHT_BASE).every((weight) => weight >= MIN_TEXT_WEIGHT)).toBe(true);
+  expect(Object.values(CODE_WEIGHT_BASE).every((weight) => weight <= MAX_CODE_WEIGHT)).toBe(true);
+  for (const base of [100, 300, 400, 600, 650, 900]) expect(weightValue(base)).toBeLessThanOrEqual(MAX_TEXT_WEIGHT);
+  expect(weightValue(900)).toBe(550);
+  expect(weightValue(100)).toBe(300);
+  expect(codeWeightValue(900)).toBe(600);
+  // Every code font stack face (a custom stack's `SFMono-Bold` included) and default stack stays within 600.
   const faces = ["SFMono-Regular", "SFMono-Medium", "SFMono-SemiBold", "SFMono-Bold", "SF Mono", ...Object.values(DEFAULT_FONT_STACKS).flatMap((stacks) => [...parseFontStack(stacks.ui), ...parseFontStack(stacks.mono)])];
-  const bases = [
-    ...Object.values(WEIGHT_BASE),
-    ...Object.values(CODE_WEIGHT_BASE),
-    ...faces.map((face) => candidateFor(face).weight ?? WEIGHT_BASE.regular),
-  ];
-  expect(Math.max(...bases)).toBeLessThanOrEqual(600);
-  for (const offset of WEIGHT_OFFSETS) {
-    for (const base of bases) expect(applyWeightOffset(base, offset)).toBeLessThanOrEqual(600);
-    // Even a base an old setting or a stray face carries above the max is held to it.
-    expect(applyWeightOffset(700, offset)).toBeLessThanOrEqual(600);
+  for (const face of faces) {
+    const weight = candidateFor(face).weight;
+    if (weight !== undefined) expect(codeWeightValue(weight)).toBeLessThanOrEqual(MAX_CODE_WEIGHT);
   }
-  // At +100: regular 500, normal 450, book 550, then medium, semibold and bold all at the 600 max.
-  bindWeightOffset(() => 100);
-  expect(Object.keys(WEIGHT_BASE).map((name) => weightValue(name as keyof typeof WEIGHT_BASE))).toEqual([500, 450, 550, 600, 600, 600]);
-  bindWeightOffset(() => 0);
 });
 
-test("the lightest text at −100 is never under 300: no token, code token or table weight goes below it", () => {
-  const all = [...Object.values(WEIGHT_BASE), ...Object.values(CODE_WEIGHT_BASE)];
-  for (const base of all) expect(applyWeightOffset(base, -100)).toBeGreaterThanOrEqual(300);
+test("weightClass and weightValue resolve the text tokens and clamp base numbers", () => {
+  expect([weightClass("normal"), weightClass("book"), weightClass("bold"), weightValue("medium")]).toEqual(["font-[300]", "font-[400]", "font-[550]", 450]);
+  expect([weightClass(650), weightClass(100)]).toEqual(["font-[550]", "font-[300]"]);
 });
 
-test("weightClass and weightValue read the bound offset", () => {
-  let offset = 0;
-  bindWeightOffset(() => offset);
-  expect([weightClass("book"), weightValue("medium")]).toEqual(["font-[450]", 500]);
-  offset = 50;
-  expect([weightClass("book"), weightValue("medium")]).toEqual(["font-[500]", 550]);
-  offset = -100;
-  expect([weightClass("normal"), weightClass("regular"), weightValue(650)]).toEqual(["font-[300]", "font-[300]", 550]);
-  bindWeightOffset(() => 0);
-});
-
-test("the saved offset: absent is 0, a step is kept, a stray number rounds to a step, junk falls back", () => {
-  expect(parseFontWeightOffset(50)).toBe(50);
-  expect(parseFontWeightOffset("-100")).toBe(-100);
-  expect(parseFontWeightOffset(30)).toBe(50);
-  expect(parseFontWeightOffset(400)).toBe(100);
-  expect(parseFontWeightOffset(-1000)).toBe(-100);
-  for (const junk of ["", "x", null, undefined, Number.NaN, {}]) expect(parseFontWeightOffset(junk)).toBeNull();
+test("the removed Font weight setting has no key or default, and an old saved offset is ignored", () => {
   const d = DEFAULT_APPEARANCE_SETTINGS.pointer;
-  expect(d.fontWeightOffset).toBe(0);
-  expect(DEFAULT_APPEARANCE_SETTINGS.touch.fontWeightOffset).toBe(0);
-  expect(parseAppearanceSettings({}, d).fontWeightOffset).toBe(0);
-  expect(parseAppearanceSettings({ fontWeightOffset: 50 }, d).fontWeightOffset).toBe(50);
-  expect(parseAppearanceSettings({ fontWeightOffset: "heavy" }, d).fontWeightOffset).toBe(0);
+  expect(APPEARANCE_SETTING_KEYS).not.toContain("fontWeightOffset");
+  expect("fontWeightOffset" in d).toBe(false);
+  expect("fontWeightOffset" in DEFAULT_APPEARANCE_SETTINGS.touch).toBe(false);
+  expect(parseAppearanceSettings({ fontWeightOffset: -100, uiBaseFontSize: 16 }, d)).toEqual({ ...d, uiBaseFontSize: 16 });
+  expect(parseAppearanceSettings({ fontWeightOffset: "heavy" }, d)).toEqual(d);
 });

@@ -53,6 +53,35 @@ describe("independent startup side reads", () => {
     }
   });
 
+  test("a late projects.list answer replaces the native fallback and brings its icons and throwaway marks", async () => {
+    const { fake, link, host } = fixtureHost();
+    const gate = deferred<void>();
+    const icon = "data:image/png;base64,aW1hZ2U=";
+    const pluginRows = fake.data.projects.map((project) =>
+      project.id === "prj_lab" ? { ...project, icon: { url: icon }, temporary: true } : project,
+    );
+    fake.addRpcHandler(async (method) => {
+      if (method === "projects.list") {
+        await gate.promise;
+        return { output: pluginRows };
+      }
+      return undefined;
+    });
+    try {
+      link.setStatus("online");
+      // The 1.5 s deadline expires first and the native /api/project fallback publishes without icon.url.
+      await until(() => host.projects().length > 0, "the native fallback projects", 2500);
+      expect(host.projects().find((project) => project.id === "prj_lab")?.icon?.url).toBeUndefined();
+      gate.resolve();
+      // The plugin answer lands late: its rows replace the fallback.
+      await until(() => host.projects().find((project) => project.id === "prj_lab")?.icon?.url === icon, "the late plugin icon");
+      expect(host.projects().find((project) => project.id === "prj_lab")?.temporary).toBe(true);
+    } finally {
+      gate.resolve();
+      host.dispose();
+    }
+  });
+
   test("a failed hidden list surfaces while info.get is still held", async () => {
     const { fake, link, host } = fixtureHost();
     const infoGate = deferred<void>();

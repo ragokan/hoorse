@@ -83,9 +83,8 @@ import {
   CHAT_OUTLINE_MIN_PANEL_WIDTH,
   chatColumnRailGutters,
   resolveActivePromptID,
-  type ChatPromptIndex,
 } from "../outline/model";
-import { HistoryChangedError, readPromptIndex, visiblePromptIndex } from "../outline/prompt-index";
+import { HistoryChangedError, readPromptIndex, visiblePromptIndex, type KeptPromptIndex } from "../outline/prompt-index";
 import { ChatOutlineRail } from "../outline/rail";
 import { PromptJumpPicker } from "../outline/jump-picker";
 import { TimelineLightbox } from "../rows/lightbox";
@@ -149,7 +148,7 @@ function SingleToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: num
   if (question) {
     return <QuestionAnswerCard detail={(props.item().payload.data as { detail: Parameters<typeof QuestionAnswerCard>[0]["detail"] }).detail} />;
   }
-  // Only a needs_user call can become the Needs You block (section 9.6). Every other call returns the generic row
+  // Only a needs_user call can become the Attention block (section 9.6). Every other call returns the generic row
   // directly: a wrapping <If> re-evaluates on every streamed chunk (the row's item is handed over as a new object)
   // and remounts the row, and an opened tool group's calls with it.
   if (!untracked(() => isNeedsUserItem(props.item()))) {
@@ -449,7 +448,7 @@ function CompletedTurnFooterRow(props: { host: () => TurnFooterHost; model: Stre
         getContent={start()?.kind === "assistant_message" ? getContent : undefined}
         completedAt={props.host().timing?.completedAt}
         durationMs={durationMs()}
-        stats={hasStats() ? () => <TurnStatsButton stats={props.model.stats} messageId={messageId()!} /> : undefined}
+        stats={hasStats() ? (hitSlop) => <TurnStatsButton stats={props.model.stats} messageId={messageId()!} hitSlop={hitSlop} /> : undefined}
         onFork={fork()}
         isForkPending={env.actionPending?.() ?? false}
       />
@@ -576,7 +575,7 @@ function itemMatchCount(item: StreamItem, query: string): number {
 
 // Each open timeline's prompt index and the latest prompt it was read at: a chat shown again (resident or lingering)
 // takes it instead of reading every prompt again. The history epoch counts within one timeline, so it goes with it.
-const keptPromptIndexes = new WeakMap<SessionTimeline, { index: ChatPromptIndex & { continuation?: string }; latest: string | null }>();
+const keptPromptIndexes = new WeakMap<SessionTimeline, { index: KeptPromptIndex; latest: string | null }>();
 
 /**
  * How far the viewport's bottom is from the transcript's end, read the same past two viewports: Scroll to bottom's lift only
@@ -884,7 +883,7 @@ export function AgentStreamView(props: AgentStreamViewProps) {
 
   // ---- The chat outline and the prompt jump picker ----
   const pickerOpen = signal(false);
-  const promptIndex = signal<(ChatPromptIndex & { continuation?: string }) | null>(keptPromptIndexes.get(timeline)?.index ?? null);
+  const promptIndex = signal<KeptPromptIndex | null>(keptPromptIndexes.get(timeline)?.index ?? null);
   const promptsLoading = signal(false);
   const promptsFailed = signal(false);
   let indexRead = 0;

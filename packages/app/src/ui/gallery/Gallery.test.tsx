@@ -324,7 +324,7 @@ test("ProjectIcon sizes the initial from its tile: size × 0.5 + 2.5 pt, at leas
     expect(app.layout(fallback)?.width).toBe(row.tile);
     const span = app.spanStyle(`${fallback} >> text:${row.text}`);
     expect(span.fontSize).toBe(row.font);
-    expect(span.fontWeight).toBe(550);
+    expect(span.fontWeight).toBe(500);
     expect(span.fontSize).toBeGreaterThanOrEqual(12);
     expect(span.fontSize).toBeLessThanOrEqual(row.tile * 0.9);
   }

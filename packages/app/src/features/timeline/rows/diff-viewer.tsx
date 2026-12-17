@@ -147,6 +147,7 @@ export function DiffViewer(props: DiffViewerProps) {
             contentInset={CONTENT_INSET}
             softWrap={props.wrap}
             classes={classes()}
+            styles={{ content: { fontWeight: codeFontStyle().fontWeight } }}
             onScroll={onScroll}
           />
           {props.binaryAfter ? binaryRows() : null}

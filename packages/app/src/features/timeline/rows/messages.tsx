@@ -1,5 +1,5 @@
 // In the timeline the stream's gaps space the rows, so none of these rows has outer margins.
-import { Image, signal, Text, View, type Edges, type ViewRef } from "nsh";
+import { Image, type JSX, signal, Text, View, type Edges, type ViewRef } from "nsh";
 import { isCompact, isNative, UserMessageAuthorSlot } from "../../../app";
 import { Button } from "../../../ui/controls/button";
 import { cx } from "../../../ui/controls/shared";
@@ -18,7 +18,7 @@ import { writeMarkdownToRichClipboard } from "../markdown/html";
 import { markPlainText } from "../find/matches";
 import { createRevealedText } from "../text-reveal";
 import { Pressable } from "../../../ui/controls/pressable";
-import { rowIconHitSlop } from "../../../ui/controls/hit-slop";
+import { rowIconHitSlop, type RowIconPlacement, rowIconRunHitSlop } from "../../../ui/controls/hit-slop";
 import { useOptionalTimeline } from "../view-state";
 import { AssistantForkMenu, type AssistantForkMode } from "./assistant-fork-menu";
 import { ExpandableBadge } from "./expandable-badge";
@@ -46,7 +46,7 @@ export interface TurnCopyButtonProps {
   class?: string;
   accessibilityLabel?: string;
   testID?: string;
-  /** Overrides the row-icon press-area rule (the footer's 2 pt row and the message's 8 pt row pass their gap). */
+  /** Overrides the row-icon press-area rule (the footer's 2 pt run and the message's 8 pt run pass their placement). */
   hitSlop?: ReturnType<typeof rowIconHitSlop>;
 }
 
@@ -349,9 +349,21 @@ export function UserMessage(props: UserMessageProps) {
               {messageTimestamp(props.timestamp)}
             </UiText>
             <If when={rewind()}>
-              {(handler) => <RewindMenu onSelect={(files) => handler()(props.messageId!, files)} isPending={env?.actionPending?.() ?? false} />}
+              {(handler) => (
+                <RewindMenu
+                  onSelect={(files) => handler()(props.messageId!, files)}
+                  isPending={env?.actionPending?.() ?? false}
+                  hitSlop={rowIconRunHitSlop(24, 8, "first")}
+                />
+              )}
             </If>
-            <TurnCopyButton getContent={() => props.message} class="-mr-1 mt-0 self-center p-1" accessibilityLabel="Copy message" testID="user-message-copy" hitSlop={rowIconHitSlop(22, 8)} />
+            <TurnCopyButton
+              getContent={() => props.message}
+              class="-mr-1 mt-0 self-center p-1"
+              accessibilityLabel="Copy message"
+              testID="user-message-copy"
+              hitSlop={rowIconRunHitSlop(22, 8, rewind() ? "last" : "only")}
+            />
           </View>
         ) : null}
       </View>
@@ -548,8 +560,8 @@ export interface AssistantTurnFooterProps {
   getContent?: () => string;
   completedAt?: Date;
   durationMs?: number;
-  /** The turn stats button (`TurnStatsButton`), when stats are known. */
-  stats?: () => unknown;
+  /** The turn stats button (`TurnStatsButton`), when stats are known; takes the press slop for its place in the run. */
+  stats?: (hitSlop: Partial<Edges>) => JSX.Element;
   /** Forks through the turn's reply (`AssistantForkMenu`); absent hides the menu. */
   onFork?: (mode: AssistantForkMode) => Promise<void> | void;
   isForkPending?: boolean;
@@ -560,12 +572,23 @@ export function AssistantTurnFooter(props: AssistantTurnFooterProps) {
   const time = () => messageTimestamp(props.completedAt?.getTime());
   const duration = () => (props.durationMs === undefined ? null : getTurnDurationLabel(props.durationMs));
   const hasButtons = () => !!(props.getContent || props.onFork || props.stats);
+  const buttonCount = () => (props.getContent ? 1 : 0) + (props.onFork ? 1 : 0) + (props.stats ? 1 : 0);
+  const placement = (index: number): RowIconPlacement => {
+    const count = buttonCount();
+    return count <= 1 ? "only" : index === 0 ? "first" : index === count - 1 ? "last" : "middle";
+  };
+  const forkIndex = () => (props.getContent ? 1 : 0);
+  const statsIndex = () => (props.getContent ? 1 : 0) + (props.onFork ? 1 : 0);
   return (
     <View class={TURN_FOOTER_SLOT} style={TURN_FOOTER_SLOT_STYLE} testID="turn-footer">
       <View class="min-w-0 shrink flex-row items-center gap-[2px]">
-        {props.getContent ? <TurnCopyButton getContent={props.getContent} class="mt-0 self-center p-[5px]" hitSlop={rowIconHitSlop(24, 2)} /> : null}
-        {props.onFork ? <AssistantForkMenu onFork={props.onFork} isForkPending={props.isForkPending} /> : null}
-        {props.stats ? (props.stats() as never) : null}
+        {props.getContent ? (
+          <TurnCopyButton getContent={props.getContent} class="mt-0 self-center p-[5px]" hitSlop={rowIconRunHitSlop(24, 2, placement(0))} />
+        ) : null}
+        {props.onFork ? (
+          <AssistantForkMenu onFork={props.onFork} isForkPending={props.isForkPending} hitSlop={rowIconRunHitSlop(24, 2, placement(forkIndex()))} />
+        ) : null}
+        {props.stats ? props.stats(rowIconRunHitSlop(24, 2, placement(statsIndex()))) : null}
         {time() ? (
           <UiText size="meta" color="foreground-muted" class={cx("shrink-0", hasButtons() && "ml-1.5")} testID="turn-footer-time">
             {time()}

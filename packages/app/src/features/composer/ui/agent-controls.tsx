@@ -3,7 +3,7 @@
 import { type Accessor, cleanup, computed, effect, fontScale, safeAreaInsets, signal, untracked, View, type ViewRef, windowSize } from "nsh";
 import { isCompact, isNative, useOverlayKeys } from "../../../app";
 import type { Agent, CatalogModel, ModelRef, Provider } from "../../../core";
-import { appearanceSettings, BookTextProvider, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
+import { appearanceSettings, BookTextProvider, cx, DEFAULT_APPEARANCE_SETTINGS, fontSizes, Popover, roomOnSide, UiText } from "../../../ui";
 import {
   agentModeIcon,
   effortOptions,
@@ -53,7 +53,8 @@ export interface AgentControlsModel {
 }
 
 /**
- * The controls row: a row, gap 4, clipped. `labelSize` picks the picker labels' step: the in-session `picker`
+ * The controls row: a row, gap 4, clipped on pointer layouts. Touch leaves it unclipped so each pill's press
+ * slop reaches the 44 pt floor instead of being cut by the row. `labelSize` picks the picker labels' step: the in-session `picker`
  * (default, 14 pt pointer) or the New session screen's `content` (15.5 pt pointer, the composer input's size);
  * touch layouts always keep the touch picker metrics.
  */
@@ -87,7 +88,7 @@ export function AgentControls(props: { model: AgentControlsModel; labelSize?: To
   return (
     <BookTextProvider>
     <View
-      class="min-w-0 grow shrink flex-row items-center overflow-hidden"
+      class={cx("min-w-0 grow shrink flex-row items-center", !touchComposerControls() && "overflow-hidden")}
       style={{ gap: geometry().gap }}
       onLayout={(event) => availableWidth.set(event.bounds.size.width)}
       testID="agent-controls"

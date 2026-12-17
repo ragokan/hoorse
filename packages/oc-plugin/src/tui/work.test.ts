@@ -248,7 +248,7 @@ function register(fake: ReturnType<typeof fakeContext>, contextReplaced = true) 
   });
 }
 
-test("the prepend draws Needs You and Links, then the live work.state adds the checks status", async () => {
+test("the prepend draws Attention and Links, then the live work.state adds the checks status", async () => {
   const fake = fakeContext({ record: RECORD });
   const stop = register(fake);
   await Bun.sleep(0);
@@ -256,7 +256,7 @@ test("the prepend draws Needs You and Links, then the live work.state adds the c
   const view = mount(prepend)!;
   // The first read has no live state yet: stored titles, no status.
   expect(lines(view())).toEqual([
-    "Needs You",
+    "Attention",
     "● Pick the admin route slug      12m",
     "● Permission · Review PR 2 of 3   2m",
     "Links",
@@ -267,7 +267,7 @@ test("the prepend draws Needs You and Links, then the live work.state adds the c
   await Bun.sleep(0);
   const second = view();
   expect(lines(second)).toEqual([
-    "Needs You",
+    "Attention",
     "● Pick the admin route slug      12m",
     "● Permission · Review PR 2 of 3   2m",
     "Links",
@@ -315,7 +315,7 @@ test("with the built-in Context off, Context comes first, then Work, then Usage"
   const out = lines(mount(prepend)!());
   expect(out[0]).toContain("Context");
   expect(out.indexOf("Usage")).toBeGreaterThan(out.indexOf("Links"));
-  expect(out.findIndex((l) => l.includes("Needs You"))).toBeGreaterThan(0);
+  expect(out.findIndex((l) => l.includes("Attention"))).toBeGreaterThan(0);
   stop();
 });
 
@@ -326,7 +326,7 @@ test("with the built-in Context on, the prepend draws Work first and Usage stays
   const prepend = fake.claims.find((claim) => claim.placement === "prepend")!;
   const append = fake.claims.find((claim) => claim.placement === "append")!;
   expect(lines(mount(prepend)!()).slice(0, 2)).toEqual([
-    "Needs You",
+    "Attention",
     "● Pick the admin route slug      12m",
   ]);
   // Usage is appended by the old claim when sources exist; no sources here.
@@ -355,7 +355,7 @@ test("clicking a need opens the dialog, clicking a link opens its url", async ()
   expect(typeof issue).toBe("function");
   issue!();
   expect(fake.opened).toEqual(["https://x/675"]);
-  const needs = boxOf("Needs You")!;
+  const needs = boxOf("Attention")!;
   const needRow = needs.children[1]!;
   const open = needRow.props.onMouseUp as () => void;
   open();
@@ -400,7 +400,7 @@ test("work.state is polled every 30 s only while the shown session has links, ke
   expect(every).toBeUndefined();
 });
 
-test("a new need appearing after mount plays attention.notify with the question sound", async () => {
+test("a new need appearing after mount is drawn and plays no sound or notification", async () => {
   const record = structuredClone(RECORD);
   const fake = fakeContext({ record });
   const stop = register(fake);
@@ -416,12 +416,8 @@ test("a new need appearing after mount plays attention.notify with the question 
     created: Date.now(),
   });
   fake.session.metadata["opencode-improved.work"] = record;
-  view();
-  expect(fake.notifications).toHaveLength(1);
-  expect(fake.notifications[0]).toMatchObject({
-    message: "Needs You",
-    sound: { name: "question", when: "always" },
-  });
+  expect(lines(view())).toContain("● A new need                     now");
+  expect(fake.notifications).toEqual([]);
   stop();
 });
 
@@ -450,7 +446,7 @@ test("ages refresh on the 30 s tick without polling when the session has no link
   stop();
 });
 
-test("native permissions and forms stay listed but do not play the question sound", async () => {
+test("native permissions, forms and needs_user items are listed and none plays a sound", async () => {
   const record = structuredClone(RECORD);
   record.needs = [];
   const fake = fakeContext({ record, state: { gh: "ok", links: {}, repo: null } });
@@ -467,7 +463,7 @@ test("native permissions and forms stay listed but do not play the question soun
   expect(out).toContain("● Permission · Shell             now");
   expect(out).toContain("● Question · Which branch?       now");
   expect(fake.notifications).toEqual([]);
-  // A real needs_user item does sound.
+  // A needs_user item arrives: it is drawn too, and still nothing sounds.
   record.needs.push({
     id: "need_3",
     title: "A new need",
@@ -476,12 +472,8 @@ test("native permissions and forms stay listed but do not play the question soun
     created: NOW,
   });
   fake.session.metadata["opencode-improved.work"] = record;
-  view();
-  expect(fake.notifications).toHaveLength(1);
-  expect(fake.notifications[0]).toMatchObject({
-    message: "Needs You",
-    sound: { name: "question", when: "always" },
-  });
+  expect(lines(view())).toContain("● A new need                     now");
+  expect(fake.notifications).toEqual([]);
   stop();
 });
 
@@ -542,7 +534,7 @@ test("a subagent has no Work sections: nothing is drawn, read or polled, links o
   expect(fake.notifications).toEqual([]);
   // The root beside it still draws.
   const root = mount(prepend, "ses_1")!;
-  expect(lines(root()).join("\n")).toContain("Needs You");
+  expect(lines(root()).join("\n")).toContain("Attention");
   stop();
 });
 

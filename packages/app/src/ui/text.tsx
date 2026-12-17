@@ -3,6 +3,7 @@
 
 import { type AccessibilityRole, context, Text as NshText, type JSX, type StyleProp, type TextStyle, type Tokens } from "nsh";
 import { isNative } from "../app/platform/form-factor";
+import { NO_LIGATURES_STYLE } from "./appearance/fonts";
 import { codeFontStyle, codeFontWeight, fontSizes } from "./appearance/store";
 import { UI_STEPS, type UiStep } from "./appearance/theme";
 import { weightClass } from "./design/weights";
@@ -42,7 +43,7 @@ export type ColorToken = {
   [K in keyof Tokens]: Tokens[K] extends string ? (K extends `font-${string}` ? never : K) : never;
 }[keyof Tokens];
 
-/** The weights (`nsh.json` `tailwind.fontWeight`: normal 350, book 450, medium 500, semibold 550, bold 600). */
+/** The weights (`nsh.json` `tailwind.fontWeight`: normal 300, book 400, medium 450, semibold 500, bold 550). */
 export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold";
 
 /**
@@ -52,7 +53,7 @@ export type TextWeight = "normal" | "book" | "medium" | "semibold" | "bold";
 export const TRACKING = { snug: -0.005, tight: -0.01, wide: 0.08 } as const;
 export type TextTracking = keyof typeof TRACKING;
 
-/** The stream's chat body weight class (`book`, 450 at offset 0): the Markdown paragraphs' root weight. Tracked: read it in JSX. */
+/** The stream's chat body weight class (`book`, 400): the Markdown paragraphs' root weight. Tracked: read it in JSX. */
 export function chatBodyWeightClass(): string {
   return weightClass("book");
 }
@@ -66,7 +67,7 @@ export function composerTextWeightClass(): string {
   return chatBodyWeightClass();
 }
 
-/** The stream's lift per weight: regular text to the book (450) reading weight, then a step (50) up; bold (600) is the heaviest and stays. */
+/** The stream's lift per weight: regular text to the book (400) reading weight, then a step (50) up; bold (550) is the heaviest and stays. */
 const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
   normal: "book",
   book: "medium",
@@ -78,8 +79,8 @@ const NEXT_WEIGHT: Record<TextWeight, TextWeight> = {
 const HeavierTextContext = context<boolean>(false);
 
 /**
- * Asks the texts inside to draw heavier: regular text (350) at the book reading weight (450), and a weight a text
- * set itself a step heavier (book 450 -> medium 500, semibold 550 -> bold 600; bold stays). The session stream asks, so its
+ * Asks the texts inside to draw heavier: regular text (350) at the book reading weight (400), and a weight a text
+ * set itself a step heavier (book 400 -> medium 450, semibold 500 -> bold 550; bold stays). The session stream asks, so its
  * chat, tool rows and cards read bolder without the rest of the app moving. Code (`mono`) keeps its regular
  * weight: the mono faces snap a step up to bold.
  */
@@ -95,12 +96,12 @@ export function heavierText(): boolean {
 const BookTextContext = context<boolean>(false);
 
 /**
- * Asks the texts inside to draw regular text (no weight, 350 or 400) at the book reading weight (450), and nothing else: a weight a text
- * set itself (500 labels, 550 headings, 600 strong text) stays, and so does every control label (buttons, menus,
+ * Asks the texts inside to draw regular text (no weight, 300 or 350) at the book reading weight (400), and nothing else: a weight a text
+ * set itself (450 labels, 500 headings, 550 strong text) stays, and so does every control label (buttons, menus,
  * segmented controls), set or not. The settings-like views (Choose host,
  * Add project, Usage, Hosts, Settings, Machine, Automations, History), the composer's model and agent labels, the
  * side panel's tab labels and the Files panel ask, so their reading text matches the chat's
- * 450 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
+ * 400 without the rest of the app moving; the shared tab label carries no `control` flag so the side panel's
  * wrappers can lift it, and unwrapped `Tabs` keep 350. Code (`mono`) keeps its regular weight, as under `HeavierTextProvider`.
  */
 export function BookTextProvider(props: { children?: JSX.Element }) {
@@ -113,8 +114,8 @@ export function bookText(): boolean {
 }
 
 /**
- * The weight class an input inside `BookTextProvider` takes: the composer's (`composerTextWeightClass`), book (450)
- * on every platform; outside it the regular weight (400 at offset 0, NSH's own default) at the user's offset. Tracked.
+ * The weight class an input inside `BookTextProvider` takes: the composer's (`composerTextWeightClass`), book (400)
+ * on every platform; outside it the regular weight (350). Tracked.
  */
 export function scopedInputWeightClass(): string {
   return bookText() ? composerTextWeightClass() : weightClass("regular");
@@ -124,7 +125,7 @@ export function scopedInputWeightClass(): string {
  * The code look as a text style with its weight always set: the code face's own weight, else regular (400), so a lifted
  * weight around it (the stream's `HeavierTextProvider`, a bold paragraph) never reaches the code. Tracked: read it in JSX.
  */
-export function codeTextStyle(): { fontFamily: string; fontWeight: `${number}` } {
+export function codeTextStyle(): { fontFamily: string; fontWeight: `${number}`; fontFeatureSettings: string } {
   return codeFontStyle();
 }
 
@@ -170,7 +171,7 @@ export type TextRoleProps = Pick<UiTextProps, "size" | "weight" | "tracking" | "
 
 /**
  * The mockup's named text roles, one place for the size, weight and tracking each takes on the Mac and on a touch
- * screen (a title is 15 / 600 on the Mac, 16 / 600 on the phone). Spread it on a text:
+ * screen (a title is 15 / 550 on the Mac, 16 / 550 on the phone). Spread it on a text:
  * `<UiText {...textRole("title")}>`. `meta` ages, counts, footers, dividers; `title` a header's title; `question`
  * a question card's text; `placeholder` an input's hint (the input's own size); `picker` the composer's pickers;
  * `verb` a tool row's verb; `section` an uppercase section label (add `class="uppercase"`).
@@ -181,7 +182,7 @@ const TEXT_ROLES = {
     pointer: { size: "base", weight: "bold", tracking: "snug" },
     touch: { size: "lg", weight: "bold", tracking: "tight" },
   },
-  // Book (450), so the stream's step draws it at 500: the question leads its card a step over the choices (450), not bold.
+  // Book (400), so the stream's step draws it at 450: the question leads its card a step over the choices (400), not bold.
   question: {
     pointer: { size: "base", weight: "book" },
     touch: { size: "base", weight: "book", leading: "base" },
@@ -202,7 +203,7 @@ export function textRole(role: TextRole, input: "pointer" | "touch" = isNative ?
   return TEXT_ROLES[role][input];
 }
 
-/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's; under `BookTextProvider` regular text (no weight, or 350) draws at the book weight (450) and set weights stay. */
+/** Composes the classes of a text: size, color, weight, face, line height. In the session stream (`HeavierTextProvider`) the weight lifts one step, but not code's or a control's; under `BookTextProvider` regular text (no weight, or 300) draws at the book weight (400) and set weights stay. */
 export function textClass(
   props: Omit<UiTextProps, "children" | "style" | "numberOfLines" | "ellipsizeMode" | "role" | "selectable" | "testID" | "tracking">,
 ): string {
@@ -227,6 +228,7 @@ export function UiText(props: UiTextProps) {
     <NshText
       class={textClass(props)}
       style={[
+        NO_LIGATURES_STYLE,
         props.mono ? monoWeight(props.weight) : undefined,
         props.tracking ? { letterSpacing: fontSizes()[props.size ?? "base"] * TRACKING[props.tracking] } : undefined,
         props.numberOfLines ? { numberOfLines: props.numberOfLines, textOverflow: TEXT_OVERFLOW[props.ellipsizeMode ?? "tail"] } : undefined,

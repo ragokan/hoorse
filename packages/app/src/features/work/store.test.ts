@@ -51,9 +51,31 @@ test("record, links, needs, count and hasContent come from session metadata; lin
     ["needs_user", "Pick the admin route slug"],
     ["needs_user", "Run gh pr review 679"],
   ]);
+  // Only the pending permission counts: a needs_user item is read in Attention, with no badge.
+  expect(model.count()).toBe(1);
   // hasContent is true from the links before any state answer.
   expect(model.hasContent()).toBe(true);
   expect(stateCalls(fake, WORK_IDS.card)).toBe(0);
+  core.dispose();
+});
+
+test("a needs_user item adds no count and still shows; a pending question or permission adds one each", async () => {
+  const { core, host, fake } = await ready({ permission: false });
+  const model = workModel(host, WORK_IDS.card);
+  await until(() => model.needs().length === 2, "the two needs_user items");
+  expect(model.needs().every((need) => need.kind === "needs_user")).toBe(true);
+  expect(model.count()).toBe(0);
+  expect(model.hasContent()).toBe(true);
+  fake.askQuestion(WORK_IDS.card);
+  await until(() => model.needs().some((need) => need.kind === "question"), "the question");
+  expect(model.count()).toBe(1);
+  fake.emit("permission.asked", { id: "per_count", sessionID: WORK_IDS.card, action: "shell", resources: ["bun run test"] });
+  await until(() => model.needs().some((need) => need.kind === "permission"), "the permission");
+  expect(model.needs()).toHaveLength(4);
+  expect(model.count()).toBe(2);
+  // Dismissing a needs_user item changes no count either.
+  await model.resolve(model.needs().find((need) => need.kind === "needs_user")!);
+  expect(model.count()).toBe(2);
   core.dispose();
 });
 
@@ -99,7 +121,8 @@ test("a root's needs add its subagents' pending permissions and human questions,
   ]);
   expect(listed.every((need) => need.jump.kind === "session")).toBe(true);
   // The count and the content follow; the question routed to the parent agent and the stored needs_user item stay out.
-  expect(model.count()).toBe(5);
+  // The card's own needs_user items do not count: its permission and the subagent's two inputs do.
+  expect(model.count()).toBe(3);
   expect(model.needs().some((need) => need.title.includes("Which cache") || need.title === "Approve the staging deploy")).toBe(false);
   // The subagent's own model stays empty whatever is pending in it.
   const child = workModel(host, WORK_IDS.child);

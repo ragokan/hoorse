@@ -131,7 +131,7 @@ export interface InkPalette {
    */
   idleSignal?: string;
   /**
-   * The grey of the idle-or-neutral tokens (`statusNeutral`, `statusPillNeutral`: the Work count, the "Needs you" row,
+   * The grey of the idle-or-neutral tokens (`statusNeutral`, `statusPillNeutral`: the Work count, the "Attention" row,
    * the machine Swap ring) in the Monokai themes: the theme's text mixed into its page, what idle was before it took
    * `idleSignal`'s yellow. Without it they use the palette's yellow on its 11 % tint (Hoorse Dark, Trustme), as idle did.
    */

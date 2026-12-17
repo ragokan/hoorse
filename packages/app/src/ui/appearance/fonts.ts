@@ -62,7 +62,7 @@ const POSTSCRIPT_FACES: Record<string, ResolvedFont> = {
   "sfmono-semibold": { family: "SF Mono", weight: 600 },
   "sfmono-regular": { family: "SF Mono" },
   "sfmono-medium": { family: "SF Mono", weight: 500 },
-  "sfmono-bold": { family: "SF Mono", weight: 600 }, // no text draws over 600 (`MAX_TEXT_WEIGHT`), so Bold is SemiBold
+  "sfmono-bold": { family: "SF Mono", weight: 600 }, // no code draws over 600 (`MAX_CODE_WEIGHT`), so Bold is SemiBold
 };
 
 /** Splits a CSS family list, unquoting names (`"A, 'B C', d"` → `["A", "B C", "d"]`). */
@@ -148,6 +148,17 @@ function findFontStack(stack: string, installed: (family: string) => boolean): R
   }
   return undefined;
 }
+
+/**
+ * OpenType features that keep every glyph plain: no standard or contextual ligatures (`liga`, `clig`),
+ * contextual alternates (`calt`) or discretionary ligatures (`dlig`). The one static setting is inherited
+ * from the appearance provider's root and carried by the shared text and code styles.
+ */
+export const NO_LIGATURES = '"liga" 0, "clig" 0, "calt" 0, "dlig" 0';
+/** NSH's `fontFeatureSettings` style (inherited through the tree; one static object, no per-row work). */
+export const NO_LIGATURES_STYLE = { fontFeatureSettings: NO_LIGATURES };
+/** The same setting as a Tailwind class, for a view's root whose text inherits it. */
+export const NO_LIGATURES_CLASS = "font-features-['liga'_0,'clig'_0,'calt'_0,'dlig'_0]";
 
 /** A listed bundled font's face: its family is registered before the first frame or on demand, with no installed-font check. */
 export function bundledFace(choice: FontChoice): ResolvedFont {

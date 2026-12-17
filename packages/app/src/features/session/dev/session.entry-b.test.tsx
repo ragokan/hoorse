@@ -1036,11 +1036,15 @@ describe("session.chat-width.test", () => {
       width,
       height: 900,
       // The Work card column would take its 272 pt of the window: this test measures the chat column across the whole of it.
+      // Hide the card in this session only (the per-session saved choice).
       storage: {
         [ROUTE_KEY]: fixtureIds.longTimeline,
         ...windowOf(width, 900),
         [PANEL_KEY]: JSON.stringify({ agentListOpen: false }),
-        "@hoorse:work-card/card-hidden": "true",
+        "@hoorse:work-card/session-state": JSON.stringify({
+          version: 1,
+          entries: [["local\u0000" + fixtureIds.longTimeline, { hidden: true }]],
+        }),
       },
     });
     await app.waitFor("id:session-screen");

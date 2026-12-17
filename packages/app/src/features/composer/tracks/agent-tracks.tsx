@@ -18,6 +18,7 @@ import { ParentAgentPill } from "./parent";
 import { finishedSubagents, subagentRows, SubagentsTrack } from "./subagents";
 import { createSessionTasks } from "./session-tasks";
 import { AgentTaskList } from "./tasks";
+import { WorkPill } from "./work";
 
 export function AgentTracks(props: {
   host: () => HostStore | undefined;
@@ -34,6 +35,10 @@ export function AgentTracks(props: {
   onVisibleChange?: (visible: boolean) => void;
   /** The tasks show in the Work column instead (a wide window): no pill, and no read of them here. */
   tasksInWork?: () => boolean;
+  /** The compact layout's Work pill: shown while the root session's Work card has at least one need. */
+  workPill?: () => boolean;
+  /** A press of the Work pill: opens the side-panel sheet on the Work tab. */
+  onOpenWork?: () => void;
 }) {
   const pageShown = usePageShown();
   const info = () => props.host()?.session(props.sessionId);
@@ -89,6 +94,7 @@ export function AgentTracks(props: {
   const diffStat = gitPill.stat;
 
   const visible = () =>
+    !!props.workPill?.() ||
     props.backgroundCommandCount > 0 ||
     parentId() !== null ||
     rows().length > 0 ||
@@ -119,6 +125,9 @@ export function AgentTracks(props: {
           </If>
         }
       >
+        <If when={props.workPill?.()}>
+          <WorkPill onPress={() => props.onOpenWork?.()} />
+        </If>
         <If when={parentId()}>
           {(parent) => (
             <If when={props.host()}>{(host) => <ParentAgentPill host={host()} hostId={props.hostId} parentId={parent()} />}</If>

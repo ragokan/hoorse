@@ -33,22 +33,27 @@ test("the work guidance carries the item and watch rules in its one constant", (
   expect(WORK_GUIDANCE).toBe(WORK_GUIDANCE);
 });
 
-test("needs_user is for steps and findings, and questions go to the question tool", () => {
-  expect(WORK_GUIDANCE).toContain("Call needs_user for something that is not a question");
-  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
-  expect(WORK_GUIDANCE).toContain("act on their own machine or device");
-  expect(WORK_GUIDANCE).toContain("something you found that changes their plan");
+test("needs_user is for what the user really needs to read or do, notifies no one, and questions go to the question tool", () => {
+  expect(WORK_GUIDANCE).toContain('"Attention" first');
   expect(WORK_GUIDANCE).toContain(
-    "Never use it for a question: a choice, a decision, an approval, a preference",
+    "Call needs_user only for something the user really needs to read or do",
   );
-  expect(WORK_GUIDANCE).toContain("a pending question already shows in Needs You");
+  expect(WORK_GUIDANCE).toContain("a step only they can take: sign in, provide a secret or a file");
+  expect(WORK_GUIDANCE).toContain("act on their own machine");
+  expect(WORK_GUIDANCE).toContain("a finding that changes their plan");
   expect(WORK_GUIDANCE).toContain(
-    "A decision you go ahead on with an assumption is not a need: state the assumption in your reply",
+    "It notifies no one; they read it in the card's Attention section, so keep it rare",
+  );
+  expect(WORK_GUIDANCE).toContain(
+    "Never use it for a question (a choice, a decision, an approval, a preference",
   );
   expect(WORK_GUIDANCE).toContain("ask with the question tool");
+  expect(WORK_GUIDANCE).toContain("for progress, a summary, an offer at the end of a reply");
+  expect(WORK_GUIDANCE).toContain("State an assumption you go ahead on in your reply instead");
   expect(WORK_GUIDANCE).toContain("Flag each thing once");
   expect(WORK_GUIDANCE).toContain("Call needs_user_done with its id");
-  // The old rule filed decisions as needs.
+  // The words people and agents read say Attention; the old section name is gone.
+  expect(WORK_GUIDANCE).not.toContain("Needs You");
   expect(WORK_GUIDANCE).not.toContain("a decision you shouldn't make for them");
   expect(WORK_GUIDANCE).not.toContain("the user has to decide");
 });

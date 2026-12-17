@@ -100,6 +100,10 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
     menuPoint.set({ x: event.x, y: event.y });
     menuOpen.set(true);
   };
+  const codeWeight = codeFontStyle().fontWeight;
+  const editorStyles: EditorStyles = props.lineNumbers
+    ? { ...LINE_NUMBER_STYLES, content: { fontWeight: codeWeight }, lineNumber: { ...LINE_NUMBER_STYLES.lineNumber, fontWeight: codeWeight } }
+    : { ...CARET_STYLES, content: { fontWeight: codeWeight } };
   return (
     <>
       <Popover
@@ -115,7 +119,7 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
       </Popover>
       <Editor
         // No caret: a read-only view selects and copies, it does not place a caret to type at.
-        styles={props.lineNumbers ? LINE_NUMBER_STYLES : CARET_STYLES}
+        styles={editorStyles}
         ref={(node) => {
           editor = node;
           if (node) props.ref?.(node);
@@ -138,7 +142,7 @@ export function ReadOnlyCodeView(props: ReadOnlyCodeViewProps) {
         fontFamily={codeFontStyle().fontFamily}
         fontSize={props.fontSize}
         lineHeight={props.lineHeight}
-        classes={{ line: resolvedWeightClass(codeFontStyle().fontWeight), lineNumber: props.lineNumbers ? "text-foreground-muted" : undefined }}
+        classes={{ line: resolvedWeightClass(codeWeight), lineNumber: props.lineNumbers ? "text-foreground-muted" : undefined }}
         class={props.class ?? "flex-1"}
         onContextMenu={(event) => openMenuAt(event)}
         onScroll={onScroll}

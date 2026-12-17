@@ -16,7 +16,7 @@ import {
 import { applyWorkOpsTracked } from "./writer.js";
 
 const NEEDS_USER_DESCRIPTION =
-  "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.";
+  "Put something the user really needs to read or do in the Attention section of their Work card, and keep working: a sign-in, a secret, a manual step, or a finding that changes their plan. It sends no notification and shows no badge, so use it rarely. It stays until resolved. Never for questions or progress: ask with the question tool. Call needs_user_done when it is done or no longer applies.";
 
 /** The tools `createWorkTools` defines; a subagent's requests drop them (`registerWorkRootOnly`). */
 export const WORK_TOOL_NAMES = ["needs_user", "needs_user_done", "edit_work_items"] as const;
@@ -227,7 +227,7 @@ export function createWorkTools(ctx: Context): Info[] {
           title: {
             type: "string",
             description:
-              "What only the user can do, or what you found that changes their plan, one line. Not a question.",
+              "What the user really needs to read or do, or the finding that changes their plan, one line. Not a question.",
             minLength: 1,
             maxLength: WORK_LIMITS.title,
           },

@@ -1,9 +1,9 @@
 # Work card
 
 The Work card tells you what a session is waiting on and what it is working on, without scrolling
-the transcript. It lists what needs you, the GitHub issues and pull requests the session works on,
+the transcript. It lists what needs your attention, the GitHub issues and pull requests the session works on,
 and the state of its folder's repositories; as a column it also lists the session's tasks. The app
-draws it as a column, a popover, a side-panel tab or a phone sheet. The TUI draws Needs You, Links and
+draws it as a column, a popover, a side-panel tab or a phone sheet. The TUI draws Attention, Links and
 Repository in its sidebar.
 
 ## Data
@@ -26,9 +26,9 @@ has neither. The tools and the RPC are in the [plugin README](../packages/oc-plu
 The composer's `#` list reuses the plugin's `gh` reads and repository scan through `work.search` and
 `work.resolve`; see [composer triggers](composer-triggers.md#-issues-and-pull-requests).
 
-## Needs
+## Attention
 
-A need is an open `needs_user` item, a pending question, form or permission of the session, or the last
+The section is called Attention. A need is an open `needs_user` item, a pending question, form or permission of the session, or the last
 run's error until the next prompt. Only `needs_user` items can be dismissed; the others resolve where they
 live. Only a root session has a card. It also lists what only the user can answer in its native
 subagents (grandchildren included): a pending permission and a human-only form, under the subagent's
@@ -36,12 +36,14 @@ title. A question the plugin routes to the parent agent is not listed (the agent
 escalation reaches the user as a form of the parent's own). A subagent's `needs_user` items and failed
 runs are not listed: it files no item any more, and the parent agent gets its reports.
 
-`needs_user` is for what is not a question: a step only the user can take (a sign-in, a secret or a
-file, an approval, something on their own machine) or a finding that changes their plan (a wrong
-premise, a risk, a blocker ahead). A question, meaning a choice, a decision or a preference, goes to
-the question tool, and its pending state already shows here, so nothing is lost on the card. A
-decision an agent goes ahead on with an assumption is not a need: it states the assumption in its
-reply.
+`needs_user` is for something the user really needs to read or do, and nothing else: a step only they can
+take (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a
+blocker ahead). It is quiet on purpose: an item shows in this section and in the transcript block, and
+it adds no count to the Work button or the phone toggle, no sidebar status, no push and no sound. A
+question, meaning a choice, a decision or a preference, goes to the question tool, which blocks the agent
+and notifies; its pending state shows here too. An agent states an assumption it goes ahead on in its
+reply. The tool IDs (`needs_user`, `needs_user_done`) and the record's `needs` key keep their names so
+running sessions and saved records work; only the words people and agents read say Attention.
 
 A need's row is its title (one line, ellipsized) and, under it, its message in muted text, two lines
 at most with an ellipsis; a subagent's title or "Permission" is the last and smallest line. The message is
@@ -52,7 +54,7 @@ text is in the transcript block the row jumps to.
 
 A need jumps to its row in the transcript. A pending question, form or permission of the card's own
 session scrolls to the dock instead, and a subagent's opens that session. A `needs_user` call draws
-as the Needs You block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
+as the Attention block in place of a tool row, and a jump tints it for 1.2 s (not with Reduce Motion).
 A `needs_user` call is never folded into a tool group.
 
 The timeline owns the jump registry (`features/timeline/jump.ts`): a mounted stream registers
@@ -62,8 +64,8 @@ the matcher takes both.
 
 ## Tasks
 
-A window wide enough for the column has the session's task list there, as a Tasks section after Needs
-you and before Links, and the composer leaves its Tasks pill out. Every other place keeps the pill and
+A window wide enough for the column has the session's task list there, as a Tasks section after Attention
+and before Links, and the composer leaves its Tasks pill out. Every other place keeps the pill and
 has no Tasks section: the popover, the side-panel tab and the phone sheet never list tasks, and a
 column the user hid hands them back to the pill. The section's note is done over all ("3/7"), as the
 pill's label is. Its rows (`TaskRow`) use the card's own scale and the status marks and lines of the
@@ -90,13 +92,13 @@ sidebar (1616 pt) gets 264. It is a function of the content width alone, so a wi
 layout and nothing animates. The popover keeps 240 pt, and the tab and the sheet fill their body. The 900 pt is the
 Standard chat width, not the Chat width setting, so a Wide or Wider chat does not move the threshold.
 
-| Situation                      | Placement                                                                |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| Nothing to show, or a subagent | No card, no button, no tab                                               |
-| Phone, or any compact layout   | The Work tab in the side-panel sheet, opened from the Agent actions menu |
-| The side panel is showing      | The fixed Work tab, and no column or popover                             |
-| Wide enough, not hidden        | The column beside the transcript                                         |
-| Otherwise                      | The popover under the header's Work button                               |
+| Situation                      | Placement                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Nothing to show, or a subagent | No card, no button, no tab                                                                           |
+| Phone, or any compact layout   | The Work tab in the side-panel sheet, opened from the Agent actions menu or the composer's Work pill |
+| The side panel is showing      | The fixed Work tab, and no column or popover                                                         |
+| Wide enough, not hidden        | The column beside the transcript                                                                     |
+| Otherwise                      | The popover under the header's Work button                                                           |
 
 Tasks are the one thing that makes a column and nothing else: a session with tasks and no needs, links
 or repository gets the column where it fits (`workPlacement`'s `hasTasks`), and no popover, tab or
@@ -112,8 +114,11 @@ The card scrolls inside its own area in every placement: it is a scroll view tha
 leaves (the column's slot stops at the composer, the popover at the window's margin, the sheet and the tab at their
 body), so a folder with many checkouts reaches its last row with the wheel, the trackpad or a finger.
 
-The Work button carries the count of needs while the card is not on screen. On the phone the
-side-panel toggle carries it. Work is a fixed tab of session panels after Files and Git; it is not
+The Work button carries the count of needs that block the agent (a pending question, form, permission or error; not `needs_user` items) while the card is not on screen. On the phone the
+side-panel toggle carries it, and while a root session's card lists such a need (a pending question, form,
+permission or failed run) the compact layout's composer pill row starts with a Work pill: the Work icon and
+"Work", no count, 44 pt press area, opening the side-panel sheet's Work tab as the Agent actions menu's Work
+item does. A subagent and a session whose count is 0 show no pill. Work is a fixed tab of session panels after Files and Git; it is not
 persisted, and a Work tab that disappears while selected falls back to Files. See
 [side panel](side-panel.md#tabs).
 
@@ -125,8 +130,10 @@ A refresh, a relaunch and a switch to another session and back restore them. The
 other devices or the daemon: the daemon has no per-session UI-state store, and device storage is where
 the app keeps UI state ([data model](data-model.md#storage-owners)).
 
-- A session with no saved choice follows the device's last choice (`@hoorse:work-card/card-hidden`,
-  written by every press of the Work button), shown until one is made.
+- A session with no saved choice shows the column. Hiding it with the Work button saves that
+  session's choice and no other's; a session hidden by the user stays hidden after a relaunch. The
+  device-wide `@hoorse:work-card/card-hidden` key earlier builds wrote is left in storage and
+  ignored.
 - The most recent 500 sessions are kept; the longest unchanged are dropped. A session left in its
   default state, with nothing unfolded, takes no space.
 - Storage reads are asynchronous, so the shell draws no column, button or card until the saved state
@@ -150,13 +157,6 @@ name, its files and ahead marks, and its branch when that differs from the name.
 worktrees have work shows even when it is clean itself. The fields (`worktrees`, `worktreeList`) are
 optional: an older app ignores them, and an older plugin's answer, with every worktree a checkout of its
 own, still draws.
-
-## Attention
-
-A session with an open `needs_user` item shows as `needs_input` in the sidebar, like a pending
-question (`workNeedsUser` in `core/model/status.ts`). A subagent has no card to dismiss an item from, so
-one in its record, filed before subagents lost the tools, counts nowhere. The daemon also pushes once per
-new item of a root session, never for a subagent's; see [notifications](notifications.md#needs-you).
 
 ## Watches
 
@@ -212,7 +212,7 @@ block when both apply. The tool is off by default (`experimental.todo`).
 
 ## TUI
 
-The sidebar of a root session draws Needs You, Links and Repository above Usage; a subagent's draws
+The sidebar of a root session draws Attention, Links and Repository above Usage; a subagent's draws
 none of them. Rows are 36 columns wide: the host's sidebar is 42 with its padding and scrollbar.
-Clicking a `needs_user` need opens a dialog, where `d` dismisses it and `esc` closes. The attention sound
-plays only for `needs_user` items that appear after the sidebar opened.
+Clicking a `needs_user` need opens a dialog, where `d` dismisses it and `esc` closes. A new item plays no
+sound and sends no notification.

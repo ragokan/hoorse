@@ -87,7 +87,14 @@ test("phone 390 x 844: header toggle count, Agent actions Work item, side panel 
   if (platformOf(app) === "macos") return;
   await app.waitFor("id:session-header >> id:compact-header");
   await app.waitFor("id:side-panel-toggle-badge >> text:2");
+  await app.waitFor("id:composer-work-pill");
   await shot(app, "06-phone-header-390x844");
+  // The Work pill opens the sheet on Work, as the Agent actions menu's item does; then back to the menu frames.
+  await app.press("id:composer-work-pill");
+  await app.waitFor("id:side-panel-sheet >> id:work-card");
+  await app.waitFor("id:side-panel-sheet >> text:Repositories");
+  await app.press("id:side-panel-sheet-close");
+  await app.waitUntil(() => !app.shows("id:side-panel-sheet"));
   await app.press("id:workspace-header-menu-trigger");
   await app.waitFor("id:workspace-header-menu");
   await app.waitFor("id:workspace-header-work >> text:2 need you");

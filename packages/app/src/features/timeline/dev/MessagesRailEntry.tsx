@@ -1,5 +1,5 @@
 // Test entry: one transcript of 40 prompts with mixed row heights (short one-line turns and long
-// Markdown replies; the tenth prompt an automation prompt, whose id sorts after the others'), mounted in a
+// Markdown replies; the tenth prompt an automation wake, whose id sorts after the others'), mounted in a
 // wide desktop window so the messages rail shows. The host command `stream-turn` streams a new turn into it.
 import { cleanup, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -65,12 +65,19 @@ const MEDIUM_REPLY = [
   "Order is preserved per endpoint: one in-flight delivery per endpoint at a time. A 410 disables the endpoint and drops its pending deliveries.",
 ].join("\n");
 
-// Turn 10's prompt is an automation prompt. OpenCode's are `msg_aut_*`, which sort after every `msg_2…` id as
-// strings, so it sorts after every other prompt in the chat though it sits at 10. The other ids lead with a hex
+// Turn 10's prompt is an automation wake: OpenCode 2.6.0 delivers an automation's prompt as a synthetic message,
+// which `message.list` reads apart from the user prompts. Its id (`msg_aut_*` before 2.6) sorts after every `msg_2…`
+// id as strings, so it sorts after every other prompt in the chat though it sits at 10. The other ids lead with a hex
 // digit that moves with the date; this one leads with `z` to sort last on any day.
 const AUTOMATION_TURN = 9;
 const automationPrompt = (at: number, text: string): MessageInfo =>
-  ({ ...user(at, text), id: `msg_zz_aut_${String(++sequence).padStart(12, "0")}_1` }) as MessageInfo;
+  ({
+    id: `msg_zz_aut_${String(++sequence).padStart(12, "0")}_1`,
+    type: "synthetic",
+    text,
+    time: { created: at },
+    metadata: { source: "automation", automation: { id: "auto_retry_audit", name: "Retry audit", run: 3 } },
+  }) as unknown as MessageInfo;
 
 const messages: MessageInfo[] = [];
 for (let turn = 0; turn < 40; turn++) {

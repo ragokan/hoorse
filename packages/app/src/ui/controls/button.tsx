@@ -81,7 +81,7 @@ const LABEL_COLOR: Record<ButtonVariant, ColorToken> = {
   bare: "foreground-muted",
 };
 
-/** Ink & Signal's label weights: the one primary bold (the mockup's 650, drawn 600), the other text buttons medium (the mockup's 550, drawn 500). */
+/** Ink & Signal's label weights: the one primary bold (the mockup's 650, drawn 550), the other text buttons medium (the mockup's 550, drawn 450). */
 const LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
   default: "bold",
   secondary: "medium",
@@ -95,7 +95,7 @@ const LABEL_WEIGHT: Partial<Record<ButtonVariant, TextWeight>> = {
  * The label's size: the Mac's buttons are `compact` (13), a touch screen's `base` (the phone's 15), its tight ones
  * `compact`; the variants with their own geometry keep `base`.
  */
-function labelSize(size: ButtonSize, ownGeometry: boolean): TextSize {
+function defaultLabelSize(size: ButtonSize, ownGeometry: boolean): TextSize {
   if (ownGeometry) return "base";
   if (!isNative) return "compact";
   return size === "xs" ? "compact" : "base";
@@ -110,6 +110,8 @@ export interface ButtonProps {
   trailing?: JSX.Element;
   /** The label's weight in place of the variant's (`LABEL_WEIGHT`): the question and permission cards' primary at medium (500). */
   labelWeight?: TextWeight;
+  /** The label's size in place of the size's own (`defaultLabelSize`): the question and permission cards' `compact`. */
+  labelSize?: TextSize;
   /** Shows a spinner in place of `leftIcon` and refuses presses. */
   loading?: boolean;
   disabled?: boolean;
@@ -172,7 +174,7 @@ export function Button(props: ButtonProps) {
       <If when={props.children != null}>
         <UiText
           control
-          size={labelSize(size(), ownGeometry() !== undefined)}
+          size={props.labelSize ?? defaultLabelSize(size(), ownGeometry() !== undefined)}
           weight={props.labelWeight ?? LABEL_WEIGHT[variant()]}
           color={LABEL_COLOR[variant()]}
           class={variant() === "ghost" ? "group-hover:text-foreground" : undefined}

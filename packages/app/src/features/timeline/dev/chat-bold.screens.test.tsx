@@ -1,9 +1,8 @@
-// Frames of the stream's bold (600 at the default Font weight): the Markdown page (bold text, a heading, a table, code inside
+// Frames of the stream's bold (text 550, code in it 600): the Markdown page (bold text, a heading, a table, code inside
 // bold) and the fixture session's reply. A screens test: the sweep skips it.
 //   nsh test --target web --browser <chrome-headless-shell> --filter macos src/features/timeline/dev/chat-bold.screens.test.tsx
 //   sh scripts/device-test.sh android src/features/timeline/dev/chat-bold.screens.test.tsx --filter android   (saves to artifacts/mobile/android/)
 import { type App, open, test } from "nsh/test";
-import { APP_SETTINGS_KEY } from "../../../ui/appearance/settings";
 
 const FIXTURE = "../../../../dev/FixtureApp.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -25,21 +24,18 @@ async function scrollToPlan(app: App, height: number): Promise<void> {
 }
 
 for (const [platform, width, height] of [["macos", 1280, 900], ["android", 384, 850]] as const) {
-  test(platform + ": the Markdown page and the session's reply at Font weight 0 and +100", async () => {
-    for (const offset of [0, 100]) {
-      const storage = { [APP_SETTINGS_KEY]: JSON.stringify({ fontWeightOffset: offset }) };
-      const tag = `${platform}-${offset === 0 ? "0" : "p" + offset}`;
-      const page = await open("./HeavierBoldEntry.tsx", { ...windowOptions(platform, width, height), colorScheme: "dark", storage });
-      await page.waitFor("text:Header cell", { timeout: 30_000 });
-      await page.wait(700);
-      await page.screenshot(`${DIR(platform)}/${tag}-markdown.png`);
-      page.dispose();
-      const app = await open(FIXTURE, { ...windowOptions(platform, width, height), colorScheme: "dark", storage: { ...storage, [ROUTE_KEY]: SESSION } });
-      await app.waitFor("id:launch-cover", { state: "gone", timeout: 30_000 });
-      await app.waitFor("text:Finish the loop conversion and run the whole suite.", { timeout: 30_000 });
-      await scrollToPlan(app, platform === "android" ? 2200 : height);
-      await app.screenshot(`${DIR(platform)}/${tag}-reply.png`);
-      app.dispose();
-    }
+  test(platform + ": the Markdown page and the session's reply at the default weights", async () => {
+    const tag = `${platform}-default`;
+    const page = await open("./HeavierBoldEntry.tsx", { ...windowOptions(platform, width, height), colorScheme: "dark" });
+    await page.waitFor("text:Header cell", { timeout: 30_000 });
+    await page.wait(700);
+    await page.screenshot(`${DIR(platform)}/${tag}-markdown.png`);
+    page.dispose();
+    const app = await open(FIXTURE, { ...windowOptions(platform, width, height), colorScheme: "dark", storage: { [ROUTE_KEY]: SESSION } });
+    await app.waitFor("id:launch-cover", { state: "gone", timeout: 30_000 });
+    await app.waitFor("text:Finish the loop conversion and run the whole suite.", { timeout: 30_000 });
+    await scrollToPlan(app, platform === "android" ? 2200 : height);
+    await app.screenshot(`${DIR(platform)}/${tag}-reply.png`);
+    app.dispose();
   }, 240_000);
 }

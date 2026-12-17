@@ -9,6 +9,8 @@ function record(value: unknown) {
 }
 
 type ReadWorktrees = (projectID: string, signal: AbortSignal) => Promise<unknown>;
+/** Keeps an answer for a while; see `ttlMemo`. */
+export type Remember = <T>(key: string, load: () => Promise<T>) => Promise<T>;
 
 export function createProjectFolderProbe({
   stat: inspect = stat,
@@ -47,6 +49,7 @@ async function projectFolders(
   value: unknown,
   readWorktrees: ReadWorktrees,
   signal?: AbortSignal,
+  remember?: Remember,
 ): Promise<{ visible: boolean; value: unknown }> {
   const row = record(value);
   if (!row || row.id === "global" || typeof row.id !== "string" || !Array.isArray(row.sandboxes))
@@ -54,7 +57,11 @@ async function projectFolders(
   const deadline = performance.now() + 2_000;
   const inspect = (directory: unknown) => {
     const remaining = deadline - performance.now();
-    return remaining > 0 ? exists(directory, remaining) : Promise.resolve(true);
+    if (remaining <= 0) return Promise.resolve(true);
+    const check = () => exists(directory, remaining);
+    return remember && typeof directory === "string"
+      ? remember(`dir:${directory}`, check)
+      : check();
   };
   let surviving = await inspect(row.canonical);
   const sandboxes = [];
@@ -69,10 +76,9 @@ async function projectFolders(
   if (!row.vcs) return { visible: false, value: projected };
   try {
     const timeout = AbortSignal.timeout(2_000);
-    const worktrees = await readWorktrees(
-      row.id,
-      signal ? AbortSignal.any([signal, timeout]) : timeout,
-    );
+    const read = () =>
+      readWorktrees(row.id as string, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    const worktrees = await (remember ? remember(`worktrees:${row.id}`, read) : read());
     if (!Array.isArray(worktrees)) return { visible: true, value: projected };
     for (const worktree of worktrees) {
       if (await inspect(record(worktree)?.directory)) return { visible: true, value: projected };
@@ -84,16 +90,20 @@ async function projectFolders(
   }
 }
 
-/** Prune missing project folders and sandboxes; retain what this host cannot check. */
+/**
+ * Prune missing project folders and sandboxes; retain what this host cannot check. With
+ * `remember`, a folder check and a worktree read are not repeated until it forgets them.
+ */
 export async function projectRows<T>(
   rows: readonly T[],
   readWorktrees: ReadWorktrees,
   signal?: AbortSignal,
+  remember?: Remember,
 ): Promise<readonly T[]> {
   const projected = await mapBounded(
     rows,
     6,
-    (row) => projectFolders(row, readWorktrees, signal),
+    (row) => projectFolders(row, readWorktrees, signal, remember),
     signal,
   );
   signal?.throwIfAborted();

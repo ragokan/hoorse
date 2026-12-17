@@ -687,9 +687,15 @@ Two readers page the whole history for their own purpose, and neither starts ove
 a returning connection. The prompt index shared by the desktop outline and
 [Jump to earlier prompt](keyboard-shortcuts.md#command-center) reads user messages from the oldest
 and keeps the last nonempty page's cursor, so the next read continues after its last message; a
-removed message changes the history epoch and restarts it (`readPromptIndex`). Search indexes up to
-16K characters per prompt from native display text and context labels, separate from its short
-outline preview. Read up to 200 user messages per index page with the same oversized-page
+removed message changes the history epoch and restarts it (`readPromptIndex`). An automation's prompt
+is a synthetic message (2.6.0), and `message.list` takes one `type` with no list and no metadata filter
+(checked on 2.6.1), so the synthetic messages are a second paged read with its own cursor, run beside the
+first. Only the automation's wakes (`isAutomationWake`) enter the index; the other synthetic messages
+(subagent and peer notices, job ends) are read and dropped, so a session full of them pays pages for nothing.
+The two reads merge by creation time, and a wake leads with the timeline's `Automation: name` label,
+so its reply marks it in the rail. Search indexes up to
+16K characters per prompt from native display text, context labels and that label, separate from its short
+outline preview. Read up to 200 messages per index page with the same oversized-page
 fallback. A phone reads this index only when the picker opens; index reads do not prepend transcript pages. Selecting a result
 loads only as far back as the target through the outline's existing history-window operation.
 Pending inbox prompts, staged-revert tails and inherited Side chat context stay out of the picker. A

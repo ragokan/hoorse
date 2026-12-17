@@ -354,7 +354,8 @@ export function isAutomationWake(message: MessageInfo): message is SyntheticMess
   return message.type === "synthetic" && message.metadata?.source === "automation";
 }
 
-function automationMarker(message: UserMessage | SyntheticMessage) {
+/** The timeline's label for a prompt an automation sent (a user or a synthetic message), and whether it shows compact. */
+export function automationMarker(message: UserMessage | SyntheticMessage) {
   // OpenCode 2.3.1 records `automation`; transcripts from older schedules keep `schedule`.
   const info = (message.metadata?.automation ?? message.metadata?.schedule) as Record<string, unknown> | undefined;
   if (!info || typeof info !== "object" || Array.isArray(info)) return;

@@ -1,4 +1,4 @@
-// The Work card: Needs You, Tasks (the column only), Links and Repositories sections for a session, drawn in the column,
+// The Work card: Attention, Tasks (the column only), Links and Repositories sections for a session, drawn in the column,
 // in the popover, in the side panel's Work tab and in the phone sheet. Every variant draws its own
 // surface (the column has only a hairline on the page; the popover adds the lowest surface fill).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9
@@ -30,7 +30,7 @@ export interface WorkCardProps {
   /** Called before a jump (the phone sheet closes; the popover closes). */
   onNavigate?: () => void;
   /**
-   * The session's task list, drawn as the Tasks section after Needs you. Only the column passes it, on a wide window,
+   * The session's task list, drawn as the Tasks section after Attention. Only the column passes it, on a wide window,
    * where the composer leaves its Tasks pill out; the popover, the tab and the sheet never list tasks.
    */
   tasks?: SessionTasks;
@@ -181,7 +181,7 @@ function WorkBody(props: { hostId: string; sessionId: string; variant: WorkVaria
           each={needs()}
           keyExtractor={(need) => need.key}
           estimatedItemSize={28}
-          header={<SectionHeader label="Needs You" note={String(needs().length)} />}
+          header={<SectionHeader label="Attention" note={String(needs().length)} />}
           testID="work-needs-list"
         >
           {(need) => (

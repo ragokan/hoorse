@@ -140,6 +140,7 @@ export function fixtureAutomations(now: number): AutomationInfo[] {
       trigger: { type: "every", every: "6 hours" },
       tz: "UTC",
       action: { type: "code", code: "await tools.shell({ command: 'bun outdated' })" },
+      timeout: "5 minutes",
       status: "paused",
       runCount: 3,
       lastRunAt: now - 2 * DAY,
@@ -610,6 +611,18 @@ export class ExtFixtureHost {
     }
     if (call.method === "POST" && match[2]) {
       automation.status = match[2] === "pause" ? "paused" : "active";
+      automation.time.updated = Date.now();
+      return json({ data: clone(automation) });
+    }
+    // An update changes only the fields it carries; `false` removes an expiry or timeout (a time, here, is an instant).
+    if (call.method === "PATCH" && !match[2]) {
+      if (body.name !== undefined) automation.name = body.name;
+      if (body.trigger !== undefined) automation.trigger = body.trigger;
+      if (body.action !== undefined) automation.action = body.action;
+      if (body.expires === false) delete automation.expires;
+      else if (body.expires !== undefined) automation.expires = Date.parse(body.expires);
+      if (body.timeout === false) delete automation.timeout;
+      else if (body.timeout !== undefined) automation.timeout = body.timeout;
       automation.time.updated = Date.now();
       return json({ data: clone(automation) });
     }

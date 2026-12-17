@@ -135,14 +135,21 @@ const DEFAULT_ICON: Record<ToastVariant, { name: IconName; color: ColorToken } |
 };
 
 /**
- * Where toasts show: at the top, 8 pt below `topOffset`, 16 pt from the sides, centered,
- * 92 % wide up to 480. The toast: `surface0`, radius 12, 1 px border (`border`; blue 300 info, amber 500 warning,
+ * Where toasts show: at the top, 8 pt below `topOffset`, or, with `bottomOffset`, at the bottom, 8 pt above it;
+ * 16 pt from the sides, centered, 92 % wide up to 480. The toast: `surface0`, radius 12, 1 px border (`border`; blue 300 info, amber 500 warning,
  * destructive error at 22 %, the mockup's `.errbox` ring), padding 12×8, gap 8, shadow md, an 18 pt glyph and the message `base`; 140 ms fades.
  * Mount once over the app's content (an absolutely positioned layer).
  */
-export function ToastHost(props: { topOffset?: number }) {
+export function ToastHost(props: { topOffset?: number; bottomOffset?: number }) {
   return (
-    <View class="absolute left-4 right-4 items-center" style={{ top: (props.topOffset ?? 0) + 8, pointerEvents: "box-none" }}>
+    <View
+      class="absolute left-4 right-4 items-center"
+      style={{
+        top: props.bottomOffset === undefined ? (props.topOffset ?? 0) + 8 : undefined,
+        bottom: props.bottomOffset === undefined ? undefined : props.bottomOffset + 8,
+        pointerEvents: "box-none",
+      }}
+    >
       <View class="w-[92%] max-w-[480px] items-center" style={{ pointerEvents: "box-none" }}>
         <If when={toast.current()}>
           {(t) => (

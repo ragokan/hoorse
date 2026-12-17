@@ -89,6 +89,21 @@ test("Android phone: archiving another session from the drawer keeps the drawer 
   expect(route(app)).toBe(before);
   expect(drawerOpen(app)).toBe(true);
   expect(Math.abs(app.layout(anchor)!.y - y)).toBeLessThan(1);
+  // The Archived notice sits at the bottom, above the footer, and never covers the nav rows.
+  await app.waitFor("id:toast");
+  await app.waitFor("id:toast-action");
+  const notice = app.layout("id:toast")!;
+  const nav = app.layout("id:sidebar-nav-rows")!;
+  const footer = app.layout("id:sidebar-footer")!;
+  const overlaps = (a: typeof notice, b: typeof notice) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlaps(notice, nav)).toBe(false);
+  expect(overlaps(notice, footer)).toBe(false);
+  expect(Math.abs(footer.y - (notice.y + notice.height) - 8)).toBeLessThanOrEqual(1);
+  // Undo stays reachable and brings the archived row back.
+  await app.press("id:toast-action");
+  await app.waitFor(archived);
+  expect(drawerOpen(app)).toBe(true);
   app.dispose();
 });
 

@@ -1,4 +1,4 @@
-// A Needs You row: accent dot, title, the message under it (muted, two lines at most), then the subagent's title or "Permission"
+// An Attention row: accent dot, title, the message under it (muted, two lines at most), then the subagent's title or "Permission"
 // as the last and smallest line, the age, and the dismiss ✓ (hover/focus on desktop, always on touch; needs_user items only).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.2
 import { View, type JSX } from "nsh";

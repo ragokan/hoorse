@@ -1,4 +1,4 @@
-// The Work model of one root session: its record (from session metadata), the Needs You rows (the
+// The Work model of one root session: its record (from session metadata), the Attention rows (the
 // session's own, plus its subagents' pending permissions and human forms), the links, and the live
 // `work.state` polled only while a placement shows it. Optimistic needs.resolve through
 // `annotations.apply`, restored with a toast on failure. A subagent has no Work card: its model is empty,
@@ -32,7 +32,7 @@ const WORK_STATE_RETRIES = 5;
 export interface WorkModel {
   /** The session's Work record (readWork on its metadata), or null. */
   record: Accessor<WorkRecord | null>;
-  /** Needs You rows of the session and its subagents' pending permissions and human forms, oldest first, minus optimistically resolved ones. */
+  /** Attention rows of the session and its subagents' pending permissions and human forms, oldest first, minus optimistically resolved ones. */
   needs: Accessor<Need[]>;
   /** The record's links, each parent followed by its nested children. */
   links: Accessor<WorkLink[]>;
@@ -222,7 +222,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     return skip.size === 0 ? raw : raw.filter((need) => !skip.has(needKey(need)));
   };
   const links = (): WorkLink[] => linksOf(record());
-  const count = (): number => needs().length;
+  // What blocks the agent: a needs_user item is read in the Attention section, with no badge.
+  const count = (): number => needs().filter((need) => need.kind !== "needs_user").length;
   // The cheap answers first: with links or a repository the needs (and the subagents') are not read at all.
   const hasContent = (): boolean =>
     !subagent() && (links().length > 0 || (state()?.repo ?? null) !== null || count() > 0);

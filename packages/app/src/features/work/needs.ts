@@ -1,4 +1,4 @@
-// The Work card's Needs You rows: open needs_user items, pending questions, forms and permissions
+// The Work card's Attention rows: open needs_user items, pending questions, forms and permissions
 // and the last run stopped on an error, of the card's own session, plus the pending permissions and
 // forms of its native subagents (what only the user can answer; a subagent's needs_user items and
 // failed runs are not listed). Pure.

@@ -1,4 +1,4 @@
-// The Needs You block's input (INTERFACES.md sections 4 and 9.6): a needs_user call shows its block once its
+// The Attention block's input (INTERFACES.md sections 4 and 9.6): a needs_user call shows its block once its
 // input reads, a title in a complete JSON object; a call still streaming its JSON keeps its generic row.
 //   nsh test src/features/timeline/rows/needs-user.test.ts
 import { describe, expect, test } from "nsh/test";

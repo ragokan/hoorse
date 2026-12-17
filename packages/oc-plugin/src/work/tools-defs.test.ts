@@ -27,7 +27,7 @@ test("createWorkTools exposes the three direct tools with their descriptions", (
   expect(TOOLS.map((tool) => tool.name)).toEqual([...WORK_TOOL_NAMES]);
   for (const tool of TOOLS) expect(tool.options).toEqual({ codemode: false });
   expect(byName("needs_user").description).toBe(
-    "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.",
+    "Put something the user really needs to read or do in the Attention section of their Work card, and keep working: a sign-in, a secret, a manual step, or a finding that changes their plan. It sends no notification and shows no badge, so use it rarely. It stays until resolved. Never for questions or progress: ask with the question tool. Call needs_user_done when it is done or no longer applies.",
   );
   for (const tool of TOOLS) {
     expect(tool.description.trim().length).toBeGreaterThan(0);

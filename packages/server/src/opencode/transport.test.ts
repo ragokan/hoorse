@@ -634,10 +634,10 @@ test("native project list omits only projects with no surviving folders", async 
     script: (path, _count, _signal, search) => {
       if (path !== "/api/worktree") return undefined;
       if (search.get("projectID") === "worktree")
-        return Response.json({ data: [{ directory: existing, strategy: "git" }] });
+        return Response.json([{ directory: existing, strategy: "git" }]);
       if (search.get("projectID") === "file-worktree")
-        return Response.json({ data: [{ directory: file, strategy: "git" }] });
-      if (search.get("projectID") === "gone-git") return Response.json({ data: [] });
+        return Response.json([{ directory: file, strategy: "git" }]);
+      if (search.get("projectID") === "gone-git") return Response.json([]);
       return new Response("unavailable", { status: 503 });
     },
   });
@@ -1325,6 +1325,47 @@ test("session.background requires session.write and forwards the native POST", a
   );
 });
 
+// Editing an automation can rewrite a code or shell action that runs with its creating session's
+// authority, so the update needs what create needs.
+test("automation.update needs automation.manage and session.write and forwards the native PATCH", async () => {
+  await withBridge(async ({ native, bridge }) => {
+    const body = { name: "Renamed", timeout: "10 minutes" };
+    const update = call({ method: "PATCH", path: "/api/experimental/automation/aut_1", body });
+    for (const permissions of [
+      VIEWER,
+      ["automation.manage"],
+      ["session.read", "session.write"],
+    ] as const) {
+      const denied = await bridge.call(permissions, update);
+      expect({ permissions, error: denied.payload.error?.code }).toEqual({
+        permissions,
+        error: "permission_denied",
+      });
+    }
+    expect(native.seen).toEqual([]);
+    const writer = await bridge.call(OWNER, update);
+    expect(writer.payload.error).toBeNull();
+    expect(writer.payload.status).toBe(200);
+    expect(native.seen).toHaveLength(1);
+    expect(native.seen[0]).toMatchObject({
+      method: "PATCH",
+      path: "/api/experimental/automation/aut_1",
+    });
+    expect(JSON.parse(native.seen[0]!.body)).toEqual(body);
+    // Only the update is allowed: the automation's other methods and sub-routes stay as they were.
+    const run = await bridge.call(
+      OWNER,
+      call({ method: "POST", path: "/api/experimental/automation/aut_1/run", body: {} }),
+    );
+    expect(run.payload.error?.code).toBe("not_allowed");
+    const collection = await bridge.call(
+      OWNER,
+      call({ method: "PATCH", path: "/api/experimental/automation", body }),
+    );
+    expect(collection.payload.error?.code).toBe("not_allowed");
+  });
+});
+
 test("a read-only principal reads but cannot mutate, and OpenCode is never asked", async () => {
   await withBridge(async ({ native, bridge, folder }) => {
     const read = await bridge.call(VIEWER, call({ method: "GET", path: "/api/session" }));
@@ -1340,6 +1381,7 @@ test("a read-only principal reads but cannot mutate, and OpenCode is never asked
       call({ method: "POST", path: "/api/experimental/automation/aut_1/pause", body: {} }),
       call({ method: "POST", path: "/api/experimental/automation/aut_1/resume", body: {} }),
       call({ method: "DELETE", path: "/api/experimental/automation/aut_1" }),
+      call({ method: "PATCH", path: "/api/experimental/automation/aut_1", body: { name: "x" } }),
       call({ method: "POST", path: "/api/session/ses_1/fork", body: {} }),
       call({ method: "POST", path: "/api/session/ses_1/background" }),
       call({ method: "POST", path: "/api/session/ses_1/generate", body: {} }),

@@ -74,6 +74,11 @@ export {
   viewportWidth,
 } from "./layout/panel-state";
 export { useRetainedPanelActive, useRetainedRead } from "./layout/retained-panel";
+export {
+  composerLaneToken,
+  reportComposerLaneHeight,
+  reportSidebarFooterHeight,
+} from "./layout/bottom-clearance";
 // The compact layout's drawer (mobile-panels/).
 export {
   blockMobilePanelOpen,

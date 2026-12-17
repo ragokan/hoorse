@@ -1,18 +1,20 @@
 // The per-session Work card state: hidden column and unfolded links, kept per session on this device,
-// restored by a fresh store over the same storage (a refresh or relaunch), defaulting to the per-device choice,
-// bounded to the most recent sessions.
+// restored by a fresh store over the same storage (a refresh or relaunch), showing the column when nothing
+// was saved, bounded to the most recent sessions.
 //   nsh test src/features/work/card-state.test.ts
 import { expect, test } from "nsh/test";
 import {
   createWorkCardStateStore,
   parseWorkCardState,
-  WORK_CARD_HIDDEN_KEY,
   WORK_CARD_STATE_KEY,
   WORK_CARD_STATE_LIMIT,
   workCardKey,
   type WorkCardStateStore,
   type WorkCardStorage,
 } from "./card-state";
+
+/** The retired device-wide choice earlier builds wrote; a current store leaves it in storage and ignores it. */
+const LEGACY_HIDDEN_KEY = "@hoorse:work-card/card-hidden";
 
 /** An in-memory storage whose reads land when released (default: at once, on the next tick). */
 function memory(initial: Record<string, string> = {}, gate?: Promise<void>) {
@@ -39,16 +41,27 @@ async function started(storage: WorkCardStorage, limit?: number): Promise<WorkCa
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-test("a session with no saved state is shown, and follows the per-device choice when there is one", async () => {
-  const none = await started(memory().storage);
-  expect(none.hidden("local", "ses_a")).toBe(false);
-  expect([...none.unfolded("local", "ses_a")]).toEqual([]);
-  const hiddenDevice = await started(memory({ [WORK_CARD_HIDDEN_KEY]: "true" }).storage);
-  expect(hiddenDevice.hidden("local", "ses_a")).toBe(true);
-  expect(hiddenDevice.hidden("local", "ses_b")).toBe(true);
+test("a session with no saved state shows its column, and the retired device-wide choice is ignored", async () => {
+  const mem = memory();
+  const store = await started(mem.storage);
+  expect(store.hidden("local", "ses_a")).toBe(false);
+  expect([...store.unfolded("local", "ses_a")]).toEqual([]);
+  // A hidden choice an older build left device-wide does not hide a session now, and stays untouched.
+  const legacy = memory({ [LEGACY_HIDDEN_KEY]: "true" });
+  const upgraded = await started(legacy.storage);
+  expect(upgraded.hidden("local", "ses_a")).toBe(false);
+  expect(upgraded.hidden("local", "ses_b")).toBe(false);
+  upgraded.setHidden("local", "ses_a", true);
+  await settle();
+  expect(legacy.values.get(LEGACY_HIDDEN_KEY)).toBe("true");
+  // A fresh choice writes only the per-session record, never the retired device key.
+  expect(mem.values.has(LEGACY_HIDDEN_KEY)).toBe(false);
+  store.setHidden("local", "ses_a", true);
+  await settle();
+  expect(mem.values.has(LEGACY_HIDDEN_KEY)).toBe(false);
 });
 
-test("hidden and unfolded are per session: another session keeps the default", async () => {
+test("hidden and unfolded are per session: hiding one session leaves the others showing", async () => {
   const store = await started(memory().storage);
   store.setHidden("local", "ses_a", true);
   store.toggleUnfolded("local", "ses_a", "o/r#1");
@@ -56,27 +69,30 @@ test("hidden and unfolded are per session: another session keeps the default", a
   expect(store.hidden("local", "ses_a")).toBe(true);
   expect([...store.unfolded("local", "ses_a")]).toEqual(["o/r#1"]);
   expect([...store.unfolded("local", "ses_b")]).toEqual(["o/r#2"]);
-  expect(store.hidden("local", "ses_b")).toBe(true); // the device default follows the last choice
-  // An explicit choice of its own wins over the device default, either way.
+  expect(store.hidden("local", "ses_b")).toBe(false); // hiding a session does not hide another
+  expect(store.hidden("local", "ses_c")).toBe(false);
+  // Showing a session again leaves the other hidden.
   store.setHidden("local", "ses_b", false);
   expect(store.hidden("local", "ses_b")).toBe(false);
   expect(store.hidden("local", "ses_a")).toBe(true);
   // The same session id on another host is another session.
   expect([...store.unfolded("other", "ses_a")]).toEqual([]);
+  expect(store.hidden("other", "ses_a")).toBe(false);
 });
 
 test("a fresh store over the same storage (refresh, relaunch) restores every session's state", async () => {
   const mem = memory();
   const first = await started(mem.storage);
-  first.setHidden("local", "ses_a", true);
   first.setHidden("local", "ses_b", false);
+  first.setHidden("local", "ses_a", true);
   first.toggleUnfolded("local", "ses_a", "o/r#1");
   first.toggleUnfolded("local", "ses_a", "o/r#2");
   first.toggleUnfolded("local", "ses_a", "o/r#1"); // folded again
   await settle();
   const second = await started(mem.storage);
-  expect(second.hidden("local", "ses_a")).toBe(true);
+  expect(second.hidden("local", "ses_a")).toBe(true); // a session hidden by the user stays hidden after a relaunch
   expect(second.hidden("local", "ses_b")).toBe(false);
+  expect(second.hidden("local", "ses_c")).toBe(false); // and a session with no saved choice still shows
   expect([...second.unfolded("local", "ses_a")]).toEqual(["o/r#2"]);
   expect([...second.unfolded("local", "ses_b")]).toEqual([]);
 });
@@ -140,8 +156,14 @@ test("another window's change to the saved state reaches this one", async () => 
   const store = await started(mem.storage);
   mem.emit(WORK_CARD_STATE_KEY, JSON.stringify({ version: 1, entries: [[workCardKey("local", "ses_a"), { open: ["o/r#9"] }]] }));
   expect([...store.unfolded("local", "ses_a")]).toEqual(["o/r#9"]);
-  mem.emit(WORK_CARD_HIDDEN_KEY, "true");
+  expect(store.hidden("local", "ses_z")).toBe(false);
+  // A session hidden in the other window is hidden here; a retired device-wide key is ignored.
+  mem.emit(WORK_CARD_STATE_KEY, JSON.stringify({ version: 1, entries: [[workCardKey("local", "ses_z"), { hidden: true }]] }));
   expect(store.hidden("local", "ses_z")).toBe(true);
+  expect(store.hidden("local", "ses_a")).toBe(false);
+  mem.emit(LEGACY_HIDDEN_KEY, "true");
+  expect(store.hidden("local", "ses_a")).toBe(false);
+  expect(store.hidden("local", "ses_new")).toBe(false);
 });
 
 test("storage that never answers does not hide the card: it draws with the defaults after the wait, and the late read still merges", async () => {

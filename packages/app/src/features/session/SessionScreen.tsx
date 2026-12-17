@@ -14,9 +14,11 @@ import {
   navigate,
   openInSidePanel,
   openPathLink,
+  composerLaneToken,
   registerAction,
   releaseMobileDrawerHold,
   rememberLastRoute,
+  reportComposerLaneHeight,
   runSessionAction,
   type RouteOf,
   type ScreenProps,
@@ -528,6 +530,13 @@ export function SessionView(props: SessionViewProps) {
     return capacity === undefined ? undefined : Math.max(0, capacity - dock.padding());
   };
   const inlineLaneHeight = signal(0);
+  // The compact shell's bottom toast clears this lane (the archived callout included) and the keyboard's lift.
+  const laneOwner = composerLaneToken();
+  effect(() => {
+    const lift = Math.max(0, -(dock.keyboardLayoutOffset(!archived())?.top ?? 0));
+    reportComposerLaneHeight(laneOwner, pageShown() ? Math.max(0, inlineLaneHeight() - safeInsets().bottom + lift) : 0);
+  });
+  cleanup(() => reportComposerLaneHeight(laneOwner, 0));
   // The Work shell: the session's summary drives the fixed Work tab's visibility, the header's
   // Work button and popover host, the phone toggle's count and the compact menu's Work item. Only
   // the main session route draws the column and popover (a panel session has its own Work tab).
@@ -586,6 +595,11 @@ export function SessionView(props: SessionViewProps) {
     const composer = inlineLaneHeight();
     return height > 0 && composer > 0 ? Math.max(0, height - WORK_CARD_TOP - composer - WORK_CARD_GAP) : undefined;
   };
+  // The compact layout's composer Work pill: the same press as the Agent actions menu's Work item.
+  const openWorkTab = () => {
+    const current = scope();
+    if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
+  };
   const workChrome: WorkHeaderChrome | undefined = props.panel
     ? undefined
     : {
@@ -601,10 +615,7 @@ export function SessionView(props: SessionViewProps) {
           } else if (action === "toggle-column") setCardHidden(props.hostId, props.sessionId, !cardHidden(props.hostId, props.sessionId));
           else if (action === "open-popover") popoverOpen.set(!popoverOpen());
         },
-        openTab: () => {
-          const current = scope();
-          if (current) openInSidePanel({ scope: current, target: { kind: "work" } });
-        },
+        openTab: openWorkTab,
         anchor: (node) => {
           workAnchor = node;
         },
@@ -743,6 +754,8 @@ export function SessionView(props: SessionViewProps) {
               registerDropSink={(sink) => dropSink.set(sink)}
               onTracksChange={(visible) => tracksVisible.set(visible)}
               tasksInWork={() => workPlace() === "column"}
+              workPill={() => !props.panel && isCompact() && workContent() && work.count() > 0}
+              onOpenWork={openWorkTab}
               fullscreen={fullscreen}
               setFullscreen={editorFullscreen.set}
               inlineCapacity={inlineCapacity()}

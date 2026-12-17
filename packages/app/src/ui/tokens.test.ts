@@ -505,7 +505,7 @@ test("Idle and Done resolve to different colours in every theme: the glyph, the 
   }
 });
 
-test("the Work count, the Needs you row and the machine Swap ring keep the colours idle had before it turned yellow", () => {
+test("the Work count, the Attention row and the machine Swap ring keep the colours idle had before it turned yellow", () => {
   // They read statusNeutral / statusPillNeutral: idle's old grey in the Monokai themes, the palette's yellow in Dark.
   const expected: Record<string, readonly [string, string]> = {
     dark: ["#fbbf24", "#d9a725"],

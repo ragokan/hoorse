@@ -172,6 +172,31 @@ test("an allowed native call round trips without changing its JSON", async () =>
   expect(json<{ data: { title: string } }>(fetched).data.title).toBe("from Hoorse");
 });
 
+test("a session's context usage reads through the bridge as OpenCode's window, and never with verbatim prompt text", async () => {
+  const id = await createSession("context usage");
+  const path = `/api/experimental/session/${id}/context/usage`;
+  const read = await call({ method: "GET", path, query: { topItems: "1" } });
+  expect(read.payload.status).toBe(200);
+  const { data } = json<{
+    data: {
+      sessionID: string;
+      window: { measured: number; limit: number; compactionTrigger?: number };
+    };
+  }>(read);
+  expect(data.sessionID).toBe(id);
+  expect(data.window.measured).toBe(0);
+  expect(Number.isInteger(data.window.limit)).toBe(true);
+  if (data.window.limit > 0) expect(data.window.compactionTrigger).toBeLessThan(data.window.limit);
+  const text = await call({ method: "GET", path, query: { includeText: "true" } });
+  expect(text.payload.error?.code).toBe("bad_request");
+  expect(JSON.stringify(text.payload.error)).toContain("includeText");
+  const missing = await call({
+    method: "GET",
+    path: "/api/experimental/session/ses_does_not_exist/context/usage",
+  });
+  expect(missing.payload.status).toBe(404);
+});
+
 test("the daemon's SDK client reads through the bridge with OpenCode's own answers", async () => {
   const id = await createSession("read by the daemon");
   const opencode = bridgeClient(bridge, ["daemon.read", "session.read"]);
@@ -781,6 +806,16 @@ test("location.get keeps a symlinked folder's spelling and names its physical ch
     query: { "location[directory]": join(root, "missing") },
   });
   expect(missing.payload.error && isOpenCodeFolderMissing(missing.payload.error)).toBe(true);
+  // Add project sends a typed `~/path` as it is; the host's home is the daemon's to expand.
+  const previousHome = process.env.HOME;
+  process.env.HOME = service.root;
+  try {
+    expect(await read("~/location-identity/repo")).toMatchObject({ directory: folder });
+    expect(await read("~/location-identity/repo/")).toMatchObject({ directory: folder });
+  } finally {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+  }
 });
 test("a working-copy diff withholds the patch of a changed opencode.jsonc", async () => {
   const repo = join(service.directory, "repo");
@@ -910,6 +945,56 @@ test("a stored blob's bytes pass through, and OpenCode's blob catalog, machine r
   // The refused edits never reached OpenCode.
   const info = await native(`/api/experimental/blob/${id}`);
   expect(((await info.json()) as { data: { name?: string } }).data.name).toBe("fixture.txt");
+});
+
+// OpenCode 2.6.0's `automation.update`: the PATCH edits in place (id, session and run count stay) and its own
+// refusals pass through; it needs what create needs.
+test("an automation is edited in place through the tunnel, and OpenCode's refusal passes through", async () => {
+  const sessionID = await createSession("automation edit");
+  const created = await native("/api/experimental/automation", {
+    method: "POST",
+    body: JSON.stringify({
+      sessionID,
+      name: "Resume later",
+      trigger: { type: "at", at: "in 1 hour" },
+      action: { type: "prompt", prompt: "Resume later" },
+    }),
+  });
+  expect(created.status).toBe(200);
+  const { id } = ((await created.json()) as { data: { id: string } }).data;
+  const path = `/api/experimental/automation/${id}`;
+  try {
+    const edited = await call({
+      method: "PATCH",
+      path,
+      body: { name: "Resume tomorrow", expires: "in 2 days" },
+    });
+    expect(edited.payload).toMatchObject({ status: 200, error: null });
+    const data = json<{ data: { expires?: number } & Record<string, unknown> }>(edited).data;
+    expect(data).toMatchObject({
+      id,
+      sessionID,
+      name: "Resume tomorrow",
+      runCount: 0,
+      status: "active",
+    });
+    expect(data.expires).toBeNumber();
+    // A timeout is for code and shell actions only: OpenCode's refusal reaches the app as its own answer.
+    const refused = await call({ method: "PATCH", path, body: { timeout: "10 minutes" } });
+    expect(refused.payload.error).toBeNull();
+    expect(refused.payload.status).toBeGreaterThanOrEqual(400);
+    // Without both permissions the call never reaches OpenCode.
+    for (const permissions of [["session.read"], ["automation.manage"]] as const) {
+      const denied = await call({ method: "PATCH", path, body: { name: "Denied" } }, permissions);
+      expect(denied.payload.error?.code).toBe("permission_denied");
+    }
+    const after = (await (await native(path)).json()) as {
+      data: { name: string; expires?: number };
+    };
+    expect(after.data).toMatchObject({ name: "Resume tomorrow", expires: data.expires });
+  } finally {
+    await native(path, { method: "DELETE" });
+  }
 });
 
 test("a booted daemon carries native calls through its admitted WebSocket", async () => {

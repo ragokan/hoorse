@@ -1,11 +1,13 @@
 // visiblePromptIndex: a staged revert hides prompts from the boundary's place in the transcript
 // (OpenCode 2.5.1 #68219). IDs do not sort in transcript order: a queued prompt keeps its admission
 // ID and can sort before a reply delivered ahead of it, so ID order alone would hide that reply too.
+import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "@hoorse/protocol/pool-resume";
 import { describe, expect, test } from "nsh/test";
 import type { MessageInfo } from "../../../core";
 import { createFixtureCore, fixtureIds, fixtureTransport } from "../../../core/fixtures";
-import type { ChatPromptIndex } from "./model";
-import { readPromptIndex, visiblePromptIndex } from "./prompt-index";
+import { resolveActivePromptID, type ChatPromptIndex } from "./model";
+import type { HostStore } from "../../../core";
+import { promptOf, readPromptIndex, visiblePromptIndex } from "./prompt-index";
 
 const index = (ids: string[]): ChatPromptIndex => ({
   epoch: "e",
@@ -79,5 +81,102 @@ describe("readPromptIndex", () => {
     // Reading again with nothing new keeps the prompt list as it is.
     const third = await readPromptIndex({ host, sessionID, epoch, kept: second });
     expect(third.prompts.map((prompt) => prompt.messageID)).toEqual(second.prompts.map((prompt) => prompt.messageID));
+  });
+});
+
+// OpenCode 2.6.1's `message.list` takes one `type` and no metadata filter, and a nonempty page always carries a next
+// cursor (the one after it reads empty with none). An automation's prompt is a synthetic message, so the index reads
+// the user and the synthetic messages as two paged reads and keeps the automation's.
+const user = (id: string, created: number, text = id) => ({ id, type: "user", text, time: { created } }) as MessageInfo;
+const wake = (id: string, created: number, text: string, name = "Nightly") =>
+  ({
+    id,
+    type: "synthetic",
+    text,
+    time: { created },
+    metadata: { source: "automation", automation: { id: "auto_1", name, run: created } },
+  }) as unknown as MessageInfo;
+const notice = (id: string, created: number) =>
+  ({ id, type: "synthetic", text: "Child finished", time: { created }, metadata: { source: "subagent", childID: "ses_c" } }) as unknown as MessageInfo;
+
+function pagedHost(messages: MessageInfo[], pageSize = 2) {
+  const calls: { type?: string; limit?: number; order?: string; cursor?: string }[] = [];
+  const host = {
+    api: {
+      async listMessages(_sessionID: string, query: (typeof calls)[number]) {
+        calls.push(query);
+        const all = messages.filter((message) => message.type === query.type);
+        const from = query.cursor ? Number(query.cursor) : 0;
+        const data = all.slice(from, from + pageSize);
+        return { data, cursor: { next: data.length ? String(from + data.length) : null } };
+      },
+    },
+  } as unknown as HostStore;
+  return { host, calls };
+}
+
+describe("readPromptIndex with automation wakes", () => {
+  test("lists a wake among the prompts, labelled as the timeline labels it, and leaves other synthetic messages out", async () => {
+    const { host, calls } = pagedHost([
+      user("msg_u1", 1, "First prompt"),
+      wake("msg_aut_1", 2, "Run the nightly checks"),
+      notice("msg_n1", 3),
+      user("msg_u2", 4, "Second prompt"),
+      notice("msg_n2", 5),
+      wake("msg_aut_2", 6, "Run the nightly checks again", ""),
+    ]);
+    const index = await readPromptIndex({ host, sessionID: "ses_a", epoch: () => "e" });
+    expect(index.prompts.map((prompt) => [prompt.messageID, prompt.preview])).toEqual([
+      ["msg_u1", "First prompt"],
+      ["msg_aut_1", "Automation: Nightly · Run the nightly checks"],
+      ["msg_u2", "Second prompt"],
+      ["msg_aut_2", "Automation · Run the nightly checks again"],
+    ]);
+    // The reply to a wake marks the wake, not the prompt before it.
+    expect(resolveActivePromptID(index.prompts, "msg_a2", ["msg_u1", "msg_a1", "msg_aut_1", "msg_a2", "msg_u2"])).toBe("msg_aut_1");
+    // 200 a page, oldest first: both reads page to their end.
+    expect(calls.filter((call) => call.type === "user").map((call) => call.limit)).toEqual([200, 200]);
+    expect(calls.filter((call) => call.type === "synthetic")[0]).toEqual({ type: "synthetic", limit: 200, order: "asc" });
+  });
+
+  test("a kept index resumes both reads where they stopped: one request each, no repeats", async () => {
+    const messages = [user("msg_u1", 1), wake("msg_aut_1", 2, "Wake one"), user("msg_u2", 3)];
+    const first = pagedHost(messages);
+    const kept = await readPromptIndex({ host: first.host, sessionID: "ses_a", epoch: () => "e" });
+    expect(kept.prompts.map((prompt) => prompt.messageID)).toEqual(["msg_u1", "msg_aut_1", "msg_u2"]);
+
+    // Nothing new: each read asks once from its cursor.
+    const idle = pagedHost(messages);
+    const same = await readPromptIndex({ host: idle.host, sessionID: "ses_a", epoch: () => "e", kept });
+    expect(same.prompts.map((prompt) => prompt.messageID)).toEqual(["msg_u1", "msg_aut_1", "msg_u2"]);
+    expect(idle.calls).toEqual([
+      { type: "user", limit: 200, cursor: kept.continuation },
+      { type: "synthetic", limit: 200, cursor: kept.wakeContinuation },
+    ]);
+
+    // A wake and a prompt arrive: they follow what is kept, in the order they came.
+    const more = pagedHost([...messages, wake("msg_aut_2", 4, "Wake two"), user("msg_u3", 5), notice("msg_n1", 6)]);
+    const next = await readPromptIndex({ host: more.host, sessionID: "ses_a", epoch: () => "e", kept });
+    expect(next.prompts.map((prompt) => prompt.messageID)).toEqual(["msg_u1", "msg_aut_1", "msg_u2", "msg_aut_2", "msg_u3"]);
+    expect(more.calls.every((call) => call.cursor && !call.order)).toBe(true);
+  });
+
+  test("a kept index of another history epoch reads from the oldest", async () => {
+    const { host, calls } = pagedHost([user("msg_u1", 1), wake("msg_aut_1", 2, "Wake")]);
+    const kept = { epoch: "old", prompts: [], continuation: "9", wakeContinuation: "9" };
+    await readPromptIndex({ host, sessionID: "ses_a", epoch: () => "new", kept });
+    expect(calls.filter((call) => call.cursor === undefined).map((call) => call.order)).toEqual(["asc", "asc"]);
+  });
+});
+
+describe("promptOf", () => {
+  test("an automation's user prompt from before 2.6.0 carries the label too", () => {
+    const old = { ...user("msg_u9", 1, "Check the queue"), metadata: { schedule: { id: "sch_1", name: "Daily", run: 2 } } };
+    expect(promptOf(old as Extract<MessageInfo, { type: "user" }>).preview).toBe("Automation: Daily · Check the queue");
+  });
+
+  test("the quota-recovery prompt reads as its label alone, as the timeline shows it", () => {
+    const recovery = wake("msg_aut_9", 1, POOL_RESUME_PROMPT, POOL_RESUME_NAME) as Extract<MessageInfo, { type: "synthetic" }>;
+    expect(promptOf(recovery)).toMatchObject({ preview: "Automatic Claude quota recovery", text: "Automatic Claude quota recovery" });
   });
 });

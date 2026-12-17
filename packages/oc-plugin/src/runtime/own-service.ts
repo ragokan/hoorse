@@ -32,6 +32,7 @@ export interface OwnServiceClient {
   request<T>(method: string, path: string, options?: NativeRequest): Promise<T>;
   server: Pick<OpenCodeClient["server"], "info">;
   project: Pick<OpenCodeClient["project"], "list">;
+  worktree: Pick<OpenCodeClient["worktree"], "list">;
   session: Pick<
     OpenCodeClient["session"],
     | "get"
@@ -389,6 +390,10 @@ export function makeClient(info: {
     server: { info: (options) => request("GET", "/api/info", options) },
     project: {
       list: (input, options) => request("GET", "/api/project", { ...options, query: input }),
+    },
+    // A bare array on the wire, as the SDK types it: unlike the session routes it has no `data` wrapper.
+    worktree: {
+      list: (input, options) => request("GET", "/api/worktree", { ...options, query: input }),
     },
     session: {
       list: (input, options) => request("GET", "/api/session", { ...options, query: input }),

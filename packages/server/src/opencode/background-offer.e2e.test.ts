@@ -108,10 +108,15 @@ test("a running Code Mode script carries what the offer reads, and session.backg
     expect(jobID).toEqual(expect.stringMatching(/^cm_/));
     expect(moved.state?.metadata?.background).toBeUndefined();
     expect(moved.state?.content?.[0]?.text).toContain("moved to the background");
-    const notice = (await messages()).find(
-      (message) => message.type === "synthetic" && message.text?.includes(MOVED),
+    // OpenCode settles the blocked call first and writes this notice after it, so the call can read as completed one read before the notice exists.
+    const notice = await until(
+      async () =>
+        (await messages()).find(
+          (message) => message.type === "synthetic" && message.text?.includes(MOVED),
+        ),
+      "the moved-to-the-background notice",
     );
-    expect(notice?.text).toContain("- codemode:");
+    expect(notice.text).toContain("- codemode:");
 
     // The script keeps running and reports how it ended.
     const result = await until(

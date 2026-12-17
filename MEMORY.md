@@ -49,6 +49,11 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
 
 ## Lessons
 
+- A plugin RPC runs inside OpenCode, so its latency is its awaits times the event loop's delay, and a
+  busy host (about ten running sessions) makes each await tens to hundreds of milliseconds. A handler
+  that probes per project (`projects.list`: a stat each, and about a dozen filesystem calls for every
+  icon-less one) idles at a few ms and took 10 to 14 s there. Measure the idle cost, then the same code with an event-loop
+  hog beside it, and keep per-project answers in `ttlMemo` ([data model](docs/data-model.md#plugin-storage)).
 - Diagnose native replay, authoritative page application and measured row visibility separately.
   A ready transcript with zero rows may never have requested a page: compare replay cursor and
   selected page before changing placement. A missing measurement does not prove an offscreen row;
@@ -152,7 +157,7 @@ of this public repo: they live in `~/.config/hoorse/machines.md`.
   (`features/timeline/outline/model.ts`, `MessagesRailEntry.tsx` holds one).
 - A notification has to name its audience, not just its event. A subagent is a session like any other
   to the daemon's push and the desktop's notifier, so each new attention source (the `needs_user` push,
-  `32e31cc`) paged the user for a child until it read `parentID`. Route a child's attention to its
+  `32e31cc`, removed since: Attention is quiet) paged the user for a child until it read `parentID`. Route a child's attention to its
   root: a subagent has no `needs_user` tool or Work card, a permission or human-only form pages once under
   the root's name, a question goes to the parent agent ([notifications](docs/notifications.md)). Test a
   new push with a child and a root side by side.
@@ -448,6 +453,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   the change in the worktree. To test a file at `HEAD`, check it out in a separate worktree.
 - `git worktree add -b <branch> <path> origin/main` leaves the branch tracking `origin/main`. Run
   `git branch --unset-upstream` before the first push so a bare `git push` cannot target main.
+- A daemon directory search on macOS must not open `~/Desktop`, `~/Documents` or `~/Downloads`: the system asks the
+  user, nobody answers on a headless host, and every search behind the prompt answers empty at its 2 s deadline (Add
+  project then showed no folders and sent a typed `~/path` raw). Bun 1.4.5's `fs.realpath` opens its path (it fails on a
+  mode-000 folder; 1.5.0 does not), so `resolveExistingPaths` resolves an excluded folder's parent, never the folder.
 - `gh search` shares a 30-per-minute quota across agents. A rate-limited search can look empty
   through a JSON pipeline; check `gh api rate_limit` before trusting it.
 - `watcher | tail` returns `tail`'s exit code, so a watcher that failed or is still running looks

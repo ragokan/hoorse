@@ -140,7 +140,7 @@ describe("controls.test", () => {
     const model = app.spanStyle("id:combined-model-selector >> text:Claude Sonnet 5.5");
     const thinking = app.spanStyle("id:agent-thinking-selector >> text:High");
     const access = app.spanStyle("id:mode-control >> text:Full access");
-    const expected = { color: "#b2b2b2ff", fontSize: 14, fontWeight: 450, letterSpacing: 0 };
+    const expected = { color: "#b2b2b2ff", fontSize: 14, fontWeight: 400, letterSpacing: 0 };
     expect(model).toMatchObject(expected);
     expect(thinking).toEqual(model);
     expect(access).toEqual(model);
@@ -287,7 +287,10 @@ describe("controls.test", () => {
     app.dispose();
   });
 
-  test("the context window meter sums up the last turn's usage against the model's window", async () => {
+  const CONTEXT = "@hoorse:dev/composer-context";
+  const USAGE = "/api/experimental/session/ses_fx_idle/context/usage";
+
+  test("the context window meter shows the prompt OpenCode measured against the model's window", async () => {
     const app = await open(ENTRY, WINDOW);
     await app.waitFor("id:context-window-meter");
     // Before Send / Stop, in the toolbar's right group.
@@ -295,7 +298,46 @@ describe("controls.test", () => {
     await app.waitFor("label:Context window 0% used");
     await app.hover("id:context-window-meter");
     await app.waitFor("id:context-window-details");
-    for (const text of ["Context window", "0% used", "5k / 1m tokens"]) expect(app.texts()).toContain(text);
+    for (const text of ["Context window", "0% used", "4k / 1m tokens"]) expect(app.texts()).toContain(text);
+    app.dispose();
+  });
+
+  test("the meter takes its limit and its compaction point from OpenCode, and reads once when the session opens", async () => {
+    const window = { sessionID: "ses_fx_idle", measured: 129_600, limit: 432_000, compactionTrigger: 367_200 };
+    const app = await open(ENTRY, { ...WINDOW, storage: { [CONTEXT]: JSON.stringify(window) } });
+    await app.waitFor("label:Context window 30% used");
+    await app.hover("id:context-window-meter");
+    await app.waitFor("id:context-window-details");
+    for (const text of ["30% used", "130k / 432k tokens", "Compacts at 367k"]) expect(app.texts()).toContain(text);
+    expect(find(app, "GET", USAGE)).toHaveLength(1);
+    expect(find(app, "GET", USAGE)[0]!.query).toEqual({ topItems: "1" });
+    app.dispose();
+  });
+
+  test("a step's usage moves the meter without a read; a turn's end reads the window again", async () => {
+    const window = { sessionID: "ses_fx_idle", measured: 43_200, limit: 432_000, compactionTrigger: 367_200 };
+    const app = await open(ENTRY, { ...WINDOW, storage: { [CONTEXT]: JSON.stringify(window) } });
+    await app.waitFor("label:Context window 10% used");
+    app.host.send("dev.composer-step-ended", { sessionID: "ses_fx_idle", tokens: { input: 200, output: 50, reasoning: 0, cache: { read: 99_800, write: 16_000 } } });
+    await app.waitFor("label:Context window 27% used");
+    expect(find(app, "GET", USAGE)).toHaveLength(1);
+    app.host.send("dev.composer-turn-ended", { sessionID: "ses_fx_idle", window: { measured: 216_000, limit: 432_000, compactionTrigger: 367_200 } });
+    await app.waitFor("label:Context window 50% used");
+    expect(find(app, "GET", USAGE)).toHaveLength(2);
+    app.dispose();
+  });
+
+  test("a host without the context usage route keeps the old sum against the model's limit, with no compaction point, and asks once", async () => {
+    const app = await open(ENTRY, { ...WINDOW, storage: { [CONTEXT]: "missing" } });
+    await app.waitFor("label:Context window 0% used");
+    await app.hover("id:context-window-meter");
+    await app.waitFor("id:context-window-details");
+    for (const text of ["0% used", "5k / 1m tokens"]) expect(app.texts()).toContain(text);
+    expect(app.texts().some((text) => text.startsWith("Compacts at"))).toBe(false);
+    // A turn ending does not ask the host again: it already said it has no such route.
+    app.host.send("dev.composer-turn-ended", { sessionID: "ses_fx_idle" });
+    await app.waitUntil(() => find(app, "GET", USAGE).length >= 1);
+    expect(find(app, "GET", USAGE)).toHaveLength(1);
     app.dispose();
   });
 

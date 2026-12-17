@@ -1,4 +1,4 @@
-// Frames of the Needs You block in a transcript like the Work card mockups' 02-jump, at 1280 x 720:
+// Frames of the Attention block in a transcript like the Work card mockups' 02-jump, at 1280 x 720:
 // untinted (its resting state) and tinted (a jump landed on it, surface2 for 1.2 s). Saved to
 // artifacts/h2/, pulled and kept under ~/.local/state/hoorse/work-card/h2/.
 //   nsh test --target web src/features/timeline/dev/needs-user.screens.test.tsx
@@ -37,7 +37,7 @@ async function start(): Promise<App> {
   return app;
 }
 
-test("Needs You block: resting frame and tinted landing frame at 1280 x 720", async () => {
+test("Attention block: resting frame and tinted landing frame at 1280 x 720", async () => {
   using app = await start();
   // The block sits in the 02-jump transcript under its reply text, with the generic edit_work_items row above.
   await app.waitFor("text:Edit work items");

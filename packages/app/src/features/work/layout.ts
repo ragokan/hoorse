@@ -46,7 +46,7 @@ export interface WorkPlacementInput {
   panelShowing: boolean;
   /** The width beside the sidebar. */
   contentWidth: number;
-  /** The per-device choice (NSH Storage), default false. */
+  /** The session's saved hidden choice (NSH Storage), default false (the column shows). */
   cardHidden: boolean;
 }
 

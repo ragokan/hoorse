@@ -982,13 +982,15 @@ The rules live in `model/add-project.ts`. The flow's host calls are on HostStore
   - **Picker rows.** Merge the results with
     `buildProjectPickerOptions({ recommendedPaths: host.recommendedProjectPaths(), serverPaths, query })`.
     A typed absolute or `~` path comes first.
-  - **`~` paths.** The daemon refuses a `~` folder ("Folders must be absolute, normalized paths"), so a
-    typed `~/x` expands against the HOST's home (`homeDirectory()`), never this device's. The home is read
-    off a `~` search: with no folder to search, the daemon lists its home folder's own folders as absolute
-    paths (a blank search lists nothing), so their shared parent is the home (`homeFromTildeSearch`). It is
-    looked up when a `~` path needs it (the flow on a typed `~`, `openProject` / `resolveProjectFolder` as a
+  - **`~` paths.** A typed `~/x` expands against the HOST's home (`homeDirectory()`), never this device's,
+    so the row shows the folder it opens and does not repeat a suggestion for it. The home is read off a `~`
+    search: with no folder to search, the daemon lists its home folder's own folders as absolute paths (a
+    blank search lists nothing), so their shared parent is the home (`homeFromTildeSearch`). It is looked up
+    when a `~` path needs it (the flow on a typed `~`, `openProject` / `resolveProjectFolder` as a
     backstop), shared by concurrent callers and kept once found; a lookup that fails or finds nothing is not
-    kept, so the next `~` path asks again.
+    kept, so the next `~` path asks again. That search is best effort (a loaded host answers it empty at its
+    2 s deadline), so the path goes to `location.get` as typed when the home is unknown, and the daemon
+    expands it against its own home: only `location.get` does, every other folder is absolute.
 - **New directory.** `createProjectDirectory(parent, name)`:
   - checks `directoryNameError` first ("Enter a directory name");
   - resolves the parent (`location.get`);

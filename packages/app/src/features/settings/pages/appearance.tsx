@@ -23,15 +23,12 @@ import {
   MIN_WORK_FONT_SIZE,
   parseChatWidth,
   parseClampedFontSize,
-  parseFontWeightOffset,
-  SegmentedControl,
   SettingsCard,
   SettingsRow,
   SettingsSection,
   TextField,
   THEME_OPTIONS,
   type ThemePreference,
-  WEIGHT_OFFSETS,
   UiText,
   uiFontChoice,
   uiFontOptions,
@@ -175,13 +172,6 @@ function FontSizeRow(props: {
   );
 }
 
-/** The Font weight steps, as the segmented control's options (`WEIGHT_OFFSETS`: the saved offset is one of these). */
-const WEIGHT_OFFSET_OPTIONS = WEIGHT_OFFSETS.map((offset) => ({
-  value: String(offset),
-  label: offset > 0 ? `+${offset}` : offset < 0 ? `−${-offset}` : "0",
-  testID: offset === 0 ? "appearance-weight-zero" : `appearance-weight-${offset < 0 ? "minus" : "plus"}${Math.abs(offset)}`,
-}));
-
 type SizeKey = "uiBaseFontSize" | "contentFontSize" | "codeFontSize" | "workFontSize";
 const SIZE_BOUNDS: Record<SizeKey, { min: number; max: number }> = {
   uiBaseFontSize: { min: MIN_UI_BASE_FONT_SIZE, max: MAX_UI_BASE_FONT_SIZE },
@@ -277,15 +267,6 @@ export function AppearancePage(): JSX.Element {
             onCommit={() => workSize.set(String(commitSize("workFontSize", workSize())))}
             testID="appearance-work-size"
           />
-          <SettingsRow label="Font weight" hint="Lighter or heavier text everywhere; 0 is the default" stackOnCompact testID="appearance-weight-row">
-            <SegmentedControl
-              size="sm"
-              testID="appearance-weight"
-              options={WEIGHT_OFFSET_OPTIONS}
-              value={String(settings().fontWeightOffset)}
-              onChange={(value) => updateAppearance({ fontWeightOffset: parseFontWeightOffset(value) ?? 0 })}
-            />
-          </SettingsRow>
         </SettingsCard>
       </SettingsSection>
       {/* Phones are compact: the chat column is the screen width, so the width choice only matters on wide layouts. */}

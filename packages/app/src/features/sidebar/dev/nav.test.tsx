@@ -75,7 +75,7 @@ test("the New session row is styled exactly like History's: same height, inset, 
   expect(freshLabel.color).toBe(historyLabel.color);
   expect(freshLabel.fontSize).toBe(historyLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(historyLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(400);
   // Hovered, both brighten the same way.
   await app.hover("id:sidebar-new-agent");
   await app.waitUntil(() => labelStyle("sidebar-new-agent", "New session").color !== freshLabel.color);
@@ -105,7 +105,7 @@ test("on a phone, New session matches History inside the shared line, and the cl
   expect(freshLabel.color).toBe(historyLabel.color);
   expect(freshLabel.fontSize).toBe(historyLabel.fontSize);
   expect(freshLabel.fontWeight).toBe(historyLabel.fontWeight);
-  expect(freshLabel.fontWeight).toBe(450);
+  expect(freshLabel.fontWeight).toBe(400);
   const close = app.layout("id:sidebar-close")!;
   expect(close.width).toBe(44);
   expect(close.x).toBeGreaterThanOrEqual(fresh.x + fresh.width);

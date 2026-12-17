@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { startOpenCode } from "../../test-utils/opencode";
 import { eventually, git, improvedPlugin, repository, requests } from "../../test-utils/fixtures";
@@ -121,7 +121,8 @@ test("projects update preserves commands and hide round-trips with a revision", 
     expect(updated.name).toBe("Renamed");
     expect(updated.icon.color).toBe("purple");
     expect(updated.commands).toEqual(commands);
-    expect(updated.canonical).toBe(directory);
+    // OpenCode names the real path; the temp root is /var, a link to /private/var, on macOS.
+    expect(updated.canonical).toBe(await realpath(directory));
     const tree = await service.client.worktree.create({ projectID, name: "native-project-setup" });
     expect(
       (await service.client.worktree.list({ projectID })).find(
@@ -178,7 +179,7 @@ test("projects.list marks throwaway folders and leaves them, their sessions and 
         (row: { id: string }) => row.id === projectID,
       );
     expect(await listed(session.projectID)).toMatchObject({
-      canonical: throwaway,
+      canonical: await realpath(throwaway),
       temporary: true,
     });
     expect(await listed(other.projectID)).not.toHaveProperty("temporary");
@@ -199,6 +200,43 @@ test("projects.list marks throwaway folders and leaves them, their sessions and 
     await api.rpc(control, "projects.hide", { projectID: other.projectID, hidden: false });
     expect((await api.rpc(control, "projects.hidden.list", null)).projectIDs).toEqual([]);
     expect(await listed(session.projectID)).toMatchObject({ temporary: true });
+  } finally {
+    await service.stop();
+  }
+}, 35000);
+
+test("projects.list leaves out a git project whose folder is gone, and not one whose folder is there", async () => {
+  const service = await startOpenCode({ plugins: [improvedPlugin], config: { snapshots: false } });
+  const api = requests(service);
+  try {
+    const projectIn = async (name: string) => {
+      const directory = await repository(service.root, name);
+      // Native identity uses the root commit; these independent fixtures must not share it.
+      await Bun.write(join(directory, "file.txt"), `${name} fixture\n`);
+      await git(directory, "add", "file.txt");
+      await git(directory, "commit", "--amend", "--no-edit");
+      const session = await service.client.session.create({ location: { directory } });
+      return { directory, id: session.projectID };
+    };
+    const kept = await projectIn("kept");
+    const gone = await projectIn("gone");
+    expect(gone.id).not.toBe(kept.id);
+    const control = join(service.root, "data/opencode-improved/control");
+    await mkdir(control, { recursive: true });
+    await rm(gone.directory, { recursive: true, force: true });
+    // OpenCode 2.6.1 answers a bare array here, not a { data } wrapper: it still lists the folder
+    // that is gone, and it is for the plugin to read the answer and leave the project out.
+    const native = await service.client.project.list();
+    expect(native.map((row) => row.id)).toContain(gone.id);
+    const worktrees = await api.request(`/api/worktree?projectID=${gone.id}`, control);
+    expect(await worktrees.json()).toEqual([
+      { directory: await realpath(service.root).then((root) => join(root, "gone")) },
+    ]);
+    const listed = (await api.rpc(control, "projects.list", null)).map(
+      (row: { id: string }) => row.id,
+    );
+    expect(listed).toContain(kept.id);
+    expect(listed).not.toContain(gone.id);
   } finally {
     await service.stop();
   }

@@ -1,11 +1,12 @@
 // The automation details sheet:
-// a Dialog "Automation details" with a Close footer; the name (`lg` semibold) and badge, then the
+// a Dialog "Automation details" with Edit (where the host allows it) and Close in its footer; the name (`lg` semibold) and badge, then the
 // Trigger, Action, Runs and Location sections (a top `border`, 12 pt above, gap 12, heading `base`
 // semibold). Values are a muted `sm` label over `sm` text; code values are mono on `surface2`, padding 8,
 // radius 2. The detail is read again (`GET …/{id}`) while open; session links read `session.get`.
-import { type JSX, resource, View } from "nsh";
+import { type JSX, resource, signal, View } from "nsh";
 import type { SessionInfo } from "../../core";
 import {
+  canEditAutomation,
   describeAction,
   describeTrigger,
   formatRunTime,
@@ -16,6 +17,8 @@ import {
   type AutomationInfo,
 } from "../../core/ext";
 import { Button, cx, Dialog, Spinner, StatusBadge, UiText } from "../../ui";
+import { AutomationEditDialog } from "./edit-dialog";
+import { AutomationEditModel, editBlocker } from "./edit-model";
 import { errorText, type AutomationHost, type AutomationRow } from "./model";
 
 export function AutomationDetail(props: {
@@ -38,7 +41,16 @@ export function AutomationDetail(props: {
     return action.type === "prompt" ? action.to.session : undefined;
   };
   const ts = (value?: number) => (value === undefined ? "—" : formatRunTime(value, info().tz));
+  // Edit: one model per opening, seeded from the automation as shown; it stays mounted until its sheet has gone.
+  const editing = signal<AutomationEditModel | null>(null);
+  const editOpen = signal(false);
+  const canEdit = () => props.row.host.connected && canEditAutomation(props.row.host.store) && editBlocker(info()) === null;
+  const startEdit = () => {
+    editing.set(new AutomationEditModel(info()));
+    editOpen.set(true);
+  };
   return (
+    <>
     <Dialog
       open={props.open}
       onClose={props.onClose}
@@ -47,9 +59,16 @@ export function AutomationDetail(props: {
       testID="automation-detail-sheet"
       footerAlign="end"
       footer={
-        <Button variant="secondary" testID="automation-detail-close" onPress={props.onClose}>
-          Close
-        </Button>
+        <>
+          <If when={canEdit()}>
+            <Button variant="secondary" testID="automation-detail-edit" onPress={startEdit}>
+              Edit
+            </Button>
+          </If>
+          <Button variant="secondary" testID="automation-detail-close" onPress={props.onClose}>
+            Close
+          </Button>
+        </>
       }
     >
       <View class="flex-row items-center justify-between gap-3">
@@ -76,6 +95,9 @@ export function AutomationDetail(props: {
       <Section title="Action">
         <Value label="Type" value={describeAction(info())} />
         <ActionValues info={info()} />
+        <If when={info().action.type !== "prompt"}>
+          <Value label="Timeout" value={info().timeout ?? "No limit"} />
+        </If>
         <If when={info().sessionID} else={<Value label="Creating session" value="None" />}>
           <SessionLink
             host={props.row.host}
@@ -117,6 +139,19 @@ export function AutomationDetail(props: {
         </View>
       </Section>
     </Dialog>
+    <If when={editing()}>
+      {(model) => (
+        <AutomationEditDialog
+          model={model()}
+          host={props.row.host}
+          open={editOpen()}
+          onClose={() => editOpen.set(false)}
+          onDismiss={() => editing.set(null)}
+          onSaved={() => void detail.refetch()}
+        />
+      )}
+    </If>
+    </>
   );
 }
 
@@ -157,6 +192,9 @@ function TriggerDetails(props: { info: AutomationInfo }) {
       <If when={trigger().type === "event"}>
         <UiText size="sm" color="foreground-muted">
           Event triggers are created from a tool call in a local session.
+        </UiText>
+        <UiText size="sm" color="foreground-muted" testID="automation-detail-edit-note">
+          {editBlocker(props.info) ?? ""}
         </UiText>
       </If>
       <If when={trigger().type === "event" && (trigger() as { args?: unknown }).args !== undefined}>

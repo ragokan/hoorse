@@ -144,6 +144,10 @@ retainWhileAppDataActive(store.daemonStatus, { when: () => sectionOpen() });
   - `focusModeActive()`: focus mode is on and the route is a session or folder; it hides both columns.
 - State: `panelState()`, `setSidebarOpen`, `toggleSidebar`, `setSidebarWidth`, `sidebarWidth()` (clamped
   200–600), `setFocusMode`, `toggleFocusMode`, `viewportWidth`.
+- The one `ToastHost` sits below the header on the wide layout. The compact layout puts it at the bottom, above
+  the sidebar footer while the drawer is open and above the screen's composer lane (or archived callout, and the
+  keyboard's lift) otherwise, so a toast never covers the nav rows or the bottom chrome: the footer and composer
+  report their heights above the safe area through `layout/bottom-clearance.ts`.
 - Sidebar callouts (contexts/sidebar-callout-*): `showSidebarCallout({ id, title, description?, actions?,
   priority?, dismissalKey?, dismissible?, onDismiss?, native?, testID? })` returns its remover (it
   removes that showing only; showing an id again replaces it in place). `activeSidebarCallout({ nativeOnly })`

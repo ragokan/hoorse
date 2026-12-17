@@ -3,6 +3,7 @@ import { open, opendir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { boundedProbe } from "../shared/bounded-probe";
 import { withinRoot } from "../shared/path";
+import { ttlMemo } from "../shared/ttl-memo";
 
 const maxIconBytes = 32 * 1024;
 const priorityDirectories = ["public", "static", "priv/static", "assets", "images", "img"];
@@ -189,17 +190,22 @@ export function createIconProbe({
   discover = discoverProjectIcon,
   concurrency = 4,
   timeoutMs = 2_000,
+  ttlMs = 10 * 60_000,
 }: {
   discover?: (directory: string, signal?: AbortSignal) => Promise<string | undefined>;
   concurrency?: number;
   timeoutMs?: number;
+  ttlMs?: number;
 } = {}) {
   const probe = boundedProbe<string | undefined>({ concurrency, timeoutMs, fallback: undefined });
+  // A finished scan is kept, including "no icon": every list would otherwise walk each icon-less
+  // folder again. A scan that timed out or failed is not, and a busy probe answers without one.
+  const remember = ttlMemo(ttlMs, 256);
   return async (directory: string, signal?: AbortSignal): Promise<string | undefined> => {
     signal?.throwIfAborted();
     const result = await probe(async () => {
       try {
-        return await discover(directory, signal);
+        return await remember(directory, () => discover(directory, signal));
       } catch {
         signal?.throwIfAborted();
         return undefined;

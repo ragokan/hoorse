@@ -30,7 +30,7 @@ Actions includes query-only commands that stay out of All's initial list. Files 
 
 Rename opens the existing rename sheet, as does Cmd+Shift+R; only a sidebar row's own Rename edits in place. Archive archives the session and its descendants without asking, and asks for confirmation only when running work would stop. Agent settings remains searchable from the Command Center without focusing the covered composer.
 
-**Jump to earlier prompt** searches the complete native user-message index, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
+**Jump to earlier prompt** searches the complete native index of user messages and automation wakes, including unloaded prompts, and uses the Chat outline's paging and scroll path. It remains available through Search on phones with the outline off. Run **Side chat** from Command Center.
 
 **Rewind latest turn** returns its prompt to the composer. The **and files** variant also asks OpenCode to restore files. Both require confirmation and a current, idle chat and are unavailable for an attachment-only latest prompt.
 

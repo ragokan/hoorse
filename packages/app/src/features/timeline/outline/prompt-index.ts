@@ -1,12 +1,19 @@
-// The session's prompt index (`promptSearchText`, `readPromptIndex`): every user message, 200 a page, oldest
-// first, continuing after the last read page while the history epoch holds. Inbox prompts and those after a staged
-// revert are left out (`useVisiblePromptIndex`).
+// The session's prompt index (`promptSearchText`, `readPromptIndex`): every user message and every automation
+// wake, 200 a page, oldest first, continuing after the last read page while the history epoch holds. Inbox prompts
+// and those after a staged revert are left out (`useVisiblePromptIndex`).
+import { automationMarker, isAutomationWake } from "../../../core";
 import type { HostStore, InboxItem, MessageInfo } from "../../../core";
 import type { ChatPrompt, ChatPromptIndex } from "./model";
 
 export const MAX_PROMPT_SEARCH_TEXT = 16 * 1024;
 
 type UserMessage = Extract<MessageInfo, { type: "user" }>;
+type SyntheticMessage = Extract<MessageInfo, { type: "synthetic" }>;
+/** A prompt of the index: what the user sent, or what an automation woke the session with. */
+type PromptMessage = UserMessage | SyntheticMessage;
+
+/** A read index, with where each of the two paged reads resumes. */
+export type KeptPromptIndex = ChatPromptIndex & { continuation?: string; wakeContinuation?: string };
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
@@ -19,7 +26,7 @@ function list(value: unknown): Record<string, unknown>[] {
 }
 
 /** What a prompt is searched by: its shown text, attachment names, agents, skills and review comments. */
-export function promptSearchText(message: UserMessage): string {
+export function promptSearchText(message: PromptMessage): string {
   const presentation = record(message.metadata);
   const raw = message as unknown as Record<string, unknown>;
   return [
@@ -43,8 +50,15 @@ export function promptSearchText(message: UserMessage): string {
     .slice(0, MAX_PROMPT_SEARCH_TEXT);
 }
 
-export function promptOf(message: UserMessage): ChatPrompt {
-  const text = promptSearchText(message);
+/**
+ * An automation's prompt leads with the timeline's label (`Automation: name`), which also makes it searchable. The
+ * label stands alone for the compact quota-recovery prompt, whose text is fixed.
+ */
+export function promptOf(message: PromptMessage): ChatPrompt {
+  const automation = automationMarker(message);
+  const text = automation
+    ? [automation.label, automation.compact ? "" : promptSearchText(message)].filter(Boolean).join(" · ")
+    : promptSearchText(message);
   const preview = text.replace(/\s+/g, " ").trim();
   return {
     messageID: message.id,
@@ -61,42 +75,76 @@ export class HistoryChangedError extends Error {
 }
 
 /**
- * Reads the prompt index (`message.list` with `type: "user"`). A kept index of the same epoch continues
- * from its last page's cursor, so a new prompt reads what follows instead of every prompt again.
+ * One type's pages from `from` (or the oldest), 200 a page: the messages not yet `known` that belong in the
+ * index, and the cursor the next read resumes at. A page without a next cursor leaves the last nonempty page's in
+ * place, so a later read sees what arrived after it; the messages already held there are skipped.
  */
-export async function readPromptIndex(input: {
+async function readPages(input: {
   host: HostStore;
   sessionID: string;
-  epoch: () => string;
-  kept?: (ChatPromptIndex & { continuation?: string }) | null;
+  type: "user" | "synthetic";
+  from: string | undefined;
+  known: Set<string>;
   signal?: AbortSignal;
-}): Promise<ChatPromptIndex & { continuation?: string }> {
-  const start = input.epoch();
-  const kept = input.kept?.epoch === start ? input.kept : undefined;
-  const prompts: ChatPrompt[] = kept ? [...kept.prompts] : [];
-  const known = new Set(prompts.map((prompt) => prompt.messageID));
-  let continuation = kept?.continuation;
-  let cursor = continuation;
+}): Promise<{ fresh: PromptMessage[]; continuation: string | undefined }> {
+  const fresh: PromptMessage[] = [];
+  let continuation = input.from;
+  let cursor = input.from;
   do {
     const page = await input.host.api.listMessages(
       input.sessionID,
-      { type: "user", limit: 200, ...(cursor ? { cursor } : { order: "asc" }) },
+      { type: input.type, limit: 200, ...(cursor ? { cursor } : { order: "asc" }) },
       input.signal,
     );
     input.signal?.throwIfAborted();
-    // A page without a next cursor leaves the last nonempty page's cursor in place, so a later
-    // read can see prompts that arrived after it. Skip the prompts already held there.
     for (const message of page.data) {
-      if (message.type !== "user" || known.has(message.id)) continue;
-      known.add(message.id);
-      prompts.push(promptOf(message));
+      // A synthetic message is a prompt only when an automation sent it.
+      const prompt = input.type === "user" ? message.type === "user" : isAutomationWake(message);
+      if (!prompt || input.known.has(message.id)) continue;
+      input.known.add(message.id);
+      fresh.push(message as PromptMessage);
     }
     // An empty page has no cursor: the last nonempty page's is where the next read resumes.
     if (page.data.length) continuation = page.cursor.next ?? continuation;
     cursor = page.cursor.next ?? undefined;
   } while (cursor);
+  return { fresh, continuation };
+}
+
+/** Two oldest-first lists as one, by creation time; a tie keeps the user's prompt first. */
+function mergeByCreated(users: PromptMessage[], wakes: PromptMessage[]): PromptMessage[] {
+  if (!wakes.length) return users;
+  const merged: PromptMessage[] = [];
+  let user = 0;
+  let wake = 0;
+  while (user < users.length && wake < wakes.length)
+    merged.push(wakes[wake]!.time.created < users[user]!.time.created ? wakes[wake++]! : users[user++]!);
+  return merged.concat(users.slice(user), wakes.slice(wake));
+}
+
+/**
+ * Reads the prompt index: `message.list` filters by one `type` (OpenCode 2.6.1 takes no list of types and
+ * no metadata filter), so the user messages and the synthetic messages page separately, side by side, and the
+ * automation wakes are kept from the second. A kept index of the same epoch continues from each read's cursor,
+ * so a new prompt reads what follows instead of every prompt again.
+ */
+export async function readPromptIndex(input: {
+  host: HostStore;
+  sessionID: string;
+  epoch: () => string;
+  kept?: KeptPromptIndex | null;
+  signal?: AbortSignal;
+}): Promise<KeptPromptIndex> {
+  const start = input.epoch();
+  const kept = input.kept?.epoch === start ? input.kept : undefined;
+  const prompts: ChatPrompt[] = kept ? [...kept.prompts] : [];
+  const known = new Set(prompts.map((prompt) => prompt.messageID));
+  const read = (type: "user" | "synthetic", from: string | undefined) =>
+    readPages({ host: input.host, sessionID: input.sessionID, type, from, known, signal: input.signal });
+  const [users, wakes] = await Promise.all([read("user", kept?.continuation), read("synthetic", kept?.wakeContinuation)]);
   if (start !== input.epoch()) throw new HistoryChangedError();
-  return { epoch: start, prompts, continuation };
+  for (const message of mergeByCreated(users.fresh, wakes.fresh)) prompts.push(promptOf(message));
+  return { epoch: start, prompts, continuation: users.continuation, wakeContinuation: wakes.continuation };
 }
 
 /**

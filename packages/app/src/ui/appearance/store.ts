@@ -3,7 +3,7 @@
 
 import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
-import { applyWeightOffset, bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, fontWeightOffset, WEIGHT_BASE } from "../design/weights";
+import { CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
   APP_SETTINGS_KEY,
   APPEARANCE_SETTING_KEYS,
@@ -26,6 +26,7 @@ import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFo
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_MONO_FONT_STACK,
+  NO_LIGATURES,
   DEFAULT_UI_FONT_LABEL,
   DEFAULT_UI_FONT_STACK,
   bundledFace,
@@ -43,8 +44,6 @@ const SIZE_INPUT: SizeInput = isNative ? "touch" : "pointer";
 /** What this device starts with and falls back to. */
 const DEFAULTS = DEFAULT_APPEARANCE_SETTINGS[SIZE_INPUT];
 const settings = signal<AppearanceSettings>(DEFAULTS);
-// The weights module reads the saved offset through the settings signal, so a change re-runs what reads a weight.
-bindWeightOffset(() => settings().fontWeightOffset);
 const loaded = signal(false);
 const applied = signal(false);
 /** Families the probe has measured: name → installed. */
@@ -124,24 +123,24 @@ export const monoFont = computed<ResolvedFont>(() => {
 });
 
 /**
- * The code look as a text style: the code family and its face's weight (none for the default
- * `SFMono-Regular`: the text's own 400; 600 where a stack names `SFMono-SemiBold`). Tracked: read it in JSX.
+ * The code look as a text style: the code family and its face's weight (the regular 400 for the default
+ * `SFMono-Regular`; 600 where a stack names `SFMono-SemiBold`). Tracked: read it in JSX.
  */
-export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}` } {
+export function codeFontStyle(): { fontFamily: string; fontWeight: `${number}`; fontFeatureSettings: string } {
   const font = monoFont();
-  return { fontFamily: font.family, fontWeight: `${applyWeightOffset(font.weight ?? WEIGHT_BASE.regular, fontWeightOffset())}` };
+  return { fontFamily: font.family, fontWeight: `${codeWeightValue(font.weight ?? CODE_WEIGHT_BASE.normal)}`, fontFeatureSettings: NO_LIGATURES };
 }
 
 /**
  * The weight code text draws at: the code face's (none for the default stack's regular SF Mono and Menlo), or the one
- * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (550, 600); NSH needs
+ * asked for when it is heavier, so mono text is the regular 400 unless a role asks for bold (600); NSH needs
  * the weight as a style. `undefined` when the face has none and nothing is asked. Tracked: read it in JSX.
  */
 export function codeFontWeight(requested?: CodeWeightName): `${number}` | undefined {
   const face = monoFont().weight;
   const asked = requested === undefined ? undefined : CODE_WEIGHT_BASE[requested];
   const weight = face === undefined ? asked : asked === undefined ? face : Math.max(face, asked);
-  return weight === undefined ? undefined : `${applyWeightOffset(weight, fontWeightOffset())}`;
+  return weight === undefined ? undefined : `${codeWeightValue(weight)}`;
 }
 
 /** Whether the stack's choice is settled: some family is installed or a generic entry is reached. */

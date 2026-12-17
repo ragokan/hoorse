@@ -1,4 +1,4 @@
-// Test entry for the Work card's Needs You block and jump (H2): one transcript with a `needs_user` call
+// Test entry for the Work card's Attention block and jump (H2): one transcript with a `needs_user` call
 // deep in older history, a completed one, one with no detail, a pending/running one, a failed one, and
 // generic `edit_work_items` / `needs_user_done` calls beside them, over the local fixture host.
 // Host commands: `jump` { messageID, callID? } runs jumpToMessage and reports it on `jump-result`;
@@ -71,7 +71,7 @@ for (let turn = 0; turn < 15; turn++) {
 // The tail: every status of needs_user, with and without detail, plus generic edit_work_items / needs_user_done rows.
 const tailStart = now - 5 * MIN;
 const tail: MessageInfo[] = [];
-tail.push(user(tailStart, "Show every Needs You state."));
+tail.push(user(tailStart, "Show every Attention state."));
 const statuses = assistant(tailStart + 1000, [
   tool("call_jump_running", "needs_user", { status: "running", input: { title: "Approve the deploy", detail: "Run `bun run release` once CI is green." }, metadata: {} }, tailStart + 1000),
   tool("call_jump_completed", "needs_user", fixtureCompleted({ title: "Rotate the staging token", detail: "Paste the new token in `.env.staging`." }, JSON.stringify({ id: "need_2" })), tailStart + 1100),

@@ -1,4 +1,4 @@
-// Pure tests of the Needs You collector: order, the sources, dismissal and keys. A card holds its own
+// Pure tests of the Attention collector: order, the sources, dismissal and keys. A card holds its own
 // session's needs and its subagents' pending permissions and forms.
 //   nsh test src/features/work/needs.test.ts
 import { expect, test } from "nsh/test";

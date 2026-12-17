@@ -1,4 +1,4 @@
-// The Needs You dialog for the TUI sidebar: a centred box showing one `needs_user` item, 64 columns
+// The Attention dialog for the TUI sidebar: a centred box showing one `needs_user` item, 64 columns
 // wide (1-column border + 3 columns padding each side leaves 56 of content). d (a modal-mode keymap
 // layer created in the show render) and the clickable "dismiss" footer word send needs.resolve
 // through the plugin RPC and close; the clickable "close" word and esc (the host's modal stack)
@@ -91,7 +91,7 @@ export interface NeedDialogInput {
 export function needDialogLines(input: NeedDialogInput): DialogLine[] {
   const { need } = input;
   const lines: DialogLine[] = [
-    { kind: "header", spans: [{ text: "Needs You", tone: "bold" }] },
+    { kind: "header", spans: [{ text: "Attention", tone: "bold" }] },
     { kind: "title", spans: [{ text: need.title, tone: "bold" }], gapAfter: true },
   ];
   if (need.detail)
@@ -253,7 +253,7 @@ export interface OpenNeedDialogInput {
 export type DialogContext = Pick<Plugin.Context, "ui" | "theme" | "keymap">;
 
 /**
- * Shows the Needs You dialog for one item. d dismisses it through annotations.apply and closes
+ * Shows the Attention dialog for one item. d dismisses it through annotations.apply and closes
  * the dialog, and the footer's "dismiss" and "close" words do the same and close on click. The
  * key binding is a keymap layer created inside the dialog's show render, so it is removed when
  * the host closes the dialog (esc, ctrl+c, backdrop or clear) and our onClose runs. Returns a
