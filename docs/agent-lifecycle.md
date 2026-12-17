@@ -117,8 +117,10 @@ Configure Agents and the depth limit through [OpenCode](opencode.md#agents).
 When a delegated worker needs a parent decision, it uses the native question tool with a concise
 question and options. The child waits on the form while the parent receives a notice and decides
 whether to answer or escalate to the human. The child tool description asks its delegation parent;
-the top-level description stays unchanged and asks the human. Use
-`BLOCKED: <what>` for non-form blockers; that report ends the turn. See
+the top-level description stays unchanged and asks the human. A child has no Work tools
+(`needs_user`, `work_link`): the [Work card](work-card.md#agent-guidance) belongs to the root, so a
+child that needs the user asks through the question tool, and its parent links the pull requests it
+opens. Use `BLOCKED: <what>` for non-form blockers; that report ends the turn. See
 [archive and automatic archive](#archive-and-automatic-archive) when planning to reuse a finished child.
 
 Every delegated child surfaces pending questions and permissions as deduplicated attention notices

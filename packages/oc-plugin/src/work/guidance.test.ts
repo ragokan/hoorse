@@ -39,6 +39,14 @@ test("needs_user is for steps and findings, and questions go to the question too
   expect(WORK_GUIDANCE).not.toContain("the user has to decide");
 });
 
+test("the guidance is for a root session: it tells the parent to link its subagents' pull requests and says nothing to a subagent", () => {
+  expect(WORK_GUIDANCE).toContain(
+    "Your subagents can't link, so link the pull requests they open or push to.",
+  );
+  expect(WORK_GUIDANCE).not.toContain("In a subagent");
+  expect(WORK_GUIDANCE).not.toContain("ask your parent");
+});
+
 /** Runs the hooks a Plugin.Context received for one request, as OpenCode does. */
 async function hooksOf() {
   const hooks: { kind: string; providerID?: string; handler: (event: never) => void }[] = [];

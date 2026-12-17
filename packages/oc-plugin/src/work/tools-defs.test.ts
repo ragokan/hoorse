@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createWorkTools } from "./tools.js";
+import { createWorkTools, WORK_TOOL_NAMES } from "./tools.js";
 
 const ctx = {
   location: { directory: "/tmp/does-not-exist" },
@@ -25,6 +25,7 @@ test("createWorkTools exposes the four direct tools with their descriptions", ()
     "work_link",
     "work_unlink",
   ]);
+  expect(TOOLS.map((tool) => tool.name)).toEqual([...WORK_TOOL_NAMES]);
   for (const tool of TOOLS) expect(tool.options).toEqual({ codemode: false });
   expect(byName("needs_user").description).toBe(
     "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.",

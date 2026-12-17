@@ -492,6 +492,11 @@ instead of throwing:
 | `work_link`       | Links an issue or pull request (`#12`, `owner/repo#12` or its URL), under an optional `parent`; an optional `watch` has the plugin report its changes into the session. |
 | `work_unlink`     | Removes a link and every link nested under it.                                                                                                                          |
 
+The tools are for root sessions. `work/root-only.ts` hooks `context`, `compaction` and `generate` and
+removes the four from a session that has a `parentID`, so a subagent neither sees them nor can force a
+call (OpenCode answers "Tool is not available for this request"); it asks its parent with the question
+tool instead. It must be registered before the guidance, which reads the tools it leaves.
+
 `work_link` resolves the ref through `gh` and says `gh` is missing or signed out when it is. A
 record holds 50 links and 20 open needs, a title is at most 120 characters and a detail 1,000.
 

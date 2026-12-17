@@ -126,6 +126,14 @@ poller trims against it.
 
 ## Agent guidance
 
+The Work tools and their guidance belong to root sessions. A subagent's context, compaction and generate
+requests drop `needs_user`, `needs_user_done`, `work_link` and `work_unlink` (`work/root-only.ts`
+reads the session's `parentID` in a `session.hook`), so the model neither sees them nor can force a call:
+OpenCode refuses a tool its request left out. A subagent that needs the user asks its parent with the
+question tool or raises a permission, and the root links the pull requests its subagents open or push to.
+The guidance below follows from that, since it is added only to requests that still have `needs_user`. A
+session lookup that fails hides the tools, because the card is the root's.
+
 A tool's description says what it does, and an agent reads it only when it already means to call the
 tool. When to call `needs_user` and `work_link`, and when to watch, is in the system prompt
 (`work/guidance.ts`), added only for sessions that have the tools, to context and compaction

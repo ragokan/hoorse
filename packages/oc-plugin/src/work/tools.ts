@@ -11,6 +11,14 @@ import { applyWorkOpsTracked } from "./writer.js";
 const NEEDS_USER_DESCRIPTION =
   "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.";
 
+/** The tools `createWorkTools` defines; a subagent's requests drop them (`registerWorkRootOnly`). */
+export const WORK_TOOL_NAMES = [
+  "needs_user",
+  "needs_user_done",
+  "work_link",
+  "work_unlink",
+] as const;
+
 function refuse(message: string): never {
   throw new ToolError({ message });
 }

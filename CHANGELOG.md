@@ -4,8 +4,13 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **The Work card is for root sessions:** a subagent no longer has `needs_user`, `needs_user_done`,
+  `work_link` or `work_unlink`, and gets no Work card guidance, so it can't file a decision on your card or
+  link an item; it asks its parent with the question tool. The root's guidance says to link the pull
+  requests its subagents open or push to. Needs a subagent filed before stay where they are. The plugin
+  carries it; the app and the daemon are unchanged.
 - **Needs you is for what is not a question:** agents file a need only for a step only you can take (a
-  sign-in, a secret, an approval, something on your machine) or a finding that changes your plan. Choices
+  sign-in, a secret, something on your machine) or a finding that changes your plan. Choices, approvals
   and questions go to the question tool, which already shows in Needs you, and a decision an agent goes
   ahead on with an assumption is stated in its reply instead of filed. The `needs_user` description and
   the guidance say so; the tool's inputs are unchanged.

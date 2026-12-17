@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { startService, type Fixture, type FixtureOptions } from "../delegation/fixture-service.js";
+import { callTool } from "../delegation/fixture-tools.js";
 import { WORK_GUIDANCE } from "./guidance";
+import { readWork } from "./shared.js";
+import { WORK_TOOL_NAMES } from "./tools.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -43,6 +46,20 @@ async function ask(service: Fixture, agent: string | undefined) {
   await service.client.session.prompt({ sessionID: session.id, text: "Say hello." });
   await service.client.experimental.session.wait({ sessionID: session.id });
   return session.id;
+}
+
+/** A subagent of `parentID`, with one turn of its own. */
+async function askChild(service: Fixture, parentID: string) {
+  const child = await service.client.session.create({ parentID });
+  await service.client.session.prompt({ sessionID: child.id, text: "Say hello." });
+  await service.client.experimental.session.wait({ sessionID: child.id });
+  return child.id;
+}
+
+function primaries(service: Fixture) {
+  return service.model.requests.filter(
+    (request) => request.model === "scripted" && request.kind === "primary",
+  );
 }
 
 test("a non-Claude agent with needs_user gets the guidance once in its request", async () => {
@@ -99,3 +116,51 @@ test("a title request carries no guidance", async () => {
   expect(title).toBeDefined();
   expect(JSON.stringify(title!.body)).not.toContain("<work-card>");
 });
+
+test("a root session has the Work tools and the guidance, and its subagent has neither", async () => {
+  const service = await start();
+  const rootID = await ask(service, undefined);
+  await askChild(service, rootID);
+  const [root, child] = primaries(service);
+  expect(root).toBeDefined();
+  expect(child).toBeDefined();
+  expect(toolNames(root!.body)).toEqual(expect.arrayContaining([...WORK_TOOL_NAMES]));
+  expect(JSON.stringify(root!.body).split("<work-card>")).toHaveLength(2);
+  // The child still has its other tools, so the request is not simply tool-less.
+  expect(toolNames(child!.body)).toContain("question");
+  for (const name of WORK_TOOL_NAMES) expect(toolNames(child!.body)).not.toContain(name);
+  expect(JSON.stringify(child!.body)).not.toContain("<work-card>");
+});
+
+test("a subagent's forced Work call fails cleanly and files nothing", async () => {
+  const service = await start();
+  const rootID = await ask(service, undefined);
+  const childID = (await service.client.session.create({ parentID: rootID })).id;
+  const calls: [string, Record<string, unknown>][] = [
+    ["needs_user", { title: "Pick the admin route slug" }],
+    ["needs_user_done", { id: "need_x" }],
+    ["work_link", { ref: "acme/widget#1" }],
+    ["work_unlink", { ref: "acme/widget#1" }],
+  ];
+  for (const [name, input] of calls) {
+    const state = await callTool(service.client, childID, name, input);
+    expect(state.status).toBe("error");
+    expect(JSON.stringify(state)).toContain(`Tool is not available for this request: ${name}`);
+  }
+  expect(readWork(await service.client.session.get({ sessionID: childID }))).toBeNull();
+  expect(readWork(await service.client.session.get({ sessionID: rootID }))).toBeNull();
+}, 30_000);
+
+test("a subagent's compaction request carries no Work tools or guidance either", async () => {
+  const service = await start();
+  const rootID = await ask(service, undefined);
+  const childID = await askChild(service, rootID);
+  await compact(service, childID);
+  const [, child] = primaries(service);
+  const compactions = service.model.requests.filter((request) => request.kind === "compaction");
+  const compaction = compactions.at(-1);
+  expect(compaction).toBeDefined();
+  expect(toolNames(compaction!.body)).toEqual(toolNames(child!.body));
+  for (const name of WORK_TOOL_NAMES) expect(toolNames(compaction!.body)).not.toContain(name);
+  expect(JSON.stringify(compaction!.body)).not.toContain("<work-card>");
+}, 30_000);
