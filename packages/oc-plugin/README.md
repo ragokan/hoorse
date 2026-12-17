@@ -533,7 +533,9 @@ The guidance on when to call `needs_user` and `work_link`, and when to watch, li
 (`work/guidance.ts`), and for Claude in `claudeCodeInstructions`, because an agent reads a tool
 description only when it already means to call the tool. Context and compaction requests carry the
 same bytes in the same place, so OpenCode's background summary keeps reading the main turn's prompt
-cache; generate and title requests get none.
+cache; generate and title requests get none. The same hooks add the task line ("Tasks (todowrite): Keep
+task items short and plain. Update regularly.") to every request that has OpenCode's `todowrite` tool,
+subagents included.
 
 The TUI part adds Needs you, Links and Repository sections to the session sidebar, polling
 `work.state` every 30 seconds while it shows a session with links or a repository.

@@ -144,6 +144,10 @@ it on compaction, each summary re-read the whole conversation and the session wa
 `claude-agent` builds its instructions from `system` before plugin hooks run, so for it the plugin
 prepends the text to `claudeCodeInstructions`.
 
+The same hooks add one more line, "Tasks (todowrite): Keep task items short and plain. Update
+regularly.", to every request that has OpenCode's `todowrite` tool, subagents included, after the Work
+block when both apply. The tool is off by default (`experimental.todo`).
+
 ## TUI
 
 The sidebar draws Needs you, Links and Repository above Usage. Rows are 36 columns wide: the host's

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { startService, type Fixture, type FixtureOptions } from "../delegation/fixture-service.js";
 import { callTool } from "../delegation/fixture-tools.js";
-import { WORK_GUIDANCE } from "./guidance";
+import { TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance";
 import { readWork } from "./shared.js";
 import { WORK_TOOL_NAMES } from "./tools.js";
 
@@ -163,4 +163,43 @@ test("a subagent's compaction request carries no Work tools or guidance either",
   expect(toolNames(compaction!.body)).toEqual(toolNames(child!.body));
   for (const name of WORK_TOOL_NAMES) expect(toolNames(compaction!.body)).not.toContain(name);
   expect(JSON.stringify(compaction!.body)).not.toContain("<work-card>");
+}, 30_000);
+
+function count(body: unknown, text: string) {
+  return JSON.stringify(body).split(JSON.stringify(text).slice(1, -1)).length - 1;
+}
+
+test("an agent with the todo tool gets the task line once, root or subagent, and a subagent gets no Work block", async () => {
+  const service = await start({ todo: true });
+  const rootID = await ask(service, undefined);
+  await askChild(service, rootID);
+  const [root, child] = primaries(service);
+  expect(toolNames(root!.body)).toContain("todowrite");
+  expect(toolNames(child!.body)).toContain("todowrite");
+  expect(count(root!.body, TODO_GUIDANCE)).toBe(1);
+  expect(count(root!.body, WORK_GUIDANCE)).toBe(1);
+  expect(count(child!.body, TODO_GUIDANCE)).toBe(1);
+  expect(JSON.stringify(child!.body)).not.toContain("<work-card>");
+});
+
+test("an agent without the todo tool gets no task line", async () => {
+  const service = await start();
+  await ask(service, undefined);
+  const [request] = primaries(service);
+  expect(toolNames(request!.body)).not.toContain("todowrite");
+  expect(JSON.stringify(request!.body)).not.toContain("Tasks (todowrite)");
+});
+
+test("compaction keeps the task line in the same bytes as the request it summarizes, and a title request has none", async () => {
+  const service = await start({ todo: true });
+  const rootID = await ask(service, undefined);
+  await compact(service, rootID);
+  const [primary] = primaries(service);
+  const compaction = service.model.requests.find((request) => request.kind === "compaction");
+  expect(count(compaction!.body, TODO_GUIDANCE)).toBe(1);
+  expect(systemPrompt(compaction!)).toBe(systemPrompt(primary!));
+  expect(toolNames(compaction!.body)).toEqual(toolNames(primary!.body));
+  const title = service.model.requests.find((request) => request.kind === "title");
+  expect(title).toBeDefined();
+  expect(JSON.stringify(title!.body)).not.toContain("Tasks (todowrite)");
 }, 30_000);

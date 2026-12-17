@@ -20,6 +20,22 @@ Call work_link when this session starts working on a GitHub issue or pull reques
 Pass work_link a watch only when the user asked to follow an item, or when handing a pull request to CI or review and the session will go on. Pick the smallest set that covers what you are waiting for. Stop watching with [] when you are done, and never watch what you aren't acting on.
 </work-card>`;
 
+/** The task list's one line, for every agent with the todo tool, subagents included. */
+export const TODO_GUIDANCE =
+  "Tasks (todowrite): Keep task items short and plain. Update regularly.";
+
+/**
+ * The blocks a request's tools call for, always in this order: the same tools give the same bytes,
+ * so the prompt cache keeps hitting. The Work block follows `needs_user`, which only a root session
+ * keeps (see `registerWorkRootOnly`); the task line follows `todowrite`, in any session that has it.
+ */
+function guidanceFor(tools: Record<string, unknown>): string[] {
+  return [
+    ...(tools.needs_user ? [WORK_GUIDANCE] : []),
+    ...(tools.todowrite ? [TODO_GUIDANCE] : []),
+  ];
+}
+
 /** The requests that share a session's prompt-cache prefix; see `registerWorkGuidance`. */
 const REQUESTS = ["context", "compaction"] as const;
 
@@ -30,16 +46,16 @@ function failed(error: unknown) {
 }
 
 /**
- * Tells agents when to call the Work tools. The tool descriptions stay what each tool does; this
- * says when.
+ * Tells agents when to call the Work tools, and how to keep their task list. The tool descriptions
+ * stay what each tool does; this says when.
  *
  * Context and compaction requests both carry it, at the same place and in the same bytes: the
  * summary OpenCode precomputes in the background is the main turn's request plus one more
  * message, and it only reads the main turn's prompt cache while the two share their prefix.
  * Without it on compaction, every background summary re-read the whole conversation at the full
  * input price and the session waited on it. Compaction gets the same `tools` and agent as the
- * request it summarizes, so `needs_user` decides here as it does for context, with nothing
- * remembered per session. Generate and title requests are one-off and don't carry it.
+ * request it summarizes, so `needs_user` and `todowrite` decide here as they do for context, with
+ * nothing remembered per session. Generate and title requests are one-off and don't carry it.
  */
 export async function registerWorkGuidance(ctx: Plugin.Context) {
   const registrations: Registration[] = [];
@@ -47,8 +63,7 @@ export async function registerWorkGuidance(ctx: Plugin.Context) {
     registrations.push(
       await ctx.session.hook(kind, (event) => {
         try {
-          if (!event.tools.needs_user) return;
-          event.system.push({ type: "text", text: WORK_GUIDANCE });
+          for (const text of guidanceFor(event.tools)) event.system.push({ type: "text", text });
         } catch (error) {
           failed(error);
         }
@@ -59,10 +74,11 @@ export async function registerWorkGuidance(ctx: Plugin.Context) {
         kind,
         (event) => {
           try {
-            if (!event.tools.needs_user) return;
+            const blocks = guidanceFor(event.tools);
+            if (blocks.length === 0) return;
             const instructions = event.options.claudeCodeInstructions;
             event.options.claudeCodeInstructions =
-              WORK_GUIDANCE + "\n\n" + (typeof instructions === "string" ? instructions : "");
+              blocks.join("\n\n") + "\n\n" + (typeof instructions === "string" ? instructions : "");
           } catch (error) {
             failed(error);
           }

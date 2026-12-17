@@ -4,6 +4,9 @@ What each version changed, newest first.
 
 ## 0.1.0 (unreleased)
 
+- **A task-list line for every agent:** the system prompt of every agent that has the todo tool (`todowrite`,
+  an opt-in experiment), subagents included, says "Keep task items short and plain. Update regularly." The
+  plugin carries it; the app and the daemon are unchanged.
 - **The Work card is for root sessions:** a subagent no longer has `needs_user`, `needs_user_done`,
   `work_link` or `work_unlink`, and gets no Work card guidance, so it can't file a decision on your card or
   link an item; it asks its parent with the question tool. The root's guidance says to link the pull

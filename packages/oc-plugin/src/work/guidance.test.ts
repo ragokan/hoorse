@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
-import { registerWorkGuidance, WORK_GUIDANCE } from "./guidance.js";
+import { registerWorkGuidance, TODO_GUIDANCE, WORK_GUIDANCE } from "./guidance.js";
 
 test("the work guidance carries the watch rules in its one constant", () => {
   expect(WORK_GUIDANCE.startsWith("<work-card>")).toBe(true);
@@ -110,4 +110,39 @@ test("releasing the guidance disposes every hook it registered", async () => {
   const { release, disposed } = await hooksOf();
   release();
   expect(disposed.toSorted()).toEqual(["compaction", "compaction", "context", "context"]);
+});
+
+test("the task line is the user's wording, prefixed with its tool", () => {
+  expect(TODO_GUIDANCE).toBe(
+    "Tasks (todowrite): Keep task items short and plain. Update regularly.",
+  );
+});
+
+test("every request with todowrite carries the task line, with or without the Work block, in context and compaction alike", async () => {
+  const { request } = await hooksOf();
+  for (const kind of ["context", "compaction"]) {
+    const todo = request(kind, "openai", { todowrite: {} });
+    expect(todo.system).toEqual([
+      { type: "text", text: "base" },
+      { type: "text", text: TODO_GUIDANCE },
+    ]);
+    // A subagent: todowrite without needs_user.
+    expect(JSON.stringify(todo.system)).not.toContain("<work-card>");
+    const both = request(kind, "openai", { needs_user: {}, todowrite: {} });
+    expect(both.system).toEqual([
+      { type: "text", text: "base" },
+      { type: "text", text: WORK_GUIDANCE },
+      { type: "text", text: TODO_GUIDANCE },
+    ]);
+    expect(request(kind, "claude-agent", { todowrite: {} }).options.claudeCodeInstructions).toBe(
+      TODO_GUIDANCE + "\n\nbase",
+    );
+    expect(
+      request(kind, "claude-agent", { needs_user: {}, todowrite: {} }).options
+        .claudeCodeInstructions,
+    ).toBe(WORK_GUIDANCE + "\n\n" + TODO_GUIDANCE + "\n\nbase");
+    // Without the tool there is no line.
+    const none = request(kind, "claude-agent", { needs_user: {}, read: {} });
+    expect(JSON.stringify(none)).not.toContain("todowrite");
+  }
 });
