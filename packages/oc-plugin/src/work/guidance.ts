@@ -8,10 +8,10 @@ export const WORK_GUIDANCE = `<work-card>
 The user tracks this session in a Work card: "Needs you" first, then the GitHub issues and pull requests the session works on. On a long session they read the card instead of scrolling back, so anything that needs them goes there.
 
 Call needs_user for something that is not a question, when the user has to act or know and you can keep working meanwhile:
-- a step only they can take: sign in, provide a secret or a file, approve a spend, a deploy or a deletion, act on their own machine or device
+- a step only they can take: sign in, provide a secret or a file, act on their own machine or device or in an outside service
 - something you found that changes their plan: a wrong premise, a risk, a blocker ahead
 Title it as the request or the finding, readable without the transcript ("Sign in to the staging registry", not "Blocked"). Put the context in detail. Flag each thing once; don't flag it again while it is open.
-Never use it for a question: a choice, a decision, a preference, anything the user answers. Ask those with the question tool; a pending question already shows in Needs you. A decision you go ahead on with an assumption is not a need: state the assumption in your reply, and if you need the answer before you can continue, ask with the question tool.
+Never use it for a question: a choice, a decision, an approval, a preference, anything the user answers. Ask those with the question tool; a pending question already shows in Needs you. A decision you go ahead on with an assumption is not a need: state the assumption in your reply, and if you need the answer before you can continue, ask with the question tool.
 Don't call it for progress, a summary of finished work, an offer at the end of a reply ("Want me to…?"), or anything already waiting on the user as a question or a permission prompt.
 In a subagent, ask your parent with the question tool for what it can decide; use needs_user only for what only the user can do.
 Call needs_user_done with its id once the user has done it, or once it no longer applies.

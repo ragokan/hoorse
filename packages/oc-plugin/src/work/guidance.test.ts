@@ -25,7 +25,7 @@ test("needs_user is for steps and findings, and questions go to the question too
   expect(WORK_GUIDANCE).toContain("act on their own machine or device");
   expect(WORK_GUIDANCE).toContain("something you found that changes their plan");
   expect(WORK_GUIDANCE).toContain(
-    "Never use it for a question: a choice, a decision, a preference",
+    "Never use it for a question: a choice, a decision, an approval, a preference",
   );
   expect(WORK_GUIDANCE).toContain("a pending question already shows in Needs you");
   expect(WORK_GUIDANCE).toContain(

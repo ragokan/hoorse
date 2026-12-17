@@ -9,7 +9,7 @@ import { WATCH_EVENTS, WORK_LIMITS, type WatchEvent, type WorkOp } from "./share
 import { applyWorkOpsTracked } from "./writer.js";
 
 const NEEDS_USER_DESCRIPTION =
-  "Flag something only the user can do (a sign-in, a secret, an approval, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision or a preference with the question tool. Call needs_user_done when it is done or no longer applies.";
+  "Flag something only the user can do (a sign-in, a secret, a manual step) or a finding that changes their plan (a wrong premise, a risk, a blocker ahead), and keep working. It stays in the user's Work card until resolved. Not for questions: ask a choice, a decision, an approval or a preference with the question tool. Call needs_user_done when it is done or no longer applies.";
 
 function refuse(message: string): never {
   throw new ToolError({ message });
