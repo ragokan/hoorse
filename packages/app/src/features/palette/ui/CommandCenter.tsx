@@ -13,7 +13,6 @@ import { archivedFailures, archivedLoading, ensureArchived } from "../../history
 import { buildBuiltInRows } from "../built-in";
 import { commandContext } from "../context";
 import { createFolderFileSearch } from "../file-search";
-import { filterAndRankFolders } from "../logic/folder-search";
 import { COMMAND_CENTER_LINE_HEIGHT, COMMAND_CENTER_LIST_METRICS } from "../logic/list-metrics";
 import {
   buildContributionSections,
@@ -62,6 +61,11 @@ const metrics = () => (isCompact() ? COMMAND_CENTER_LIST_METRICS.compact : COMMA
 /** COMMAND_CENTER_SNAP_POINTS: the compact native sheet rests at 60 % and 90 %. */
 const SHEET_SNAP_POINTS = ["60%", "90%"] as const;
 const ARCHIVE_SEARCH_GRACE_MS = 1000;
+
+/** A folder matches on its name and subtitle first, then on the titles of its sessions. */
+function folderSearchFields(result: CommandCenterFolderResult): CommandCenterSearchFields {
+  return { visible: [result.title, result.subtitle], hidden: result.sessionTitles ?? [] };
+}
 
 /** Keep hidden directory matching below the title and subtitle users can read. */
 function sessionSearchFields(result: CommandCenterSessionResult): CommandCenterSearchFields {
@@ -270,7 +274,7 @@ function CommandCenterSurface(props: { core: Core; sheet: boolean }) {
         band: t === "all" && !q.trim() ? -1 : PINNED_SECTION_BAND,
         rank: 2,
         title: t === "all" && !q.trim() ? "Recent workspaces" : "Folders",
-        results: filterAndRankFolders(visibleFolders(rows.folders, q), q, t === "all" ? 3 : Infinity),
+        results: filterAndRankBuiltInResults(visibleFolders(rows.folders, q), q, folderSearchFields, t === "all" ? 3 : Infinity),
       },
       {
         id: "sessions",
