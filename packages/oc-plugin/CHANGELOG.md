@@ -89,6 +89,7 @@
 - Stop storing problems and diagnostics for Hoorse to import. They go to OpenCode's log as warnings and INFO lines, and `info.get` no longer emits `info.changed` or returns `diagnostics`; its `problems` list stays, always empty, for older Hoorse daemons. Old `info/problems` and `info/diagnostics` storage is left unread.
 - Remove the Git RPC (`git.*` methods and the `git.changed` event): commit, staging, stash, history, branch and rename reads. In this release Hoorse reads branch, status and diff totals from OpenCode's native `vcs.*` API. An older Hoorse app hides its composer diff pill and shows its Git panels as unavailable.
 - Remove the terminal RPC (`terminal.*` methods and the `terminals.changed` event) and its archive cleanup: Hoorse has no terminal as of this release. Native OpenCode PTYs are unchanged; archiving a session no longer removes its persistent PTYs.
+- The TUI's Work rows take their hover colour from OpenCode's own `background.action.primary.hovered` token (they read a token that does not exist and always used the raised background).
 
 - Require OpenCode 2.4.5 for subagents and peer messages: on 2.4.4 the plugin now refuses them. Nothing the plugin uses changed in 2.4.5; plugins can now manage session forms through `session.form`, which this plugin does not use yet.
 

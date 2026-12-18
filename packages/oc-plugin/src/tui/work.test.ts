@@ -143,8 +143,7 @@ function fakeContext(
         },
       },
       border: { base: "border" },
-      background: { raised: { base: "raised" }, action: { primary: { $hovered: "hovered" } } },
-      surface: () => ({ background: { base: "bg" } }),
+      background: { action: { primary: { hovered: "hovered" } } },
     },
     storage: { memory: memoryStore },
     client: {

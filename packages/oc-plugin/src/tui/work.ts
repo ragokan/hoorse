@@ -46,13 +46,10 @@ export function workTheme(context: Pick<Plugin.Context, "theme">): WorkTheme {
     base: theme.text.base,
     muted: theme.text.muted,
     warning: theme.text.feedback.warning.base,
-    success: theme.text.feedback.success?.base ?? theme.text.muted,
+    success: theme.text.feedback.success.base,
     danger: theme.text.feedback.error.base,
-    border: theme.border?.base ?? theme.text.muted,
-    hover:
-      theme.background?.action?.primary?.$hovered ??
-      theme.background?.raised?.base ??
-      theme.text.muted,
+    border: theme.border.base,
+    hover: theme.background.action.primary.hovered,
   };
 }
 
@@ -125,7 +122,7 @@ export function nativeNeeds(
   };
   const session = context.data.session;
   try {
-    for (const request of session.permission?.list(sessionID) ?? []) {
+    for (const request of session.permission.list(sessionID) ?? []) {
       const what = request.resources?.[0] ?? request.action;
       out.push({
         key: `perm:${request.id}`,
@@ -136,7 +133,7 @@ export function nativeNeeds(
     }
   } catch {}
   try {
-    for (const form of session.form?.list(sessionID) ?? []) {
+    for (const form of session.form.list(sessionID) ?? []) {
       out.push({
         key: `form:${form.id}`,
         title: `Question · ${form.title}`,
@@ -185,7 +182,7 @@ function themeTokenOf(context: Pick<Plugin.Context, "theme">): string {
     t.text.feedback.success.base,
     t.text.feedback.error.base,
     t.border.base,
-    t.background?.action?.primary?.$hovered ?? t.background?.raised?.base ?? t.text.muted,
+    t.background.action.primary.hovered,
   ]);
 }
 
