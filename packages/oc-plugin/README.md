@@ -158,19 +158,11 @@ shows in the theme's warning color, and above 90% in its error color. The server
 figure through a failed read. The TUI asks for both `usage.sidebar.get` and the Go meters once a
 minute, and keeps each one's last answer while the server does not reply.
 
-OpenCode draws plugin claims after its own sidebar sections (Context, Limit, MCP, Todo), so Usage
-lands under them. To put it right under Context, turn off the built-in Context section in `cli.json`:
-
-```json
-{ "plugins": ["-opencode.sidebar.context"] }
-```
-
-The plugin then draws Context itself, as OpenCode 2.6.0 does (tokens of the last reply, percent of
-the model's context window, that reply's prompt-cache hit once the model shows it caches, spend, and
-a root session's subagent spend), followed by Usage, at the top of the sidebar. It reads the plugin
-list as OpenCode does (`*`, `prefix.*`, a later entry turning the section back on), from `cli.json`
-or `OPENCODE_CLI_CONFIG_CONTENT`. Each sidebar decides when it opens, so a change applies to the next
-session opened.
+The Work sections draw above OpenCode's own sidebar sections (Context, Limit, MCP, Todo) and Usage
+below them: OpenCode draws a plugin's claim before or after its own, as the claim says. Context is
+OpenCode's own (tokens, percent of the window, prompt-cache hit, spend and subagent spend). An older
+plugin drew it when `cli.json` turned the built-in off with `-opencode.sidebar.context`; remove
+that entry, or the sidebar shows no Context.
 
 ## Image budget
 
