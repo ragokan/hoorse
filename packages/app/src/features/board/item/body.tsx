@@ -4,7 +4,7 @@ import { List, View, type JSX } from "nsh";
 import type { BoardComment, BoardItem, BoardItemDetail } from "@hoorse/protocol/board";
 import { describeTimeAgo, nowMinute } from "../../../core";
 import { Icon, Pressable, UiText, cx } from "../../../ui";
-import { WorkText } from "../../work/text";
+import { TABULAR, WorkText } from "../../work/text";
 import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { Markdown } from "../../timeline";
@@ -21,7 +21,7 @@ export function SectionTitle(props: { label: string; count?: number; icon?: "mes
         {props.label}
       </UiText>
       <If when={props.count !== undefined}>
-        <UiText size="xs" color="foreground-muted" style={{ fontVariant: ["tabular-nums"] }}>
+        <UiText size="xs" color="foreground-muted" style={TABULAR}>
           {String(props.count)}
         </UiText>
       </If>

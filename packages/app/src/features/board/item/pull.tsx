@@ -5,13 +5,14 @@ import { signal, View, type JSX } from "nsh";
 import type { BoardCheck, BoardItem, BoardPull } from "@hoorse/protocol/board";
 import { MERGE_LABEL } from "@hoorse/protocol/work";
 import { controlSizing, Icon, Pressable, UiText, cx } from "../../../ui";
-import { WorkText } from "../../work/text";
+import { TABULAR, WorkText } from "../../work/text";
 import { boardLine } from "../line";
 import { openRepositoryUrl } from "../../work/actions";
 import { ChecksDot, ChecksRing } from "../../work/link-row";
 import { Markdown } from "../../timeline";
 import { DiffFigure } from "../figures";
-import { checkRows, checksNote, diffWords, duration, prExcerpt, reviewLine, thousands } from "./format";
+import { formatNumber } from "../../../core/ext/format";
+import { checkRows, checksNote, diffWords, duration, prExcerpt, reviewLine } from "./format";
 
 /** A card: the mockup's `.card` (`surface1`, its ring the line over the page, 12 pt corners). */
 export function Card(props: { testID?: string; children?: JSX.Element }): JSX.Element {
@@ -35,7 +36,7 @@ export function CardHead(props: { title: string; note?: string | null; icon?: JS
       </If>
       <If when={props.note}>
         {(note) => (
-          <UiText size="xs" color="foreground-muted" numberOfLines={1} class={cx("shrink-0", !props.trailing && "ml-auto")} style={{ fontVariant: ["tabular-nums"] }}>
+          <UiText size="xs" color="foreground-muted" numberOfLines={1} class={cx("shrink-0", !props.trailing && "ml-auto")} style={TABULAR}>
             {note()}
           </UiText>
         )}
@@ -104,7 +105,7 @@ function CheckRow(props: { check: BoardCheck }): JSX.Element {
       <WorkText size={boardLine("secondary")} color={check().state === "fail" ? "foreground" : "foreground-secondary"} numberOfLines={1} class="min-w-0 flex-1">
         {check().name}
       </WorkText>
-      <WorkText size={boardLine("secondary")} color={check().state === "fail" ? "status-dot-danger" : "foreground-muted"} numberOfLines={1} class="shrink-0" style={{ fontVariant: ["tabular-nums"] }}>
+      <WorkText size={boardLine("secondary")} color={check().state === "fail" ? "status-dot-danger" : "foreground-muted"} numberOfLines={1} class="shrink-0" style={TABULAR}>
         {right()}
       </WorkText>
     </CardRow>
@@ -208,7 +209,7 @@ export function PullCard(props: { pull: BoardPull }): JSX.Element {
   const note = () => {
     const count = files();
     if (!count) return null;
-    return `${diff() ? "· " : ""}${thousands(count)} ${count === 1 ? "file" : "files"}`;
+    return `${diff() ? "· " : ""}${formatNumber(count, 0)} ${count === 1 ? "file" : "files"}`;
   };
   return (
     <Card testID="board-pull">

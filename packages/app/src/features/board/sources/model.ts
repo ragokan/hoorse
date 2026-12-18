@@ -20,13 +20,6 @@ export function normalizeProjectInput(text: string): string | null {
   return `${owner}/projects/${Number(number)}`;
 }
 
-/** The device's local midnight (the Board's "Shipped today" `since`). */
-export function localMidnight(now = Date.now()): number {
-  const date = new Date(now);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
 /** The Status options a project read returned ("No Status" has no option id and is not counted). */
 export function projectStatusCount(columns: readonly { option: string | null }[]): number {
   return columns.filter((column) => column.option !== null).length;

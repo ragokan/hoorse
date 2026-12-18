@@ -2,7 +2,7 @@
 //   nsh test src/features/board/item/format.test.ts
 import { describe, expect, test } from "nsh/test";
 import type { BoardCheck } from "@hoorse/protocol/board";
-import { checkRows, checksNote, diffWords, duration, initial, newestNeed, prExcerpt, reviewLine, shortDate, stateWord, thousands, whoLine, CHECKS_SHOWN } from "./format";
+import { checkRows, checksNote, diffWords, duration, initial, newestNeed, prExcerpt, reviewLine, shortDate, stateWord, whoLine, CHECKS_SHOWN } from "./format";
 
 const run = (name: string, state: BoardCheck["state"]): BoardCheck => ({ name, state });
 const passes = (count: number) => Array.from({ length: count }, (_, index) => run(`pass ${index}`, "pass"));
@@ -78,12 +78,10 @@ test("short dates carry the year only when it is another year", () => {
   expect(shortDate(new Date(2025, 0, 5, 9).getTime(), now)).toBe("5 Jan 2025");
 });
 
-test("small helpers: initials, state words, thousands, the newest need", () => {
+test("small helpers: initials, state words, the newest need", () => {
   expect(initial("omernury")).toBe("O");
   expect(initial("  ")).toBe("?");
   expect(stateWord("merged")).toBe("Merged");
-  expect(thousands(2320)).toBe("2,320");
-  expect(thousands(999)).toBe("999");
   const need = (id: string, created: number) => ({ id, title: id, messageID: "m", callID: "c", created });
   expect(newestNeed([need("old", 1), need("new", 9), need("mid", 5)])?.id).toBe("new");
   expect(newestNeed([])).toBeUndefined();

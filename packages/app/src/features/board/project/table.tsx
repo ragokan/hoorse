@@ -19,13 +19,13 @@ import {
   verticalHitSlop,
   workFontSizes,
 } from "../../../ui";
-import { workLineSize, WorkText } from "../../work/text";
+import { refNumber } from "../../work/link-row";
+import { TABULAR, workLineSize, WorkText } from "../../work/text";
 import { ItemActionsMenu } from "../actions/menu";
-import { BoardAvatar, isViewer } from "../avatar";
+import { BoardAvatar, isBot, isViewer } from "../avatar";
 import { kindGlyph } from "../figures";
 import { sessionsByRef, type BoardSession } from "../sessions";
 import { columnSlug, statusColor } from "./model";
-import { TABULAR } from "./tab";
 import {
   childPull,
   diffCell,
@@ -51,10 +51,6 @@ type MoreRow = Extract<TableRow, { type: "more" }>;
 
 const AVATAR_SIZE = 18;
 const MAX_PEOPLE = 3;
-
-function isBot(login: string): boolean {
-  return login.endsWith("[bot]") || login.endsWith("-bot");
-}
 
 function boardItem(entry: BoardProjectItem): BoardItem | null {
   return entry.item.kind === "draft" ? null : entry.item;
@@ -93,11 +89,6 @@ function Dash(props: { size: ReturnType<typeof workLineSize> }): JSX.Element {
 
 /** An issue's pull request's row is indented this far: its glyph lines up with the issue's title. */
 const PULL_INDENT = 24;
-
-function refNumber(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return at >= 0 ? ref.slice(at) : ref;
-}
 
 function DiffText(props: { counts: { added: string; removed: string }; size: ReturnType<typeof workLineSize>; testID?: string }): JSX.Element {
   return (

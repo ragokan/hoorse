@@ -2,7 +2,7 @@
 // rows under it, default folding, which columns fit, the row height, and what a row's pull request, checks and review
 // cells say.
 import type { BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
-import { thousands } from "../item/format";
+import { formatNumber } from "../../../core/ext/format";
 import { foldTodo, groupProject, isMine, type ProjectColumnModel } from "./model";
 
 export type TableColumnId = "status" | "assignee" | "pull" | "checks" | "review" | "session" | "updated";
@@ -167,7 +167,7 @@ export function reviewCell(pull: TablePull): { label: string; variant: "success"
 /** "+1,351" and "−30", or null when the pull request's counts are unknown. */
 export function diffCell(pull: Pick<TablePull, "added" | "removed">): { added: string; removed: string } | null {
   if (pull.added === undefined && pull.removed === undefined) return null;
-  return { added: `+${thousands(pull.added ?? 0)}`, removed: `−${thousands(pull.removed ?? 0)}` };
+  return { added: `+${formatNumber(pull.added ?? 0, 0)}`, removed: `−${formatNumber(pull.removed ?? 0, 0)}` };
 }
 
 /** The Assignee cell: the assignees, else a pull request's author. */
