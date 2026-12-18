@@ -1,24 +1,18 @@
 // Tool-call diffs on nsh's native DiffView (rows/tool-call-details.tsx's edit section): one unified
 // column, classic +/- indicators, every line shown, long lines scrolling sideways (or wrapping, where asked). DiffView is given the
-// content's own height (estimated from the parsed lines, then corrected by its onScroll content size), so
+// content's own height (estimated from the diff's rows, then corrected by its onScroll content size), so
 // the details' scroll around it stays the one vertical scroller.
 import { computed, signal, Text, View } from "nsh";
 import { DiffView } from "nsh/base";
 import { appearanceSettings, codeFontStyle, diffViewClasses, Icon, lineHeight, textSize, UiText } from "../../../ui";
 import { lineHeightOf } from "../../../ui/appearance";
-import { isDiffPreviewTooLarge, type DiffLine } from "../logic/diff";
+import { isDiffPreviewTooLarge, type DiffSize } from "../logic/diff";
 
 /** The view's content insets, one stable object (a fresh one per render would rebuild its parts): 5 above and below, 12 after the longest line. */
 const CONTENT_INSET = { top: 5, bottom: 5, right: 12 };
 /** A row is a code line. */
 function rowPitch(codeFontSize: number): number {
   return lineHeightOf(codeFontSize, "code");
-}
-
-/** Rows the native view will make for these lines (a patch's @@ lines are its hunk separators and a
- * multi-file patch's file headers are rows; a "No newline" marker is not a row). */
-function rowCount(lines: readonly DiffLine[]): number {
-  return lines.reduce((count, line) => count + (line.type === "header" && line.content.startsWith("\\") ? 0 : 1), 0);
 }
 
 export function DiffTooLargeState(props: { description?: string }) {
@@ -38,8 +32,8 @@ export function DiffTooLargeState(props: { description?: string }) {
 }
 
 export interface DiffViewerProps {
-  /** The parsed lines (the preview limit and the first-frame height estimate are theirs). */
-  diffLines: DiffLine[];
+  /** The diff's rows, characters and accessible name (the preview limit and the first-frame height estimate are theirs). */
+  size: DiffSize;
   /** The old text, when the diff is two texts. */
   oldValue?: string;
   /** The new text, when the diff is two texts. */
@@ -72,15 +66,15 @@ export interface DiffViewerProps {
 export function DiffViewer(props: DiffViewerProps) {
   // Stable booleans: a growing diff's new lines array must not rebuild these branches (remounting DiffView).
   // DiffView takes its source as plain props: a spread would be read once, and a growing diff's text would not follow.
-  const tooLarge = computed(() => isDiffPreviewTooLarge(props.diffLines));
-  const isEmpty = computed(() => props.diffLines.length === 0);
+  const tooLarge = computed(() => isDiffPreviewTooLarge(props.size));
+  const isEmpty = computed(() => props.size.rows === 0);
   // The view's own row height once laid out (its onScroll content size); the estimate sizes its first frame.
   const contentHeight = signal(0);
   const height = () => {
     const measured = contentHeight();
     const pitch = rowPitch(appearanceSettings().codeFontSize);
-    // The estimate counts the binary lines among the parsed lines; the measured size is DiffView's alone.
-    return measured > 0 ? measured + (props.binaryLines?.length ?? 0) * pitch : rowCount(props.diffLines) * pitch + CONTENT_INSET.top + CONTENT_INSET.bottom;
+    // The estimate counts the binary lines among the rows; the measured size is DiffView's alone.
+    return measured > 0 ? measured + (props.binaryLines?.length ?? 0) * pitch : props.size.rows * pitch + CONTENT_INSET.top + CONTENT_INSET.bottom;
   };
   /** Today's muted context row for a binary section (its differ line): one code line, the diff's row pitch (no vertical padding). */
   const binaryRows = () =>
@@ -106,12 +100,12 @@ export function DiffViewer(props: DiffViewerProps) {
           </UiText>
         </View>
       ) : (
-        // The label is the TSX viewer's accessible name (its lines' texts, trimmed and space-joined),
-        // which the native view's aggregated texts no longer produce.
+        // The label stands in for the TSX viewer's accessible name (diffLinesSize, diffTextsSize), which the native
+        // view's aggregated texts no longer produce.
         <View
           class="overflow-hidden bg-surface-well"
           testID="diff-viewer"
-          accessibilityLabel={props.diffLines.map((line) => line.content.trim()).join(" ")}
+          accessibilityLabel={props.size.label}
           style={{ height: height() }}
         >
           {props.binaryAfter ? null : binaryRows()}

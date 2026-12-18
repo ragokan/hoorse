@@ -25,7 +25,7 @@ function Page() {
         <ReadOnlyCodeView code={"const edited = 2;"} language="ts" {...fileCodeViewMetrics()} />
       </View>
       <View class="h-24" testID="diff">
-        <DiffViewer diffLines={[]} oldValue={"const before = 1;"} newValue={"const after = 2;"} language="ts" />
+        <DiffViewer size={{ rows: 0, characters: 0, label: "" }} oldValue={"const before = 1;"} newValue={"const after = 2;"} language="ts" />
       </View>
     </View>
   );

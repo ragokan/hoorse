@@ -11,7 +11,7 @@ import { toolImageOriginal } from "./tool-images";
 import type { LiveShellOutputSource } from "../logic/live-shell-output";
 import { useOptionalTimeline } from "../view-state";
 import { buildHoorseToolDetailSections, type HoorseToolDetailSection } from "../logic/display/index";
-import { binarySectionsOf, buildLineDiff, diffLinesToTexts, hasOnlyBlankHunkHeader, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView, type DiffLine } from "../logic/diff";
+import { binarySectionsOf, countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView, type DiffSize } from "../logic/diff";
 import { showHiddenCharacters } from "@hoorse/protocol/hidden-characters";
 import { capAssistantMessageForRender } from "../logic/render-limit";
 import { hasMeaningfulToolCallDetail } from "../logic/tool-call-detail-state";
@@ -52,40 +52,42 @@ export function isFullBleed(detail: ToolCallDetail | undefined): boolean {
 }
 
 /**
- * An edit's diff for the native DiffView: the parsed lines (its preview limit and height estimate) and
- * the texts or prepared patch it draws. A unified diff with no hunks for the native parser falls back
- * to its rebuilt texts. Hidden characters are written out, in the lines and in what DiffView shows.
+ * An edit's diff for the native DiffView: its size (the preview limit and height estimate) and the texts or
+ * prepared patch it draws. A unified diff with no hunks for the native parser falls back to its rebuilt texts.
+ * Hidden characters are written out, in the parsed lines and in what DiffView shows.
  */
 function editDiffOf(detail: Extract<ToolCallDetail, { type: "edit" }>): {
-  lines: DiffLine[];
+  size: DiffSize;
   patch?: string;
   oldText?: string;
   newText?: string;
   binaryLines?: string[];
   binaryAfter?: boolean;
 } {
-  const lines = detail.unifiedDiff ? parseUnifiedDiff(detail.unifiedDiff) : buildLineDiff(detail.oldString ?? "", detail.newString ?? "");
-  for (const line of lines) line.content = showHiddenCharacters(line.content);
   if (detail.unifiedDiff) {
+    const lines = parseUnifiedDiff(detail.unifiedDiff);
+    for (const line of lines) line.content = showHiddenCharacters(line.content);
     // Binary sections are dropped from the prepared patch and drawn as today's muted differ lines.
     const binary = binarySectionsOf(detail.unifiedDiff);
     const binaryLines = binary.lines.map((line) => showHiddenCharacters(line));
     const patch = preparePatchForDiffView(showHiddenCharacters(detail.unifiedDiff));
     const blankHeader = patch !== undefined && binaryLines.length === 0 && hasOnlyBlankHunkHeader(lines);
-    if (patch !== undefined && !blankHeader) return { lines, patch, binaryLines, binaryAfter: binary.afterHunk };
+    if (patch !== undefined && !blankHeader) return { size: diffLinesSize(lines), patch, binaryLines, binaryAfter: binary.afterHunk };
     if (blankHeader) {
       // No header row and no blank last line; the rest is the two texts, a final newline kept as the patch says.
       const { rows, oldText, newText } = patchAsTexts(lines);
-      return { lines: rows, oldText, newText };
+      return { size: diffLinesSize(rows), oldText, newText };
     }
-    if (binaryLines.length > 0) return { lines, oldText: "", newText: "", binaryLines, binaryAfter: false };
+    if (binaryLines.length > 0) return { size: diffLinesSize(lines), oldText: "", newText: "", binaryLines, binaryAfter: false };
     const texts = diffLinesToTexts(lines);
-    return { lines, oldText: prepareDiffText(texts.oldText), newText: prepareDiffText(texts.newText) };
+    return { size: diffLinesSize(lines), oldText: prepareDiffText(texts.oldText), newText: prepareDiffText(texts.newText) };
   }
+  const oldText = showHiddenCharacters(detail.oldString ?? "");
+  const newText = showHiddenCharacters(detail.newString ?? "");
   return {
-    lines,
-    oldText: prepareDiffText(showHiddenCharacters(detail.oldString ?? "")),
-    newText: prepareDiffText(showHiddenCharacters(detail.newString ?? "")),
+    size: diffTextsSize(oldText, newText, countEditLines(detail)),
+    oldText: prepareDiffText(oldText),
+    newText: prepareDiffText(newText),
   };
 }
 
@@ -519,7 +521,7 @@ function EditDiffSection(props: { detail: () => Extract<ToolCallDetail, { type: 
     <View class="gap-2">
       <View class={cx("overflow-hidden", wellClass(props.boxed))}>
         <DiffViewer
-          diffLines={diff().lines}
+          size={diff().size}
           patch={diff().patch}
           oldValue={diff().oldText}
           newValue={diff().newText}

@@ -4,8 +4,9 @@
 // written; diffLinesToTexts rebuilds the two texts from parsed lines for the fallback path.
 //   nsh test src/features/timeline/logic/diff.test.ts
 import { expect, test } from "nsh/test";
+import { DiffView } from "nsh/base";
 import type { ToolCallDetail } from "../../../core/index";
-import { binarySectionsOf, buildLineDiff, countEditLines, diffLinesToTexts, diffSequences, hasOnlyBlankHunkHeader, isDiffPreviewTooLarge, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView } from "./diff";
+import { binarySectionsOf, countEditLines, diffLinesSize, diffLinesToTexts, diffTextsSize, hasOnlyBlankHunkHeader, isDiffPreviewTooLarge, parseUnifiedDiff, patchAsTexts, prepareDiffText, preparePatchForDiffView } from "./diff";
 
 test("a valid patch passes through unchanged", () => {
   const patch = [
@@ -399,43 +400,31 @@ test("binary: a GIT binary patch section becomes its differ line", () => {
   expect(binarySectionsOf(patch).lines).toEqual(["Binary files a/assets/chart.bin and b/assets/chart.bin differ"]);
 });
 
-test("two-text parity: prepared texts diff (by DiffView's line splitting) to the old viewer's rows", () => {
-  // DiffView's editor splits a text the way Rust's lines() does: no line for a final break, trailing
-  // carriage returns stripped. The old viewer split on "\n" (its splitIntoLines), keeping a final
-  // empty line when the text ends with a break. Prepared texts must land on the same line arrays.
-  const diffViewLines = (text: string): string[] => {
-    if (text === "") return [];
-    const parts = text.split("\n");
-    if (text.endsWith("\n")) parts.pop();
-    return parts.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+test("two-text parity: prepared texts diff (by DiffView) to the rows the old split-on-newline viewer drew", () => {
+  // DiffView's editor splits a text the way Rust's lines() does: no line for a final break, trailing carriage
+  // returns stripped. The old viewer split on "\n", keeping a final empty line when the text ends with a break.
+  // Prepared texts must land on the same lines: the counts are that viewer's.
+  const counts = (oldText: string, newText: string) => {
+    const { added, deleted } = DiffView.stats(prepareDiffText(oldText), prepareDiffText(newText));
+    return [added, deleted];
   };
-  const kindOf = (added: boolean, removed: boolean) => (added ? "add" : removed ? "del" : "ctx");
-  const newRows = (oldText: string, newText: string) =>
-    diffSequences(diffViewLines(prepareDiffText(oldText)), diffViewLines(prepareDiffText(newText)))!.flatMap((part) =>
-      part.value.map((line) => ({ k: kindOf(part.added, part.removed), t: line })),
-    );
-  const oldRows = (oldText: string, newText: string) =>
-    buildLineDiff(oldText, newText).map((line) => ({
-      k: line.type === "add" ? "add" : line.type === "remove" ? "del" : "ctx",
-      t: line.content.slice(1),
-    }));
-  const cases: [string, string][] = [
-    ["a\nb", "a\nb\nc"], // e1: last line gains a following line
-    ["a\r\nb\r\n", "a\nb\n"], // CRLF-only
-    ["x", "x\n"], // final newline added
-    ["x\n", "x"], // final newline removed
-    ["a\nb", "a\nb\n\n"], // trailing blank lines added
-    ["", "x"], // empty old
-    ["", "x\n"], // empty old, newline-terminated new
-    ["x", ""], // empty new
-    ["x\n", ""], // empty new, terminated old
-    ["a\nb\n", "a\nb\n"], // unchanged, trailing blank row
-    ["", ""],
-    ["\n", "\n\n"],
-    ["a\n\nb", "a\n\nc"],
-    ["a\nb\n\n", "a\nb\n"], // trailing blank line removed
+  const cases: [string, string, number, number][] = [
+    ["a\nb", "a\nb\nc", 1, 0], // e1: last line gains a following line
+    ["a\r\nb\r\n", "a\nb\n", 0, 0], // CRLF-only
+    ["x", "x\n", 1, 0], // final newline added
+    ["x\n", "x", 0, 1], // final newline removed
+    ["a\nb", "a\nb\n\n", 2, 0], // trailing blank lines added
+    ["", "x", 1, 0], // empty old
+    ["", "x\n", 2, 0], // empty old, newline-terminated new
+    ["x", "", 0, 1], // empty new
+    ["x\n", "", 0, 2], // empty new, terminated old
+    ["a\nb\n", "a\nb\n", 0, 0], // unchanged, trailing blank row
+    ["", "", 0, 0],
+    ["\n", "\n\n", 1, 0],
+    ["a\n\nb", "a\n\nc", 1, 1],
+    ["a\nb\n\n", "a\nb\n", 0, 1], // trailing blank line removed
   ];
-  for (const [oldText, newText] of cases) expect(newRows(oldText, newText)).toEqual(oldRows(oldText, newText));
+  for (const [oldText, newText, added, deleted] of cases) expect([oldText, newText, ...counts(oldText, newText)]).toEqual([oldText, newText, added, deleted]);
 });
 
 test("binary: a GIT binary patch with spaced or quoted paths still gets its differ line", () => {
@@ -489,34 +478,25 @@ test("binary: a non-git Binary line after a hunk ends the hunk (not a context ro
   expect(binarySectionsOf(patch)).toEqual({ lines: ["Binary files img.bin and img2.bin differ"], afterHunk: true });
 });
 
-// The word-level segments only feed the too-large gate's run count, which rows and characters bound below
-// its limit for a small edit, so a small edit computes none (the gate's answer is the same).
-test("a small edit computes no word-level segments and is previewed", () => {
-  const lines = buildLineDiff("const a = 1;\nconst b = 2;\nconst c = 3;\n", "const a = 10;\nconst b = 20;\nconst c = 30;\n");
-  expect(lines.filter((line) => line.segments).length).toBe(0);
-  expect(isDiffPreviewTooLarge(lines)).toBe(false);
-});
-
-test("an edit past the row limit is too large, with or without word segments", () => {
-  const before = Array.from({ length: 600 }, (_, i) => `line ${i} before`).join("\n");
-  const after = Array.from({ length: 600 }, (_, i) => `line ${i} after`).join("\n");
-  expect(isDiffPreviewTooLarge(buildLineDiff(before, after))).toBe(true);
-});
-
-test("a diff past the row or character limit skips word-level segments (a huge diff does not freeze)", () => {
-  // Rows alone pass the limit: no pair is word-diffed just to count runs the viewer never draws.
+test("a small edit is previewed; one past the row or character limit is too large", () => {
+  const counts = (oldText: string, newText: string) => countEditLines({ type: "edit", filePath: "a.ts", oldString: oldText, newString: newText });
+  const size = (oldText: string, newText: string) => diffTextsSize(oldText, newText, counts(oldText, newText));
+  const small = ["const a = 1;\nconst b = 2;\nconst c = 3;\n", "const a = 10;\nconst b = 20;\nconst c = 30;\n"] as const;
+  // Rows are the old lines (the final break's empty one too) and the added ones, as the old viewer's.
+  expect(size(...small)).toMatchObject({ rows: 7 });
+  expect(isDiffPreviewTooLarge(size(...small))).toBe(false);
   const rowsBefore = Array.from({ length: 501 }, (_, i) => `line ${i} before`).join("\n");
   const rowsAfter = Array.from({ length: 501 }, (_, i) => `line ${i} after`).join("\n");
-  const rows = buildLineDiff(rowsBefore, rowsAfter);
-  expect(rows.some((line) => line.segments)).toBe(false);
-  expect(isDiffPreviewTooLarge(rows)).toBe(true);
-  // One very long changed line is over the character limit: its word segmentation (tens of thousands of
-  // tokens on each side) is skipped too.
-  const longBefore = "alpha ".repeat(30_000);
-  const longAfter = "beta ".repeat(30_000);
-  const long = buildLineDiff(longBefore, longAfter);
-  expect(long.some((line) => line.segments)).toBe(false);
-  expect(isDiffPreviewTooLarge(long)).toBe(true);
+  expect(isDiffPreviewTooLarge(size(rowsBefore, rowsAfter))).toBe(true);
+  expect(isDiffPreviewTooLarge(size("alpha ".repeat(30_000), "beta ".repeat(30_000)))).toBe(true);
+  // An edit of many lines with few changed is previewed by its drawn rows, not by every line removed and added.
+  const many = Array.from({ length: 700 }, (_, i) => `entry ${i}`).join("\n");
+  expect(isDiffPreviewTooLarge(size(many, many.replace("entry 5\n", "entry five\n")))).toBe(false);
+});
+
+test("parsed lines' size: a No-newline marker is no row; the label is the lines' texts", () => {
+  const lines = parseUnifiedDiff("@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b");
+  expect(diffLinesSize(lines)).toMatchObject({ rows: 3, label: "@@ -1 +1 @@ -a \\ No newline at end of file +b" });
 });
 
 // countEditLines: an edit's counts are the lines its diff view draws, counted once per key.
@@ -556,7 +536,7 @@ test("a patch counts its added and removed lines over every file, headers exclud
   expect(countOf(edit({ unifiedDiff: twoFiles }))).toEqual({ additions: 2, deletions: 2 });
 });
 
-test("two texts count their lines, past the edit limit too; no changed line means no counts", () => {
+test("two texts count the lines DiffView draws, past 500 edits too; no changed line means no counts", () => {
   expect(countOf(edit({ oldString: "a\nb", newString: "a\nb\nc" }))).toEqual({ additions: 1, deletions: 0 });
   expect(countOf(edit({ oldString: "x\ny", newString: "x\nz\nw" }))).toEqual({ additions: 2, deletions: 1 });
   expect(countOf(edit({ oldString: "a\nb\nc", newString: "" }))).toEqual({ additions: 0, deletions: 3 });
@@ -564,6 +544,9 @@ test("two texts count their lines, past the edit limit too; no changed line mean
   const new600 = Array.from({ length: 600 }, (_, index) => `new ${index}`).join("\n");
   expect(countOf(edit({ oldString: old600, newString: new600 }))).toEqual({ additions: 600, deletions: 600 });
   expect(countOf(edit({ oldString: "same", newString: "same" }))).toBeUndefined();
+  // Every other line of 1,200 changed: 600 each way (the Myers port gave up past 500 edits: +1200 −1200).
+  const rows = (mark: string) => Array.from({ length: 1200 }, (_, index) => (index % 2 ? `${mark} ${index}` : `row ${index}`)).join("\n");
+  expect(countOf(edit({ oldString: rows("row"), newString: rows("ROW") }))).toEqual({ additions: 600, deletions: 600 });
 });
 
 test("binary and data-less edits have no counts, not +0 -0, and a non-edit has none", () => {

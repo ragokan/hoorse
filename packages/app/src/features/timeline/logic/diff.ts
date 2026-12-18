@@ -1,158 +1,15 @@
-// Diff lines of an edit tool call.
-// Follows jsdiff (`diffArrays`, `diffWordsWithSpace`); the app has no `diff` package, so
-// `diffSequences` is Myers' algorithm with jsdiff's `maxEditLength` bail-out and its part order
-// (a change's removed run before its added run).
+// Diff lines of an edit tool call. An edit's two texts are diffed by NSH's DiffView (its counts by DiffView.stats),
+// a patch's lines are parsed here.
+import { DiffView } from "nsh/base";
 import type { ToolCallDetail } from "../../../core/index";
-interface DiffSegment {
-  text: string;
-  changed: boolean;
-}
-
 export interface DiffLine {
   type: "add" | "remove" | "context" | "header";
   content: string;
-  segments?: DiffSegment[];
-}
-
-export interface DiffPart<T> {
-  value: T[];
-  added: boolean;
-  removed: boolean;
-}
-
-/**
- * The shortest edit script from `a` to `b` as parts (Myers, O(ND)). `undefined` past `maxEditLength`
- * edits, as jsdiff gives.
- */
-export function diffSequences<T>(a: readonly T[], b: readonly T[], maxEditLength = Infinity): DiffPart<T>[] | undefined {
-  const n = a.length;
-  const m = b.length;
-  const max = Math.min(n + m, maxEditLength);
-  const offset = max + 1;
-  let v: Int32Array = new Int32Array(2 * max + 3);
-  const trace: Int32Array[] = [];
-  let found = -1;
-  outer: for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
-    for (let k = -d; k <= d; k += 2) {
-      let x = k === -d || (k !== d && v[k - 1 + offset]! < v[k + 1 + offset]!) ? v[k + 1 + offset]! : v[k - 1 + offset]! + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
-        x++;
-        y++;
-      }
-      v[k + offset] = x;
-      if (x >= n && y >= m) {
-        found = d;
-        break outer;
-      }
-    }
-  }
-  if (found < 0) return undefined;
-
-  type Op = { kind: "equal" | "add" | "remove"; value: T };
-  const ops: Op[] = [];
-  let x = n;
-  let y = m;
-  for (let d = found; d >= 0; d--) {
-    v = trace[d]!;
-    const k = x - y;
-    const prevK = k === -d || (k !== d && v[k - 1 + offset]! < v[k + 1 + offset]!) ? k + 1 : k - 1;
-    const prevX = v[prevK + offset]!;
-    const prevY = prevX - prevK;
-    while (x > prevX && y > prevY) {
-      ops.push({ kind: "equal", value: a[x - 1]! });
-      x--;
-      y--;
-    }
-    if (d > 0) {
-      if (x === prevX) ops.push({ kind: "add", value: b[y - 1]! });
-      else ops.push({ kind: "remove", value: a[x - 1]! });
-    }
-    x = prevX;
-    y = prevY;
-  }
-  ops.reverse();
-
-  const parts: DiffPart<T>[] = [];
-  const push = (kind: Op["kind"], value: T) => {
-    const last = parts.at(-1);
-    const added = kind === "add";
-    const removed = kind === "remove";
-    if (last && last.added === added && last.removed === removed) last.value.push(value);
-    else parts.push({ value: [value], added, removed });
-  };
-  for (let index = 0; index < ops.length; ) {
-    if (ops[index]!.kind === "equal") {
-      push("equal", ops[index]!.value);
-      index++;
-      continue;
-    }
-    // A change: its removals, then its additions.
-    let end = index;
-    while (end < ops.length && ops[end]!.kind !== "equal") end++;
-    for (let i = index; i < end; i++) if (ops[i]!.kind === "remove") push("remove", ops[i]!.value);
-    for (let i = index; i < end; i++) if (ops[i]!.kind === "add") push("add", ops[i]!.value);
-    index = end;
-  }
-  return parts;
 }
 
 function splitIntoLines(text: string): string[] {
   if (!text) return [];
   return text.replace(/\r\n/g, "\n").split("\n");
-}
-
-/** Past this many edits the diff is not worth finding, so the text shows as removed, then added. */
-const MAX_EDIT_LENGTH = 500;
-
-/** jsdiff's `diffWordsWithSpace` tokens: runs of spaces, brackets and quotes, and words between word boundaries. */
-function wordTokens(text: string): string[] {
-  return text.split(/(\s+|[()[\]{}'"]|\b)/).filter((token) => token.length > 0);
-}
-
-function wordLevelSegments(oldLine: string, newLine: string): { oldSegments: DiffSegment[]; newSegments: DiffSegment[] } {
-  const parts = diffSequences(wordTokens(oldLine), wordTokens(newLine), MAX_EDIT_LENGTH);
-  if (!parts) {
-    return { oldSegments: [{ text: oldLine, changed: true }], newSegments: [{ text: newLine, changed: true }] };
-  }
-  return {
-    oldSegments: parts.filter((part) => !part.added).map((part) => ({ text: part.value.join(""), changed: part.removed })),
-    newSegments: parts.filter((part) => !part.removed).map((part) => ({ text: part.value.join(""), changed: part.added })),
-  };
-}
-
-export function buildLineDiff(originalText: string, updatedText: string): DiffLine[] {
-  const originalLines = splitIntoLines(originalText);
-  const updatedLines = splitIntoLines(updatedText);
-  const parts = diffSequences(originalLines, updatedLines, MAX_EDIT_LENGTH) ?? [
-    { added: false, removed: true, value: originalLines },
-    { added: true, removed: false, value: updatedLines },
-  ];
-  const diff = parts.flatMap((part): DiffLine[] =>
-    part.value.map((line) => {
-      if (part.added) return { type: "add", content: `+${line}` };
-      if (part.removed) return { type: "remove", content: `-${line}` };
-      return { type: "context", content: ` ${line}` };
-    }),
-  );
-  // Word-level segments for adjacent remove/add pairs. They only count the too-large gate's runs, and a line's
-  // runs are at most its characters, so the rows and characters of a diff under the run limit bound the runs
-  // under it too: such a diff needs none (the gate answers the same). Past the row or character limit the gate
-  // is already true whatever the runs are, so skip the segments: a long changed line's word diff can be huge.
-  let characters = 0;
-  for (const line of diff) characters += line.content.length;
-  if (diff.length > PREVIEW_MAX_ROWS || characters > PREVIEW_MAX_CHARACTERS || diff.length + characters <= PREVIEW_MAX_RUNS) return diff;
-  for (let index = 0; index < diff.length - 1; index++) {
-    const current = diff[index]!;
-    const next = diff[index + 1]!;
-    if (current.type === "remove" && next.type === "add") {
-      const { oldSegments, newSegments } = wordLevelSegments(current.content.slice(1), next.content.slice(1));
-      current.segments = oldSegments;
-      next.segments = newSegments;
-    }
-  }
-  return diff;
 }
 
 /** A file's first header line: `diff --git` in git patches, `Index:` in OpenCode's. */
@@ -199,27 +56,46 @@ function diffLineCode(line: DiffLine): string {
   return content;
 }
 
-/** The most word-level runs (segments) a diff previews with (isDiffPreviewTooLarge). */
-const PREVIEW_MAX_RUNS = 8_000;
 /** The most rows and characters a diff previews with. */
 const PREVIEW_MAX_ROWS = 1_000;
 const PREVIEW_MAX_CHARACTERS = 128_000;
 
-/**
- * Past 1,000 rows, 128,000 characters or 8,000 runs a diff is not previewed. Runs
- * are the lines' word segments (the native view's rows are the real bound now; no tokens are attached).
- */
-export function isDiffPreviewTooLarge(lines: Iterable<DiffLine>): boolean {
+/** What a diff box knows before DiffView lays it out: its rows (the first frame's height), characters and accessible name. */
+export interface DiffSize {
+  rows: number;
+  characters: number;
+  label: string;
+}
+
+/** Parsed lines' size: a "No newline" marker is no row; the label is the lines' texts, trimmed and space-joined. */
+export function diffLinesSize(lines: readonly DiffLine[]): DiffSize {
   let rows = 0;
   let characters = 0;
-  let runs = 0;
   for (const line of lines) {
-    rows += 1;
+    if (!(line.type === "header" && line.content.startsWith("\\"))) rows += 1;
     characters += line.content.length;
-    runs += line.segments?.length ?? 1;
-    if (rows > PREVIEW_MAX_ROWS || characters > PREVIEW_MAX_CHARACTERS || runs > PREVIEW_MAX_RUNS) return true;
   }
-  return false;
+  return { rows, characters, label: lines.map((line) => line.content.trim()).join(" ") };
+}
+
+/**
+ * Two texts' size, as a unified DiffView showing every line draws them: the old text's lines and the added ones.
+ * The label reads the old text, then the new (each line trimmed, space-joined).
+ */
+export function diffTextsSize(oldText: string, newText: string, counts: EditLineCounts | undefined): DiffSize {
+  const oldLines = splitIntoLines(oldText);
+  const read = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean).join(" ");
+  const label = [oldText ? `Before: ${read(oldLines)}.` : "", newText ? `After: ${read(splitIntoLines(newText))}.` : ""];
+  return {
+    rows: oldLines.length + (counts?.additions ?? 0),
+    characters: oldText.length + newText.length,
+    label: label.filter(Boolean).join(" "),
+  };
+}
+
+/** Past 1,000 rows or 128,000 characters a diff is not previewed. */
+export function isDiffPreviewTooLarge(size: DiffSize): boolean {
+  return size.rows > PREVIEW_MAX_ROWS || size.characters > PREVIEW_MAX_CHARACTERS;
 }
 
 /**
@@ -484,13 +360,24 @@ export function preparePatchForDiffView(patch: string): string | undefined {
 export type EditLineCounts = { additions: number; deletions: number };
 const editLineCounts = new WeakMap<object, EditLineCounts | null>();
 
-/** An edit's added and removed lines, from the parse its diff view draws; undefined when it has none. Counted once per detail. */
+/**
+ * An edit's added and removed lines, as its diff view draws them (a patch's parsed lines, two texts' DiffView.stats);
+ * undefined when it has none. Counted once per detail.
+ */
 export function countEditLines(detail: ToolCallDetail | undefined): EditLineCounts | undefined {
   if (detail?.type !== "edit") return undefined;
   if (!editLineCounts.has(detail)) {
-    const lines = detail.unifiedDiff ? parseUnifiedDiff(detail.unifiedDiff) : buildLineDiff(detail.oldString ?? "", detail.newString ?? "");
-    const additions = lines.filter((line) => line.type === "add").length;
-    const deletions = lines.filter((line) => line.type === "remove").length;
+    let additions: number;
+    let deletions: number;
+    if (detail.unifiedDiff) {
+      const lines = parseUnifiedDiff(detail.unifiedDiff);
+      additions = lines.filter((line) => line.type === "add").length;
+      deletions = lines.filter((line) => line.type === "remove").length;
+    } else {
+      const stats = DiffView.stats(prepareDiffText(detail.oldString ?? ""), prepareDiffText(detail.newString ?? ""));
+      additions = stats.added;
+      deletions = stats.deleted;
+    }
     editLineCounts.set(detail, additions || deletions ? { additions, deletions } : null);
   }
   return editLineCounts.get(detail) ?? undefined;
