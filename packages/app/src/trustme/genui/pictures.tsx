@@ -2,6 +2,7 @@
 // of the tool row, each opening the timeline's lightbox (Save image, or Share image on phones). The tiles are the tool-image
 // strip's (tool-images.tsx), larger: a lone picture keeps its shape from the sizes the tool reported, so its box is right
 // before it loads; several are square tiles, two across. Loaded lazily by slot.tsx.
+import { isRecord } from "@hoorse/protocol/guards";
 import { signal, View, type JSX } from "nsh";
 import { isCompact } from "../../app";
 import type { ToolImage } from "../../core";
@@ -17,9 +18,6 @@ const GAP = 8;
 export const PICTURE_MAX = 420;
 /** Several pictures: square tiles, two across, at most this wide. */
 export const PICTURE_TILE_MAX = 220;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The sizes show_image reported, in the call's order. */
 function reportedSizes(metadata: Record<string, unknown> | undefined): (Size | undefined)[] {

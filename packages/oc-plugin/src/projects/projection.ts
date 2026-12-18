@@ -1,10 +1,6 @@
 import { isRecord } from "../shared/record.js";
 import { isTemporaryPath, temporaryRoots } from "./temp.js";
 
-function record(value: unknown) {
-  return isRecord(value) ? value : undefined;
-}
-
 /** Keeps an answer for a while; see `ttlMemo`. */
 export type Remember = <T>(key: string, load: () => Promise<T>) => Promise<T>;
 
@@ -23,7 +19,7 @@ export async function markTemporaryProjects<T>(
     : temporaryRoots());
   let changed = false;
   const marked = rows.map((row) => {
-    const project = record(row);
+    const project = isRecord(row) ? row : undefined;
     if (!project || project.temporary === true || !isTemporaryPath(project.canonical, roots))
       return row;
     changed = true;
