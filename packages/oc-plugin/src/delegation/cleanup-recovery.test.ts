@@ -16,6 +16,7 @@ mock.module("./input.js", () => ({
   watchLocalInput: async (_ctx: Context, edge: Edge) => watched.push(edge.operationID),
 }));
 const { createDelegation } = await import("./tools.js");
+const { currentEdges, edges } = await import("./state.js");
 const ctx = {
   options: {},
   location: { directory: "/rearm" },
@@ -47,7 +48,7 @@ test("idle rearming skips local children whose completion is already persisted",
   }
 });
 
-test("edges.list returns native edges and silently ignores retired quiet and peer records", async () => {
+test("edges and currentEdges return native edges and silently ignore retired quiet and peer records", async () => {
   const local = testEdge({ operationID: "native", sessionID: "child-native" });
   const quiet = { ...testEdge({ operationID: "quiet", sessionID: "child-quiet" }), kind: "quiet" };
   const outgoing = { ...local, operationID: "old-remote", kind: "remote" };
@@ -60,14 +61,7 @@ test("edges.list returns native edges and silently ignores retired quiet and pee
   data.set("delegation/edge/inbound-old-inbound", inbound);
   data.set("delegation/current/parent/local/child-native", "old-remote");
   const before = structuredClone([...data]);
-  const delegation = await createDelegation(ctx);
-  try {
-    expect(await delegation.rpc.handlers["edges.list"]({ sessionIDs: ["parent"] })).toEqual({
-      edges: [local],
-      currentOperationIDs: ["native"],
-    });
-    expect([...data]).toEqual(before);
-  } finally {
-    await delegation.close();
-  }
+  expect(await edges(ctx)).toEqual([local]);
+  expect(await currentEdges(ctx)).toEqual([local]);
+  expect([...data]).toEqual(before);
 });

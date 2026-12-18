@@ -72,7 +72,6 @@ function Probe() {
       host.archivedSessions();
       host.connected();
       host.availability();
-      host.edges();
       host.foldersLoading();
       bump("store.hostPublications");
     }

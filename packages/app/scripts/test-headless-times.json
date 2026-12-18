@@ -134,7 +134,6 @@
   "src/core/stores/side-chat.test.ts": 2.5,
   "src/core/stores/small-stores.test.ts": 2.2,
   "src/core/stores/startup-bytes.test.ts": 0.2,
-  "src/core/stores/startup-edges.test.ts": 0.5,
   "src/core/stores/startup-replica.test.ts": 3.1,
   "src/core/stores/startup-round-trip.test.ts": 1.2,
   "src/core/stores/startup-side-reads.test.ts": 0.3,

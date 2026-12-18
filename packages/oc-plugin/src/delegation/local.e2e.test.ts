@@ -43,7 +43,7 @@ test("archive can interrupt a native child after admission loses its event strea
   try {
     const parent = await rootSession(service);
     parentID = parent.id;
-    await callRPC(service, "edges.list", {});
+    await callRPC(service, "info.get", {});
     const registration = join(service.root, "discovery-state/opencode/service.json");
     const saved = await Bun.file(registration).json();
     await Bun.write(registration, JSON.stringify({ ...saved, url: proxy.url }));

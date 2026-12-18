@@ -33,45 +33,14 @@ describe("fixture host", () => {
     expect([hostReadState(undefined), hostReadState(null)]).toEqual(["offline", "offline"]);
   });
 
-  test("syncs sessions, projects and the control folder; retained edges read on demand", async () => {
+  test("syncs sessions, projects and the control folder", async () => {
     const { core, host } = await ready();
     expect(host.sessions().length).toBe(16);
     expect(host.controlFolder()).toBe(FIXTURE_CONTROL);
     expect(host.projects().map((project) => project.id)).toContain("prj_aurora");
-    const release = host.retainEdges();
-    try {
-      await until(() => host.edges().edges.length === 2, "the retained edges");
-    } finally {
-      release();
-    }
     expect(host.sessions().map((session) => session.time.updated)).toEqual(
       [...host.sessions()].map((session) => session.time.updated).sort((a, b) => b - a),
     );
-  });
-
-  test("an older plugin's edges carrying the retired archive flag load and are ignored", async () => {
-    const core = createFixtureCore({ now: NOW, streamDelayMs: 1 });
-    const host = core.host("local")!;
-    const fake = fixtureTransport(core);
-    const legacy = {
-      edges: [
-        { parentSessionID: fixtureIds.parent, sessionID: fixtureIds.childDone, operationID: "op_legacy", permanent: true },
-      ],
-      currentOperationIDs: ["op_legacy"],
-    };
-    fake.addRpcHandler((method) => (method === "edges.list" ? { output: legacy } : undefined));
-    const release = host.retainEdges();
-    try {
-      await host.sync();
-      await until(() => host.edges().edges.length === legacy.edges.length, "the retained legacy edges");
-      expect(host.edges().edges).toEqual(legacy.edges);
-      const parent = sessionTree([host]).find((node) => node.session.id === fixtureIds.parent)!;
-      expect(parent.children.map((child) => child.session.id)).toContain(fixtureIds.childDone);
-      expect(JSON.stringify(parent)).not.toContain("permanent");
-    } finally {
-      release();
-      core.dispose();
-    }
   });
 
   test("a stalled pending-inputs read does not block the session catalog", async () => {
@@ -85,14 +54,13 @@ describe("fixture host", () => {
     fake.addRpcHandler(async (method) => {
       if (method === "sessions.pending.list") await gate;
     });
-    const retained = host.retainEdges();
     const syncing = host.sync();
     // The catalog publishes and the phase settles ready while the pending read is still held
     // (app-lifecycle-offline: a stalled plugin read must not block another session).
     await until(() => host.phase() === "ready" && host.sessions().length === 16, "the catalog while pending stalls");
     expect(host.session(fixtureIds.idle)?.title).toBe("Explain the event bus");
-    // Projects and the retained edges publish with the catalog, and sync() itself settles, all ungated.
-    await until(() => host.projects().length > 0 && host.edges().edges.length === 2, "projects and edges while pending stalls");
+    // Projects publish with the catalog, and sync() itself settles, all ungated.
+    await until(() => host.projects().length > 0, "projects while pending stalls");
     let settled = false;
     void syncing.then(() => {
       settled = true;
@@ -100,7 +68,6 @@ describe("fixture host", () => {
     await until(() => settled, "sync to settle while pending stalls");
     release();
     await syncing;
-    retained();
     await until(() => host.sessionPermissions(fixtureIds.needsPermission).length > 0, "pending inputs after the read lands");
     await until(() => host.sessionForms(fixtureIds.needsAnswer).length > 0, "the discovered form after the read lands");
   });

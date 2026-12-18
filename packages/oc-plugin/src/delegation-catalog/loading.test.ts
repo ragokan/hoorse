@@ -26,10 +26,7 @@ test("the restart-persistent harness activates the plugin and registers its RPC 
     expect(catalog.data.find(({ id }) => id === "opencode-improved")?.state).toEqual({
       status: "active",
     });
-    expect(await callRPC(service, "edges.list", {})).toEqual({
-      edges: [],
-      currentOperationIDs: [],
-    });
+    expect(await callRPC(service, "info.get", {})).toMatchObject({ problems: [] });
   } finally {
     await service.close();
   }

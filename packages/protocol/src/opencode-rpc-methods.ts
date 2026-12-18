@@ -39,7 +39,6 @@ export const openCodeRpcMethods = {
   "marks.snapshot": { permissions: ["session.read"], folder: "control" },
   "marks.apply": { permissions: ["session.read", "session.write"], folder: "control" },
   "annotations.apply": { permissions: ["session.write"], folder: "control" },
-  "edges.list": { permissions: ["session.read"], folder: "control" },
   "mcp.folder.get": { permissions: ["daemon.read"], folder: "target" },
   "mcp.folder.set": { permissions: ["session.write"], folder: "target" },
   "mcp.folder.reset": { permissions: ["session.write"], folder: "target" },

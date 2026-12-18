@@ -1827,8 +1827,6 @@ export class FakeTransport implements HostTransport {
         if (answer instanceof Error) throw answer;
         return { delegated: answer ?? this.data.edges.some((edge) => edge.sessionID === input?.sessionID) };
       }
-      case "edges.list":
-        return { edges: this.data.edges, currentOperationIDs: this.data.edges.map((edge) => edge.operationID).filter(Boolean) };
       case "sessions.pending.list": {
         const ids = new Set(((input?.sessions ?? []) as { id: string }[]).map((entry) => entry.id));
         return {

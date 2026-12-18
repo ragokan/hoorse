@@ -3,10 +3,10 @@ import type { ModelTurn } from "../../test-utils/opencode-model.js";
 import { type Fixture } from "./fixture-service.js";
 import { sharedServices } from "./shared-service.js";
 import { callTool } from "./fixture-tools.js";
-import { callRPC, record, toolValue } from "./fixture-rpc.js";
+import { record, toolValue } from "./fixture-rpc.js";
 import { eventually } from "../../test-utils/fixtures";
 import { delegationNamespace } from "./code-mode.js";
-import { childTitled, modelRequests, rootSession } from "./subagent-fixture.js";
+import { childTitled, edgeListing, modelRequests, rootSession } from "./subagent-fixture.js";
 
 const shared = sharedServices();
 
@@ -479,11 +479,8 @@ test("subagent (launch) stays a direct tool: a script cannot launch, and direct 
     const children = async () => (await service.client.session.list({ parentID: parent.id })).data;
     // A shared service's plugin storage holds every case's edges; read this case's tree.
     const edges = async () =>
-      record(
-        await callRPC(service, "edges.list", {
-          sessionIDs: [parent.id, ...(await children()).map((child) => child.id)],
-        }),
-      ).edges as unknown[];
+      (await edgeListing(service, [parent.id, ...(await children()).map((child) => child.id)]))
+        .edges;
 
     const nested = await callTool(service.client, parent.id, "execute", {
       code: `return await tools.delegation.subagent({ agent: "worker", description: "From a script", prompt: "Never runs" });`,
