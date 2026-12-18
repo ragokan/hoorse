@@ -31,15 +31,7 @@ Pages read core-owned state and retain the resources they display while mounted 
 
 The Edit project form uses `md` fields on compact layouts. On phones a `Select` uses its `title` as the sheet title.
 
-## Verification
+## Testing
 
-From `packages/app`:
-
-```sh
-nsh check
-nsh build src/features/host-settings/dev/Entry.tsx -o .nsh/host-settings-out
-nsh test src/features/host-settings/dev/host-settings.test.tsx
-```
-
-For manual fixtures, see `dev/Entry.tsx`: `@hoorse:dev/host-settings-route`, `@hoorse:dev/host-settings-service` (`stopped`, `external`, `version-error`), and `@hoorse:dev/host-settings-clients` (`list`). Fixture and web runs do not verify AppKit or a live daemon.
+`dev/host-settings.test.tsx` runs on `dev/Entry.tsx`, whose fixtures are `@hoorse:dev/host-settings-route`, `@hoorse:dev/host-settings-service` (`stopped`, `external`, `version-error`), and `@hoorse:dev/host-settings-clients` (`list`). Fixture and web runs do not verify AppKit or a live daemon.
 

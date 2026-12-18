@@ -42,10 +42,7 @@ Test: the History case in `src/features/palette/dev/integrated.test.tsx` (Androi
 
 ## Tests
 
-From `packages/app`:
-
-- Build the palette dev entry: `nsh build src/features/palette/dev/Entry.tsx -o .nsh/palette-out`.
-- Check and test: `nsh check` and `nsh test src/features/history/dev/history.test.tsx`. The palette fixture keeps Build box offline so opening the host filter exercises retry without bringing that host online.
+`dev/history.test.tsx` runs on the palette dev entry. Its fixture keeps Build box offline, so opening the host filter exercises retry without bringing that host online.
 
 ## Gaps
 

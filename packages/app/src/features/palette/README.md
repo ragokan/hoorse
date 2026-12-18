@@ -14,8 +14,7 @@ The ⌘P Command Center. It covers:
   query lists only the "Session ID" section, one row per connected host that has it (host, folder,
   "Archived"); Enter opens it (an archived one read-only). Otherwise a notice: "Looking up the session...",
   "No session with this ID on <host>." / "on your hosts.", "This link's host isn't saved on this device.",
-  "Couldn't look up the session on <host>: …". The app's own web address counts only where the app has one;
-  NSH serves no pages (`APP_ADDRESS = null`).
+  "Couldn't look up the session on <host>: …".
 - loading: while a source is still resolving (a contribution's
   `loading`, the folder list, archived sessions on a query, a session lookup) the selection follows the first
   row; an equivalent re-registration keeps its listed row (`registry.ts` `sameValue`, ignoring `run`)
@@ -85,49 +84,10 @@ time, a failure is the session's action error, the staged-revert notice hides wh
 into an empty composer, the stream scrolled to the bottom and the composer focused. The rows are the palette's own;
 the timeline registers none, so they list once.
 
-## Verified
+## Testing
 
-- `nsh check`: no errors in `src/features/palette`, `history` or `shortcuts`.
-- `nsh build src/features/palette/dev/Entry.tsx -o .nsh/palette-out` builds.
-- `nsh test src/features/palette/palette-logic.test.ts` (2): a folder's activity settles through the Core's rule, so a
-  running Code Mode job (not only a background shell) holds the folder's attention as running; the palette
-  context follows the focused panel tab, else the route session.
-- `nsh test src/features/palette/logic/session-id.test.ts` (5): the accepted forms, the app address (none in NSH), refusals (partial IDs, text around
-  a reference, links the URL parser would repair), query equality, per-host lookup order and the notices.
-- `nsh test src/features/palette/logic/registry.test.ts` (2): an equivalent registration keeps its listed object
-  and notifies no one (its `run` is the latest); `loading` while a source resolves.
-- `nsh test src/features/palette/dev/palette.test.tsx`: 15 headless tests pass. They cover:
-  - open, close (Escape, ⌘P, backdrop) and the tabs on a draft route
-  - Tab, Shift+Tab and tab presses, the placeholder per tab, Backspace back to All
-  - Down, Up and Enter on the Actions tab
-  - ranking, with Enter on the top match (History)
-  - No matches
-  - session search and opening a session
-  - the Files tab on a session route
-  - the Files scope chip from `command-center.files`, cleared by the chip and by Backspace
-  - the file search error state
-  - Mark All as Read clearing Ready to review
-  - the panel's geometry: 640 × 560, 48 pt from the top, centered (`command-center.tsx` styles.panel)
-  - a pasted ID, `@session:` mention, `opencode://session/` link and `hoorse://h/local/s/` link list the session
-    on the first fixture host only (Build box is offline), nothing else; Enter opens it (dev storage
-    `@hoorse:dev/palette-pasted` = `"1"` seeds an OpenCode-shaped ID)
-  - an ID no connected host has ("No session with this ID on <host>."), a link to an unsaved host, and text
-    around an ID (a plain search)
-  - Rewind latest turn lists while the session screen offers its rewind, and not when the session takes no writes:
-    an unsupported OpenCode version, or a stopped OpenCode service (dev storage `@hoorse:dev/palette-session` =
-    `"unsupported"` / `"stopped"`; the stopped case fails without the screen's `serviceAllowsWrites`)
-- `nsh test src/features/palette/dev/integrated.test.tsx`: 15 headless tests pass: ten over `dev/FixtureApp.tsx` (the list below is not exhaustive) and five on touch layouts (formerly `dev/mobile.test.tsx`).
-  - with two hosts and none on the route, New session opens the host chooser ("New session", the first host and
-    Build box) and opens New session on the chosen host
-  - Escape on the chooser opens nothing
-  - on a session route, New session opens on that host and folder without asking
-  - a host page (MCP) off a host route asks which host, then opens it
-  - Usage lists while `usage.open` is registered, and opens the Usage modal
-  - Rewind latest turn: not on the empty palette, both rows on "rewind" with the subtitle; Cancel keeps the turn;
-    "and files" asks its own question and Rewind removes the turn through the session screen's handler, its prompt
-    back in the empty composer, which has the focus (a typed key lands after the text); then no rows
-  - no rewind rows on a running session, nor on History's read-only open of an archived session that has a turn
-    (with the read-only gate removed, this test fails)
+Run a file with `nsh test <file>` from `packages/app`; [testing](../../../../../docs/testing.md) owns the runners. `dev/palette.test.tsx` drives the Command Center through the UI, `dev/integrated.test.tsx` runs it over the fixture app (host choice, Usage, Rewind latest turn, the touch layouts), and `logic/` and `palette-logic.test.ts` hold the unit tests. Dev storage `@hoorse:dev/palette-pasted` = `"1"` seeds an OpenCode-shaped session ID, and `@hoorse:dev/palette-session` = `"unsupported"` / `"stopped"` makes the session screen refuse writes.
+
 - Dev entry: `dev/Entry.tsx` runs the fixture app with the palette, History, the shortcut help and the sidebar.
   Build box (the fixture's second host) stays offline: History's host filter retries offline hosts as it opens,
   and the fixture link would connect on a retry (as automations' and usage's dev entries do).
@@ -144,7 +104,7 @@ the timeline registers none, so they list once.
   **no shortcut chips** in rows (src/ui's `Kbd`, as components/ui/shortcut.tsx, draws nothing without a hardware
   keyboard).
 
-Tests: `dev/mobile.test.tsx` (Android sheet, iPad panel, the Mac keeps both), and the Command Center step of
+Tests: the touch layouts in `dev/integrated.test.tsx` (Android sheet, iPad panel, the Mac keeps both), and the Command Center step of
 `src/features/sidebar/dev/sidebar.device.test.tsx`.
 
 The sheet's field is a `BareInput` in src/ui's `BottomSheet`, which acts as a `BottomSheetTextInput`:
@@ -163,4 +123,3 @@ NSH's sheet rests at its largest snap point standing on the keyboard while the f
   does a session the host's event stream reported deleted, before the read or while it was in flight.
 - **Archived sessions**: a query on All or Workspaces searches archived sessions too (History's archived loader);
   a pasted ID that is archived opens read-only.
-- **Unit tests**: only `session-id` and `registry` have unit tests. The headless tests cover the ranking and keyboard through the UI.
