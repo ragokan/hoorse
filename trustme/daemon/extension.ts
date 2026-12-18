@@ -18,7 +18,7 @@ import { AgentError, Agents, type AgentsBackend } from "./agents";
 import { BusyCalls } from "./busy";
 import { Cards } from "./cards";
 import { ACCESS_SIGN_IN_PATH, serveAccessSignIn } from "./device-access";
-import { DEVICE_WS_PATH, REDEEM_PATH, serveRedeem } from "./device-http";
+import { DEVICE_WS_PATH } from "./device-http";
 import { DEVICE_PRINCIPAL, DeviceError, Devices } from "./devices";
 import { GoogleConnections } from "./google";
 import { serveTunnelHttp, webBootstrap } from "./http";
@@ -220,8 +220,6 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
 
   const deviceRpc = (person: Person, principalId: string, method: string, input: unknown) => {
     switch (method) {
-      case "trustme.devices.pair":
-        return devices.pair(person.id);
       case "trustme.devices.list": {
         const current = principalId.startsWith(DEVICE_PRINCIPAL)
           ? principalId.slice(DEVICE_PRINCIPAL.length)
@@ -417,9 +415,8 @@ export function createTrustmeExtension(options: TrustmeExtensionOptions): Daemon
       if (!device || !people.byId(device.person)) return undefined;
       return { principalId: DEVICE_PRINCIPAL + device.id };
     },
-    async http(request, encryptedHost, peer) {
+    async http(request, encryptedHost) {
       const url = new URL(request.url);
-      if (url.pathname === REDEEM_PATH) return serveRedeem(request, { devices, peer });
       // The app's sign-in through Access: only where Access stands in front (the tunnel host).
       if (encryptedHost && url.pathname === ACCESS_SIGN_IN_PATH)
         return serveAccessSignIn(request, { devices, identify });
