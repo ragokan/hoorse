@@ -121,6 +121,7 @@ export interface BoardColumn {
   color?: string;
   count: number;
   mine: number;
+  /** Items with no assignee (the "@none" rule), counted with `mine`; absent from a plugin before it. */ unassigned?: number;
 }
 export interface BoardDraft {
   kind: "draft";

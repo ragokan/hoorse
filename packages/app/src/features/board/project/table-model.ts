@@ -3,7 +3,7 @@
 // cells say.
 import type { BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { formatNumber } from "../../../core/ext/format";
-import { foldTodo, groupProject, isMine, type ProjectColumnModel } from "./model";
+import { foldTodo, groupProject, isMine, type ProjectColumnModel, type ProjectWho } from "./model";
 
 export type TableColumnId = "status" | "assignee" | "pull" | "checks" | "review" | "session" | "updated";
 
@@ -88,13 +88,13 @@ export type TableRow =
 /**
  * The Table as one flat list for one virtualized `List`: each Status group's header, then its rows, each issue's pull
  * requests under it, and a "Show N more" row when the answer cut it, unless the group is folded. Group counts and rows
- * follow Mine and Team (`groupProject`); a pull request follows its issue and isn't counted.
+ * follow Mine, Not assigned and Team (`groupProject`); a pull request follows its issue and isn't counted.
  * The not-started options are one To Do group, as on the Board (`foldTodo`); each of its rows keeps its own Status.
  * `folds` holds the user's choices by `foldKey`; a group without one takes its default. No Status comes last, and only
  * when something is in it.
  */
-export function tableRows(response: BoardProjectResponse, mineOnly: boolean, folds: ReadonlyMap<string, boolean>): TableRow[] {
-  const groups = foldTodo(groupProject(response, mineOnly, [])).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
+export function tableRows(response: BoardProjectResponse, who: ProjectWho, folds: ReadonlyMap<string, boolean>): TableRow[] {
+  const groups = foldTodo(groupProject(response, who, [])).filter((group) => group.column.option !== null || group.count > 0 || group.items.length > 0);
   groups.sort((a, b) => Number(a.column.option === null) - Number(b.column.option === null));
   const rows: TableRow[] = [];
   for (const group of groups) {

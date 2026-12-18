@@ -21,6 +21,7 @@ import { openRepositoryUrl } from "../work/actions";
 import { BoardSearchButton, BoardSearchField } from "./filters/search";
 import { BoardItemPage } from "./item/page";
 import { boardPrefs } from "./prefs";
+import { projectWho, WHO_LABEL } from "./project/model";
 import { ProjectView } from "./project/view";
 import { SourcesSheet } from "./sources/sheet";
 import { boardProject, boardReaderHost, projectRead, readSources, refreshBoard, sourcesReading } from "./store";
@@ -72,7 +73,7 @@ export function BoardScreen(props: { route: BoardRoute }) {
   };
   const compactTitle = () => {
     const known = read()?.info;
-    if (known) return `${known.title} · ${boardPrefs().mineOnly ? "Mine" : "Team"}`;
+    if (known) return `${known.title} · ${WHO_LABEL[projectWho(boardPrefs().mineOnly)]}`;
     return projectOwner() || "Project";
   };
   const updated = () => (

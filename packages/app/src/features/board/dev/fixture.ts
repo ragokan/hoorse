@@ -24,7 +24,7 @@ import { WORK_KEY, type WorkRecord } from "@hoorse/protocol/work";
 import { FakeCallError, fixtureTokens, FOLDERS, type FakeTransport } from "../../../core/fixtures";
 import type { SessionInfo } from "../../../core";
 import { avatarsAnswer } from "./fixture-avatars";
-import { isMine } from "../project/model";
+import { isMine, isUnassigned } from "../project/model";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -428,7 +428,8 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         const columns: BoardColumn[] = statusOptions.map((option) => {
           const here = pass.filter((entry) => entry.option === option.id);
           const mine = here.filter((entry) => isMine(entry, BOARD_LOGIN)).length;
-          return { option: option.id, name: option.name, color: option.color, count: here.length, mine };
+          const unassigned = here.filter(isUnassigned).length;
+          return { option: option.id, name: option.name, color: option.color, count: here.length, mine, unassigned };
         });
         // Each column's first five, as the plugin slices its cache (it shows 50); Done holds more than it shows unless expanded.
         const first = new Set(statusOptions.flatMap((option) => pass.filter((entry) => entry.option === option.id).slice(0, 5)));

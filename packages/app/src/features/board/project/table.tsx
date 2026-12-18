@@ -26,7 +26,7 @@ import { ItemActionsMenu } from "../actions/menu";
 import { BoardAvatar, isBot, isViewer } from "../avatar";
 import { kindGlyph } from "../figures";
 import { sessionsByRef, type BoardSession } from "../sessions";
-import { columnSlug, statusColor } from "./model";
+import { columnSlug, statusColor, type ProjectWho } from "./model";
 import {
   childPull,
   diffCell,
@@ -525,7 +525,7 @@ function HeaderRow(props: { columns: readonly TableColumnId[] }): JSX.Element {
 export function ProjectTable(props: {
   hostId: string;
   response: BoardProjectResponse;
-  mineOnly: boolean;
+  who: ProjectWho;
   onOpenItem: (ref: string) => void;
   onExpand: (expand: readonly string[]) => void;
 }): JSX.Element {
@@ -536,7 +536,7 @@ export function ProjectTable(props: {
   const width = signal(0);
   // Folding the user chose, by group; kept in memory only.
   const folds = signal<ReadonlyMap<string, boolean>>(new Map());
-  const rows = computed(() => tableRows(props.response, props.mineOnly, folds()));
+  const rows = computed(() => tableRows(props.response, props.who, folds()));
   const columns = computed(() => tableColumns(width()));
   const toggle = (row: GroupRow) => folds.set(new Map(folds()).set(foldKey(row.option), !row.folded));
   return (
@@ -576,7 +576,7 @@ export function ProjectTable(props: {
                       height={sizes.height()}
                       columns={columns()}
                       login={props.response.login}
-                      tint={!props.mineOnly}
+                      tint={props.who !== "mine"}
                       sessions={sessions}
                       onOpenItem={props.onOpenItem}
                     />
@@ -590,7 +590,7 @@ export function ProjectTable(props: {
                   height={sizes.height()}
                   columns={columns()}
                   login={props.response.login}
-                  tint={!props.mineOnly}
+                  tint={props.who !== "mine"}
                   sessions={sessions}
                   onOpenItem={props.onOpenItem}
                   hostId={props.hostId}

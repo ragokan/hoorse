@@ -1,6 +1,7 @@
 // Pure Project view rules: grouping the flat item list into Status columns, folding the not-started ones into To Do,
-// the Mine filter and the counts each filter shows. Contract: packages/oc-plugin/src/board/shared.ts (PLAN §1.5).
-import type { BoardColumn, BoardItem, BoardPrRef, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
+// the Mine and Not assigned filters and the counts each filter shows. Contract: packages/oc-plugin/src/board/shared.ts (PLAN §1.5).
+import { boardItemMatches, NO_ASSIGNEE, type BoardColumn, type BoardFilter, type BoardItem, type BoardPrRef, type BoardProjectItem, type BoardProjectResponse } from "@hoorse/protocol/board";
+import type { BoardPrefs } from "../prefs";
 import type { ColorToken } from "../../../ui/text";
 
 /** An item older than this many days gets the quiet pill ("quiet 28d"). */
@@ -45,11 +46,42 @@ export function isMine(entry: BoardProjectItem, login: string | null): boolean {
   return value.kind === "pr" && value.assignees.length === 0 && value.author?.toLowerCase() === me;
 }
 
+/** The Project view's people filter: every card (Team), yours (Mine) or the ones with no assignee (Not assigned). */
+export type ProjectWho = "team" | "mine" | "unassigned";
+
+export const WHO_LABEL: Record<ProjectWho, string> = { mine: "Mine", unassigned: "Not assigned", team: "Team" };
+
+/** The filter of the saved `mineOnly`: true is Mine, "unassigned" Not assigned, anything else Team. */
+export function projectWho(mineOnly: BoardPrefs["mineOnly"]): ProjectWho {
+  return mineOnly === true ? "mine" : mineOnly === "unassigned" ? "unassigned" : "team";
+}
+
+/** The `mineOnly` value that saves a filter. */
+export function whoPref(who: ProjectWho): BoardPrefs["mineOnly"] {
+  return who === "mine" ? true : who === "unassigned" ? "unassigned" : false;
+}
+
+const UNASSIGNED: BoardFilter = { assignees: [NO_ASSIGNEE] };
+
+/** Whether an item has no assignee: the filters' "No assignee" rule (`boardItemMatches`), which the plugin counts by. */
+export function isUnassigned(entry: BoardProjectItem): boolean {
+  return boardItemMatches(entry.item, UNASSIGNED);
+}
+
+function passes(entry: BoardProjectItem, who: ProjectWho, login: string | null): boolean {
+  return who === "mine" ? isMine(entry, login) : who === "unassigned" ? isUnassigned(entry) : true;
+}
+
+/** A column's server count under a filter; null for Not assigned from a plugin that doesn't count it. */
+export function whoCount(column: BoardColumn, who: ProjectWho): number | null {
+  return who === "mine" ? column.mine : who === "unassigned" ? (column.unassigned ?? null) : column.count;
+}
+
 export interface ProjectColumnModel {
   /** A folded column (To Do) is named for its options and takes the first one's id and colour; its counts are their sums. */
   column: BoardColumn;
   items: BoardProjectItem[];
-  /** The count under the active filter (the server's column.count or column.mine). */
+  /** The count under the active filter (the server's column.count, mine or unassigned; the loaded cards' from a plugin without unassigned). */
   count: number;
   /** How many filtered items the response did not return (the "Show N more" count). */
   hidden: number;
@@ -62,24 +94,25 @@ export interface ProjectColumnModel {
 
 /**
  * Groups the response's flat items into its columns (the Status field's order), keeping each column's
- * item order. Mine drops other people's items; counts always come from the server's column counts.
+ * item order. Mine drops other people's items, Not assigned the assigned ones; counts come from the server's column counts.
+ * A plugin that doesn't count Not assigned leaves its count to the loaded cards, with no Show more.
  * `expanded` holds the `expand` values the response was read whole for.
  */
 export function groupProject(
   response: BoardProjectResponse,
-  mineOnly: boolean,
+  who: ProjectWho,
   expanded: readonly string[],
 ): ProjectColumnModel[] {
   const byOption = new Map<string | null, BoardProjectItem[]>();
   for (const entry of response.items) {
-    if (mineOnly && !isMine(entry, response.login)) continue;
+    if (!passes(entry, who, response.login)) continue;
     const list = byOption.get(entry.option);
     if (list) list.push(entry);
     else byOption.set(entry.option, [entry]);
   }
   return response.columns.map((column) => {
     const items = byOption.get(column.option) ?? [];
-    const count = mineOnly ? column.mine : column.count;
+    const count = whoCount(column, who) ?? items.length;
     const hidden = Math.max(0, count - items.length);
     return {
       column,
@@ -130,6 +163,7 @@ export function foldTodo(columns: readonly ProjectColumnModel[]): ProjectColumnM
       ...(color === undefined ? {} : { color }),
       count: sum((part) => part.column.count),
       mine: sum((part) => part.column.mine),
+      ...(parts.every((part) => part.column.unassigned !== undefined) ? { unassigned: sum((part) => part.column.unassigned ?? 0) } : {}),
     },
     items: parts.flatMap((part) => part.items).sort((a, b) => b.item.updated - a.item.updated),
     count: sum((part) => part.count),
@@ -159,10 +193,14 @@ export function mergeExpanded(answers: readonly BoardProjectResponse[], expand: 
   };
 }
 
-/** The total item count under a filter: the sum of the columns' Team or Mine counts. */
-export function filterTotal(columns: readonly BoardColumn[], mineOnly: boolean): number {
+/** The total item count under a filter: the sum of the columns' counts; null when a column has none (`whoCount`). */
+export function filterTotal(columns: readonly BoardColumn[], who: ProjectWho): number | null {
   let total = 0;
-  for (const column of columns) total += mineOnly ? column.mine : column.count;
+  for (const column of columns) {
+    const count = whoCount(column, who);
+    if (count === null) return null;
+    total += count;
+  }
   return total;
 }
 

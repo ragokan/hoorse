@@ -1,5 +1,5 @@
 // Project view over the A0 Board fixture: columns and counts, the not-started options as one To Do column, Mine
-// filtering, Show more, the scope and gh messages, card press, an issue's pull requests in its card, and the phone's
+// and Not assigned filtering, Show more, the scope and gh messages, card press, an issue's pull requests in its card, and the phone's
 // chips over one column.
 //   nsh test src/features/board/project/dev/project.test.tsx
 import { expect, open, test, type App } from "nsh/test";
@@ -74,6 +74,27 @@ test("Mine hides others' cards and switches every count to the server's Mine cou
   await app.waitFor("id:project-card-northwind/aurora#584");
   await app.waitFor("id:project-more-done");
   expect(app.texts()).toContain("Show 221 more");
+});
+
+test("Not assigned, beside Mine, keeps the cards with no assignee and shows the server's Not assigned counts", async () => {
+  using app = await start("team");
+  await app.waitFor("id:project-card-northwind/aurora#691", { timeout: 20_000 });
+  // The segments in order: Mine, Not assigned, Team; the fixture's two cards with no assignee are pull requests in To Do.
+  expect(app.texts().filter((text) => /^(Mine|Not assigned|Team) \d+$/.test(text))).toEqual(["Mine 9", "Not assigned 2", "Team 236"]);
+  await app.press("id:project-filter-unassigned");
+  await app.waitFor("id:project-card-northwind/aurora#691", { state: "gone" });
+  expect(app.shows("id:project-card-northwind/aurora#701")).toBe(true);
+  expect(app.shows("id:project-card-northwind/aurora#690")).toBe(true);
+  expect(app.shows("id:project-card-northwind/aurora#584")).toBe(false);
+  expect(app.texts().filter((text) => text === "No items")).toHaveLength(3);
+  await app.press("id:project-filter-team");
+  await app.waitFor("id:project-card-northwind/aurora#691");
+});
+
+test("a saved Not assigned opens on it", async () => {
+  using app = await start("team", 1600, 1000, { mineOnly: "unassigned", startFolders: {} });
+  await app.waitFor("id:project-card-northwind/aurora#701", { timeout: 20_000 });
+  expect(app.shows("id:project-card-northwind/aurora#691")).toBe(false);
 });
 
 test("Show more expands the column through board.project and hides the row", async () => {

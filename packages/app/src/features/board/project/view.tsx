@@ -1,5 +1,5 @@
 // The Project view (PLAN §1.5, §2 D): one GitHub project's Status columns (wide) or status chips over one
-// column (compact). Read-only. The Mine/Team filter is on the device and the counts come from the server's
+// column (compact). Read-only. The Mine / Not assigned / Team filter is on the device and the counts come from the server's
 // columns; "Show more" expands one column whole. Polls every BOARD.pollMs only while the page is shown, the
 // app is active and the reader host is connected.
 import { cleanup, computed, effect, signal, untracked, View, type JSX } from "nsh";
@@ -20,23 +20,23 @@ import { sessionsByRef, type BoardSession } from "../sessions";
 import { ProjectChips } from "./chips";
 import { ProjectColumn } from "./column";
 import { ProjectLayoutSwitch } from "./layout-switch";
-import { filterTotal, foldTodo, groupProject, mergeExpanded, type ProjectColumnModel } from "./model";
+import { filterTotal, foldTodo, groupProject, mergeExpanded, projectWho, whoPref, WHO_LABEL, type ProjectColumnModel, type ProjectWho } from "./model";
 import { ProjectTable } from "./table";
 
 function FilterBar(props: {
   compact: boolean;
   login: string | null;
-  mineOnly: () => boolean;
-  mineTotal: () => number;
-  teamTotal: () => number;
+  who: () => ProjectWho;
+  totals: () => Record<ProjectWho, number | null>;
   facets: () => BoardFacets | null;
-  onChange: (mineOnly: boolean) => void;
+  onChange: (who: ProjectWho) => void;
 }): JSX.Element {
-  const value = () => (props.mineOnly() ? "mine" : "team");
-  const options = () => [
-    { value: "mine", label: `Mine ${props.mineTotal()}`, testID: "project-filter-mine" },
-    { value: "team", label: `Team ${props.teamTotal()}`, testID: "project-filter-team" },
-  ];
+  // A plugin that doesn't count Not assigned leaves the label without a number.
+  const option = (who: ProjectWho) => {
+    const total = props.totals()[who];
+    return { value: who, label: total === null ? WHO_LABEL[who] : `${WHO_LABEL[who]} ${total}`, testID: `project-filter-${who}` };
+  };
+  const options = () => [option("mine"), option("unassigned"), option("team")];
   return (
     <View
       class={props.compact ? "px-3 pt-2" : "flex-row items-center gap-3 px-4 pt-3 pb-1 md:px-5"}
@@ -45,8 +45,8 @@ function FilterBar(props: {
       <SegmentedControl
         size={props.compact ? "md" : "sm"}
         options={options()}
-        value={value()}
-        onChange={(next) => props.onChange(next === "mine")}
+        value={props.who()}
+        onChange={(next) => props.onChange(next as ProjectWho)}
         testID="project-filter"
       />
       {/* The wide toolbar is a row: the filter chips take the room between the Mine/Team control and the layout switch. */}
@@ -63,10 +63,9 @@ function ProjectBoard(props: {
   compact: boolean;
   data: () => BoardProjectResponse;
   columns: () => ProjectColumnModel[];
-  mineOnly: () => boolean;
-  onMineOnly: (value: boolean) => void;
-  mineTotal: () => number;
-  teamTotal: () => number;
+  who: () => ProjectWho;
+  onWho: (value: ProjectWho) => void;
+  totals: () => Record<ProjectWho, number | null>;
   facets: () => BoardFacets | null;
   sessions: () => ReadonlyMap<string, BoardSession[]>;
   selectedOption: () => string | null;
@@ -79,18 +78,17 @@ function ProjectBoard(props: {
     const chosen = props.selectedOption();
     return columns.find((column) => column.column.option === chosen) ?? columns[0];
   };
-  // A filter that leaves nothing in the Mine or Team view: say so instead of columns of nothing.
-  const listed = () => isEmptyFilter(boardFilter()) || (props.mineOnly() ? props.mineTotal() : props.teamTotal()) > 0;
+  // A filter that leaves nothing in the Mine, Not assigned or Team view: say so instead of columns of nothing.
+  const listed = () => isEmptyFilter(boardFilter()) || props.totals()[props.who()] !== 0;
   return (
     <View class="min-h-0 flex-1 flex-col" testID={props.compact ? "project-phone" : "project-wide"}>
       <FilterBar
         compact={props.compact}
         login={props.data().login}
-        mineOnly={props.mineOnly}
-        mineTotal={props.mineTotal}
-        teamTotal={props.teamTotal}
+        who={props.who}
+        totals={props.totals}
         facets={props.facets}
-        onChange={props.onMineOnly}
+        onChange={props.onWho}
       />
       <If when={listed()} else={<BoardNothingMatches />}>
       <If
@@ -125,7 +123,7 @@ function ProjectBoard(props: {
             <ProjectTable
               hostId={props.hostId}
               response={props.data()}
-              mineOnly={props.mineOnly()}
+              who={props.who()}
               onOpenItem={props.onOpenItem}
               onExpand={props.onExpand}
             />
@@ -178,7 +176,7 @@ export function ProjectView(props: {
     return host ? hostLabel(host) : props.hostId;
   };
   const active = () => appDataActive() && shown() && (core.host(props.hostId)?.connected() ?? false);
-  const mineOnly = () => boardPrefs().mineOnly;
+  const who = () => projectWho(boardPrefs().mineOnly);
   const sessions = computed(() => sessionsByRef(core));
 
   const load = (host: HostStore, expand: readonly string[]) => {
@@ -261,15 +259,11 @@ export function ProjectView(props: {
   const grouped = computed(() => {
     const current = response();
     if (!current || current.gh !== "ok" || current.scope !== "ok") return [];
-    return foldTodo(groupProject(current, mineOnly(), expanded()));
+    return foldTodo(groupProject(current, who(), expanded()));
   });
-  const mineTotal = computed(() => {
-    const current = response();
-    return current ? filterTotal(current.columns, true) : 0;
-  });
-  const teamTotal = computed(() => {
-    const current = response();
-    return current ? filterTotal(current.columns, false) : 0;
+  const totals = computed((): Record<ProjectWho, number | null> => {
+    const columns = response()?.columns ?? [];
+    return { mine: filterTotal(columns, "mine"), unassigned: filterTotal(columns, "unassigned"), team: filterTotal(columns, "team") };
   });
   const selectedOption = (): string | null => {
     const columns = grouped();
@@ -366,10 +360,9 @@ export function ProjectView(props: {
               compact={props.compact}
               data={() => data()}
               columns={() => grouped()}
-              mineOnly={mineOnly}
-              onMineOnly={(value) => updateBoardPrefs({ mineOnly: value })}
-              mineTotal={() => mineTotal()}
-              teamTotal={() => teamTotal()}
+              who={who}
+              onWho={(value) => updateBoardPrefs({ mineOnly: whoPref(value) })}
+              totals={() => totals()}
               facets={facets}
               sessions={sessions}
               selectedOption={selectedOption}
