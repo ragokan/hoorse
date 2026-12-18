@@ -73,11 +73,12 @@ for (const [name, window] of [["desktop", DESKTOP], ["phone", PHONE]] as const) 
   }, 120_000);
 }
 
-test("desktop: the sidebar says the host is offline and its rows cannot write", async () => {
+test("desktop: offline, the sidebar adds no note and its rows cannot write", async () => {
   const saved = await warm(DESKTOP);
   using app = await open(ENTRY, { ...DESKTOP, storage: { ...saved, [START_KEY]: "offline" } });
-  await app.waitFor("id:sidebar-offline-note");
-  expect(app.texts().some((text) => NOTE.test(text))).toBe(true);
+  await app.waitFor("id:session-service-disconnected");
+  // The chat's note says the host is offline; the sidebar shows no note of its own.
+  expect(app.count("id:sidebar-offline-note")).toBe(0);
   // The row's menu keeps Copy session ID and drops what writes to the host.
   await app.rightClick("id:sidebar-session-row-ses_fx_idle");
   await app.waitFor("id:sidebar-workspace-menu-copy-id-ses_fx_idle");
@@ -89,10 +90,9 @@ test("desktop: the sidebar says the host is offline and its rows cannot write", 
 test("desktop: the note goes when the host is back", async () => {
   const saved = await warm(DESKTOP);
   using app = await open(ENTRY, { ...DESKTOP, storage: { ...saved, [START_KEY]: "offline" } });
-  await app.waitFor("id:sidebar-offline-note");
+  await app.waitFor("id:session-service-disconnected");
   await app.press("id:offline-go-online");
-  await app.waitFor("id:sidebar-offline-note", { state: "gone", timeout: 20_000 });
-  await app.waitFor("id:session-service-disconnected", { state: "gone" });
+  await app.waitFor("id:session-service-disconnected", { state: "gone", timeout: 20_000 });
 });
 
 const TIMELINE = JSON.stringify({ kind: "session", hostId: HOST_ID, sessionId: "ses_fx_timeline" });

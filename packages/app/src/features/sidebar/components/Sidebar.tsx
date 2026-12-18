@@ -11,8 +11,6 @@ import {
   SidebarCloseButton,
 } from "../../../app";
 import { useCore, type HostStore } from "../../../core";
-import { cx, sizingClass } from "../../../ui";
-import { HostOfflineNote } from "../../hosts/offline-note";
 import { resolveSidebarNavLayout } from "../logic";
 import { addHost, addProject, openHostSettings, registerSidebarActions } from "../actions";
 import { createSidebarState, SidebarContext, useSidebar } from "../state";
@@ -108,11 +106,6 @@ function SidebarList() {
       <If when={!loading()} else={<SidebarListSkeleton />}>
         {/* The list hides its scroll indicator (showsVerticalScrollIndicator={false}). */}
         <View class="min-h-0 flex-1" testID="sidebar-status-list">
-          <Each of={hosts()} key={(host) => host.id}>
-            {(host) => (
-              <HostOfflineNote host={host()} named={hosts().length > 1} class={cx("shrink-0 pb-0.5 pt-2", sizingClass("px", { touch: 22, pointer: 18 }))} testID="sidebar-offline-note" />
-            )}
-          </Each>
           <SessionList
             header={
               <If when={showHeader()}>

@@ -170,8 +170,8 @@ start with the network renders the same data at once and replaces it when the ho
 
 Where the data shows, one muted line says it is old: "Offline · last updated 18:46" (`HostOfflineNote`). It reads
 "Connecting" after a moment, so a healthy launch does not flash it, and `HostStore.updatedAt()` is its time: the
-replica's save time at a cold start, then the moment the host went away. The sidebar shows it above the list (with
-the host's name when there are several hosts), the chat above the composer and the Dashboard under the greeting.
+replica's save time at a cold start, then the moment the host went away. The chat shows it above the composer and
+the Dashboard under the greeting; the sidebar shows none.
 The note is not an error: an offline host comes back by itself.
 
 What needs the host stays off. Send is disabled with the note's "Send is off" (the draft stays in the input;
