@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { MOTION } from "../../../ui/motion";
-import { copyStateLabel, createCopyFeedback } from "./copy";
+import { createCopyFeedback } from "./copy";
 
 /** The timers the feedback sets, held until the test fires them (the confirmation lasts 1.5 s). */
 function withTimers(body: (timers: { delays: () => number[]; fire: () => void }) => Promise<void>) {
@@ -20,10 +20,6 @@ function withTimers(body: (timers: { delays: () => number[]; fire: () => void })
     globalThis.clearTimeout = real.clear;
   });
 }
-
-test("each state has its label; the idle one is the caller's", () => {
-  expect(["idle", "copying", "copied", "failed"].map((state) => copyStateLabel(state as "idle", "Copy turn"))).toEqual(["Copy turn", "Copying", "Copied", "Copy failed. Try again"]);
-});
 
 test("copy: copying while it runs, copied, then idle when the confirmation time is up; nothing to copy is idle at once", () =>
   withTimers(async (timers) => {

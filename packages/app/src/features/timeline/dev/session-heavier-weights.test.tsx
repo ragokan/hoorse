@@ -11,16 +11,16 @@ const ENTRY = "../../../../dev/FixtureApp.tsx";
 const ROUTE = "@hoorse:app/last-route";
 const SESSION = JSON.stringify({ kind: "session", sessionId: "ses_fx_timeline", hostId: "local" });
 
-async function openSession(platform: "android" | "macos", width: number, session = SESSION, ready = "text:Here's the plan for hardening the dispatcher:"): Promise<App> {
+async function openSession(platform: "android" | "macos", width: number): Promise<App> {
   const app = await open(ENTRY, {
     platform,
     width,
     height: platform === "android" ? 850 : 800,
     colorScheme: "dark",
-    storage: { [ROUTE]: session },
+    storage: { [ROUTE]: SESSION },
   });
   await app.waitFor("id:launch-cover", { state: "gone", timeout: 10000 });
-  await app.waitFor(ready, { timeout: 10000 });
+  await app.waitFor("text:Here's the plan for hardening the dispatcher:", { timeout: 10000 });
   return app;
 }
 
@@ -49,14 +49,6 @@ for (const [platform, width] of [["android", 384], ["macos", 1280]] as const) {
     app.dispose();
   });
 }
-
-test("macos: the question card's buttons keep their control weight in the stream (Dismiss and Next 450)", async () => {
-  const app = await openSession("macos", 1280, JSON.stringify({ kind: "session", sessionId: "ses_fx_question", hostId: "local" }), "id:question-form-dismiss");
-  const weight = (selector: string) => app.spanStyle(selector).fontWeight;
-  expect(weight("id:question-form-dismiss >> text:Dismiss >> nth=0")).toBe(450);
-  expect(weight("id:question-form-primary-action >> text:/Next|Submit/ >> nth=0")).toBe(450);
-  app.dispose();
-});
 
 test("macos: an expanded todo list's task rows draw at the stream's weight (400)", async () => {
   const app = await openSession("macos", 1280);

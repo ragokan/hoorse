@@ -1,4 +1,4 @@
-// Dev entry for chat-bold.test.tsx and chat-bold.screens.test.tsx: the stream's bold in one page, inside `HeavierTextProvider`
+// Dev entry for chat-bold.test.tsx: the stream's bold in one page, inside `HeavierTextProvider`
 // as the session draws it: strong text, a heading, a table header, inline code inside each of them and beside them, and
 // the UI texts a tool row and a card set bold.
 import { mount, Scroll, View } from "nsh";
