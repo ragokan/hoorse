@@ -2,7 +2,10 @@
 
 Hoorse uses the native OpenCode session contract. The compatibility baseline is Hoorse 0.1.4
 (the NSH app; `MIN_DAEMON_VERSION`); other apps and daemons and legacy agent data are unsupported. Keep the Hoorse wire additive so app and daemon releases can drift by one release.
-The shims for a release before the baseline go once every host and device runs the baseline.
+The shims for a release before the baseline go once every host and device runs the baseline. The baseline
+itself keeps working in both directions: a request or field a 0.1.4 app or daemon sends or requires stays on the
+wire until the baseline passes 0.1.4. Each such site says "0.1.4 peers require this; drop when the floor passes
+0.1.4": `kind: "directory"` on `fs.entry.create.request` and `size` and `modifiedAt` on the file-list entries.
 The hello check requires protocol version 2 or later.
 
 ## Wire changes stay additive
@@ -49,8 +52,7 @@ The daemon keeps no list of retired requests. A request it no longer takes (`ses
 mismatch. Their `shutdown_requested` and `daemon_config_changed` statuses were retired too. A usage pin
 saved for Azure no longer matches the pin schema and is dropped when the preferences load.
 Remove a field or a request variant the same way, in every package at once: the schema, the daemon, the
-client and the app, in a release after every host and device runs one that no longer needs it
-(`fs.entry.create.request` has no `kind`: it creates a folder).
+client and the app, in a release whose baseline no longer needs it.
 
 The daemon's plugin RPC allowlist (`packages/protocol/src/opencode-rpc-methods.ts`) drifts the
 same way: keep a method while the previous app still calls it and the pinned plugin answers it. A

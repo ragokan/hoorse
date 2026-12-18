@@ -52,7 +52,10 @@ export function nativeFolderList(
   };
 }
 
-/** The tree's listing of one directory. OpenCode lists names and kinds only; the tree sorts by name. */
+/**
+ * The tree's listing of one directory. OpenCode lists names and kinds only, so `size` and `modifiedAt`
+ * are always empty; the tree sorts by name.
+ */
 export async function listFolderDirectory(
   list: ListFolder,
   root: string,
@@ -75,6 +78,9 @@ export async function listFolderDirectory(
       name,
       path: listed === "." ? name : `${listed}/${name}`,
       kind: row.type,
+      // 0.1.4 peers require this; drop when the floor passes 0.1.4.
+      size: 0,
+      modifiedAt: "",
     };
   });
   return { path: listed, entries };

@@ -935,8 +935,8 @@ test("files: list, read over binary frames, create a directory, suggestions and 
   const client = await connectedClient(harness);
 
   const entries = [
-    { name: "a.txt", path: "/repo/src/a.txt", kind: "file" },
-    { name: "sub", path: "/repo/src/sub", kind: "directory" },
+    { name: "a.txt", path: "/repo/src/a.txt", kind: "file", size: 10, modifiedAt: "2026-01-01T00:00:00.000Z" },
+    { name: "sub", path: "/repo/src/sub", kind: "directory", size: 0, modifiedAt: "2026-01-01T00:00:00.000Z" },
   ];
   const listing = await rpc(
     harness,
@@ -1005,7 +1005,7 @@ test("files: list, read over binary frames, create a directory, suggestions and 
     harness,
     0,
     () => client.createDirectory({ cwd: "/repo", parentPath: ".", name: "new-folder" }),
-    { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder" },
+    { type: "fs.entry.create.request", cwd: "/repo", parentPath: ".", name: "new-folder", kind: "directory" },
     "fs.entry.create.response",
     { cwd: "/repo", parentPath: ".", path: "/repo/new-folder", success: true, error: null },
   );

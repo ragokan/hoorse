@@ -96,6 +96,9 @@ const FileExplorerEntrySchema = type({
   name: "string",
   path: "string",
   kind: "'file' | 'directory'",
+  // 0.1.4 peers require this; drop when the floor passes 0.1.4.
+  size: "number",
+  modifiedAt: "string",
 });
 
 const FileExplorerFileSchema = type({
@@ -163,6 +166,8 @@ export const FileEntryCreateRequestSchema = type({
   cwd: "string",
   parentPath: "string",
   name: "string",
+  // 0.1.4 peers require this; drop when the floor passes 0.1.4. A folder is the only thing created.
+  kind: "'directory'",
   requestId: "string",
 });
 

@@ -102,6 +102,7 @@ describe("file explorer", () => {
       cwd: root,
       parentPath: ".",
       name: "drafts",
+      kind: "directory",
     });
     const created = await oldApp.reply("fs.entry.create.response", "new-folder", {
       timeout: 5_000,

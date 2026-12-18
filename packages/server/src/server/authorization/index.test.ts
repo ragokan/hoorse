@@ -26,6 +26,7 @@ test("the owner can use every retained operation and an empty grant cannot mutat
       cwd: "/tmp",
       parentPath: ".",
       name: "x",
+      kind: "directory",
       requestId: "b",
     }),
   ).toBe(false);
