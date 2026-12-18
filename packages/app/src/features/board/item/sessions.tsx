@@ -9,15 +9,10 @@ import { TABULAR, WorkText } from "../../work/text";
 import { boardLine } from "../line";
 import { ItemActionsMenu } from "../actions/menu";
 import { startSession, useStartTarget } from "../actions/start";
+import { repoOfRef } from "../folders";
 import { sessionsByRef, spansFolders, type BoardSession } from "../sessions";
 import { Card, CardHead } from "./pull";
 import { newestNeed } from "./format";
-
-/** The repository of a canonical `owner/repo#123` ref. */
-export function repoOfRef(ref: string): string {
-  const at = ref.lastIndexOf("#");
-  return at >= 0 ? ref.slice(0, at) : ref;
-}
 
 const CHIP_ICON = 16;
 
