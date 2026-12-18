@@ -264,14 +264,6 @@ function draftCheckpoint(key: string, options: { onPreview?: (id: string, url: s
         kept.set(id, { name: stored });
         liveImages.add(stored);
       }
-      // A value an earlier build wrote with the preview copies is compacted once, on its first read.
-      if (saved && raw?.includes('"previewUri"')) {
-        try {
-          await Storage.setItem(name, JSON.stringify({ state: compact(saved), version: 0 }));
-        } catch {
-          // Kept as it is: the next change writes the compact form.
-        }
-      }
       return saved;
     },
     write: (draft: SavedDraft) => {

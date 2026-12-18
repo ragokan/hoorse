@@ -20,12 +20,8 @@ export const SIDEBAR_NAV_LABELS: Record<SidebarNavId, string> = {
   board: "Board",
 };
 
-/** Saved keys from before Automations replaced Schedules, naming the item they meant. */
-const LEGACY_KEYS: Record<string, SidebarNavId> = { schedules: "automations" };
-
 function savedId(key: string): SidebarNavId | null {
-  if ((SIDEBAR_NAV_IDS as readonly string[]).includes(key)) return key as SidebarNavId;
-  return LEGACY_KEYS[key] ?? null;
+  return (SIDEBAR_NAV_IDS as readonly string[]).includes(key) ? (key as SidebarNavId) : null;
 }
 
 /**

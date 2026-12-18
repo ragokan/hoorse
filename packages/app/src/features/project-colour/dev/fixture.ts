@@ -69,7 +69,7 @@ export function projectColourCore(options: { streamDelayMs?: number } = {}) {
       new HostStore("local", () => localEntry, new FakeLink(localTransport, { hostname: "studio", localServerId: localTransport.serverId })),
       new HostStore("buildbox", () => remoteEntry, new FakeLink(remoteTransport, { hostname: "buildbox", localServerId: localTransport.serverId })),
     ],
-    sidebar: new SidebarPrefs(false),
+    sidebar: new SidebarPrefs(),
     fixture: true,
   });
 }

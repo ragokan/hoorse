@@ -1,7 +1,7 @@
 // The shell's persisted layout state: the desktop half of the panel store
 // (agentListOpen, focusModeEnabled, sidebarWidth) and the rule for when the sidebar
 // shows. Stored under STORAGE_KEYS.panelState.
-import { batch, signal, Storage } from "nsh";
+import { batch, signal } from "nsh";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   MAX_SIDEBAR_WIDTH,
@@ -26,37 +26,16 @@ export interface PanelState {
   sidebarWidth: number;
 }
 
-/**
- * The earlier default widths, by the marker the load finds: 320 in earlier builds (no marker), 288 in earlier betas
- * ("1"). Every save of the panel state stores the width, dragged or not, so a stored earlier default is that default
- * rather than a drag, and reads as `DEFAULT_SIDEBAR_WIDTH` once.
- */
-const PREVIOUS_DEFAULT_SIDEBAR_WIDTH: Record<string, number> = { none: 320, "1": 288 };
-
-/** The storage key of the sidebar-width marker: a load that finds an older one maps that marker's default to today's once. */
-export const SIDEBAR_WIDTH_MIGRATION_KEY = "@hoorse:app/panel-state-width";
-export const SIDEBAR_WIDTH_MIGRATION_VERSION = "2";
-
 export const DEFAULT_PANEL_STATE: PanelState = {
   agentListOpen: true,
   focusModeEnabled: false,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 };
 
-async function readSidebarWidthMarker(): Promise<string | null> {
-  try {
-    return await Storage.getItem(SIDEBAR_WIDTH_MIGRATION_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function parsePanelState(value: unknown, widthMarker: string | null): PanelState {
+export function parsePanelState(value: unknown): PanelState {
   if (!isRecord(value)) return DEFAULT_PANEL_STATE;
   const stored = typeof value.sidebarWidth === "number" && Number.isFinite(value.sidebarWidth) ? Math.round(value.sidebarWidth) : null;
-  const width = stored === null || stored === PREVIOUS_DEFAULT_SIDEBAR_WIDTH[widthMarker ?? "none"]
-    ? DEFAULT_SIDEBAR_WIDTH
-    : Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, stored));
+  const width = stored === null ? DEFAULT_SIDEBAR_WIDTH : Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, stored));
   return {
     agentListOpen: typeof value.agentListOpen === "boolean" ? value.agentListOpen : DEFAULT_PANEL_STATE.agentListOpen,
     focusModeEnabled:
@@ -172,15 +151,7 @@ export async function loadPanelState(): Promise<void> {
 
 async function load(): Promise<void> {
   if (loadedFlag()) return;
-  const marker = await readSidebarWidthMarker();
-  const saved = parsePanelState(await readJson(STORAGE_KEYS.panelState), marker);
-  if (marker !== SIDEBAR_WIDTH_MIGRATION_VERSION) {
-    try {
-      await Storage.setItem(SIDEBAR_WIDTH_MIGRATION_KEY, SIDEBAR_WIDTH_MIGRATION_VERSION);
-    } catch {
-      // The next load migrates again.
-    }
-  }
+  const saved = parsePanelState(await readJson(STORAGE_KEYS.panelState));
   batch(() => {
     state.set(saved);
     loadedFlag.set(true);

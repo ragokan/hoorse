@@ -167,7 +167,7 @@ describe("session pins", () => {
       const entry = { id, kind: "local" as const, label: id, url: "ws://127.0.0.1:3737/ws" };
       return { transport, store: new HostStore(id, () => entry, new FakeLink(transport)) };
     });
-    const core = coreFromStores({ stores: hosts.map(h => h.store), sidebar: new SidebarPrefs(false), fixture: true });
+    const core = coreFromStores({ stores: hosts.map(h => h.store), sidebar: new SidebarPrefs(), fixture: true });
     const sidebar = model(core);
     await until(() => sidebar.pinned().length === 3, "three hosts' pins");
     const [first, middle, last] = sidebar.pinned();
@@ -199,7 +199,7 @@ describe("session pins", () => {
     transport.pins = [{ sessionID: fixtureIds.idle, pinnedAt: 5 }];
     const entry = { id: "h", kind: "local" as const, label: "H", url: "ws://127.0.0.1:3737/ws" };
     const store = new HostStore("h", () => entry, new FakeLink(transport));
-    const core = coreFromStores({ stores: [store], sidebar: new SidebarPrefs(false), fixture: true });
+    const core = coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
     // Pin stays hidden until the pins snapshot has arrived.
     expect(store.pinsSupported()).toBe(false);
     await until(() => store.pinsSupported(), "the pins snapshot");

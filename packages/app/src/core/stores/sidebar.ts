@@ -1,7 +1,7 @@
 // The sidebar: the status-group model over the hosts' projects: project building, missing-folder
 // rows, rolled-up display and quietness buckets, folder identities, and Mark as done (which needs a
 // quiet subtree). The view is fixed: Status grouping, newest first, every host and project.
-import { Storage, computed, signal, type Accessor } from "nsh";
+import { computed, signal, type Accessor } from "nsh";
 import { compareText } from "../collate";
 import type { HostStore } from "./host-store";
 import { selectHostBadges, type HostBadgeModel } from "../hosts/appearance";
@@ -43,42 +43,19 @@ import {
   type StatusModel,
 } from "../model/status";
 
-const PREFS_KEY = "core.sidebar.v1";
-
 /** Groups that start collapsed on every launch: only Done. A tap flips the state for the rest of the run. */
 const DEFAULT_COLLAPSED: Readonly<Record<string, boolean>> = { "status:done": true };
 
-/**
- * The sidebar's memory-only state: which status groups are collapsed. Done starts collapsed; every other group starts
- * open. It once saved the view too (grouping, sort, filters, manual order, under `core.sidebar.v1`); loading clears
- * what an older version left there.
- */
+/** The sidebar's memory-only state: which status groups are collapsed. Done starts collapsed; every other group starts open. */
 export class SidebarPrefs {
   private readonly collapsedSignal = signal<Readonly<Record<string, boolean>>>({});
-  private readonly readySignal = signal(false);
-  readonly loaded: Promise<void>;
 
-  /** `persist` false (tests, fixtures) touches no Storage. */
-  constructor(persist = true) {
-    this.loaded = persist ? this.load() : Promise.resolve().then(() => this.readySignal.set(true));
-  }
-
-  readonly ready: Accessor<boolean> = () => this.readySignal();
   /** The effective state: the user's choice this run, else the key's default (Done is collapsed). */
   collapsed(key: string): boolean {
     return this.collapsedSignal()[key] ?? DEFAULT_COLLAPSED[key] ?? false;
   }
   toggleCollapsed(key: string) {
     this.collapsedSignal.update((map) => ({ ...map, [key]: !(map[key] ?? DEFAULT_COLLAPSED[key] ?? false) }));
-  }
-
-  private async load() {
-    try {
-      await Storage.removeItem(PREFS_KEY);
-    } catch (error) {
-      console.error("[core] could not clear the old sidebar preferences", error);
-    }
-    this.readySignal.set(true);
   }
 }
 
@@ -448,7 +425,6 @@ function bucketLookup(buckets: Map<SessionNode, StatusBucket>) {
  * The sidebar model. Call it in a component body: its computed values belong to that component.
  */
 export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar: SidebarPrefs }): SidebarModel {
-  const prefs = core.sidebar;
   // Unchanged nodes stay the same objects across catalog changes (`createSessionTreeProjection`), and
   // so do their rows: an unchanged catalog re-renders no row.
   const project = createSessionTreeProjection();
@@ -461,11 +437,7 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     const source = sidebarRowSource(node);
     return hostsById().get(source.serverId)?.sessionPinnedAt(source.session.id) ?? null;
   };
-  const built = computed(() =>
-    prefs.ready()
-      ? buildSidebarProjects(core.hosts(), tree(), folders(), pinnedAt)
-      : { allProjects: [], projects: [], pinned: [] },
-  );
+  const built = computed(() => buildSidebarProjects(core.hosts(), tree(), folders(), pinnedAt));
   const projects = computed(() => built().projects);
   // The same array while it names the same rows, so a catalog change rebuilds neither the pinned group nor
   // the list's lines.

@@ -32,8 +32,8 @@ test("a saved entry for the removed Search row is ignored", () => {
   ]);
 });
 
-test("the legacy schedules key hides Automations; the first entry for an item wins", () => {
-  expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: false }])).not.toContain("automations");
+test("the first entry for an item wins; the old schedules key is ignored", () => {
+  expect(resolveVisibleSidebarNavItems([{ key: "schedules", visible: false }])).toContain("automations");
   expect(
     resolveVisibleSidebarNavItems([
       { key: "history", visible: false },

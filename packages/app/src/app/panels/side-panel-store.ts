@@ -517,9 +517,6 @@ function parsePanel(value: unknown): FolderSidePanel | null {
   )
     return null;
   const tabs: PanelTab[] = [];
-  // An old build saved Git as a closable `changes` tab. It is a fixed tab now: drop the saved tab
-  // so the panel does not hold two Git tabs, and keep it selected through the fixed id.
-  let migratedActive = value.activeTabId;
   for (const t of value.tabs) {
     if (
       isRecord(t) &&
@@ -527,11 +524,6 @@ function parsePanel(value: unknown): FolderSidePanel | null {
       isRecord(t.target) &&
       typeof t.target.kind === "string"
     ) {
-      const fixed = fixedTabIdFor(t.target as PanelTarget);
-      if (fixed) {
-        if (t.id === value.activeTabId) migratedActive = fixed;
-        continue;
-      }
       const tab: PanelTab = { id: t.id, target: t.target as PanelTarget };
       if (t.state !== undefined) tab.state = t.state as JsonValue;
       tabs.push(tab);
@@ -540,7 +532,7 @@ function parsePanel(value: unknown): FolderSidePanel | null {
   const ids = new Set(tabs.map((t) => t.id));
   return {
     tabs,
-    activeTabId: isFixedTabId(migratedActive) || ids.has(migratedActive) ? migratedActive : FILES_TAB_ID,
+    activeTabId: isFixedTabId(value.activeTabId) || ids.has(value.activeTabId) ? value.activeTabId : FILES_TAB_ID,
     previewTabId: value.previewTabId !== null && ids.has(value.previewTabId) ? value.previewTabId : null,
     open: value.open,
     ...(fixedTabStatesOf(value.fixedTabStates) ?? {}),

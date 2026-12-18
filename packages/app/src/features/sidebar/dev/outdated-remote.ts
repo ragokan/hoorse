@@ -44,5 +44,5 @@ export function outdatedRemoteCore(variant: OutdatedRemoteVariant): Core {
       localServerId: "srv_local",
     }),
   );
-  return coreFromStores({ stores: [local, remote], sidebar: new SidebarPrefs(false), fixture: true });
+  return coreFromStores({ stores: [local, remote], sidebar: new SidebarPrefs(), fixture: true });
 }
