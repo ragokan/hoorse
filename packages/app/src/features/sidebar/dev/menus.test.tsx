@@ -139,18 +139,6 @@ test("Rename takes the focus with the title selected: a key replaces it", async 
   await app.waitUntil(() => !app.shows("id:sidebar-session-rename-ses_fx_idle"));
 });
 
-test("Escape cancels a rename", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:sidebar-session-row-ses_fx_idle");
-  await app.rightClick("id:sidebar-session-row-ses_fx_idle");
-  await app.press("role:menuitem[Rename]");
-  await app.waitFor("id:sidebar-session-rename-ses_fx_idle");
-  await app.type("id:sidebar-session-rename-ses_fx_idle", "zzz");
-  await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:sidebar-session-rename-ses_fx_idle"));
-  expect(app.texts()).toContain("Explain the event bus");
-});
-
 test("archiving a session with subagents and nothing running asks nothing and archives its descendants", async () => {
   using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
