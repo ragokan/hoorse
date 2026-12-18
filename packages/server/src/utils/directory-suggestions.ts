@@ -1,8 +1,8 @@
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { OpenCodeReadQueue } from "@hoorse/client/opencode/read-queue";
 import { scorePathMatch, type MatchScore } from "@hoorse/protocol/search/text-match";
+import { createLimit } from "./limit.js";
 import { isPathInsideRoot } from "./path.js";
 
 export type DirectorySuggestionKind = "file" | "directory";
@@ -95,10 +95,9 @@ const NO_MATCH_TIER = 5;
 // share two threads and leave the rest of the pool to the daemon. Searches over one tree walk it
 // in the same order and stop at the same stuck folder, so they share its pending call and hold one
 // thread between them instead of both.
-const filesystemCalls = new OpenCodeReadQueue(2, Number.POSITIVE_INFINITY);
-// A shared call serves every search waiting on it, so no one search's signal may cancel it while it
-// waits in the queue: the queue gets a signal that never aborts, and each search checks its own.
-const sharedCallSignal = new AbortController().signal;
+const filesystemCalls = createLimit(2);
+// A shared call serves every search waiting on it, so it cannot carry one search's signal: each
+// search checks its own.
 const pendingFilesystemCalls = new Map<string, Promise<unknown>>();
 
 async function sharedFilesystemCall<T>(
@@ -109,9 +108,7 @@ async function sharedFilesystemCall<T>(
   signal?.throwIfAborted();
   let pending = pendingFilesystemCalls.get(key) as Promise<T> | undefined;
   if (!pending) {
-    pending = filesystemCalls
-      .run(sharedCallSignal, call)
-      .finally(() => pendingFilesystemCalls.delete(key));
+    pending = filesystemCalls(call).finally(() => pendingFilesystemCalls.delete(key));
     pendingFilesystemCalls.set(key, pending);
   }
   const value = await pending;

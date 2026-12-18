@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { OpenCodeReadQueue } from "@hoorse/client/opencode/read-queue";
+import { createLimit } from "../utils/limit.js";
 
 /** `busy`: the password was not checked because too many checks already wait. */
 export type PasswordCheckOutcome = "accepted" | "rejected" | "busy";
@@ -54,8 +54,7 @@ export function createPasswordCheck(options: {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const peers = new Map<string, PeerState>();
   // The queue's waiters are bounded by WAITING_TOTAL; a check is never cancelled in the queue.
-  const checkLimit = new OpenCodeReadQueue(CONCURRENT_CHECKS, Number.POSITIVE_INFINITY);
-  const never = new AbortController().signal;
+  const checkLimit = createLimit(CONCURRENT_CHECKS);
   let accepted: Buffer | null = null;
   let waitingTotal = 0;
 
@@ -99,7 +98,7 @@ export function createPasswordCheck(options: {
     const delay = backoffMs(state);
     if (delay > 0) await clock.sleep(delay);
     // Another connection may have proven this password while this one waited.
-    const valid = await checkLimit.run(never, async () => {
+    const valid = await checkLimit(async () => {
       if (isAccepted(passwordDigest)) return true;
       // Recorded before the slot passes on, so the next waiter sees it.
       const verified = await verify(password);
