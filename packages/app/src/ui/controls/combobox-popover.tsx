@@ -1,16 +1,17 @@
 // A searchable picker on desktop (the host and project pickers, the composer's pickers): a popover against the
-// trigger or an anchor in the combobox surface, a search row on top, the matching options ranked, the highlighted
-// row moved by the arrow keys and chosen by Return, an empty line, and a footer. With neither a trigger nor an
-// anchor it is the anchorless picker: a dialog (the host chooser).
+// trigger or an anchor in the combobox surface, a search row on top, the matching options ranked (the app's
+// ranking, over NSH's Command), the one highlighted row moved by the arrow keys or the pointer and chosen by Return,
+// an empty line, and a footer. With neither a trigger nor an anchor it is the anchorless picker: a dialog (the host
+// chooser), and in the compact layout (phones) a sheet: their search sits in the dialog's header, outside Command, so
+// their rows and keys are ComboboxDialogList's.
 import { computed, effect, type JSX, keymap, Scroll, type ScrollRef, signal, untracked, View, type ViewRef } from "nsh";
-import { Popover as BasePopover } from "nsh/base";
+import { Command, type CommandRef, Popover as BasePopover } from "nsh/base";
 import { Icon } from "../icons/Icon";
 import { AnchoredPopup, type PopoverAnchor } from "./anchored-popup";
 import { popupAnimationProps } from "./popover";
 import { type PopupAnimation } from "../motion";
 import { UiText } from "../text";
 import { initialComboboxIndex, nextComboboxIndex, rankComboboxOptions } from "./combobox-logic";
-import { BareInput } from "./inline-input";
 import { Pressable } from "./pressable";
 import { LIST_POPUP_CLASS, ListRow, type SelectOption } from "./select";
 import { cx } from "./shared";
@@ -41,6 +42,8 @@ export const COMBOBOX_ROW_CLASS = `min-h-9 ${ROW_BASE_CLASS}`;
 /** A `touchRows` row: the density's row height (44 pt touch, 36 pt pointer, by breakpoint) and 4 pt side and bottom margins. */
 const COMBOBOX_TOUCH_ROW_CLASS = `${layoutClass("min-h", density.rowHeight)} mx-1 mb-1 ${ROW_BASE_CLASS}`;
 const ROW_HIGHLIGHT = { on: "bg-surface1", off: "" } as const;
+/** A `Command` row: the content carries the padding (the trailing action floats over its whole height), `surface1` while highlighted. */
+const COMBOBOX_ITEM_CLASS = "group focus:bg-surface1 disabled:opacity-55";
 
 /** The search row (`searchInputContainer`): `surface1`, padding 12 sides, a 1 pt `border` line below. */
 export const COMBOBOX_SEARCH_ROW_CLASS = "flex-row items-center gap-2 border-b border-border bg-surface1 px-3";
@@ -75,10 +78,12 @@ export interface ComboboxPopoverProps {
   searchPlaceholder?: string;
   /** What screen readers call the search field (default the placeholder). */
   searchAccessibilityLabel?: string;
+  /** The dialog's search field. The popover's is Command's and takes no test id: find it by its accessibility label. */
   searchTestID?: string;
   /**
-   * Opening, or a new search, with no row chosen highlights the first row (default true). False: nothing is
-   * highlighted until an arrow key moves the highlight; Return still chooses the first row.
+   * The dialog's rows: opening, or a new search, with no row chosen highlights the first row (default true). False:
+   * nothing is highlighted until an arrow key moves the highlight; Return still chooses the first row. The popover's
+   * Command always highlights the first row of a new search.
    */
   highlightFirst?: boolean;
   /**
@@ -127,8 +132,8 @@ export interface ComboboxPopoverProps {
  * A combobox anchored to a trigger, on desktop: `surface0` popup with a 1 pt `border`, radius 8,
  * shadow md, max height 400; a search row (16 pt muted glyph, `base` input 12 pt above and below, focused on
  * open); rows with a 16 pt leading slot, the label and its description, and the check on the chosen one.
- * Up and Down move the highlight (wrapping), Return chooses it, Escape and a press outside close; while
- * open the trigger's tooltips stay hidden. In the compact layout (phones) the trigger opens the anchorless picker's
+ * Up and Down move the highlight (wrapping; Page Up and Down by a page), the pointer moves the same one, Return
+ * chooses it, Escape and a press outside close; while open the trigger's tooltips stay hidden. In the compact layout (phones) the trigger opens the anchorless picker's
  * sheet instead, resting at 60 % and 90 % of the window, its
  * search left unfocused and the keyboard dismissed as it opens.
  */
@@ -146,16 +151,10 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
     const content = props.footer;
     return content ? <View class="border-t border-border">{content}</View> : undefined;
   });
-  const body = (inDialog?: { query: () => string; fill?: boolean }) => (
-    <ComboboxBody
-      {...props}
-      inDialog={inDialog}
-      choose={(value) => {
-        props.onSelect(value);
-        setOpen(false);
-      }}
-    />
-  );
+  const choose = (value: string) => {
+    props.onSelect(value);
+    setOpen(false);
+  };
   const hasAnchor = untracked(() => props.anchor !== undefined);
   if (!hasAnchor && untracked(() => props.trigger === undefined)) return <PickerSheet />;
   // Give If a component branch. A lazy else expression can track the popup's own visibility
@@ -213,7 +212,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
           ) : undefined
         }
       >
-        {body({ query, fill: isCompact() })}
+        <ComboboxDialogList {...props} choose={choose} query={query} fill={isCompact()} />
       </Dialog>
     );
   }
@@ -240,7 +239,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
             props.width ? { width: props.width } : undefined,
           ]}
         >
-          {body()}
+          <ComboboxList {...props} choose={choose} />
         </AnchoredPopup>
       </>
     );
@@ -266,7 +265,7 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
           props.width ? { width: props.width } : undefined,
         ]}
       >
-        {body()}
+        <ComboboxList {...props} choose={choose} />
       </BasePopover>
     );
   }
@@ -275,34 +274,144 @@ export function ComboboxPopover(props: ComboboxPopoverProps) {
 /** The compact picker sheet's snap points. */
 export const COMBOBOX_SHEET_SNAP_POINTS: SnapPoint[] = ["60%", "90%"];
 
-/** The popup's content, made on each opening: the query and the highlight start fresh. */
-function ComboboxBody(
-  props: ComboboxPopoverProps & {
-    choose: (value: string) => void;
-    /**
-     * In the dialog: its header holds the search (the query), the rows sit 8 pt in, 4 above and 32 below. `fill`:
-     * the compact sheet, whose rows take the height that shows.
-     */
-    inDialog?: { query: () => string; fill?: boolean };
-  },
-) {
+/** A row's content: the label, its description and glyph, the check, the trailing slot (and the room a trailing action floats over). */
+function OptionRow(props: { option: ComboboxOption }) {
+  const option = () => props.option;
+  return (
+    <ListRow
+      label={option().label}
+      description={option().description}
+      descriptionBelow={option().descriptionBelow}
+      icon={option().icon}
+      leading={option().leading}
+      trailing={
+        <If when={option().trailingAction} else={option().trailing}>
+          {option().trailing}
+          <View class="w-3.5" />
+        </If>
+      }
+    />
+  );
+}
+
+/** The line shown while no row is (`emptyText`; `""` shows nothing). */
+function EmptyLine(props: ComboboxPopoverProps) {
+  return (
+    <If when={(props.emptyText ?? "No options match your search.") !== ""}>
+      <UiText size="base" color="foreground-muted" class="px-3 py-2" testID={props.emptyTestID ?? "combobox-empty-text"}>
+        {props.emptyText ?? "No options match your search."}
+      </UiText>
+    </If>
+  );
+}
+
+/**
+ * The popup's content, made on each opening (the popover and the anchored popup): NSH's `Command` over the app's
+ * ranked options (`filterable` off), so the pointer moves the one highlight with the keys. Up, Down, Page Up and
+ * Page Down move it, Return or a press chooses; only the rows in view are made.
+ */
+function ComboboxList(props: ComboboxPopoverProps & { choose: (value: string) => void }) {
   // Read once: each read of a JSX prop builds it again.
   const footer = computed(() => props.footer);
+  const query = signal("");
+  let command: CommandRef | undefined;
+  const items = computed(() =>
+    rankComboboxOptions(props.options, query()).map((option) => ({
+      id: option.value,
+      label: option.label,
+      checked: option.value === props.value,
+      disabled: option.disabled,
+    })),
+  );
+  // Command makes only the rows in view, so the popup cannot size to its widest row: the longest one is drawn
+  // here, unseen and without height, for the popup's width.
+  const widest = computed(() =>
+    props.options.reduce<ComboboxOption | undefined>((best, option) => (best && rowText(best) >= rowText(option) ? best : option), undefined),
+  );
+  const view = (
+    <View class="min-h-0 shrink" testID={props.testID}>
+      <If when={widest()}>
+        {(option) => (
+          <View class="pointer-events-none h-0 overflow-hidden" importantForAccessibility="no-hide-descendants">
+            <View class="px-3 py-2">
+              <OptionRow option={option()} />
+            </View>
+          </View>
+        )}
+      </If>
+      <Command
+        class="min-h-0 shrink"
+        ref={(ref) => (command = ref)}
+        items={items()}
+        filterable={false}
+        searchable={props.searchable !== false}
+        autoFocus
+        query={query()}
+        onQueryChange={(e) => query.set(e.query)}
+        onSelect={(e) => props.choose(e.id)}
+        placeholder={props.searchPlaceholder ?? "Search..."}
+        searchAccessibilityLabel={props.searchAccessibilityLabel ?? props.searchPlaceholder ?? "Search..."}
+        searchBarClass={cx(COMBOBOX_SEARCH_ROW_CLASS, "min-h-[43px]")}
+        searchClass="min-w-0 flex-1 py-3"
+        searchPrefix={<Icon name="search" size={16} color="foreground-muted" />}
+        listClass="min-h-0 shrink py-1"
+        itemClass={cx(COMBOBOX_ITEM_CLASS, props.touchRows && "mx-1 mb-1")}
+        empty={<EmptyLine {...props} />}
+        footer={footer() ? <View class="border-t border-border">{footer()}</View> : undefined}
+        renderItem={(entry) => {
+          const option = props.options.find((candidate) => candidate.value === entry.id)!;
+          return (
+            <View
+              class={cx("relative justify-center", props.touchRows ? layoutClass("min-h", density.rowHeight) : "min-h-9")}
+              testID={option.testID ?? props.optionTestID?.(option.value)}
+            >
+              <View class="px-3 py-2">
+                <OptionRow option={option} />
+              </View>
+              <If when={option.trailingAction}>
+                <View class="absolute top-0 right-0 bottom-0 w-[34px]">{option.trailingAction}</View>
+              </If>
+            </View>
+          );
+        }}
+      />
+    </View>
+  );
+  // A new query highlights the first row and an empty one the chosen row (which is also where it opens); Command
+  // keeps its scroll offset, so the row is brought into view. Both wait for Command to take its new items. With no
+  // search field the keys need the command itself focused.
+  effect(() => {
+    const list = items();
+    const target = query().trim() === "" && list.some((item) => item.checked) ? props.value : list[0]?.id;
+    setTimeout(() => {
+      if (props.searchable === false) command?.focus();
+      if (target != null) command?.highlight(target);
+    }, 0);
+  });
+  return view;
+}
+
+/** What a row's width follows: its label and description. */
+const rowText = (option: ComboboxOption) => option.label.length + (option.description?.length ?? 0);
+
+/**
+ * The dialog's rows (the anchorless picker, and any picker in the compact layout), made on each opening: the
+ * header holds the search (`query`), the rows sit 8 pt in, 4 above and 32 below. `fill`: the compact sheet, whose
+ * rows take the height that shows. The highlight and its keys are the app's here, since Command's search field
+ * cannot sit in a dialog's header.
+ */
+function ComboboxDialogList(props: ComboboxPopoverProps & { choose: (value: string) => void; query: () => string; fill?: boolean }) {
   const hiddenBottom = useSheetHiddenBottom();
-  const ownQuery = signal("");
-  const query = () => (props.inDialog ? props.inDialog.query() : ownQuery());
-  const visible = () => rankComboboxOptions(props.options, query());
+  const visible = () => rankComboboxOptions(props.options, props.query());
   const active = signal(untracked(() => initialComboboxIndex(visible(), "", props.value, props.highlightFirst !== false)));
-  if (props.inDialog) {
-    // The header's search: a new query starts the highlight over at the top.
-    effect(() => {
-      const q = query();
-      untracked(() => {
-        active.set(initialComboboxIndex(visible(), q, props.value, props.highlightFirst !== false));
-        scroll?.scrollTo({ y: 0, animated: false });
-      });
+  // The header's search: a new query starts the highlight over at the top.
+  effect(() => {
+    const q = props.query();
+    untracked(() => {
+      active.set(initialComboboxIndex(visible(), q, props.value, props.highlightFirst !== false));
+      scroll?.scrollTo({ y: 0, animated: false });
     });
-  }
+  });
   // The rows' views by value: the highlighted one is revealed as the arrows move it (the nearest edge, no animation).
   const rowViews = new Map<string, ViewRef>();
   let scroll: ScrollRef | undefined;
@@ -328,25 +437,7 @@ function ComboboxBody(
   });
 
   return (
-    <View class={cx("min-h-0 shrink", props.inDialog && props.inDialog.fill && "flex-1")} testID={props.inDialog ? undefined : props.testID}>
-      <If when={!props.inDialog && props.searchable !== false}>
-        <View class={COMBOBOX_SEARCH_ROW_CLASS}>
-          <Icon name="search" size={16} color="foreground-muted" />
-          <BareInput
-            value={query()}
-            onChange={(e) => {
-              ownQuery.set(e.value);
-              active.set(initialComboboxIndex(visible(), e.value, props.value, props.highlightFirst !== false));
-              scroll?.scrollTo({ y: 0, animated: false });
-            }}
-            placeholder={props.searchPlaceholder ?? "Search..."}
-            accessibilityLabel={props.searchAccessibilityLabel ?? props.searchPlaceholder ?? "Search..."}
-            autoFocus
-            testID={props.searchTestID}
-            class="min-w-0 flex-1 py-3"
-          />
-        </View>
-      </If>
+    <View class={cx("min-h-0 shrink", props.fill && "flex-1")}>
       <Scroll
         ref={(node) => {
           scroll = node;
@@ -354,64 +445,40 @@ function ComboboxBody(
         }}
         keyboardShouldPersistTaps="handled"
         class="min-h-0 shrink"
-        contentClass={props.inDialog ? "px-2 pt-1" : "py-1"}
-        contentStyle={props.inDialog ? { paddingBottom: 32 + hiddenBottom() } : undefined}
+        contentClass="px-2 pt-1"
+        contentStyle={{ paddingBottom: 32 + hiddenBottom() }}
       >
-        <If
-          when={visible().length > 0}
-          else={
-            <If when={(props.emptyText ?? "No options match your search.") !== ""}>
-              <UiText size="base" color="foreground-muted" class="px-3 py-2" testID={props.emptyTestID ?? "combobox-empty-text"}>
-                {props.emptyText ?? "No options match your search."}
-              </UiText>
-            </If>
-          }
-        >
+        <If when={visible().length > 0} else={<EmptyLine {...props} />}>
           <Each of={visible()} key={(option) => option.value}>
             {(item, index) => {
               const option = () => item();
               return (
-              <View
-                ref={(node) => {
-                  if (node) rowViews.set(option().value, node);
-                }}
-                class={option().trailingAction ? "relative" : undefined}
-              >
-                <Pressable
-                  class={cx(props.touchRows ? COMBOBOX_TOUCH_ROW_CLASS : COMBOBOX_ROW_CLASS, ROW_HIGHLIGHT[active() === index() ? "on" : "off"])}
-                  focusRing="inside"
-                  selected={option().value === props.value}
-                  disabled={option().disabled}
-                  accessibilityLabel={option().label}
-                  testID={option().testID ?? props.optionTestID?.(option().value)}
-                  onPress={() => props.choose(option().value)}
+                <View
+                  ref={(node) => {
+                    if (node) rowViews.set(option().value, node);
+                  }}
+                  class={option().trailingAction ? "relative" : undefined}
                 >
-                  <ListRow
-                    label={option().label}
-                    description={option().description}
-                    descriptionBelow={option().descriptionBelow}
-                    icon={option().icon}
-                    leading={option().leading}
-                    trailing={
-                      <If when={option().trailingAction} else={option().trailing}>
-                        {option().trailing}
-                        <View class="w-3.5" />
-                      </If>
-                    }
-                  />
-                </Pressable>
-                <If when={option().trailingAction}>
-                  <View class="absolute top-0 right-0 bottom-0 w-[34px]">{option().trailingAction}</View>
-                </If>
-              </View>
+                  <Pressable
+                    class={cx(props.touchRows ? COMBOBOX_TOUCH_ROW_CLASS : COMBOBOX_ROW_CLASS, ROW_HIGHLIGHT[active() === index() ? "on" : "off"])}
+                    focusRing="inside"
+                    selected={option().value === props.value}
+                    disabled={option().disabled}
+                    accessibilityLabel={option().label}
+                    testID={option().testID ?? props.optionTestID?.(option().value)}
+                    onPress={() => props.choose(option().value)}
+                  >
+                    <OptionRow option={option()} />
+                  </Pressable>
+                  <If when={option().trailingAction}>
+                    <View class="absolute top-0 right-0 bottom-0 w-[34px]">{option().trailingAction}</View>
+                  </If>
+                </View>
               );
             }}
           </Each>
         </If>
       </Scroll>
-      <If when={!props.inDialog && footer()}>
-        <View class="border-t border-border">{footer()}</View>
-      </If>
     </View>
   );
 }

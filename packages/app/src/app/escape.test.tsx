@@ -20,13 +20,12 @@ async function openApp(where: "session" | "settings") {
 }
 
 for (const where of ["session", "settings"] as const) {
-  test(`Escape closes a ui Menu, Popover, Dialog and confirm dialog on ${where}, and only then leaves the page`, async () => {
+  test(`Escape closes a ui Menu, Popover and Dialog on ${where}, and only then leaves the page`, async () => {
     using app = await openApp(where);
     const cases = [
       { open: "id:open-menu", opened: "menu:true", closed: "menu:false" },
       { open: "id:open-popover", opened: "popover:true", closed: "popover:false" },
       { open: "id:open-dialog", opened: "dialog:true", closed: "dialog:false" },
-      { open: "id:open-confirm", opened: "confirm:open", closed: "confirm:false" },
     ];
     for (const c of cases) {
       await app.press(c.open);

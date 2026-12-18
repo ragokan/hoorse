@@ -1,6 +1,7 @@
 // Merged in a test consolidation: each former file keeps its tests under its own describe.
 // Run: nsh test src/features/session/dev/session.entry-b.test.tsx
 import { describe, type App, expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { rowOf } from "../../files/dev/rows";
 import { FOLDERS, fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
@@ -56,17 +57,16 @@ describe("session.archive.test", () => {
     await app.waitFor("id:message-input");
     // The fixture's running child is what the question is for: the message asks about running work only.
     await app.type("id:message-input", "draft");
+    cancelAlerts(app);
     await app.keyboard.press("mod+shift+a");
-    await app.waitFor("id:confirm-dialog");
-    const text = app.texts().join(" ");
+    await alertShown(app);
+    const text = alertTexts(app).join(" ");
     expect(text).toContain("This stops the running work. Archive anyway?");
     expect(text).not.toContain("subagent");
-    await app.press("id:confirm-dialog-cancel");
-    await app.waitUntil(() => !app.shows("id:confirm-dialog"));
     expect(app.shows("id:session-composer")).toBe(true);
+    confirmAlerts(app);
     await app.keyboard.press("mod+shift+a");
-    await app.waitFor("id:confirm-dialog");
-    await app.press("id:confirm-dialog-confirm");
+    await alertShown(app);
     await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
   });
 
@@ -86,7 +86,7 @@ describe("session.archive.test", () => {
     });
     await app.keyboard.press("mod+shift+a");
     await app.waitFor("id:new-workspace-screen", { timeout: 10_000 });
-    expect(app.shows("id:confirm-dialog")).toBe(false);
+    expect(app.dialogs()).toHaveLength(0);
   });
 
   test("History's read-only open keeps the archived session and isn't remembered", async () => {

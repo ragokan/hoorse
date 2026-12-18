@@ -1,6 +1,7 @@
 // Headless tests of the host settings pages over the ext fixtures (no daemon is reached).
 //   nsh test src/features/host-settings/dev/host-settings.test.tsx
 import { expect, open, test } from "nsh/test";
+import { alertMessage, alertShown, alertTexts, cancelAlerts, closeAlerts, confirmAlerts } from "../../../testing/alerts";
 import { BUTTON_HEIGHT, deriveIdentityColorName, dialogCloseHitSlop, IDENTITY_COLOR_NAMES, IDENTITY_FOREGROUND_DARK, slopAtLeast, verticalHitSlop } from "../../../ui";
 
 const ENTRY = "./Entry.tsx";
@@ -72,19 +73,18 @@ test("a host's page: status, the OpenCode service, the daemon card and this devi
   expect(app.count("id:settings-device-host-open-host")).toBe(0);
   for (const label of ["On this device", "On the host", "This Mac"]) expect(texts).not.toContain(label);
   // Daemon restart: confirm, then the card waits for the new worker.
+  cancelAlerts(app);
   await app.press("id:host-page-restart-button");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("This will restart the daemon. The app reconnects automatically.");
-  await app.press("id:confirm-dialog-cancel");
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("This will restart the daemon. The app reconnects automatically.");
 });
 
 test("Escape dismisses a confirmation over Settings before closing Settings", async () => {
   using app = await open(ENTRY, at("hosts"));
   await app.waitFor("id:host-page-restart-button");
+  closeAlerts(app);
   await app.press("id:host-page-restart-button");
-  await app.waitFor("id:confirm-dialog");
-  await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   expect(app.shows("id:settings-device-host-page")).toBe(true);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:settings-device-host-page"));
@@ -109,10 +109,10 @@ test("Projects: the list and Hide; a project's pencil edits it in a popup, with 
   for (const label of ["Aurora", "Signal Lab", "harbor-api"]) expect(texts).toContain(label);
   expect(texts.some((t) => t.startsWith("~/") || t.includes("/code/aurora"))).toBe(true);
   // Hide Signal Lab (hidden, not deleted).
+  confirmAlerts(app);
   await app.press("id:project-hide-prj_lab");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Hide Signal Lab?");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Hide Signal Lab?");
   await app.waitUntil(() => !app.shows("id:project-hide-prj_lab"));
   // The way back: it is listed under Hidden projects, and Show restores it.
   await app.waitFor("id:project-show-prj_lab");
@@ -454,19 +454,18 @@ test("Logs: Clear shown asks first and, with Errors shown, deletes only the erro
   await app.press("id:logs-level-error");
   await app.waitUntil(() => !app.shows("id:problem-row-prb_daemon_2"));
   // Cancel deletes nothing.
+  cancelAlerts(app);
   await app.press("id:logs-clear-all");
-  await app.waitFor("id:confirm-dialog");
+  await alertShown(app);
   // It names the host it clears and the offline one it skips.
-  expect(app.accessibility("id:confirm-dialog-message")?.name).toBe(
+  expect(alertMessage(app)).toBe(
     "Every shown problem on studio is deleted. This can't be undone. Skipped: Build box (offline).",
   );
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitFor("id:confirm-dialog", { state: "gone" });
   expect(app.shows("id:problem-row-prb_daemon_1")).toBe(true);
   // Clear deletes the shown error; the warning the filter hid stays on the host.
+  confirmAlerts(app);
   await app.press("id:logs-clear-all");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("id:problem-row-prb_daemon_1", { state: "gone" });
   await app.press("id:logs-level-all");
   await app.waitFor("id:problem-row-prb_daemon_2");
@@ -551,13 +550,13 @@ async function openPhone(width: number, height: number, page: string) {
   return app;
 }
 
-test("a dialog's Close button stays 32 pt and takes 6 pt of slop a side on touch to reach 44", async () => {
+test("a dialog's Close button (Remove host's) stays 32 pt and takes 6 pt of slop a side on touch to reach 44", async () => {
   for (const [width, height] of [[411, 923], [384, 832]] as const) {
     using app = await openPhone(width, height, "hosts");
-    await app.waitFor("id:host-page-restart-button");
-    await app.press("id:host-page-restart-button");
-    await app.waitFor("id:confirm-dialog-close");
-    const close = app.layout("id:confirm-dialog-close")!;
+    await app.waitFor("id:host-page-remove-host-button");
+    await app.press("id:host-page-remove-host-button");
+    await app.waitFor("id:remove-host-confirm-modal-close");
+    const close = app.layout("id:remove-host-confirm-modal-close")!;
     expect([close.width, close.height]).toEqual([32, 32]);
     const slop = dialogCloseHitSlop("touch");
     expect(slop).toBe(6);
@@ -565,35 +564,13 @@ test("a dialog's Close button stays 32 pt and takes 6 pt of slop a side on touch
     expect(close.height + 2 * slop).toBeGreaterThanOrEqual(44);
   }
   using mac = await open(ENTRY, at("hosts"));
-  await mac.waitFor("id:host-page-restart-button");
-  await mac.press("id:host-page-restart-button");
-  await mac.waitFor("id:confirm-dialog-close");
-  const close = mac.layout("id:confirm-dialog-close")!;
+  await mac.waitFor("id:host-page-remove-host-button");
+  await mac.press("id:host-page-remove-host-button");
+  await mac.waitFor("id:remove-host-confirm-modal-close");
+  const close = mac.layout("id:remove-host-confirm-modal-close")!;
   expect([close.width, close.height]).toEqual([32, 32]);
   expect(dialogCloseHitSlop("pointer")).toBe(0);
   expect(close.width).toBeGreaterThanOrEqual(28);
-});
-
-test("confirm Cancel/Restart keep their 32 pt frame and reach 44 on touch with 6 pt of vertical slop", async () => {
-  for (const [width, height] of [[411, 923], [384, 832]] as const) {
-    using app = await openPhone(width, height, "hosts");
-    await app.waitFor("id:host-page-restart-button");
-    await app.press("id:host-page-restart-button");
-    await app.waitFor("id:confirm-dialog-cancel");
-    for (const id of ["confirm-dialog-cancel", "confirm-dialog-confirm"]) {
-      const button = app.layout(`id:${id}`)!;
-      expect([button.width, button.height]).toEqual([88, 32]);
-      const slop = verticalHitSlop(BUTTON_HEIGHT.sm, "touch");
-      expect(slop).toEqual({ top: 6, bottom: 6 });
-      expect(button.height + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
-    }
-  }
-  using mac = await open(ENTRY, at("hosts"));
-  await mac.waitFor("id:host-page-restart-button");
-  await mac.press("id:host-page-restart-button");
-  await mac.waitFor("id:confirm-dialog-cancel");
-  expect(mac.layout("id:confirm-dialog-cancel")!.height).toBe(32);
-  expect(verticalHitSlop(BUTTON_HEIGHT.sm, "pointer")).toEqual({ top: 0, bottom: 0 });
 });
 
 test("MCP's Select a project keeps its 32 pt trigger and reaches 44 on touch with 6 pt of vertical slop", async () => {

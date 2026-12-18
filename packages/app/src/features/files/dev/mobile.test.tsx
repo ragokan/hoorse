@@ -5,6 +5,7 @@
 //   nsh test src/features/files/dev/mobile.test.tsx
 //   scripts/device-test.sh android src/features/files/dev/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { pressFile, rowOf } from "./rows";
 import { isDeviceOptionRejection } from "../../../testing/device-options";
 
@@ -136,7 +137,7 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   for (const key of ["open-in-zed", "reveal"]) expect(app.shows("id:file-explorer-row-2-" + key)).toBe(false);
 });
 
-test("android phone: Delete in the long-press menu asks in a sheet with the Trash wording, Cancel keeps the file, Move to Trash removes it", async () => {
+test("android phone: Delete in the long-press menu asks in the system alert with the Trash wording, Cancel keeps the file, Move to Trash removes it", async () => {
   using app = await openFiles(PHONE);
   await app.host.send("files.delete-moves-to-trash", { enabled: true });
   const openDelete = async () => {
@@ -144,17 +145,16 @@ test("android phone: Delete in the long-press menu asks in a sheet with the Tras
     await app.waitFor("id:file-explorer-row-4-delete");
     await app.drop();
     await app.press("id:file-explorer-row-4-delete");
-    await app.waitFor("id:confirm-dialog");
+    await alertShown(app);
   };
+  cancelAlerts(app);
   await openDelete();
-  expect(app.texts()).toContain("Move package.json to the Trash?");
-  expect(app.texts()).toContain("You can restore it from the Trash.");
-  expect(app.texts()).toContain("Move to Trash");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  expect(alertTexts(app)).toContain("Move package.json to the Trash?");
+  expect(alertTexts(app)).toContain("You can restore it from the Trash.");
+  expect(alertTexts(app)).toContain("Move to Trash");
   expect(app.shows("label:package.json")).toBe(true);
+  confirmAlerts(app);
   await openDelete();
-  await app.press("id:confirm-dialog-confirm");
   await app.waitUntil(() => !app.shows("label:package.json"));
   await app.waitFor("text:Moved package.json to the Trash");
 });

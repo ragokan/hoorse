@@ -1,11 +1,11 @@
 // The integrated app (dev/FixtureApp.tsx: every feature on the fixture Core) plus
-// probes in the overlay layer: a ui Menu, Popover and Dialog, a `confirmDialog`, a screen-style
+// probes in the overlay layer: a ui Menu, Popover and Dialog, a screen-style
 // Escape binding of its own, and a button that registers an action (the shell re-binds its keys).
 // For src/app/escape.test.tsx: Escape closes overlays before a shell shortcut takes it.
 import { keymap, mount, signal, Text, View } from "nsh";
 import { createFixtureCore } from "../../core/fixtures";
 import { registerFeatures } from "../../features";
-import { Button, confirmDialog, Dialog, Menu, MenuItem, Popover } from "../../ui";
+import { Button, Dialog, Menu, MenuItem, Popover } from "../../ui";
 import { registerAction } from "../actions/registry";
 import { registerOverlay } from "../layout/slots";
 import { route } from "../navigation/router";
@@ -17,7 +17,6 @@ registerFeatures(core);
 const dialogOpen = signal(false);
 const menuOpen = signal(false);
 const popoverOpen = signal(false);
-const confirm = signal("none");
 const ownEscapes = signal(0);
 let unbindOwn: (() => void) | null = null;
 let bumps = 0;
@@ -25,7 +24,7 @@ let bumps = 0;
 registerOverlay(() => (
   <View class="absolute bottom-2 right-2 gap-1 bg-surface1 p-2">
     <Text testID="escape-state">
-      {`route:${route().kind} dialog:${dialogOpen()} menu:${menuOpen()} popover:${popoverOpen()} confirm:${confirm()} own:${ownEscapes()}`}
+      {`route:${route().kind} dialog:${dialogOpen()} menu:${menuOpen()} popover:${popoverOpen()} own:${ownEscapes()}`}
     </Text>
     <Button testID="open-dialog" onPress={() => dialogOpen.set(true)}>
       Open dialog
@@ -45,15 +44,6 @@ registerOverlay(() => (
     >
       <Text>Popover body</Text>
     </Popover>
-    <Button
-      testID="open-confirm"
-      onPress={() => {
-        confirm.set("open");
-        void confirmDialog({ title: "Probe confirm" }).then((ok) => confirm.set(String(ok)));
-      }}
-    >
-      Confirm
-    </Button>
     <Button
       testID="own-escape"
       onPress={() => {

@@ -1,19 +1,19 @@
-import { computed, createAnimatedValue, effect, Easing, type JSX, safeArea, Scroll, signal, untracked, View, windowSize } from "nsh";
-import { Dialog as BaseDialog } from "nsh/base";
+import { computed, createAnimatedValue, Easing, type JSX, safeArea, Scroll, View, windowSize } from "nsh";
+import { AlertDialog, Dialog as BaseDialog } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { MOTION } from "../motion";
 import { UiText } from "../text";
-import { BUTTON_HEIGHT, Button } from "./button";
+import { Button } from "./button";
 import { dismissal } from "./dismiss";
-import { floorSlop, verticalHitSlop } from "./hit-slop";
+import { floorSlop } from "./hit-slop";
 import { controlSizing, type ControlSizing } from "../mobile/sizing";
 import { cx } from "./shared";
 import { isCompact, isNative } from "../../app/platform/form-factor";
 import { useOverlayKeys, type OverlayKeyClaim } from "../../app/input/overlay-keys";
 import { BottomSheet, BottomSheetScroll, DEFAULT_SHEET_SNAP_POINTS, SHEET_BACKDROP_CLASS, SHEET_BACKDROP_OPACITY, type SnapPoint } from "../mobile/bottom-sheet";
 
-/** Dialog widths: the sheet's 520, the confirm dialog's 440 (520 with lists). */
-export const DIALOG_MAX_WIDTH = { default: 520, confirm: 440, confirmWithList: 520 } as const;
+/** Dialog widths: the sheet's 520. */
+export const DIALOG_MAX_WIDTH = { default: 520 } as const;
 
 export interface DialogProps {
   open: boolean;
@@ -383,114 +383,25 @@ export interface ConfirmDialogInput {
   message?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** The confirm button takes the platform's destructive look and place (red on iOS and Android). */
   destructive?: boolean;
-  confirmDisabled?: boolean;
-  /**
-   * The question is about the app, not the page that asked it, so navigating does not cancel it.
-   * Without this the dialog answers "no" when the route changes, so a confirmation never acts on
-   * a page it no longer belongs to.
-   */
-  appWide?: true;
-}
-
-interface ConfirmRequest {
-  id: number;
-  input: ConfirmDialogInput;
-  resolve: (confirmed: boolean) => void;
-  /** The route the question was asked on, fixed when it was asked. Null for an app-wide question. */
-  origin: string | null;
-}
-
-/** The app's confirm queue: requests show one at a time in the ConfirmDialogHost. */
-const confirmQueue = signal<ConfirmRequest[]>([]);
-let nextConfirmId = 1;
-let currentRoutePath: () => string = () => "";
-
-/**
- * How a confirm reads the current route (the router registers it): a request asked on one page is
- * answered "no" when the user leaves it (`setConfirmDialogRoute`). Registered rather than imported, so
- * ui/ stays free of app/.
- */
-export function configureConfirmRoute(next: (() => string) | null): void {
-  currentRoutePath = next ?? (() => "");
 }
 
 /**
- * Asks the user to confirm: resolves `true` for the confirm button, `false` for
- * cancel, Escape or the backdrop. Requests queue; the `ConfirmDialogHost` must be mounted.
+ * Asks the user to confirm in the platform's own alert (NSAlert, UIAlertController, a Material dialog): resolves
+ * `true` for the confirm button, `false` for cancel, Escape, Android's back button or a press outside. The system
+ * keeps its own queue and stands in front of the whole app, so a question stays up when the page behind it changes.
  */
-export function confirmDialog(input: ConfirmDialogInput): Promise<boolean> {
-  return new Promise((resolve) => {
-    // The question's origin is the route now, unless it is app-wide.
-    const origin = input.appWide ? null : untracked(currentRoutePath);
-    confirmQueue.set([...confirmQueue(), { id: nextConfirmId++, input, resolve, origin }]);
+export async function confirmDialog(input: ConfirmDialogInput): Promise<boolean> {
+  const { action } = await AlertDialog.show({
+    title: input.title,
+    description: input.message,
+    actions: [
+      { id: "cancel", label: input.cancelLabel ?? "Cancel", role: "cancel" },
+      { id: "confirm", label: input.confirmLabel ?? "Confirm", role: input.destructive ? "destructive" : "default" },
+    ],
+    closeOnEscape: true,
+    closeOnBackdropPress: true,
   });
-}
-
-/**
- * Answers "no" to every unanswered request whose page the user left, whether its dialog is up or still
- * waiting its turn: a late Confirm must not act on a page it no longer belongs to. App-wide requests
- * (null origin) survive navigation. The ConfirmDialogHost calls it with the route on every navigation.
- */
-export function setConfirmDialogRoute(path: string): void {
-  const stale = untracked(() => confirmQueue().filter((request) => request.origin !== null && request.origin !== path));
-  if (!stale.length) return;
-  confirmQueue.set(untracked(() => confirmQueue().filter((request) => !stale.includes(request))));
-  for (const request of stale) request.resolve(false);
-}
-
-/**
- * Shows queued `confirmDialog` requests one at a time: max width 440, the message `base` at 1.5 line
- * height, Cancel (secondary, sm, min width 88) and Confirm (default or destructive) at the end.
- */
-export function ConfirmDialogHost() {
-  const answer = (id: number, confirmed: boolean) => {
-    const request = confirmQueue().find((r) => r.id === id);
-    confirmQueue.set(confirmQueue().filter((r) => r.id !== id));
-    request?.resolve(confirmed);
-  };
-  // Leaving a request's page cancels it (setConfirmDialogRoute).
-  effect(() => {
-    setConfirmDialogRoute(currentRoutePath());
-  });
-  return (
-    <If when={confirmQueue()[0] ?? null}>
-      {(request) => (
-        <Dialog
-          open
-          onClose={() => answer(request().id, false)}
-          title={request().input.title}
-          maxWidth={DIALOG_MAX_WIDTH.confirm}
-          footerAlign="end"
-          testID="confirm-dialog"
-          footer={
-            <>
-              <Button variant="secondary" size="sm" class="min-w-[88px]" hitSlop={verticalHitSlop(BUTTON_HEIGHT.sm)} testID="confirm-dialog-cancel" onPress={() => answer(request().id, false)}>
-                {request().input.cancelLabel ?? "Cancel"}
-              </Button>
-              <Button
-                variant={request().input.destructive ? "destructive" : "default"}
-                size="sm"
-                class="min-w-[88px]"
-                hitSlop={verticalHitSlop(BUTTON_HEIGHT.sm)}
-                disabled={request().input.confirmDisabled}
-                testID="confirm-dialog-confirm"
-                onPress={() => answer(request().id, true)}
-              >
-                {request().input.confirmLabel ?? "Confirm"}
-              </Button>
-            </>
-          }
-        >
-          <View class="gap-4" testID="confirm-dialog-body">
-            <If when={request().input.message}>
-              <UiText size="base" selectable style={{ lineHeight: undefined }} class="leading-[1.5]" testID="confirm-dialog-message">
-                {request().input.message}
-              </UiText>
-            </If>
-          </View>
-        </Dialog>
-      )}
-    </If>
-  );
+  return action === "confirm";
 }

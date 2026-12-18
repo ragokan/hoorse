@@ -3,6 +3,7 @@
 // bar shown) but nothing may bounce back within it; the clock tick is a steady phase: nothing stable may move.
 //   nsh test src/features/history/dev/flicker-sweep.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { confirmAlerts } from "../../../testing/alerts";
 import { findFlickers, recorder, type SweepProbe } from "../../../testing/frame-sweep";
 import { warmUp } from "../../../testing/warm-up";
 
@@ -67,9 +68,10 @@ test("History: a bulk unarchive removes its rows; the rows above and the search 
   await app.press("id:history-checkbox-ses_fx_archived_done");
   await rec.run(20);
   rec.phase("unarchive", false);
+  // Unarchive asks nothing; an alert, if one came, is confirmed.
+  confirmAlerts(app);
   await app.press("id:history-bulk-unarchive");
   await rec.run(5);
-  if (app.shows("id:confirm-dialog-confirm")) await app.press("id:confirm-dialog-confirm");
   await rec.run(40);
   const flickers = findFlickers(rec.frames, probe, rec.phases);
   report("History bulk unarchive", rec, flickers);

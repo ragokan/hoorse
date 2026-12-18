@@ -1,6 +1,7 @@
 // Headless tests of Trustme's Settings over the fake daemon (dev/daemon.ts): the Trustme list, Profile, Providers &
 // Google, Archived agents (each person's own), and the phone layout. A provider key is typed once and never shown back.
 import { expect, open, test } from "nsh/test";
+import { alertShown, confirmAlerts } from "../../../testing/alerts";
 import { FOLDERS } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { slugOf } from "../format";
@@ -96,9 +97,9 @@ test("Google: the account and the agents that use it; Disconnect asks first, the
   await app.waitFor("id:google-connection", { timeout: 20_000 });
   expect(app.texts()).toContain("alex@example.test");
   expect(app.shows(`id:google-agent-${slugOf(FOLDERS.aurora)}`)).toBe(true);
+  confirmAlerts(app);
   await app.press("id:google-disconnect");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitFor("id:google-none", { timeout: 20_000 });
   expect(hasCall(app, "trustme.google.disconnect")).toBe(true);
   app.dispose();

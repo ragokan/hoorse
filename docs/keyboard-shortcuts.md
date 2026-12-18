@@ -68,7 +68,7 @@ Escape Escape stops a running turn in the active conversation. When an overlay o
 
 Use the shell's overlay-key API (`packages/app/src/app/input/overlay-keys.tsx`). The top painted overlay gets first refusal before ordinary shortcuts. Carry the opener's layer through portals and shared hosts; resolve a global dialog's layer when it opens rather than fixing it at the root. See [overlay keys and focus regions](../packages/app/src/app/README.md#overlay-keys-and-focus-regions).
 
-Non-modal overlays claim only the keys they handle. Dialogs and sheets claim every key, even under an open menu or picker. Use modal claims for confirmations, rename and form dialogs, Add project, the host chooser and the image lightbox so unhandled keys cannot act on the page behind them. An `allowedActions` exception must act on the dialog itself: Cmd+O restarts Add project. If an allowed action uses a chord, its prefix must work under the modal.
+Non-modal overlays claim only the keys they handle. Dialogs and sheets claim every key, even under an open menu or picker. Use modal claims for rename and form dialogs, Add project, the host chooser and the image lightbox so unhandled keys cannot act on the page behind them. A `confirmDialog` is the system's alert and takes the keys itself. An `allowedActions` exception must act on the dialog itself: Cmd+O restarts Add project. If an allowed action uses a chord, its prefix must work under the modal.
 
 Dialogs keep focus inside while open. Hover-only overlays should not move focus. On close, restore focus once the target can receive focus and caret events, unless the closing action already moved it, for example to a new inline editor. For overlays that remain mounted, restore before hover handling resumes.
 

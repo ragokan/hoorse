@@ -2,6 +2,7 @@
 // settings dev entry with a saved registry (it never connects, so nothing is dialed).
 //   nsh test src/features/hosts/dev/routes.test.tsx
 import { expect, open, test } from "nsh/test";
+import { alertMessage, alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 
 const ENTRY = "../../settings/dev/Entry.tsx";
 const WINDOW = { platform: "macos" as const, width: 1200, height: 800 };
@@ -30,17 +31,16 @@ test("a host's page: a backup address moves up, and Remove asks first, then dele
   await app.waitUntil(() => savedBackups()[0] === "100.64.0.2:7011");
   // Remove asks first: Cancel keeps the address.
   await app.press("id:host-route-2-actions");
+  cancelAlerts(app);
   await app.press("id:host-route-2-remove");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.accessibility("id:confirm-dialog-message")?.name).toBe("Remove 100.64.0.1:7011 from Dev box? Its access token is removed too.");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitFor("id:confirm-dialog", { state: "gone" });
+  await alertShown(app);
+  expect(alertMessage(app)).toBe("Remove 100.64.0.1:7011 from Dev box? Its access token is removed too.");
   expect(savedBackups()).toEqual(["100.64.0.2:7011", "100.64.0.1:7011"]);
   // Remove deletes it from the page and the saved host; the other backup stays.
   await app.press("id:host-route-2-actions");
+  confirmAlerts(app);
   await app.press("id:host-route-2-remove");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => app.count("id:host-route-2") === 0);
   await app.waitUntil(() => savedBackups().length === 1);
   expect(savedBackups()).toEqual(["100.64.0.2:7011"]);

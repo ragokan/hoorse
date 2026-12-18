@@ -40,7 +40,7 @@ test("the Hosts button opens the picker above it, start-aligned: local first, ea
   // The Mac picker keeps its pre-touch-rows geometry: 116 tall, rows flush with the popover (no touch margins).
   expect(picker.height).toBe(116);
   expect(rows[0]!.x).toBe(picker.x);
-  expect(app.accessibility("id:sidebar-host-row-local")?.name).toBe("studio");
+  expect(app.accessibility("role:option[studio]")?.name).toBe("studio");
   const texts = app.texts();
   expect(texts.slice(-5)).toEqual(["studio", "127.0.0.1:3737", "Build box", "buildbox.local:3737", "Add host"]);
   // Two hosts: no search row (it shows past 10).

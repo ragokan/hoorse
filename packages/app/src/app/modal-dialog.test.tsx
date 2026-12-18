@@ -27,24 +27,3 @@ test("the open lightbox blocks shell shortcuts", async () => {
   await app.waitUntil(() => state(app).includes("modal:true"));
   expect(state(app)).toContain("mod-b-allowed:false");
 });
-
-test("the mounted confirmation host answers no when navigation leaves the request's page", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.press("id:ask-confirmation");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("answer:null");
-  await app.host.send("dev.modal.leave-page", null);
-  await app.waitFor("text:answer:false");
-  await app.waitFor("id:confirm-dialog", { state: "gone" });
-});
-
-test("queued confirmations show one at a time, in the order they were asked", async () => {
-  using app = await open(ENTRY, WINDOW);
-  await app.waitFor("id:modal-state");
-  await app.host.send("dev.modal.ask-two", null);
-  await app.waitFor("text:First question");
-  expect(app.texts()).not.toContain("Second question");
-  await app.press("id:confirm-dialog-confirm");
-  await app.waitFor("text:Second question");
-  expect(app.texts()).not.toContain("First question");
-});

@@ -103,17 +103,30 @@ test("context menu opens on right click", async () => {
   await app.waitFor("text:last: ctx-remove · sort: recent · wrap: on");
 });
 
-test("confirm dialog resolves true and false", async () => {
+test("confirm dialog is the system alert and resolves true and false", async () => {
   const app = await openGallery("overlays");
+  // The confirm button's text answers true.
+  app.onDialog((dialog) => dialog.buttons[1] ?? null);
   await app.press("id:confirm-open");
-  await app.waitFor("id:confirm-dialog");
-  expect(shows(app, "Delete session?")).toBe(true);
-  await app.press("id:confirm-dialog-confirm");
   await app.waitFor("text:confirm: confirmed");
-  await gone(app, "id:confirm-dialog");
+  expect(app.dialogs()[0]).toMatchObject({
+    title: "Delete session?",
+    message: "This removes the session and its history. It cannot be undone.",
+    buttons: ["Cancel", "Delete"],
+    cancelable: true,
+    sheet: false,
+  });
+  // Cancel, and closing it without a button (Escape, a press outside), answer false.
+  app.onDialog((dialog) => dialog.buttons[0] ?? null);
   await app.press("id:confirm-open");
-  await app.press("id:confirm-dialog-cancel");
   await app.waitFor("text:confirm: cancelled");
+  app.onDialog(() => "Delete");
+  await app.press("id:confirm-open");
+  await app.waitFor("text:confirm: confirmed");
+  app.onDialog(() => null);
+  await app.press("id:confirm-open");
+  await app.waitFor("text:confirm: cancelled");
+  expect(app.dialogs()).toHaveLength(4);
 });
 
 test("toasts show and go after 2200 ms", async () => {
@@ -410,33 +423,34 @@ test("code text takes the code face's weight", async () => {
 
 test("combobox popover: arrows and Return pick, the query ranks, empty line, error footer, Escape", async () => {
   const app = await openGallery("picker-kit");
-  const bg = (id: string) => app.viewStyle(`id:${id}`)?.backgroundColor ?? null;
+  // A row is Command's `role:option`: its background is the highlight, its `checked` the chosen value.
+  const bg = (branch: string) => app.viewStyle(`role:option[${branch}]`)?.backgroundColor ?? null;
   await app.press("id:branch-trigger");
   await app.waitFor("id:branch-option-main");
   // At least 280 wide (border included); the highlight starts on the chosen branch, which has the check.
   expect(app.layout("id:branch-picker")!.width + 2).toBeGreaterThanOrEqual(280);
-  expect(app.accessibility("id:branch-option-feature/retry-jitter")?.selected).toBe(true);
-  expect(bg("branch-option-feature/retry-jitter")).not.toBe(null);
-  expect(bg("branch-option-main")).toBe(null);
+  expect(app.accessibility("role:option[feature/retry-jitter]")?.checked).toBe("true");
+  await app.waitUntil(() => bg("feature/retry-jitter") !== null);
+  expect(bg("main")).toBe(null);
   await app.keyboard.press("down");
-  expect(bg("branch-option-fix/main-crash")).not.toBe(null);
-  expect(bg("branch-option-feature/retry-jitter")).toBe(null);
+  await app.waitUntil(() => bg("fix/main-crash") !== null);
+  expect(bg("feature/retry-jitter")).toBe(null);
   await app.keyboard.press("enter");
   await app.waitFor("text:branch: fix/main-crash · picks: 1 · open: no");
 
   await app.press("id:branch-trigger");
-  await app.type("id:branch-search", "MAIN");
+  await app.type("label:Filter branches...", "MAIN");
   expect(app.shows("id:branch-option-fix/main-crash")).toBe(true);
   expect(app.shows("id:branch-option-release/1.2")).toBe(false);
   await app.keyboard.press("enter");
   await app.waitFor("text:branch: main · picks: 2 · open: no");
 
   await app.press("id:branch-trigger");
-  await app.type("id:branch-search", "zzz");
+  await app.type("label:Filter branches...", "zzz");
   await app.waitFor("id:combobox-empty-text");
   expect(app.texts()).toContain("No branches found.");
   await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:branch-search"));
+  await app.waitUntil(() => !app.shows("label:Filter branches..."));
 
   await app.press("id:branch-toggle-error");
   await app.press("id:branch-trigger");
@@ -460,8 +474,8 @@ test("host filter: a popover (no search) of All hosts and each host, local first
   // All hosts, then the local host, then the rest in order.
   const ys = ["__all_hosts__", "local", "buildbox", "laptop"].map((id) => app.layout(`id:demo-host-filter-item-${id}`)!.y);
   expect([...ys].sort((p, q) => p - q)).toEqual(ys);
-  expect(app.accessibility("id:demo-host-filter-item-__all_hosts__")?.selected).toBe(true);
-  expect(app.accessibility("id:demo-host-filter-item-buildbox")?.selected).toBe(false);
+  expect(app.accessibility("role:option[All hosts]")?.checked).toBe("true");
+  expect(app.accessibility("role:option[Build box]")?.checked).not.toBe("true");
   // Opening it retried the offline host (retryOfflineHosts).
   await app.waitFor("text:laptop retries: 1");
   await app.press("id:demo-host-filter-item-buildbox");
@@ -472,7 +486,7 @@ test("host filter: a popover (no search) of All hosts and each host, local first
   // The chosen row is checked and highlighted first; Down then Return picks the next one (the laptop).
   await app.press("id:demo-host-filter-trigger");
   await app.waitFor("id:demo-host-filter-item-buildbox");
-  expect(app.accessibility("id:demo-host-filter-item-buildbox")?.selected).toBe(true);
+  expect(app.accessibility("role:option[Build box]")?.checked).toBe("true");
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.waitFor("text:host: laptop");

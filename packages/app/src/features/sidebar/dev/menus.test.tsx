@@ -1,6 +1,7 @@
 // Headless tests of the sidebar's menus: the session kebab and context menu.
 //   nsh test src/features/sidebar/dev/menus.test.tsx
 import { expect, open, test } from "nsh/test";
+import { alertShown, alertTexts, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 
 const ENTRY = "./Entry.tsx";
 const WINDOW = { clock: {}, platform: "macos" as const, width: 1200, height: 800 };
@@ -148,25 +149,24 @@ test("archiving a session with subagents and nothing running asks nothing and ar
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
   await app.press("role:menuitem[Archive]");
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
-  expect(app.shows("id:confirm-dialog")).toBe(false);
+  expect(app.dialogs()).toHaveLength(0);
 });
 
 test("archiving a session whose descendant is running asks about the running work; Cancel keeps it, Archive removes the tree", async () => {
   using app = await open(ENTRY, WINDOW);
   await app.waitFor("id:sidebar-session-row-ses_fx_parent");
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
+  cancelAlerts(app);
   await app.press("role:menuitem[Archive]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("This stops the running work. Archive anyway?");
-  expect(app.texts().some((text) => text.includes("subagent"))).toBe(false);
-  await app.press("role:button[Cancel]");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("This stops the running work. Archive anyway?");
+  expect(alertTexts(app).some((text) => text.includes("subagent"))).toBe(false);
   // The optimistic archive hid the row at once; a declined confirmation restores it on the next render.
   await app.waitUntil(() => app.shows("id:sidebar-session-row-ses_fx_parent"));
   await app.rightClick("id:sidebar-session-row-ses_fx_parent");
+  confirmAlerts(app);
   await app.press("role:menuitem[Archive]");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("role:button[Archive]");
+  await alertShown(app);
   await app.waitUntil(() => !app.shows("id:sidebar-session-row-ses_fx_parent"));
 });
 
@@ -305,19 +305,18 @@ test("Remove worktree asks first, says what happens to the folder and its sessio
   await app.waitFor("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
   const texts = app.texts();
   expect(texts.indexOf("Remove worktree…")).toBeLessThan(texts.indexOf("Archive"));
+  cancelAlerts(app);
   await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts()).toContain("Remove worktree?");
-  const message = app.texts().find((text) => text.includes("/Users/demo/code/aurora-worktrees/feature-retry"));
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Remove worktree?");
+  const message = alertTexts(app).find((text) => text.includes("/Users/demo/code/aurora-worktrees/feature-retry"));
   expect(message).toContain("deletes the folder");
   expect(message).toContain("Its sessions stay");
-  await app.press("role:button[Cancel]");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
   expect(calls(app).some((call) => call.method === "DELETE" && call.path === "/api/worktree")).toBe(false);
   await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  confirmAlerts(app);
   await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("role:button[Remove]");
+  await alertShown(app);
   await app.waitUntil(() => calls(app).some((call) => call.method === "DELETE" && call.path === "/api/worktree"));
   expect(calls(app).find((call) => call.method === "DELETE" && call.path === "/api/worktree")?.body).toEqual({
     projectID: "prj_aurora",
@@ -331,12 +330,13 @@ test("a worktree with changes asks again before removing it with force", async (
   using app = await open(ENTRY, { ...WINDOW, storage: { [WORKTREE_DIRTY_KEY]: "true" } });
   await app.waitFor("id:sidebar-session-row-ses_fx_worktree");
   await app.rightClick("id:sidebar-session-row-ses_fx_worktree");
+  confirmAlerts(app);
   await app.press("id:sidebar-workspace-menu-remove-worktree-ses_fx_worktree");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("role:button[Remove]");
-  await app.waitFor("text:Remove anyway?");
-  expect(app.texts().some((text) => text.includes("modified or untracked files"))).toBe(true);
-  await app.press("role:button[Remove anyway]");
+  await alertShown(app);
+  // The second ask is its own alert, answered the same way.
+  await alertShown(app);
+  expect(alertTexts(app)).toContain("Remove anyway?");
+  expect(alertTexts(app).some((text) => text.includes("modified or untracked files"))).toBe(true);
   await app.waitUntil(() => removals(app).some((body) => body.force === true));
   expect(removals(app).map((body) => body.force)).toEqual([false, true]);
   await app.waitFor("text:Worktree removed");
@@ -352,10 +352,10 @@ test("a session in an agent's new worktree offers Remove worktree, and removing 
   await app.rightClick("text:Worktree row check");
   await app.waitFor("text:Copy session ID");
   await app.waitUntil(() => app.texts().includes("Remove worktree…"));
+  confirmAlerts(app);
   await app.press("role:menuitem[Remove worktree…]");
-  await app.waitFor("id:confirm-dialog");
-  expect(app.texts().some((text) => text.includes("/Users/demo/code/aurora-worktrees/row-check"))).toBe(true);
-  await app.press("role:button[Remove]");
+  await alertShown(app);
+  expect(alertTexts(app).some((text) => text.includes("/Users/demo/code/aurora-worktrees/row-check"))).toBe(true);
   await app.waitUntil(() => removals(app).length === 1);
   expect(removals(app)[0]).toEqual({ projectID: "prj_aurora", directory: "/Users/demo/code/aurora-worktrees/row-check", force: false });
 });

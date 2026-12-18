@@ -4,6 +4,7 @@
 // their confirmations, and the row's delete and menu.
 //   nsh test src/features/history/dev/history.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertShown, cancelAlerts, confirmAlerts } from "../../../testing/alerts";
 import { rowActionHitSlop } from "../ui/rows";
 
 const ENTRY = "../../palette/dev/Entry.tsx";
@@ -374,14 +375,13 @@ test("bulk delete asks first; Cancel keeps the sessions, Delete removes them", a
   await openHistory(app);
   await reveal(app, "ses_fx_archived");
   await app.press("id:history-checkbox-ses_fx_archived");
+  cancelAlerts(app);
   await app.press("id:history-bulk-delete");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   expect(summary(app)).toBe(`${TOP_LEVEL} of ${TOTAL} sessions`);
+  confirmAlerts(app);
   await app.press("id:history-bulk-delete");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => summary(app) === `2 of ${TOTAL - 1} sessions`);
   expect(app.shows("id:session-ses_fx_archived")).toBe(false);
 });
@@ -391,15 +391,14 @@ test("the row's delete asks first and removes the session", async () => {
   await openHistory(app);
   await reveal(app, "ses_fx_archived_failed");
   await app.hover("id:session-ses_fx_archived_failed");
+  cancelAlerts(app);
   await app.press("id:history-delete-ses_fx_archived_failed");
-  await app.waitFor("id:confirm-dialog");
-  await app.press("id:confirm-dialog-cancel");
-  await app.waitUntil(() => !app.shows("id:confirm-dialog"));
+  await alertShown(app);
   expect(app.shows("id:session-ses_fx_archived_failed")).toBe(true);
   await app.hover("id:session-ses_fx_archived_failed");
+  confirmAlerts(app);
   await app.press("id:history-delete-ses_fx_archived_failed");
-  await app.waitFor("id:confirm-dialog-confirm");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
   await app.waitUntil(() => !app.shows("id:session-ses_fx_archived_failed"));
 });
 
@@ -468,7 +467,7 @@ async function enterAfterTabs(tabs: number) {
   for (let i = 0; i < tabs; i++) await app.keyboard.press("tab");
   await app.keyboard.press("enter");
   await app.wait(150);
-  return { confirm: app.shows("id:confirm-dialog"), menu: app.shows("role:menu") };
+  return { confirm: app.dialogs().length > 0, menu: app.shows("role:menu") };
 }
 
 test("Tab walks the rows four stops at a time: select, the row, Delete, the menu", async () => {

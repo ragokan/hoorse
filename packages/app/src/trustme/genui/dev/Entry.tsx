@@ -10,7 +10,6 @@
 import { cleanup, effect, host, mount, platform, Scroll, signal, Storage, View } from "nsh";
 import { draftForAttachment } from "../../../features/composer/draft";
 import { AppearanceProvider } from "../../../ui/appearance";
-import { ConfirmDialogHost } from "../../../ui/controls/dialog";
 import { ToastHost } from "../../../ui/controls/toast";
 import { createTimelineViewState, TimelineContext, type TimelineEnvironment } from "../../../features/timeline/view-state";
 import { FakeCallError, createFixtureCore, fixtureTransport } from "../../../core/fixtures";
@@ -139,7 +138,6 @@ mount(() => (
     <View class="flex-1 bg-background">
       <If when={scenario()}>{(name) => <Page name={name()} />}</If>
       <ToastHost />
-      <ConfirmDialogHost />
     </View>
   </AppearanceProvider>
 ));

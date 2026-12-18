@@ -4,6 +4,7 @@
 // geometry on a phone and on the wide layout, and the selected repository every call carries.
 //   nsh test src/features/git/dev/branch.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { alertMessage, alertShown, alertTexts, cancelAlerts, closeAlerts, confirmAlerts } from "../../../testing/alerts";
 import { CALLS_KEY, DISCARD_KEY, SWITCH_KEY } from "./TrackCEntry";
 import { AU, HARBOR } from "./fixture";
 
@@ -483,24 +484,24 @@ test("wide window: the branch sheet is a centred card, not a full-width sheet", 
 test("Track C's registered gitDialogs(): discard confirmation names the paths, confirms only explicitly, and the dirty switch maps every choice", async () => {
   using app = await openPage();
   // Discard: untracked file warns that it will be removed from disk; Cancel resolves false.
+  cancelAlerts(app);
   await app.host.send("git.discard", { root: AU, paths: ["test/jitter.test.ts"], untracked: true });
-  await app.waitFor("id:confirm-dialog");
-  expect(text(app, "confirm-dialog-message")).toBe(
+  await alertShown(app);
+  expect(alertMessage(app)).toBe(
     "Discard changes to test/jitter.test.ts? This untracked file will be removed from disk. This cannot be undone.",
   );
-  expect(app.texts()).toContain("Discard changes?");
-  await app.press("id:confirm-dialog-cancel");
+  expect(alertTexts(app)).toContain("Discard changes?");
   await app.waitUntil(() => app.storage()[DISCARD_KEY] === "false");
   // Several files are listed; Discard resolves true with the destructive button.
+  confirmAlerts(app);
   await app.host.send("git.discard", { root: AU, paths: ["a.ts", "b.ts", "c.ts"], untracked: false });
-  await app.waitFor("id:confirm-dialog");
-  expect(text(app, "confirm-dialog-message")).toBe("Discard changes to a.ts, b.ts, c.ts? This cannot be undone.");
-  await app.press("id:confirm-dialog-confirm");
+  await alertShown(app);
+  expect(alertMessage(app)).toBe("Discard changes to a.ts, b.ts, c.ts? This cannot be undone.");
   await app.waitUntil(() => app.storage()[DISCARD_KEY] === "true");
-  // Escape cancels a discard.
+  // Closing the alert without a button (Escape) cancels a discard.
+  closeAlerts(app);
   await app.host.send("git.discard", { root: AU, paths: ["a.ts"], untracked: false });
-  await app.waitFor("id:confirm-dialog");
-  await app.keyboard.press("escape");
+  await alertShown(app);
   await app.waitUntil(() => app.storage()[DISCARD_KEY] === "false");
   // Dirty switch: Cancel, Stash & switch and Commit & switch all resolve from the registered dialog.
   await app.host.send("git.dirtySwitch", { root: AU, branch: "feature/retry" });

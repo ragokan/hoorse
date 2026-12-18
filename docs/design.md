@@ -62,9 +62,9 @@ Give a pill, chip or row around text a `minHeight`, not a fixed `height`, so it 
 
 ## Pickers and tasks
 
-Use `DropdownMenu` for a small fixed action/value set, `ComboboxPopover` for searchable options and `ContextMenu` for actions on a target ([menus](menus.md)). Use `AdaptiveModalSheet` for a focused task, `FormSheet` for a form with a submit action and `confirmDialog` for imperative confirmation. Do not add a custom modal for these jobs.
+Use `DropdownMenu` for a small fixed action/value set, `ComboboxPopover` for searchable options and `ContextMenu` for actions on a target ([menus](menus.md)). Use `AdaptiveModalSheet` for a focused task, `FormSheet` for a form with a submit action and `confirmDialog` for imperative confirmation (the platform's own alert; a confirmation that needs pending or error state is a `FormDialog`, as Remove host is). Do not add a custom modal for these jobs.
 
-A confirmation belongs to the page that asked. It owns the keyboard while open ([overlay ownership](keyboard-shortcuts.md#overlay-ownership)). The store stamps the route when the request is made, not when its turn comes, and answers "no" to every request of a page the user leaves, shown or still queued, so a late Confirm never acts on another page. Pass `appWide: true` only when the question is about the app, as the desktop quit warning is.
+`confirmDialog` is the system's alert (NSAlert, UIAlertController, a Material dialog), so it is not themed and has no testIDs. The system queues alerts, owns the keyboard and the key focus while one is open, and keeps it up when the page behind it changes: the app does not cancel it on navigation. A caller closes over what it acts on (the session, the file) instead of reading the current page when the answer comes. A destructive question passes `destructive: true` for the system's destructive role.
 
 Follow [forms](forms.md#the-form-model) for editing lifetime and [floating panels](floating-panels.md) for content insets, portals and native presentation. Do not add a second compact gutter around sheet content.
 

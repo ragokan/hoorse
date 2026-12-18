@@ -86,7 +86,7 @@ export function ListRow(props: {
         </If>
       </View>
       <View class="ml-auto flex-row items-center gap-1">
-        <View class="w-4 items-center justify-center opacity-0 group-selected:opacity-100" testID="list-row-check">
+        <View class="w-4 items-center justify-center opacity-0 group-selected:opacity-100 group-checked:opacity-100" testID="list-row-check">
           <Icon name="check" size={16} color="foreground-muted" />
         </View>
         {props.trailing}

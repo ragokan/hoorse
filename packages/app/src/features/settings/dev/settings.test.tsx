@@ -591,8 +591,8 @@ test("the Host group's picker: each host with the connection in use, the active 
   await app.waitFor("id:settings-host-picker-item-local");
   // HostPicker `showActiveConnection`: studio reads its address (its daemon's hostname), Build box its address.
   expect(app.texts().slice(-5)).toEqual(["studio", "127.0.0.1:3737", "Build box", "buildbox.local:3737", "Add host"]);
-  expect(app.accessibility("id:settings-host-picker-item-local")?.selected).toBe(true);
-  expect(app.accessibility("id:settings-host-picker-item-buildbox")?.selected).toBe(false);
+  expect(app.accessibility("role:option[studio]")?.checked).toBe("true");
+  expect(app.accessibility("role:option[Build box]")?.checked).not.toBe("true");
   // No search with a handful of hosts; Add host is a row of its own (no separator in the list).
   expect(app.shows("id:settings-add-host")).toBe(true);
   expect(app.layout("id:settings-host-picker-menu")!.width).toBeGreaterThanOrEqual(238);
