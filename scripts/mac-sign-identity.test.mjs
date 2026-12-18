@@ -67,12 +67,7 @@ test("Hoorse compiler signs and verifies with its permanent identifier and runti
     // The stand-in compiler ran, not the real one: a stand-in that goes unused fails nowhere else.
     expect(await readFile(executable, "utf8")).toBe("fake compiled executable");
     expect(await readFile(launcher, "utf8")).toBe("fake compiled executable");
-    expect(
-      (await readFile(log, "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-    ).toEqual([
+    expect(Bun.JSONL.parse(await readFile(log, "utf8"))).toEqual([
       [
         "--force",
         "--sign",

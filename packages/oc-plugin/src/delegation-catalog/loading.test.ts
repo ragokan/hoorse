@@ -81,10 +81,7 @@ os.execv(${JSON.stringify(selected)},[${JSON.stringify(selected)},*sys.argv[1:]]
           `opencode v${testOpenCodeVersion()}`,
         );
       }
-      const captures = (await Bun.file(snapshot).text())
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line));
+      const captures = Bun.JSONL.parse(await Bun.file(snapshot).text());
       const expected = {
         home: server.root,
         tmpdir: path.join(server.root, "tmp"),

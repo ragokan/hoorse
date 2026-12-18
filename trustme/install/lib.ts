@@ -284,10 +284,6 @@ export function bootstrap(plist: string, env: NodeJS.ProcessEnv = process.env): 
   );
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function waitUntil(
   check: () => boolean,
   timeoutMs: number,
@@ -297,7 +293,7 @@ export async function waitUntil(
   for (;;) {
     if (check()) return true;
     if (Date.now() >= deadline) return false;
-    await sleep(intervalMs);
+    await Bun.sleep(intervalMs);
   }
 }
 

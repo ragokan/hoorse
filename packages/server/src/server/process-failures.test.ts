@@ -186,10 +186,10 @@ describe("daemon process failure capture", () => {
       timeout: 20_000,
     });
     expect(child.status, child.stderr).toBe(1);
-    const records = readFileSync(path.join(home, "daemon.log"), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const records = Bun.JSONL.parse(readFileSync(path.join(home, "daemon.log"), "utf8")) as Record<
+      string,
+      unknown
+    >[];
     const fatal = records.find((record) => record.level === 60);
     expect(fatal).toMatchObject({
       level: 60,

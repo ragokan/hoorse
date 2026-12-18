@@ -1,0 +1,51 @@
+name: Install NSH
+description: >-
+  The pinned NSH v0.10.1 (b799cb0) release tarball: cached, checked against its SHA-256, extracted and put on PATH.
+  Run after actions/checkout.
+
+inputs:
+  target:
+    description: The release asset, `macos-arm64` or `linux-x86_64`.
+    default: macos-arm64
+  key:
+    description: >-
+      The cache key. The default is the macOS app jobs'; the device jobs pass their own, because they also keep NSH's
+      home (`home`).
+    default: ""
+  home:
+    description: '"true" also caches NSH''s home (.cache/nsh-home) with the tarball.'
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Cache NSH v0.10.1 (b799cb0)
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          .cache/nsh-nightly
+          ${{ inputs.home == 'true' && '.cache/nsh-home' || '' }}
+        key: ${{ inputs.key || format('nsh-bin-{0}-{1}-b799cb0-cc5d47a2b914', runner.os, runner.arch) }}
+    - name: Install NSH v0.10.1 (b799cb0)
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        case "$TARGET" in
+          macos-arm64) sha=cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678; check=(shasum -a 256 -c -) ;;
+          linux-x86_64) sha=2db39dbf996459f477d34d7ab95e730ec4af1902965fd0b6cb9ea34bc1a18ed6; check=(sha256sum -c -) ;;
+          *) echo "::error::no NSH release asset for $TARGET"; exit 1 ;;
+        esac
+        if [ ! -x .cache/nsh-nightly/b799cb0/nsh/bin/nsh ]; then
+          mkdir -p .cache/nsh-nightly/b799cb0 .cache/nsh-home
+          tgz=.cache/nsh-nightly/nsh-$TARGET-b799cb0.tar.gz
+          # The sha256 pins the v0.10.1 release tarball.
+          curl -fsSL --retry 3 -o "$tgz" "https://github.com/longbridge/nsh/releases/download/v0.10.1/nsh-$TARGET.tar.gz"
+          echo "$sha  $tgz" | "${check[@]}"
+          tar -xzf "$tgz" -C .cache/nsh-nightly/b799cb0
+        fi
+        version=$(.cache/nsh-nightly/b799cb0/nsh/bin/nsh --version)
+        echo "$version"
+        case "$version" in *b799cb0*) ;; *) echo "unexpected NSH build: $version" >&2; exit 1 ;; esac
+        echo "$GITHUB_WORKSPACE/.cache/nsh-nightly/b799cb0/nsh/bin" >> "$GITHUB_PATH"

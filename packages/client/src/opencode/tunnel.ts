@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 import type {
   OpenCodeBody,
   OpenCodeCallRequest,
@@ -256,10 +257,7 @@ function sendFailure(error: unknown, serverId: string | undefined): OpenCodeCall
     return new OpenCodeCallError("too_large", error.message, context);
   if (error instanceof TraversalError)
     return new OpenCodeCallError("bad_request", error.message, context);
-  return new OpenCodeCallError("connection_lost", messageOf(error), context);
-}
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return new OpenCodeCallError("connection_lost", getErrorMessage(error), context);
 }
 function abortError(signal: AbortSignal): Error {
   if (signal.reason instanceof Error) return signal.reason;

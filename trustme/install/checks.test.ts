@@ -13,15 +13,11 @@ import { join } from "node:path";
 import { startFakeDaemon, type FakeDaemon } from "./test/fakes/fake-daemon";
 import { checkClaudeLauncher, request, runChecks, type ChecksOptions } from "./checks";
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function waitForFile(path: string, timeoutMs = 8000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!existsSync(path)) {
     if (Date.now() > deadline) throw new Error("timed out waiting for " + path);
-    await sleep(50);
+    await Bun.sleep(50);
   }
 }
 

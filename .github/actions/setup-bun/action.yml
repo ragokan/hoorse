@@ -5,6 +5,13 @@ description: >-
   name: it warns, ignores any other file and installs the latest stable Bun, which the repo's lint refuses.
   Run after actions/checkout.
 
+inputs:
+  install-cache:
+    description: >-
+      "true" also restores and saves the Bun install cache (~/.cache/hoorse/bun-install-cache, where bunfig.toml puts it),
+      keyed by the Bun revision and the lockfiles of the root and the app: the app jobs.
+    default: "false"
+
 outputs:
   bun-revision:
     description: The installed Bun revision, as `bun --revision` prints it.
@@ -38,3 +45,10 @@ runs:
           $pattern) ;;
           *) echo "::error::scripts/bun-version.txt names Bun $WANT but this is $have"; exit 1 ;;
         esac
+    - name: Cache bun packages
+      if: inputs.install-cache == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ~/.cache/hoorse/bun-install-cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.bun-revision }}-${{ hashFiles('bun.lock', 'packages/app/bun.lock', 'packages/app/nsh.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.bun-revision }}-

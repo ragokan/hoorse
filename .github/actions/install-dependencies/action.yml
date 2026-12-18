@@ -1,0 +1,35 @@
+name: Install dependencies
+description: >-
+  Installs the cc-proxy deploy key (scripts/ci-private-deps.sh: a no-op without the key, so forks and outside PRs go on
+  anonymously and the jobs that need the private dependency are already skipped), then `bun install --frozen-lockfile`
+  at the root and in packages/app. Run after ./.github/actions/setup-bun.
+
+inputs:
+  deploy-key:
+    description: >-
+      `secrets.CC_PROXY_DEPLOY_KEY`: a composite action cannot read secrets itself. The key is read-only, for the
+      private cc-proxy repository, and is never printed.
+    default: ""
+  app:
+    description: '"false" leaves packages/app out.'
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install the cc-proxy deploy key (no-op without the secret)
+      shell: bash
+      env:
+        CC_PROXY_DEPLOY_KEY: ${{ inputs.deploy-key }}
+      run: scripts/ci-private-deps.sh
+    - name: Install dependencies
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+      run: |
+        set -euo pipefail
+        bun install --frozen-lockfile
+        if [ "$APP" = true ]; then
+          cd packages/app
+          bun install --frozen-lockfile
+        fi

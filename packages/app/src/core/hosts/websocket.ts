@@ -5,6 +5,7 @@
 // transport expects: its writes finish when the network takes them, so the sends wait in a bounded buffer
 // and the transport is woken by the finished write, not by a timer. The web, which has only the browser's
 // WebSocket, leaves a route with headers out.
+import { getErrorMessage } from "@hoorse/protocol/error-utils";
 import { platform } from "nsh";
 import { connect as nshConnect } from "websocket";
 import type { WebSocketFactory } from "../client/daemon-client-transport-types";
@@ -167,7 +168,7 @@ class NativeWebSocket implements BufferEventSocket {
 
   private failed(error: unknown): void {
     if (this.readyState === CLOSED) return;
-    this.emit("error", { type: "error", message: messageOf(error), error });
+    this.emit("error", { type: "error", message: getErrorMessage(error), error });
     this.finish({ code: 1006, reason: "", wasClean: false });
   }
 
@@ -231,7 +232,7 @@ class NativeWebSocket implements BufferEventSocket {
       try {
         listener();
       } catch (error) {
-        console.error("[websocket] listener failed", messageOf(error));
+        console.error("[websocket] listener failed", getErrorMessage(error));
       }
     }
   }
@@ -241,7 +242,7 @@ class NativeWebSocket implements BufferEventSocket {
       try {
         listener(payload);
       } catch (error) {
-        console.error("[websocket] listener failed", messageOf(error));
+        console.error("[websocket] listener failed", getErrorMessage(error));
       }
     }
   }
@@ -253,8 +254,4 @@ function sizeOf(message: string | Uint8Array): number {
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

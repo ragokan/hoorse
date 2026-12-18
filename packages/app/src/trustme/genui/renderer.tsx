@@ -2,6 +2,7 @@
 // the same title) or a show_widget/edit_widget call's latest widget HTML from the session's stored
 // tool calls, then draws it. Loaded lazily by slot.tsx on the first GenUI tool part.
 import { computed, View, type JSX } from "nsh";
+import { isRecord } from "@hoorse/protocol/guards";
 import {
   genuiToolName,
   specOfCall,
@@ -17,9 +18,6 @@ import { RenderSpecCard } from "./components";
 import type { GenuiSlotProps } from "./contract";
 import { requestTick, watchGenuiTicks } from "./ticks";
 import { WidgetCard } from "./WidgetCard";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function parseIds(props: GenuiSlotProps): { messageId: string; partId: string } {
   const marker = ":tool:";
