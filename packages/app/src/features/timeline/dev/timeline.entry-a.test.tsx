@@ -116,11 +116,11 @@ describe("timeline.cards.test", () => {
     // Space toggles the focused checkbox: the first one, TTL.
     await app.keyboard.press("space");
     await app.waitUntil(() => app.enabled("id:question-form-primary-action"));
-    expect(app.accessibility("label:TTL")?.selected).toBe(true);
-    expect(app.accessibility("label:On write")?.selected).toBe(false);
+    expect(String(app.accessibility("label:TTL")?.checked)).toBe("true");
+    expect(String(app.accessibility("label:On write")?.checked)).toBe("false");
     // Space again, on the same focused checkbox, unchecks it.
     await app.keyboard.press("space");
-    await app.waitUntil(() => app.accessibility("label:TTL")?.selected === false);
+    await app.waitUntil(() => String(app.accessibility("label:TTL")?.checked) === "false");
   });
 
   test("a typed answer counts, and Dismiss cancels the question", async () => {

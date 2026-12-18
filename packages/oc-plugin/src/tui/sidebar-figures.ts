@@ -1,31 +1,14 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { SessionContextUsageInfo } from "@opencode/client";
 import { parse } from "jsonc-parser";
 import type { UsageSource } from "../usage-sidebar/rpc";
 
 /** The built-in sidebar section this plugin draws in its place when `cli.json` turns it off. */
 export const CONTEXT_PLUGIN = "opencode.sidebar.context";
 
-interface Tokens {
-  readonly input: number;
-  readonly output: number;
-  readonly reasoning: number;
-  readonly cache: { readonly read: number; readonly write: number };
-}
-/** A session message as the Context section reads it. */
-export interface ContextMessage {
-  readonly id: string;
-  readonly type: string;
-  readonly status?: unknown;
-  readonly tokens?: Tokens;
-  readonly model?: { readonly providerID: string; readonly id: string };
-}
-export interface ContextModel {
-  readonly providerID: string;
-  readonly id: string;
-  readonly limit: { readonly context?: number };
-  readonly cost?: readonly { readonly cache: { readonly read: number; readonly write: number } }[];
-}
+/** What the Context section reads of `experimental.session.contextUsage`. */
+export type ContextUsage = Pick<SessionContextUsageInfo, "window" | "cache">;
 
 export interface ContextFigures {
   readonly tokens: number;
@@ -36,46 +19,20 @@ export interface ContextFigures {
   readonly coldStart: boolean;
 }
 
-const caches = (tokens: Tokens | undefined) =>
-  (tokens?.cache.read ?? 0) > 0 || (tokens?.cache.write ?? 0) > 0;
-
 /**
- * The built-in Context section's figures (OpenCode 2.6.0's `contextUsage`): the tokens of the last
- * assistant message since the last completed compaction and before a staged revert, their share of
- * that model's context window, and that step's prompt-cache hit when the model caches.
+ * The Context section's figures from OpenCode's own `contextUsage`: the last step's tokens (its
+ * prompt plus what it wrote), their share of the model's window, and that step's prompt-cache hit
+ * once the session has read or written the cache.
  */
-export function contextFigures(
-  messages: readonly ContextMessage[],
-  models: readonly ContextModel[] | undefined,
-  revertMessageID: string | undefined,
-): ContextFigures | undefined {
-  const revert = revertMessageID ? messages.findIndex((m) => m.id === revertMessageID) : -1;
-  if (revertMessageID && revert === -1) return undefined;
-  const end = revert === -1 ? messages.length : revert;
-  const compaction = messages.findLastIndex(
-    (m, index) => m.type === "compaction" && m.status === "completed" && index < end,
-  );
-  const last = messages.findLast(
-    (m, index) =>
-      m.type === "assistant" && m.tokens !== undefined && index > compaction && index < end,
-  );
-  if (!last?.tokens) return undefined;
-  const { input, output, reasoning, cache } = last.tokens;
-  const tokens = input + output + reasoning + cache.read + cache.write;
+export function contextFigures({ window, cache }: ContextUsage): ContextFigures | undefined {
+  const tokens = window.measured + window.lastOutput + window.lastReasoning;
   if (tokens <= 0) return undefined;
-  const model = models?.find(
-    (m) => m.providerID === last.model?.providerID && m.id === last.model?.id,
-  );
-  const limit = model?.limit.context;
-  const cached =
-    caches(last.tokens) ||
-    messages.some((m) => m.type === "assistant" && caches(m.tokens)) ||
-    Boolean(model?.cost?.some((tier) => tier.cache.read > 0 || tier.cache.write > 0));
-  const read = Math.max(0, cache.read);
-  const prompt = Math.max(0, input) + read + Math.max(0, cache.write);
+  const read = Math.max(0, cache.last.cacheRead);
+  const prompt = Math.max(0, cache.last.input) + read + Math.max(0, cache.last.cacheWrite);
+  const cached = cache.session.cacheRead > 0 || cache.session.cacheWrite > 0;
   return {
     tokens,
-    percent: limit ? Math.round((tokens / limit) * 100) : undefined,
+    percent: window.limit ? Math.round((tokens / window.limit) * 100) : undefined,
     cacheHitPercent: cached ? hitPercent(read, prompt) : undefined,
     coldStart: cached && prompt > 0 && read === 0,
   };

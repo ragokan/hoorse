@@ -8,71 +8,59 @@ import {
   poolTone,
   usageRows,
   usageTone,
-  type ContextMessage,
+  type ContextUsage,
   type SidebarSource,
   type UsageRow,
 } from "./sidebar-figures";
 
-const tokens = (input: number) => ({
-  input,
-  output: 10,
-  reasoning: 0,
-  cache: { read: 0, write: 0 },
+/** The native answer for a last step of `input` uncached and `read` cached prompt tokens. */
+const usage = (
+  last: { input: number; cacheRead?: number; cacheWrite?: number },
+  session: { cacheRead: number; cacheWrite: number } = { cacheRead: 0, cacheWrite: 0 },
+  window: Partial<ContextUsage["window"]> = {},
+): ContextUsage => ({
+  window: {
+    measured: last.input + (last.cacheRead ?? 0) + (last.cacheWrite ?? 0),
+    limit: 1000,
+    lastOutput: 10,
+    lastReasoning: 0,
+    ...window,
+  },
+  cache: {
+    last: { cacheRead: 0, cacheWrite: 0, ...last },
+    session: { input: 0, ...session },
+    misses: 0,
+  },
 });
-const assistant = (id: string, input: number, providerID = "p"): ContextMessage => ({
-  id,
-  type: "assistant",
-  tokens: tokens(input),
-  model: { providerID, id: "m" },
-});
-const models = [{ providerID: "p", id: "m", limit: { context: 1000 } }];
 
-test("Context counts the last assistant message after a compaction and before a revert", () => {
-  const messages: ContextMessage[] = [
-    assistant("a1", 90),
-    { id: "c1", type: "compaction", status: "completed" },
-    { id: "u1", type: "user" },
-    assistant("a2", 190),
-    { id: "u2", type: "user" },
-    assistant("a3", 490),
-  ];
+test("Context counts the last step's prompt and output against the model's window", () => {
   const uncached = { cacheHitPercent: undefined, coldStart: false };
-  expect(contextFigures(messages, models, undefined)).toEqual({
-    tokens: 500,
-    percent: 50,
-    ...uncached,
-  });
-  expect(contextFigures(messages, models, "u2")).toEqual({ tokens: 200, percent: 20, ...uncached });
-  // Nothing since the compaction, and a revert that is not in the list, read as none.
-  expect(contextFigures(messages, models, "u1")).toBeUndefined();
-  expect(contextFigures(messages, models, "gone")).toBeUndefined();
-  expect(contextFigures([assistant("a", 90, "other")], models, undefined)).toEqual({
-    tokens: 100,
+  expect(contextFigures(usage({ input: 490 }))).toEqual({ tokens: 500, percent: 50, ...uncached });
+  // The reasoning the step wrote counts too, and a model with no known window shows no percent.
+  expect(contextFigures(usage({ input: 90 }, undefined, { lastReasoning: 5, limit: 0 }))).toEqual({
+    tokens: 105,
     percent: undefined,
     ...uncached,
   });
-  expect(contextFigures([assistant("a", -10)], models, undefined)).toBeUndefined();
+  // Nothing measured since the session began or was compacted reads as none.
+  expect(contextFigures(usage({ input: 0 }, undefined, { lastOutput: 0 }))).toBeUndefined();
 });
 
-test("Context shows the last step's cache hit once the model shows it caches, as OpenCode 2.6.0 does", () => {
-  const step = (id: string, input: number, read: number, write = 0): ContextMessage => ({
-    ...assistant(id, input),
-    tokens: { input, output: 10, reasoning: 0, cache: { read, write } },
-  });
-  const hit = (messages: ContextMessage[], list = models) => {
-    const figures = contextFigures(messages, list, undefined);
+test("Context shows the last step's cache hit once the session has used the cache", () => {
+  const hit = (...args: Parameters<typeof usage>) => {
+    const figures = contextFigures(usage(...args));
     return figures && [figures.cacheHitPercent, figures.coldStart];
   };
-  // A cache read or write anywhere in the session, or cache pricing on the model, shows it caches.
-  expect(hit([step("a1", 0, 0, 400), step("a2", 100, 300)])).toEqual([75, false]);
-  expect(hit([step("a1", 0, 0, 400), assistant("a2", 400)])).toEqual([0, true]);
-  const priced = [{ ...models[0]!, cost: [{ cache: { read: 0.1, write: 0 } }] }];
-  expect(hit([assistant("a1", 400)], priced)).toEqual([0, true]);
+  const warm = { cacheRead: 400, cacheWrite: 0 };
+  // A cache read or write anywhere in the session shows it caches.
+  expect(hit({ input: 100, cacheRead: 300 }, warm)).toEqual([75, false]);
+  expect(hit({ input: 400 }, warm)).toEqual([0, true]);
+  expect(hit({ input: 400 }, { cacheRead: 0, cacheWrite: 400 })).toEqual([0, true]);
   // No sign of caching: no line at all.
-  expect(hit([assistant("a1", 400)])).toEqual([undefined, false]);
+  expect(hit({ input: 400 })).toEqual([undefined, false]);
   // Between 99 and 100 keeps one decimal, so a warm cache never reads as 100.
-  expect(hit([step("a1", 1, 999)])).toEqual([99.9, false]);
-  expect(hit([step("a1", 0, 999)])).toEqual([100, false]);
+  expect(hit({ input: 1, cacheRead: 999 }, warm)).toEqual([99.9, false]);
+  expect(hit({ input: 0, cacheRead: 999 }, warm)).toEqual([100, false]);
 });
 
 const line = (row: UsageRow) =>

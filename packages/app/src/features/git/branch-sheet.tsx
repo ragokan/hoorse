@@ -1,22 +1,27 @@
 // Branch button and branch sheet: the toolbar trigger (branch glyph and current branch name, a
 // 28 pt pointer / 44 pt touch control) and the sheet it opens (a bottom sheet on phones, a card on
-// wide windows). The sheet lists the selected repository's local branches in NSH's virtualized
-// List with a search field, the current branch first and checked, and a Create branch flow with
-// validation. Picking another branch switches to it; a dirty-tree refusal asks Commit & switch /
+// wide windows). The sheet lists the selected repository's local branches in NSH's Command (its search
+// field, a virtualized list and the keys: Up and Down move the highlight, Return switches), the current
+// branch first and checked, and a Create branch flow with validation. Picking another branch switches to it; a dirty-tree refusal asks Commit & switch /
 // Stash & switch / Cancel through Track C's dirty-branch dialog and carries out the answer.
 // Every host.git.* call passes `props.selectedRepoRoot()` as its directory, never the session
 // folder, and the sheet's title names the repository.
 
-import { List, computed, effect, resource, signal, untracked, View } from "nsh";
+import { computed, effect, resource, signal, untracked, View } from "nsh";
+import { Command, type CommandItem } from "nsh/base";
 import {
   Alert,
   Button,
+  controlSizing,
+  cx,
   Dialog,
   Icon,
+  lineHeight,
   Pressable,
-  SearchInput,
+  scopedInputWeightClass,
   Spinner,
   TextField,
+  textSize,
   toast,
   UiText,
 } from "../../ui";
@@ -46,6 +51,9 @@ import {
   toolbarRowMinHeight,
   useGitEvents,
 } from "./shared";
+
+/** The id of the row that says the search matched no other branch: not a branch, never chosen. */
+const NO_MATCH_ID = "\u0000no-match";
 
 /** The branch trigger: a quiet toolbar control showing the branch glyph and the current branch name. */
 export function BranchButton(props: BranchButtonProps) {
@@ -170,6 +178,14 @@ export function BranchSheet(props: BranchSheetProps) {
     () => online() && loaded() && rows().some((row) => !row.current) && !visible().some((row) => !row.current),
   );
 
+  /** Command's items: the rows the search leaves, the current one checked and skipped by the keys, as the Pressable rows were disabled. */
+  const items = computed<CommandItem[]>(() => {
+    const busy = state().pending || !online();
+    const list: CommandItem[] = visible().map((row) => ({ id: row.name, label: row.name, checked: row.current, disabled: row.current || busy }));
+    return noMatches() ? [...list, { id: NO_MATCH_ID, label: "No other branches match your search.", disabled: true }] : list;
+  });
+  const subjects = computed(() => new Map(rows().map((row) => [row.name, row.subject])));
+
   const setError = (text: string | null) => state.update((s) => ({ ...s, error: text, pending: false }));
 
   const finish = (text: string) => {
@@ -265,20 +281,6 @@ export function BranchSheet(props: BranchSheetProps) {
       flush
       dismissible={!state().pending}
       testID="git-branch-sheet"
-      search={
-        <If when={!creating()}>
-          <SearchInput
-            variant="sheet"
-            value={state().query}
-            onChange={(event) => state.update((s) => ({ ...s, query: event.value, error: null }))}
-            placeholder="Search branches"
-            accessibilityLabel="Search branches"
-            testID="git-branch-search"
-            autoFocus={false}
-            onEscape={close}
-          />
-        </If>
-      }
       footer={
         <View class="flex-row items-center gap-2">
           <If
@@ -341,60 +343,72 @@ export function BranchSheet(props: BranchSheetProps) {
       <If
         when={creating()}
         else={
-          <View class="min-h-0 flex-1">
-            <If when={loading()}>
-              <View class="flex-row items-center gap-2 px-6 py-4" testID="git-branch-loading">
-                <Spinner size={16} color="foreground-muted" />
-                <UiText size="sm" color="foreground-muted">{"Loading branches..."}</UiText>
-              </View>
-            </If>
-            <If when={failed()}>
-              <View class="gap-2 px-6 py-4">
-                <UiText size="sm" color="destructive-text" role="alert" testID="git-branch-error-state">
-                  {readError() ?? ""}
-                </UiText>
-                <Button variant="outline" size="sm" testID="git-branch-retry" onPress={() => branches.refetch()}>
-                  {"Retry"}
-                </Button>
-              </View>
-            </If>
-            <If when={visible().length > 0}>
-              <List
-                each={visible()}
-                keyExtractor={(branch) => branch.name}
-                estimatedItemSize={56}
-                class="min-h-0 flex-1"
-                testID="git-branch-list"
-                contentStyle={{ paddingBottom: 8 }}
-              >
-                {(branch) => (
-                  <BranchRowView
-                    name={branch().name}
-                    current={branch().current}
-                    subject={branch().subject}
-                    switching={switching}
-                    pending={state().pending}
-                    online={online()}
-                    onPress={() => void switchTo(branch().name)}
-                  />
-                )}
-              </List>
-            </If>
-            <If when={empty()}>
-              <View class="px-6 py-6">
-                <UiText size="sm" color="foreground-muted" testID="git-branch-empty">
-                  {"No branches in this repository yet."}
-                </UiText>
-              </View>
-            </If>
-            <If when={noMatches()}>
-              <View class="px-6 py-4">
-                <UiText size="sm" color="foreground-muted" testID="git-branch-empty">
-                  {"No other branches match your search."}
-                </UiText>
-              </View>
-            </If>
-          </View>
+          <Command
+            items={items()}
+            filterable={false}
+            query={state().query}
+            onQueryChange={({ query }) => state.update((s) => ({ ...s, query, error: null }))}
+            placeholder="Search branches"
+            accessibilityLabel="Branches"
+            searchAccessibilityLabel="Search branches"
+            // A pointer has the keys from the first frame; a phone would raise its keyboard over the sheet.
+            autoFocus={controlSizing() !== "touch"}
+            searchPrefix={<Icon name="search" size={16} color="foreground-muted" />}
+            searchBarClass="flex-row items-center gap-2 border-b border-border px-6 pb-3"
+            searchClass={cx("m-0 min-w-0 flex-1 border-0 bg-transparent p-0 py-2 text-foreground placeholder:text-foreground-muted", textSize.base, lineHeight.base, scopedInputWeightClass())}
+            class="min-h-0 flex-1"
+            listClass="min-h-0 flex-1"
+            // The highlight is the keys' on a pointer; on touch no row is lit while none was touched.
+            itemClass={cx(controlSizing() !== "touch" && "hover:bg-interaction-highlight focus:bg-interaction-highlight", ROW_MIN_HEIGHT_CLASS)}
+            testID="git-branch-list"
+            empty={
+              <>
+                <If when={loading()}>
+                  <View class="flex-row items-center gap-2 px-6 py-4" testID="git-branch-loading">
+                    <Spinner size={16} color="foreground-muted" />
+                    <UiText size="sm" color="foreground-muted">{"Loading branches..."}</UiText>
+                  </View>
+                </If>
+                <If when={failed()}>
+                  <View class="gap-2 px-6 py-4">
+                    <UiText size="sm" color="destructive-text" role="alert" testID="git-branch-error-state">
+                      {readError() ?? ""}
+                    </UiText>
+                    <Button variant="outline" size="sm" testID="git-branch-retry" onPress={() => branches.refetch()}>
+                      {"Retry"}
+                    </Button>
+                  </View>
+                </If>
+                <If when={empty()}>
+                  <View class="px-6 py-6">
+                    <UiText size="sm" color="foreground-muted" testID="git-branch-empty">
+                      {"No branches in this repository yet."}
+                    </UiText>
+                  </View>
+                </If>
+              </>
+            }
+            renderItem={(entry) =>
+              entry.id === NO_MATCH_ID ? (
+                <View class="px-6 py-4">
+                  <UiText size="sm" color="foreground-muted" testID="git-branch-empty">
+                    {"No other branches match your search."}
+                  </UiText>
+                </View>
+              ) : (
+                <BranchRowView
+                  name={entry.id}
+                  current={entry.checked}
+                  subject={subjects().get(entry.id)}
+                  switching={switching}
+                />
+              )
+            }
+            onSelect={({ id }) => {
+              if (id !== NO_MATCH_ID) void switchTo(id);
+            }}
+            onCancel={close}
+          />
         }
       >
         <View class="gap-3 px-6 py-4">
@@ -428,29 +442,14 @@ export function BranchSheet(props: BranchSheetProps) {
   );
 }
 
-function BranchRowView(props: {
-  name: string;
-  current: boolean;
-  subject?: string;
-  switching: () => string | null;
-  pending: boolean;
-  online: boolean;
-  onPress: () => void;
-}) {
+/** A branch's row inside Command: the check or spinner, the name and the last commit's subject, and what the row says. */
+function BranchRowView(props: { name: string; current: boolean; subject?: string; switching: () => string | null }) {
   const isSwitching = () => props.switching() === props.name;
   return (
-    <Pressable
-      role="button"
-      highlight="interaction"
-      class={`flex-row items-center gap-3 px-6 py-3 ${ROW_MIN_HEIGHT_CLASS}`}
-      disabled={props.current || props.pending || !props.online}
+    <View
+      class={`w-full flex-row items-center gap-3 px-6 py-3 ${ROW_MIN_HEIGHT_CLASS}`}
       accessibilityLabel={`${props.name}${props.current ? ", current branch" : ""}`}
-      accessibilityHint={props.current ? "Current branch" : `Switch to ${props.name}`}
       testID={`git-branch-row-${props.name}`}
-      onPress={() => {
-        if (props.current) return;
-        props.onPress();
-      }}
     >
       <View class="w-4 items-center justify-center">
         <If when={isSwitching()}>
@@ -478,6 +477,6 @@ function BranchRowView(props: {
           {"Switching..."}
         </UiText>
       </If>
-    </Pressable>
+    </View>
   );
 }
