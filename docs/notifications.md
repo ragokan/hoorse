@@ -193,8 +193,7 @@ Board's read cache and needs no `gh` setup of its own.
   check cannot tell one person from another there.
 - **When it reads.** Only while a flagged phone token or a fresh desktop exists, every five minutes with
   each timer set after the previous read ends, and no sooner than five minutes after the last read when
-  devices come and go. A heartbeat or a registration wakes it. It skips a read the plugin answers with `gh` not ready,
-  and stops until the daemon restarts when the plugin has no `board.mine`.
+  devices come and go. A heartbeat or a registration wakes it. It skips a read the plugin answers with `gh` not ready.
 - **What is new.** `board-alerts.json` under `HOORSE_HOME` keeps the `ref|reason` pairs of the last
   reading, at most 500. A pair the file lacks alerts; a pair that leaves is forgotten, so the same reason
   alerts again when it returns. A missing file or another `gh` account records the reading without alerting,

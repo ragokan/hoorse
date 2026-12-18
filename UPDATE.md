@@ -675,9 +675,7 @@ Updating the Hoorse binary does not require restarting OpenCode. Moving the live
    open Command Center, type immediately and select a file. For mobile transport changes, verify the
    installed app takes the native encrypted route on-device. [QA](docs/qa.md) owns what to record.
 7. For the Board, check `gh auth status` on each host that serves it (its Project view also needs
-   `gh auth refresh -s read:project`), then open the sidebar's Board row: the project's columns answer. An older plugin or
-   daemon shows "Update Hoorse on this host to use the Board", so the app, daemon and plugin go out as one
-   matched set ([Board](docs/board.md)).
+   `gh auth refresh -s read:project`), then open the sidebar's Board row: the project's columns answer. The app, daemon and plugin go out as one matched set ([Board](docs/board.md)).
 
 For a failed installation, stop only the Hoorse manager and restore its matched app, binary and
 config set. If rollback also changes shared OpenCode or its database, settle native work and verify

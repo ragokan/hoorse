@@ -4,6 +4,13 @@ Read this for the release state and next work. [MEMORY.md](MEMORY.md) owns worki
 [UPDATE.md](UPDATE.md) owns release procedures. Rewrite changed sections when work lands; git
 history keeps earlier states.
 
+## 0.1.5 (unreleased)
+
+The 0.1.5 train removes the shims for hosts and saved data from before 0.1.4 (the `cleanup-fallbacks` branch;
+[changelog](CHANGELOG.md)). `MIN_DAEMON_VERSION` is 0.1.4 and the app, daemon and plugin must be the matched 0.1.5 set.
+Two saved-data readers stay by decision: the saved-host rows this build can't read (hidden, written back unchanged:
+[connected hosts](docs/connected-hosts.md)) and the registry's row-embedded passwords from older builds.
+
 ## 0.1.4 (2026-12-18)
 
 Hoorse 0.1.4 (the app, the daemon, the CLI and Hoorse Beta) was released on 2026-12-18 from Beta 46 on `beta/0.1.4`. Its
