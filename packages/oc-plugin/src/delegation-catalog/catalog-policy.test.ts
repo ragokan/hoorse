@@ -38,13 +38,17 @@ test("native agents and authored overrides survive agent, plugin and Location re
         });
       if (reload === "plugin") await reloadCopiedPlugin(server, plugin);
       if (reload === "location") await server.request("/api/location/reload", { method: "POST" });
-      await waitFor(async () => {
-        const current = await server.request("/api/agent");
-        expect(current.data, `reload=${reload}`).toContainEqual(
-          expect.objectContaining({ id: "general", description: "Authored General" }),
-        );
-        expect(current.data).toContainEqual(expect.objectContaining({ id: "explore" }));
-      });
+      // A Location reload takes more than waitFor's 1s default on a macOS CI runner: this wait failed at reload=location.
+      await waitFor(
+        async () => {
+          const current = await server.request("/api/agent");
+          expect(current.data, `reload=${reload}`).toContainEqual(
+            expect.objectContaining({ id: "general", description: "Authored General" }),
+          );
+          expect(current.data).toContainEqual(expect.objectContaining({ id: "explore" }));
+        },
+        { timeout: 30_000 },
+      );
       const info = await server.request("/api/rpc/test-problems/list", {
         method: "POST",
         body: '{"input":null}',
