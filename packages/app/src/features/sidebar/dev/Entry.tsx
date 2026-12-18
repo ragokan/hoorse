@@ -7,7 +7,7 @@
 // ("many" with its oldest chat running: a live row past the preview), "many-pinned" ("many" with all eleven done chats
 // pinned: a Pinned group past the preview, which folds no row), "never-run" (the fixture plus an empty
 // session: its row says Idle, but Mark as done has no execution boundary to mark),
-// "outdated" (the fixture daemon reports an older version, 0.0.18 unless Storage
+// "links" and "links-300" (sessions with Work links: dev/links-fixture.ts), "outdated" (the fixture daemon reports an older version, 0.0.18 unless Storage
 // "@hoorse:dev/sidebar-daemon-version" says otherwise: the daemon-outdated callout), "outdated-remote"/
 // "outdated-remote-child"/"outdated-remote-archived" (dev/outdated-remote.ts: this Mac current, the
 // remote host outdated; its remembered session live, archived with a live parent, or archived alone:
@@ -20,13 +20,14 @@ import { host, mount, Storage } from "nsh";
 import { HoorseApp, showSidebarCallout } from "../../../app";
 import { coreFromStores, HostStore, SidebarPrefs, type Core, type SessionInfo } from "../../../core";
 import { extFixture, fixtureOpenCodeLimits, fixtureOpenDesignQuota, withExtFixtures } from "../../../core/ext/fixtures";
-import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport, FOLDERS } from "../../../core/fixtures";
+import { buildFixture, createFixtureCore, FakeCallError, FakeLink, FakeTransport, fixtureIds, fixtureLink, fixtureTransport, FOLDERS, type FixtureSnapshot } from "../../../core/fixtures";
 import { registerAddProjectFeature } from "../../add-project";
 import { registerPaletteFeature } from "../../palette";
 import { registerUsageFeature } from "../../usage";
 import { registerSidebarFeature } from "../register";
 import { buildLargeFixture } from "./large-fixture";
 import { outdatedRemoteCore } from "./outdated-remote";
+import { buildLinks300Fixture, buildLinksFixture, workRecord } from "./links-fixture";
 import { projectColourCore } from "../../project-colour/dev/fixture";
 
 export const SCENARIO_KEY = "@hoorse:dev/sidebar-scenario";
@@ -87,6 +88,13 @@ function neverRunCore(): Core {
   return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
 }
 
+/** A local host over `data`. */
+function snapshotCore(data: FixtureSnapshot): Core {
+  const entry = { id: "local", kind: "local" as const, label: "", url: "ws://127.0.0.1:3737/ws" };
+  const store = new HostStore("local", () => entry, new FakeLink(new FakeTransport(data)));
+  return coreFromStores({ stores: [store], sidebar: new SidebarPrefs(), fixture: true });
+}
+
 /** 500+ sessions; a host event adds one more (the list keeps the reader's place). */
 function largeCore(): Core {
   const transport = new FakeTransport(buildLargeFixture());
@@ -106,6 +114,8 @@ function scenarioCore(scenario: string | null, daemonVersion: string | null = nu
   if (scenario === "many-running") return manyCore(true);
   if (scenario === "many-pinned") return manyCore(false, true);
   if (scenario === "large") return largeCore();
+  if (scenario === "links") return snapshotCore(buildLinksFixture());
+  if (scenario === "links-300") return snapshotCore(buildLinks300Fixture());
   if (scenario === "loading") return createFixtureCore({ latencyMs: 600_000, offlineHost: false });
   if (scenario === "empty") return emptyCore();
   if (scenario === "outdated-remote") return outdatedRemoteCore("live");
@@ -210,6 +220,16 @@ void Promise.all([Storage.getItem(SCENARIO_KEY), Storage.getItem(OPENDESIGN_KEY)
     // `message` (no message: they answer again).
     // `app.host.send("dev.sidebar.fail-call", { call: "PATCH /api/…", message })`: the local host's calls to that route
     // fail with `message` (no message: they answer again).
+    // `app.host.send("dev.sidebar.work", { sessionID, links: [[number, kind, title], …] })`: the session's Work record
+    // changes to those links, as the plugin's write announces it (session.metadata.updated).
+    host.on("dev.sidebar.work", (payload) => {
+      const input = payload as { sessionID: string; links: [number, "issue" | "pr", string][] };
+      const transport = fixtureTransport(core);
+      const session = transport.sessions.get(input.sessionID);
+      if (!session) return;
+      const metadata = { ...session.metadata, "opencode-improved.work": workRecord(input.sessionID, input.links) };
+      transport.emit("session.metadata.updated", { sessionID: input.sessionID, metadata });
+    });
     host.on("dev.sidebar.fail-call", (payload) => {
       const input = payload as { call: string; message?: string };
       const failures = fixtureTransport(core).failures;
