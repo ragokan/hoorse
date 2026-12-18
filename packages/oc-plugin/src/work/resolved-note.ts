@@ -3,7 +3,6 @@
 // queued behind a running turn, waking an idle session, an automatic input that never renews Claude's
 // auto-resume budget. An item the agent resolves itself (`needs_user_done`) sends nothing.
 import type { SessionInfo, SessionSyntheticInput } from "@opencode/client";
-import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { automaticInput } from "../runtime/input-provenance";
 import { diagnosticReason } from "../runtime/problems";
@@ -27,7 +26,7 @@ export function resolvedNoteText(title: string): string {
 
 /** One id per item, so a repeat is the same message and never a second one. */
 function noteID(sessionID: string, needID: string): string {
-  const hash = createHash("sha256").update(`needs-resolved/${sessionID}/${needID}`);
+  const hash = new Bun.CryptoHasher("sha256").update(`needs-resolved/${sessionID}/${needID}`);
   return `msg_${hash.digest("hex").slice(0, 26)}`;
 }
 

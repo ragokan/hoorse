@@ -1,7 +1,6 @@
 import type { SessionInfo } from "@opencode/client";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { Effect } from "effect";
-import { isDeepStrictEqual } from "node:util";
 import { locked } from "../runtime/locks.js";
 import { ownService, type OwnServiceClient } from "../runtime/own-service.js";
 import { diagnosticReason } from "../runtime/problems";
@@ -50,7 +49,7 @@ export async function reserveWatchEntries(
     if (
       previous &&
       previous.kind === current.kind &&
-      isDeepStrictEqual(previous.watch ?? [], current.watch)
+      Bun.deepEquals(previous.watch ?? [], current.watch, true)
     )
       continue;
     await index.set({
@@ -119,7 +118,10 @@ export async function writeSessionWork(
     ? applyOpsEach(before, ops)
     : { record: applyOps(before, ops), refused: undefined };
   // A no-op (unknown resolve, unlinked ref, identical re-link) writes nothing and creates no record.
-  if (isDeepStrictEqual(after.links, before.links) && isDeepStrictEqual(after.needs, before.needs))
+  if (
+    Bun.deepEquals(after.links, before.links, true) &&
+    Bun.deepEquals(after.needs, before.needs, true)
+  )
     return { before, after: before, session, ...(refused ? { refused } : {}) };
   // Sets go first: a refusal (work_limit) or other failure propagates with no record written.
   if (storage) await reserveWatchEntries(storage, session.id, before, after);
