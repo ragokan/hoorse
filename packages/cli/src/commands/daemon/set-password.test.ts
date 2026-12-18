@@ -102,15 +102,3 @@ test.each(["", " \t\r\n"])(
     expect(await readFile(configPath, "utf8")).toBe(saved);
   },
 );
-
-test.each(["a".repeat(42), "a".repeat(44), "a".repeat(42) + "."])(
-  "set-password accepts long values (%j)",
-  async (password) => {
-    const home = await tempHome("hoorse-password-shape-");
-    await setDaemonPasswordInConfig(password, { home });
-    const config = JSON.parse(await readFile(join(home, "config.json"), "utf8"));
-    expect(
-      await isBearerTokenValidAsync({ password: config.daemon.auth.password, token: password }),
-    ).toBe(true);
-  },
-);

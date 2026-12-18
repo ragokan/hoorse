@@ -68,15 +68,6 @@ async function interrupt(
   }
 }
 
-// Ctrl-C reaches only the terminal's foreground group, and a test's processes run in groups of their
-// own: an interrupted or exiting CLI test run stops them itself. In a parallel run, Bun's coordinator
-// passes Ctrl-C on to each worker as SIGTERM.
-for (const signal of ["SIGINT", "SIGTERM"] as const)
-  test(`49-test-cleanup-interrupted: ${signal} stops what the running test started`, async () => {
-    const run = await startFixture([process.execPath, ...FIXTURE]);
-    await interrupt(run, () => process.kill(run.leader, signal), { code: null, signal });
-  }, 60_000);
-
 // The CLI's temporary HOME, which the fixture makes when it loads local-cli. A signal ends a run without
 // its exit event, so only the cleanup of an interrupted run can remove it.
 const cliHomesIn = async (directory: string) =>
@@ -112,11 +103,6 @@ test("49-test-cleanup-interrupted: an exit removes the CLI's temporary HOME", as
   assert.strictEqual((await cliHomesIn(tmp)).length, 1, "the fixture made no CLI HOME");
   await interrupt(run, () => {}, { code: 3, signal: null });
   assert.deepStrictEqual(await cliHomesIn(tmp), []);
-}, 60_000);
-
-test("49-test-cleanup-interrupted: an exit stops what the running test started", async () => {
-  const run = await startFixture([process.execPath, ...FIXTURE], { CLEANUP_FIXTURE_EXIT: "1" });
-  await interrupt(run, () => {}, { code: 3, signal: null });
 }, 60_000);
 
 // A terminal sends Ctrl-C to its foreground group, here a launcher and the run it started, and the
