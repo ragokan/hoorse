@@ -20,7 +20,6 @@ import type { HostLink } from "../hosts/connection";
 import { activeConnection, hostName, type ActiveConnection, type HostEntry } from "../hosts/registry";
 import type { EventFrame, EventsTunnelState } from "../transport";
 import {
-  daemonVersionAtLeast,
   HOST_AVAILABILITY_MESSAGES,
   hostAvailability,
   hostRetryAction,
@@ -1207,12 +1206,8 @@ export class HostStore {
     return this.marks()?.rows.get(id)?.pinnedAt ?? null;
   }
 
-  pinMoveSupported(): boolean {
-    return this.pinsSupported() && daemonVersionAtLeast(this.daemonVersion(), "0.1.0");
-  }
-
   async movePin(sessionID: string, pinnedAt: number): Promise<void> {
-    if (!this.pinMoveSupported()) throw new ApiError("This host does not support moving pins.", 400, "unsupported");
+    if (!this.pinsSupported()) throw new ApiError("This host does not support pins.", 400, "unsupported");
     await this.api.applyMark(sessionID, { op: "pin.move", pinnedAt });
   }
 
@@ -3793,10 +3788,6 @@ export class HostStore {
     try {
       folder = await this.api.folderLocation(path);
     } catch (error) {
-      // A daemon from before `location.get` expanded `~` refuses the path as typed when the home
-      // lookup found nothing; the host's message names no way out.
-      if (path.startsWith("~") && errorMessage(error) === "Folders must be absolute, normalized paths")
-        throw new Error("Could not read this host's home folder. Type the full path.");
       if (!isFolderMissingError(error)) throw error;
       folder = null;
     }

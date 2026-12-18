@@ -14,7 +14,7 @@ export function outdatedRemoteCore(variant: OutdatedRemoteVariant): Core {
     "local",
     () => localEntry,
     new FakeLink(new FakeTransport(buildFixture(now), { serverId: "srv_local" }), {
-      version: "0.1.0",
+      version: "0.1.4",
       localServerId: "srv_local",
     }),
   );

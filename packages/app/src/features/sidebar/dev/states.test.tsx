@@ -82,7 +82,7 @@ test("an outdated daemon shows the callout; dismissing hides it, and a later ver
   using app = await open(ENTRY, scenario("outdated"));
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Daemon out of date");
-  expect(app.texts()).toContain("studio runs daemon v0.0.18. This app is v0.1.0.");
+  expect(app.texts()).toContain("studio runs daemon v0.0.18. This app is v0.1.4.");
   expect(app.texts()).toContain("Update the Hoorse binary on that computer, then restart the daemon.");
   expect(app.shows("role:button[Dismiss]")).toBe(true);
   await app.press("id:daemon-outdated-callout-dismiss");
@@ -93,25 +93,25 @@ test("an outdated daemon shows the callout; dismissing hides it, and a later ver
   // The dismissal key names the daemon version: at 0.0.18-beta the callout shows again.
   await app.host.send("dev.sidebar.daemon-version", { version: "0.0.18-beta" });
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("studio runs daemon v0.0.18-beta. This app is v0.1.0.");
+  expect(app.texts()).toContain("studio runs daemon v0.0.18-beta. This app is v0.1.4.");
 });
 
-test("a current daemon (0.1.0) shows no outdated callout", async () => {
+test("a current daemon (0.1.4) shows no outdated callout", async () => {
   using app = await open(ENTRY, {
     ...WINDOW,
-    storage: { "@hoorse:dev/sidebar-scenario": "outdated", "@hoorse:dev/sidebar-daemon-version": "0.1.0" },
+    storage: { "@hoorse:dev/sidebar-scenario": "outdated", "@hoorse:dev/sidebar-daemon-version": "0.1.4" },
   });
   await app.waitFor("id:sidebar-session-row-ses_fx_idle");
   expect(app.shows("id:daemon-outdated-callout")).toBe(false);
 });
 
-test("a 0.1.0-beta.1 daemon is out of date for this 0.1.0 app: the callout names both versions", async () => {
+test("a 0.1.4-beta.1 daemon is out of date for this 0.1.4 app: the callout names both versions", async () => {
   using app = await open(ENTRY, {
     ...WINDOW,
-    storage: { "@hoorse:dev/sidebar-scenario": "outdated", "@hoorse:dev/sidebar-daemon-version": "0.1.0-beta.1" },
+    storage: { "@hoorse:dev/sidebar-scenario": "outdated", "@hoorse:dev/sidebar-daemon-version": "0.1.4-beta.1" },
   });
   await app.waitFor("id:daemon-outdated-callout");
-  expect(app.texts()).toContain("studio runs daemon v0.1.0-beta.1. This app is v0.1.0.");
+  expect(app.texts()).toContain("studio runs daemon v0.1.4-beta.1. This app is v0.1.4.");
 });
 
 test("an outdated daemon's callout shows in the phone drawer (the callout is native)", async () => {
@@ -119,7 +119,7 @@ test("an outdated daemon's callout shows in the phone drawer (the callout is nat
   await app.waitFor("id:launch-cover", { state: "gone" });
   await app.waitFor("id:daemon-outdated-callout");
   expect(app.texts()).toContain("Daemon out of date");
-  expect(app.texts()).toContain("studio runs daemon v0.0.18. This app is v0.1.0.");
+  expect(app.texts()).toContain("studio runs daemon v0.0.18. This app is v0.1.4.");
 });
 
 test("the offline fixture host gets no callout (a disconnected host is expected)", async () => {

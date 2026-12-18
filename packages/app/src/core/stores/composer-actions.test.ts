@@ -221,19 +221,6 @@ describe("Add project", () => {
       expect(await host.openProject("~/code/harbor-api/")).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
       await expect(host.openProject("~/code/nowhere")).rejects.toThrow("This folder no longer exists.");
     });
-
-    test("a daemon that refuses a ~ path (one older than the expansion) gets a message that names the way out", async () => {
-      const { core, host } = await counted(() => "empty");
-      const fake = fixtureTransport(core);
-      const call = fake.call.bind(fake);
-      fake.call = async (input, options) => {
-        if (input.path === "/api/location" && String(input.query?.["location[directory]"]).startsWith("~"))
-          throw Object.assign(new Error("Folders must be absolute, normalized paths"), { code: "bad_request" });
-        return call(input, options);
-      };
-      await expect(host.openProject("~/code/harbor-api")).rejects.toThrow("Could not read this host's home folder. Type the full path.");
-      expect(await host.openProject(FOLDERS.harbor)).toEqual({ directory: FOLDERS.harbor, projectID: "prj_harbor" });
-    });
   });
 
   test("New directory creates it on the host; bad names and missing parents are refused", async () => {

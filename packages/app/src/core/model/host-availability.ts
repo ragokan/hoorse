@@ -143,11 +143,6 @@ function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
   return left.prerelease.length - right.prerelease.length;
 }
 
-/** Whether a daemon's `version` is `minimum` or later (both semver; a prerelease is earlier). False for no known version. */
-export function daemonVersionAtLeast(version: string | null, minimum: string): boolean {
-  return (compareSemver(version, minimum) ?? -1) >= 0;
-}
-
 export function compareSemver(left: string | null, right: string): number | null {
   const a = parseVersion(left);
   const b = parseVersion(right);

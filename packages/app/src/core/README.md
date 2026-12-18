@@ -1191,7 +1191,7 @@ fake.media.set(hash, { mime, data }); fake.tooLargeMedia.add(hash);   // stored 
 fake.git.repo(dir) / fake.git.update(dir, (repo) => …);   // a folder's repository (FakeRepo); update emits filesystem.changed
 fake.git.stage(dir, …) / discard / commit / branches / commits / commitDiff / stash / sync;   // same behavior as the daemon git RPCs, logged in repo.discards / commitMessages / stashes / syncs
 fake.archiveRecovery.add(id);                    // its folder cannot be inspected: archive offers scope "local"
-fake.archiveInspectionExtra[id] = { worktrees: [...] };   // fields merged into its archive inspection
+fake.archiveInspectionExtra[id] = { recovery: {...} };   // fields merged into its archive inspection
 fake.forks; fake.reverts;                        // session.fork / session.revert.stage calls
 fake.messagePageMaxLimit = 50;                   // message pages above 50 fail as the tunnel's too_large
 fake.tooLargeMessages.add(id); fake.oversizeMessages.add(id);   // pages holding it are too_large; the index calls it over 32 MiB
@@ -1328,9 +1328,6 @@ costs about a second of runner build, so related cases live in one file:
   together with the catalog, and `archive` / `unarchive` read it again. Before this, a session
   archived since the last read left the catalog without appearing in the archive, and History lost
   its row (History's `refreshStore` worked around it).
-- **Refusals** (removed since). `inspectArchive` refused an older inspection (worktrees, remote children,
-    or `recovery.unverifiedRemoteRoots`) with the app's "Update <host> to archive this session.". The
-    pinned plugin never sends those lists, so the refusal went with the other old-daemon fallbacks.
   - **Local recovery.** `archive` sends `scope: "local"` for a local inspection.
 
 ## Incomplete or simplified

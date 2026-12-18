@@ -478,7 +478,7 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
     const from = pins.indexOf(node);
     const to = from + (direction === "above" ? -1 : 1);
     const host = (row: SessionNode) => hostsById().get(row.serverId);
-    if (from < 0 || !pins[to] || !host(node)?.pinMoveSupported()) return null;
+    if (from < 0 || !pins[to] || !host(node)?.pinsSupported()) return null;
     const rows = [...pins];
     [rows[from], rows[to]] = [rows[to]!, node];
     let start = to;
@@ -496,8 +496,8 @@ export function createSidebarModel(core: { hosts: Accessor<HostStore[]>; sidebar
           at: high - step * (i + 1),
         }));
       }
-      if (upper && host(upper)?.pinMoveSupported()) start--;
-      else if (lower && host(lower)?.pinMoveSupported()) end++;
+      if (upper && host(upper)?.pinsSupported()) start--;
+      else if (lower && host(lower)?.pinsSupported()) end++;
       else return null;
     }
   }

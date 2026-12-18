@@ -49,8 +49,8 @@ describe("splitPinned", () => {
   });
 });
 
-async function pinned(options: { pins?: { sessionID: string; pinnedAt: number }[]; version?: string } = {}) {
-  const core = createFixtureCore({ now: NOW, streamDelayMs: 1, version: options.version });
+async function pinned(options: { pins?: { sessionID: string; pinnedAt: number }[] } = {}) {
+  const core = createFixtureCore({ now: NOW, streamDelayMs: 1 });
   // The daemon's pins before the host subscribes (the subscription's snapshot reads them after a beat).
   fixtureTransport(core).pins = (options.pins ?? []);
   const host = core.host("local")!;
@@ -159,33 +159,30 @@ describe("session pins", () => {
     expect(transport.pins.length).toBe(MAX_PINS);
   });
 
-  test("Move uses the merged order, even with tied pins on separate hosts and one legacy neighbour", async () => {
+  test("Move uses the merged order, even with tied pins on separate hosts", async () => {
     const hosts = [fixtureIds.idle, fixtureIds.working, fixtureIds.needsAnswer].map((sessionID, i) => {
       const id = "host" + i;
       const transport = new FakeTransport(buildFixture(), { serverId: id });
       transport.pins = [{ sessionID, pinnedAt: 20 }];
       const entry = { id, kind: "local" as const, label: id, url: "ws://127.0.0.1:3737/ws" };
-      const version = sessionID === fixtureIds.working ? "0.1.0-beta.1" : "0.1.0";
-      return { transport, store: new HostStore(id, () => entry, new FakeLink(transport, { version })) };
+      return { transport, store: new HostStore(id, () => entry, new FakeLink(transport)) };
     });
     const core = coreFromStores({ stores: hosts.map(h => h.store), sidebar: new SidebarPrefs(false), fixture: true });
     const sidebar = model(core);
     await until(() => sidebar.pinned().length === 3, "three hosts' pins");
     const [first, middle, last] = sidebar.pinned();
     expect(last!.session.id).toBe(fixtureIds.working);
-    expect(sidebar.canMovePin(last!, "above")).toBe(false);
+    expect(sidebar.canMovePin(last!, "below")).toBe(false);
     expect(sidebar.canMovePin(first!, "above")).toBe(false);
     await sidebar.movePin(middle!, "below");
-    await until(() => ids(sidebar.pinned()).join() === ids([first!, last!, middle!]).join(), "move across the old daemon");
-    expect(hosts[1]!.transport.moveRequests).toEqual([]);
+    await until(() => ids(sidebar.pinned()).join() === ids([first!, last!, middle!]).join(), "move below a tie across hosts");
     await sidebar.movePin(middle!, "above");
     await until(() => ids(sidebar.pinned()).join() === ids([first!, middle!, last!]).join(), "split a tie across hosts");
-    expect(hosts[1]!.transport.moveRequests).toEqual([]);
     core.dispose();
   });
 
   test("a move writes the selected pin's new key and consumes the daemon snapshot", async () => {
-    const { core } = await pinned({ version: "0.1.0", pins: [
+    const { core } = await pinned({ pins: [
       { sessionID: fixtureIds.idle, pinnedAt: 10 },
       { sessionID: fixtureIds.working, pinnedAt: 20 },
       { sessionID: fixtureIds.needsAnswer, pinnedAt: 30 },
@@ -237,6 +234,8 @@ describe("session pins", () => {
     expect(host.doneSupported()).toBe(false);
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
     expect(host.canMarkDone(fixtureIds.idle)).toBe(false);
+    await expect(host.setPin(fixtureIds.idle, true)).rejects.toThrow("This host does not support pins.");
+    await expect(host.markDone(fixtureIds.idle)).rejects.toThrow("This host does not support Mark as done.");
 
     fake.marksSnapshotError = null;
     fake.pins = [{ sessionID: fixtureIds.idle, pinnedAt: 11 }];
@@ -254,23 +253,6 @@ describe("session pins", () => {
     await until(() => !host.doneSupported(), "the refused refresh");
     expect(host.pinsSupported()).toBe(true);
     expect(host.sessionPinnedAt(fixtureIds.idle)).toBe(11);
-  });
-
-  test("a 0.1.0-beta.1 daemon without marks.snapshot keeps the catalog ready, hides Pin and Done, and reads out of date", async () => {
-    const core = createFixtureCore({ version: "0.1.0-beta.1", marksSnapshotError: new Error("Unknown request type: marks.snapshot") });
-    const host = core.host("local")!;
-    const fake = fixtureTransport(core);
-    await until(() => host.phase() === "ready" && fake.marksSnapshotReads >= 1, "the catalog and the refused marks read");
-    expect(host.pinsSupported()).toBe(false);
-    expect(host.doneSupported()).toBe(false);
-    expect(host.sessionPinnedAt(fixtureIds.idle)).toBeNull();
-    expect(host.canMarkDone(fixtureIds.idle)).toBe(false);
-    expect(host.daemonOutdated("0.1.0")?.description).toEqual([
-      "studio runs daemon v0.1.0-beta.1. This app is v0.1.0.",
-      "Update the Hoorse binary on that computer, then restart the daemon.",
-    ]);
-    await expect(host.setPin(fixtureIds.idle, true)).rejects.toThrow("This host does not support pins.");
-    await expect(host.markDone(fixtureIds.idle)).rejects.toThrow("This host does not support Mark as done.");
   });
 
   test("a one-row delta never refetches; a revision gap and an epoch change recover with a snapshot", async () => {
