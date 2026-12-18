@@ -1,55 +1,13 @@
 // The fake `board.avatars` (PLAN-v2 §1.9), as a plugin answers it: a 64 px PNG for each login, except the ones with no image,
 // which answer null, and the ones that are never answered (a read GitHub couldn't make). Bots are never answered. The
 // image is a small identicon (palette PNG, 1 bit) drawn from the login, so each person is told apart in a frame.
+import { encode } from "fast-png";
 import type { BoardAvatar, BoardAvatarsRequest, BoardAvatarsResponse, GhStatus } from "@hoorse/protocol/board";
 
 /** Logins GitHub has no image for: null, so they keep their initial. */
 const NO_IMAGE = new Set(["ines"]);
 /** Logins whose read fails: absent from the answer, so the app asks again later. */
 export const ABSENT_PREFIX = "gone-";
-
-const CRC = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: number[]): number {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = CRC[(c ^ byte) & 255]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-
-function chunk(type: string, data: number[]): number[] {
-  const body = [...type].map((ch) => ch.charCodeAt(0)).concat(data);
-  return [...be32(data.length), ...body, ...be32(crc32(body))];
-}
-
-function adler32(bytes: number[]): number {
-  let a = 1;
-  let b = 0;
-  for (const byte of bytes) {
-    a = (a + byte) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b << 16) | a) >>> 0;
-}
-
-/** A 1-bit palette PNG of `rows` (each row's bytes, 8 pixels to a byte), as one stored deflate block. */
-function png(size: number, rows: number[][], palette: number[]): number[] {
-  const raw = rows.flatMap((row) => [0, ...row]);
-  const len = raw.length;
-  const zlib = [0x78, 0x01, 1, len & 255, len >> 8, ~len & 255, (~len >> 8) & 255, ...raw, ...be32(adler32(raw))];
-  return [
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-    ...chunk("IHDR", [...be32(size), ...be32(size), 1, 3, 0, 0, 0]),
-    ...chunk("PLTE", palette),
-    ...chunk("IDAT", zlib),
-    ...chunk("IEND", []),
-  ];
-}
 
 /** An hsl colour with a fixed saturation and lightness, as rgb bytes. */
 function colour(hue: number): number[] {
@@ -84,7 +42,8 @@ function identicon(login: string): BoardAvatar {
     });
     return Array.from({ length: 8 }, (_, byte) => bits.slice(byte * 8, byte * 8 + 8).reduce<number>((n, bit) => (n << 1) | bit, 0));
   });
-  const bytes = png(64, rows, [240, 240, 240, ...colour(hash % 360)]);
+  const data = Uint8Array.from(rows.flat());
+  const bytes = encode({ width: 64, height: 64, data, depth: 1, channels: 1, palette: [[240, 240, 240], colour(hash % 360)] });
   const avatar = { mime: "image/png", data: btoa(String.fromCharCode(...bytes)) };
   made.set(login, avatar);
   return avatar;
