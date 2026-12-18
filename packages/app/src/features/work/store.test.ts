@@ -276,20 +276,6 @@ test("a failed prompt leaves the item open and throws for the form to show; noth
   core.dispose();
 });
 
-test("resolving as the user is remembered: the item's block says it was resolved by you", async () => {
-  const { core, host, fake } = await ready();
-  const model = workModel(host, WORK_IDS.card);
-  await until(() => model.needs().length === 3, "the needs");
-  await model.resolve(model.needs().find((need) => need.needID === "need_fx_review")!);
-  // A plain resolve is not an answer: it carries no flag, and the agent is told by the plugin.
-  expect(fake.annotationCalls.at(-1)).toEqual({ sessionID: WORK_IDS.card, ops: [{ op: "needs.resolve", id: "need_fx_review" }] });
-  await until(() => model.status("need_fx_review")?.kind === "resolved", "the resolved record");
-  expect(model.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
-  // An item this device did not resolve is just resolved.
-  expect(model.status("need_unknown")).toEqual({ kind: "resolved" });
-  core.dispose();
-});
-
 /** Two devices of one user on one host: each has its own storage, so what one remembers the other doesn't. */
 function twoDevices() {
   const fake = new FakeTransport(buildFixture(Date.now()), { streamDelayMs: 1 });

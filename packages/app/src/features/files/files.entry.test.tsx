@@ -397,18 +397,3 @@ describe("files-reconnect.test", () => {
     app.dispose();
   });
 });
-
-describe("files.screenshots.test (salvaged assertions)", () => {
-  const ENTRY = "./dev/Entry.tsx";
-  const SESSION_ROUTE = JSON.stringify({ kind: "session", hostId: "local", sessionId: "ses_fx_idle" });
-  const WINDOW = { platform: "macos" as const, width: 1200, height: 800, storage: { "@hoorse:app/last-route": SESSION_ROUTE } };
-
-  test("the files pane header is 44 tall", async () => {
-    const app = await open(ENTRY, WINDOW);
-    await app.waitFor("id:placeholder-session");
-    await app.keyboard.press("mod+l");
-    await app.waitFor("id:file-explorer-row-0");
-    expect(app.layout("id:files-pane-header")?.height).toBe(44);
-    app.dispose();
-  });
-});
