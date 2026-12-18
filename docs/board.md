@@ -116,7 +116,7 @@ The Table lays the project's answer out as rows, grouped by Status. Two icon seg
 
 ## Avatars
 
-People are drawn by `BoardAvatar` (`features/board/avatar.tsx`): their GitHub image in a square with radius 6, else their initial, or the bot glyph. Every Board surface draws people through it. The component draws what it is given: the "not me" rule for a card's own mark lives in the caller.
+People are drawn by `BoardAvatar` (`features/board/avatar.tsx`) on NSH's `Avatar`: their GitHub image in a square with radius 6, else their initial, or the bot glyph, which `Avatar` keeps under the image until it has drawn. Every Board surface draws people through it; the Table's people cell is an `AvatarGroup` that shows three and writes `+N`. The component draws what it is given: the "not me" rule for a card's own mark lives in the caller.
 
 **The host fetches the images.** The app never calls GitHub, so nothing on the Board loads from the network by itself ([Markdown renderer](markdown-renderer.md) holds remote images to the same rule). `board.avatars` (`board/avatars.ts`) takes up to 50 logins, reads their URLs in one aliased GraphQL query (1 point), then GETs each image from GitHub's public CDN with no token, eight at a time, and answers base64. The app draws it as a data URI.
 

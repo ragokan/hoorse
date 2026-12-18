@@ -13,7 +13,8 @@ async function start(config: object): Promise<App> {
 
 /** The logins of each `board.avatars` call so far, as the entry prints them. */
 const calls = (app: App): string[][] => JSON.parse(app.texts().find((text) => text.startsWith("[")) ?? "[]");
-const images = (app: App) => app.count("id:board-avatar-image");
+/** How many of the shown people have an image, as the entry counts them: the store's answers the avatars draw over their initials. */
+const images = (app: App) => Number((app.texts().find((text) => text.startsWith("images ")) ?? "images 0").slice(7));
 
 test("the people one tick draws are one call, and their images land over the initials of those with one", async () => {
   using app = await start({ logins: ["Mira", "tomas", "ines", "demo-dev", "mira"] });

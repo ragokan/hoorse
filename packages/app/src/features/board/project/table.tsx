@@ -2,6 +2,7 @@
 // `board.project` answer, under a pinned column header. An issue's pull requests are indented rows under it. A group folds (Done and all-closed groups start folded); Show N
 // more asks for the rest of a group through `expand`, as a column does. Columns drop with the measured width.
 import { computed, List, signal, View, type JSX } from "nsh";
+import { AvatarGroup } from "nsh/base";
 import type { BoardItem, BoardProjectItem, BoardProjectResponse } from "@hoorse/protocol/board";
 import { checksLabel } from "@hoorse/protocol/work";
 import { describeCompactTimeAgo, folderName, nowMinute, projectIdentityKey, useCore } from "../../../core";
@@ -174,24 +175,20 @@ function PeopleCell(props: { entry: BoardProjectItem; login: string | null; size
   // Other people only (U6's rule, as on the cards): the row's tint already says it is yours.
   const people = () => rowPeople(props.entry).filter((login) => !isViewer(login, props.login));
   return (
-    <>
-      <Each of={people().slice(0, MAX_PEOPLE)} key={(login) => login}>
-        {(login) => (
-          <BoardAvatar
-            login={login()}
-            size={AVATAR_SIZE}
-            bot={isBot(login())}
-            small
-            testID={`table-avatar-${login()}`}
-          />
-        )}
-      </Each>
-      <If when={people().length > MAX_PEOPLE}>
+    <AvatarGroup
+      limit={MAX_PEOPLE}
+      total={people().length}
+      class="flex-row items-center gap-1.5"
+      overflow={
         <WorkText size={props.size} color="foreground-muted" style={TABULAR} numberOfLines={1}>
           {`+${people().length - MAX_PEOPLE}`}
         </WorkText>
-      </If>
-    </>
+      }
+    >
+      <Each of={people().slice(0, MAX_PEOPLE)} key={(login) => login}>
+        {(login) => <BoardAvatar login={login()} size={AVATAR_SIZE} bot={isBot(login())} small testID={`table-avatar-${login()}`} />}
+      </Each>
+    </AvatarGroup>
   );
 }
 
