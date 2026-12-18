@@ -71,8 +71,8 @@
         "src/features/timeline/rows/badge-mount-entry.tsx"
       ],
       "project": ["**/*.{ts,tsx,mjs}", "!**/.nsh/**", "!**/target/**", "!**/artifacts/**"],
-      // Binaries the app's scripts call: macOS sips, patch, and the cc compiler wrapper.
-      "ignoreBinaries": ["sips", "patch", "cc"],
+      // The app's scripts call macOS sips.
+      "ignoreBinaries": ["sips"],
       // nsh.json's resolve.alias points @noble/hashes/hmac.js and sha2.js into this install, for the bundled client.
       "ignoreDependencies": ["@noble/hashes"],
       "ignoreExportsUsedInFile": true,
