@@ -3,7 +3,7 @@ import { createClientId, createMessageID } from "./ids";
 import { compareText } from "./collate";
 import { FallbackSegmenter, installIntlFallbacks } from "./intl";
 import { MAX_OPENCODE_RESPONSE_BYTES } from "@hoorse/protocol/opencode/tool-attachment";
-import { OpenCodeApi, errorMessage } from "./api";
+import { OpenCodeApi, errorMessage, type KeptAnswer } from "./api";
 import { FakeTransport, buildFixture, createFixtureCore, fixtureIds, fixtureTransport } from "./fixtures";
 import { loadStoredOriginal } from "./media";
 import { formatTimeOfDay, formatUpdatedAt } from "./time";
@@ -12,7 +12,7 @@ import { BETA_DATA_DIR_NAME, channelOfDataDir } from "./native/app-channel";
 import { readyFixtureCore, until } from "./fixtures/test-helpers";
 import { buildSessionNotification, buildSessionPushNotification, readSessionAttention, sessionAssistantPreview } from "./notifications";
 import { DEMAND_LIMITS, EventHub, REMOVED_SESSIONS_KEPT } from "./events";
-import type { EventDemand, EventFrame, EventsTunnelState, HostTransport } from "./transport";
+import type { EventDemand, EventFrame, EventsTunnelState, HostTransport, OpenCodeCallResult } from "./transport";
 
 describe("createMessageID and client ids", () => {
   describe("createMessageID", () => {
@@ -69,9 +69,19 @@ describe("compareText", () => {
       expect(compareText("e", "é")).toBe(-1);
     });
 
-    test("orders whitespace, punctuation, symbols and digits before letters", () => {
-      const list = ["b", "_", "1", " ", "+", "a"];
-      expect([...list].sort((x, y) => compareText(x, y))).toEqual([" ", "_", "+", "1", "a", "b"]);
+    test("orders whitespace, punctuation and symbols by character code, then digits, then letters", () => {
+      const list = ["b", "_", "1", " ", "+", "a", "-", "$", "~", "."];
+      expect([...list].sort((x, y) => compareText(x, y))).toEqual([" ", "$", "+", "-", ".", "_", "~", "1", "a", "b"]);
+    });
+
+    test("files ø ß æ đ ł ð þ with their base letter, not after z", () => {
+      const sorted = (list: string[]) => [...list].sort((x, y) => compareText(x, y));
+      expect(sorted(["z", "ø", "o", "p"])).toEqual(["o", "ø", "p", "z"]);
+      expect(sorted(["t", "ß", "s"])).toEqual(["s", "ß", "t"]);
+      expect(sorted(["b", "æ", "a"])).toEqual(["a", "æ", "b"]);
+      expect(sorted(["e", "đ", "d"])).toEqual(["d", "đ", "e"]);
+      expect(sorted(["m", "ł", "l"])).toEqual(["l", "ł", "m"]);
+      expect(sorted(["u", "þ", "t"])).toEqual(["t", "þ", "u"]);
     });
 
     test("sorts mixed-case ids as ICU does, not by code unit", () => {
@@ -125,6 +135,42 @@ describe("the Intl.Segmenter fallback", () => {
   });
 });
 
+describe("revalidated reads", () => {
+  test("a kept answer's tag goes with the read and a 304 answers from it; reads outside the list and an older daemon's untagged answers are as before", async () => {
+    const sent: { path: string; headers?: Record<string, string> }[] = [];
+    let reply: OpenCodeCallResult = { status: 200, headers: { etag: '"t1"' }, body: { encoding: "json", data: { output: [{ id: "p1" }] } } };
+    const transport = {
+      call: async (input: { path: string; headers?: Record<string, string> }) => {
+        sent.push({ path: input.path, ...(input.headers ? { headers: input.headers } : {}) });
+        return reply;
+      },
+    } as unknown as HostTransport;
+    const kept = new Map<string, KeptAnswer>();
+    const api = new OpenCodeApi(transport);
+    api.keepAnswers({ load: async (name) => kept.get(name) ?? null, save: (name, answer) => void kept.set(name, answer) });
+
+    // Nothing kept yet: the read asks to be tagged, and the tagged answer is kept.
+    expect(await api.rpc("projects.list", null)).toEqual([{ id: "p1" }]);
+    expect(sent.at(-1)).toEqual({ path: "/api/rpc/opencode-improved/projects.list", headers: { "if-none-match": '""' } });
+    expect([...kept.values()]).toEqual([{ etag: '"t1"', data: { output: [{ id: "p1" }] } }]);
+
+    // Unchanged: a 304 without a body, answered from what was kept.
+    reply = { status: 304, headers: { etag: '"t1"' }, body: { encoding: "empty" } };
+    expect(await api.rpc("projects.list", null)).toEqual([{ id: "p1" }]);
+    expect(sent.at(-1)?.headers).toEqual({ "if-none-match": '"t1"' });
+
+    // A read outside the list asks as before.
+    reply = { status: 200, headers: {}, body: { encoding: "json", data: { output: { live: true } } } };
+    expect(await api.rpc("work.state", { sessionID: "ses_1" })).toEqual({ live: true });
+    expect(sent.at(-1)?.headers).toBeUndefined();
+
+    // An older daemon answers in full and untagged: the answer is used and nothing more is kept.
+    kept.clear();
+    reply = { status: 200, headers: {}, body: { encoding: "json", data: { output: { me: "alex", people: [] } } } };
+    expect(await api.rpc("trustme.people.list", {})).toEqual({ me: "alex", people: [] });
+    expect(kept.size).toBe(0);
+  });
+});
 describe("stored originals", () => {
   test("loadStoredOriginal: a data URI, too large (413, tunnel, over the limit), or failed", async () => {
     const fake = new FakeTransport(buildFixture(Date.now()));

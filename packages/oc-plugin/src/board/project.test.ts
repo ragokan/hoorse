@@ -11,6 +11,7 @@ import {
   syntheticProject,
   type BoardGhData,
 } from "./fixtures";
+import { knownGhStatus } from "./gql";
 import { parseProject, readProject } from "./project";
 import { BOARD, type BoardItem } from "./shared";
 
@@ -41,7 +42,7 @@ const cardIds = (gh: { calls(): { op: string; query: string }[] }) =>
     .filter((call) => call.op === "BoardCards")
     .map((call) => JSON.parse(/nodes\(ids: (\[[^\]]*\])\)/.exec(call.query)![1]!) as string[]);
 
-test("a project is ids by cursor, then its cards by id: 238 items are three pages and five card calls", async () => {
+test("a project is ids by cursor, and its cards by id: 238 items are three pages and ten card calls", async () => {
   const gh = await harness.install(data(projectOf(238)));
   const answer = await readProject(boardDeps(), { project: PROJECT });
   expect(
@@ -54,12 +55,13 @@ test("a project is ids by cursor, then its cards by id: 238 items are three page
     ["100", "acme-co", "1"],
     ["200", "acme-co", "1"],
   ]);
-  // Every page comes before the first card call; the cards are all of the ids once, fifty to a call.
-  const ops = gh.ops();
-  expect(ops.slice(0, 3)).toEqual(["BoardProject", "BoardProject", "BoardProject"]);
-  expect(ops.slice(3)).toEqual(Array(5).fill("BoardCards"));
+  // The cards are all of the ids once, twenty-five to a call.
+  expect(gh.ops().filter((op) => op === "BoardCards")).toHaveLength(10);
   const asked = cardIds(gh);
-  expect(asked.map((ids) => ids.length).toSorted((a, b) => b - a)).toEqual([50, 50, 50, 50, 38]);
+  expect(asked.map((ids) => ids.length).toSorted((a, b) => b - a)).toEqual([
+    ...Array(9).fill(25),
+    13,
+  ]);
   expect(asked.flat().toSorted()).toEqual(
     Array.from({ length: 238 }, (_, index) => `PVTI_${index}`).toSorted(),
   );
@@ -111,13 +113,13 @@ test("expand returns one column whole from the cache, without another gh call", 
   const deps = boardDeps();
   await readProject(deps, { project: PROJECT });
   const expanded = await readProject(deps, { project: PROJECT, expand: "opt_done" });
-  expect(gh.ops()).toHaveLength(8);
+  expect(gh.ops()).toHaveLength(13);
   expect(expanded.items.filter((entry) => entry.option === "opt_done")).toHaveLength(226);
   expect(expanded.items).toHaveLength(12 + 226);
   // The other columns are still cut.
   const again = await readProject(deps, { project: PROJECT, expand: "opt_triage" });
   expect(again.items.filter((entry) => entry.option === "opt_done")).toHaveLength(50);
-  expect(gh.ops()).toHaveLength(8);
+  expect(gh.ops()).toHaveLength(13);
 });
 
 test("a project reads up to 1000 items and says it was cut", async () => {
@@ -301,4 +303,93 @@ test("an item with no content to show is counted in the total and left off the b
   const answer = await readProject(boardDeps(), { project: PROJECT });
   expect(answer.total).toBe(3);
   expect(answer.columns.find((column) => column.option === "opt_done")!.count).toBe(2);
+});
+
+test("a page's cards are asked for as soon as its ids arrive, before the next pages", async () => {
+  const gh = await harness.install(data(projectOf(238)));
+  await readProject(boardDeps(), { project: PROJECT });
+  const ops = gh.ops();
+  // The first page's cards start beside the second page, so they are asked for before the third.
+  const third = ops
+    .map((op, index) => [op, index] as const)
+    .filter(([op]) => op === "BoardProject")[2]![1];
+  expect(ops.indexOf("BoardCards")).toBeLessThan(third);
+  expect(cardIds(gh).flat().toSorted()).toEqual(
+    Array.from({ length: 238 }, (_, index) => `PVTI_${index}`).toSorted(),
+  );
+});
+
+const REUSE = { reuseMs: BOARD.pollMs };
+
+/** Read until `done` holds: a refresh behind an answer lands on its own. */
+async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    const value = await read();
+    if (done(value) || tries > 200) return value;
+    await Bun.sleep(10);
+  }
+}
+
+test("past its minute, a reading is answered at once while a new read runs behind it; the next read gets the new one", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: REUSE });
+  const first = await readProject(deps, { project: PROJECT });
+  expect(gh.ops()).toEqual(["BoardProject", "BoardCards"]);
+  gh.set(data(projectOf(6)));
+  t += BOARD.pollMs;
+  const second = await readProject(deps, { project: PROJECT });
+  // The last reading as it was: five items, read when it was read, not stale.
+  expect(second).toMatchObject({ stale: false, total: 5, fetched: first.fetched });
+  const third = await until(
+    () => readProject(deps, { project: PROJECT }),
+    (answer) => answer.total === 6,
+  );
+  expect(third).toMatchObject({ stale: false, total: 6, fetched: t });
+  expect(gh.ops()).toEqual(["BoardProject", "BoardCards", "BoardProject", "BoardCards"]);
+});
+
+test("a reading more than a poll past its minute is read again before the answer", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: REUSE });
+  await readProject(deps, { project: PROJECT });
+  gh.set(data(projectOf(6)));
+  t += BOARD.cacheMs + BOARD.pollMs;
+  expect(await readProject(deps, { project: PROJECT })).toMatchObject({ total: 6, fetched: t });
+});
+
+test("a failed refresh behind an answer shows on the next read, stale with the error", async () => {
+  const gh = await harness.install(data(projectOf(5)));
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: REUSE });
+  const first = await readProject(deps, { project: PROJECT });
+  gh.set({ ...data(projectOf(5)), down: true });
+  t += BOARD.pollMs;
+  expect(await readProject(deps, { project: PROJECT })).toMatchObject({ stale: false });
+  const stale = await until(
+    () => readProject(deps, { project: PROJECT }),
+    (answer) => answer.stale,
+  );
+  expect(stale).toMatchObject({ stale: true, total: 5, fetched: first.fetched });
+  expect(stale.error).toContain("502");
+});
+
+test("gh's status, once known, answers at once while it is checked again behind it", async () => {
+  let calls = 0;
+  let release: (status: "ok" | "signed-out") => void = () => {};
+  const check = () => {
+    calls++;
+    return new Promise<"ok" | "signed-out">((resolve) => (release = resolve));
+  };
+  const status = knownGhStatus(check);
+  const first = status();
+  release("ok");
+  expect(await first).toBe("ok");
+  // Known: the next call answers without waiting on the check it starts.
+  expect(await status()).toBe("ok");
+  expect(calls).toBe(2);
+  release("signed-out");
+  await Bun.sleep(0);
+  expect(await status()).toBe("signed-out");
 });

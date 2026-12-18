@@ -289,6 +289,62 @@ test("resolving as the user is remembered: the item's block says it was resolved
   core.dispose();
 });
 
+/** Two devices of one user on one host: each has its own storage, so what one remembers the other doesn't. */
+function twoDevices() {
+  const fake = new FakeTransport(buildFixture(Date.now()), { streamDelayMs: 1 });
+  seedWorkFixture(fake);
+  const entry: HostEntry = { id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" };
+  const device = () => new HostStore("local", () => entry, new FakeLink(fake, { status: "online", localServerId: fake.serverId }), { kept: createKeptStore(memoryTailStorage(), "local") });
+  return { fake, phone: device(), mac: device() };
+}
+
+test("a resolve by the user reads \"resolved by you\" on every device, from the record; the answer's text stays on the device that sent it", async () => {
+  const { fake, phone, mac } = twoDevices();
+  try {
+    await until(() => phone.session(WORK_IDS.card) !== undefined && mac.session(WORK_IDS.card) !== undefined, "the seeded card session on both devices");
+    const onPhone = workModel(phone, WORK_IDS.card);
+    const onMac = workModel(mac, WORK_IDS.card);
+    await until(() => onPhone.needs().length === 3 && onMac.needs().length === 3, "the needs on both devices");
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "open", respond: true });
+    await onPhone.resolve(onPhone.needs().find((need) => need.needID === "need_fx_review")!);
+    await onPhone.answer(onPhone.needs().find((need) => need.needID === "need_fx_slug")!, "Done");
+    await until(() => onMac.status("need_fx_review")?.kind === "resolved" && onMac.status("need_fx_slug")?.kind === "resolved", "the record on the Mac");
+    // The Mac pressed nothing: the record says the user resolved both. The answer's words were kept on the phone only.
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onMac.status("need_fx_slug")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onPhone.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+    expect(onPhone.status("need_fx_slug")).toEqual({ kind: "resolved", outcome: { kind: "answered", text: "Done" } });
+    // A device that opens later reads the same from the session's record, with nothing kept.
+    const later = workModel(new HostStore("local", () => ({ id: "local", kind: "local", label: "studio", url: "ws://127.0.0.1:3737/ws" }), new FakeLink(fake, { status: "online", localServerId: fake.serverId }), { kept: createKeptStore(memoryTailStorage(), "local") }), WORK_IDS.card);
+    await until(() => later.record() !== null, "the record on a new device");
+    expect(later.status("need_fx_review")).toEqual({ kind: "resolved", outcome: { kind: "resolved" } });
+  } finally {
+    phone.dispose();
+    mac.dispose();
+  }
+});
+
+test("an item the agent resolved, one an older plugin resolved and one nobody did read just \"resolved\"", async () => {
+  const { fake, phone, mac } = twoDevices();
+  try {
+    await until(() => mac.session(WORK_IDS.card) !== undefined, "the seeded card session");
+    const onMac = workModel(mac, WORK_IDS.card);
+    await until(() => onMac.needs().length === 3, "the needs");
+    const session = mac.session(WORK_IDS.card)!;
+    const work = session.metadata!["opencode-improved.work"] as { needs: { id: string }[]; rev: number };
+    // needs_user_done resolved one (by: agent); an older plugin resolved the other and wrote no list at all.
+    const next = { ...work, rev: work.rev + 1, needs: [], resolved: [{ id: "need_fx_slug", by: "agent" }] };
+    fake.emit("session.metadata.updated", { sessionID: WORK_IDS.card, metadata: { ...session.metadata, "opencode-improved.work": next } });
+    await until(() => onMac.status("need_fx_slug")?.kind === "resolved", "the record");
+    expect(onMac.status("need_fx_slug")).toEqual({ kind: "resolved" });
+    expect(onMac.status("need_fx_review")).toEqual({ kind: "resolved" });
+    expect(onMac.status("need_unknown")).toEqual({ kind: "resolved" });
+  } finally {
+    phone.dispose();
+    mac.dispose();
+  }
+});
+
 test("a viewer can neither resolve nor answer: no buttons, and nothing is sent", async () => {
   const core = createFixtureCore({ offlineHost: false });
   const daemon = withExtFixtures(core).get("local")!.daemon;

@@ -2,7 +2,7 @@
 // need) and a drag takes it to 92 % for a long tree or a diff.
 //   nsh test src/app/panels/sheet-snap-points.test.ts
 import { expect, test } from "nsh/test";
-import { snapPointHeight } from "../../ui/mobile/bottom-sheet";
+import { snapPointHeight } from "../../ui";
 import { SIDE_PANEL_SHEET_SNAP_POINTS } from "./SidePanelSheet";
 
 const heights = (windowHeight: number) => SIDE_PANEL_SHEET_SNAP_POINTS.map((point) => snapPointHeight(point, windowHeight));

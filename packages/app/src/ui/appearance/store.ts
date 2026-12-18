@@ -1,7 +1,7 @@
 // The appearance store: the user's appearance settings, persisted in NSH Storage under
 // `@hoorse:app-settings`, applied with `setTheme`.
 
-import { batch, computed, platform, setTheme, signal, Storage, untracked } from "nsh";
+import { batch, colorScheme, computed, platform, setColorScheme, setTheme, signal, Storage, untracked } from "nsh";
 import { isNative } from "../../app/platform/form-factor";
 import { bindWeightOffset, CODE_WEIGHT_BASE, type CodeWeightName, codeWeightValue } from "../design/weights";
 import {
@@ -22,7 +22,7 @@ import {
   UI_FONT_CHOICES,
 } from "./settings";
 import { BUNDLED_FONTS_SUPPORTED, bundledFontRegistry, registerBundledFont } from "./bundled-fonts";
-import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, type UiStep, type WorkFontSizes } from "./theme";
+import { buildNshTheme, type FontSizes, lineHeightOf, scaleFontSize, scaleWorkFontSize, themeScheme, type UiStep, type WorkFontSizes } from "./theme";
 import {
   DEFAULT_CODE_FONT_LABEL,
   DEFAULT_MONO_FONT_STACK,
@@ -245,6 +245,9 @@ function applyNow() {
   const key = JSON.stringify([s.theme, s.uiFont, s.codeFont, s.uiBaseFontSize, s.contentFontSize, s.codeFontSize, s.workFontSize, s.chatWidth, uiFamily, monoFamily]);
   if (key !== appliedKey) {
     appliedKey = key;
+    // nsh.json says dark, and every Hoorse preset is: only a light theme (Trustme's) moves the scheme, and back.
+    const scheme = themeScheme(s.theme);
+    if (untracked(colorScheme) !== scheme) setColorScheme(scheme);
     setTheme(buildNshTheme({ settings: s, uiFamily, monoFamily, sizeInput: SIZE_INPUT }));
   }
   if (!applied()) applied.set(true);

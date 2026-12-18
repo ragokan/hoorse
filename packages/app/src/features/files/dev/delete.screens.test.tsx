@@ -4,6 +4,7 @@
 //   nsh test --target web src/features/files/dev/delete.screens.test.tsx
 // Saved to artifacts/files-delete/.
 import { type App, open, test } from "nsh/test";
+import { rowOf } from "./rows";
 
 const ENTRY = "./Entry.tsx";
 const ROUTE_KEY = "@hoorse:app/last-route";
@@ -32,11 +33,11 @@ async function closeMenu(app: App) {
 test("desktop: file menu and folder menu", async () => {
   const app = await openFiles();
   await app.host.send("files.delete-moves-to-trash", { enabled: true });
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await shot(app, "file-menu");
   await closeMenu(app);
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   await shot(app, "folder-menu");
   await closeMenu(app);
@@ -46,7 +47,7 @@ test("desktop: file menu and folder menu", async () => {
 test("desktop: the confirm dialog for a file and for a folder, and the permanent wording", async () => {
   const app = await openFiles();
   // A daemon without a Trash command keeps the permanent wording.
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -55,7 +56,7 @@ test("desktop: the confirm dialog for a file and for a folder, and the permanent
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
 
   await app.host.send("files.delete-moves-to-trash", { enabled: true });
-  await app.rightClick("label:package.json");
+  await app.rightClick(rowOf(app, "package.json"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");
@@ -63,7 +64,7 @@ test("desktop: the confirm dialog for a file and for a folder, and the permanent
   await app.press("id:confirm-dialog-cancel");
   await app.waitUntil(() => !app.shows("id:confirm-dialog"));
 
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   await app.press("role:menuitem[Delete]");
   await app.waitFor("id:confirm-dialog");

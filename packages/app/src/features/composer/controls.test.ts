@@ -1,7 +1,7 @@
 // sessionAgentControls held pick: the shown-selection rule for the session controls.
 // This composer's in-flight pick stays shown over an external switch; the first time the
 // session shows the pick it settles (sticky), and after that the session's value wins.
-import { signal } from "nsh";
+import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
 import { newSessionAgentControls, sessionAgentControls } from "./controls";
 
@@ -254,4 +254,44 @@ test("the launcher drops a remembered model absent from the catalog, whatever th
     expect(controls.model.selectedModel()).toEqual({ providerID: "opendesign", id: "deepseek-v4.1-flash" });
     expect(controls.choice().model).toEqual({ providerID: "opendesign", id: "deepseek-v4.1-flash" });
   }
+});
+// The host's catalog is one signal that every session's event writes. A toolbar that reads its session through a plain
+// function starts over, and rebuilds its pills and its menus' options, for every one of them, whichever session it
+// came from.
+test("an update to another session leaves the shown selection as it was, so nothing that reads it runs again", async () => {
+  const catalog = signal(0);
+  const record = { id: "ses_x", agent: "build", model: { providerID: "p", id: "alpha" }, location: { directory: "/repo" } };
+  const host = {
+    session: () => {
+      catalog();
+      return record;
+    },
+    catalog: () => null,
+    setModel: async () => {},
+    setAgent: async () => {},
+    setPermissions: async () => {},
+    refreshSessionNow: async () => {},
+  } as never;
+  const controls = sessionAgentControls({
+    host: () => host,
+    sessionId: "ses_x",
+    disabled: () => false,
+    onError: (message) => {
+      throw new Error(message);
+    },
+  });
+  let runs = 0;
+  effect(() => {
+    runs++;
+    controls.model.selectedModel();
+    controls.model.selectedAgent();
+    controls.model.modelLabel();
+    controls.model.thinking();
+    controls.model.permission();
+  });
+  expect(runs).toBe(1);
+  catalog.set(1);
+  catalog.set(2);
+  await until(() => catalog() === 2, "the catalog's writes");
+  expect(runs).toBe(1);
 });

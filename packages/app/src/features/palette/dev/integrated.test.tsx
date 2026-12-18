@@ -7,6 +7,7 @@
 //   nsh test src/features/palette/dev/integrated.test.tsx
 
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile } from "../../files/dev/rows";
 import { warmUp } from "../../../testing/warm-up";
 import { commandCenterTabHitSlop } from "../ui/CommandCenter";
 
@@ -234,7 +235,7 @@ test("folder rows follow the focused panel tab: Copy file path with a file tab, 
   // A file tab opened and pressed in the panel: the panel has the focus, and its file is the one to copy.
   await app.keyboard.press("mod+shift+e");
   await app.waitFor("id:file-explorer-pane");
-  await app.press("label:README.md");
+  await pressFile(app, "README.md");
   await app.waitFor("role:tab[README.md]");
   await runFromPalette(app, "copy file path", "folder:tab:copy-file-path");
   await app.waitUntil(() => app.clipboard() === "README.md");

@@ -16,7 +16,7 @@ const port = Number(flag("port", "0"));
 const registration = flag("registration", "");
 const ready = flag("ready", "");
 const home = flag("home", "/tmp/fake-trustme-home");
-const version = flag("version", "2.5.1");
+const version = flag("version", "2.6.1");
 const [ocPlugin, trustmePlugin] = flag(
   "plugins",
   "/live/oc-plugin,/checkout/trustme/opencode-plugin",

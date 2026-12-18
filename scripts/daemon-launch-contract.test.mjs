@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import {
+  existsSync,
   lstatSync,
   mkdtempSync,
   mkdirSync,
@@ -13,7 +13,9 @@ import {
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { startDevDaemon } from "../test-utils/dev-daemon";
 import { runGroup } from "../test-utils/process-groups";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -213,29 +215,7 @@ test(
   async () => {
     const home = mkdtempSync(join(tmpdir(), "hoorse-empty-dev-"));
     assert.deepEqual(readdirSync(home), []);
-    const child = spawn("bun", [join(repoRoot, "packages/server/scripts/dev-runner.ts")], {
-      cwd: join(repoRoot, "packages/server"),
-      env: {
-        ...process.env,
-        HOORSE_HOME: home,
-        XDG_CONFIG_HOME: join(home, "xdg-config"),
-        XDG_DATA_HOME: join(home, "xdg-data"),
-        XDG_STATE_HOME: join(home, "xdg-state"),
-        XDG_CACHE_HOME: join(home, "xdg-cache"),
-        HOORSE_LISTEN: "127.0.0.1:0",
-        HOORSE_NODE_ENV: "development",
-      },
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    child.stdout.on("data", (data) => {
-      output += String(data);
-    });
-    child.stderr.on("data", (data) => {
-      output += String(data);
-    });
-    const exited = new Promise((resolve) => child.once("close", resolve));
+    const { child, output: read } = await startDevDaemon(repoRoot, home);
     try {
       let listen;
       const deadline = Date.now() + 60_000;
@@ -246,26 +226,61 @@ test(
           /* Startup has not written its lock yet. */
         }
         if (listen && !listen.endsWith(":0")) break;
-        if (child.exitCode !== null) throw new Error(output);
+        if (child.owner.exitCode !== null) throw new Error(read());
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.match(listen ?? "", /^127\.0\.0\.1:[1-9]\d*$/, output);
+      assert.match(listen ?? "", /^127\.0\.0\.1:[1-9]\d*$/, read());
       assert.ok(![6868, 6869, 3737].includes(Number(listen.split(":")[1])));
       const response = await fetch(`http://${listen}/api/health`);
       assert.equal(response.status, 200);
       assert.equal((await response.json()).status, "ok");
     } finally {
-      if (child.exitCode === null) {
+      await child.stop();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "the dev daemon a test starts ends within seconds when its runner is SIGKILLed",
+  { timeout: 90_000 },
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), "hoorse-empty-dev-"));
+    const helper = pathToFileURL(join(repoRoot, "test-utils/dev-daemon.ts")).href;
+    const runner = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { startDevDaemon } from ${JSON.stringify(helper)}; const d = await startDevDaemon(${JSON.stringify(repoRoot)}, ${JSON.stringify(home)}); process.stdout.write(d.child.pid + "\\n"); setInterval(() => {}, 1000);`,
+      ],
+      { stdout: "pipe", stderr: "inherit" },
+    );
+    let pid = 0;
+    try {
+      pid = Number(new TextDecoder().decode((await runner.stdout.getReader().read()).value).trim());
+      assert.ok(pid > 1);
+      // The daemon is up, so the group has the runner and the daemon.
+      for (let i = 0; i < 2400 && !existsSync(join(home, "hoorse.pid")); i++)
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.ok(existsSync(join(home, "hoorse.pid")));
+      runner.kill("SIGKILL");
+      await runner.exited;
+      const gone = () => {
         try {
-          process.kill(-child.pid, "SIGTERM");
-        } catch {}
-      }
-      const force = setTimeout(() => {
+          process.kill(-pid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      };
+      for (let i = 0; i < 1200 && !gone(); i++)
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.ok(gone(), "the runner's group is still alive 30 s after its test runner was killed");
+    } finally {
+      if (pid > 1)
         try {
-          process.kill(-child.pid, "SIGKILL");
+          process.kill(-pid, "SIGKILL");
         } catch {}
-      }, 5_000);
-      await exited.finally(() => clearTimeout(force));
       rmSync(home, { recursive: true, force: true });
     }
   },

@@ -2,7 +2,7 @@
 // RelativeTimeFormat, ListFormat and Collator, but no Segmenter or PluralRules. A protocol module
 // that builds an `Intl.Segmenter` when it loads throws on import,
 // so core installs a fallback Segmenter before importing such a module (see notifications.ts; the
-// barrel imports this file first). Sorting uses `compareText` (collate.ts), not the Collator: see its header.
+// barrel imports this file first). Sorting uses `compareText` (collate.ts), over the Collator.
 // No protocol module core imports uses PluralRules.
 //
 // The fallback follows UAX #29 for the cases that matter here: CR LF, combining marks, emoji

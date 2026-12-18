@@ -210,6 +210,9 @@ export class NativeCallDiagnostics {
     payload: OpenCodeCallResponse["payload"],
     timing: Omit<NativeCallTiming, "requestId" | "status" | "errorCode">,
   ) {
+    // A host with no OpenCode Console answers the limits 503 every time, which is normal there. The
+    // bridge says once when that changes; the call is neither a fault nor a slow request to retain.
+    if (timing.operation === "experimental.usage.limits" && payload.status === 503) return;
     const data = payload.body?.encoding === "json" ? payload.body.data : null;
     const poolRefusal =
       timing.operation === "rpc.ccproxy.quota.get" &&

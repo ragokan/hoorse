@@ -12,6 +12,8 @@ export interface DaemonExtensionContext {
   e2eePublicKey: string | null;
   bridge: OpenCodeBridge;
   logger: Logger;
+  /** Closes every connection a principal holds (a signed-out device). */
+  disconnect(principalId: string): void;
 }
 
 export interface DaemonExtension {
@@ -22,15 +24,25 @@ export interface DaemonExtension {
    * Answers an HTTP request before the daemon's own routes, an encrypted hostname's refusal included; undefined leaves
    * it to them. Never sees WebSocket upgrades.
    */
-  http?(request: Request, encryptedHost: boolean): Promise<Response | undefined>;
+  http?(
+    request: Request,
+    encryptedHost: boolean,
+    /** The socket's remote address (a tunnel's own connector for its hostname). */
+    peer: string | undefined,
+  ): Promise<Response | undefined>;
+  /** More paths that open the encrypted route, as `/ws/e2ee` does, on every hostname. */
+  e2eePaths?: readonly string[];
   /**
-   * Who a WebSocket upgrade comes from: a principal the daemon admits without its password, a response refusing the
-   * upgrade, or undefined for the daemon's own admission (password or local credential, as `owner`).
+   * Who a WebSocket upgrade comes from: a principal the daemon admits without its password, `extensionOnly` to admit
+   * the hello by `admitPassword` alone (never the daemon's password), a response refusing the upgrade, or undefined
+   * for the daemon's own admission (`admitPassword`, then the password or local credential as `owner`).
    */
   identify?(
     request: Request,
     encryptedHost: boolean,
-  ): Promise<{ principalId: string } | Response | undefined>;
+  ): Promise<{ principalId: string } | { extensionOnly: true } | Response | undefined>;
+  /** The principal a hello's password names by the extension's own credentials, or undefined; checked first. */
+  admitPassword?(password: string): { principalId: string } | undefined;
   /** What a principal sees through the OpenCode tunnel; undefined sees everything, as Hoorse's owner does. */
   openCodeScope?(principalId: string): OpenCodeScope | undefined;
   /**

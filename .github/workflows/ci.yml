@@ -31,14 +31,15 @@ name: CI
 # which runs the plugin's jobs too. If cc-proxy ever goes public, deps-access flips to
 # available anonymously and ci-private-deps.sh no-ops - no workflow edit needed.
 #
-# Caching (details in docs/testing.md#ci): the Bun install cache, the NSH v0.10.0
-# tarball and the Cargo registry/git checkouts save from every run (small,
-# content-keyed). The cargo target dir and the Android SDK/AVD save only on push -
-# never from PRs - to protect the 10 GB per-repo quota; PRs restore the newest
-# push cache. No cache holds secrets: deploy keys live in ~/.ssh, outside every
-# cached path. sccache was rejected for the target dir: NSH drives cargo itself
-# and its build-script/incremental outputs are exactly what a warm target cache
-# preserves, which sccache does not cache.
+# Caching (details in docs/testing.md#ci): the Bun install cache and the NSH v0.10.0
+# tarball save from every run (small, content-keyed). The Cargo state (the registry
+# and git checkouts, NSH's home and the cargo target dir, as one entry) and the
+# Android SDK/AVD save only on push - never from PRs - to protect the 10 GB per-repo
+# quota; PRs restore the newest push cache. Only the app check saves the Cargo state,
+# after it has built every runner, so its three parts always come from one job. No
+# cache holds secrets: deploy keys live in ~/.ssh, outside every cached path. sccache was
+# rejected for the target dir: NSH drives cargo itself and its build-script/incremental
+# outputs are exactly what a warm target cache preserves, which sccache does not cache.
 #
 # Packaging and signing stay local and are never part of CI.
 
@@ -208,7 +209,10 @@ jobs:
     needs: [deps-access, plan]
     if: needs.deps-access.outputs.available == 'true' && needs.plan.outputs.app == 'true'
     runs-on: macos-15
-    timeout-minutes: 40
+    # A cold run took 43 minutes (run 50177511908): 5 min of checks, the app's crates (4.5 min) and runner (14 min), the
+    # harness's crates (5 min) and runner (14 min). 40 minutes were not enough (50111083047), and a job cancelled by its
+    # timeout saves no state, so every later run would be cold too: the limit leaves room for a slower runner.
+    timeout-minutes: 90
     outputs:
       ios_sdk: ${{ steps.ios_sdk.outputs.available }}
     steps:
@@ -246,10 +250,8 @@ jobs:
       - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: |
-            .cache/nsh-nightly
-            .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+          path: .cache/nsh-nightly
+          key: nsh-bin-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
@@ -281,22 +283,44 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           rustc --version
           cargo --version
-      - name: Cache Cargo registry and git checkouts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      # One entry holds the registry, NSH's home and the target dir, and only the app check saves it: cargo reruns the
+      # C build scripts of the NSH runtime and recompiles about 35 crates when a source is newer than the artifacts built
+      # from it, and three entries saved by whichever job finished first came back from different jobs and times
+      # (docs/testing.md#ci).
+      - name: Restore the Cargo state
+        id: cargo-state
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/nsh-home
+            .cache/cargo-target
+          key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
+      # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
+      - name: Restore the earlier NSH home
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Restore the earlier Cargo registry and git checkouts
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
-          restore-keys: |
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore cargo target cache
+      - name: Restore the earlier cargo target
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
@@ -319,29 +343,36 @@ jobs:
       - name: App script tests
         working-directory: packages/app
         run: sh scripts/test-scripts.sh
-      - name: Warm the headless test runners
+      - name: Warm the headless test runners and run native/harness's tests
         working-directory: packages/app
-        # native/harness is an NSH app of its own: the sweep builds it in <target>/harness (cargoTargetFor in
-        # test-headless-schedule.mjs), so it needs its own warm-up to be in the saved cache. The two build side by side.
+        # native/harness is an NSH app of its own that builds in <target>/harness (cargoTargetFor in
+        # test-headless-schedule.mjs). Its runner builds after the app's, not beside it: two cold runner builds at once on
+        # this 3-vCPU runner took 29 minutes (run 50136310885), and the sweep shards that did the same stalled past the
+        # 30-minute limit of their first files. The sweep shards leave native/harness out (HOORSE_SWEEP_EXCLUDE), so its
+        # four files run here, and the saved Cargo state holds both runners.
         run: |
           set -euo pipefail
-          nsh test -j 1 src/app/actions/registry.test.tsx & app=$!
-          CARGO_TARGET_DIR="$CARGO_TARGET_DIR/harness" nsh test -j 1 native/harness/fake.test.ts & harness=$!
-          wait "$app"
-          wait "$harness"
+          nsh test -j 1 src/app/actions/registry.test.tsx
+          for file in native/harness/*.test.ts; do
+            CARGO_TARGET_DIR="$CARGO_TARGET_DIR/harness" nsh test -j 1 "$file"
+          done
       - name: Prune cargo incremental artifacts before caching
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.cargo-state.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           if [ -d .cache/cargo-target ]; then
             find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
           fi
-      - name: Save cargo target cache (push only, to protect the cache quota)
-        if: github.event_name == 'push'
+      - name: Save the Cargo state (push only, to protect the cache quota)
+        if: github.event_name == 'push' && steps.cargo-state.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/nsh-home
+            .cache/cargo-target
+          key: ${{ steps.cargo-state.outputs.cache-primary-key }}
 
   app-sweep:
     name: App headless sweep (${{ matrix.shard }}/5)
@@ -383,10 +414,8 @@ jobs:
       - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: |
-            .cache/nsh-nightly
-            .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+          path: .cache/nsh-nightly
+          key: nsh-bin-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
@@ -417,22 +446,44 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           rustc --version
           cargo --version
-      - name: Cache Cargo registry and git checkouts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      # One entry holds the registry, NSH's home and the target dir, and only the app check saves it: cargo reruns the
+      # C build scripts of the NSH runtime and recompiles about 35 crates when a source is newer than the artifacts built
+      # from it, and three entries saved by whichever job finished first came back from different jobs and times
+      # (docs/testing.md#ci).
+      - name: Restore the Cargo state
+        id: cargo-state
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/nsh-home
+            .cache/cargo-target
+          key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
+      # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
+      - name: Restore the earlier NSH home
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Restore the earlier Cargo registry and git checkouts
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
-          restore-keys: |
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore cargo target cache
+      - name: Restore the earlier cargo target
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}
@@ -452,20 +503,10 @@ jobs:
           HOORSE_SWEEP_JOBS: "3"
           # The per-file result cache is local to each host; CI runners start with none.
           HOORSE_SWEEP_NO_CACHE: "1"
+          # native/harness's four files run in the app check job, which builds that runner once; a shard that built it
+          # beside the app's on a cold target stalled for more than 30 minutes.
+          HOORSE_SWEEP_EXCLUDE: native/harness/
         run: sh scripts/test-headless.sh
-      - name: Prune cargo incremental artifacts before caching
-        if: github.event_name == 'push'
-        run: |
-          set -euo pipefail
-          if [ -d .cache/cargo-target ]; then
-            find .cache/cargo-target -type d -name incremental -prune -exec rm -rf {} + 2>/dev/null || true
-          fi
-      - name: Save cargo target cache (push only, to protect the cache quota)
-        if: github.event_name == 'push'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .cache/cargo-target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
 
   gate-sweep:
     name: Gate headless sweep (${{ matrix.shard }}/4)
@@ -498,10 +539,8 @@ jobs:
       - name: Cache NSH v0.10.0 (138a434)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: |
-            .cache/nsh-nightly
-            .cache/nsh-home
-          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+          path: .cache/nsh-nightly
+          key: nsh-bin-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
       - name: Install NSH v0.10.0 (138a434)
         run: |
           set -euo pipefail
@@ -532,22 +571,44 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           rustc --version
           cargo --version
-      - name: Cache Cargo registry and git checkouts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      # One entry holds the registry, NSH's home and the target dir, and only the app check saves it: cargo reruns the
+      # C build scripts of the NSH runtime and recompiles about 35 crates when a source is newer than the artifacts built
+      # from it, and three entries saved by whichever job finished first came back from different jobs and times
+      # (docs/testing.md#ci).
+      - name: Restore the Cargo state
+        id: cargo-state
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/nsh-home
+            .cache/cargo-target
+          key: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
+          restore-keys: cargo-state-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
+      # Until a Cargo state exists: the three entries this workflow saved before, at their exact keys.
+      - name: Restore the earlier NSH home
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            .cache/nsh-nightly
+            .cache/nsh-home
+          key: nsh-${{ runner.os }}-${{ runner.arch }}-138a434-023f7b2d5c6f
+      - name: Restore the earlier Cargo registry and git checkouts
+        if: steps.cargo-state.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-${{ hashFiles('packages/app/native/*/Cargo.lock', 'packages/app/ext/*/Cargo.lock', 'packages/app/nsh.lock') }}
-          restore-keys: |
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-
-            cargo-reg-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore cargo target cache
+      - name: Restore the earlier cargo target
+        if: steps.cargo-state.outputs.cache-matched-key == ''
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cache/cargo-target
           key: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-${{ hashFiles('packages/app/nsh.lock', 'packages/app/nsh.json', 'packages/app/native/*/Cargo.lock', 'packages/app/native/*/Cargo.toml', 'packages/app/ext/*/Cargo.lock', 'packages/app/ext/*/Cargo.toml') }}
-          restore-keys: cargo-target-${{ runner.os }}-${{ runner.arch }}-rustc${{ steps.rustc.outputs.version }}-nsh-138a434-
       - name: Install the cc-proxy deploy key (no-op without the secret)
         env:
           CC_PROXY_DEPLOY_KEY: ${{ secrets.CC_PROXY_DEPLOY_KEY }}

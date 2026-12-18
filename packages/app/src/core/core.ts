@@ -5,7 +5,7 @@ import type { SecureStoreModule } from "./native/secure-token-store";
 import { appStateActions, applyAppStateActions, type AppState, type AppStateTarget } from "./hosts/app-state";
 import { HostConnection } from "./hosts/connection";
 import { CONNECTING_AFTER_FOREGROUND_MS } from "./hosts/offline-backoff";
-import { HostRegistry, sortHostsByAge, type HostEntry } from "./hosts/registry";
+import { HostRegistry, sortHostsByAge, type BuiltInHost, type HostEntry } from "./hosts/registry";
 import { HostStore } from "./stores/host-store";
 import { SidebarPrefs } from "./stores/sidebar";
 import { budgetOf, createTailStore, sweepTails, TAIL_CHARS, type Budget, type TailStorage } from "./cache/tail-store";
@@ -35,6 +35,8 @@ export interface CreateCoreOptions {
   autoConnect?: boolean;
   /** Include the auto-detected local daemon (default true). */
   includeLocal?: boolean;
+  /** The build's own host: the only one a Trustme app has (hosts/registry.ts `BuiltInHost`). */
+  builtInHost?: BuiltInHost;
   /** Persist hosts and sidebar prefs in Storage (default true). */
   persist?: boolean;
   /**
@@ -84,6 +86,7 @@ function appStateTracker() {
 export function createCore(options: CreateCoreOptions = {}): Core {
   const registry = new HostRegistry({
     includeLocal: options.includeLocal,
+    builtIn: options.builtInHost,
     persist: options.persist,
     secureStore: options.secureStore,
   });

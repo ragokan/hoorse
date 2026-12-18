@@ -330,13 +330,17 @@ export function syntheticProject(count: number, spread = 12, extra: Raw[] = []) 
 // ---- dependencies ----
 
 /** Dependencies over a private cache that keeps time with `over.now`; gh counts as signed in. */
-export function boardDeps(over: Partial<BoardDeps> = {}): BoardDeps {
+/** `reuse` turns on the reader's answer-then-refresh, as the plugin runs it (`createBoardRpc`). */
+export function boardDeps({
+  reuse,
+  ...over
+}: Partial<BoardDeps> & { reuse?: { reuseMs: number } } = {}): BoardDeps {
   const now = over.now ?? Date.now;
   const cache = createWorkCache({ now, ttlMs: () => 55_000 });
   return {
     ghStatus: async () => "ok",
     now,
-    reader: createReader(cache, new Map()),
+    reader: createReader(cache, new Map(), { now, ...reuse }),
     cache,
     folderRepos: async () => [],
     ...over,

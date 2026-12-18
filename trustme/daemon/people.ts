@@ -7,7 +7,6 @@ export interface Person {
   email?: string;
   /** A file under the daemon home. */
   avatar?: string;
-  seesAll: boolean;
   /** Access service-token client ids that act as this person. */
   serviceTokens: string[];
 }
@@ -67,7 +66,6 @@ export function parsePeople(value: unknown): PeopleConfig {
       name: row.name,
       ...(email ? { email: email.toLowerCase() } : {}),
       ...(avatar ? { avatar } : {}),
-      seesAll: row.seesAll === true,
       serviceTokens: strings(row.serviceTokens, `people[${index}].serviceTokens`),
     };
   });

@@ -95,7 +95,8 @@ test("review A5: retirement acknowledgement loss cannot duplicate an admitted co
     const row = await refuse(service, id);
     await service.recover();
     await fireAfterRestart(service, row.id);
-    await until(async () => (await service.records(".retired")).length === 1, 3000);
+    // The record lands about 1s after the restart locally; a 3s bound failed on four of five macOS CI runs.
+    await until(async () => (await service.records(".retired")).length === 1);
     expect(
       (await childNotices(service, parentID, id)).filter(
         (message) => message.metadata?.state === "completed",

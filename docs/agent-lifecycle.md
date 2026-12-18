@@ -206,7 +206,11 @@ edge-history reads remain prerequisites. Final archive guards always read fresh 
 Archive preserves native session history and leaves checkout folders untouched. Archiving or deleting a
 chat also clears its [pin](data-model.md#pins), from any client; unarchiving does not pin it again. Explicit
 `subagent_archive` first inspects the descendant tree, then requires `expectedTreeRevision`
-before interrupting and archiving it.
+before interrupting and archiving it. OpenCode records no idle for a turn that a service shutdown
+interrupted, and settles it only if restart recovery resumes the session. Explicit archive settles
+such a session before archiving it: a synthetic input starts a run, and its first step drops that
+input and interrupts the run before any model call (`delegation/settle-busy.ts`). Automatic archive
+never takes a session that reads busy.
 
 The app archives in two steps. `sessions.inspect_archive` returns the sessions that will stop
 and an `expectedTreeRevision`. Archiving takes the whole descendant tree without asking; the

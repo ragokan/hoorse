@@ -61,6 +61,8 @@ describe("heavy admission", () => {
     expect(heavySlots(root, { HOORSE_HEAVY_SLOTS: "0" })).toEqual([]);
   });
 
+  // Six child processes (each starts Bun and imports the module): about 1 s on a quiet host, over 5 s
+  // at a load of 50.
   test("a lock is held for a process when a lockf or an ancestor's tryLock() above it holds it", async () => {
     const path = join(temp(), "heavy.lock");
     const store = JSON.stringify(join(import.meta.dir, "heavy-slots.ts"));
@@ -88,7 +90,7 @@ describe("heavy admission", () => {
     // A line naming an ancestor counts only while the lock is taken: its holder may have died.
     writeFileSync(path, `pid ${process.pid} in ~ since 2026-01-01T00:00:00.000Z`);
     expect(await child(bun)).toBe("false");
-  });
+  }, 60_000);
 
   test("a second process waits for the slot; the holder's children are not admitted again", async () => {
     const root = temp();

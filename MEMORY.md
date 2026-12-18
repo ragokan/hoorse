@@ -506,7 +506,10 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
   80). Give each version its own `BUN_RUNTIME_TRANSPILER_CACHE_PATH` ([process-start.ts](scripts/bench/process-start.ts)).
   A wait4 peak RSS of a launcher that ends in `exec` is the next program's: stop it before the exec to read the launcher's own.
 - `bun fmt` on a 100 KB+ file once truncated it, so edit large files by hand and check the size.
-- The canary Bun reports version `1.5.0` for every build: key a cache on `Bun.revision` too. An AOT binary
+- The canary Bun reports one version for every build (`1.5.0` until 1.5.0 ships): key a cache on `Bun.revision` too.
+  Every Mac runs the latest canary as its one default Bun (`~/.bun/bin/bun` links to `~/.bun-canary/bin/bun`; a
+  daily job moves it and skips while the gate or a heavy test runs), so a run that must hold one build for its whole
+  length should not resolve `bun` from PATH mid-run: the gate resolves its own by revision. An AOT binary
   ignores `.env` and bunfig, so a service gets settings such as `BUN_CONFIG_CONNECT_ATTEMPT_DELAY_MS=0` from
   its launchd plist.
 - Use the [CI Bun](docs/development.md#prerequisites) for release builds. NSH's
@@ -540,6 +543,29 @@ ships ([Hoorse Beta](UPDATE.md#hoorse-beta)).
 - Trustme Android install-over must compare the installed APK's signing certificate first (never uninstall on
   mismatch; ask the manager). The package script refuses mismatches, and iOS device builds are never installed
   by the script.
+- `packages/app/src/trustme/index.ts` is imported by `ui/tokens.ts`: nothing it imports statically may import
+  `../../ui` (load UI with `import()`), or the app crashes at start with "Cannot access … before initialization".
+  `trustme/web/web.test.ts` catches it; run it after every Trustme merge.
+- Trustme screens read agents through one store, `trustmeAgents(host)`, typed `AgentView` (`agents/types.ts`); don't
+  add a second `trustme.agents.list` reader.
+- OpenCode has no automation update route: a schedule edit creates a replacement and removes the old one, and
+  removes the replacement again if that fails (`schedules/rpc.ts`). Keep that order.
+- A `Scroll` that holds a text field and the control that acts on it sets `keyboardShouldPersistTaps="handled"`, as
+  `BottomSheetScroll` does: without it, on Android the first tap while the keyboard is up only closes the keyboard.
+- A Trustme build's built-in host is the only row for its server: `HostRegistry` drops any other saved row with that
+  serverId (with its password) and loads the built-in row first.
+- Trustme never says Hoorse: a text a Trustme build can show takes `APP_NAME` (`core/native/app-channel.ts`), and
+  `scripts/check-release-bundle.mjs` fails a Trustme bundle with the word (`scripts/trustme-words.mjs` lists the strings
+  no Trustme screen shows). Tests resolve `#trustme` to off.ts, so only the built bundle can check this.
+- On NSH's web target a WebView page that calls `document.open/write` loads again, and the player hands it a new
+  bridge port and closes the old one; the page's `window.nsh.postMessage` then reaches nothing. The GenUI widget frame
+  does this, so on the web it loads by URL instead and posts tagged messages to the player's page itself (WidgetCard).
+  Native bridges survive it. A URL web view needs an http(s) host its grant allows (no data: or blob: page), and a test
+  reads only the environment variables `capabilities.process.env` grants.
+- The Trustme Dashboard badge, the cards and the sidebar rows count "needs you" from the daemon's per-agent
+  `activity.needsYou` (`needsYouTotal`), not from the Inbox's live items, so they agree.
+- The root oxlint and oxfmt configs ignore `packages/app/**` and the app has no lint of its own: `nsh check` and the
+  app tests are its only gate. Format app files at 120 columns like their neighbours.
 
 ## Testing
 

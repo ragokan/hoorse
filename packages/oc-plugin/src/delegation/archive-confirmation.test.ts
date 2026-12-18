@@ -72,6 +72,7 @@ const client = {
     },
     interrupt: async ({ sessionID }: { sessionID: string }) => {
       mutations.push(`interrupt/${sessionID}`);
+      return { interrupted: false };
     },
     update: async ({ sessionID }: { sessionID: string }) => {
       sessions.get(sessionID)!.time.archived = now;

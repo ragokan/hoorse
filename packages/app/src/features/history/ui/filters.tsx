@@ -2,7 +2,7 @@
 // each an outlined dropdown trigger over a menu of choices with a check column.
 import { type Edges, View } from "nsh";
 import { isCompact, isNative } from "../../../app";
-import { BareInput, DropdownTrigger, dropdownTriggerHitSlop, editingTextEntry, Menu, MenuItem, UiText, type ControlSizing } from "../../../ui";
+import { BareInput, DropdownTrigger, dropdownTriggerHitSlop, editingTextEntry, Select, UiText, type ControlSizing } from "../../../ui";
 import {
   ageOptions,
   historyAgeDays,
@@ -39,31 +39,22 @@ function ValueFilter<Value extends string>(props: {
 }) {
   const label = () => props.displayLabel ?? props.options.find((option) => option.value === props.value)?.label ?? props.value;
   return (
-    <Menu
-      minWidth={240}
-      maxHeight={props.maxHeight}
-      sheetTitle={props.title}
+    <Select
+      popupMinWidth={240}
+      title={props.title}
+      accessibilityLabel={`${props.title}: ${label()}`}
       testID={`sessions-${props.kind}-filter-menu`}
-      compactMode="sheet"
+      value={props.value}
+      options={props.options}
+      optionTestID={(value) => `sessions-${props.kind}-filter-${value}`}
+      onChange={(value) => props.onChange(value as Value)}
       trigger={
         <View role="button" accessibilityLabel={`${props.title}: ${label()}`} testID={`sessions-${props.kind}-filter-trigger`} hitSlop={valueFilterHitSlop(isCompact())}>
           {/* Trigger size: `size={compact ? "md" : "sm"}`. */}
           <DropdownTrigger label={label()} size={isCompact() ? "md" : "sm"} />
         </View>
       }
-    >
-      <Each of={props.options} key={(option) => option.value}>
-        {(option) => (
-          <MenuItem
-            label={option().label}
-            checkColumn
-            selected={props.value === option().value}
-            testID={`sessions-${props.kind}-filter-${option().value}`}
-            onSelect={() => props.onChange(option().value)}
-          />
-        )}
-      </Each>
-    </Menu>
+    />
   );
 }
 

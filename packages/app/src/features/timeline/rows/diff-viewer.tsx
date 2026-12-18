@@ -4,7 +4,7 @@
 // the details' scroll around it stays the one vertical scroller.
 import { computed, signal, Text, View } from "nsh";
 import { DiffView } from "nsh/base";
-import { appearanceSettings, codeFontStyle, Icon, lineHeight, resolvedWeightClass, textSize, UiText } from "../../../ui";
+import { appearanceSettings, codeFontStyle, diffViewClasses, Icon, lineHeight, textSize, UiText } from "../../../ui";
 import { lineHeightOf } from "../../../ui/appearance";
 import { isDiffPreviewTooLarge, type DiffLine } from "../logic/diff";
 
@@ -19,22 +19,6 @@ function rowPitch(codeFontSize: number): number {
  * multi-file patch's file headers are rows; a "No newline" marker is not a row). */
 function rowCount(lines: readonly DiffLine[]): number {
   return lines.reduce((count, line) => count + (line.type === "header" && line.content.startsWith("\\") ? 0 : 1), 0);
-}
-
-/** The DiffView's parts: the weight of the code face at the user's offset, the well, the theme's own green and red for the rows, their changed words and the gutter's signs. Tracked. */
-export function diffViewClasses() {
-  return {
-    content: resolvedWeightClass(codeFontStyle().fontWeight),
-    gutter: "bg-surface-well",
-    separator: "bg-surface-well",
-    fileHeader: "bg-surface-well",
-    lineAdded: "bg-diff-add-line",
-    lineDeleted: "bg-diff-remove-line",
-    wordAdded: "bg-diff-add-highlight",
-    wordDeleted: "bg-diff-remove-highlight",
-    indicatorAdded: "text-diff-addition",
-    indicatorDeleted: "text-diff-deletion",
-  };
 }
 
 export function DiffTooLargeState(props: { description?: string }) {

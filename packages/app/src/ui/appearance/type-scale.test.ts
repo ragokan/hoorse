@@ -149,25 +149,34 @@ test("a stored chat width parses; an unknown or missing value reads as Standard"
   expect(parseAppearanceSettings({ chatWidth: "bogus" }, defaults).chatWidth).toBe("standard");
 });
 
-test("Work column width choices: Narrow, Standard (the default), Wide; an unknown or missing value reads as Standard", () => {
+test("Work column width choices: Narrow, Standard (the default), +10%, +25%, +40%; an unknown or missing value reads as Standard", () => {
   expect(WORK_WIDTH_CHOICES.map((choice) => [choice.id, choice.label])).toEqual([
     ["narrow", "Narrow"],
     ["standard", "Standard"],
-    ["wide", "Wide"],
+    ["plus10", "+10%"],
+    ["plus25", "+25%"],
+    ["plus40", "+40%"],
   ]);
-  for (const id of ["narrow", "standard", "wide"]) expect(parseWorkWidth(id)).toBe(id);
-  for (const value of ["huge", "", 42, null, undefined, {}, "Wide"]) expect(parseWorkWidth(value)).toBe("standard");
+  for (const choice of WORK_WIDTH_CHOICES) expect(parseWorkWidth(choice.id)).toBe(choice.id);
+  for (const value of ["huge", "", 42, null, undefined, {}, "Wide", "plus", "plus50"]) expect(parseWorkWidth(value)).toBe("standard");
   expect(DEFAULT_APPEARANCE_SETTINGS.pointer.workWidth).toBe("standard");
   expect(DEFAULT_APPEARANCE_SETTINGS.touch.workWidth).toBe("standard");
   const defaults = DEFAULT_APPEARANCE_SETTINGS.pointer;
   expect(parseAppearanceSettings({ workWidth: "narrow" }, defaults).workWidth).toBe("narrow");
+  expect(parseAppearanceSettings({ workWidth: "plus25" }, defaults).workWidth).toBe("plus25");
   expect(parseAppearanceSettings({ workWidth: "bogus" }, defaults).workWidth).toBe("standard");
   expect(parseAppearanceSettings({}, defaults).workWidth).toBe("standard");
 });
 
+test("a Work column width saved as \"wide\" (Beta 34 and 35's 336 pt column) reads as +40%, so nobody's width changes", () => {
+  expect(parseWorkWidth("wide")).toBe("plus40");
+  expect(parseAppearanceSettings({ workWidth: "wide" }, DEFAULT_APPEARANCE_SETTINGS.pointer).workWidth).toBe("plus40");
+  expect(parseAppearanceSettings({ workWidth: "wide" }, DEFAULT_APPEARANCE_SETTINGS.touch).workWidth).toBe("plus40");
+});
+
 test("the theme's tokens do not carry the Work column width", () => {
-  const tokens = (workWidth: "narrow" | "wide") => buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, workWidth }, uiFamily: "system-ui", monoFamily: "Menlo" });
-  expect(tokens("narrow")).toEqual(tokens("wide"));
+  const tokens = (workWidth: "narrow" | "plus40") => buildThemeTokens({ settings: { ...DEFAULT_APPEARANCE_SETTINGS.pointer, workWidth }, uiFamily: "system-ui", monoFamily: "Menlo" });
+  expect(tokens("narrow")).toEqual(tokens("plus40"));
 });
 
 test("the theme's content and dock tokens follow the chat width setting", () => {

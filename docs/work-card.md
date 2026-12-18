@@ -59,8 +59,10 @@ through the same synthetic-message path as a [watch](#watches): once per item, f
 nothing, and never renewing Claude's auto-resume budget. An item the agent clears with `needs_user_done` sends nothing.
 Answer opens a one-field form (`AnswerDialog`, a sheet with the keyboard on a phone and a dialog elsewhere) and sends `Re: "<title>" — <text>` as the user's own prompt through OpenCode's prompt route, then
 resolves the item with `answered: true`, so the message is the only thing the agent receives. The order matters: a prompt that fails leaves the item open and the error shows in the form.
-A resolved block shows no buttons and says "Resolved by you" or "Answered: <text>" from what this device kept (`work-outcomes:<session>`, the 50 newest, device storage);
-another device, a later install and an agent's own resolve say "Resolved". The block reads the item's state from the record by the id in the call's result.
+A resolved block shows no buttons and says "Resolved by you", "Answered: <text>" or "Resolved". The record says who resolved: the plugin writes `resolved` (the newest 50, `{ id, by: "user" | "agent" }`),
+the `annotations.apply` handler as the user and `needs_user_done` as the agent, so every device reads "Resolved by you" for the user's resolve or answer, "Resolved" for the agent's, and an older
+plugin's record has no list (also "Resolved"). The answer's text is the one thing the record does not carry: the device that sent it says "Answered: <text>" from what it kept (`work-outcomes:<session>`,
+the 50 newest, device storage), and it says "Resolved by you" at once, before the record arrives. The block reads the item's state from the record by the id in the call's result.
 
 A need jumps to its row in the transcript. A pending question, form or permission of the card's own
 session scrolls to the dock instead, and a subagent's opens that session. A `needs_user` call draws
@@ -97,18 +99,29 @@ width beside the sidebar it needs (`workColumnThreshold()`). For the Standard 24
 it, the header's Work button opens a popover. The button also hides and shows the column; see [Kept state](#kept-state).
 
 Settings › Appearance › Layout › Work column width (per device, `workWidth` in the saved appearance settings; hidden on
-a phone's compact layout) picks the column's width:
+a phone's compact layout) picks the column's width, in five steps:
 
-| Choice   | Column                                  | Fits from (content beside the sidebar) |
-| -------- | --------------------------------------- | -------------------------------------- |
-| Narrow   | 200 pt                                  | 952 pt                                 |
-| Standard | 240 pt, 264 pt on a wide window (below) | 992 pt                                 |
-| Wide     | 336 pt                                  | 1088 pt                                |
+| Choice   | Saved id   | Column                                  | Fits from (content beside the sidebar) |
+| -------- | ---------- | --------------------------------------- | -------------------------------------- |
+| Narrow   | `narrow`   | 200 pt                                  | 952 pt                                 |
+| Standard | `standard` | 240 pt, 264 pt on a wide window (below) | 992 pt                                 |
+| +10%     | `plus10`   | 264 pt                                  | 1016 pt                                |
+| +25%     | `plus25`   | 300 pt                                  | 1052 pt                                |
+| +40%     | `plus40`   | 336 pt                                  | 1088 pt                                |
 
-Standard is the default and draws the column as before the setting existed. Narrow and Wide are fixed widths. The
-fit rule uses the chosen width, so a Wide column on a window that has less than 1088 pt beside the sidebar falls back
-to the popover under the Work button, as a Standard one does below 992 pt, and a Narrow column keeps its place a
-little longer. The choice reaches `workLayout()` in `SessionScreen` through one bound value (`workWidth`, a computed
+Standard is the default and draws the column as before the setting existed. The other four are fixed widths
+(`WORK_COLUMN_WIDTHS`); the percentages are over Standard's 240 pt. The fit rule uses the chosen width, so a column on
+a window with less beside the sidebar than its "Fits from" falls back to the popover under the Work button, as a
+Standard one does below 992 pt, and a narrower column keeps its place a little longer.
+
+Beta 34 and 35 saved the 336 pt column as `wide`. It reads as `plus40` (`parseWorkWidth`), so nobody's width changed;
+an older app reads the new ids as Standard.
+
+The Tasks section is part of the card, not a column of its own: it fills the same slot, so it takes the chosen width
+with the rest, and it needs no setting of its own. Tasks alone have no popover to fall back to, so where the chosen
+width does not fit they leave the column and are the composer's pill again.
+
+The choice reaches `workLayout()` in `SessionScreen` through one bound value (`workWidth`, a computed
 over the saved settings that no theme token reads), so changing it re-lays out the column in place: the transcript and
 the card do not remount and nothing reloads. The popover keeps its 240 pt, and the tab and the sheet fill their body.
 
@@ -116,7 +129,7 @@ The Standard column grows to 264 pt (`workCardWidth()`, 10% wider) once the tran
 width beside it: 264 + 32 + 900 = 1196 pt of content beside the sidebar, so a 1920 pt window with the default 304 pt
 sidebar (1616 pt) gets 264. It is a function of the content width alone, so a window resize changes it with the
 layout and nothing animates. The 900 pt is the Standard chat width, not the Chat width setting, so a Wide or Wider
-chat does not move the threshold. Narrow and Wide do not take this step.
+chat does not move the threshold. The fixed steps do not take it.
 
 | Situation                      | Placement                                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -197,7 +210,11 @@ whole file out and in, as in the pill. It does not call `vcs.diff`: that answer 
 A clone's `origin/HEAD` is read from its file, so a snapshot adds one git process; a repository with no
 `origin/HEAD` adds up to four more, a history with several merge bases (which fail `--merge-base`; OpenCode
 takes the one `git merge-base` names, and so does the plugin) two more, and the answer is cached with the snapshot. The figures show compactly
-(`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. The
+(`+5.2k`), in the uncommitted row's colours, after the ahead/behind; the branch name truncates first. A repository row
+narrower than 300 pt (`TOTAL_BESIDE_MIN` in `repo-rows.tsx`, measured on the row like a link row's 440 pt: 186 pt in the Narrow
+column, 226 in the Standard column and the popover, 250 in the Standard column on a wide window) puts the total on a line of its own
+under the uncommitted figures, right-aligned, so neither it nor the branch is cut or drawn over the other; the Wide column (322 pt), the
+tab (360) and the phone sheet (340 to 410) keep it beside the branch. The
 total is left out when there is no default branch or merge base, when it is empty, and when it equals the
 uncommitted lines (no commits since the base, which includes the default branch with nothing ahead): the
 uncommitted row already says it. A nested checkout, and a worktree with a full row, carry the total of
@@ -211,8 +228,8 @@ back to the checkout's linked pull request.
 A session in a work tree that holds other checkouts (a clone of another repository, a worktree of one) lists
 them too: the plugin answers the folder's checkouts (`kind: "checkouts"`, the same scan and bounds as a folder
 that is not a work tree) instead of the tree's four rows, and the section reads "Repositories in <folder>". A
-work tree with nothing nested keeps its four rows. The tree's own repository leads when it has a GitHub remote;
-a wrapper folder with none (notes and tasks around the real projects) follows the checkouts it holds. Each shown
+work tree with nothing nested keeps its four rows. The tree's own repository comes after the checkouts nested in it, whether or not it has a GitHub remote: a wrapper
+folder (notes and tasks around the real projects) is often a repository too, and the work is in the nested ones. The nested ones keep their order (most uncommitted files first, then by name). Each shown
 checkout carries the pull request the session linked for its branch, with the CI checks (`pr`, the tree's PR
 rule: the links' own `gh` read and no other), drawn as a PR row under it only when there is one: a detached HEAD
 has none and shows "detached HEAD", and a checkout with no GitHub remote shows none. The first 8 worktrees with

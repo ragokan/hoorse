@@ -44,8 +44,8 @@ and cursors.
 - **Native code:** `native/hoorse-crypto` is the only crypto: don't add a JavaScript fallback. Secrets
   (host passwords, route headers) go through `native/hoorse-secure-store` wherever `secureStoreFor`
   allows it; plain Storage only where there is no native store (the web, headless runs).
-- Sort text with `compareText` from `src/core/collate.ts`, not `localeCompare` or `Intl.Collator`: NSH's order of symbols and
-  of `ø ß æ` differs from ICU (the file's header has the detail).
+- Sort text with `compareText` from `src/core/collate.ts` (NSH's `Intl.Collator`, built once per option set). Its order
+  of punctuation and symbols is by character code, not ICU's.
   Tests build their data with `createFixtureCore()` from `src/core`; never use live user data.
 
 ## Commands
@@ -115,8 +115,9 @@ Details: [docs/mobile.md](docs/mobile.md#testing).
 `DaemonClient` from `src/core/client/daemon-client.ts` works unchanged over NSH's global `WebSocket`.
 Hello needs `clientType: "mobile"` (allowed: mobile, browser, cli, mcp) and, for the local daemon,
 `localCredential: () => token` where token is `~/.hoorse/local-credential` (read with `fs/promises`,
-`os.homedir()`). nsh.json capabilities grant fs read on `${homeDir}`, network `*` and process execute of
-`hoorse`, `open`, `git`, `osascript` and `zed` (the Open in Zed button).
+`os.homedir()`). nsh.json capabilities grant fs read on `${homeDir}`, network `*`, process execute of
+`hoorse`, `open`, `git`, `osascript` and `zed` (the Open in Zed button), and `webview.runtimeOrigin`
+for Trustme's web widget frames only ([docs/trustme.md](../../docs/trustme.md)).
 
 ## Layout
 

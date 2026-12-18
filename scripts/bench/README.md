@@ -22,7 +22,7 @@ column when command[0] is an interpreter.
   list+burst workload N times per load run for a longer, steadier CPU sample.
 - **trustme**: scratch Trustme root (people.json, tunnel hostname, web shell); HTTP checks on
   loopback and on the tunnel host without an Access assertion (403), 8 concurrent clients.
-- **mcp-supervise**: supervisor wrapping `mcp-fixture.ts` (compile it with stable Bun:
+- **mcp-supervise**: supervisor wrapping `mcp-fixture.ts` (compile it with the Bun the bench runs under:
   `bun build --compile scripts/bench/mcp-fixture.ts --outfile fixture`); initialize is ready,
   pipelined tools/call echo is load. Do not pass an interpreter as the supervised command: each
   call would spawn it and measure spawn time.
@@ -34,7 +34,7 @@ runs one Bun does; two versions sharing one cache replace each other's entry and
 
 ```sh
 bun scripts/bench/process-start.ts --launcher artifacts/claude-launcher-darwin-arm64 \
-  --supervise artifacts/mcp-supervise-darwin-arm64 --bun ~/.bun/bin/bun --bun ~/.bun-canary/bin/bun --runs 10
+  --supervise artifacts/mcp-supervise-darwin-arm64 --bun <bun A> --bun <bun B> --runs 10
 ```
 
 Results are printed as Markdown tables and written as JSON (samples, medians, host, Bun version,

@@ -11,6 +11,21 @@ import { LinkRowBody } from "./link-row";
 
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
+/**
+ * A repository row narrower than this (pt) puts its branch total on a line of its own under the uncommitted figures, right-aligned,
+ * so the branch name and the figures keep their room (link rows do the same for a status under 440 pt: `STATUS_BESIDE_MIN`). The row
+ * is 186 pt in the Narrow column, 226 in the Standard column and the popover and 250 in the Standard column on a wide window: all
+ * narrower. The Wide column (322), the side-panel tab (360) and the phone sheet (340 to 410) are not, and draw as they always did; 300
+ * is where a clone's branch (cut to 15 characters), its ahead and behind, the total and the uncommitted figures fit on one line. Measured on the row itself, which is the same in both layouts, so the choice cannot flip back and forth.
+ */
+export const TOTAL_BESIDE_MIN = 300;
+
+/** The row's own measured width, and whether the total has to go under the figures. Unmeasured counts as narrow, as link rows do. */
+function rowRoom(): { narrow: () => boolean; onLayout: (event: { bounds: { size: { width: number } } }) => void } {
+  const width = signal(0);
+  return { narrow: () => width() < TOTAL_BESIDE_MIN, onLayout: (event) => width.set(Math.round(event.bounds.size.width)) };
+}
+
 function DiffCounts(props: { added: string; removed: string }): JSX.Element {
   return (
     <View class="shrink-0 flex-row items-center gap-[5px]">
@@ -42,6 +57,9 @@ function TotalCounts(props: { total: LineTotal | undefined; touch: boolean; test
 function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: () => void }): JSX.Element {
   const checkout = () => props.checkout;
   const touch = () => props.touch;
+  const room = rowRoom();
+  /** A narrow row: the total leaves the branch line and sits under the uncommitted figures. */
+  const stacked = () => room.narrow() && totalParts(checkout().total) !== null;
   const branchLine = () => `${checkout().branch ? middleTruncate(checkout().branch!, 15) : "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
   const branchFull = () => `${checkout().branch ?? "detached HEAD"}${trackingSuffix(checkout().ahead, checkout().behind)}`;
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
@@ -51,6 +69,7 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
       focusRing="inside"
       accessibilityLabel={checkout().name}
       testID={`work-checkout-${checkout().name}`}
+      onLayout={room.onLayout}
       onPress={() => props.onPress()}
     >
       <View class="w-[14px] shrink-0 items-center justify-center">
@@ -68,7 +87,9 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
               {branchLine()}
             </WorkText>
           </View>
-          <TotalCounts total={checkout().total} touch={touch()} testID={`work-checkout-total-${checkout().name}`} />
+          <If when={!stacked()}>
+            <TotalCounts total={checkout().total} touch={touch()} testID={`work-checkout-total-${checkout().name}`} />
+          </If>
         </View>
         <If when={checkout().worktrees}>
           {(count) => (
@@ -80,7 +101,15 @@ function CheckoutRow(props: { checkout: CheckoutState; touch: boolean; onPress: 
           )}
         </If>
       </View>
-      <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
+      <If
+        when={stacked()}
+        else={<If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>}
+      >
+        <View class="shrink-0 flex-col items-end gap-[1px]">
+          <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
+          <TotalCounts total={checkout().total} touch={touch()} testID={`work-checkout-total-${checkout().name}`} />
+        </View>
+      </If>
     </Pressable>
   );
 }
@@ -94,9 +123,12 @@ function WorktreeRow(props: { worktree: LinkedWorktree; state: WorkStateResponse
   const tracking = () => (full() ? trackingSuffix(worktree().ahead, worktree().behind ?? 0) : "");
   const branch = () => (worktree().branch === worktree().name && !full() ? null : `${branchName()}${tracking()}`);
   const counts = () => (full() ? diffParts(worktree().files, worktree().added ?? 0, worktree().removed ?? 0) : null);
+  const room = rowRoom();
+  /** A narrow row: the total leaves the branch line and gets one under the uncommitted figures. */
+  const stacked = () => room.narrow() && totalParts(worktree().total) !== null;
   return (
     <View class="flex-col">
-      <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`}>
+      <View class={cx("flex-col justify-center pl-[30px] pr-[8px]", props.touch ? "min-h-[36px] py-[2px]" : "min-h-[24px]")} testID={`work-worktree-${worktree().name}`} onLayout={room.onLayout}>
         <View class="flex-row items-center gap-[8px]">
           <View class="min-w-0 flex-1" tooltip={props.touch ? undefined : <WorkTooltip label={worktree().name} size="xs" testID={`work-worktree-tip-name-${worktree().name}`} />}>
             <WorkText size={props.touch ? "sm" : "xs"} color="foreground-unselected" numberOfLines={1} class="min-w-0">
@@ -122,11 +154,18 @@ function WorktreeRow(props: { worktree: LinkedWorktree; state: WorkStateResponse
                     {value()}
                   </WorkText>
                 </View>
-                <TotalCounts total={worktree().total} touch={props.touch} testID={`work-worktree-total-${worktree().name}`} />
+                <If when={!stacked()}>
+                  <TotalCounts total={worktree().total} touch={props.touch} testID={`work-worktree-total-${worktree().name}`} />
+                </If>
               </View>
               <If when={counts()}>{(parts) => <DiffCounts added={parts().added} removed={parts().removed} />}</If>
             </View>
           )}
+        </If>
+        <If when={stacked()}>
+          <View class="flex-row justify-end">
+            <TotalCounts total={worktree().total} touch={props.touch} testID={`work-worktree-total-${worktree().name}`} />
+          </View>
         </If>
       </View>
       <If when={worktree().pr}>
@@ -249,8 +288,11 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
   const counts = () => diffParts(checkout().files, checkout().added, checkout().removed);
   const worktreesOpen = signal(false);
   const row = () => cx(ROW, touch() ? "min-h-[44px]" : "min-h-[28px]");
+  const room = rowRoom();
+  /** A narrow row: the total leaves the branch row and gets a line under the uncommitted row's figures. */
+  const stacked = () => room.narrow() && totalParts(checkout().total) !== null;
   return (
-    <View class="flex-col">
+    <View class="flex-col" onLayout={room.onLayout}>
       <View class={row()} testID="work-tree-branch" tooltip={touch() ? undefined : <WorkTooltip label={checkout().branch ?? "detached HEAD"} size="sm" mono testID="work-tree-tip-branch" />}>
         <Glyph name="git-branch" />
         <WorkText size={touch() ? "base" : "sm"} color="foreground-unselected" mono numberOfLines={1} class="min-w-0 flex-1">
@@ -259,7 +301,9 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
         <WorkText size="xs" color="foreground-muted" mono style={TABULAR} numberOfLines={1} class="shrink-0">
           {`↑${checkout().ahead} ↓${checkout().behind}`}
         </WorkText>
-        <TotalCounts total={checkout().total} touch={touch()} testID="work-tree-total" />
+        <If when={!stacked()}>
+          <TotalCounts total={checkout().total} touch={touch()} testID="work-tree-total" />
+        </If>
       </View>
       <View class={row()} testID="work-tree-diff" tooltip={touch() ? undefined : <WorkTooltip label={uncommittedLabel(checkout().files)} size="sm" testID="work-tree-tip-diff" />}>
         <Glyph name="diff" />
@@ -268,6 +312,11 @@ export function TreeRows(props: { checkout: CheckoutState; state: WorkStateRespo
         </WorkText>
         <If when={counts()}>{(value) => <DiffCounts added={value().added} removed={value().removed} />}</If>
       </View>
+      <If when={stacked()}>
+        <View class="flex-row justify-end px-[8px]">
+          <TotalCounts total={checkout().total} touch={touch()} testID="work-tree-total" />
+        </View>
+      </If>
       <If when={checkout().pr}>
         {(pr) => <TreePrRow pr={pr()} state={props.state} touch={touch()} onPress={props.onOpenPr} />}
       </If>

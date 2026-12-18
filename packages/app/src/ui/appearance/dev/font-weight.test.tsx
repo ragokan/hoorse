@@ -17,6 +17,8 @@ for (const [platform, regular, normal, book, medium, semibold, bold] of [
     expect(app.spanStyle("text:Plain page text").fontWeight).toBe(regular);
     expect(app.spanStyle("text:Normal text").fontWeight).toBe(normal);
     expect(app.spanStyle("text:Book text").fontWeight).toBe(book);
+    expect(app.spanStyle("text:Composer text").fontWeight).toBe(book);
+    expect(app.spanStyle("text:Scoped input text").fontWeight).toBe(book);
     expect(app.spanStyle("text:Medium text").fontWeight).toBe(medium);
     expect(app.spanStyle("text:Semibold text").fontWeight).toBe(semibold);
     expect(app.spanStyle("text:Bold text").fontWeight).toBe(bold);
@@ -78,12 +80,18 @@ test("a button's label: the Mac's 14.5 (450, the primary 550), a touch screen's 
 
 
 for (const [platform, offset, [regular, normal, book, medium, semibold, bold]] of [
+  ["macos", -100, [250, 200, 300, 350, 400, 450]],
+  ["android", -100, [250, 200, 300, 350, 400, 450]],
+  ["ios", -100, [250, 200, 300, 350, 400, 450]],
   ["macos", -50, [300, 250, 350, 400, 450, 500]],
   ["macos", 0, [350, 300, 400, 450, 500, 550]],
   ["macos", 50, [400, 350, 450, 500, 550, 600]],
   ["android", -50, [300, 250, 350, 400, 450, 500]],
   ["android", 0, [350, 300, 400, 450, 500, 550]],
   ["android", 50, [400, 350, 450, 500, 550, 600]],
+  ["macos", 100, [450, 400, 500, 550, 600, 650]],
+  ["android", 100, [450, 400, 500, 550, 600, 650]],
+  ["ios", 100, [450, 400, 500, 550, 600, 650]],
 ] as const) {
   test(`${platform} at Font weight ${offset > 0 ? "+" : ""}${offset}: text is ${regular}/${normal}/${book}/${medium}/${semibold}/${bold}, code stays 400 and 600`, async () => {
     const app = await open(ENTRY, {

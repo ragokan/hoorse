@@ -91,9 +91,19 @@ export function signalGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+// The guardian's own death, SIGKILL or a crash, runs none of its handlers and left the process it
+// guards (a test OpenCode, a browser) alive with launchd as its parent, for days. The guarded process
+// therefore carries a watchdog in its own group: it kills the group once the guardian (`$1`) is gone,
+// and after MAX_LIFETIME seconds whatever the guardian does.
+const MAX_LIFETIME = 2 * 60 * 60;
+const WATCHDOG = `g=$1; shift; (n=0; while kill -0 "$g" 2>/dev/null && [ $n -lt ${MAX_LIFETIME} ]; do sleep 1; n=$((n+1)); done; kill -KILL -- -$$ 2>/dev/null) & exec "$@"`;
+
 function guard(launch: Launch, registry?: string) {
   // The runner owns only this lease pipe. It is never inherited by OpenCode or its tools.
-  const [file, ...args] = ciCommand([launch.binary, ...launch.args], registry);
+  const [file, ...args] = ciCommand(
+    ["/bin/sh", "-c", WATCHDOG, "watchdog", String(process.pid), launch.binary, ...launch.args],
+    registry,
+  );
   const child = spawn(file!, args, {
     detached: true,
     stdio: ["pipe", "inherit", "inherit"],
@@ -112,8 +122,7 @@ function guard(launch: Launch, registry?: string) {
   };
   process.stdin.on("end", stop);
   process.stdin.resume();
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, stop);
   process.on("exit", () => {
     if (child.pid) signalGroup(child.pid, "SIGKILL");
   });

@@ -20,7 +20,6 @@ import {
   safeInset,
   settingsPage,
   settingsPages,
-  DEFAULT_SETTINGS_PAGE,
   SETTINGS_ROOT_PAGE,
   stack,
   topLeftObstruction,
@@ -34,6 +33,7 @@ import { HostStatusDot } from "../hosts/HostStatusDot";
 import { hostLabel, sortedHosts } from "../hosts/model";
 import { ADD_HOST_OPTION, addHostPickerOption, hostPickerOption, retryOfflineHosts } from "../hosts/host-picker";
 import { HostNotFound } from "../hosts/pages";
+import { devicePagesInOrder, hostGroupListed, pageListed, settingsRouteView } from "./navigation";
 // The palette's state module, not its index: the index reaches add-project and hosts, which import this file.
 import { openCommandCenter } from "../palette/state";
 
@@ -48,12 +48,13 @@ export const DEVICE_HOSTS_PAGE = "hosts";
  * Android detect no hardware keyboard, so both are desktop pages.
  */
 export function settingsPageAvailable(page: SettingsPage): boolean {
+  if (!pageListed(page)) return false;
   if (page.hardwareKeyboardOnly && !isDesktop) return false;
   return !page.desktopOnly || isDesktop;
 }
 
 function availablePages(scope: "device" | "host"): SettingsPage[] {
-  return settingsPages(scope).filter(settingsPageAvailable);
+  return (scope === "device" ? devicePagesInOrder() : settingsPages(scope)).filter(settingsPageAvailable);
 }
 
 /** Pushes onto the stack on compact layouts, replaces the single detail route on wide ones. */
@@ -330,28 +331,30 @@ function SettingsSidebar(props: { view: SettingsView; hosts: readonly HostStore[
           )}
         </Each>
       </SidebarGroup>
-      <If
-        when={props.hosts.length > 0}
-        else={
-          <SidebarGroup>
-            <SidebarItem label="Add host" icon="plus" selected={false} testID="settings-add-host" onPress={() => addHostFromSettings()} />
+      <If when={hostGroupListed()}>
+        <If
+          when={props.hosts.length > 0}
+          else={
+            <SidebarGroup>
+              <SidebarItem label="Add host" icon="plus" selected={false} testID="settings-add-host" onPress={() => addHostFromSettings()} />
+            </SidebarGroup>
+          }
+        >
+          <SidebarGroup label="Host">
+            <HostPicker hosts={props.hosts} active={active()} onSelect={selectHost} />
+            <Each of={availablePages("host")} key={(page) => page.id}>
+              {(page) => (
+                <SidebarItem
+                  label={page().label}
+                  icon={page().icon}
+                  selected={selectedHostPage() === page().id}
+                  testID={`settings-host-section-${page().id}`}
+                  onPress={() => selectHostPage(page().id)}
+                />
+              )}
+            </Each>
           </SidebarGroup>
-        }
-      >
-        <SidebarGroup label="Host">
-          <HostPicker hosts={props.hosts} active={active()} onSelect={selectHost} />
-          <Each of={availablePages("host")} key={(page) => page.id}>
-            {(page) => (
-              <SidebarItem
-                label={page().label}
-                icon={page().icon}
-                selected={selectedHostPage() === page().id}
-                testID={`settings-host-section-${page().id}`}
-                onPress={() => selectHostPage(page().id)}
-              />
-            )}
-          </Each>
-        </SidebarGroup>
+        </If>
       </If>
     </>
   );
@@ -433,8 +436,10 @@ export function SettingsSearchTrigger() {
 export function SettingsScreen(props: ScreenProps<"settings">) {
   const core = CoreContext();
   // Wide Settings has no root page: `/settings` shows the default page (Saved hosts); compact, the list (SETTINGS_ROOT_PAGE).
-  const view = (): SettingsView => ({ page: props.route.page || DEFAULT_SETTINGS_PAGE, hostId: props.route.hostId });
-  const compactView = (): SettingsView => ({ page: props.route.page, hostId: props.route.hostId });
+  const view = (): SettingsView => settingsRouteView(props.route.page, props.route.hostId);
+  // Compact's `""` is the list itself; a page goes through the same mapping as wide's.
+  const compactView = (): SettingsView =>
+    props.route.page ? settingsRouteView(props.route.page, props.route.hostId) : { page: "", hostId: props.route.hostId };
   const hosts = () => sortedHosts(core);
   const wide = () => (
     <View class="flex-1 flex-row">

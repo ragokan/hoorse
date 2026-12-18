@@ -46,6 +46,8 @@ bin="$sandbox/bin"
 mkdir -p "$tree/scripts" "$sandbox/client/src" "$bin" "$sandbox/home"
 cp "$root/scripts/package-macos.sh" "$root/scripts/package-mobile.sh" "$root/scripts/device-test.sh" "$root/scripts/mirror.sh" "$root/scripts/check-package-fakes.mjs" "$root/scripts/check-bundled-fonts.mjs" "$root/scripts/no-bundled-fonts.mjs" "$root/scripts/channel.mjs" "$tree/scripts/"
 cp "$root/nsh.json" "$root/trustme-theme.json" "$tree/"
+# A Trustme package writes its build's server into this file and puts the committed one back.
+mkdir -p "$tree/src/trustme/connect" && cp "$root/src/trustme/connect/server.ts" "$tree/src/trustme/connect/"
 base_build=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"])' "$tree/nsh.json")
 beta_build_default=$(cd "$tree" && node scripts/channel.mjs beta --get build)
 trustme_beta7=$(cd "$tree" && node scripts/channel.mjs trustme --get build --beta-build 7)
@@ -287,6 +289,7 @@ expect_contains "macos --trustme uses Hoorse's build" "$out" "NSH_MANIFEST: Trus
 expect_contains "macos --trustme passes its bundle id" "$out" "--id com.ragokan.trustme.nsh"
 expect_contains "macos --trustme gives the app the Trustme dark icon" "$out" "APP_ICON_ARGS: artifacts/packages/macos-trustme/Fake.app #1A73E8 assets/images/source/trustme-mark.svg"
 expect_contains "macos --trustme restores nsh.json" "$(cat "$tree/nsh.json")" '"name": "Hoorse"'
+expect_contains "macos --trustme restores the committed server" "$(cmp "$root/src/trustme/connect/server.ts" "$tree/src/trustme/connect/server.ts" && echo same)" "same"
 
 run_case scripts/package-macos.sh --trustme --beta-build 7 --no-sign
 expect_rc "macos --trustme --beta-build succeeds" zero "$rc" "$out"

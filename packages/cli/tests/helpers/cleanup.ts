@@ -142,10 +142,19 @@ export function removeFileDirectories(): void {
   fileDirectories.clear();
 }
 
+/**
+ * Whether a `ps` state is a process that has ended or is ending: Z, awaiting reaping by its parent, or
+ * E, trying to exit. macOS answers a signal to a group whose members are all in one of the two with
+ * EPERM, and a process in either needs no signal.
+ */
+export function hasExited(stat: string): boolean {
+  return /[ZE]/.test(stat);
+}
+
 interface Listed {
   ppid: number;
   pgid: number;
-  /** Exited, but not yet reaped by its parent: it needs no signal, and keeps its group's id. */
+  /** Exited or exiting, not yet reaped by its parent: it needs no signal, and keeps its group's id. */
   zombie: boolean;
   /** When it started, to the second. */
   started: number;
@@ -184,7 +193,7 @@ function listProcesses(): Map<number, Listed> {
       listed.set(Number(pid), {
         ppid: Number(ppid),
         pgid: Number(pgid),
-        zombie: stat.startsWith("Z"),
+        zombie: hasExited(stat),
         started,
       });
   }

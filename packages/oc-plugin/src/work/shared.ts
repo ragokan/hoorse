@@ -6,7 +6,13 @@
 /** The session metadata key that holds the record. Separate from `opencode-improved` so an older plugin keeps it. */
 export const WORK_KEY = "opencode-improved.work";
 
-export const WORK_LIMITS = { links: 50, needs: 20, title: 120, detail: 1000 } as const;
+export const WORK_LIMITS = {
+  links: 50,
+  needs: 20,
+  resolved: 50,
+  title: 120,
+  detail: 1000,
+} as const;
 
 /** The nested-repository scan `work.state` and the daemon's `git.repos` both use. */
 export const REPO_SCAN = {
@@ -85,12 +91,26 @@ export interface WorkNeed {
   agent?: string;
 }
 
+/** Who resolved a need: the user (the app's or the TUI's dismiss or answer) or the agent (`needs_user_done`). */
+export type NeedResolver = "user" | "agent";
+
+/** A need that left `needs`, and who resolved it, so every device can say so. */
+export interface WorkResolved {
+  id: string;
+  by: NeedResolver;
+}
+
 export interface WorkRecord {
   v: 1;
   sessionID: string;
   rev: number;
   links: WorkLink[];
   needs: WorkNeed[];
+  /**
+   * The newest WORK_LIMITS.resolved needs that were resolved, oldest first. Absent until one is, and
+   * from a plugin that predates it: an older reader ignores it, and a record an older plugin rewrites drops it.
+   */
+  resolved?: WorkResolved[];
 }
 
 /** The ops the plugin's writer applies. Only `needs.resolve` is admitted over `annotations.apply`. */
@@ -101,7 +121,8 @@ export type WorkOp =
   /** Sets a linked ref's exact watch set; the poller clears it with `[]` when the ref merges or closes. */
   | { op: "work.watch"; ref: string; watch: WatchEvent[] }
   | { op: "needs.add"; need: Omit<WorkNeed, "created"> }
-  | { op: "needs.resolve"; id: string };
+  /** `by` absent is the agent's resolve; the `annotations.apply` handler sets `"user"`. */
+  | { op: "needs.resolve"; id: string; by?: NeedResolver };
 
 export const EMPTY_WORK = Object.freeze({ links: [], needs: [] }) as {
   readonly links: readonly WorkLink[];
@@ -154,6 +175,12 @@ function need(value: unknown): WorkNeed | undefined {
   };
 }
 
+function resolvedEntry(value: unknown): WorkResolved | undefined {
+  if (!isObject(value) || !str(value.id)) return undefined;
+  if (value.by !== "user" && value.by !== "agent") return undefined;
+  return { id: value.id, by: value.by };
+}
+
 /**
  * The session's own record, or null. A record copied from a parent or a fork names another owner
  * and reads as none. Entries that don't parse are dropped one by one, so one bad entry hides only itself.
@@ -168,7 +195,17 @@ export function readWork(session: {
   if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) return null;
   const links = Array.isArray(value.links) ? value.links.flatMap((entry) => link(entry) ?? []) : [];
   const needs = Array.isArray(value.needs) ? value.needs.flatMap((entry) => need(entry) ?? []) : [];
-  return { v: 1, sessionID: session.id, rev, links, needs };
+  const resolved = Array.isArray(value.resolved)
+    ? value.resolved.flatMap((entry) => resolvedEntry(entry) ?? []).slice(-WORK_LIMITS.resolved)
+    : [];
+  return {
+    v: 1,
+    sessionID: session.id,
+    rev,
+    links,
+    needs,
+    ...(resolved.length ? { resolved } : {}),
+  };
 }
 
 // ---- live state (`work.state`) ----

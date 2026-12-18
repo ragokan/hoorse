@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clearWorkCache } from "./cache";
@@ -131,6 +131,36 @@ test("a work tree repo is answered even when gh is slow but inside the budget", 
   expect(answer.gh).toBe("ok");
   expect(answer.repo?.kind).toBe("tree");
   expect(answer.links).toEqual({});
+});
+
+test("git is read while gh status is still pending, not after it", async () => {
+  const fixture = await createWorkTreeFixture(root, "tree");
+  const session: WorkStateSession = {
+    id: "ses_1",
+    location: { directory: fixture.dir },
+    metadata: {},
+  };
+  const started: string[] = [];
+  const spawn = Bun.spawn;
+  const spy = spyOn(Bun, "spawn").mockImplementation(((command: string[], ...rest: unknown[]) => {
+    started.push(command[0]!);
+    return (spawn as (...args: unknown[]) => unknown)(command, ...rest);
+  }) as typeof Bun.spawn);
+  let overlapped = false;
+  const gh = async () => {
+    // A gh that answers once git has started; one that is asked first waits out the bound.
+    for (let waited = 0; waited < 3_000 && !started.includes("git"); waited += 10)
+      await Bun.sleep(10);
+    overlapped = started.includes("git");
+    return "ok" as const;
+  };
+  try {
+    const answer = await createWorkState(deps(session, gh, 10_000))({ sessionID: "ses_1" });
+    expect(answer.repo?.kind).toBe("tree");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(overlapped).toBe(true);
 });
 
 test("a gh process that never answers does not hold the call past its budget", async () => {
@@ -375,7 +405,8 @@ test("a work tree with nested checkouts shows each one's linked pull request, an
   if (answer.repo?.kind !== "checkouts")
     throw new Error(`expected checkouts, got ${answer.repo?.kind}`);
   const byName = new Map(answer.repo.shown.map((checkout) => [checkout.name, checkout]));
-  expect(answer.repo.shown[0]?.name).toBe("outer");
+  // The tree's own repository follows the checkouts nested in it, though it has a GitHub remote.
+  expect(answer.repo.shown.at(-1)?.name).toBe("outer");
   expect([...byName.keys()].toSorted()).toEqual(["app-next", "detached-one", "local-one", "outer"]);
   // The tree's own repository: nothing linked for it, so no PR row.
   expect(byName.get("outer")?.pr).toBeUndefined();

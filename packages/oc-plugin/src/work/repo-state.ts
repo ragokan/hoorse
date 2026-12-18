@@ -290,19 +290,51 @@ export function checkoutFrom(snapshot: GitSnapshot, rel: string): CheckoutState 
 /** Worktrees whose status is read per scan; the rest are listed, from their administrative files only, without marks. */
 const MAX_WORKTREE_STATUS = 48;
 
-/** One `git status` (no diff, log or remote) per worktree, through the shared 15 s cache. */
+/**
+ * How long another worktree's status is served before git runs again. Its counts may lag this long
+ * (the tree being read keeps the 15 s cache), but a change to its HEAD or index ends it at once.
+ */
+const WORKTREE_STATUS_CACHE_MS = 60_000;
+
+/** A worktree's status and the HEAD and index it was read for. */
+interface WorktreeRead {
+  state: LinkedWorktree;
+  stamp: string;
+}
+
+/** What a worktree's HEAD and index look like: a commit, checkout, merge or stage changes it. */
+async function stampOf(worktree: RawWorktree): Promise<string> {
+  const index = await stat(join(worktree.gitDir, "index")).catch(() => null);
+  return `${worktree.touched}:${index?.mtimeMs ?? 0}:${index?.size ?? 0}`;
+}
+
+/** One `git status` (no diff, log or remote) per worktree, cached for 60 s unless its HEAD or index changes. */
 async function readWorktreeStates(
-  paths: readonly string[],
+  worktrees: readonly RawWorktree[],
   signal?: AbortSignal,
 ): Promise<Map<string, LinkedWorktree>> {
   const result = new Map<string, LinkedWorktree>();
-  if (paths.length === 0) return result;
-  const keys = paths.map((path) => `wt:${path}`);
-  const read = await workCache().read<LinkedWorktree>(
+  if (worktrees.length === 0) return result;
+  const cache = workCache();
+  // Stamped before git runs, so a change made while it reads is seen by the next read. The NUL ends
+  // the key, so forgetting one worktree's entry by prefix leaves `main-dirty` alone when `main` changed.
+  const stamps = new Map<string, string>(
+    await Promise.all(
+      worktrees.map(
+        async (worktree) => [`wt:${worktree.path}\0`, await stampOf(worktree)] as const,
+      ),
+    ),
+  );
+  const keys = [...stamps.keys()];
+  for (const key of keys) {
+    const kept = cache.peek<WorktreeRead>([key]).get(key);
+    if (kept !== undefined && kept.value.stamp !== stamps.get(key)) cache.forget(key);
+  }
+  const read = await cache.read<WorktreeRead>(
     keys,
     async (missing) => {
       const loaded = await mapPool(missing, POOL, async (key) => {
-        const path = key.slice("wt:".length);
+        const path = key.slice("wt:".length, -1);
         try {
           const status = await runGit(["status", "--porcelain=v2", "--branch"], {
             cwd: path,
@@ -311,29 +343,32 @@ async function readWorktreeStates(
           if (!status.ok) return null;
           const parsed = parsePorcelainV2(status.stdout);
           return {
-            path,
-            name: basename(path),
-            branch: parsed.branch,
-            ahead: parsed.ahead,
-            files: parsed.files,
-          } satisfies LinkedWorktree;
+            state: {
+              path,
+              name: basename(path),
+              branch: parsed.branch,
+              ahead: parsed.ahead,
+              files: parsed.files,
+            },
+            stamp: stamps.get(key) ?? "",
+          } satisfies WorktreeRead;
         } catch (error) {
           if (signal?.aborted) throw error;
           return null;
         }
       });
-      const values = new Map<string, LinkedWorktree>();
+      const values = new Map<string, WorktreeRead>();
       missing.forEach((key, index) => {
-        const state = loaded[index];
-        if (state) values.set(key, state);
+        const fresh = loaded[index];
+        if (fresh) values.set(key, fresh);
       });
       return values;
     },
-    REPO_SCAN.statusCacheMs,
+    WORKTREE_STATUS_CACHE_MS,
   );
   for (const key of keys) {
     const cached = read.get(key);
-    if (cached) result.set(cached.value.path, cached.value);
+    if (cached) result.set(cached.value.state.path, cached.value.state);
   }
   return result;
 }
@@ -347,11 +382,11 @@ function hasWork(worktree: Pick<LinkedWorktree, "ahead" | "files">): boolean {
 }
 
 /** Which worktrees get a status read: the most recent of each repository, 48 in all. */
-function pickForStatus(sets: readonly (readonly RawWorktree[])[]): string[] {
-  const paths: string[] = [];
+function pickForStatus(sets: readonly (readonly RawWorktree[])[]): RawWorktree[] {
+  const picked: RawWorktree[] = [];
   for (const set of sets)
-    for (const worktree of set) if (paths.length < MAX_WORKTREE_STATUS) paths.push(worktree.path);
-  return paths;
+    for (const worktree of set) if (picked.length < MAX_WORKTREE_STATUS) picked.push(worktree);
+  return picked;
 }
 
 /** A repository's worktree fields: the count and a bounded list, those with work first, then the most recently used. */
@@ -581,10 +616,9 @@ async function readCheckouts(input: CheckoutsInput): Promise<RepoGit> {
   );
   others.sort((a, b) => compareText(a.rel, b.rel) || compareText(a.name, b.name));
   if (own) await fillWorktrees(shown, signal);
-  // The tree's own repository leads when it is a GitHub repository itself; a wrapper folder with no
-  // GitHub remote of its own (notes and tasks around the real projects) follows the checkouts it holds.
-  let ordered = shown;
-  if (own) ordered = own.remote ? [own, ...shown] : [...shown, own];
+  // The tree's own repository follows the checkouts nested in it, whether or not it has a GitHub remote:
+  // a wrapper folder (notes and tasks around the real projects) is often a repository too, and the work is in the nested ones.
+  const ordered = own ? [...shown, own] : shown;
   return { kind: "checkouts", root: basename(resolve(folder)), shown: ordered, others };
 }
 
@@ -597,17 +631,21 @@ export async function readRepoGit(input: RepoGitInput): Promise<RepoGit> {
   const tree = await workTreeRoot(folder, signal);
   if (tree.gitMissing) return { kind: "none" };
   if (tree.root) {
-    const snapshots = await readSnapshots([tree.root], signal);
+    // The three reads are independent: the tree's own status, the status of its other worktrees
+    // (up to 48 `git status` runs) and the scan for nested checkouts.
+    const [snapshots, worktrees, scanned] = await Promise.all([
+      readSnapshots([tree.root], signal),
+      otherWorktrees(tree.root, signal),
+      scanCheckouts(folder, { signal }),
+    ]);
     const snapshot = snapshots.get(tree.root);
     if (!snapshot) return { kind: "none" };
     const checkout = checkoutFrom(snapshot, await relTo(folder, snapshot.path));
-    Object.assign(checkout, await otherWorktrees(tree.root, signal));
+    Object.assign(checkout, worktrees);
     // Checkouts nested inside the work tree (a clone, or a worktree of another repository) show
     // under it. The tree's own linked worktrees are its worktree rows, not nested checkouts.
     const own = await canonicalPath(tree.root);
-    const nested = (await scanCheckouts(folder, { signal })).filter(
-      (entry) => entry.linkedTo?.root !== own,
-    );
+    const nested = scanned.filter((entry) => entry.linkedTo?.root !== own);
     if (nested.length === 0)
       return { kind: "tree", checkout, branch: snapshot.branch, remote: snapshot.remote };
     return readCheckouts({

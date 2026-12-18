@@ -73,6 +73,8 @@ export interface RawWorktree {
   branch: string | null;
   /** When its HEAD last changed (epoch ms), a stand-in for "recently used". */
   touched: number;
+  /** The directory holding its `HEAD` and `index`: `.git/worktrees/<id>`, or the main `.git`. */
+  gitDir: string;
 }
 
 /** Most administrative entries read for one repository. */
@@ -110,7 +112,12 @@ export async function readLinkedWorktrees(commonDir: string): Promise<RawWorktre
         if (!(await exists(path))) return null;
         const head = join(base, id, "HEAD");
         const [text, info] = await Promise.all([readFile(head, "utf8"), stat(head)]);
-        return { path, branch: BRANCH_REF.exec(text.trim())?.[1] ?? null, touched: info.mtimeMs };
+        return {
+          path,
+          branch: BRANCH_REF.exec(text.trim())?.[1] ?? null,
+          touched: info.mtimeMs,
+          gitDir: join(base, id),
+        };
       } catch {
         return null;
       }
@@ -126,7 +133,12 @@ export async function readMainWorktree(commonDir: string): Promise<RawWorktree |
   try {
     const head = join(commonDir, "HEAD");
     const [text, info] = await Promise.all([readFile(head, "utf8"), stat(head)]);
-    return { path, branch: BRANCH_REF.exec(text.trim())?.[1] ?? null, touched: info.mtimeMs };
+    return {
+      path,
+      branch: BRANCH_REF.exec(text.trim())?.[1] ?? null,
+      touched: info.mtimeMs,
+      gitDir: commonDir,
+    };
   } catch {
     return null;
   }

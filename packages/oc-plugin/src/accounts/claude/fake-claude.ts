@@ -22,6 +22,7 @@ appendFileSync(
     argv,
     home: process.env.CLAUDE_CONFIG_DIR,
     cwd: process.cwd(),
+    maxOutput: process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS,
   }) + "\n",
 );
 const sessionID = argument("--resume") ?? argument("--session-id") ?? crypto.randomUUID();
@@ -368,6 +369,33 @@ for await (const line of createInterface({ input: process.stdin })) {
       claude_code_version: "2.1.312",
     });
     if (toolPending) continue;
+    // S1_OUTPUT_TOKENS names the length of the next reply. Claude Code refuses a reply over its output
+    // cap: 32 000 tokens by default, CLAUDE_CODE_MAX_OUTPUT_TOKENS when set, capped at the model's own
+    // maximum (64 000 here).
+    const wanted = process.env.S1_OUTPUT_TOKENS
+      ? Number(readFileSync(process.env.S1_OUTPUT_TOKENS, "utf8") || 0)
+      : 0;
+    const cap = Math.min(Number(process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS) || 32_000, 64_000);
+    if (wanted > cap) {
+      sendResultError(
+        `API Error: Claude's response exceeded the ${cap} output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.`,
+      );
+      continue;
+    }
+    if (wanted > 0) {
+      // The long reply is a compaction summary: it fills in the template's headings.
+      const content: unknown = message.message.content;
+      const text = Array.isArray(content)
+        ? content.map((block: { text?: string }) => block.text ?? "").join("\n")
+        : String(content);
+      answer(
+        text
+          .split("\n")
+          .filter((row) => row.startsWith("## "))
+          .join("\n\n"),
+      );
+      continue;
+    }
     const resultError = process.env.S1_RESULT_ERROR
       ? readFileSync(process.env.S1_RESULT_ERROR, "utf8")
       : "";

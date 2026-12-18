@@ -268,13 +268,13 @@ test("board.mine groups the viewer's work over the real RPC path, and two calls 
   expect(calls(gh, "BoardMine")).toBe(1);
 }, 90_000);
 
-test("board.project reads 241 items as three pages of ids and five of cards, cuts columns to 50 and expands one from the cache", async () => {
+test("board.project reads 241 items as three pages of ids and ten of cards, cuts columns to 50 and expands one from the cache", async () => {
   const { gh, call } = await rig("board-project-");
   const answer = await call<BoardProjectResponse>("board.project", {
     project: "acme-co/projects/1",
   });
   expect(calls(gh, "BoardProject")).toBe(3);
-  expect(calls(gh, "BoardCards")).toBe(5);
+  expect(calls(gh, "BoardCards")).toBe(10);
   expect(answer).toMatchObject({ gh: "ok", scope: "ok", total: 241, truncated: false });
   expect(answer.project).toMatchObject({
     title: "Acme v2",
@@ -298,7 +298,7 @@ test("board.project reads 241 items as three pages of ids and five of cards, cut
   });
   expect(expanded.items.filter((entry) => entry.option === "opt_done")).toHaveLength(226);
   expect(calls(gh, "BoardProject")).toBe(3);
-  expect(calls(gh, "BoardCards")).toBe(5);
+  expect(calls(gh, "BoardCards")).toBe(10);
 }, 90_000);
 
 test("board.item reads an issue with the pull request that closes it, and the second call is cached", async () => {

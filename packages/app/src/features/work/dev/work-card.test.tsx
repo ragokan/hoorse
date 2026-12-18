@@ -331,11 +331,15 @@ test("an older plugin's answer (every worktree its own checkout) still draws, wi
   expect(app.shows("text:31 more checkouts")).toBe(true);
 });
 
-test("a work tree that holds other checkouts lists them after its own, each with its branch and pull request", async () => {
+test("a work tree that holds other checkouts lists them before its own, each with its branch and pull request", async () => {
   using app = await start("nested", "column");
   await app.waitFor("id:work-checkout-studio-web");
   expect(app.shows("id:work-checkout-studio")).toBe(true);
   expect(app.shows("id:work-tree-branch")).toBe(false);
+  // The card draws the plugin's order: the nested repositories first, the tree's own last.
+  const top = (name: string) => app.layout("id:work-checkout-" + name)!.y;
+  expect(top("studio-web")).toBeLessThan(top("studio-api"));
+  expect(top("studio-api")).toBeLessThan(top("studio"));
   // The detached clone says so and has no pull request row; its linked worktree is a row under it, never a checkout of its own.
   expect(app.shows("text:detached HEAD")).toBe(true);
   expect(app.shows("id:work-tree-pr-studio-web")).toBe(false);
@@ -380,6 +384,72 @@ test("a work tree with no linked PR shows its branch and changes only", async ()
   expect(app.shows("text:No pull request yet")).toBe(false);
   expect(app.shows("id:work-tree-commit")).toBe(false);
   expect(app.shows("text:8789c9c")).toBe(false);
+});
+
+// A repository row narrower than TOTAL_BESIDE_MIN (pt) puts the branch total on a line of its own under the uncommitted figures, right-aligned, so the
+// branch name and the figures keep their room; a wider row, the tab and the phone sheet keep it beside the branch as they always did.
+test("the branch total sits under the uncommitted figures in a narrow column and beside the branch in a wide row, tab or sheet", async () => {
+  const cases = [
+    { name: "Narrow column 200", variant: "column", width: 1280, cardWidth: 200, stacked: true },
+    { name: "Standard column 240", variant: "column", width: 1280, cardWidth: 240, stacked: true },
+    { name: "Standard column on a wide window 264", variant: "column", width: 1280, cardWidth: 264, stacked: true },
+    { name: "Wide column 336", variant: "column", width: 1280, cardWidth: 336, stacked: false },
+    { name: "a 520 pt row", variant: "column", width: 1280, cardWidth: 520, stacked: false },
+    { name: "tab", variant: "tab", width: 1280, stacked: false },
+    { name: "sheet", variant: "sheet", width: 390, stacked: false },
+  ];
+  for (const { name, variant, width, cardWidth, stacked } of cases) {
+    const saved = (session: string): Record<string, string> => (cardWidth === undefined ? {} : { [KEY]: JSON.stringify({ session, variant, width: cardWidth }) });
+    const box = (app: App, selector: string) => {
+      const found = app.layout(selector);
+      if (!found) throw new Error(name + ": " + selector + " is not laid out");
+      return found;
+    };
+    {
+      // A work tree: the branch row's total, and the uncommitted row's figures.
+      using app = await start("tree", variant, width, 720, saved("tree"));
+      await app.waitFor("id:work-tree-total");
+      const branch = box(app, "id:work-tree-branch");
+      const diff = box(app, "id:work-tree-diff");
+      const total = box(app, "id:work-tree-total");
+      const figures = box(app, "id:work-tree-diff >> text:+46");
+      if (stacked) {
+        expect(total.y).toBeGreaterThanOrEqual(diff.y + diff.height - 0.5);
+        expect(total.x + total.width).toBeGreaterThan(figures.x + figures.width - 1);
+        expect(total.x + total.width).toBeLessThanOrEqual(diff.x + diff.width + 0.5);
+      } else {
+        expect(total.y).toBeGreaterThanOrEqual(branch.y - 0.5);
+        expect(total.y + total.height).toBeLessThanOrEqual(branch.y + branch.height + 0.5);
+      }
+    }
+    {
+      // A folder of checkouts: a clone's row, and a worktree with a full row.
+      using app = await start("nested", variant, width, 720, saved("nested"));
+      await app.waitFor("id:work-checkout-total-studio-api");
+      const branch = box(app, "id:work-checkout-branch-studio-api");
+      const total = box(app, "id:work-checkout-total-studio-api");
+      const figures = box(app, "id:work-checkout-studio-api >> text:+6");
+      const worktree = box(app, "id:work-worktree-feature-691");
+      const worktreeTotal = box(app, "id:work-worktree-total-feature-691");
+      const worktreeFigures = box(app, "id:work-worktree-feature-691 >> text:+798");
+      if (stacked) {
+        // Right-aligned under the uncommitted figures, and clear of the branch text.
+        expect(total.y).toBeGreaterThan(figures.y);
+        expect(total.x + total.width).toBeGreaterThan(figures.x + figures.width - 1);
+        expect(total.x).toBeGreaterThanOrEqual(branch.x + branch.width - 0.5);
+        expect(worktreeTotal.y).toBeGreaterThanOrEqual(worktreeFigures.y + worktreeFigures.height - 0.5);
+        expect(worktreeTotal.x + worktreeTotal.width).toBeGreaterThan(worktreeFigures.x + worktreeFigures.width - 1);
+      } else {
+        // Beside the branch, left of the uncommitted figures, on the branch's own line.
+        expect(total.x).toBeGreaterThanOrEqual(branch.x + branch.width - 0.5);
+        expect(total.x + total.width).toBeLessThanOrEqual(figures.x + 0.5);
+        expect(worktreeTotal.x + worktreeTotal.width).toBeLessThanOrEqual(worktreeFigures.x + 0.5);
+        expect(worktreeTotal.y).toBeLessThan(worktree.y + worktree.height);
+      }
+      // A clone with no total draws none, in any width.
+      expect(app.shows("id:work-checkout-total-studio-web")).toBe(false);
+    }
+  }
 });
 
 test("a work tree with a linked PR shows it with its checks, and still no last-commit row", async () => {

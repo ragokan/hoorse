@@ -1,7 +1,7 @@
 // Dev entry for the caret-scroll test (F4): a file Source view carrying a line target
 // deep in its page, and a read tool detail in a 200px host, so the pane scrolls.
 import { mount, signal, Text, View } from "nsh";
-import { Button } from "../../../ui/controls/button";
+import { Button } from "../../../ui";
 import { Window } from "nsh/desktop";
 import { AppearanceProvider } from "../../../ui/appearance";
 import { weightClass } from "../../../ui/design/weights";

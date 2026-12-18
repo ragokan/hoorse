@@ -55,8 +55,10 @@ test("the retired fontWeightOffset key is ignored: the default weights stay the 
 });
 
 for (const [offset, tokens] of [
+  [-100, { plain: 250, normal: 200, medium: 350, bold: 450, heading: 450, strong: 400 }],
   [-50, { plain: 300, normal: 250, medium: 400, bold: 500, heading: 500, strong: 450 }],
   [50, { plain: 400, normal: 350, medium: 500, bold: 600, heading: 600, strong: 550 }],
+  [100, { plain: 450, normal: 400, medium: 550, bold: 650, heading: 650, strong: 600 }],
 ] as const) {
   test(`Font weight ${offset > 0 ? "+" : ""}${offset} moves text and Markdown, never inline code, code or the Editor`, async () => {
     const app = await page({ [APP_SETTINGS_KEY]: JSON.stringify({ textWeightOffset: offset }) });

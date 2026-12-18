@@ -8,7 +8,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { WORK_IDS } from "../../../core/fixtures";
 import { createShot } from "../../../testing/screenshot";
-import { WORK_ROUTE_KEY } from "./WorkEntry";
+import { WORK_ROUTE_KEY, WORK_TASKS_KEY } from "./WorkEntry";
 
 const ENTRY = "./WorkEntry.tsx";
 const MAC_1200 = { platform: "macos" as const, width: 1200, height: 800 };
@@ -105,19 +105,20 @@ test("phone 390 x 844: header toggle count, Agent actions Work item, side panel 
   await shot(app, "08-phone-sheet-work-390x844");
 }, 120_000);
 
-// The Work column width setting (Settings › Appearance › Layout) at 1440 and 1280 pt beside the default 304 pt sidebar, and at 1340 pt, where
-// Standard's column fits and Wide's does not. Saved to artifacts/work-card/width/.
+// The Work column width setting (Settings › Appearance › Layout) with the Tasks section open, at 1700 pt (every step fits), 1440 and 1280 pt beside
+// the default 304 pt sidebar, and at 1340 pt, where Standard's column fits and +40%'s does not. Saved to artifacts/work-card/width/.
 const widthShot = createShot(500, (name: string) => `artifacts/work-card/width/${name}.png`);
 const WIDTH_FRAMES = [
-  { width: 1440, height: 900, choices: ["narrow", "standard", "wide"] },
-  { width: 1340, height: 860, choices: ["standard", "wide"] },
-  { width: 1280, height: 800, choices: ["narrow", "standard", "wide"] },
+  { width: 1700, height: 900, choices: ["standard", "plus10", "plus25", "plus40"] },
+  { width: 1440, height: 900, choices: ["narrow", "standard", "plus40"] },
+  { width: 1340, height: 860, choices: ["standard", "plus40"] },
+  { width: 1280, height: 800, choices: ["narrow", "standard", "plus40"] },
 ] as const;
 
 for (const frame of WIDTH_FRAMES) {
   for (const choice of frame.choices) {
     test(`Work column width ${choice} at ${frame.width} x ${frame.height}`, async () => {
-      const storage = { ...CARD, ...windowAt(frame.width, frame.height), "@hoorse:app-settings": JSON.stringify({ workWidth: choice }) };
+      const storage = { ...CARD, [WORK_TASKS_KEY]: "open", ...windowAt(frame.width, frame.height), "@hoorse:app-settings": JSON.stringify({ workWidth: choice }) };
       using app = await openWork({ platform: "macos", width: frame.width, height: frame.height, storage }, frame);
       await app.waitFor("id:header-work-button");
       // A column where the width fits it, else the popover under the Work button, opened for the frame.
@@ -132,16 +133,18 @@ for (const frame of WIDTH_FRAMES) {
   }
 }
 
-test("Settings > Appearance > Layout: the Work column width row", async () => {
-  using app = await open("../../settings/dev/Entry.tsx", {
-    colorScheme: "dark",
-    platform: "macos",
-    width: 1200,
-    height: 800,
-    storage: { "@hoorse:dev/settings-route": JSON.stringify({ kind: "settings", page: "appearance" }) },
-  });
-  await app.waitFor("id:appearance-work-width-trigger");
-  await app.press("id:appearance-work-width-trigger");
-  await app.waitFor("id:appearance-work-width-option-wide");
-  await widthShot(app, "settings-work-column-width");
-}, 120_000);
+// The row's menu, open on its five choices, at the settings page's usual width and at the narrowest window that is not a phone layout.
+for (const size of [{ width: 1200, height: 800 }, { width: 780, height: 700 }]) {
+  test(`Settings > Appearance > Layout: the Work column width menu at ${size.width} x ${size.height}`, async () => {
+    using app = await open("../../settings/dev/Entry.tsx", {
+      colorScheme: "dark",
+      platform: "macos",
+      ...size,
+      storage: { "@hoorse:dev/settings-route": JSON.stringify({ kind: "settings", page: "appearance" }) },
+    });
+    await app.waitFor("id:appearance-work-width-trigger");
+    await app.press("id:appearance-work-width-trigger");
+    await app.waitFor("id:appearance-work-width-option-plus40");
+    await widthShot(app, `settings-work-column-width-${size.width}`);
+  }, 120_000);
+}

@@ -189,19 +189,36 @@ test("Appearance: the Chat width menu sits under the size rows, saves per device
   again.dispose();
 });
 
-test("Appearance: the Work column width menu sits under Chat width, saves per device and survives a reload", async () => {
+const WORK_STEPS = [
+  ["narrow", "Narrow"],
+  ["standard", "Standard"],
+  ["plus10", "+10%"],
+  ["plus25", "+25%"],
+  ["plus40", "+40%"],
+] as const;
+const workWidthLabel = (app: App) => app.accessibility("id:appearance-work-width-trigger")?.label;
+
+test("Appearance: the Work column width menu sits under Chat width with five steps, saves per device and survives a reload", async () => {
   const base = at("appearance");
   const app = await open(ENTRY, base);
   await app.waitFor("id:appearance-work-width-trigger");
-  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Standard");
+  expect(workWidthLabel(app)).toBe("Work column width: Standard");
+  expect(app.shows("text:Width of the Work card and its Tasks beside the chat on this device")).toBe(true);
   const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
   expect(top("appearance-chat-width-row") < top("appearance-work-width-row")).toBe(true);
   await app.press("id:appearance-work-width-trigger");
-  await app.waitFor("id:appearance-work-width-option-wide");
-  for (const label of ["Narrow", "Standard", "Wide"]) expect(app.texts()).toContain(label);
-  await app.press("id:appearance-work-width-option-wide");
-  await app.waitUntil(() => settings(app).workWidth === "wide");
-  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Wide");
+  await app.waitFor("id:appearance-work-width-option-plus40");
+  // Five options in order; the retired "Wide" is gone.
+  for (const [id, label] of WORK_STEPS) {
+    expect(app.count(`id:appearance-work-width-option-${id}`)).toBe(1);
+    expect(app.texts()).toContain(label);
+  }
+  expect(app.count("id:appearance-work-width-option-wide")).toBe(0);
+  const ys = WORK_STEPS.map(([id]) => app.layout(`id:appearance-work-width-option-${id}`)!.y);
+  expect([...ys].sort((x, y) => x - y)).toEqual(ys);
+  await app.press("id:appearance-work-width-option-plus25");
+  await app.waitUntil(() => settings(app).workWidth === "plus25");
+  expect(workWidthLabel(app)).toBe("Work column width: +25%");
   // The chat width is its own key: it stays at its default.
   expect(settings(app).chatWidth).toBe("standard");
   const stored = app.storage()["@hoorse:app-settings"];
@@ -209,8 +226,24 @@ test("Appearance: the Work column width menu sits under Chat width, saves per de
 
   const again = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": stored } });
   await again.waitFor("id:appearance-work-width-trigger");
-  expect(again.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Wide");
+  expect(workWidthLabel(again)).toBe("Work column width: +25%");
   again.dispose();
+});
+
+test("Appearance: a Work column width saved as \"wide\" by Beta 34 and 35 shows as +40%, and a later choice replaces it", async () => {
+  const base = at("appearance");
+  const saved = JSON.stringify({ workWidth: "wide", chatWidth: "wider" });
+  const app = await open(ENTRY, { ...base, storage: { ...base.storage, "@hoorse:app-settings": saved } });
+  await app.waitFor("id:appearance-work-width-trigger");
+  expect(workWidthLabel(app)).toBe("Work column width: +40%");
+  expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Wider");
+  await app.press("id:appearance-work-width-trigger");
+  await app.waitFor("id:appearance-work-width-option-plus10");
+  await app.press("id:appearance-work-width-option-plus10");
+  await app.waitUntil(() => settings(app).workWidth === "plus10");
+  expect(workWidthLabel(app)).toBe("Work column width: +10%");
+  expect(settings(app).chatWidth).toBe("wider");
+  app.dispose();
 });
 
 test("Appearance: the Sidebar toggles follow a saved sidebarNavItems preference and persist theirs", async () => {
@@ -258,14 +291,23 @@ test("Appearance: Font weight sits under the sizes with 0 chosen, saves its step
   const top = (id: string) => app.layout(`id:${id}`)?.y ?? 0;
   expect(top("appearance-work-size-row") < top("appearance-weight-row")).toBe(true);
   expect(app.texts()).toContain("Font weight");
-  for (const id of ["minus50", "zero", "plus50"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(1);
-  for (const id of ["minus100", "plus100"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(0);
+  for (const id of ["minus100", "minus50", "zero", "plus50", "plus100"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(1);
+  for (const id of ["minus150", "plus150"]) expect(app.count(`id:appearance-weight-${id}`)).toBe(0);
   expect(settings(app).textWeightOffset).toBeUndefined();
   const label = () => app.spanStyle("id:appearance-theme-row >> text:Theme").fontWeight;
   expect(label()).toBe(400);
   await app.press("id:appearance-weight-plus50");
   await app.waitUntil(() => settings(app).textWeightOffset === 50);
   await app.waitUntil(() => label() === 450);
+  await app.press("id:appearance-weight-plus100");
+  await app.waitUntil(() => settings(app).textWeightOffset === 100);
+  await app.waitUntil(() => label() === 500);
+  await app.press("id:appearance-weight-minus50");
+  await app.waitUntil(() => settings(app).textWeightOffset === -50);
+  await app.waitUntil(() => label() === 350);
+  await app.press("id:appearance-weight-minus100");
+  await app.waitUntil(() => settings(app).textWeightOffset === -100);
+  await app.waitUntil(() => label() === 300);
   await app.press("id:appearance-weight-minus50");
   await app.waitUntil(() => settings(app).textWeightOffset === -50);
   await app.waitUntil(() => label() === 350);
@@ -541,7 +583,7 @@ test("Appearance: corrupt stored JSON falls back to defaults and is rewritten; u
   expect(app.accessibility("id:appearance-ui-font-trigger")?.label).toBe("Interface font: Default (SF Pro)");
   expect(app.accessibility("id:appearance-code-font-trigger")?.label).toBe("Code font: Default (SF Mono)");
   expect(app.accessibility("id:appearance-chat-width-trigger")?.label).toBe("Chat width: Standard");
-  expect(app.accessibility("id:appearance-work-width-trigger")?.label).toBe("Work column width: Standard");
+  expect(workWidthLabel(app)).toBe("Work column width: Standard");
   expect(app.value("id:appearance-ui-size")).toBe("15");
   expect(app.value("id:appearance-content-size")).toBe("21");
   expect(app.value("id:appearance-code-size")).toBe("9");

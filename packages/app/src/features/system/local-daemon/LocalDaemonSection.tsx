@@ -3,6 +3,7 @@
 // over the app's connection to it, every 5 s while the app is visible.
 import { signal, Text, View } from "nsh";
 import { pollWhileAppDataActive } from "../../../app";
+import { APP_NAME } from "../../../core/native/app-channel";
 import { CoreContext } from "../../../core";
 import { extDaemon } from "../../../core/ext";
 import { Alert, bookText, Button, codeFontStyle, cx, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch, textSize, toast, UiText, weightClass } from "../../../ui";
@@ -28,9 +29,9 @@ export const LAUNCHD_COMMANDS = [
 const REACHABILITY_REFRESH_MS = 5_000;
 
 const STARTED_BY_LABEL = {
-  app: "started by Hoorse",
+  app: `started by ${APP_NAME}`,
   service: "started by the system service",
-  other: "started outside Hoorse",
+  other: `started outside ${APP_NAME}`,
 } as const;
 
 /** `withAddresses` drops the listen address when the rows below list where the daemon listens. */
@@ -100,8 +101,8 @@ function ExternalDaemonNotice(props: { status: LocalDaemonStatus | null }) {
         <View class="gap-2">
           <UiText size="sm" color="foreground-muted">
             {stopCommands()
-              ? "It was started outside the app, so Hoorse uses it and never stops it. To run the daemon only while Hoorse is open, stop it in Terminal, then quit and reopen Hoorse:"
-              : "It was started outside the app, so Hoorse uses it and never stops it. To run the daemon only while Hoorse is open, turn off its launchd agent in Terminal, which stops its agents, then quit and reopen Hoorse:"}
+              ? `It was started outside the app, so ${APP_NAME} uses it and never stops it. To run the daemon only while ${APP_NAME} is open, stop it in Terminal, then quit and reopen ${APP_NAME}:`
+              : `It was started outside the app, so ${APP_NAME} uses it and never stops it. To run the daemon only while ${APP_NAME} is open, turn off its launchd agent in Terminal, which stops its agents, then quit and reopen ${APP_NAME}:`}
           </UiText>
           <Each of={commands()}>
             {(command) => (
@@ -157,8 +158,8 @@ export function LocalDaemonSection() {
       <SettingsCard>
         <SettingsSwitch
           testID="desktop-local-daemon-switch"
-          label="Run the local daemon while Hoorse is open"
-          hint="Hoorse starts the daemon when it opens and stops it when you quit. A daemon started another way keeps running."
+          label={`Run the local daemon while ${APP_NAME} is open`}
+          hint={`${APP_NAME} starts the daemon when it opens and stops it when you quit. A daemon started another way keeps running.`}
           value={enabled()}
           disabled={isSaving()}
           onChange={handleEnabledChange}

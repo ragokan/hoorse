@@ -17,10 +17,17 @@ export const WORK_MIN_TRANSCRIPT = 720;
 /** The chat's Standard max width (`content-max-width`): the transcript beside a wide column keeps all of it. */
 export const WORK_FULL_TRANSCRIPT = 900;
 
-/** The Narrow column's width (Settings › Appearance › Work column width), fixed at any window width. */
-export const WORK_CARD_WIDTH_NARROW = 200;
-/** The Wide column's width, fixed at any window width: 336 + 32 + 720 = 1088 pt of content beside the sidebar. */
-export const WORK_CARD_WIDTH_BROAD = 336;
+/**
+ * The column's width for every Work column width choice but Standard (Settings › Appearance › Layout), fixed at any window
+ * width: Narrow, and Standard's 240 pt plus 10% (the width a wide window gives Standard), 25% and 40%.
+ * +40% is 336 + 32 + 720 = 1088 pt of content beside the sidebar.
+ */
+export const WORK_COLUMN_WIDTHS = {
+  narrow: 200,
+  plus10: WORK_CARD_WIDTH_WIDE,
+  plus25: 300,
+  plus40: 336,
+} as const satisfies Record<Exclude<WorkWidth, "standard">, number>;
 
 /** The content width at which the Standard card fits as its own column beside the transcript. */
 export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_MIN_TRANSCRIPT;
@@ -29,14 +36,13 @@ export const WORK_COLUMN_THRESHOLD = WORK_CARD_WIDTH + WORK_CARD_RIGHT + WORK_CA
 export const WORK_WIDE_THRESHOLD = WORK_CARD_WIDTH_WIDE + WORK_CARD_RIGHT + WORK_CARD_GAP + WORK_FULL_TRANSCRIPT;
 
 /**
- * The column card's width for the saved Work column width and the content width beside the sidebar. Narrow and Wide are
- * fixed. Standard (the default, and how Beta 33 drew the column) is the wide width once the transcript keeps its full
- * chat width beside it, else the base width. A function of the layout and the choice only, so it follows a window
- * resize with the rest of the layout. The popover, the tab and the sheet do not use it.
+ * The column card's width for the saved Work column width and the content width beside the sidebar. Every choice but
+ * Standard is a fixed width (`WORK_COLUMN_WIDTHS`). Standard (the default, and how Beta 33 drew the column) is the wide
+ * width once the transcript keeps its full chat width beside it, else the base width. A function of the layout and the
+ * choice only, so it follows a window resize with the rest of the layout. The popover, the tab and the sheet do not use it.
  */
 export function workCardWidth(contentWidth: number, choice: WorkWidth = "standard"): number {
-  if (choice === "narrow") return WORK_CARD_WIDTH_NARROW;
-  if (choice === "wide") return WORK_CARD_WIDTH_BROAD;
+  if (choice !== "standard") return WORK_COLUMN_WIDTHS[choice];
   return contentWidth >= WORK_WIDE_THRESHOLD ? WORK_CARD_WIDTH_WIDE : WORK_CARD_WIDTH;
 }
 

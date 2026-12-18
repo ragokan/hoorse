@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { clearWorkCache } from "./cache";
@@ -120,13 +120,13 @@ test("a work tree reports branch, upstream, ahead/behind, uncommitted files and 
   expect(checkout.pr).toBeUndefined();
 });
 
-/** A `git` on PATH that logs each call's arguments, then runs the real one. */
+/** A `git` on PATH that logs each call as "<directory> <arguments>", then runs the real one. */
 async function logGit(): Promise<string> {
   const bin = join(root, "bin");
   const log = join(root, "git-calls.log");
   await mkdir(bin, { recursive: true });
   const real = Bun.which("git")!;
-  await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" >> '${log}'\nexec '${real}' "$@"\n`);
+  await writeFile(join(bin, "git"), `#!/bin/sh\necho "$PWD $@" >> '${log}'\nexec '${real}' "$@"\n`);
   await chmod(join(bin, "git"), 0o755);
   process.env.PATH = `${bin}:${savedPath}`;
   return log;
@@ -539,6 +539,54 @@ test("linked worktrees do not count toward the 64 checkouts, and the 64 cap stil
   expect(found.filter((entry) => entry.linkedTo)).toHaveLength(5);
 });
 
+test("another worktree's status is served for 60 s, and a commit there ends that at once", async () => {
+  const fixture = await createWorktreesFixture(root);
+  const log = await logGit();
+  const statusRuns = async (name: string) =>
+    (await readFile(log, "utf8"))
+      .split("\n")
+      .filter((line) => /\bstatus\b/.test(line) && line.split(" ")[0]?.endsWith(`/${name}`)).length;
+  const list = async () => {
+    const state = await readRepoGit({ folder: fixture.main, linkedRepos: [] });
+    if (state.kind !== "tree") throw new Error("expected tree");
+    return state.checkout.worktreeList ?? [];
+  };
+  let now = Date.now();
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    await list();
+    for (const name of ["main", "main-dirty", "main-ahead", "main-clean"])
+      expect(await statusRuns(name)).toBe(1);
+    // 45 s on: the tree being read is read again (15 s), the other worktrees are not.
+    now += 45_000;
+    await list();
+    expect(await statusRuns("main")).toBe(2);
+    for (const name of ["main-dirty", "main-ahead", "main-clean"])
+      expect(await statusRuns(name)).toBe(1);
+    // A commit in one worktree shows at once; the others stay cached.
+    await writeFile(join(fixture.ahead, "second.txt"), "second\n");
+    await fixtureGit(fixture.ahead, "add", "second.txt");
+    await fixtureGit(fixture.ahead, "commit", "-m", "Second unpushed commit");
+    now += 1_000;
+    expect((await list()).find((worktree) => worktree.name === "main-ahead")?.ahead).toBe(2);
+    expect(await statusRuns("main-ahead")).toBe(2);
+    expect(await statusRuns("main-dirty")).toBe(1);
+    expect(await statusRuns("main-clean")).toBe(1);
+    // An edit changes neither HEAD nor the index: it shows once the 60 s are over.
+    await writeFile(join(fixture.dirty, "another.txt"), "another\n");
+    now += 13_000;
+    expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(1);
+    expect(await statusRuns("main-dirty")).toBe(1);
+    now += 1_000;
+    expect((await list()).find((worktree) => worktree.name === "main-dirty")?.files).toBe(2);
+    expect(await statusRuns("main-dirty")).toBe(2);
+    expect(await statusRuns("main-clean")).toBe(2);
+    expect(await statusRuns("main-ahead")).toBe(2);
+  } finally {
+    clock.mockRestore();
+  }
+}, 60_000);
+
 test("a scan of a folder with many worktrees runs one status per worktree, not a full read", async () => {
   const folder = join(root, "many-wt");
   const main = await createFixtureRepo(folder, "main");
@@ -612,11 +660,36 @@ test("a work tree lists the checkouts nested in it, its own after them when it h
   expect(state.others).toEqual([]);
 });
 
-test("a work tree that is a GitHub repository itself stays first, before the checkouts nested in it", async () => {
+test("a work tree that is a GitHub repository itself lists after the checkouts nested in it", async () => {
   const fixture = await createNestedFixture({ ownOrigin: "https://github.com/acme/outer.git" });
   const state = await readRepoGit({ folder: fixture.own, linkedRepos: ["acme/app-next"] });
   if (state.kind !== "checkouts") throw new Error(`expected checkouts, got ${state.kind}`);
-  expect(state.shown.map((checkout) => checkout.name)).toEqual(["outer", "app-next"]);
+  expect(state.shown.map((checkout) => checkout.name)).toEqual(["app-next", "outer"]);
+});
+
+test("a wrapper repository with its own GitHub remote lists last, the nested checkouts keeping their order", async () => {
+  const wrapper = await createFixtureRepo(root, "wrapper", {
+    origin: "https://github.com/acme/wrapper.git",
+  });
+  // The busier checkout leads the nested ones, then the rest by name: the wrapper follows them all.
+  const quiet = await createFixtureRepo(wrapper, "alpha", {
+    origin: "https://github.com/acme/alpha.git",
+  });
+  const busy = await createFixtureRepo(wrapper, "beta", {
+    origin: "https://github.com/acme/beta.git",
+  });
+  await writeFile(join(busy, "README.md"), "changed\n");
+  const state = await readRepoGit({
+    folder: wrapper,
+    linkedRepos: ["acme/alpha", "acme/beta"],
+  });
+  if (state.kind !== "checkouts") throw new Error(`expected checkouts, got ${state.kind}`);
+  expect(state.shown.map((checkout) => checkout.name)).toEqual(["beta", "alpha", "wrapper"]);
+  expect(state.shown.map((checkout) => checkout.path)).toEqual([
+    await realpath(busy),
+    await realpath(quiet),
+    await realpath(wrapper),
+  ]);
 });
 
 test('a nested clone with nothing to show is behind "N more" until a linked repository matches it', async () => {

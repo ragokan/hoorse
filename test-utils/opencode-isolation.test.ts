@@ -200,6 +200,26 @@ test.each([false, true])(
   30_000,
 );
 
+test("a version probe that takes 6 s on a starved host is waited for, not failed at 5 s", async () => {
+  await using cleanup = new AsyncDisposableStack();
+  const root = await mkdtemp(join(tmpdir(), "opencode-slow-probe-"));
+  cleanup.defer(() => rm(root, { recursive: true, force: true }));
+  const binary = join(root, "slow");
+  // The probe is a process start, about 35 ms; under heavy load it was seen past 5 s. After the
+  // probe the fixture refuses to serve, so the case ends with startup's own error.
+  await writeFile(
+    binary,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then sleep 6; printf 'opencode v${testOpenCodeVersion()}\\n'; exit 0; fi\necho 'slow fixture does not serve' >&2\nexit 3\n`,
+  );
+  await chmod(binary, 0o700);
+  const outcome = await startOpenCode({ binary }).then(
+    () => "unexpected startup",
+    (error) => String(error),
+  );
+  expect(outcome).not.toContain("version probe timed out");
+  expect(outcome).toContain("slow fixture does not serve");
+}, 60_000);
+
 for (const managed of [false, true])
   for (const signal of ["SIGKILL", "SIGTERM", "SIGUSR1"] as const)
     test(`the service exits with its Bun runner (${signal === "SIGUSR1" ? "process.exit" : signal}, managed=${managed})`, async () => {
@@ -430,6 +450,29 @@ test("the guardian bounds TERM-resistant process-group teardown and exits itself
   }
 }, 30_000);
 
+test("the guarded process ends within seconds when its guardian is SIGKILLed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "opencode-guardian-killed-"));
+  const child = await spawnTestProcess(
+    {
+      binary: "/bin/sh",
+      args: ["-c", "trap '' TERM; printf ready; while :; do sleep 30; done"],
+      stdio: false,
+    },
+    { env: openCodeEnvironment(root), cwd: root },
+  );
+  try {
+    await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+    expect(alive(child.pid)).toBe(true);
+    // No handler of the guardian's runs: only what the guarded process carries can end it.
+    process.kill(child.owner.pid!, "SIGKILL");
+    await waitFor(() => expect(alive(child.pid)).toBe(false), { timeout: 8000 });
+    await waitFor(() => expect(() => process.kill(-child.pid, 0)).toThrow(), { timeout: 5000 });
+  } finally {
+    signalGroup(child.pid, "SIGKILL");
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 test.each([false, true])(
   "refuses managed config before executing a binary unless explicitly asserted known empty (managed=%s)",
   async (serviceMode) => {
@@ -499,7 +542,11 @@ export default {id:'slow-teardown',setup(){return async()=>{await new Promise(re
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
     });
     await service.client.session.prompt({ sessionID: session.id, text: "Start resistant shell" });
-    await waitFor(async () => expect(await Bun.file(pidFile).exists()).toBe(true));
+    // The model's turn, OpenCode's tool call and the shell's start take 0.2-0.4 s on a loaded host and
+    // over 1 s on a busier one.
+    await waitFor(async () => expect(await Bun.file(pidFile).exists()).toBe(true), {
+      timeout: 20_000,
+    });
     const pid = fixturePID(await Bun.file(pidFile).text());
     cleanup.defer(() => signalGroup(pid, "SIGKILL"));
     expect(alive(pid)).toBe(true);
@@ -511,5 +558,5 @@ export default {id:'slow-teardown',setup(){return async()=>{await new Promise(re
     await waitFor(() => expect(groupMembers([pid])).toEqual([]), { timeout: 5_000 });
     expect(alive(service.pid)).toBe(false);
   },
-  30_000,
+  60_000,
 );

@@ -72,3 +72,34 @@ test("Trustme's plugin adds the trustme Agent as the default, and a new session 
     await model.stop();
   }
 }, 90_000);
+
+test("the google provider shows as Gemini AI and lists only Gemini 4 Neon, however many models OpenCode's catalog has for it", async () => {
+  const service = await startOpenCode({
+    // The instance's own shape (trustme/instance/config.ts): the name it writes and a fake key.
+    config: {
+      enabled_providers: ["google"],
+      providers: {
+        google: { name: "Gemini AI", settings: { apiKey: "fake-gemini-key-for-tests" } },
+      },
+    } as never,
+    plugins: [plugin],
+  });
+  try {
+    const location = { directory: service.directory };
+    await service.client.session.create({ location });
+    await awaitLocationActivation(service);
+    const providers = await service.client.provider.list({ location });
+    expect(
+      providers.data
+        .filter((provider) => provider.id === "google")
+        .map((provider) => provider.name),
+    ).toEqual(["Gemini AI"]);
+    const models = await service.client.model.list({ location });
+    expect(
+      models.data.filter((model) => model.providerID === "google").map((model) => model.id),
+    ).toEqual(["gemini-4-neon"]);
+    expect(models.data.find((model) => model.id === "gemini-4-neon")?.name).toBe("Gemini 4 Neon");
+  } finally {
+    await service.stop();
+  }
+}, 90_000);

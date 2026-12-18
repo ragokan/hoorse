@@ -14,7 +14,7 @@ import {
   sinceIso,
   suggestQuery,
 } from "./query";
-import { DEFAULT_BOARD_SOURCES, type BoardSources } from "./shared";
+import { BOARD, DEFAULT_BOARD_SOURCES, type BoardSources } from "./shared";
 
 const harness = fakeGhHarness();
 beforeEach(() => {
@@ -251,4 +251,16 @@ test("a token without read:project reads again without the project fields, then 
   expect(gh.ops()).toEqual(["BoardMine", "BoardMine", "BoardMine"]);
   expect(gh.calls()[2]!.query).not.toContain("projectItems(");
   expect(PROJECT_DENIED_MS).toBe(600_000);
+});
+
+test("My work past its minute answers at once and reads again behind the answer", async () => {
+  const gh = await harness.install({ mine });
+  let t = 1_000_000;
+  const deps = boardDeps({ now: () => t, reuse: { reuseMs: BOARD.pollMs } });
+  const first = await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  t += BOARD.pollMs;
+  const second = await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(second).toMatchObject({ stale: false, fetched: first.fetched });
+  for (let tries = 0; tries < 200 && gh.ops().length < 2; tries++) await Bun.sleep(10);
+  expect(gh.ops()).toEqual(["BoardMine", "BoardMine"]);
 });

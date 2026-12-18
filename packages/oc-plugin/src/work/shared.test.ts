@@ -50,6 +50,37 @@ test("readWork accepts only v 1 records owned by the session", () => {
   expect(readWork({ id: "ses_1", metadata: {} })).toBeNull();
 });
 
+test("readWork reads who resolved each need, drops entries it can't read, and reads an older record as before", () => {
+  const record: WorkRecord = {
+    v: 1,
+    sessionID: "ses_1",
+    rev: 4,
+    links: [],
+    needs: [],
+    resolved: [
+      { id: "need_a", by: "user" },
+      { id: "need_b", by: "agent" },
+    ],
+  };
+  expect(readWork(session("ses_1", record))).toEqual(record);
+  const odd = {
+    ...record,
+    resolved: [
+      { id: "need_a", by: "user" },
+      { id: "need_b", by: "robot" },
+      { by: "user" },
+      "need_c",
+      null,
+    ],
+  };
+  expect(readWork(session("ses_1", odd))?.resolved).toEqual([{ id: "need_a", by: "user" }]);
+  // No list, an empty one and one that is not a list all read as no field.
+  const { resolved: _resolved, ...older } = record;
+  expect(readWork(session("ses_1", older))).toEqual(older);
+  expect(readWork(session("ses_1", { ...older, resolved: [] }))).toEqual(older);
+  expect(readWork(session("ses_1", { ...older, resolved: "need_a" }))).toEqual(older);
+});
+
 test("readWork drops malformed entries one by one and keeps the good ones", () => {
   const value = {
     v: 1,

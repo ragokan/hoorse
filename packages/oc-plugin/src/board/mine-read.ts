@@ -77,8 +77,11 @@ export async function readMine(
   const gh = await deps.ghStatus(signal);
   if (gh !== "ok")
     return { gh, login: null, fetched: deps.now(), stale: false, entries: [], repos: 0 };
-  const read = await deps.reader.read(mineKey(request.since, sources.rev), BOARD.cacheMs, () =>
-    loadMine(deps, request.since, sources.mine),
+  const read = await deps.reader.read(
+    mineKey(request.since, sources.rev),
+    BOARD.cacheMs,
+    () => loadMine(deps, request.since, sources.mine),
+    { reuse: true },
   );
   if (!read.ok)
     return {

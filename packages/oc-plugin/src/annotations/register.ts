@@ -109,7 +109,7 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
     if (workOps.length > 0 && annotationOps.length === 0) {
       // A work-only batch never creates or bumps the annotation and ignores expectedRev. The work
       // writer takes the shared annotations lock itself. An empty batch stays on the annotation path.
-      const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(
+      const written = await applyWorkOpsTracked(sessionID, byUser(workOps), signal).catch(
         mapMissingSession,
       );
       await tellResolved(written, workOps, signal);
@@ -121,7 +121,9 @@ export async function createAnnotationsRpc(ctx: Plugin.Context) {
       signal,
     );
     if (workOps.length === 0) return result;
-    const written = await applyWorkOpsTracked(sessionID, workOps, signal).catch(mapMissingSession);
+    const written = await applyWorkOpsTracked(sessionID, byUser(workOps), signal).catch(
+      mapMissingSession,
+    );
     await tellResolved(written, workOps, signal);
     return { annotation: result.annotation, work: written.after };
   }
@@ -217,6 +219,9 @@ type ResolveOp = Extract<WorkOp, { op: "needs.resolve" }> & { answered?: true };
 type ApplyOp = AnnotationOp | ResolveOp;
 
 const isWorkOp = (op: ApplyOp): op is ResolveOp => op.op === "needs.resolve";
+/** Only the app and the TUI reach this handler, never the agent: its resolve is `needs_user_done`. The record keeps who resolved. */
+const byUser = (ops: ResolveOp[]): WorkOp[] =>
+  ops.map(({ op, id }) => ({ op, id, by: "user" as const }));
 const isAnnotationOp = (op: ApplyOp): op is AnnotationOp => op.op !== "needs.resolve";
 
 /** `annotations.apply` input; expectedRev is checked against the stored revision. */

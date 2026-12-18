@@ -28,7 +28,7 @@ test("the Trustme build hooks answer sessionTitle for an agent's main conversati
       output: {
         payload: {
           agents: [
-            { directory: FOLDERS.aurora, name: "Aurora Helper", private: false, sharedWith: [], mainSessionId: fixtureIds.idle },
+            { directory: FOLDERS.aurora, name: "Aurora Helper", owner: "alex", sharedWith: [], activity: { running: false, needsYou: 0, unread: 0 }, mainSessionId: fixtureIds.idle },
           ],
         },
       },

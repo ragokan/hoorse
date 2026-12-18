@@ -12,6 +12,7 @@ import { applyWorkOps } from "../work/writer";
 import type { BoardDeps } from "./deps";
 import { BoardPolicyError } from "./errors";
 import { readFolders } from "./folders";
+import { knownGhStatus } from "./gql";
 import { readItem } from "./item";
 import { linkItem, type WriteWork } from "./link";
 import { readMine } from "./mine-read";
@@ -19,6 +20,7 @@ import { readProject } from "./project";
 import { boardMethods } from "./rpc";
 import { createReader } from "./reader";
 import { getSources, setSources, storedSources } from "./sources";
+import { BOARD } from "./shared";
 import type {
   BoardAssign,
   BoardFoldersRequest,
@@ -58,9 +60,11 @@ export function createBoardRpc(
   // Every Location registers this area; the reason a read failed is remembered for all of them.
   const failures = (globals[failuresKey] ??= new Map());
   const deps: BoardDeps = {
-    ghStatus: options.ghStatus ?? ghStatus,
+    // Known once it has answered: a poll doesn't wait on `gh auth status` (0.7 s) every minute.
+    ghStatus: options.ghStatus ?? knownGhStatus(ghStatus),
     now: options.now ?? Date.now,
-    reader: createReader(cache, failures),
+    // A view polling once a minute gets the last reading at once and a new one behind it.
+    reader: createReader(cache, failures, { now: options.now, reuseMs: BOARD.pollMs }),
     cache,
     folderRepos: options.folderRepos ?? folderRepos(),
   };

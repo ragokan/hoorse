@@ -5,7 +5,7 @@
 // Next, the next question's first stop takes the focus (`focusOnMount`): the checked radio (else the
 // first), the first checkbox, or the text input; NSH focuses a view only once it is laid out, so it is
 // focused from its `onLayout` (src/ui's FocusDemo pattern).
-import { cleanup, computed, effect, openUrl, Scroll, signal, untracked, View, type ViewRef } from "nsh";
+import { cleanup, computed, openUrl, signal, untracked, View, type ViewRef } from "nsh";
 import { isCompact, isNative } from "../../../app";
 import { Alert } from "../../../ui/controls/alert";
 import { Button } from "../../../ui/controls/button";
@@ -426,29 +426,19 @@ function FormFieldView(props: { field: Field; model: Model; disabled: boolean; f
 }
 
 /**
- * Tabs, one per question, with a check on answered ones; hidden for a lone question. Wide layouts show titled tabs that wrap
+ * Tabs, one per question, with a check on answered ones; hidden for a lone question. Every layout shows titled tabs that wrap
  * onto further rows when a form has too many for one, each the mockup's chip (`.chip`) at the Mac's 28 pt target: 28 tall and
- * radius 8, its padding less the hairline, the label at `compact` (an earlier 15, at most 2 under: 14), the presses landing up to
- * 44 touch-sized; a tab is at least 72 wide and at most 320, a really long title cut there, and the rows sit a press pitch
- * apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas meet but do not overlap). Compact layouts show the same
- * titled tabs in one horizontal strip that scrolls sideways, its active tab revealed as you move between them (14 pt label,
- * 8 pt of hit slop above and below: 44 pressed). The accessible name says "Question N of M" either way.
+ * radius 8, its padding less the hairline, the label at `compact` (14 on touch, 14.5 with a pointer), the presses landing up to
+ * 44 touch-sized; a tab is at least 72 wide and at most the card's width, so a single title wider than the card is cut there
+ * and every other title stays whole. Rows sit a press pitch apart (6 on a pointer, 16 on touch, so two rows' 44 pt press areas
+ * meet but do not overlap). The accessible name says "Question N of M".
  */
 function QuestionNav(props: { questions: Field[]; activeIndex: number; isAnswered: (index: number) => boolean; disabled: boolean; onSelect: (index: number) => void }) {
-  const tabViews = new Map<number, ViewRef>();
-  // Keep the active tab in view as the page moves (the compact strip scrolls sideways; the wide row wraps, so nothing to scroll).
-  effect(() => {
-    const active = props.activeIndex;
-    if (isCompact()) tabViews.get(active)?.reveal({ horizontal: "nearest", animated: false });
-  });
   const tabs = () =>
     props.questions.map((question, index) => {
       const active = () => index === props.activeIndex;
       return (
         <Pressable
-          ref={(node: ViewRef) => {
-            if (node) tabViews.set(index, node);
-          }}
           class={cx(
             "flex-row items-center gap-1.5 border bg-surface1 hover:bg-surface2 active:opacity-90",
             navTabClass(),
@@ -486,24 +476,14 @@ function QuestionNav(props: { questions: Field[]; activeIndex: number; isAnswere
   return (
     <>
       {props.questions.length > 1 ? (
-        <If
-          when={isCompact()}
-          else={
-            <View
-              class={cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))}
-              role="tablist"
-              testID="question-form-question-nav"
-            >
-              {tabs()}
-            </View>
-          }
+        <View
+          class={cx("flex-row flex-wrap items-center gap-x-1.5", sizingClass("gap-y", { touch: 16, pointer: 6 }))}
+          style={isCompact() ? { overflow: "hidden" } : undefined}
+          role="tablist"
+          testID="question-form-question-nav"
         >
-          <Scroll horizontal scrollbar={false} class="w-full" contentClass="flex-row items-center gap-1.5 pr-1" testID="question-form-question-nav-scroll">
-            <View class="flex-row items-center gap-1.5" role="tablist" testID="question-form-question-nav">
-              {tabs()}
-            </View>
-          </Scroll>
-        </If>
+          {tabs()}
+        </View>
       ) : null}
     </>
   );
@@ -526,14 +506,14 @@ function statusLineHeight() {
 }
 
 /**
- * A question tab's box (`QuestionNav`): 28 tall, radius 8, between 72 and 320 wide, its sides padded 10 on touch (the border
- * inside), the label `compact` (14 on touch, 14.5 with a pointer). Wide layouts wrap; compact layouts keep their natural width
- * in the one horizontal strip. The slop brings a press to the 44 pt floor on touch.
+ * A question tab's box (`QuestionNav`): 28 tall, radius 8, between 72 and the card's width, its sides padded 10 on touch
+ * (9 with a pointer, the border inside), the label `compact` (14 on touch, 14.5 with a pointer). The slop brings a press
+ * to the 44 pt floor on touch.
  */
 function navTabClass(): string {
   return cx(
-    "min-h-7 min-w-[72px] max-w-[320px] rounded-(--radius-control)",
-    isCompact() ? "shrink-0 px-[10px]" : cx("shrink", sizingClass("px", { touch: 10, pointer: 9 })),
+    "min-h-7 min-w-[72px] max-w-full shrink rounded-(--radius-control)",
+    sizingClass("px", { touch: 10, pointer: 9 }),
   );
 }
 /** The tabs' gap (`gap-x-1.5`): a tab's press area takes at most half of it toward a neighbour, so two never overlap. */

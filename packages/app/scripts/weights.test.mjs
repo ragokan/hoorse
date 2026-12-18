@@ -25,6 +25,7 @@ export const RULES = [
   { name: "a numeric weight class", fix: "weightClass(name)", pattern: /\bfont-\[\s*\d/ },
   { name: "a weight variable class", fix: "weightClass(name)", pattern: /\bfont-(?:\[\s*var\(|\(\s*number:)/ },
   { name: "a numeric fontWeight", fix: "weightValue(name) or codeFontStyle().fontWeight", pattern: /\bfontWeight\s*:\s*["'`]?\d/ },
+  { name: "a named fontWeight", fix: "weightValue(name) or codeFontStyle().fontWeight", pattern: new RegExp(`\\bfontWeight\\s*:\\s*["'\`]?(?:${NAMES}|bolder|lighter|semi|demi|ultra|heavy)`, "i") },
   { name: "a numeric font_weight", fix: "the weights module", pattern: /\bfont_weight\s*[:=]\s*\d/ },
 ];
 
@@ -54,6 +55,8 @@ test("the guard catches each kind of raw weight", () => {
     '<Text class="font-[var(--w)]" />',
     '<Text class="font-(number:--w)" />',
     '<Text style={{ fontWeight: "600" }} />',
+    '<Text style={{ fontWeight: "bold" }} />',
+    "const style = { fontWeight: 'semibold' };",
     "const style = { fontWeight: 600 };",
     "{ font_weight: 600 }",
   ];

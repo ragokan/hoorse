@@ -10,7 +10,7 @@ import { poolUsageLimitRetryAt } from "@hoorse/protocol/usage-limit";
 import { isRecord } from "@hoorse/protocol/guards";
 import type { WorkResolveResponse, WorkSearchResponse } from "@hoorse/protocol/work";
 import { poolUsageLimitFromError } from "../model/usage-limit";
-import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
+import { ApiError, OpenCodeApi, UnsupportedPluginMethodError, errorMessage, isFolderMissingError, isNotFound, type ArchiveInspection, type KeptAnswer, type MarkEvent, type MarkRow, type MarkVersion } from "../api";
 import { EventHub, type DemandLease, type LeaseDemand } from "../events";
 import { PoolResumeReads, type PoolResumeRead } from "./pool-resume";
 import { createdSessions, readWhileJustCreated, type CreatedSessions } from "./created-session";
@@ -409,6 +409,8 @@ export class HostStore {
     this.replica = options.replica ?? null;
     this.keptStore = options.kept ?? null;
     this.api = new OpenCodeApi(link.transport);
+    // Revalidated reads keep their answers with the kept values, so they follow the same person and clear rules.
+    if (this.keptStore) this.api.keepAnswers({ load: (name) => this.kept<KeptAnswer>(name), save: (name, answer) => this.keep(name, answer) });
     this.events = new EventHub(() => link.transport);
     this.poolResumes = new PoolResumeReads(this);
     this.files = createFilesApi(link.transport);

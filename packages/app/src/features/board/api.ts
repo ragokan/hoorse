@@ -19,9 +19,10 @@ import type {
   GhStatus,
 } from "@hoorse/protocol/board";
 import { ApiError, errorMessage, UnsupportedPluginMethodError, type HostStore } from "../../core";
+import { APP_NAME } from "../../core/native/app-channel";
 
 /** The one line an older host shows where the Board's content goes. */
-export const BOARD_OUTDATED = "Update Hoorse on this host to use the Board";
+export const BOARD_OUTDATED = `Update ${APP_NAME} on this host to use the Board`;
 
 export interface BoardApi {
   mine(input: BoardMineRequest, signal?: AbortSignal): Promise<BoardMineResponse>;

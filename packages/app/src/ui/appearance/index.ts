@@ -10,6 +10,7 @@ export {
   prepareBundledFonts,
   scaleDeviceFontSize as scaleFontSize,
   stepLineHeight,
+  uiFont,
   uiFontChoice,
   uiFontOptions,
   updateAppearance,

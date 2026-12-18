@@ -101,7 +101,7 @@ test("10 a folder with many worktrees: phone sheet before and after", async () =
   await shot(after, "10-farm-sheet-after-unfolded");
 });
 
-// A work tree that holds other checkouts: before, only its own four rows; after, its own repository first, then the nested ones.
+// A work tree that holds other checkouts: before, only its own four rows; after, the nested repositories, then its own.
 test("13 a work tree with nested checkouts: column before and after", async () => {
   using before = await frame("nested-before", "column", 1280, 720);
   await shot(before, "13-nested-column-before");
@@ -169,4 +169,37 @@ test("15 link details: column and phone sheet", async () => {
   await sheet.press("id:work-link-rendair/rendair#691");
   await sheet.waitFor("id:work-link-details-rendair/rendair#691");
   await shot(sheet, "15-link-sheet");
+});
+
+// The branch total in a narrow row: under the uncommitted figures in the Mac column at Narrow 200 and Standard 240 (and 264); unchanged in the Wide column, the tab and the phone sheet.
+// Reduced motion keeps the frames comparable pixel for pixel before and after.
+async function totalFrame(session: string, variant: string, width: number, height: number, cardWidth?: number): Promise<App> {
+  const app = await open("./Entry.tsx", {
+    platform: "macos",
+    width,
+    height,
+    reducedMotion: true,
+    storage: { [KEY]: JSON.stringify({ session, variant, ...(cardWidth === undefined ? {} : { width: cardWidth }) }) },
+  });
+  await app.waitFor("id:work-card", { timeout: 20_000 });
+  await app.waitFor(session === "tree" ? "id:work-tree-total" : "id:work-checkout-total-studio-api");
+  await app.wait(400);
+  return app;
+}
+
+test("15 the branch total in narrow rows: the column at 200, 240, 264 and 336, the tab and the phone sheet", async () => {
+  const placements = [
+    { name: "column-narrow-200", variant: "column", width: 1280, height: 720, cardWidth: 200 },
+    { name: "column-standard-240", variant: "column", width: 1280, height: 720, cardWidth: 240 },
+    { name: "column-standard-264", variant: "column", width: 1280, height: 720, cardWidth: 264 },
+    { name: "column-wide-336", variant: "column", width: 1280, height: 720, cardWidth: 336 },
+    { name: "tab", variant: "tab", width: 1280, height: 720, cardWidth: undefined },
+    { name: "sheet", variant: "sheet", width: 390, height: 844, cardWidth: undefined },
+  ];
+  for (const { name, variant, width, height, cardWidth } of placements) {
+    for (const session of ["tree", "nested"]) {
+      using app = await totalFrame(session, variant, width, height, cardWidth);
+      await shot(app, `15-${session}-${name}`);
+    }
+  }
 });

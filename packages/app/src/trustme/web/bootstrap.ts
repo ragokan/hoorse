@@ -69,8 +69,57 @@ export interface FetchBootstrapOptions {
   url?: string;
 }
 
-/** Reads the bootstrap the shell was served with. A failed or invalid response throws. */
+/**
+ * The page asks for the bootstrap as it parses (trustme/web/static/trustme-early.js) and keeps the pending response here:
+ * this app runs in a realm the player creates after the 10 MB runtime has arrived, 2 to 3 seconds later on a cold load.
+ */
+const EARLY_BOOTSTRAP_KEY = "__trustmeBootstrap";
+
+type EarlyHolder = { [EARLY_BOOTSTRAP_KEY]?: Promise<Response> };
+
+/** The page's early read, once: a later read (a reconnect, a sign-in) asks the host again. */
+function takeEarlyRead(): Promise<Response> | undefined {
+  const page = (globalThis as { parent?: EarlyHolder }).parent;
+  for (const holder of [globalThis as EarlyHolder, page]) {
+    try {
+      const read = holder?.[EARLY_BOOTSTRAP_KEY];
+      if (read) {
+        delete holder[EARLY_BOOTSTRAP_KEY];
+        return read;
+      }
+    } catch {
+      // A cross-origin parent: the page is not Trustme's own.
+    }
+  }
+  return undefined;
+}
+
+async function readBootstrap(response: Response): Promise<TrustmeBootstrap> {
+  if (!response.ok) throw new BootstrapError(`The host refused its bootstrap (HTTP ${response.status}).`);
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new BootstrapError("The host's bootstrap is not JSON.");
+  }
+  return parseBootstrap(body);
+}
+
+/**
+ * Reads the bootstrap the shell was served with. A failed or invalid response throws. The page's early read is taken
+ * when there is one; if it failed, the host is asked again.
+ */
 export async function fetchBootstrap(options: FetchBootstrapOptions = {}): Promise<TrustmeBootstrap> {
+  if (!options.fetch && options.url === undefined) {
+    const early = takeEarlyRead();
+    if (early) {
+      try {
+        return await readBootstrap(await early);
+      } catch {
+        // Fall through: the error worth reporting is the one from asking again.
+      }
+    }
+  }
   const request = options.fetch ?? fetch;
   let response: Response;
   try {
@@ -82,12 +131,5 @@ export async function fetchBootstrap(options: FetchBootstrapOptions = {}): Promi
   } catch (error) {
     throw new BootstrapError(`The host could not be asked who you are: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (!response.ok) throw new BootstrapError(`The host refused its bootstrap (HTTP ${response.status}).`);
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new BootstrapError("The host's bootstrap is not JSON.");
-  }
-  return parseBootstrap(body);
+  return readBootstrap(response);
 }

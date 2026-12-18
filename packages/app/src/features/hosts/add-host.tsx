@@ -2,7 +2,9 @@
 // probes the address and saves it (probe.ts, over core's HostRegistry.probeAndUpsert). Remote SSH and the
 // method sheet are gone.
 import { batch, cleanup, platform, signal, untracked, View } from "nsh";
+import { Checkbox, Collapsible } from "nsh/base";
 import { CoreContext, type Core } from "../../core";
+import { APP_NAME } from "../../app/constants";
 import { cx, FormDialog, Icon, TextField, UiText, weightClass } from "../../ui";
 import {
   currentHostProber,
@@ -162,7 +164,7 @@ function DirectConnectionForm(props: { core: Core | null }) {
       testID="add-host-modal"
     >
       <UiText size="base" color="foreground-muted">
-        Enter the address of a Hoorse server.
+        Enter the address of a {APP_NAME} server.
       </UiText>
       <View class="flex-row gap-3">
         <View class="min-w-0 flex-1 gap-2">
@@ -208,28 +210,28 @@ function DirectConnectionForm(props: { core: Core | null }) {
           {fieldIssue() ?? ""}
         </UiText>
       </If>
-      <View
-        role="checkbox"
-        focusable
+      <Checkbox
+        checked={useTls()}
+        disabled={saving()}
         accessibilityLabel="Use SSL"
-        accessibilityState={{ checked: useTls(), disabled: saving() }}
         testID="direct-ssl-toggle"
         class="flex-row items-center gap-3 self-start"
-        onPress={() => {
-          if (saving()) return;
-          useTls.set(!useTls());
-          markEdited(null);
-        }}
-      >
-        <View class={cx("items-center justify-center rounded-(--radius-legacy-2) border", useTls() ? "border-accent bg-accent" : "border-foreground/30")} style={{ width: 22, height: 22 }}>
+        indicatorClass="items-center justify-center rounded-(--radius-legacy-2) border border-foreground/30 checked:border-accent checked:bg-accent"
+        indicatorStyle={{ width: 22, height: 22 }}
+        indicator={
           <If when={useTls()}>
             <View testID="direct-ssl-toggle-checked">
               <Icon name="check" size={14} color="accent-foreground" />
             </View>
           </If>
-        </View>
+        }
+        onChange={() => {
+          useTls.set(!useTls());
+          markEdited(null);
+        }}
+      >
         <FieldLabel>Use SSL</FieldLabel>
-      </View>
+      </Checkbox>
       <View class="gap-2">
         <FieldLabel>Password</FieldLabel>
         <View class="flex-row items-center gap-2">
@@ -263,38 +265,43 @@ function DirectConnectionForm(props: { core: Core | null }) {
         </View>
       </View>
       <View class="gap-2">
-        <View
-          role="button"
-          focusable
-          accessibilityLabel={advancedOpen() ? "Hide advanced" : "Show advanced"}
-          testID="direct-host-advanced-toggle"
-          class="flex-row items-center gap-2 self-start py-1"
-          onPress={() => {
-            if (!saving()) toggleAdvanced();
-          }}
+        <Collapsible
+          open={advancedOpen()}
+          class="gap-2"
+          content={
+            <TextField
+              chrome="sheet"
+              testID="direct-host-uri-input"
+              accessibilityLabel="Connection URI"
+              value={advancedUri()}
+              placeholder={`tcp://localhost:${DEFAULT_DAEMON_PORT}?ssl=true`}
+              keyboardType="url"
+              returnKeyType="done"
+              readonly={saving()}
+              onChange={(value) => {
+                advancedUri.set(value);
+                markEdited("uri");
+              }}
+              onSubmit={() => toggleAdvanced()}
+            />
+          }
         >
-          <Icon name={advancedOpen() ? "chevron-down" : "chevron-right"} size={16} color="foreground-muted" />
-          <UiText size="base" class={weightClass("medium")}>
-            Advanced
-          </UiText>
-        </View>
-        <If when={advancedOpen()}>
-          <TextField
-            chrome="sheet"
-            testID="direct-host-uri-input"
-            accessibilityLabel="Connection URI"
-            value={advancedUri()}
-            placeholder={`tcp://localhost:${DEFAULT_DAEMON_PORT}?ssl=true`}
-            keyboardType="url"
-            returnKeyType="done"
-            readonly={saving()}
-            onChange={(value) => {
-              advancedUri.set(value);
-              markEdited("uri");
+          <View
+            role="button"
+            focusable
+            accessibilityLabel={advancedOpen() ? "Hide advanced" : "Show advanced"}
+            testID="direct-host-advanced-toggle"
+            class="flex-row items-center gap-2 self-start py-1"
+            onPress={() => {
+              if (!saving()) toggleAdvanced();
             }}
-            onSubmit={() => toggleAdvanced()}
-          />
-        </If>
+          >
+            <Icon name={advancedOpen() ? "chevron-down" : "chevron-right"} size={16} color="foreground-muted" />
+            <UiText size="base" class={weightClass("medium")}>
+              Advanced
+            </UiText>
+          </View>
+        </Collapsible>
         <If when={shown().uri}>
           <UiText size="base" color="destructive-text" testID="direct-host-uri-error">
             {shown().uri ?? ""}

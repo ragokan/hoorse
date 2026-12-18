@@ -118,58 +118,91 @@ function nextCursor(connection: Record<string, unknown>, current: string | undef
   return paging.hasNextPage === true && next && next !== current ? next : undefined;
 }
 
-/** Cards are read this many to a call, and this many calls at a time. */
-const CARDS_CHUNK = 50;
-const CARDS_PARALLEL = 5;
+/**
+ * Cards are read this many to a call, and this many calls at a time. A call's time grows with its cards
+ * (10 in 1.2 s, 25 in 2 s, 50 in 2.5 s, 100 in 6 s), so smaller calls side by side finish sooner.
+ */
+const CARDS_CHUNK = 25;
+const CARDS_PARALLEL = 8;
 
-/** The cards of `ids` by item id, read in parallel chunks; the first failure is the answer. */
-async function readCards(
-  ids: readonly string[],
-  login: string,
-  signal: AbortSignal,
-): Promise<GhOk<Map<string, BoardItem | BoardDraft>> | GhFailure> {
-  const chunks: string[][] = [];
-  for (let at = 0; at < ids.length; at += CARDS_CHUNK) chunks.push(ids.slice(at, at + CARDS_CHUNK));
+/**
+ * The cards of a project read by id while its pages of ids still arrive: `add` queues a page's ids and
+ * returns at once, `done` waits for every card asked for. The first failure is the answer, and no call
+ * starts after it.
+ */
+function cardReader(login: () => string, signal: AbortSignal) {
   const cards = new Map<string, BoardItem | BoardDraft>();
+  const queue: string[][] = [];
+  const running = new Set<Promise<void>>();
   let failure: GhFailure | undefined;
-  let next = 0;
-  const work = async () => {
-    while (failure === undefined && next < chunks.length) {
-      const result = await graphql(cardsQuery(chunks[next++]!), {}, { signal });
-      if (!result.ok) {
-        failure ??= result;
-        return;
-      }
-      const nodes = result.value.data?.nodes;
-      if (!Array.isArray(nodes)) {
-        failure ??= {
-          ok: false,
-          reason: "failed",
-          message: errorText(result.value.errors) || "GitHub returned no cards",
-        };
-        return;
-      }
-      for (const node of nodes) {
-        const card = parseCard(node, login);
-        if (card) cards.set(card[0], card[1]);
-      }
+  const fail = (value: GhFailure) => {
+    failure ??= value;
+  };
+  const failed = () => failure !== undefined;
+  const call = async (ids: string[]) => {
+    const result = await graphql(cardsQuery(ids), {}, { signal });
+    if (!result.ok) return fail(result);
+    const nodes = result.value.data?.nodes;
+    if (!Array.isArray(nodes))
+      return fail({
+        ok: false,
+        reason: "failed",
+        message: errorText(result.value.errors) || "GitHub returned no cards",
+      });
+    for (const node of nodes) {
+      const card = parseCard(node, login());
+      if (card) cards.set(card[0], card[1]);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(CARDS_PARALLEL, chunks.length) }, work));
-  return failure ?? { ok: true, value: cards };
+  const pump = () => {
+    while (!failed() && running.size < CARDS_PARALLEL && queue.length > 0) {
+      const task: Promise<void> = call(queue.shift()!).finally(() => {
+        running.delete(task);
+        pump();
+      });
+      running.add(task);
+    }
+  };
+  return {
+    add(ids: readonly string[]) {
+      for (let at = 0; at < ids.length; at += CARDS_CHUNK)
+        queue.push(ids.slice(at, at + CARDS_CHUNK));
+      pump();
+    },
+    async done(): Promise<GhOk<Map<string, BoardItem | BoardDraft>> | GhFailure> {
+      while (running.size > 0) await Promise.all(running);
+      return failure ?? { ok: true, value: cards };
+    },
+  };
 }
 
 async function loadProject(
   deps: BoardDeps,
   project: { owner: string; number: number },
 ): Promise<Loaded> {
-  const signal = AbortSignal.timeout(READ_BUDGET_MS);
+  // A page that fails stops the cards already asked for.
+  const stop = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(READ_BUDGET_MS), stop.signal]);
+  try {
+    return await readPages(deps, project, signal);
+  } finally {
+    stop.abort();
+  }
+}
+
+async function readPages(
+  deps: BoardDeps,
+  project: { owner: string; number: number },
+  signal: AbortSignal,
+): Promise<Loaded> {
   const entries: { id: string; option: string | null }[] = [];
   let found: ReturnType<typeof infoOf> | undefined;
   let login: string | null = null;
   let total = 0;
   let cursor: string | undefined;
   let truncated = false;
+  // Each page's cards are asked for as it arrives, beside the next page of ids.
+  const cards = cardReader(() => login ?? "", signal);
   for (;;) {
     const result = await graphql(
       projectQuery(),
@@ -188,7 +221,9 @@ async function loadProject(
     if (!connection) return { ok: false, reason: "failed", message: "GitHub returned no items" };
     if (typeof connection.totalCount === "number") total = connection.totalCount;
     const nodes = Array.isArray(connection.nodes) ? connection.nodes : [];
-    entries.push(...nodes.flatMap((node) => listed(node) ?? []));
+    const ids = nodes.flatMap((node) => listed(node) ?? []);
+    entries.push(...ids);
+    cards.add(ids.map((entry) => entry.id));
     const next = nextCursor(connection, cursor);
     if (next === undefined) break;
     if (entries.length >= BOARD.projectMaxItems) {
@@ -197,14 +232,10 @@ async function loadProject(
     }
     cursor = next;
   }
-  const cards = await readCards(
-    entries.map((entry) => entry.id),
-    login ?? "",
-    signal,
-  );
-  if (!cards.ok) return cards;
+  const read = await cards.done();
+  if (!read.ok) return read;
   const items = entries.flatMap((entry) => {
-    const item = cards.value.get(entry.id);
+    const item = read.value.get(entry.id);
     return item ? [{ ...entry, item }] : [];
   });
   return {
@@ -294,8 +325,11 @@ export async function readProject(
       ...empty(),
       error: "That is not a GitHub project (owner/projects/number)",
     };
-  const read = await deps.reader.read(projectKey(request.project), BOARD.cacheMs, () =>
-    loadProject(deps, parsed),
+  const read = await deps.reader.read(
+    projectKey(request.project),
+    BOARD.cacheMs,
+    () => loadProject(deps, parsed),
+    { reuse: true },
   );
   if (!read.ok) return { gh: ghOf(read.failure), ...base, ...empty(), error: read.failure.message };
   const { value } = read;

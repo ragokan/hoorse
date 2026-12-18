@@ -129,7 +129,15 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
       file,
       JSON.stringify({
         agents: {
-          "/srv/fixture/agents/helper-alex": entry(),
+          // The stored "shell denied" is lifted with the sandbox on; a narrower shell rule stays.
+          "/srv/fixture/agents/helper-alex": entry({
+            permissions: [
+              { action: "*", resource: "*", effect: "ask" },
+              { action: "read", resource: "*", effect: "allow" },
+              { action: "shell", resource: "*", effect: "deny" },
+              { action: "shell", resource: "rm *", effect: "deny" },
+            ],
+          }),
           "/srv/fixture/agents/invalid": entry({ id: "invalid", model: "bad" }),
         },
       }),
@@ -143,7 +151,7 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
         drafts.set(id, draft);
       },
     };
-    registerTrustmeAgents(editor, { file, log: (line) => logs.push(line) });
+    registerTrustmeAgents(editor, { file, log: (line) => logs.push(line), computers: true });
     expect([...drafts.keys()]).toEqual(["helper-alex"]);
     expect(drafts.get("helper-alex")).toEqual({
       name: "Helper – Alex",
@@ -153,9 +161,17 @@ test("registerTrustmeAgents adds each valid entry with base instructions, model,
       permissions: [
         { action: "*", resource: "*", effect: "ask" },
         { action: "read", resource: "*", effect: "allow" },
+        { action: "shell", resource: "rm *", effect: "deny" },
       ],
     });
     expect(logs[0]).toContain("invalid");
+    // Without the sandbox (a bare checkout) the stored rule holds: no command runs on the host.
+    registerTrustmeAgents(editor, { file, log: () => undefined });
+    expect(drafts.get("helper-alex")!.permissions).toContainEqual({
+      action: "shell",
+      resource: "*",
+      effect: "deny",
+    });
     const missingDrafts = new Map<string, TrustmeAgentDraft>();
     registerTrustmeAgents(
       {

@@ -44,6 +44,11 @@ export interface DirectTcpRoute {
    * encrypted: the client reaches `/ws/e2ee` and authenticates the daemon before it sends hello.
    */
   e2eePublicKey?: string;
+  /**
+   * Where an encrypted route's WebSocket is (default `E2EE_WS_PATH`): a host whose daemon serves its
+   * encrypted socket elsewhere names it. Only an encrypted route has one; Hoorse's routes never do.
+   */
+  path?: string;
 }
 
 /** A host connection route, cut to what core saves. */
@@ -102,8 +107,13 @@ function directTcpConnectionId(endpoint: string, e2eePublicKey: string | undefin
   return e2eePublicKey ? `e2ee:${endpoint}` : `direct:${endpoint}`;
 }
 
-/** An end-to-end encrypted route to the daemon whose key is `e2eePublicKey`. */
-export function createEncryptedRoute(input: { endpoint: string; useTls: boolean; e2eePublicKey: string }): DirectTcpRoute {
+/** A path a route may dial: absolute, with no query, fragment or dot segments. */
+export function isRoutePath(value: unknown): value is string {
+  return typeof value === "string" && /^\/[A-Za-z0-9._~/-]*$/.test(value) && !value.includes("..") && !value.includes("//");
+}
+
+/** An end-to-end encrypted route to the daemon whose key is `e2eePublicKey` (at `path` when its socket is not at `E2EE_WS_PATH`). */
+export function createEncryptedRoute(input: { endpoint: string; useTls: boolean; e2eePublicKey: string; path?: string }): DirectTcpRoute {
   const endpoint = normalizeLoopbackToLocalhost(normalizeHostPort(input.endpoint));
   if (!isDaemonPublicKeyText(input.e2eePublicKey)) throw new Error("Invalid daemon key");
   return {
@@ -112,6 +122,7 @@ export function createEncryptedRoute(input: { endpoint: string; useTls: boolean;
     endpoint,
     useTls: input.useTls,
     e2eePublicKey: input.e2eePublicKey,
+    ...(isRoutePath(input.path) && input.path !== E2EE_WS_PATH ? { path: input.path } : {}),
   };
 }
 
@@ -193,7 +204,8 @@ export function hostConnectionEquals(left: HostRoute, right: HostRoute): boolean
     left.id === right.id &&
     left.endpoint === right.endpoint &&
     (left.useTls ?? false) === (right.useTls ?? false) &&
-    left.e2eePublicKey === right.e2eePublicKey
+    left.e2eePublicKey === right.e2eePublicKey &&
+    left.path === right.path
   );
 }
 
@@ -334,6 +346,7 @@ export function normalizeStoredRoute(value: unknown): DirectTcpRoute | null {
       endpoint,
       useTls: raw.useTls === true,
       ...(key ? { e2eePublicKey: key as string } : {}),
+      ...(key && isRoutePath(raw.path) && raw.path !== E2EE_WS_PATH ? { path: raw.path } : {}),
     };
   } catch {
     return null;
@@ -407,13 +420,20 @@ export function isLoopbackConnection(connection: HostRoute): boolean {
  * without a port reads as its scheme's default. `e2eePublicKey` marks an encrypted primary (a
  * backup moved to the front).
  */
-export function routeOfUrl(url: string, e2eePublicKey?: string): DirectTcpRoute {
+export function routeOfUrl(url: string, e2eePublicKey?: string, path?: string): DirectTcpRoute {
   const parsed = new URL(url);
   const useTls = parsed.protocol === "wss:" || parsed.protocol === "https:";
   const port = parsed.port || (useTls ? "443" : "80");
   const endpoint = normalizeLoopbackToLocalhost(normalizeHostPort(`${parsed.hostname}:${port}`));
   const key = e2eePublicKey && isDaemonPublicKeyText(e2eePublicKey) ? e2eePublicKey : undefined;
-  return { id: directTcpConnectionId(endpoint, key), type: "directTcp", endpoint, useTls, ...(key ? { e2eePublicKey: key } : {}) };
+  return {
+    id: directTcpConnectionId(endpoint, key),
+    type: "directTcp",
+    endpoint,
+    useTls,
+    ...(key ? { e2eePublicKey: key } : {}),
+    ...(key && isRoutePath(path) && path !== E2EE_WS_PATH ? { path } : {}),
+  };
 }
 
 /** The plain `ws(s)://endpoint/ws` URL of a route (encrypted routes dial `E2EE_WS_PATH` instead). */
@@ -426,6 +446,8 @@ export interface EntryRoutes {
   url: string;
   /** The pinned key of an encrypted primary. */
   e2eePublicKey?: string;
+  /** Where an encrypted primary's socket is, when not `E2EE_WS_PATH`. */
+  e2eePath?: string;
   /** The routes after the primary, in dial order. */
   backups?: DirectTcpRoute[];
   routeHeaders?: RouteHeaders;
@@ -433,7 +455,7 @@ export interface EntryRoutes {
 
 /** A saved host's routes: its `url`, then its backups. */
 export function entryRoutes(entry: EntryRoutes): RoutedHost {
-  const primary = routeOfUrl(entry.url, entry.e2eePublicKey);
+  const primary = routeOfUrl(entry.url, entry.e2eePublicKey, entry.e2eePath);
   const routes: HostRoutes = [primary, ...(entry.backups ?? [])];
   const headers = headersFor(entry.routeHeaders, routes);
   return { routes, ...(headers ? { routeHeaders: headers } : {}) };
@@ -444,7 +466,7 @@ export function entryRoutes(entry: EntryRoutes): RoutedHost {
  * path included), and the backups and headers are replaced.
  */
 export function withEntryRoutes<T extends EntryRoutes>(entry: T, host: RoutedHost): T {
-  const { e2eePublicKey: _key, backups: _backups, routeHeaders: _headers, ...rest } = entry;
+  const { e2eePublicKey: _key, e2eePath: _path, backups: _backups, routeHeaders: _headers, ...rest } = entry;
   const [primary, ...backups] = host.routes;
   const current = routeOfUrl(entry.url);
   const samePrimary = current.endpoint === primary.endpoint && (current.useTls ?? false) === (primary.useTls ?? false);
@@ -453,6 +475,7 @@ export function withEntryRoutes<T extends EntryRoutes>(entry: T, host: RoutedHos
     ...rest,
     url: samePrimary ? entry.url : routeUrl(primary),
     ...(primary.e2eePublicKey ? { e2eePublicKey: primary.e2eePublicKey } : {}),
+    ...(primary.e2eePublicKey && primary.path ? { e2eePath: primary.path } : {}),
     ...(backups.length ? { backups } : {}),
     ...(headers ? { routeHeaders: headers } : {}),
   } as T;
@@ -600,7 +623,7 @@ function planRoute(
     return null;
   }
   const encrypted = new URL(url);
-  encrypted.pathname = E2EE_WS_PATH;
+  encrypted.pathname = connection.path ?? E2EE_WS_PATH;
   const primitives = platform.e2eePrimitives ?? e2eePrimitivesOrError();
   // Without usable native crypto (the web build) the route is left out, with the reason.
   if (primitives instanceof E2eeUnavailableError) return primitives;

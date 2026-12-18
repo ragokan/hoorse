@@ -5,6 +5,7 @@
 //   nsh test src/features/files/dev/mobile.test.tsx
 //   scripts/device-test.sh android src/features/files/dev/mobile.test.tsx
 import { type App, expect, open, test } from "nsh/test";
+import { pressFile, rowOf } from "./rows";
 import { isDeviceOptionRejection } from "../../../testing/device-options";
 
 const ENTRY = "./Entry.tsx";
@@ -66,7 +67,7 @@ test("android phone: the panel is a sheet; the filter and its two buttons share 
 
 test("android phone: a file opens in the sheet with its touch toolbar; the header's … carries the file's actions", async () => {
   using app = await openFiles(PHONE);
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-code-viewer");
   expect(box(app, "file-panel-bar").height).toBe(44);
   expect(box(app, "file-copy-path").width).toBe(44);
@@ -90,7 +91,7 @@ test("android phone: a file opens in the sheet with its touch toolbar; the heade
 
 test("android phone: a file tab has its close cross (drawn without hover on touch), and closing the tab hands over to Git", async () => {
   using app = await openFiles(PHONE);
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("role:tab[package.json]");
   // Drawn on touch without hover (tab-row.tsx showClose = closable && (isHovered || isNative || isCompact)): the
   // device run's screenshot shows it; here it has its 20 point frame in the tab, and the fixed Files and Git tabs have none.
@@ -114,7 +115,8 @@ test("android phone: a long press opens the row's file actions, with no Finder o
   await app.dragAndHold("id:file-explorer-row-4", { x: 0, y: 0 }, { hold: 600 });
   await app.waitFor("id:file-explorer-row-4-copy-path");
   await app.drop();
-  expect(app.accessibility("id:file-explorer-row-4")?.selected).toBe(true);
+  // The tree's own row (NSH Tree) carries the selection.
+  expect(app.accessibility("label:package.json")?.selected).toBe(true);
   for (const key of ["open-file", "copy-path", "copy-relative-path", "delete"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(true);
   for (const key of ["reveal", "open-in-default-app"]) expect(app.shows("id:file-explorer-row-4-" + key)).toBe(false);
   // Delete is one touch target tall (44 pt) in the sheet.
@@ -185,7 +187,7 @@ for (const size of [PHONE, SPLIT_VIEW]) {
     using app = await openFiles(size);
     await app.press("label:docs");
     await app.waitFor("label:plan.md");
-    await app.press("label:plan.md");
+    await pressFile(app, "plan.md");
     await app.waitFor("id:markdown-front-matter");
     // px-3 (12) from the sheet's edge below 600 points; the frame is as wide as what is left.
     const frame = box(app, "markdown-preview-frame");
@@ -206,7 +208,7 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
       expect(box(app, "files-pane-header").height).toBe(44);
       expect(box(app, "files-hidden-toggle").width).toBe(44);
     }
-    await app.press("label:package.json");
+    await pressFile(app, "package.json");
     await app.waitFor("id:file-code-viewer");
     expect(box(app, "file-panel-bar").height).toBe(44);
     // The "File actions" button is the sheet's: the column's file has its toolbar alone.
@@ -218,7 +220,7 @@ for (const size of [IPAD, IPAD_LANDSCAPE]) {
 test("ipad split view 375 wide: the panel is a sheet and the file's actions are in its header", async () => {
   using app = await openFiles(SPLIT_VIEW);
   expect(sheetOpen(app)).toBe(true);
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-sheet-actions");
   expect(box(app, "file-panel-bar").height).toBe(44);
 });
@@ -232,7 +234,7 @@ test("macOS keeps the pointer sizes: a 44 point toolbar, 20 point buttons, Finde
   expect(box(app, "files-hidden-toggle").width).toBe(20);
   expect(box(app, "side-panel-new-tab").width).toBe(28);
   expect(app.shows("id:file-sheet-actions")).toBe(false);
-  await app.press("label:package.json");
+  await pressFile(app, "package.json");
   await app.waitFor("id:file-code-viewer");
   expect(box(app, "file-panel-bar").height).toBe(44);
   expect(box(app, "file-copy-path").width).toBe(20);
@@ -245,7 +247,7 @@ test("macOS keeps the pointer sizes: a 44 point toolbar, 20 point buttons, Finde
   // A folder opens in Zed on the Mac, and no menu offers any other editor.
   await app.press("id:side-panel-tab-files");
   await app.waitFor("label:docs");
-  await app.rightClick("label:docs");
+  await app.rightClick(rowOf(app, "docs"));
   await app.waitFor("role:menu");
   expect(app.shows("role:menuitem[Open in Zed]")).toBe(true);
   expect(app.texts().filter((text) => text.startsWith("Open in "))).toEqual(["Open in Zed"]);

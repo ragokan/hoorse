@@ -8,6 +8,11 @@ import {
 } from "./own-service-health";
 import { captureProblems, captureDiagnostics } from "./fixtures/problems";
 import { memoryContext } from "./fixtures/storage";
+import { waitFor } from "../../test-utils/bun";
+
+// The monitor's timers chain: a probe's bound starts when the slow timer fires, which a busy host delays.
+// A fixed sleep shorter than the chain then ends first, so each positive check waits for its condition.
+const within = { timeout: 10_000 };
 
 afterEach(() => {
   Object.assign(ownServiceHealthTiming, { slowMs: 10_000, probeMs: 5_000, intervalMs: 30_000 });
@@ -31,10 +36,12 @@ test("a request left unanswered starts one probe; a failed probe is one problem,
     );
   });
   const finishes = [monitor.started(), monitor.started(), monitor.started()];
-  await Bun.sleep(80);
+  await waitFor(
+    () => expect(problems().map((problem) => problem.code)).toEqual(["own_service.stalled"]),
+    within,
+  );
   // Three stuck requests share one probe at a time.
   expect(probes).toBe(1);
-  expect(problems().map((problem) => problem.code)).toEqual(["own_service.stalled"]);
   const quick = monitor.started();
   quick(true);
   await Bun.sleep(80);
@@ -42,11 +49,14 @@ test("a request left unanswered starts one probe; a failed probe is one problem,
   expect(problems().map((problem) => problem.code)).toEqual(["own_service.stalled"]);
   reachable = true;
   for (const finish of finishes) finish(true);
-  await Bun.sleep(20);
-  expect(diagnostics().map((entry) => [entry.code, entry.state])).toEqual([
-    ["own_service.stalled", "failed"],
-    ["own_service.stalled", "recovered"],
-  ]);
+  await waitFor(
+    () =>
+      expect(diagnostics().map((entry) => [entry.code, entry.state])).toEqual([
+        ["own_service.stalled", "failed"],
+        ["own_service.stalled", "recovered"],
+      ]),
+    within,
+  );
   expect(problems()).toHaveLength(1);
 });
 
@@ -76,9 +86,7 @@ test("a stalled verdict lapses in a process that stops asking, so peers can be j
       ),
   );
   monitor.started();
-  await Bun.sleep(30);
-  expect(ownServiceStalled()).toBe(true);
+  await waitFor(() => expect(ownServiceStalled()).toBe(true), within);
   // No own-service request since, so no probe renews it.
-  await Bun.sleep(100);
-  expect(ownServiceStalled()).toBe(false);
+  await waitFor(() => expect(ownServiceStalled()).toBe(false), within);
 });

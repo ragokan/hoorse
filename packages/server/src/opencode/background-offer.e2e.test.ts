@@ -95,7 +95,13 @@ test("a running Code Mode script carries what the offer reads, and session.backg
     expect(offered[0]).toContain("execute");
     expect(offered[0]).not.toContain("shell");
     expect(typeof running.time?.ran).toBe("number");
-    expect(running.state?.metadata?.toolCalls).toMatchObject([
+    // The job's flag can be read before the script's calls are recorded (CI: toolCalls undefined).
+    const calls = await until(async () => {
+      const part = await toolPart("execute");
+      const recorded = part?.state?.metadata?.toolCalls;
+      return Array.isArray(recorded) && recorded.length > 0 ? recorded : undefined;
+    }, "the script's tool calls");
+    expect(calls).toMatchObject([
       { tool: "shell", status: "running", input: { command: "sleep 5; echo finished" } },
     ]);
 

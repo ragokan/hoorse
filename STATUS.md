@@ -20,7 +20,7 @@ Nothing is published from this repository; [UPDATE.md](UPDATE.md) owns building 
 | Git (wp/git-features) | Daemon `git.*` RPCs, client, HostTransport and fixtures landed (commit `Daemon git RPCs`): status/diff/branches/commits/commitDiff/stage/unstage/discard/commit/checkout/stash/sync, with e2e + wire tests, plus `git.repos` discovery for nested repos; the fixed Git side-panel tab (always after Files, focused by the pressable composer pill and Repository rows; file list/tree, virtualized unified/split diff, stage/unstage/discard, repo switcher) is built in `features/git`; commit, branch, sync and history are Track C                                                          |
 | NSH                   | `v0.10.0` (`138a434c0`), pinned in `packages/app/nsh.lock` and `packages/app/nsh.json` ([app guide](packages/app/AGENTS.md#nsh-version))                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | OpenCode              | V2, at the version in [`packages/protocol/src/opencode-version.ts`](packages/protocol/src/opencode-version.ts); installed separately                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Bun                   | `scripts/bun-version.txt`; `canary` follows the latest Bun 1.5 canary release tag                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Bun                   | `scripts/bun-version.txt`; `canary` is always the latest canary release build (no stable pin)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | CI                    | GitHub-hosted: scrub guard, then the oc-plugin and app jobs once cc-proxy is readable; the root jobs run in the local gate ([testing](docs/testing.md#ci))                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | NSH issues in flight  | [docs/nsh-upstream-issues.md](docs/nsh-upstream-issues.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -39,8 +39,22 @@ the fonts and their licence files and that the iOS packages hold none (`scripts/
 ## Trustme
 
 Trustme is the household's build of the app, built from the same commit as Hoorse with its own identity
-([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-web`, not yet merged
-or released:
+([UPDATE.md](UPDATE.md#trustme), [docs/trustme.md](docs/trustme.md)). Work in progress on `wp/trustme-daemon` (the
+integration branch), not yet merged into main or released:
+
+- **Daemon:** per-person agents (one owner, explicit shares, archived agents hidden from everyone), activity per agent
+  (last message, running, waiting requests, the person's unread count) with `trustme.agent.read`, agent settings and
+  creation, and device sign-in (one-time code, redeem on loopback or tailnet only, hashed device tokens, a device-only
+  E2EE path, sign-out closes the device's sockets). Deployed to the household host.
+- **App:** the sidebar with state groups (track A), agent settings and archive with owner-only edits (track B), and
+  the Dashboard with Inbox, Schedules and Today (track C) are merged. The Trustme OpenCode plugin re-reads the agents
+  when `trustme-agents.json` changes. Track F (sign in with a code, the built-in Trustme host, Settings → Devices) is
+  merged; packaging reads the server from the host-only `TRUSTME_SERVER_FILE`. Track E's Settings (Profile, Providers &
+  Google, Archived agents, Devices on every platform, no Host group) is merged with its daemon RPCs; Google sign-in waits
+  for the host's OAuth client file. Track D's agent page (header with Files, Settings and chat tabs; the phone chats
+  sheet; GenUI from a runtime registry; no Open in Zed, MCP or diff chips, or Ctrl E hint in Trustme's chats) is
+  merged. On the web, widget cards load the daemon's `/genui/frame` by URL (size, prompts and links reach the app);
+  the live web shell needs a rebuild to get it.
 
 - **Web shell:** built by `trustme/web/build.mjs` with the Trustme manifest, PWA manifest/icons and `sw.js`; reads
   `/trustme/bootstrap.json` and dials `/ws/e2ee` with the pure-JS noble primitives (no plaintext fallback). The
@@ -48,9 +62,10 @@ or released:
 - **Packaging:** `--trustme` works for macOS, Android, iOS device and iOS simulator, with optional `--beta-build N`;
   Android install-over checks the signing certificate first and never uninstalls, and the iOS script never installs on
   the iPad. Android notification icon and colour for both channels are in `ext/hoorse-push`.
-- **Open:** Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
+- **Open:** the device path through the tunnel waits for an Access bypass on `/trustme/device/*`; until then native
+  apps sign in over the tailnet only. Web Push subscription is blocked on contract additions (bootstrap VAPID public key and a Web Push
   subscription register/unregister RPC; the Expo token RPCs do not fit). The shell awaits the daemon static route and
-  CSP from the daemon track; the Dashboard/agents UI and `/genui/frame` widgets come from their tracks. The
+  CSP from the daemon track; the Dashboard/agents UI comes from its track. The
   beta-train wiring for Trustme is proposed but not applied to the Hoorse Beta train scripts.
 
 ## Open decisions

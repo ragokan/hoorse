@@ -8,10 +8,12 @@ import {
   FOCUS_RING_COLOR,
   IDENTITY_COLOR_NAMES,
   IDENTITY_FOREGROUND_DARK,
+  type IdentityColorName,
   THEME_OPTIONS,
   type SemanticColors,
   type SyntaxColors,
 } from "../tokens";
+import { opaqueStep } from "../color";
 import { RADIUS, radiusTokens } from "../design/radius";
 import { chatWidthToken, DEFAULT_APPEARANCE_SETTINGS, type AppearanceSettings, type SizeInput } from "./settings";
 
@@ -118,10 +120,29 @@ export function kebabToken(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
+/** A preset (`THEME_OPTIONS`) by preference name; the default's for a name this build does not offer. */
+function themeOption(theme: AppearanceSettings["theme"]) {
+  const named = (name: string) => THEME_OPTIONS.find((o) => o.name === name);
+  return named(theme) ?? named(DEFAULT_THEME_PREFERENCE)!;
+}
+
 /** The colors of a preset (`ThemeOption.colors`), by preference name. */
 export function themeColors(theme: AppearanceSettings["theme"]): SemanticColors {
-  const named = (name: string) => THEME_OPTIONS.find((o) => o.name === name);
-  return (named(theme) ?? named(DEFAULT_THEME_PREFERENCE)!).colors;
+  return themeOption(theme).colors;
+}
+
+/**
+ * A project tile's fill, with the sidebar's colour for its initial. The table's pastels are for dark themes; a light theme
+ * deepens each toward its text just enough for the initial to read (4.5 : 1).
+ */
+export function identityFill(name: IdentityColorName, colors: Pick<SemanticColors, "surfaceSidebar" | "foreground">, light: boolean): string {
+  const fill = IDENTITY_FOREGROUND_DARK[name];
+  return light ? opaqueStep(colors.surfaceSidebar, fill, colors.foreground, 4.5) : fill;
+}
+
+/** The colour scheme a preset draws in (the store sets it, so native chrome and `dark:` classes follow). */
+export function themeScheme(theme: AppearanceSettings["theme"]): "light" | "dark" {
+  return themeOption(theme).scheme;
 }
 
 export interface NshThemeInput {
@@ -206,13 +227,12 @@ export function buildThemeTokens(input: NshThemeInput): ThemeTokens {
   // The dock (the composer, the waiting cards and the notices) is the transcript's column width too.
   tokens["dock-max-width"] = maxWidth;
 
-  for (const name of IDENTITY_COLOR_NAMES) {
-    tokens[`identity-fg-${name}`] = IDENTITY_FOREGROUND_DARK[name];
-  }
+  const light = themeScheme(settings.theme) === "light";
+  for (const name of IDENTITY_COLOR_NAMES) tokens[`identity-fg-${name}`] = identityFill(name, colors, light);
   return tokens;
 }
 
-/** `setTheme`'s argument: every token under `theme` (all presets are dark). */
+/** `setTheme`'s argument: every token under `theme`. */
 export function buildNshTheme(input: NshThemeInput): { cssVars: { theme: Record<string, string | number> } } {
   // NSH's TS `Theme` type lists only string and number values, while its theme reader accepts the `syntax` group
   // object (#6065) as it does in theme.json.

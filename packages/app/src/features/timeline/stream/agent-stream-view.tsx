@@ -22,7 +22,8 @@ import { Spinner } from "../../../ui/controls/spinner";
 import { revealTextRange } from "../../../ui/controls/text-range";
 import { Icon } from "../../../ui/icons/Icon";
 import { UiText } from "../../../ui/text";
-import type { GroupableItem } from "../logic/grouping";
+import { genuiBuild } from "../logic/genui-registry";
+import { describeToolCall, type GroupableItem } from "../logic/grouping";
 import { createStreamLayout, type StreamLayoutItem, type TurnFooterHost } from "../logic/layout";
 import type { ReadingRowReplacements } from "../logic/reading-anchor";
 import { isQuestionCard } from "../logic/question-model";
@@ -198,12 +199,14 @@ function GenericToolCall(props: { item: () => ToolCallItem; maxDetailHeight?: nu
     return (
       <ToolCall
         itemId={props.item().id}
+        messageId={props.item().messageId}
         toolName={data().name}
         error={data().error}
         status={data().status}
         detail={data().detail}
         cwd={props.model.env.cwd()}
         metadata={data().metadata}
+        images={props.item().images}
         agentMessage={data().agentMessage}
         standalone={props.standalone}
         maxDetailHeight={props.maxDetailHeight}
@@ -317,7 +320,10 @@ function ToolCallSlot(props: {
     ) : (
       <>
         <SingleToolCall item={() => props.item() as ToolCallItem} model={props.model} />
-        <ToolImages images={(props.item() as ToolCallItem).images} />
+        {/* Trustme's GenUI rows draw their own pictures (show_image); every other call keeps the strip. */}
+        {untracked(() => genuiBuild()?.isTool(describeToolCall(props.item() as ToolCallItem).name)) ? null : (
+          <ToolImages images={(props.item() as ToolCallItem).images} />
+        )}
       </>
     );
   return (

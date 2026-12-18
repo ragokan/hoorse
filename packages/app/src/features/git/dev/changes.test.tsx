@@ -56,7 +56,7 @@ test("the composer diff pill is a button that opens the Changes tab with the fil
   // A wide column shows the list and the first file's diff side by side (split available).
   expect(has(app, "id:git-wide-layout")).toBe(true);
   await app.waitFor("id:git-diff-list");
-  expect(has(app, "id:git-diff-row")).toBe(true);
+  expect(has(app, "id:git-diff-split-view")).toBe(true);
   app.dispose();
 });
 
@@ -97,14 +97,12 @@ test("diff controls: unified/split, wrap, hide whitespace, collapse and expand",
   const app = await openMac();
   await openChanges(app);
   await app.waitFor("id:git-diff-list");
-  // Wide: the diff defaults to split (two side cells per row).
-  expect(app.shows("id:git-diff-split-row")).toBe(true);
-  expect(has(app, "id:git-diff-hunk")).toBe(true);
-  // Unified: one line cell per row, the split pairs gone.
+  // Wide: the diff defaults to split (side by side).
+  expect(app.shows("id:git-diff-split-view")).toBe(true);
+  // Unified: one column; the split view is gone.
   await app.press("id:git-diff-unified");
-  await app.waitFor("id:git-diff-line");
-  // The split pairs are no longer drawn.
-  expect(has(app, "id:git-diff-split-row")).toBe(false);
+  await app.waitFor("id:git-diff-unified-view");
+  expect(has(app, "id:git-diff-split-view")).toBe(false);
   // Wrap, hide whitespace and collapse toggle without losing the file.
   await app.press("id:git-diff-wrap");
   await app.press("id:git-diff-hide-whitespace");
@@ -114,7 +112,7 @@ test("diff controls: unified/split, wrap, hide whitespace, collapse and expand",
   await app.waitFor("id:git-diff-list");
   // Back to split.
   await app.press("id:git-diff-split");
-  await app.waitFor("id:git-diff-split-row");
+  await app.waitFor("id:git-diff-split-view");
   app.dispose();
 });
 
@@ -123,11 +121,11 @@ test("diff controls: the unified choice survives a resize that keeps the layout 
   await openChanges(app);
   await app.waitFor("id:git-diff-list");
   await app.press("id:git-diff-unified");
-  await app.waitFor("id:git-diff-line");
+  await app.waitFor("id:git-diff-unified-view");
   await app.setViewport(MAC.width + 160, MAC.height);
   await app.waitFor("id:git-wide-layout");
-  expect(has(app, "id:git-diff-split-row")).toBe(false);
-  expect(has(app, "id:git-diff-line")).toBe(true);
+  expect(has(app, "id:git-diff-split-view")).toBe(false);
+  expect(has(app, "id:git-diff-unified-view")).toBe(true);
   app.dispose();
 });
 
@@ -225,12 +223,11 @@ test("phone: the sheet lists the files, a tap drills into the diff with a Back b
   expect(has(app, "id:git-drill-back")).toBe(false);
   await app.press("id:git-file-unstaged-src/dispatch/backoff.ts");
   await app.waitFor("id:git-diff-list");
-  // Compact diff: unified only (no Split), one line-number column, the path only in the back row.
+  // Compact diff: unified only (no Split), the path only in the back row.
   expect(has(app, "id:git-diff-mode")).toBe(false);
   expect(has(app, "id:git-diff-split")).toBe(false);
-  expect(has(app, "id:diff-line-number")).toBe(true);
-  expect(has(app, "id:diff-old-line")).toBe(false);
-  expect(has(app, "id:diff-new-line")).toBe(false);
+  expect(has(app, "id:git-diff-unified-view")).toBe(true);
+  expect(has(app, "id:git-diff-split-view")).toBe(false);
   expect(has(app, "id:git-diff-path")).toBe(false);
   await app.waitFor("id:git-drill-back");
   expect(has(app, "id:git-drill-header")).toBe(true);

@@ -232,6 +232,13 @@ test("a need the user resolves tells the session once; a need the agent resolves
   await settle();
   expect(await notes()).toHaveLength(1);
   expect((await stored(client, sessionID))?.needs).toEqual([]);
+  // The record keeps who resolved each one, for every device that reads it: the user's dismiss and
+  // answer say user, the agent's needs_user_done says agent.
+  expect((await stored(client, sessionID))?.resolved).toEqual([
+    { id: first, by: "user" },
+    { id: second, by: "agent" },
+    { id: third, by: "user" },
+  ]);
 }, 120_000);
 
 test("needs_user refuses an empty title and the 20 open need limit", async () => {

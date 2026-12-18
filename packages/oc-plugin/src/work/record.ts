@@ -41,6 +41,14 @@ export const workNeedSchema = {
   },
 } as const;
 
+/** JSON schema for a stored WorkResolved (metadata["opencode-improved.work"].resolved[]). */
+export const workResolvedSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "by"],
+  properties: { id: text, by: { enum: ["user", "agent"] } },
+} as const;
+
 /** JSON schema for the record written under metadata["opencode-improved.work"]. */
 export const workRecordSchema = {
   type: "object",
@@ -52,6 +60,7 @@ export const workRecordSchema = {
     rev: { type: "integer", minimum: 0 },
     links: { type: "array", items: workLinkSchema },
     needs: { type: "array", items: workNeedSchema },
+    resolved: { type: "array", items: workResolvedSchema },
   },
 } as const;
 

@@ -11,8 +11,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootstrapInstance, parseBootstrapArgs, type BootstrapOptions } from "./bootstrap";
-import { UsageError } from "./lib";
+import {
+  bootstrapInstance,
+  instanceOptionsFrom,
+  parseBootstrapArgs,
+  type BootstrapOptions,
+  type InstanceGenerator,
+} from "./bootstrap";
+import { fakeSmolvm } from "./test/fakes/smolvm";
 
 const GENERATOR = `// Minimal stand-in for trustme/instance/config.ts with the same exported surface.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,7 +51,7 @@ export function readNeonProvider(root) {
   return providers(root).google;
 }
 export function readImageProvider(root) {
-  return providers(root)["azure-image"];
+  return providers(root).aigateway;
 }
 export function writeInstance(options) {
   const paths = instancePaths(options.root);
@@ -95,6 +101,8 @@ function fixture(): Fixture {
   mkdirSync(join(checkout, "trustme/instance"), { recursive: true });
   mkdirSync(join(checkout, "trustme/opencode-plugin"), { recursive: true });
   mkdirSync(ocPlugin, { recursive: true });
+  mkdirSync(join(root, "opencode-bin"), { recursive: true });
+  writeFileSync(join(root, "opencode-bin/opencode"), "#!/bin/sh\n");
   mkdirSync(join(home, ".cache/hoorse/tools"), { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(join(root, ".cc-proxy/secrets"), { recursive: true });
@@ -133,7 +141,7 @@ function optionsFor(f: Fixture, extra: Partial<BootstrapOptions> = {}): Bootstra
     root: f.prefix,
     checkout: f.checkout,
     ocPlugin: f.ocPlugin,
-    opencode: join(f.home, ".opencode/bin/opencode"),
+    opencode: join(f.root, "opencode-bin/opencode"),
     ccProxyPath: join(f.home, ".local/bin/cc-proxy"),
     claudePath: join(f.home, ".local/bin/claude"),
     poolKeySource: join(f.root, ".cc-proxy/secrets/remote-key"),
@@ -151,37 +159,20 @@ describe("trustme instance bootstrap", () => {
     const options = parseBootstrapArgs(["--dry-run"], "/Users/alex");
     expect(options.root).toBe("/Users/alex/.trustme");
     expect(options.checkout).toBe("/Users/alex/.trustme/hoorse");
-    expect(options.ocPlugin).toBe("/Users/alex/coding/hoorse-live/packages/oc-plugin");
-    expect(options.opencode).toBe("/Users/alex/.opencode/bin/opencode");
+    expect(options.ocPlugin).toBe("/Users/alex/.trustme/hoorse/packages/oc-plugin");
+    expect(options.opencode).toBe("/Users/alex/.trustme/opencode/bin/opencode");
     expect(options.poolKeySource).toBe("/Users/alex/.cc-proxy/secrets/remote-key");
     expect(options.dryRun).toBe(true);
   });
 
-  test("defaults --opencode to the build a machine marker names; an explicit flag wins", () => {
-    const home = mkdtempSync(join(tmpdir(), "trustme-marker-"));
+  test("the instance's PATH keeps ~/.bun/bin: an AOT OpenCode and the plugin's source Claude launcher need bun", () => {
+    const f = fixture();
     try {
-      const dir = join(home, ".opencode-aot/build-1");
-      const build = join(dir, "opencode");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(build, "#!/bin/sh\n", { mode: 0o755 });
-      const installed = join(home, ".opencode/bin/opencode");
-      expect(parseBootstrapArgs([], home).opencode).toBe(installed);
-
-      const active = join(home, ".opencode-aot/active");
-      mkdirSync(active, { recursive: true });
-      // Another service's marker does not move this instance.
-      writeFileSync(join(active, "com.ragokan.opencode-service"), "/nonexistent/opencode\n");
-      expect(parseBootstrapArgs([], home).opencode).toBe(installed);
-
-      writeFileSync(join(active, "com.ragokan.trustme-opencode"), build + "\n");
-      expect(parseBootstrapArgs([], home).opencode).toBe(build);
-      expect(parseBootstrapArgs(["--opencode", "/opt/oc"], home).opencode).toBe("/opt/oc");
-
-      // A marker naming a missing build is an error, never a silent fall back to the installed binary.
-      rmSync(build);
-      expect(() => parseBootstrapArgs([], home)).toThrow(UsageError);
+      const opts = optionsFor(f);
+      const path = instanceOptionsFrom(opts, {} as InstanceGenerator, "pw").path;
+      expect(String(path).split(":")).toContain(join(opts.home, ".bun/bin"));
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      rmSync(f.root, { recursive: true, force: true });
     }
   });
 
@@ -201,13 +192,16 @@ describe("trustme instance bootstrap", () => {
     }
   });
 
-  test("fresh install writes files (0600), copies the pool key, installs the plist, starts the job; a second run is a no-op", async () => {
+  test("fresh install writes files (0600), copies the pool key, installs the plist, starts the job; a second run changes nothing but pulls the computers' image", async () => {
     const f = fixture();
     try {
       const opts = optionsFor(f);
       const first = await bootstrapInstance(opts);
       expect(first.code).toBe(0);
       expect(first.lines.join("\n")).toContain("started com.ragokan.trustme-opencode");
+      expect(first.lines.at(-1)).toBe("computers off (no computers.json): no image to pull");
+      // Before the instance starts, so the plugin's first load finds a compiled launcher.
+      expect(first.lines[0]).toBe("claude-launcher: this oc-plugin has no compiled launcher");
       const root = opts.root;
       const opencodeConfig = join(root, "opencode/config/opencode/opencode.json");
       expect(JSON.parse(readFileSync(opencodeConfig, "utf8")).ccProxyPath).toBe(opts.ccProxyPath);
@@ -227,9 +221,16 @@ describe("trustme instance bootstrap", () => {
       expect(existsSync(join(root, "launchd/com.ragokan.trustme-opencode.plist"))).toBe(true);
 
       const commandsAfterFirst = f.fake.commands();
+      const smolvm = fakeSmolvm(f.root);
+      writeFileSync(
+        join(root, "computers.json"),
+        JSON.stringify({ enabled: true, smolvm: smolvm.path }),
+      );
       const second = await bootstrapInstance(opts);
       expect(second.code).toBe(0);
       expect(second.lines.join("\n")).toContain("up to date");
+      expect(second.lines.at(-1)).toStartWith("pulled alpine:3.22 for 8 GiB computers in ");
+      expect(smolvm.calls()).toHaveLength(1);
       const added = f.fake.commands().slice(commandsAfterFirst.length);
       expect(added.every((line) => line.startsWith("print "))).toBe(true);
       expect(added.length).toBe(1);
@@ -247,7 +248,7 @@ describe("trustme instance bootstrap", () => {
         join(opts.root, "providers.json"),
         JSON.stringify({
           google: { apiKey: "neon-key" },
-          "azure-image": { baseURL: "https://image.example.test", apiKey: "image-key" },
+          aigateway: { baseURL: "https://image.example.test", apiKey: "image-key" },
         }),
       );
       expect((await bootstrapInstance(opts)).code).toBe(0);
@@ -305,6 +306,17 @@ describe("trustme instance bootstrap", () => {
       expect(second.code).toBe(0);
       expect(second.lines.join("\n")).toContain("started com.ragokan.trustme-opencode");
       expect(f.fake.commands().slice(before).join("\n")).toContain("bootstrap");
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a missing OpenCode binary fails with a clear error", async () => {
+    const f = fixture();
+    try {
+      await expect(
+        bootstrapInstance(optionsFor(f, { opencode: join(f.root, "nope"), dryRun: true })),
+      ).rejects.toThrow(/OpenCode not found/);
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }

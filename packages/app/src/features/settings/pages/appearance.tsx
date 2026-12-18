@@ -305,7 +305,7 @@ export function AppearancePage(): JSX.Element {
             />
             <FontChoiceRow
               title="Work column width"
-              hint="Width of the Work card beside the chat on this device"
+              hint="Width of the Work card and its Tasks beside the chat on this device"
               testID="appearance-work-width"
               options={() => WORK_WIDTH_CHOICES}
               value={workWidth}

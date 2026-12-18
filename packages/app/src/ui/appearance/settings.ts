@@ -51,11 +51,16 @@ export function chatWidthToken(choice: ChatWidth): string {
   return width === null ? "100%" : `${width}px`;
 }
 
-/** A Work column width choice: its stored id and label. The widths are `features/work/layout.ts`'s (`workCardWidth`). */
+/**
+ * A Work column width choice: its stored id and label, in the control's order. The widths are `features/work/layout.ts`'s
+ * (`workCardWidth`): the percentages are over Standard's 240 pt column.
+ */
 export const WORK_WIDTH_CHOICES = [
   { id: "narrow", label: "Narrow" },
   { id: "standard", label: "Standard" },
-  { id: "wide", label: "Wide" },
+  { id: "plus10", label: "+10%" },
+  { id: "plus25", label: "+25%" },
+  { id: "plus40", label: "+40%" },
 ] as const;
 
 export type WorkWidth = (typeof WORK_WIDTH_CHOICES)[number]["id"];
@@ -63,8 +68,9 @@ export type WorkWidth = (typeof WORK_WIDTH_CHOICES)[number]["id"];
 /** The default Work column width: Beta 33's column (240 pt, 264 pt on a wide window). */
 export const DEFAULT_WORK_WIDTH: WorkWidth = "standard";
 
-/** A stored Work column width id the choices have, else Standard (unknown, missing, not a string). */
+/** A stored Work column width id the choices have, else Standard (unknown, missing, not a string). Beta 34 and 35's "wide" (336 pt) is +40%. */
 export function parseWorkWidth(value: unknown): WorkWidth {
+  if (value === "wide") return "plus40";
   const choice = WORK_WIDTH_CHOICES.find((option) => option.id === value);
   return choice ? choice.id : DEFAULT_WORK_WIDTH;
 }
@@ -110,7 +116,7 @@ export interface AppearanceSettings {
   codeFontSize: number;
   /** 12–21 in half points: the Work card's own `base`, and the scale of its `xs`, `meta` and `sm` (`scaleWorkFontSize`); not the shared `text-size-*` tokens. */
   workFontSize: number;
-  /** -50…50 in steps of 50, added to text weights on top of the built-ins; code is never offset. 0 is the default. */
+  /** -100…100 in steps of 50, added to text weights on top of the built-ins; code is never offset. 0 is the default. */
   textWeightOffset: number;
   /** A `CHAT_WIDTH_CHOICES` id; Standard is the 900 pt column. */
   chatWidth: ChatWidth;

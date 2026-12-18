@@ -50,6 +50,7 @@ export {
   type AddToChatRequest,
 } from "./feature-commands";
 export { sidebarOwnsTopLeft, topLeftObstruction } from "./window/chrome";
+export { windowless } from "./window/windowless";
 export * from "./constants";
 
 // Hosts
@@ -106,6 +107,9 @@ export {
   registerService,
   WorkspaceHeaderEditorSlot,
   WorkspaceHeaderLeadingSlot,
+  SessionChatHeaderSlot,
+  type SessionChatHeaderProps,
+  ComposerDockSlot,
   UserMessageAuthorSlot,
 } from "./layout/slots";
 
@@ -275,3 +279,4 @@ export {
   KeyboardTranslateView,
   resolveKeyboardLift,
 } from "./platform/keyboard-shift";
+export { householdChrome, CODING_CHROME } from "./layout/household-chrome";

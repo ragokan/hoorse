@@ -24,6 +24,7 @@ import {
   type ScreenProps,
   safeInsets,
   sessionActionState,
+  ComposerDockSlot,
   shellHosts,
   sidebarDocked,
   sidebarWidth,
@@ -236,7 +237,7 @@ export function SessionView(props: SessionViewProps) {
   const overview = hostOverview(host);
   cleanup(overview.retain());
   const serviceAllowsWrites = () => settingsWritesAllowed(overview.opencode.state(), host.versionMismatch()).allowed;
-  const writable = () => connected() && leaseState().phase === "active" && !!info() && !archived() && !notFound() && serviceAllowsWrites();
+  const writable = computed(() => connected() && leaseState().phase === "active" && !!info() && !archived() && !notFound() && serviceAllowsWrites());
   let stream: AgentStreamController | undefined;
   // "Jump to earlier prompt" (⌘⌥G) belongs to the session on screen while its pane has the folder's focus.
   const pane = usePaneFocus();
@@ -400,7 +401,7 @@ export function SessionView(props: SessionViewProps) {
   // takes writes and its composer isn't sending; a rewind also waits for the turn to end (`canRewind`).
   const ref = { hostId: props.hostId, sessionId: props.sessionId };
   const pendingAction = () => sessionActionState(ref).pending;
-  const actionsWritable = () => writable() && !composerSending(ref);
+  const actionsWritable = computed(() => writable() && !composerSending(ref));
   // `liveSelection`: the composer's agent and model, for a transcript fork's new-session draft.
   const controls = sessionAgentControls({ host: () => host, sessionId: props.sessionId, disabled: () => true, onError: () => undefined });
   const rewind = sessionRewindHandler({ host, ref, scrollToBottom: () => stream?.scrollToEnd(true) });
@@ -437,7 +438,7 @@ export function SessionView(props: SessionViewProps) {
         messages: () => timeline.messages(),
       });
 
-  const cwd = () => folder() ?? info()?.location.directory;
+  const cwd = computed(() => folder() ?? info()?.location.directory);
   const env: TimelineEnvironment = {
     host,
     timeline,
@@ -787,6 +788,7 @@ export function SessionView(props: SessionViewProps) {
                     {(error) => <Alert variant="error" description={errorMessage(error())} testID="session-lease-error" />}
                   </If>
                   <SessionRevertNotice hostId={props.hostId} sessionId={props.sessionId} info={info} />
+                  <ComposerDockSlot.Outlet hostId={props.hostId} sessionId={props.sessionId} directory={info()?.location.directory} />
                 </Scroll>
               }
             />

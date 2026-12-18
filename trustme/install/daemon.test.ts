@@ -138,6 +138,10 @@ describe("trustme daemon install", () => {
       expect(plist).toContain(
         "<key>XDG_STATE_HOME</key><string>" + join(opts.root, "opencode/state") + "</string>",
       );
+      // The instance's own data folder, so the daemon's control folder is the instance's.
+      expect(plist).toContain(
+        "<key>XDG_DATA_HOME</key><string>" + join(opts.root, "opencode/data") + "</string>",
+      );
       expect(plist).toContain(
         "<key>WorkingDirectory</key><string>" +
           join(f.checkout, "packages", "server") +

@@ -40,6 +40,8 @@ describe("encrypted route channel", () => {
     expect(client.open(server.seal("server_info"))).toBe("server_info");
   });
 
+  // The 10 MiB row seals and opens 60 MiB in the pure-JS cipher: about a second alone and well past
+  // Bun's default 5 s on a gate with several workers. The work is real, so the rows get room.
   test.each([
     0,
     1,
@@ -49,24 +51,28 @@ describe("encrypted route channel", () => {
     65_535,
     65_536,
     10 * 1024 * 1024,
-  ])("round-trips a %i-byte binary frame and the same text frame, keeping each kind", (length) => {
-    const { client, server } = connect();
-    const bytes = bytesOf(length);
-    const record = client.seal(bytes);
-    expect(record.byteLength).toBe(sealedByteLength(length));
-    const binary = server.open(record);
-    expect(binary).toBeInstanceOf(ArrayBuffer);
-    expect(Buffer.from(binary as ArrayBuffer).equals(Buffer.from(bytes))).toBe(true);
+  ])(
+    "round-trips a %i-byte binary frame and the same text frame, keeping each kind",
+    (length) => {
+      const { client, server } = connect();
+      const bytes = bytesOf(length);
+      const record = client.seal(bytes);
+      expect(record.byteLength).toBe(sealedByteLength(length));
+      const binary = server.open(record);
+      expect(binary).toBeInstanceOf(ArrayBuffer);
+      expect(Buffer.from(binary as ArrayBuffer).equals(Buffer.from(bytes))).toBe(true);
 
-    const text = "é".repeat(Math.floor(length / 2)) + (length % 2 ? "x" : "");
-    const opened = client.open(server.seal(text));
-    expect(typeof opened).toBe("string");
-    expect(opened).toBe(text);
-    // An ArrayBuffer frame seals like its bytes.
-    expect(Buffer.from(server.open(client.seal(bytes.slice().buffer)) as ArrayBuffer).length).toBe(
-      length,
-    );
-  });
+      const text = "é".repeat(Math.floor(length / 2)) + (length % 2 ? "x" : "");
+      const opened = client.open(server.seal(text));
+      expect(typeof opened).toBe("string");
+      expect(opened).toBe(text);
+      // An ArrayBuffer frame seals like its bytes.
+      expect(
+        Buffer.from(server.open(client.seal(bytes.slice().buffer)) as ArrayBuffer).length,
+      ).toBe(length);
+    },
+    60_000,
+  );
 
   test("a daemon holding another key refuses message 1", () => {
     const daemon = generateE2eeKeyPair(nobleE2eePrimitives);

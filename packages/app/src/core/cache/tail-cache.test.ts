@@ -76,6 +76,43 @@ describe("kept chat pages", () => {
     expect(phoneStore.stored("ok")).toBe(2);
   });
 
+  test("on the web the file store makes one file call at a time, as NSH's web runtime allows", async () => {
+    // NSH's web runtime holds its whole 64 MiB file budget while a read runs (nsh-core runtime/fs.rs read): a call made
+    // meanwhile fails with ERR_NSH_QUOTA_EXCEEDED. A launch reads the replica, the kept values and the page index at once.
+    const values = new Map([["/data/opencode-tails/opencode-kept%3Ah%3Aa", "{}"], ["/data/opencode-tails/opencode-kept%3Ah%3Ab", "[]"]]);
+    let busy = false;
+    const one = async <Value,>(call: () => Value): Promise<Value> => {
+      if (busy) throw Object.assign(new Error("fs exceeded the per-runtime limit"), { code: "ERR_NSH_QUOTA_EXCEEDED" });
+      busy = true;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      busy = false;
+      return call();
+    };
+    const files = {
+      mkdir: () => one(() => undefined),
+      readFile: (path: string) =>
+        one(() => {
+          const value = values.get(path);
+          if (value === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+          return value;
+        }),
+      writeFile: (path: string, data: string) => one(() => void values.set(path, data)),
+      readdir: () => one(() => [...values.keys()].map((path) => path.slice("/data/opencode-tails/".length))),
+      unlink: (path: string) => one(() => void values.delete(path)),
+    } as unknown as TailFiles;
+    const web = fileTails({ dir: "/data/opencode-tails", storage: memoryTailStorage(), files, oneAtATime: true });
+    const [a, b, missing, keys] = await Promise.all([
+      web.storage.getItem("opencode-kept:h:a"),
+      web.storage.getItem("opencode-kept:h:b"),
+      web.storage.getItem("opencode-replica:h:v3:data"),
+      web.storage.getAllKeys(),
+      web.storage.setMany({ "opencode-kept:h:c": "1" }),
+    ]);
+    expect([a, b, missing]).toEqual(["{}", "[]", null]);
+    expect([...keys].sort()).toEqual(["opencode-kept:h:a", "opencode-kept:h:b"]);
+    expect(values.get("/data/opencode-tails/opencode-kept%3Ah%3Ac")).toBe("1");
+  });
+
   test("the data folder is created for its owner alone", async () => {
     const made: unknown[] = [];
     const files = {

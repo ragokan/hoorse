@@ -284,9 +284,12 @@ export function createWorkState(deps: WorkStateDeps) {
     const session = await readSession(input.sessionID, signal);
     const record = readWork({ id: session.id, metadata: session.metadata });
     const links = record?.links ?? [];
+    // The git read does not depend on gh, so it runs beside gh's status and the link reads. They
+    // added up before: a gh status that stalled left git no time at all. gitOf never rejects.
+    const gitRead = gitOf(session.location.directory, links, signal);
     const gh = await ghOf(signal);
-    const git = await gitOf(session.location.directory, links, signal);
     const readings = gh === "ok" ? await liveOf(links, signal) : [];
+    const git = await gitRead;
     return {
       links: linkMap(links, readings),
       repo: repoStateFrom(git, links, readings),

@@ -4,6 +4,7 @@
 //
 //   node scripts/channel.mjs <channel> <nsh.json> <out nsh.json> [--beta-build N]   write the channel's manifest
 //   node scripts/channel.mjs <channel> --get <key> [--beta-build N]                 print one value (for the package scripts)
+//   node scripts/channel.mjs trustme --write-server <server.ts>                    write the build's Trustme server (below)
 //   node --test scripts/channel.test.mjs                                            the checks of this file
 //
 // Channels:
@@ -26,8 +27,10 @@
 //                        Composer icon on `iconFill` and the iOS app a dark icon of its own (scripts/app-icon.mjs, run by
 //                        the package scripts): the .icns, or iOS's single image, alone is drawn black in the Dark icon
 //                        style of macOS and iPadOS. Trustme's PNGs are made by scripts/channel-icons.mjs
-//   launch screen, theme, resolve.conditions, the local network text, Android notification resources: Trustme only
+//   launch screen, theme, resolve.conditions, the local network text, Android notification resources, the web view hosts of the
+//   sign-in (Cloudflare Access's and Google's sign-in pages, src/trustme/connect/access.ts SIGN_IN_HOSTS): Trustme only
 import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 
 /** The release train the beta builds: bump with the next `beta/<version>` branch. */
@@ -76,6 +79,8 @@ export const CHANNELS = {
     /** Trustme's notification icon and colour (white looped t, blue): an AAR of the same resource names as Hoorse's, which the app's library list puts first. */
     libraries: ["ext/hoorse-push/android/libs/trustme-push-res.aar"],
     localNetworkUsage: "Trustme connects to your Mac on your local network.",
+    /** The sign-in web view's pages besides the server (whose origin the app allows at run time): src/trustme/connect/access.ts. */
+    webviewHosts: ["*.cloudflareaccess.com", "accounts.google.com", "*.google.com", "*.gstatic.com", "accounts.youtube.com"],
     /** The web shell (trustme/web/build.mjs): its own icon source and a site at the host's root, for index.html fallback at app routes. */
     web: {
       icon: "assets/images/trustme/icon.png",
@@ -159,6 +164,16 @@ export function channelManifest(base, name, n) {
   if (channel.theme) manifest.theme = channel.theme;
   if (channel.conditions) manifest.resolve.conditions = [...manifest.resolve.conditions, ...channel.conditions];
   if (channel.localNetworkUsage) manifest.ios.infoPlist.NSLocalNetworkUsageDescription = channel.localNetworkUsage;
+  if (channel.webviewHosts) {
+    const webview = manifest.capabilities.webview;
+    manifest.capabilities.webview = { ...webview, hosts: [...(webview?.hosts ?? []), ...channel.webviewHosts] };
+  }
+  if (channel.manifestPlaceholders) {
+    manifest.android = {
+      ...manifest.android,
+      manifestPlaceholders: { ...(manifest.android?.manifestPlaceholders ?? {}), ...channel.manifestPlaceholders },
+    };
+  }
   if (channel.libraries) {
     manifest.android = { ...manifest.android, libraries: [...channel.libraries, ...(manifest.android?.libraries ?? [])] };
   }
@@ -169,6 +184,46 @@ export function channelManifest(base, name, n) {
   return manifest;
 }
 
+/** A daemon public key as its pairing payload and `server_info` carry it: 32 bytes, base64url without padding. */
+const SERVER_KEY = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+/**
+ * The Trustme server of a build, from the host-only JSON file TRUSTME_SERVER_FILE names (never in the repo):
+ * `{ "serverId": string, "e2eePublicKey": string, "routes": [{ "endpoint": "host:port", "useTls": boolean }] }`, routes in the order
+ * the app dials them. Throws on anything the app could not dial.
+ */
+export function trustmeServer(value) {
+  const fail = (why) => {
+    throw new Error(`channel: the Trustme server file is not usable: ${why}`);
+  };
+  if (!value || typeof value !== "object") fail("not an object");
+  const { serverId, e2eePublicKey, routes } = value;
+  if (typeof serverId !== "string" || !serverId) fail("serverId");
+  if (typeof e2eePublicKey !== "string" || !SERVER_KEY.test(e2eePublicKey)) fail("e2eePublicKey");
+  if (!Array.isArray(routes) || routes.length === 0) fail("routes");
+  return {
+    serverId,
+    e2eePublicKey,
+    routes: routes.map((route, index) => {
+      if (!route || typeof route.endpoint !== "string" || !/^[^\s/:]+:\d{1,5}$/.test(route.endpoint) || typeof route.useTls !== "boolean") {
+        fail(`routes[${index}] needs "endpoint" as host:port and "useTls"`);
+      }
+      return { endpoint: route.endpoint, useTls: route.useTls };
+    }),
+  };
+}
+
+/** The source of src/trustme/connect/server.ts for `server`. */
+export function trustmeServerModule(server) {
+  return [
+    "// The Trustme server of this build, written at packaging time by scripts/channel.mjs from the host-only file TRUSTME_SERVER_FILE.",
+    'import type { TrustmeServer } from "./types";',
+    "",
+    `export const buildServer: TrustmeServer = ${JSON.stringify(server, null, 2)};`,
+    "",
+  ].join("\n");
+}
+
 const baseManifest = () => JSON.parse(readFileSync(new URL("../nsh.json", import.meta.url), "utf8"));
 
 function main(argv) {
@@ -176,6 +231,21 @@ function main(argv) {
   const channel = channelOf(name);
   const buildFlag = rest.indexOf("--beta-build");
   const n = buildFlag >= 0 ? Number(rest[buildFlag + 1]) : undefined;
+  const writeServer = rest.indexOf("--write-server");
+  if (writeServer >= 0) {
+    if (name !== "trustme") throw new Error("channel: --write-server is for the trustme channel");
+    const target = rest[writeServer + 1];
+    if (!target) throw new Error("usage: channel.mjs trustme --write-server <server.ts>");
+    const file = process.env.TRUSTME_SERVER_FILE;
+    if (!file) {
+      console.error("channel: TRUSTME_SERVER_FILE is not set; this Trustme build has no server and its sign-in screen says so");
+      return;
+    }
+    const path = file.startsWith("~/") ? homedir() + file.slice(1) : file;
+    writeFileSync(target, trustmeServerModule(trustmeServer(JSON.parse(readFileSync(path, "utf8")))));
+    console.error(`trustme server: written to ${target}`);
+    return;
+  }
   const get = rest.indexOf("--get");
   if (get >= 0) {
     const key = rest[get + 1];

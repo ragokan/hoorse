@@ -2,6 +2,7 @@
 // Settings → Logs shows only each host's own problems: apps no longer report theirs,
 // and a daemon lists no client logs.
 import { formatDateTime, formatTimeOfDay } from "../format";
+import { APP_NAME } from "../../native/app-channel";
 import {
   formatProblemAsText,
   PROBLEM_ERROR_RETENTION_MS,
@@ -80,7 +81,7 @@ export function clearTargets(
 
 /** Plain text for an agent or an issue: each group's title, then its entries in full. */
 export function formatGroupsAsText(groups: readonly ProblemGroup[], copiedAt = new Date()): string {
-  const sections = [`Hoorse problem log, copied ${copiedAt.toISOString()}`];
+  const sections = [`${APP_NAME} problem log, copied ${copiedAt.toISOString()}`];
   for (const group of groups) {
     if (group.entries.length === 0) continue;
     sections.push(

@@ -5,7 +5,7 @@ import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
 import { trustme } from "#trustme";
 import { shellHosts } from "../hosts";
 import { isCompact } from "../platform/form-factor";
-import { configureConfirmRoute } from "../../ui/controls/dialog";
+import { configureConfirmRoute } from "../../ui";
 import { readJson, STORAGE_KEYS, writeJson } from "../storage";
 import {
   lastSessionSelection,

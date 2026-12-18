@@ -1,6 +1,6 @@
 name: Set up Bun
 description: >-
-  oven-sh/setup-bun at the version named in scripts/bun-version.txt ("canary" is the latest Bun 1.5 canary).
+  oven-sh/setup-bun at the version named in scripts/bun-version.txt ("canary" is the latest Bun canary build, always: no stable pin, also after Bun 1.5.0 ships).
   setup-bun's own bun-version-file reads only package.json, .tool-versions, .bumrc and .bun-version by file
   name: it warns, ignores any other file and installs the latest stable Bun, which the repo's lint refuses.
   Run after actions/checkout.

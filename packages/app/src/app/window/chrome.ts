@@ -2,9 +2,18 @@
 // Every read follows the window it is read in: `windowState()` is the current window's while rendering, and
 // the sidebar state is the shell's (layout/panel-state.ts).
 import { windowState } from "nsh/desktop";
+import { trustme } from "#trustme";
 import { DESKTOP_TRAFFIC_LIGHT_HEIGHT, DESKTOP_TRAFFIC_LIGHT_WIDTH } from "../constants";
 import { sidebarDocked, sidebarEnabled } from "../layout/panel-state";
 import { isNative } from "../platform/form-factor";
+import { windowless } from "./windowless";
+
+/**
+ * Trustme's web shell: the app is the page of a browser tab or an installed web app, so the window's controls belong to
+ * the browser and the page leaves no room for traffic lights. Hoorse's web host (tests, screenshots) keeps the Mac
+ * window's layout (windowless.ts), so this reads `#trustme`, which is null in its builds.
+ */
+const browserApp = windowless && trustme !== null;
 
 export interface CornerObstruction {
   width: number;
@@ -17,11 +26,11 @@ export function isFullScreen(): boolean {
 }
 
 /**
- * The traffic lights' corner while they show; `null` in full screen and on iOS and Android, which
+ * The traffic lights' corner while they show; `null` in full screen, on iOS and Android and in Trustme's web shell, which
  * have no window controls in the app's corner (`useHasWindowChromeObstruction` is false there).
  */
 export function topLeftObstruction(): CornerObstruction | null {
-  return isNative || isFullScreen() ? null : { width: DESKTOP_TRAFFIC_LIGHT_WIDTH, height: DESKTOP_TRAFFIC_LIGHT_HEIGHT };
+  return isNative || browserApp || isFullScreen() ? null : { width: DESKTOP_TRAFFIC_LIGHT_WIDTH, height: DESKTOP_TRAFFIC_LIGHT_HEIGHT };
 }
 
 export function hasTopLeftWindowControls(): boolean {

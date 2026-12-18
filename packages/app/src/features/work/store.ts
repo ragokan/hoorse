@@ -395,7 +395,8 @@ function createWorkModel(host: HostStore, sessionId: string, options: WorkModelO
     if (!session()) return undefined;
     const open = (record()?.needs ?? []).some((need) => need.id === needID) && !resolved().has(needKey({ sessionID: sessionId, needID }));
     if (open) return { kind: "open", respond: canRespond() };
-    const outcome = outcomes()[needID];
+    // This device's own outcome first (it may hold the answer's text); else the record's, which every device reads: only the user's resolve reads "by you".
+    const outcome = outcomes()[needID] ?? (record()?.resolved?.some((entry) => entry.id === needID && entry.by === "user") ? ({ kind: "resolved" } as const) : undefined);
     return outcome ? { kind: "resolved", outcome } : { kind: "resolved" };
   };
 

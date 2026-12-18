@@ -1,10 +1,11 @@
 // Where the chat pages and replicas live (tail-store.ts, replica-store.ts):
 //
-// - every host with a data folder (the Mac, iOS and Android): one file per entry under the app's data
+// - every host with a data folder (the Mac, iOS, Android and the web): one file per entry under the app's data
 //   directory (`fs/promises`, a folder only its owner enters), read only when its chat opens, with 16 MB per host. NSH grants native
 //   files on iOS and Android too (access.rs `native_files`), so phones keep their pages
-//   off NSH Storage, which holds 5 MB for the whole app and shares it with settings, hosts and drafts;
-// - the web and headless runs, which have no data folder: NSH Storage with a phone's budget.
+//   off NSH Storage, which holds 5 MB for the whole app and shares it with settings, hosts and drafts; the web's folder is
+//   the browser's origin-private file system, and its calls run one at a time (`fileTails` `oneAtATime`);
+// - headless runs and a platform without a data folder: NSH Storage with a phone's budget.
 //
 // Storage also backs the files when they refuse a call (no grant, or no files on the platform): the
 // rest of the session keeps its pages in Storage with a phone's budget, so the 5 MB is never filled by
@@ -84,11 +85,14 @@ export type TailFiles = Pick<typeof fs, "mkdir" | "readFile" | "writeFile" | "re
 /**
  * One file per key in `dir`, with NSH Storage as the fallback (see the header). Every call runs on the
  * files until one is refused; then on Storage for the rest of the session, with Storage's budgets.
+ * `oneAtATime` runs the file calls one after another: NSH's web runtime holds its whole 64 MiB file budget while
+ * a read runs (nsh-core runtime/fs.rs `read`), so a launch's replica, kept-value and index reads made together fail.
  */
-export function fileTails(options: { dir: string; storage: TailStorage; files?: TailFiles }): DeviceTails {
+export function fileTails(options: { dir: string; storage: TailStorage; files?: TailFiles; oneAtATime?: boolean }): DeviceTails {
   const { dir, storage } = options;
   const files = options.files ?? fs;
   let onStorage = false;
+  let last: Promise<unknown> = Promise.resolve();
   let moved: Promise<void> | undefined;
   let made: Promise<unknown> | undefined;
   const ready = () =>
@@ -142,7 +146,13 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
       }
     }
   }
-  async function run<Value>(call: (backend: TailStorage) => Promise<Value>): Promise<Value> {
+  function run<Value>(call: (backend: TailStorage) => Promise<Value>): Promise<Value> {
+    if (!options.oneAtATime) return attempt(call);
+    const next = last.then(() => attempt(call));
+    last = next.catch(() => undefined);
+    return next;
+  }
+  async function attempt<Value>(call: (backend: TailStorage) => Promise<Value>): Promise<Value> {
     if (onStorage) return call(storage);
     try {
       moved ??= move();
@@ -173,7 +183,7 @@ export function fileTails(options: { dir: string; storage: TailStorage; files?: 
  * with a phone's budget, and headless desktop runs keep none, quietly.
  */
 export function deviceTailStorage(dataDir: string | null = process.dataDir, os: string = platform.os): DeviceTails | null {
-  if (dataDir) return fileTails({ dir: "${dataDir}/opencode-tails", storage: storageTailStorage() });
+  if (dataDir) return fileTails({ dir: "${dataDir}/opencode-tails", storage: storageTailStorage(), oneAtATime: os === "web" });
   if (os !== "web" && os !== "ios" && os !== "android") return null;
   return {
     storage: storageTailStorage(),

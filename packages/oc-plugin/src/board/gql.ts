@@ -100,3 +100,20 @@ export function ghOf(failure: GhFailure): GhStatus {
   if (failure.reason === "signed-out") return "signed-out";
   return "ok";
 }
+
+/**
+ * `check` (gh's status, `gh auth status` at most once a minute: about 0.7 s) that, once it has answered, answers
+ * at once with its last status while it checks again behind the answer. A read that finds gh signed out
+ * since still fails as signed out, and the status after says so.
+ */
+export function knownGhStatus(
+  check: (signal?: AbortSignal) => Promise<GhStatus>,
+): (signal?: AbortSignal) => Promise<GhStatus> {
+  let known: GhStatus | undefined;
+  return async (signal) => {
+    const checked = check(signal).then((status) => (known = status));
+    if (known === undefined) return checked;
+    checked.catch(() => undefined);
+    return known;
+  };
+}

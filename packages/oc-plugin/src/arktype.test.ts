@@ -69,7 +69,9 @@ test("prepare emits both packages' precompiled validators from a dependent insta
   } finally {
     rmSync(installation, { recursive: true, force: true });
   }
-}, 60_000);
+  // A TypeScript compile of both packages: 20 s of CPU alone, 28 s here at load 80, and past 60 s on a gate
+  // that runs several jobs at once.
+}, 240_000);
 
 test("the plugin loads arktype/runtime alone, never the parser", () => {
   const runtime = new Set(loaded("arktype/runtime"));

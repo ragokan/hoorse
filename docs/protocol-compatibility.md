@@ -95,6 +95,12 @@ messages. The composer is read-only for an archived session ([History](history.m
 If a send is refused with `session_archived`, do not retry automatically; keep the draft for the user
 to send after unarchiving.
 
+A POST `/api/rpc/…` call that carries `if-none-match` gets the daemon's own `etag` (a hash of the JSON it sends,
+after its projections and the scope's filter) and, while the tag still matches, a 304 with an empty body. The app sends
+it only for the large reads it keeps (`REVALIDATED_RPCS` in `packages/app/src/core/api.ts`) and keeps an answer only
+when it came tagged, so an older daemon, which forwards the header to OpenCode and answers in full, costs nothing. Keep
+the kept answers in the host's kept values: they must follow the same person and clear rules.
+
 For Bulk Archive, use the host's inspection to count and submit each covered session once. Do not
 submit if the inspection reports effects or unchecked scope that the confirmation does not show.
 

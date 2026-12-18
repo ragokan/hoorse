@@ -24,10 +24,8 @@ import {
   type SidePanelScope,
 } from "../../app";
 import { fixedTabsShown, WORK_TAB_ID } from "../../app/panels/side-panel-store";
-import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText } from "../../ui";
-import { verticalHitSlop } from "../../ui/controls/hit-slop";
+import { BookTextProvider, FileIcon, Icon, IconButton, Menu, MenuItem, Tabs, TOOLTIP_DELAY, type TabItem, UiText, verticalHitSlop, controlSizing, type ControlSizing } from "../../ui";
 import type { Edges } from "nsh";
-import { controlSizing, type ControlSizing } from "../../ui/mobile/sizing";
 import { FILE_ACTIONS_MENU_WIDTH, FileTabMenuItems } from "../files";
 import { useWorkSummary } from "../work";
 

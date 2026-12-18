@@ -11,7 +11,7 @@ const port = Number(flag("port", "0"));
 const ready = flag("ready", "");
 const registration = flag("registration", "");
 const password = flag("password", "coding-password");
-const version = flag("version", "2.5.1");
+const version = flag("version", "2.6.1");
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,

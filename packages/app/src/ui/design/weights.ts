@@ -6,8 +6,9 @@
 // `font-(number:--w)` / `font-[var(--w)]` do not resolve a weight, so a weight that follows a setting has to be a number
 // resolved in JS: `font-[400]` in a class (`weightClass`) or `fontWeight: "400"` in a style (`weightValue`). Both read the
 // offset signal, so they update the expressions that read them and nothing else. Read them in JSX or a closure.
-// Text draws 50 lighter than the former design and tops out at 600 (`MAX_TEXT_WEIGHT`, never under 250); code keeps its
-// former numbers (`CODE_WEIGHT_BASE`, top 600, `MAX_CODE_WEIGHT`) and never takes the text offset. Pure (no nsh import),
+// Text draws 50 lighter than the former design, never under 200 (`MIN_TEXT_WEIGHT`: normal at −100) and tops out at 650
+// (`MAX_TEXT_WEIGHT`: bold at +100), so every token stays distinct at every step; code keeps its former numbers
+// (`CODE_WEIGHT_BASE`, top 600, `MAX_CODE_WEIGHT`) and never takes the text offset. Pure (no nsh import),
 // so `bun` (theme.json generation) and tests can use the constants.
 
 /** The text weight tokens (what `nsh.json` `tailwind.fontWeight` holds, kept equal by `weights.test.ts`). */
@@ -30,14 +31,18 @@ export const CODE_WEIGHT_BASE = { normal: 400, book: 500, medium: 550, semibold:
 export type CodeWeightName = keyof typeof CODE_WEIGHT_BASE;
 
 /** The settings' steps: the user's offset is one of these. */
-export const WEIGHT_OFFSETS = [-50, 0, 50] as const;
+export const WEIGHT_OFFSETS = [-100, -50, 0, 50, 100] as const;
 export const MIN_FONT_WEIGHT_OFFSET = WEIGHT_OFFSETS[0];
 export const MAX_FONT_WEIGHT_OFFSET = WEIGHT_OFFSETS[WEIGHT_OFFSETS.length - 1];
 export const FONT_WEIGHT_OFFSET_STEP = 50;
 
-/** The text weights' bounds: the thinnest legible weight at 12–13 pt, and nothing text draws over 600. */
-export const MIN_TEXT_WEIGHT = 250;
-export const MAX_TEXT_WEIGHT = 600;
+/**
+ * The text weights' bounds: the lightest token (normal, 300) at the smallest step (−100) and the heaviest (bold, 550) at the
+ * largest (+100). A tighter bound would clamp normal onto regular at −100 (250) and bold onto semibold at +100 (600), and
+ * each pair would draw the same.
+ */
+export const MIN_TEXT_WEIGHT = 200;
+export const MAX_TEXT_WEIGHT = 650;
 /** Code keeps its former ceiling: nothing in the code face draws over 600. */
 export const MAX_CODE_WEIGHT = 600;
 
@@ -83,7 +88,7 @@ export function resolvedWeightClass(resolved: string | number): string {
  */
 export const MOCKUP_WEIGHT = { 400: "normal", 450: "normal", 500: "medium", 550: "medium", 600: "semibold", 620: "semibold", 650: "bold" } as const satisfies Record<number, WeightName>;
 
-/** A saved Font weight offset: a finite number or numeric string, rounded to the nearest step of 50 and held to −50…50; null when it is not one. */
+/** A saved Font weight offset: a finite number or numeric string, rounded to the nearest step of 50 and held to −100…100; null when it is not one. */
 export function parseTextWeightOffset(value: unknown): number | null {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
   if (!Number.isFinite(n)) return null;

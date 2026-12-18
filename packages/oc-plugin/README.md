@@ -7,7 +7,7 @@ dependencies run Hoorse → oc-plugin → cc-proxy, and `scripts/standalone.test
 subscription pool as a pinned private dependency and builds its own account and launch CLI. Do not
 build it in a checkout OpenCode loads.
 
-Requires OpenCode 2.6.1 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
+Requires OpenCode 2.6.3 or newer on macOS. The plugin uses the host-provided Effect 4.1.0 runtime;
 load its source entry without bundling a second runtime.
 
 **Install.** In a Hoorse checkout, run `bun install --frozen-lockfile` at the root: it installs
@@ -515,7 +515,9 @@ writer under the annotations lock, which keeps every other metadata key as it wa
 admits one work op over RPC, `needs.resolve`, so the app and the TUI can dismiss a need. The other
 ops are internal. A dismissal tells a root session: it sends one synthetic note, "The user resolved: <title>"
 (`work/resolved-note.ts`, queued and waking, an automatic input), once per item; `answered: true` on the op, for an
-answer the app already sent as the user's own message, sends none, and `needs_user_done` never does.
+answer the app already sent as the user's own message, sends none, and `needs_user_done` never does. The record keeps who resolved each need
+(`resolved: [{ id, by: "user" | "agent" }]`, the newest 50, added when the need was open and the op resolved it): `annotations.apply` writes `user` and
+`needs_user_done` writes `agent`. The field is optional and additive: an older reader ignores it, and a record an older plugin rewrites drops it.
 
 `work.state` answers `{ sessionID }` with `gh`'s status, the session's links, and its folder's
 repositories. Links are read with one `gh api graphql` request per repository, cached for a minute
@@ -524,7 +526,7 @@ checks (`checks.failing`) and branches, and the Status of its GitHub Projects (v
 which needs the token's `read:project` scope: a token without it is read again once without the board and
 left that way for 10 minutes ([Links](../../docs/work-card.md#links)). A work tree reports its own checkout, and the checkouts nested in it
 (a clone of another repository, or a worktree of one) when it holds any: then the answer is the
-folder's checkouts, the tree's own first when it has a GitHub remote and last otherwise. A folder that holds checkouts is scanned (`REPO_SCAN`:
+folder's checkouts, the nested ones first and the tree's own last. A folder that holds checkouts is scanned (`REPO_SCAN`:
 two levels, 64 repositories, hidden folders and `node_modules` skipped, cached for 5 minutes), and each
 checkout's `git status` is cached for 15 seconds. Each shown checkout carries `pr` (with its checks) when the
 session linked a pull request for its branch, matched as the tree's is (no `gh` read beyond the links'; absent for a
@@ -535,7 +537,9 @@ the scan folds it into its main repository, and a main outside the scanned folde
 repository, and the session's own, answers `worktrees` (how many other worktrees) and `worktreeList`
 (at most 16: those with uncommitted files or unpushed commits first, then the most recently used). The
 list is read from the repository's `.git/worktrees` files, and one `git status` per listed worktree
-(at most 48 per read) is cached for 15 seconds. A folder
+(at most 48 per read) is cached for 60 seconds, and dropped at once when that worktree's `HEAD` or
+index file changes (a commit, checkout, merge or stage); an edit alone shows within the minute. The
+tree being read keeps the 15 second cache. A folder
 without `git`, or that is not a repository, has no repositories and is not an error.
 
 `work.search` and `work.resolve` serve the composer's `#` shortcut (see [composer triggers](../../docs/composer-triggers.md#-issues-and-pull-requests)).

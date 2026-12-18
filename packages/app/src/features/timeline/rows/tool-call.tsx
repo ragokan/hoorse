@@ -1,10 +1,11 @@
 import { computed } from "nsh";
 import { isCompact } from "../../../app";
 import type { IconName } from "../../../ui/icons/Icon";
-import { openCodePermissionToolDetail, type ToolCallDetail } from "../../../core/index";
+import { openCodePermissionToolDetail, type ToolCallDetail, type ToolImage } from "../../../core/index";
 import type { AgentMessage } from "../logic/agent-message-contract";
 import { resolveToolCallIconName, type ToolCallIcon } from "../logic/tool-call-icon-name";
 import { countEditLines, type EditLineCounts } from "../logic/diff";
+import { genuiBuild } from "../logic/genui-registry";
 import { buildToolCallPresentation } from "../logic/tool-presentation";
 import { createRevealedText } from "../text-reveal";
 import { type TimelineEnvironment, useTimeline } from "../view-state";
@@ -34,6 +35,8 @@ export interface ToolCallProps {
   toolName: string;
   args?: unknown;
   result?: unknown;
+  /** The assistant message holding the tool part (GenUI ticks live on its metadata). */
+  messageId?: string;
   error?: unknown;
   status: "executing" | "running" | "completed" | "failed" | "canceled";
   detail?: ToolCallDetail;
@@ -42,6 +45,8 @@ export interface ToolCallProps {
   maxDetailHeight?: number;
   /** Shown as its own row rather than inside a tool call group. */
   standalone?: boolean;
+  /** The result's images, for a GenUI row that draws them (Trustme's show_image). */
+  images?: readonly ToolImage[];
 }
 
 /** What a tool call shows (`presentToolCall`), read by its row and by the compact sheet. */
@@ -101,6 +106,24 @@ export function createToolCallModel(props: ToolCallProps, env: TimelineEnvironme
 
 export function ToolCall(props: ToolCallProps) {
   const env = useTimeline();
+  const genui = genuiBuild();
+  if (genui?.isTool(props.toolName)) {
+    // Trustme's GenUI cards replace the tool row (render_spec, show_widget, edit_widget);
+    // read_me and every other tool keep the standard row. The renderer is loaded lazily.
+    const args = props.args ?? (props.detail?.type === "unknown" ? props.detail.input : undefined);
+    return (
+      <genui.Slot
+        toolName={props.toolName}
+        args={args}
+        status={props.status}
+        itemId={props.itemId}
+        messageId={props.messageId}
+        error={props.error}
+        images={props.images}
+        metadata={props.metadata}
+      />
+    );
+  }
   const call = createToolCallModel(props, env);
   const presentation = call.presentation;
   const running = call.running;

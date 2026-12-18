@@ -242,14 +242,15 @@ export function workNestedRepo(shape: "before" | "after"): RepoState {
   return {
     kind: "checkouts",
     root: "studio",
+    // The nested repositories first and the tree's own last, as the plugin answers (whether or not the tree has a GitHub remote).
     shown: [
-      own,
       repo("studio-web", "studio-web", null, 0, { pr: null, worktrees: 1, worktreeList: [worktree] }),
       repo("studio-api", "studio-api", "fix/session-cache", 2, {
         ahead: 1,
         total: { added: 134, removed: 21 },
         pr: { ref: "demo/studio-api#412", number: 412, state: "open", url: "https://github.com/demo/studio-api/pull/412", title: "Keep the session cache across reloads", checks: { passed: 7, total: 9, state: "fail", failed: ["e2e (chromium)"] } },
       }),
+      own,
     ],
     others: [],
   };
