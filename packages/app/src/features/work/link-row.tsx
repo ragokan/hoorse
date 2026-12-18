@@ -1,6 +1,6 @@
 // A Links row (issue or pull request, nested ones indented and dropping their parent's shared title
 // prefix) and its unfoldable details block: failed check, review, merge, base, linked-by, watching, and the
-// "Open on the Board" / "GitHub" actions. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
+// "Open on the Board" / "GitHub" actions, which a right-click or a held finger on the row also offers as a menu. The unfold state is kept per session (card-state.ts) and passed in by WorkCard.
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §9.3
 import { createMotion, Easing, reduceMotion, signal, View, type JSX } from "nsh";
 import {
@@ -12,7 +12,7 @@ import {
   type WorkLink,
   type WorkStateResponse,
 } from "@hoorse/protocol/work";
-import { Icon, Pressable, cx, workFontSizes } from "../../ui";
+import { ContextMenu, Icon, MenuItem, Pressable, cx, workFontSizes } from "../../ui";
 import { TABULAR, WorkText, WorkTooltip } from "./text";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
 import { failingCount, linkStatus, linkedLabel, statusText, watchLabel, type LinkRowStatus, type StatusFigures } from "./format";
@@ -197,6 +197,7 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
   const live = () => props.state?.links[link().ref];
   const status = () => linkStatus(link(), props.links, props.state?.links ?? {});
   const title = () => (nested() && props.parentTitle ? trimSharedPrefix(props.parentTitle, link().title) : link().title);
+  const url = () => live()?.url;
   const rowClass = () =>
     cx(
       "flex-row items-center gap-[8px] rounded-(--radius-legacy-7) pr-[8px]",
@@ -204,28 +205,46 @@ export function LinkRow(props: LinkRowProps): JSX.Element {
       touch() ? "min-h-[44px]" : "min-h-[28px]",
       props.open ? "bg-interaction-highlight" : "hover:bg-interaction-highlight active:bg-interaction-highlight",
     );
+  // The unfolded block's actions, without unfolding: a right-click, or a held finger on touch (docs/menus.md).
+  const actions = (
+    <>
+      <If when={props.onOpenBoard}>
+        {(open) => <MenuItem label="Open on the Board" icon="square-kanban" testID="work-link-menu-board" onSelect={() => open()(link())} />}
+      </If>
+      <If when={url()}>
+        {(value) => <MenuItem label="Open on GitHub" icon="external-link" testID="work-link-menu-github" onSelect={() => props.onOpenUrl(value())} />}
+      </If>
+    </>
+  );
   return (
     <View class="flex-col">
-      <Pressable
-        class={rowClass()}
-        focusRing="inside"
-        accessibilityLabel={[`${refNumber(link().ref)} ${link().title}`, statusText(status())].filter(Boolean).join(", ")}
-        testID={`work-link-${link().ref}`}
-        tooltip={touch() ? undefined : <WorkTooltip label={title()} size="sm" testID={`work-link-tip-${link().ref}`} />}
-        onPress={() => props.onToggle()}
+      <ContextMenu
+        items={actions}
+        disabled={!props.onOpenBoard && !url()}
+        sheetTitle={`${refNumber(link().ref)} ${link().title}`}
+        testID={`work-link-menu-${link().ref}`}
       >
-        <View class="w-[14px] shrink-0 items-center justify-center">
-          <Icon name={kindGlyph(link().kind)} size={14} color="foreground-muted" />
-        </View>
-        <LinkRowBody status={status()} stale={live()?.stale === true}>
-          <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`work-link-number-${link().ref}`}>
-            {refNumber(link().ref)}
-          </WorkText>
-          <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1" testID={`work-link-title-${link().ref}`}>
-            {title()}
-          </WorkText>
-        </LinkRowBody>
-      </Pressable>
+        <Pressable
+          class={rowClass()}
+          focusRing="inside"
+          accessibilityLabel={[`${refNumber(link().ref)} ${link().title}`, statusText(status())].filter(Boolean).join(", ")}
+          testID={`work-link-${link().ref}`}
+          tooltip={touch() ? undefined : <WorkTooltip label={title()} size="sm" testID={`work-link-tip-${link().ref}`} />}
+          onPress={() => props.onToggle()}
+        >
+          <View class="w-[14px] shrink-0 items-center justify-center">
+            <Icon name={kindGlyph(link().kind)} size={14} color="foreground-muted" />
+          </View>
+          <LinkRowBody status={status()} stale={live()?.stale === true}>
+            <WorkText size="sm" color="foreground-muted" style={TABULAR} numberOfLines={1} testID={`work-link-number-${link().ref}`}>
+              {refNumber(link().ref)}
+            </WorkText>
+            <WorkText size="sm" color="foreground-unselected" numberOfLines={1} class="min-w-0 flex-1" testID={`work-link-title-${link().ref}`}>
+              {title()}
+            </WorkText>
+          </LinkRowBody>
+        </Pressable>
+      </ContextMenu>
       <If when={props.open}>
         <LinkDetails
           link={link()}

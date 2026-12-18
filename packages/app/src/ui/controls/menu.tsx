@@ -166,6 +166,8 @@ export interface ContextMenuProps {
   closeOnPressOutside?: boolean;
   /** A fixed width, border included (240 in the file explorer). */
   width?: number;
+  /** No menu: the secondary button and a held finger do nothing (a row with no actions yet). */
+  disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
   testID?: string;
   /**
@@ -227,6 +229,7 @@ export function ContextMenu(props: ContextMenuProps) {
     <BaseContextMenu
       trigger={<HideTooltipsWhile when={state.open()}>{props.children}</HideTooltipsWhile>}
       open={controlledOpen()}
+      disabled={props.disabled}
       closeOnPressOutside={props.closeOnPressOutside}
       onOpenChange={(e) => {
         state.heard(e.open);

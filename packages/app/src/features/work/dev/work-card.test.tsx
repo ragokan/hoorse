@@ -676,6 +676,24 @@ for (const [name, variant, width, height] of [["Mac column", "column", 1280, 720
   });
 }
 
+// The same actions without unfolding: a right-click on the row (Mac) or a held finger (phone) opens them as a menu.
+for (const [name, variant, width, height] of [["Mac column, right-click", "column", 1280, 720], ["phone sheet, long press", "sheet", 390, 844]] as const) {
+  test(`a link row's menu holds its actions and opens the item on the Board: ${name}`, async () => {
+    using app = await start("status", variant, width, height);
+    const row = "id:work-link-rendair/rendair#691";
+    await app.waitFor(row);
+    if (variant === "sheet") await app.longPress(row);
+    else await app.rightClick(row);
+    await app.waitFor("id:work-link-menu-board");
+    expect(app.shows("id:work-link-menu-github")).toBe(true);
+    expect(app.shows("id:work-link-details-rendair/rendair#691")).toBe(false);
+    await app.press("id:work-link-menu-board");
+    await app.waitFor("id:work-dev-route");
+    const route = app.texts().find((line) => line.startsWith("/board"));
+    expect(decodeURIComponent(route ?? "")).toBe("/board?item=rendair/rendair#691");
+  });
+}
+
 // What is scheduled for the session: the Automations section after Attention and Tasks, before Links, in every placement.
 const SCHEDULED = {
   ci: "id:work-automation-aut_fx_work_ci",
