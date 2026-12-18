@@ -130,7 +130,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 const str = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 /** The valid, unique events of a stored watch, in WATCH_EVENTS order; undefined when none remain. */
-function watchOf(value: unknown, kind: LinkKind): WatchEvent[] | undefined {
+export function watchOf(value: unknown, kind: LinkKind): WatchEvent[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const allowed = watchEventsFor(kind);
   const events = WATCH_EVENTS.filter((event) => allowed.includes(event) && value.includes(event));
