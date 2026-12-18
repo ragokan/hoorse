@@ -260,12 +260,20 @@ function configPathParts(field: string): string[] {
   return parts;
 }
 
+/** The value at a dotted path, or undefined where a step is missing. */
+export function valueAt(config: unknown, dottedPath: string): unknown {
+  return dottedPath
+    .split(".")
+    .reduce<unknown>(
+      (value, key) =>
+        value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined,
+      config,
+    );
+}
+
 export function getPersistedConfigValue(config: PersistedConfig, field: string): unknown {
-  return configPathParts(field).reduce<unknown>(
-    (value, part) =>
-      value && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined,
-    config,
-  );
+  configPathParts(field); // Rejects an unknown path; valueAt does not check.
+  return valueAt(config, field);
 }
 
 export function editPersistedConfig(
