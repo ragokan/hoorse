@@ -14,7 +14,7 @@ import { cx } from "./shared";
  * `axis` picks the arrow pair (`vertical`: Up and Down; without it both). It lays nothing out: `class`
  * does (options are a column, gap 4: `gap-1`).
  */
-export { RadioGroup, type RadioGroupProps } from "nsh/base";
+export { RadioGroup } from "nsh/base";
 
 /**
  * The question option row (`optionItem`, the mockup's `.opt`): radius 8, 46 pt tall touch-sized, 10 in at the sides (9

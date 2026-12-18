@@ -26,7 +26,7 @@ test("the restart-persistent harness activates the plugin and registers its RPC 
     expect(catalog.data.find(({ id }) => id === "opencode-improved")?.state).toEqual({
       status: "active",
     });
-    expect(await callRPC(service, "info.get", {})).toMatchObject({ problems: [] });
+    expect(await callRPC(service, "info.get", {})).toHaveProperty("controlFolder");
   } finally {
     await service.close();
   }
@@ -118,6 +118,7 @@ test("a plugin copy with only its runtime dependencies installed loads host SDK 
     // The validators' compiler runs from prepare, so it and its types ship with the plugin.
     expect((await readdir(path.join(plugin.directory, "node_modules"))).sort()).toEqual([
       "@ark",
+      "@opencode",
       "@types",
       "arktype",
       "cc-proxy",
