@@ -93,14 +93,13 @@ test("streaming: a growing edit costs flat mount work per press (100 to 500 line
   app.dispose();
 });
 
-test("accessibility: the diff-viewer node is named with the diff, as the TSX viewer's was", async () => {
+test("accessibility: the diff-viewer node is named with the edit's two texts", async () => {
   const app = await open("./DiffFixEntry.tsx", { clock: {}, platform: "macos", width: 1100, height: 1200 });
   await app.waitFor("id:diff-fix-page");
   await app.waitFor("text:/e1 edit/");
   await app.wait(800);
-  // The TSX viewer's node took its name from its lines' texts (trimmed, joined with spaces):
-  // context "a", context "b", added "+c".
-  expect(app.accessibility("id:diff-viewer >> nth=0")?.name).toBe("a b +c");
+  // Its name reads the old text, then the new (each line trimmed, joined with spaces): "a\nb" became "a\nb\nc".
+  expect(app.accessibility("id:diff-viewer >> nth=0")?.name).toBe("Before: a b. After: a b c.");
   app.dispose();
 });
 
