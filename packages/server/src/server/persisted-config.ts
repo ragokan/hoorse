@@ -14,6 +14,7 @@ import {
 } from "./private-files.js";
 import { betaInitialConfig, productionDaemonHome } from "./beta-config.js";
 import { cliIdentity } from "./cli-identity.js";
+import { isNotFound } from "../utils/errno.js";
 
 export const LogLevelSchema = type("'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'");
 
@@ -179,7 +180,7 @@ export async function loadPersistedConfigAsync(
   try {
     raw = await Bun.file(configPath).text();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+    if (!isNotFound(error)) {
       throw new Error(
         `[Config] Failed to read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
@@ -211,8 +212,7 @@ export function readPersistedConfig(
   try {
     raw = readFileSync(configPath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return options.defaultsIfMissing ? initialConfig() : {};
+    if (isNotFound(error)) return options.defaultsIfMissing ? initialConfig() : {};
     throw error;
   }
   return parseConfigFile(configPath, raw);

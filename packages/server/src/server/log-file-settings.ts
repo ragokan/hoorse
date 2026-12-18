@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "@hoorse/protocol/guards";
 import { cliIdentity } from "./cli-identity.js";
+import { isNotFound } from "../utils/errno.js";
 
 export interface LogFileSettings {
   log?: { file?: { path?: string; rotate?: { maxSize?: string; maxFiles?: number } } };
@@ -20,7 +21,7 @@ export function readLogFileSettings(hoorseHome: string): LogFileSettings {
   try {
     raw = readFileSync(configPath, "utf-8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    if (isNotFound(error)) return {};
     throw new Error(
       `[Config] Failed to read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },

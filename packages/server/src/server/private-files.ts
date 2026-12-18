@@ -2,6 +2,7 @@ import { chmod, link, mkdir, open, realpath, rename, rm } from "node:fs/promises
 import { chmodSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { errorCode, isNotFound } from "../utils/errno.js";
 
 export const PRIVATE_DIRECTORY_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
@@ -37,18 +38,17 @@ export function describePrivatePath(target: string, home: string = homedir()): s
 }
 
 function errorCodeOf(error: unknown): string {
-  const code: unknown =
-    typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
-  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,23}$/.test(code) ? code : "UNKNOWN";
+  const code = errorCode(error);
+  return code !== undefined && /^[A-Z][A-Z0-9_]{1,23}$/.test(code) ? code : "UNKNOWN";
 }
 
 // A "private" file that stays readable by others is worth one warning, but not a refusal: some
 // filesystems reject chmod outright and the file must still be written. The record carries the
 // path and the error code, never the error's message or any contents.
 function reportPrivateModeFailure(target: string, mode: number, error: unknown): void {
-  const errorCode = errorCodeOf(error);
+  const code = errorCodeOf(error);
   // Nothing exists to be exposed.
-  if (errorCode === "ENOENT") return;
+  if (isNotFound(error)) return;
   const key = path.resolve(target);
   if (reportedPaths.has(key)) return;
   if (reportedPaths.size >= MAX_REMEMBERED_PATHS) {
@@ -57,7 +57,7 @@ function reportPrivateModeFailure(target: string, mode: number, error: unknown):
   reportedPaths.add(key);
   const failure: PrivateModeFailure = {
     target: describePrivatePath(target),
-    errorCode,
+    errorCode: code,
     mode: mode.toString(8).padStart(4, "0"),
   };
   try {
@@ -122,7 +122,7 @@ function resolveSymlinkedFile(filePath: string): string {
   try {
     return realpathSync(filePath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return filePath;
+    if (isNotFound(error)) return filePath;
     throw error;
   }
 }
@@ -135,8 +135,8 @@ export async function writePrivateFileAtomic(filePath: string, data: string): Pr
   const directory = path.dirname(filePath);
   await mkdir(directory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   await applyPrivateModeAsync(directory, PRIVATE_DIRECTORY_MODE);
-  const destination = await realpath(filePath).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return filePath;
+  const destination = await realpath(filePath).catch((error: unknown) => {
+    if (isNotFound(error)) return filePath;
     throw error;
   });
   const temporary = path.join(
@@ -173,7 +173,7 @@ export async function createPrivateFileExclusive(filePath: string, data: string)
     await syncDirectory(directory);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if (errorCode(error) === "EEXIST") return false;
     throw error;
   } finally {
     await rm(temporary, { force: true });

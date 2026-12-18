@@ -13,6 +13,7 @@ import {
   isSameDaemonIdentity,
   writtenDuringThisBoot,
 } from "@hoorse/protocol/local-daemon";
+import { errorCode, isNotFound } from "../utils/errno.js";
 
 const PidLockInfoSchema = DaemonLockObservationSchema.merge({ hostname: "string", uid: "number" });
 
@@ -21,10 +22,6 @@ export type PidLockInfo = typeof PidLockInfoSchema.infer;
 function parsePidLockInfo(raw: unknown): PidLockInfo | null {
   const result = PidLockInfoSchema(raw);
   return result instanceof type.errors ? null : result;
-}
-
-function isErrnoException(err: unknown): err is NodeJS.ErrnoException {
-  return err instanceof Error && "code" in err;
 }
 
 export class PidLockError extends Error {
@@ -45,7 +42,7 @@ function isPidRunning(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return isErrnoException(error) && error.code === "EPERM";
+    return errorCode(error) === "EPERM";
   }
 }
 
@@ -79,7 +76,7 @@ async function readPidLock(pidPath: string): Promise<PidLockInfo | null> {
         lastError = new Error("Invalid lock shape");
       }
     } catch (error) {
-      if (isErrnoException(error) && error.code === "ENOENT") return null;
+      if (isNotFound(error)) return null;
       empty = false;
       lastError = error;
     }
@@ -164,7 +161,7 @@ async function removeEmptyPidLock(pidPath: string): Promise<void> {
   try {
     if ((await Bun.file(pidPath).stat()).size === 0) await unlink(pidPath);
   } catch (error) {
-    if (!isErrnoException(error) || error.code !== "ENOENT") throw error;
+    if (!isNotFound(error)) throw error;
   }
 }
 
@@ -174,7 +171,7 @@ async function writeNewPidLock(pidPath: string, lockInfo: PidLockInfo): Promise<
     fd = await open(pidPath, "wx");
     await fd.write(JSON.stringify(lockInfo));
   } catch (error) {
-    if (!isErrnoException(error) || error.code !== "EEXIST") {
+    if (errorCode(error) !== "EEXIST") {
       throw error;
     }
 
