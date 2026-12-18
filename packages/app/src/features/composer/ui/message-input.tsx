@@ -6,10 +6,10 @@ import { computed, effect, inputModality, type InputRef, type JSX, keymap, type 
 import { BackHandler, Haptics } from "nsh/mobile";
 import { appActive, appActivelyVisible, blockMobilePanelOpen, focusScope, focusedAppWindow, isAndroid, isCompact, isDesktop, isNative, setFocusScope, usePaneFocus } from "../../../app";
 import { householdChrome } from "../../../app/layout/household-chrome";
+import { PROMPT_FILES_MAX_BYTES } from "../../../core";
 import { BareInput, cx, composerTextWeightClass, DiscButton, editingTextEntry, fontSizes, Icon, type IconName, Kbd, lineHeight, lineHeightOf, SHADOW_CLASS, SHADOW_ELEVATION, textSize, UiText } from "../../../ui";
 import type { CompletionsState } from "../completions";
 import type { ComposerDraft } from "../draft";
-import { PROMPT_FILES_MAX_BYTES } from "../logic/files";
 import { composerToolbarGeometry, resolveMaxInputHeight, toolbarOverhang, touchComposerControls, type ToolbarLabelSize } from "../logic/geometry";
 import { resolveSendTooltipLabel, resolveSubmitAccessibilityHint, resolveSubmitAccessibilityLabel } from "../logic/labels";
 import { ComposerRecall } from "../logic/recall";

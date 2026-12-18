@@ -6,11 +6,11 @@
 import fs, { type Stats } from "fs/promises";
 import { Clipboard, Picker, type PasteEvent, signal, untracked } from "nsh";
 import { isIOS, isNative } from "../../app";
-import { type HostStore, mimeTypeForPath, type PromptFileSource } from "../../core";
+import { attachmentId, type HostStore, mimeTypeForPath, PROMPT_FILES_MAX_BYTES, type PromptFileSource } from "../../core";
 import { toast } from "../../ui";
 import type { ComposerDraft } from "./draft";
 import { resolveFolderFileDrop, type FolderFileDragPayload } from "./folder-drag";
-import { nextAttachmentId, PROMPT_FILES_MAX_BYTES, type ComposerFile } from "./logic/files";
+import type { ComposerFile } from "./logic/state";
 import type { AttachmentMenuItem, PendingAttachment } from "./ui/attachments";
 
 // Bound a camera photo before crossing the prompt's budget.
@@ -120,7 +120,7 @@ export function attachmentController(input: {
   const accept = async (sources: readonly PromptFileSource[], extra: readonly ComposerFile[] = [], onError = draft.setAttachmentError) => {
     if (!canAdd() || untracked(preparing) || (!sources.length && !extra.length)) return;
     const release = draft.hold();
-    pending.set(sources.map((file) => ({ id: nextAttachmentId(), name: file.fileName })));
+    pending.set(sources.map((file) => ({ id: attachmentId(), name: file.fileName })));
     draft.setAttachmentError(undefined);
     try {
       const host = untracked(input.host);

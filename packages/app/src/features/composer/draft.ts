@@ -3,7 +3,7 @@
 // Reads are signals, so a binding re-renders only what it reads. Picker preparation lives in attachments.ts.
 import { batch, signal, Storage, type Accessor } from "nsh";
 import type { RouteOf } from "../../app";
-import { createMessageID, type ModelRef, type PermissionRule, type PromptFile } from "../../core";
+import { assertPromptFileSize, assertPromptSize, createMessageID, type ModelRef, type PermissionRule, type PromptFile } from "../../core";
 import {
   dataUriBytes,
   deviceDraftImages,
@@ -13,7 +13,7 @@ import {
   releasePreview,
   type DraftImages,
 } from "./draft-images";
-import { assertPromptFileSize, assertPromptSize, type ComposerFile } from "./logic/files";
+import type { ComposerFile } from "./logic/state";
 
 export type SubmissionState = { kind: "idle" | "sending" } | { kind: "failed"; error: unknown };
 
