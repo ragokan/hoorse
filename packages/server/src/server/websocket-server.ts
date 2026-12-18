@@ -1192,7 +1192,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Pending client disconnected",
       );
@@ -1206,7 +1206,7 @@ export class HoorseWebSocketServer {
           {
             ...identityFields,
             code: details.code,
-            reason: stringifyCloseReason(details.reason),
+            reason: details.reason || null,
           },
           "Client socket closed without active session",
         );
@@ -1245,7 +1245,7 @@ export class HoorseWebSocketServer {
         {
           ...identityFields,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
           reconnectGraceMs,
           lastInboundAgeMs,
           socketAgeMs,
@@ -1261,7 +1261,7 @@ export class HoorseWebSocketServer {
           ...identityFields,
           remainingSockets: connection.sockets.size,
           code: details.code,
-          reason: stringifyCloseReason(details.reason),
+          reason: details.reason || null,
         },
         "Client socket disconnected; session remains attached",
       );
@@ -1578,23 +1578,8 @@ export class HoorseWebSocketServer {
 
 interface SocketDetachDetails {
   code?: number;
-  reason?: unknown;
+  reason?: string;
   error?: Error;
-}
-
-function stringifyCloseReason(reason: unknown): string | null {
-  if (typeof reason === "string") {
-    return reason.length > 0 ? reason : null;
-  }
-  if (Buffer.isBuffer(reason)) {
-    const text = reason.toString();
-    return text.length > 0 ? text : null;
-  }
-  if (reason == null) {
-    return null;
-  }
-  const text = String(reason);
-  return text.length > 0 ? text : null;
 }
 
 function getControlRpcLogInfo(
