@@ -8,7 +8,7 @@ import { controlFolder, controlFolderReal } from "../shared/control-folder";
 import { isRecord } from "../shared/record";
 import { ttlMemo } from "../shared/ttl-memo";
 import { ownService, OwnServiceError } from "../runtime/own-service";
-import { text, icon, project, hidden, errors } from "./schemas";
+import { text, hidden, errors } from "./schemas";
 import { markTemporaryProjects } from "./projection";
 
 class ProjectsPolicyError extends Error {}
@@ -40,20 +40,6 @@ const methods = {
   "projects.list": {
     input: { type: "null" },
     output: { type: "array", items: { type: "object" } },
-    errors,
-  },
-  "projects.update": {
-    input: {
-      type: "object",
-      additionalProperties: false,
-      required: ["projectID"],
-      properties: {
-        projectID: text,
-        name: { type: "string", maxLength: 4096 },
-        icon,
-      },
-    },
-    output: project,
     errors,
   },
   "projects.hide": {
@@ -118,34 +104,6 @@ export async function createProjectsRpc(ctx: Plugin.Context) {
           context.signal,
         ),
       ),
-    "projects.update": (input, context) =>
-      policy(context, async () => {
-        const value = object(input);
-        const projectID = requiredText(value, "projectID");
-        return locked(`projects/update/${projectID}`, async () => {
-          await exists(projectID);
-          const body: Record<string, unknown> = {};
-          if (value.name !== undefined) {
-            if (typeof value.name !== "string") throw new ProjectsPolicyError("invalid_name");
-            body.name = value.name;
-          }
-          if (value.icon !== undefined) {
-            const fields = object(value.icon);
-            const selected: Record<string, string> = {};
-            for (const field of ["url", "override", "color"]) {
-              const setting = fields[field];
-              if (setting === undefined) continue;
-              if (typeof setting !== "string") throw new ProjectsPolicyError("invalid_icon");
-              selected[field] = setting;
-            }
-            body.icon = selected;
-          }
-          return (await ownService()).project.update(
-            { projectID, ...body },
-            { signal: context.signal },
-          );
-        });
-      }),
     "projects.hide": (input, context) =>
       policy(context, () =>
         locked(hiddenKey, async () => {

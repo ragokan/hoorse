@@ -54,7 +54,7 @@ export interface IconResponse {
 
 export type FetchIcon = (input: URL) => Promise<IconResponse>;
 
-/** The project override an imported icon sets (`projects.update { icon: { override } }`). */
+/** The project override an imported icon sets (`PATCH /api/project/{id} { icon: { override } }`). */
 export interface ProjectIconUpload {
   override: string;
 }
@@ -118,7 +118,7 @@ const defaultFetch: FetchIcon = (input) => fetch(input.toString());
 /**
  * Imports a project icon from a website or an image URL on this device: an image is checked as is;
  * a page's declared icons (then `/favicon.ico`) are tried in turn, the last failure thrown. HTTP(S)
- * only, without credentials. Resolves the override to save with `projects.update`.
+ * only, without credentials. Resolves the override to save with the project update.
  */
 export async function importProjectIconFromUrl(value: string, fetchIcon: FetchIcon = defaultFetch): Promise<ProjectIconUpload> {
   const url = parseHttpUrl(value.trim());

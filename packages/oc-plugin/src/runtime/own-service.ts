@@ -23,7 +23,7 @@ export interface NativeEvent {
 
 export interface OwnServiceClient {
   server: Pick<OpenCodeClient["server"], "info">;
-  project: Pick<OpenCodeClient["project"], "list" | "update">;
+  project: Pick<OpenCodeClient["project"], "list">;
   session: Pick<
     OpenCodeClient["session"],
     | "get"

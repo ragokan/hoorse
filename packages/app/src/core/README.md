@@ -1152,7 +1152,7 @@ importProjectIconFromUrl(url, fetchIcon = fetch): Promise<{ override }>;   // an
 detectIconMimeType(bytes); MAX_ICON_BYTES;
 ```
 
-Save the override with `projects.update { icon: { override } }`. Only HTTP(S) without credentials
+Save the override with `PATCH /api/project/{id} { icon: { override } }`. Only HTTP(S) without credentials
 is fetched, on this device.
 
 **Project-sync errors.** `host.projectsError()` is `projects.error ?? control.error ??

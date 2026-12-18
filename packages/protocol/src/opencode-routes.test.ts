@@ -26,6 +26,19 @@ test("the automation routes the schedules screen uses are allowlisted with the m
   ]);
 });
 
+test("a project's name and icon are edited through OpenCode's own PATCH, with the manage permission", () => {
+  expect(
+    openCodeRoutes.find(
+      (route) => route.method === "PATCH" && route.path === "/api/project/{projectID}",
+    ),
+  ).toMatchObject({
+    operation: "project.update",
+    permissions: ["session.manage"],
+    scope: "host",
+    body: "projectUpdate",
+  });
+});
+
 // The session menu's Remove worktree deletes a folder, so it needs session.manage and files.write. Agents create
 // worktrees through OpenCode itself: the tunnel lists no worktree.create.
 test("worktree remove is allowlisted with manage and file-write permissions, and create is not", () => {

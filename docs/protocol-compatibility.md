@@ -75,7 +75,9 @@ issues", `projects.hidden.list` falls back to no hidden projects, and mutations 
 message. New RPCs need no per-feature capability flag.
 
 The native allowlist drifts the same way: an app that edits an automation (`experimental.automation.update`) against a
-daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open.
+daemon from before 0.1.0 gets the ordinary `not_allowed` refusal. The form shows it and stays open. A project's name and
+icon go through OpenCode's own `PATCH /api/project/{projectID}` (`projects.update` left the plugin in 0.1.5), so an app
+and a daemon on either side of 0.1.5 refuse that edit with `not_allowed`.
 
 ### Native envelopes and errors
 

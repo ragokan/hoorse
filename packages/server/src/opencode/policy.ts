@@ -90,6 +90,12 @@ const SessionCreateSchema = type({
 const SessionUpdateSchema = type({ "+": "reject", title: "string" })
   .or({ "+": "reject", archived: "false" })
   .or({ "+": "reject", permissions: SessionPermissionsSchema });
+// What Settings › Projects edits. An empty string clears a field; a longer name was always refused.
+const ProjectUpdateSchema = type({
+  "+": "reject",
+  "name?": "string <= 4096",
+  "icon?": { "+": "reject", "url?": "string", "override?": "string", "color?": "string" },
+});
 const WorktreeRemoveSchema = type({
   "+": "reject",
   projectID: "string > 0",
@@ -276,6 +282,11 @@ export async function prepareCall(
   if (updatesSessionPermissions(route, body)) requirePermissions(held, ["session.manage"]);
   if (route.body === "sessionPrompt" && !SessionPromptSchema.allows(body))
     badRequest("missing_prompt_id", "Prompts need a client-generated id");
+  if (route.body === "projectUpdate" && !ProjectUpdateSchema.allows(body))
+    badRequest(
+      "invalid_project_update",
+      "Only a project's name and icon (url, override, color) may be patched",
+    );
   if (route.body === "worktreeRemove" && !WorktreeRemoveSchema.allows(body))
     badRequest(
       "invalid_worktree_remove",

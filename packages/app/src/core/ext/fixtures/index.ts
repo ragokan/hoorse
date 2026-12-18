@@ -421,15 +421,15 @@ export class ExtFixtureHost {
   };
   automations: AutomationInfo[];
   hidden: { projectIDs: string[]; rev: number } = { projectIDs: [], rev: 1 };
-  /** Presentation edits (`projects.update`) over the transport's projects. */
+  /** Presentation edits (`PATCH /api/project/{id}`) over the transport's projects. */
   readonly projectEdits = new Map<string, { name?: string; icon?: Record<string, string> }>();
-  /** When each `projects.update` happened, so the newest edit wins across hosts like OpenCode's `time.updated`. */
+  /** When each project update happened, so the newest edit wins across hosts like OpenCode's `time.updated`. */
   readonly projectUpdated = new Map<string, number>();
-  /** Makes `projects.update` refuse for these project ids, or all when true. */
+  /** Makes the project update refuse for these project ids, or all when true. */
   refuseProjectUpdate: boolean | ((projectID: string) => boolean) = false;
   /** A refusal text for every `mcp.folder.reconnect`; null reconnects. */
   refuseMcpReconnect: string | null = null;
-  /** Delays `projects.update` answers (for in-flight UI tests). */
+  /** Delays project update answers (for in-flight UI tests). */
   projectUpdateDelayMs = 0;
   readonly daemon: FakeExtDaemon;
   private configRevision = 1;
@@ -559,22 +559,28 @@ export class ExtFixtureHost {
         this.hidden = { projectIDs: [...ids], rev: this.hidden.rev + 1 };
         return { output: clone(this.hidden) };
       }
-      case "projects.update": {
-        const projectID = String(input.projectID);
-        if (this.refuseProjectUpdate === true || (typeof this.refuseProjectUpdate === "function" && this.refuseProjectUpdate(projectID))) {
-          throw new FixtureRefusal("refused", "The host refused the project update.", 409);
-        }
-        const edit = this.projectEdits.get(projectID) ?? {};
-        if (typeof input.name === "string") edit.name = input.name;
-        if (input.icon) edit.icon = { ...(edit.icon ?? {}), ...input.icon };
-        const current = this.transport.data.projects.find((project) => project.id === projectID)?.time.updated ?? 0;
-        this.projectUpdated.set(projectID, Math.max(Date.now(), current + 1, (this.projectUpdated.get(projectID) ?? 0) + 1));
-        this.projectEdits.set(projectID, edit);
-        this.emit("project.updated", { projectID });
-        return { output: { id: projectID } };
-      }
     }
     return undefined;
+  }
+
+  /** Answers OpenCode's `PATCH /api/project/{id}` (a name and an icon), else undefined. */
+  async project(call: OpenCodeCall): Promise<OpenCodeCallResult | undefined> {
+    const match = call.method === "PATCH" ? /^\/api\/project\/([^/]+)$/.exec(call.path) : null;
+    if (!match) return undefined;
+    const projectID = decodeURIComponent(match[1]!);
+    const input = (call.body ?? {}) as { name?: unknown; icon?: Record<string, string> };
+    if (this.projectUpdateDelayMs > 0) await new Promise<void>((done) => setTimeout(done, this.projectUpdateDelayMs));
+    if (this.refuseProjectUpdate === true || (typeof this.refuseProjectUpdate === "function" && this.refuseProjectUpdate(projectID))) {
+      return json({ _tag: "ConflictError", message: "The host refused the project update." }, 409);
+    }
+    const edit = this.projectEdits.get(projectID) ?? {};
+    if (typeof input.name === "string") edit.name = input.name;
+    if (input.icon) edit.icon = { ...(edit.icon ?? {}), ...input.icon };
+    const current = this.transport.data.projects.find((project) => project.id === projectID)?.time.updated ?? 0;
+    this.projectUpdated.set(projectID, Math.max(Date.now(), current + 1, (this.projectUpdated.get(projectID) ?? 0) + 1));
+    this.projectEdits.set(projectID, edit);
+    this.emit("project.updated", { projectID });
+    return json({ id: projectID });
   }
 
   /** Applies presentation edits to a projects list the transport answered. */
@@ -654,9 +660,6 @@ export function withExtFixtures(core: Core, options: { now?: number } = {}): Map
       // Plugin RPCs the ext owns; a policy refusal answers as the plugin does.
       transport.addRpcHandler(async (method, input, directory) => {
         try {
-          if (method === "projects.update" && created.projectUpdateDelayMs > 0) {
-            await new Promise<void>((done) => setTimeout(done, created.projectUpdateDelayMs));
-          }
           return created.rpc(method, input, directory);
         } catch (error) {
           if (error instanceof FixtureRefusal)
@@ -671,7 +674,7 @@ export function withExtFixtures(core: Core, options: { now?: number } = {}): Map
           const data = result.body.encoding === "json" ? (result.body.data as { output: Project[] }) : null;
           return data ? json({ output: created.editedProjects(data.output) }) : result;
         }
-        return created.automation(call);
+        return (await created.project(call)) ?? created.automation(call);
       });
     }
     hosts.set(host.id, fixture);

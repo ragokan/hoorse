@@ -148,6 +148,53 @@ test("worktree create is not allowlisted; remove takes a project, a folder and f
   ).rejects.toMatchObject({ code: "permission_denied" });
 });
 
+// Editing a project is a name and an icon. `commands.start` runs when a worktree is made and `canonical` moves the
+// project, so neither passes, and the edit needs session.manage.
+test("a project update takes a name and an icon only, with session.manage", async () => {
+  const call = (body: unknown, held = ["session.manage"] as const) =>
+    prepareCall(
+      policy,
+      [...held],
+      {
+        type: "opencode.call.request",
+        requestId: "r",
+        method: "PATCH",
+        path: "/api/project/prj_1",
+        body,
+      },
+      () => {},
+    );
+  for (const body of [
+    {},
+    { name: "Renamed" },
+    { name: "" },
+    { icon: { url: "", override: "GitBranch", color: "purple" } },
+    { name: "n", icon: { override: "" } },
+  ]) {
+    const prepared = await call(body);
+    expect(prepared.route.operation).toBe("project.update");
+    expect(prepared.params).toEqual(["prj_1"]);
+  }
+  for (const body of [
+    { commands: { start: "rm -rf ~" } },
+    { canonical: "/tmp/elsewhere" },
+    { name: "n", commands: {} },
+    { name: 4 },
+    { name: "x".repeat(4097) },
+    { icon: { color: 1 } },
+    { icon: { extra: "x" } },
+    { icon: "GitBranch" },
+    null,
+  ])
+    await expect(call(body)).rejects.toMatchObject({
+      code: "bad_request",
+      reason: "invalid_project_update",
+    });
+  await expect(call({ name: "n" }, ["session.write"] as never)).rejects.toMatchObject({
+    code: "permission_denied",
+  });
+});
+
 // Add project's typed `~/path` reaches the daemon as typed: the app can learn the host's home only from
 // a directory search, which a loaded host answers empty after its deadline.
 test("location.get takes ~ as the host's home, and no other route does", async () => {
