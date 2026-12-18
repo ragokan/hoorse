@@ -69,3 +69,15 @@ test("04 phone add-project error", async () => {
   await app.wait(150);
   await shot(app, "04-phone-add-project-error");
 });
+
+test("05 mac sheet with an owner set on the host", async () => {
+  using app = await frame({ owners: ["northwind"] }, 1440, 900);
+  await app.waitFor("id:sources-owners");
+  await shot(app, "05-mac-sheet-owners");
+});
+
+test("06 phone sheet with two owners set on the host", async () => {
+  using app = await frame({ owners: ["northwind", "harbor"] }, 390, 844);
+  await app.waitFor("id:sources-owners");
+  await shot(app, "06-phone-sheet-owners");
+});

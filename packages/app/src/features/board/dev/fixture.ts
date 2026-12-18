@@ -17,7 +17,7 @@ import type {
   GhStatus,
   MineEntry,
 } from "@hoorse/protocol/board";
-import { DEFAULT_BOARD_SOURCES } from "@hoorse/protocol/board";
+import { boardOwnerAllowed, DEFAULT_BOARD_SOURCES } from "@hoorse/protocol/board";
 import { WORK_KEY, type WorkRecord } from "@hoorse/protocol/work";
 import { FakeCallError, fixtureTokens, FOLDERS, type FakeTransport } from "../../../core/fixtures";
 import type { SessionInfo } from "../../../core";
@@ -59,6 +59,8 @@ export interface BoardFixtureOptions {
   sources?: Partial<Pick<BoardSources, "project" | "mine">>;
   /** What the plugin suggests while no project is saved. Default northwind/projects/1; null: none found. */
   suggested?: string | null;
+  /** The owners the host limits the Board to (its settings file): sources.get answers them and My work keeps only their items. */
+  owners?: string[];
   /**
    * For `forMs` after the fixture starts, board.mine and board.project answer the plugin's last reading while it
    * reads GitHub again (`stale: true`), with `error` when given (a failed refresh).
@@ -268,7 +270,8 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
   const subscribed = new Set<string>([`${AURORA}#691`]);
   let sources: BoardSources = { ...DEFAULT_BOARD_SOURCES, ...opts.sources };
   const suggestion = opts.suggested === undefined ? BOARD_FIXTURE.project : opts.suggested;
-  const sourcesAnswer = (): BoardSourcesResponse => ({ ...sources, suggested: sources.project ? null : suggestion });
+  const owners = opts.owners?.length ? opts.owners : undefined;
+  const sourcesAnswer = (): BoardSourcesResponse => ({ ...sources, suggested: sources.project ? null : suggestion, ...(owners ? { owners } : {}) });
 
   seedSession(transport, now);
   if (opts.secondFolder) seedHarborSession(transport, now);
@@ -334,6 +337,7 @@ export function installBoardFixture(transport: FakeTransport, opts: BoardFixture
         if (gh !== "ok") return { gh, login: null, fetched: now, stale: false, entries: [], repos: 0 } satisfies BoardMineResponse;
         const entries = mineEntries(items).filter(
           (entry) =>
+            boardOwnerAllowed(owners, entry.item.repo) &&
             (sources.mine.assigned || !["assigned", "waits-on", "done"].includes(entry.reason)) &&
             (sources.mine.reviews || !["review-requested", "approved-by-you"].includes(entry.reason)) &&
             (sources.mine.authored || entry.item.author !== BOARD_LOGIN || entry.item.kind !== "pr"),

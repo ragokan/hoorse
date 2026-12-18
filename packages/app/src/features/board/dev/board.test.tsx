@@ -51,6 +51,20 @@ test("My work: the four groups in order with their counts, and a linked session'
   app.dispose();
 });
 
+test("owners set on the host: My work keeps only their items, and its empty state says whose repositories are read", async () => {
+  // The fixture's items are all northwind's: nothing is left under another owner, and the reason shows.
+  const empty = await openBoard(BOARD_ROUTE, { owners: ["harbor"] });
+  await empty.waitFor("id:board-mine-empty");
+  await empty.waitFor("id:board-mine-owners");
+  expect(empty.texts()).toContain("Only harbor's repositories · set on this host");
+  expect(empty.shows("id:board-mine-list")).toBe(false);
+  empty.dispose();
+  const list = await openBoard(BOARD_ROUTE, { owners: ["northwind"] });
+  await list.waitFor("id:board-mine-list");
+  expect(list.shows("id:board-mine-owners")).toBe(false);
+  list.dispose();
+});
+
 test("pressing a row opens the item page in place of the list", async () => {
   const app = await openBoard();
   await app.waitFor(`id:board-row-${AURORA}#702`);

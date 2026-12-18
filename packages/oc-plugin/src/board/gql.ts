@@ -1,13 +1,17 @@
-// Running one GraphQL call, and reading its answer. A call goes to GitHub over HTTP with gh's token, read
-// once through `gh auth token` and held in this process's memory only (never logged, stored or put in a
-// message): starting gh for each call cost about 0.25 s. gh carries the call when GH_HOST names another host,
-// when the token can't be read for a reason other than gh missing or signed out, or when GitHub can't be
-// reached over HTTP. `gh api graphql` exits 1 for a GraphQL error and still prints the answer, so a failure
-// that printed JSON is an answer with `errors`; over HTTP that answer comes back as it is.
+// Running one GraphQL call, and reading its answer. A call goes to GitHub over HTTP, with the token of the
+// Board's settings file when it has one (`board/env.ts`), else with gh's, read once through `gh auth token`.
+// Either token is held in this process's memory only (never logged, stored or put in a message): starting gh
+// for each call cost about 0.25 s. A token GitHub refuses falls to the next: the file's is left alone until
+// the file changes, then gh's. gh carries the call when GH_HOST names another host (the file's token is for
+// github.com, so it is skipped), when gh's token can't be read for a reason other than gh missing or signed
+// out, or when GitHub can't be reached over HTTP (then with the file's token in `GH_TOKEN`, for that child
+// only). `gh api graphql` exits 1 for a GraphQL error and still prints the answer, so a failure that printed
+// JSON is an answer with `errors`; over HTTP that answer comes back as it is.
 import { isRecord } from "../shared/record";
 import { runGh, type GhFailure, type GhOk } from "../work/gh";
 import { isProjectScopeError, withProjectFallback } from "../work/graphql";
 import type { WorkStorage } from "../work/writer";
+import { noteTokenSource, readBoardSettings, refuseFileToken } from "./env";
 import type { GhStatus } from "./shared";
 
 export interface GraphError {
@@ -19,6 +23,28 @@ export interface GraphAnswer {
   errors: GraphError[];
 }
 export type GraphResult = GhOk<GraphAnswer> | GhFailure;
+
+/** A failure because GitHub's rate limit is spent: `retryAt` (epoch ms) is when it lets this account in again. */
+type RateLimited = GhFailure & { retryAt: number };
+
+/** When a rate-limited call may be repeated, if the failure says (only the background refresh reads it). */
+export function retryAtOf(failure: GhFailure): number | undefined {
+  const { retryAt } = failure as Partial<RateLimited>;
+  return typeof retryAt === "number" ? retryAt : undefined;
+}
+
+/**
+ * When GitHub's headers say this account may call again, epoch ms: `retry-after` seconds from `now` (a secondary
+ * limit), else `x-ratelimit-reset` (epoch seconds) when none are left.
+ */
+function resetOf(headers: Headers, now: number): number | undefined {
+  const after = Number(headers.get("retry-after"));
+  if (headers.has("retry-after") && Number.isFinite(after) && after >= 0) return now + after * 1000;
+  const reset = Number(headers.get("x-ratelimit-reset"));
+  return headers.get("x-ratelimit-remaining") === "0" && Number.isFinite(reset) && reset > 0
+    ? reset * 1000
+    : undefined;
+}
 
 /** Tests point the Board's GraphQL at a fake GitHub through this variable. */
 export const GRAPHQL_URL_ENV = "OPENCODE_IMPROVED_GITHUB_GRAPHQL_URL";
@@ -96,20 +122,82 @@ interface GraphOpts {
 }
 type Vars = Record<string, string | number | undefined>;
 
-/** `query` with `vars`, over HTTP with gh's token, or through `gh api graphql` when that can't carry it. */
+/** GH_HOST names a host other than github.com: gh carries the call with its own auth. */
+function onOtherHost(): boolean {
+  const host = process.env.GH_HOST;
+  return Boolean(host) && host !== "github.com";
+}
+
+/** The settings file's token, unless it was refused or GH_HOST names another host. */
+async function fileToken(): Promise<string | undefined> {
+  return onOtherHost() ? undefined : (await readBoardSettings()).token;
+}
+
+/**
+ * `check` (gh's status) that answers "ok" at once while the settings file's token is in use: it needs neither
+ * `gh auth status` (0.7 s) nor gh itself.
+ */
+export function fileTokenStatus(
+  check: (signal?: AbortSignal) => Promise<GhStatus>,
+): (signal?: AbortSignal) => Promise<GhStatus> {
+  return async (signal) => ((await fileToken()) === undefined ? check(signal) : "ok");
+}
+
+/** `result` without `token` in what it says: a failure's message, or what gh printed. */
+function withoutToken(result: GraphResult, token: string): GraphResult {
+  if (result.ok) return result;
+  const clean = (text: string) => text.replaceAll(token, "[token]");
+  return {
+    ...result,
+    message: clean(result.message),
+    ...(result.stdout === undefined ? {} : { stdout: clean(result.stdout) }),
+  };
+}
+
+/**
+ * `query` with `vars`, over HTTP with the settings file's token, else with gh's, or through `gh api graphql`
+ * when HTTP can't carry it.
+ */
 export async function graphql(
   query: string,
   vars: Vars = {},
   opts: GraphOpts = {},
 ): Promise<GraphResult> {
-  const host = process.env.GH_HOST;
-  if (host && host !== "github.com") return graphqlByGh(query, vars, opts);
+  if (onOtherHost()) {
+    noteTokenSource("gh");
+    return graphqlByGh(query, vars, opts);
+  }
+  const token = (await readBoardSettings()).token;
+  if (token !== undefined) {
+    const sent = await post(query, vars, token, opts);
+    // Refused: gh's token carries this call, and the file's waits for the file to change.
+    if (sent === "refused") refuseFileToken(token);
+    else {
+      noteTokenSource("file");
+      if (sent !== "unreachable") return withoutToken(sent, token);
+      const byGh = await graphqlByGh(query, vars, opts, token);
+      // gh was only the carrier of a token it was given: not having it is not a gh that is missing.
+      if (!byGh.ok && byGh.reason === "missing")
+        return { ok: false, reason: "failed", message: "GitHub could not be reached" };
+      return withoutToken(byGh, token);
+    }
+  }
+  return graphqlWithGhToken(query, vars, opts);
+}
+
+/** `graphql` with gh's own token, read once through `gh auth token`. */
+async function graphqlWithGhToken(
+  query: string,
+  vars: Vars,
+  opts: GraphOpts,
+): Promise<GraphResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await ghToken();
     if (!token.ok) return token.reason === "failed" ? graphqlByGh(query, vars, opts) : token;
+    noteTokenSource("gh");
     const sent = await post(query, vars, token.value, opts);
     if (sent === "unreachable") return graphqlByGh(query, vars, opts);
-    if (sent !== "refused") return sent;
+    if (sent !== "refused") return withoutToken(sent, token.value);
     dropToken(token.value);
     // Let the drop land before reading again.
     await Promise.resolve();
@@ -133,6 +221,7 @@ async function post(
   let status: number;
   let statusText: string;
   let printed: string;
+  let headers: Headers;
   try {
     const response = await fetch(process.env[GRAPHQL_URL_ENV] || GRAPHQL_URL, {
       method: "POST",
@@ -144,7 +233,7 @@ async function post(
       body: JSON.stringify({ query, variables }),
       signal,
     });
-    ({ status, statusText } = response);
+    ({ status, statusText, headers } = response);
     printed = await response.text();
   } catch {
     if (opts.signal?.aborted) return { ok: false, reason: "failed", message: "gh was cancelled" };
@@ -154,14 +243,22 @@ async function post(
   }
   if (status === 401) return "refused";
   const answer = answerOf(printed);
+  // GraphQL's own rate limit answers 200 with no data: a failure, with the time the headers name.
+  if (answer && answer.data === null && hasErrorType(answer.errors, "RATE_LIMITED"))
+    return limited(errorText(answer.errors), resetOf(headers, Date.now()));
   if (answer) return { ok: true, value: answer };
   if (status >= 200 && status < 300)
     return { ok: false, reason: "failed", message: "GitHub returned an unreadable response" };
-  return {
-    ok: false,
-    reason: "failed",
-    message: `HTTP ${status}: ${messageOf(printed) ?? statusText}`,
-  };
+  const message = `HTTP ${status}: ${messageOf(printed) ?? statusText}`;
+  return status === 403 || status === 429
+    ? limited(message, resetOf(headers, Date.now()))
+    : { ok: false, reason: "failed", message };
+}
+
+/** A failed call, with the time a rate limit ends when the headers gave one. */
+function limited(message: string, retryAt: number | undefined): GhFailure {
+  const failure: GhFailure = { ok: false, reason: "failed", message };
+  return retryAt === undefined ? failure : Object.assign(failure, { retryAt });
 }
 
 /** The `message` of a JSON error body (a rate limit, an abuse limit), if it has one. */
@@ -174,11 +271,17 @@ function messageOf(printed: string): string | undefined {
   }
 }
 
-/** `query` with `vars` through `gh api graphql`. */
-async function graphqlByGh(query: string, vars: Vars, opts: GraphOpts): Promise<GraphResult> {
+/** `query` with `vars` through `gh api graphql`: with its own auth, or with `token` (`GH_TOKEN`, which gh prefers). */
+async function graphqlByGh(
+  query: string,
+  vars: Vars,
+  opts: GraphOpts,
+  token?: string,
+): Promise<GraphResult> {
   const result = await runGh(["api", "graphql", "-f", `query=${query}`, ...flags(vars)], {
     signal: opts.signal,
     timeoutMs: opts.timeoutMs ?? GRAPH_TIMEOUT_MS,
+    ...(token === undefined ? {} : { env: { GH_TOKEN: token } }),
   });
   const printed = result.ok ? result.value : result.stdout;
   if (printed === undefined) return result as GhFailure;

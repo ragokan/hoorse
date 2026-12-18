@@ -17,6 +17,7 @@ import { until } from "./isolated";
 import { POOL_RESUME_NAME, POOL_RESUME_PROMPT } from "./pool-resume";
 import { startFakeModel, type ModelTurn } from "../../../test-utils/opencode-model";
 import { addAbortListener } from "node:events";
+import { POOL_HOLD_NAME } from "../../delegation/pool-hold";
 
 test("pool refusal creates one native auto-resume at reset plus buffer even with duplicate hooks", async () => {
   const service = await fixture({ duplicate: true });
@@ -576,3 +577,77 @@ test("native background child reports failure/recovery and cleans up ownership",
     await model.stop();
   }
 }, 60_000);
+
+test("a child's usage-limit report waits for the reset and then wakes its Claude parent once", async () => {
+  const service = await fixture();
+  const controller = new AbortController();
+  try {
+    await service.fail();
+    const parentID = await service.create();
+    const childID = await service.create(parentID);
+    const parentEvents: string[] = [];
+    const watching = (async () => {
+      for await (const event of service.client.event.subscribe({ signal: controller.signal }))
+        if (event.type !== "server.connected" && Object(event.data).sessionID === parentID)
+          parentEvents.push(event.type);
+    })().catch(() => undefined);
+    await refuse(service, childID);
+    const holdRow = async () =>
+      (await rows(service, parentID)).find((row) => row.name === POOL_HOLD_NAME);
+    // Without the hold the report reaches the parent at once, and its turn hits the same limit.
+    await until(
+      async () =>
+        (await holdRow()) !== undefined ||
+        (await childNotices(service, parentID, childID)).length > 0,
+    );
+    await service.client.experimental.session.wait({ sessionID: parentID });
+    const messages = async () =>
+      (await service.call(`/api/session/${parentID}/message`)).data as {
+        type: string;
+        outcome?: string;
+        error?: unknown;
+      }[];
+    // Before the reset: no parent turn, no report in its history, nothing that reads as a stop.
+    expect(await Bun.file(join(service.root, "refusals")).text()).toBe("attempt\n");
+    const held = await holdRow();
+    expect(held?.nextDueAt).toBeGreaterThanOrEqual(Date.now() + 3_700_000);
+    expect((await messages()).filter((message) => message.type === "assistant")).toEqual([]);
+    expect(
+      (await messages()).filter(
+        (message) =>
+          message.type === "idle" && (message.error || message.outcome !== "interrupted"),
+      ),
+    ).toEqual([]);
+    expect(await childNotices(service, parentID, childID)).toEqual([]);
+    expect(parentEvents).not.toContain("session.execution.failed");
+    expect(parentEvents).not.toContain("session.execution.succeeded");
+    expect(parentEvents).not.toContain("session.retry.scheduled");
+    // Our stop is not the parent's usage-limit stop: no auto-resume of its own, no failed attempt.
+    expect((await rows(service, parentID)).map((row) => row.name)).toEqual([POOL_HOLD_NAME]);
+    expect(await state(service, parentID)).toMatchObject({ value: null, chain: null });
+    expect((await service.call(`/api/session/${parentID}`)).data.outcome).not.toBe("failed");
+
+    await service.recover();
+    await fireAfterRestart(service, held!.id);
+    await until(async () => (await service.records(".prompts")).length === 1);
+    await service.client.experimental.session.wait({ sessionID: parentID });
+    expect((await service.call(`/api/session/${parentID}`)).data.outcome).toBe("succeeded");
+    expect(
+      (await childNotices(service, parentID, childID)).map((message) => message.metadata?.state),
+    ).toEqual(["error"]);
+    // The wake's carrier text never reaches the parent; the report takes its place.
+    expect(
+      (await service.client.session.context({ sessionID: parentID })).filter(
+        (message) => message.metadata?.source === "automation",
+      ),
+    ).toEqual([]);
+    await Bun.sleep(1000);
+    expect(await service.records(".prompts")).toHaveLength(1);
+    expect((await messages()).filter((message) => message.type === "assistant")).toHaveLength(1);
+    controller.abort();
+    await watching;
+  } finally {
+    controller.abort();
+    await service.cleanup();
+  }
+}, 90_000);

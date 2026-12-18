@@ -1,7 +1,11 @@
-import { expect, test } from "bun:test";
-import { boardItem } from "./fixtures";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { clearWorkCache } from "../work/cache";
+import { resetProjectScope } from "../work/graphql";
+import { boardDeps, boardItem, fakeGhHarness, issueNode, memoryStorage, prNode } from "./fixtures";
 import { groupMine, repoCount, type MineLists } from "./mine";
-import type { BoardItem, MineGroup, MineReason } from "./shared";
+import { mineKey, readMine } from "./mine-read";
+import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
+import { DEFAULT_BOARD_SOURCES, type BoardItem, type MineGroup, type MineReason } from "./shared";
 
 const pr = (over: Partial<BoardItem> = {}) =>
   boardItem({
@@ -272,4 +276,141 @@ test("repoCount counts distinct repositories, ignoring case", () => {
     ],
   });
   expect(repoCount(entries)).toBe(2);
+});
+
+// ---- only the listed owners' items ----
+
+const harness = fakeGhHarness();
+beforeEach(() => {
+  clearWorkCache();
+  resetProjectScope();
+});
+afterEach(async () => {
+  await cleanupBoardSettings();
+  await harness.cleanup();
+});
+
+const MIDNIGHT = Date.UTC(2026, 11, 16, 21, 0, 0);
+const closedAt = "2026-12-17T08:00:00Z";
+// Items of two owners in every search, so every group and the Today rail have both.
+const BOTH = {
+  login: "octo",
+  mine: {
+    assigned: [
+      issueNode({ number: 1, repo: "northwind/web", assignees: ["octo"] }),
+      issueNode({ number: 2, repo: "harbor/api", assignees: ["octo"] }),
+    ],
+    authored: [
+      prNode({
+        number: 3,
+        repo: "northwind/web",
+        author: "octo",
+        checks: [{ name: "ci", conclusion: "FAILURE" }],
+      }),
+      prNode({
+        number: 4,
+        repo: "harbor/api",
+        author: "octo",
+        checks: [{ name: "ci", conclusion: "FAILURE" }],
+      }),
+    ],
+    requested: [
+      prNode({ number: 5, repo: "harbor/api", author: "sam" }),
+      prNode({ number: 6, repo: "northwind/web", author: "sam" }),
+    ],
+    merged: [
+      prNode({ number: 7, repo: "harbor/api", author: "octo", state: "MERGED" }),
+      prNode({ number: 8, repo: "northwind/web", author: "octo", state: "MERGED" }),
+    ],
+    done: [
+      issueNode({ number: 9, repo: "harbor/api", state: "CLOSED", closedAt, assignees: ["octo"] }),
+      issueNode({
+        number: 10,
+        repo: "northwind/web",
+        state: "CLOSED",
+        closedAt,
+        assignees: ["octo"],
+      }),
+    ],
+  },
+};
+const ownersOf = (answer: { entries: { item: { repo: string } }[] }) => [
+  ...new Set(answer.entries.map((entry) => entry.item.repo.split("/")[0])),
+];
+
+test("with the owners unset both owners' items are in every group; set to one, only that owner's are", async () => {
+  const gh = await harness.install(BOTH);
+  const all = await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(ownersOf(all).toSorted()).toEqual(["harbor", "northwind"]);
+  expect(all.entries.map((entry) => entry.item.number).toSorted((a, b) => a - b)).toEqual([
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  ]);
+  expect(all.repos).toBe(2);
+  expect(gh.calls()[0]!.query).not.toContain("user:");
+
+  await boardSettings("BOARD_OWNERS=northwind\n");
+  const limited = await readMine(boardDeps(), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  // Every group, the Today rail's shipped items and the count: northwind's alone.
+  expect(ownersOf(limited)).toEqual(["northwind"]);
+  expect(limited.entries.map((entry) => entry.item.number).toSorted((a, b) => a - b)).toEqual([
+    1, 3, 6, 8, 10,
+  ]);
+  expect(new Set(limited.entries.map((entry) => entry.group))).toEqual(
+    new Set(all.entries.map((entry) => entry.group)),
+  );
+  expect(limited.repos).toBe(1);
+  // GitHub does the filtering: each of the six searches carries the qualifier.
+  const query = gh.calls()[1]!.query;
+  expect(query.match(/ user:northwind"/g)).toHaveLength(6);
+});
+
+test("the owners are part of the reading's key: a file change is answered by the new list once it is looked at", async () => {
+  const gh = await harness.install(BOTH);
+  const settings = await boardSettings("BOARD_OWNERS=northwind\n");
+  const deps = boardDeps({ now: () => settings.clock.t });
+  const read = () => readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES);
+  expect(ownersOf(await read())).toEqual(["northwind"]);
+  // Inside the minute: the cached reading, no new call.
+  expect(ownersOf(await read())).toEqual(["northwind"]);
+  expect(gh.ops()).toEqual(["BoardMine"]);
+  await settings.change("BOARD_OWNERS=harbor\n");
+  expect(ownersOf(await read())).toEqual(["harbor"]);
+  await settings.change("");
+  expect(ownersOf(await read()).toSorted()).toEqual(["harbor", "northwind"]);
+  expect(gh.ops()).toEqual(["BoardMine", "BoardMine", "BoardMine"]);
+  // Unset is v1's key exactly; a list is its own, in any order.
+  expect(mineKey(MIDNIGHT, 3)).toBe("board:mine:" + MIDNIGHT + ":3");
+  expect(mineKey(MIDNIGHT, 3, [])).toBe(mineKey(MIDNIGHT, 3));
+  expect(mineKey(MIDNIGHT, 3, ["northwind"])).not.toBe(mineKey(MIDNIGHT, 3, ["harbor"]));
+  expect(mineKey(MIDNIGHT, 3, ["northwind", "harbor"])).toBe(
+    mineKey(MIDNIGHT, 3, ["harbor", "northwind"]),
+  );
+});
+
+test("a kept reading is answered only for the owners it was read under", async () => {
+  await harness.install(BOTH);
+  const storage = memoryStorage();
+  const settings = await boardSettings("BOARD_OWNERS=northwind\n");
+  const first = await readMine(
+    boardDeps({ now: () => settings.clock.t, keep: storage }),
+    { since: MIDNIGHT },
+    DEFAULT_BOARD_SOURCES,
+  );
+  await Bun.sleep(0);
+  expect(ownersOf(first)).toEqual(["northwind"]);
+  // A restart under the same owners shows the kept reading at once; under other owners it waits for GitHub.
+  const same = await readMine(
+    boardDeps({ now: () => settings.clock.t + 120_000, keep: storage }),
+    { since: MIDNIGHT },
+    DEFAULT_BOARD_SOURCES,
+  );
+  expect(same.stale).toBe(true);
+  await settings.change("BOARD_OWNERS=harbor\n");
+  const other = await readMine(
+    boardDeps({ now: () => settings.clock.t, keep: storage }),
+    { since: MIDNIGHT },
+    DEFAULT_BOARD_SOURCES,
+  );
+  expect(other.stale).toBe(false);
+  expect(ownersOf(other)).toEqual(["harbor"]);
 });

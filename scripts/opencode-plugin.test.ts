@@ -86,6 +86,10 @@ test("generated config needs only the pinned plugin checkout for the in-process 
         ccProxyPath: join(fixture.home, ".local/bin/cc-proxy"),
         ccProxyUrl: "http://127.0.0.1:7474",
         ccProxyHelperHome: join(fixture.home, ".cc-proxy/helper"),
+        // The Board's settings file: the user's GitHub token and the owners it is limited to.
+        boardEnvFile: join(fixture.home, ".config/hoorse/.env"),
+        boardTokenKey: "HOORSE_BOARD_GITHUB_TOKEN",
+        boardOwnersKey: "HOORSE_BOARD_OWNERS",
       },
     },
   ]);

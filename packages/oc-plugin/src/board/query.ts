@@ -1,7 +1,7 @@
 // The GraphQL text of every Board read and write. The Work card's field selection (`refFields`) is the
 // base of every item; what the Board adds is composed on top of it, never copied.
 import { PROJECT_FIELDS, quote, refFields } from "../work/graphql";
-import { BOARD, type BoardSources } from "./shared";
+import { BOARD, boardOwnerQualifier, type BoardSources } from "./shared";
 
 const ACTOR = "login __typename";
 const LOGINS = "nodes { login }";
@@ -95,10 +95,14 @@ export function sinceIso(since: number): string {
   return new Date(since).toISOString().replace(/\.\d{3}Z$/, "+00:00");
 }
 
-/** The six searches, each present when its `Your items` source is on. */
+/**
+ * The six searches, each present when its `Your items` source is on. With `owners` each ends in a `user:`
+ * qualifier per owner (GitHub matches users and organizations alike, and several combine as OR).
+ */
 export function mineSearches(
   since: number,
   mine: BoardSources["mine"],
+  owners?: readonly string[],
 ): { alias: MineAlias; query: string }[] {
   const iso = sinceIso(since);
   const open = "archived:false sort:updated-desc";
@@ -118,7 +122,10 @@ export function mineSearches(
       query: `is:issue is:closed reason:completed assignee:@me closed:>=${iso}`,
     },
   ];
-  return all.filter((entry) => entry.on).map(({ alias, query }) => ({ alias, query }));
+  const only = boardOwnerQualifier(owners);
+  return all
+    .filter((entry) => entry.on)
+    .map(({ alias, query }) => ({ alias, query: query + only }));
 }
 
 /** The one query of `board.mine`: the viewer and every source's search. */
@@ -126,8 +133,9 @@ export function mineQuery(
   since: number,
   mine: BoardSources["mine"],
   projects = true,
+  owners?: readonly string[],
 ): { query: string; aliases: MineAlias[] } {
-  const searches = mineSearches(since, mine);
+  const searches = mineSearches(since, mine, owners);
   const fields = (alias: MineAlias) =>
     alias === "merged" || alias === "done" ? shippedFields(projects) : itemFields(projects);
   const body = searches.map(
@@ -141,15 +149,16 @@ export function mineQuery(
 }
 
 /** The project each of the viewer's open items is on: enough to suggest the project to read. */
-export function suggestQuery(): string {
+export function suggestQuery(owners?: readonly string[]): string {
+  const only = boardOwnerQualifier(owners);
   const node = `number repository { nameWithOwner } updatedAt ${PROJECT_URLS}`;
   const fields = `__typename ... on Issue { ${node} } ... on PullRequest { ${node} }`;
   const search = (alias: string, query: string) =>
     `${alias}: search(type: ISSUE, first: ${BOARD.searchFirst}, query: ${quote(query)}) { nodes { ${fields} } }`;
   return [
     "query BoardSuggest { viewer { login }",
-    search("assigned", "is:open assignee:@me archived:false sort:updated-desc"),
-    search("authored", "is:open is:pr author:@me archived:false sort:updated-desc"),
+    search("assigned", "is:open assignee:@me archived:false sort:updated-desc" + only),
+    search("authored", "is:open is:pr author:@me archived:false sort:updated-desc" + only),
     "}",
   ].join(" ");
 }

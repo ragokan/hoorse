@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { clearWorkCache } from "../work/cache";
+import { ghStatus } from "../work/gh";
 import { PROJECT_DENIED_MS, REF_FIELDS, resetProjectScope } from "../work/graphql";
 import {
   boardDeps,
@@ -9,9 +13,11 @@ import {
   prNode,
   syntheticProject,
 } from "./fixtures";
-import { GRAPHQL_URL_ENV } from "./gql";
+import { resetBoardEnv } from "./env";
+import { fileTokenStatus, GRAPHQL_URL_ENV } from "./gql";
 import { readMine } from "./mine-read";
 import { readProject } from "./project";
+import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
 import {
   itemFields,
   itemQuery,
@@ -30,7 +36,10 @@ beforeEach(() => {
   clearWorkCache();
   resetProjectScope();
 });
-afterEach(() => harness.cleanup());
+afterEach(async () => {
+  await cleanupBoardSettings();
+  await harness.cleanup();
+});
 
 const ALL = { assigned: true, authored: true, reviews: true };
 // 2026-12-17 00:00 at UTC+3.
@@ -57,6 +66,39 @@ test("the viewer and six aliased searches, each with the plan's query", () => {
   });
   for (const alias of aliases)
     expect(query).toContain(`${alias}: search(type: ISSUE, first: 50, query: `);
+});
+
+test("with owners set the six My work searches each end in a user: qualifier per owner; unset they are v1's", () => {
+  const v1 = mineSearches(MIDNIGHT, ALL);
+  expect(mineSearches(MIDNIGHT, ALL, undefined)).toEqual(v1);
+  expect(mineSearches(MIDNIGHT, ALL, [])).toEqual(v1);
+  const one = mineSearches(MIDNIGHT, ALL, ["northwind"]);
+  expect(one.map((entry) => entry.alias)).toEqual(v1.map((entry) => entry.alias));
+  for (const [index, entry] of one.entries())
+    expect(entry.query).toBe(v1[index]!.query + " user:northwind");
+  for (const entry of mineSearches(MIDNIGHT, ALL, ["northwind", "harbor"]))
+    expect(entry.query.endsWith(" user:northwind user:harbor")).toBe(true);
+  // The qualifier reaches the query text, and unset adds nothing.
+  expect(mineQuery(MIDNIGHT, ALL, true, ["northwind"]).query).toContain(
+    'merged:>=2026-12-16T21:00:00+00:00 user:northwind"',
+  );
+  expect(mineQuery(MIDNIGHT, ALL).query).not.toContain("user:");
+});
+
+test("the suggestion's two searches take the owners' qualifiers too", () => {
+  const v1 = suggestQuery();
+  expect(suggestQuery(undefined)).toBe(v1);
+  expect(v1).not.toContain("user:");
+  const limited = suggestQuery(["northwind"]);
+  expect(limited).toContain(
+    'query: "is:open assignee:@me archived:false sort:updated-desc user:northwind"',
+  );
+  expect(limited).toContain(
+    'query: "is:open is:pr author:@me archived:false sort:updated-desc user:northwind"',
+  );
+  expect(suggestQuery(["northwind", "harbor"])).toContain(
+    'sort:updated-desc user:northwind user:harbor"',
+  );
 });
 
 test("each 'your items' source drops its own searches", () => {
@@ -371,4 +413,183 @@ test("GitHub unreachable over HTTP, or GH_HOST naming another host: gh carries t
     else process.env.GH_HOST = saved;
   }
   expect(gh.calls().map((call) => call.via)).toEqual(["gh", "gh"]);
+});
+
+// ---- the user's own token, from the file the plugin options name ----
+
+const FILE_TOKEN = "ghp_fake_board_token";
+const sha = (value: string) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
+
+/** A distinct read each time: another midnight is another cache key, so every one reaches GitHub. */
+let day = 0;
+const read = () =>
+  readMine(boardDeps(), { since: MIDNIGHT + ++day * 86_400_000 }, DEFAULT_BOARD_SOURCES);
+
+test("the file's token carries every Board call over HTTP, and gh auth token never runs", async () => {
+  const gh = await harness.install({ ...AURORA, token: FILE_TOKEN, printedToken: "gho_not_this" });
+  const { logged } = await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  expect(await readProject(boardDeps(), { project: SAVED })).toMatchObject({
+    gh: "ok",
+    total: 238,
+  });
+  expect(await read()).toMatchObject({ gh: "ok", login: "octo" });
+  expect(gh.calls().map((call) => call.via)).toEqual(Array(14).fill("http"));
+  expect(gh.tokenReads()).toBe(0);
+  expect(gh.refusals()).toBe(0);
+  expect(logged).toEqual([{ code: "board.token_source", source: "file" }]);
+});
+
+test("while the file's token is in use gh's status is ok without asking gh, and gh needn't be signed in", async () => {
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for("opencode-improved.work.gh-status.v1")];
+  const gh = await harness.install({ ...AURORA, token: FILE_TOKEN }, { auth: "signed-out" });
+  const { configure } = await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  const checks: string[] = [];
+  const status = fileTokenStatus(async () => {
+    checks.push("asked");
+    return "signed-out";
+  });
+  expect(await status()).toBe("ok");
+  expect(checks).toEqual([]);
+  const deps = boardDeps({ ghStatus: fileTokenStatus(ghStatus) });
+  expect(await readMine(deps, { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES)).toMatchObject({
+    gh: "ok",
+    login: "octo",
+  });
+  expect(gh.ops()).toEqual(["BoardMine"]);
+  // Without a file token, or for another host's, gh's own status decides.
+  resetBoardEnv();
+  expect(await status()).toBe("signed-out");
+  configure();
+  process.env.GH_HOST = "ghe.example.com";
+  try {
+    expect(await status()).toBe("signed-out");
+  } finally {
+    delete process.env.GH_HOST;
+  }
+  expect(checks).toEqual(["asked", "asked"]);
+});
+
+test("a token GitHub refuses falls back to gh's token once, and isn't tried again until the file changes", async () => {
+  const gh = await harness.install(AURORA);
+  const { file, clock, logged } = await boardSettings("BOARD_TOKEN=ghp_fake_stale_token\n");
+  expect(await read()).toMatchObject({ gh: "ok", login: "octo" });
+  expect(gh.refusals()).toBe(1);
+  expect(gh.tokenReads()).toBe(1);
+  expect(logged).toEqual([
+    { code: "board.token_rejected" },
+    { code: "board.token_source", source: "gh" },
+  ]);
+  // The next reads go to gh's token without asking GitHub about the file's again.
+  expect(await read()).toMatchObject({ gh: "ok" });
+  expect(gh.refusals()).toBe(1);
+  // The file now holds a token GitHub accepts; a minute on, it is read and used.
+  gh.set({ ...AURORA, token: FILE_TOKEN, printedToken: "gho_not_this" });
+  await writeFile(file, "BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  clock.t += 61_000;
+  expect(await read()).toMatchObject({ gh: "ok", login: "octo" });
+  expect(gh.refusals()).toBe(1);
+  expect(gh.tokenReads()).toBe(1);
+  expect(logged.at(-1)).toEqual({ code: "board.token_source", source: "file" });
+});
+
+test("a file token and gh's token both refused: signed out, with neither token in the answer", async () => {
+  const gh = await harness.install({ ...AURORA, token: "gho_server", printedToken: "gho_revoked" });
+  await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  const out = await read();
+  expect(out).toMatchObject({ gh: "signed-out", entries: [] });
+  expect(JSON.stringify(out)).not.toContain(FILE_TOKEN);
+  expect(JSON.stringify(out)).not.toContain("gho_revoked");
+  expect(gh.refusals()).toBe(3);
+});
+
+test("GitHub unreachable over HTTP: gh carries the call with the file's token for that child only", async () => {
+  const gh = await harness.install({ ...AURORA, token: FILE_TOKEN });
+  await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  const keep = process.env.GH_TOKEN;
+  delete process.env.GH_TOKEN;
+  process.env[GRAPHQL_URL_ENV] = "http://127.0.0.1:9/graphql";
+  try {
+    expect(await read()).toMatchObject({ gh: "ok", login: "octo" });
+    expect(process.env.GH_TOKEN).toBeUndefined();
+  } finally {
+    if (keep !== undefined) process.env.GH_TOKEN = keep;
+  }
+  expect(gh.calls().map((call) => [call.via, call.tokenHash])).toEqual([["gh", sha(FILE_TOKEN)]]);
+  expect(gh.tokenReads()).toBe(0);
+  // gh isn't installed either: a failed read, not a gh that is missing.
+  process.env.PATH = join(tmpdir(), "board-token-no-gh");
+  const lost = await read();
+  expect(lost).toMatchObject({ gh: "ok", entries: [] });
+  expect(lost.error).toBeString();
+  expect(JSON.stringify(lost)).not.toContain(FILE_TOKEN);
+});
+
+test("GH_HOST naming another host skips the file's token", async () => {
+  const gh = await harness.install({ ...AURORA, token: FILE_TOKEN });
+  await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  const keep = process.env.GH_TOKEN;
+  delete process.env.GH_TOKEN;
+  process.env.GH_HOST = "ghe.example.com";
+  try {
+    await read();
+  } finally {
+    delete process.env.GH_HOST;
+    if (keep !== undefined) process.env.GH_TOKEN = keep;
+  }
+  expect(gh.calls().map((call) => [call.via, call.tokenHash])).toEqual([["gh", undefined]]);
+  expect(gh.refusals()).toBe(0);
+});
+
+test("a missing file, a missing key or invalid options read with gh's token and say nothing", async () => {
+  const gh = await harness.install(AURORA);
+  const cases: [string | null, Record<string, unknown>][] = [
+    [null, {}],
+    ["OTHER=1\n", {}],
+    ["BOARD_TOKEN=" + FILE_TOKEN + "\n", { boardTokenKey: "not a key" }],
+    ["BOARD_TOKEN=" + FILE_TOKEN + "\n", { boardEnvFile: "relative/.env" }],
+  ];
+  for (const [content, options] of cases) {
+    resetBoardEnv();
+    const { logged } = await boardSettings(content, options);
+    expect(await read()).toMatchObject({ gh: "ok", login: "octo" });
+    expect(logged.map((entry) => entry.code)).not.toContain("board.token_rejected");
+  }
+  expect(gh.refusals()).toBe(0);
+  expect(gh.calls().every((call) => call.via === "http")).toBe(true);
+  // No options at all, as on a host that never set them.
+  resetBoardEnv();
+  expect(await read()).toMatchObject({ gh: "ok" });
+});
+
+test("the token is in no log line, answer, error or stored reading", async () => {
+  const gh = await harness.install({ ...AURORA, token: FILE_TOKEN });
+  const { logged } = await boardSettings("BOARD_TOKEN=" + FILE_TOKEN + "\n");
+  const storage = memoryStorage();
+  const seen: unknown[] = [];
+  seen.push(
+    await readMine(boardDeps({ keep: storage }), { since: MIDNIGHT }, DEFAULT_BOARD_SOURCES),
+  );
+  seen.push(await readProject(boardDeps({ keep: storage }), { project: SAVED }));
+  // A GitHub that fails, and one that echoes the token it was sent back in its error.
+  gh.set({ ...AURORA, token: FILE_TOKEN, down: true });
+  seen.push(await read());
+  const echo = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (request) =>
+      Response.json({ message: "bad " + request.headers.get("authorization") }, { status: 500 }),
+  });
+  try {
+    process.env[GRAPHQL_URL_ENV] = new URL("/graphql", echo.url).href;
+    const echoed = await read();
+    expect(echoed.error).toContain("HTTP 500");
+    seen.push(echoed);
+  } finally {
+    await echo.stop(true);
+  }
+  await Bun.sleep(0);
+  const everything = JSON.stringify([seen, logged, [...storage.values]]);
+  expect(everything).not.toContain(FILE_TOKEN);
+  expect(everything).toContain("octo");
+  expect(Object.values(process.env)).not.toContain(FILE_TOKEN);
 });

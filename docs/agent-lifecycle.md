@@ -164,6 +164,18 @@ its initial report is `state="error"` with the usage-limit failure and retry cou
 It does not include the buffered automatic-resume deadline. The later recovery idle produces
 another native report.
 
+A parent on Claude would spend a turn on that report only to hit the same limit. While the
+refusal names a reset, the parent's first step keeps such `state="error"` reports in plugin storage, schedules
+one native automation at the reset plus buffer and jitter, removes them from the inbox, and
+interrupts the run before the model is called (`delegation/pool-hold.ts`). Reports of other
+children in the same cooldown fold into that wake. Any other report (a recovered child's) and any
+earlier run of the parent, a user prompt included, take the held reports along; the subagent
+reports that arrived after them step out of the inbox and return behind them, so a child's completion never comes
+before its own earlier failure. Each step is ordered so a failed write, removal or
+automation leaves the reports in the inbox, or in the store and under the wake when they cannot be put back. The interrupt records an `interrupted` idle without an
+error, which Hoorse does not draw and which is never pushed. A parent with its own pending
+Claude recovery is not held.
+
 Resolved notices withdraw from the inbox; an already delivered transcript remains historical.
 Attention mirrors an underlying request and does not itself hold completion or automatic archive.
 The coordinator survives folder unload. After a service restart, the parent's next activity

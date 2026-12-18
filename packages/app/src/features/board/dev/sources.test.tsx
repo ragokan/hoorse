@@ -270,6 +270,16 @@ test("a saved reader host loads on a fresh launch", async () => {
   expect(app.texts().some((text) => text.includes("Read with gh on Build box"))).toBe(true);
 });
 
+test("owners set on the host show as a muted line, and nothing while none are set", async () => {
+  using limited = await start({ owners: ["northwind", "harbor"] });
+  await limited.waitFor("id:sources-owners");
+  expect(limited.texts()).toContain("Only northwind and harbor repositories · set on this host");
+  using unset = await start({});
+  await unset.waitFor("id:sources-project-row");
+  await unset.waitUntil(() => unset.texts().includes("Aurora v2"));
+  expect(unset.shows("id:sources-owners")).toBe(false);
+});
+
 test("the outdated host says to update and disables Save", async () => {
   using app = await start({ outdated: true });
   await app.waitFor("id:sources-outdated");

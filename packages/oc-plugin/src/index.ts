@@ -27,6 +27,7 @@ import { createPeerTools } from "./peers/tools";
 import { registerWorkGuidance } from "./work/guidance";
 import { registerWorkRootOnly } from "./work/root-only";
 import { createWorkTools } from "./work/tools";
+import { startBoardRefresh } from "./board/refresh";
 import { startWatchPoller } from "./work/watch-poller";
 import { startPeerCleanup } from "./peers/cleanup";
 import { createCleanup } from "./runtime/cleanup";
@@ -110,6 +111,7 @@ export async function setup(ctx: Plugin.Context, contributions: SetupContributio
     await registerModelFallback(ctx);
     startPeerCleanup(ctx);
     cleanup.add(startWatchPoller(ctx));
+    startBoardRefresh(ctx);
     // Native registration replaces an ID's entire map, so every domain shares this registration.
     const registration = await ctx.rpc.register(definition, handlers);
     for (const area of areas) await area.onRegistered?.(registration);

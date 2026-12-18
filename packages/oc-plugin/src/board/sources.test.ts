@@ -3,6 +3,7 @@ import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import { BoardPolicyError } from "./errors";
 import { boardDeps, fakeGhHarness, issueNode } from "./fixtures";
+import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
 import { DEFAULT_BOARD_SOURCES } from "./shared";
 import { getSources, readSources, setSources, SOURCES_KEY, storedSources } from "./sources";
 
@@ -11,7 +12,10 @@ beforeEach(() => {
   clearWorkCache();
   resetProjectScope();
 });
-afterEach(() => harness.cleanup());
+afterEach(async () => {
+  await cleanupBoardSettings();
+  await harness.cleanup();
+});
 
 function storage() {
   const values = new Map<string, unknown>();
@@ -134,4 +138,66 @@ test("a project that isn't owner/projects/N is refused and nothing is stored", a
       setSources(boardDeps(), store, { sources: { project, mine: ALL }, rev: 0 }),
     ).rejects.toMatchObject({ code: "invalid_input" });
   expect(store.values.size).toBe(0);
+});
+
+// ---- only the listed owners' items ----
+
+const owned = {
+  assigned: [
+    issueNode({
+      number: 1,
+      repo: "northwind/web",
+      projects: [{ project: "northwind/projects/1" }],
+    }),
+    issueNode({ number: 2, repo: "harbor/api", projects: [{ project: "harbor/projects/9" }] }),
+    issueNode({ number: 3, repo: "harbor/api", projects: [{ project: "harbor/projects/9" }] }),
+  ],
+};
+
+test("the owners are answered when set, and left out when not", async () => {
+  await harness.install({ mine: owned });
+  const none = await getSources(boardDeps(), storage());
+  expect(none).not.toHaveProperty("owners");
+  await boardSettings("BOARD_OWNERS=northwind, Harbor\n");
+  const answer = await getSources(boardDeps(), storage());
+  expect(answer.owners).toEqual(["northwind", "harbor"]);
+});
+
+test("a saved project of an owner that isn't listed reads as unset and is kept; the suggestion comes from the listed owners", async () => {
+  const gh = await harness.install({ mine: owned });
+  const store = storage();
+  store.values.set(SOURCES_KEY, { v: 1, rev: 3, project: "harbor/projects/9", mine: ALL });
+  const settings = await boardSettings("BOARD_OWNERS=northwind\n");
+  const deps = boardDeps({ now: () => settings.clock.t });
+  expect(await getSources(deps, store)).toEqual({
+    v: 1,
+    rev: 3,
+    project: null,
+    mine: ALL,
+    suggested: "northwind/projects/1",
+    owners: ["northwind"],
+  });
+  // The saved value stays, so taking the owners away brings it back.
+  expect(store.values.get(SOURCES_KEY)).toMatchObject({ rev: 3, project: "harbor/projects/9" });
+  expect(gh.ops()).toEqual(["BoardSuggest"]);
+  await settings.change("");
+  expect(await getSources(deps, store)).toEqual({
+    v: 1,
+    rev: 3,
+    project: "harbor/projects/9",
+    mine: ALL,
+    suggested: null,
+  });
+});
+
+test("saving a project of an unlisted owner is stored, and the answer still reads it as unset", async () => {
+  await harness.install({ mine: owned });
+  const store = storage();
+  await boardSettings("BOARD_OWNERS=northwind\n");
+  const answer = await setSources(boardDeps(), store, {
+    sources: { project: "harbor/projects/4", mine: ALL },
+    rev: 0,
+  });
+  expect(answer).toMatchObject({ rev: 1, project: null, owners: ["northwind"] });
+  expect(store.values.get(SOURCES_KEY)).toMatchObject({ rev: 1, project: "harbor/projects/4" });
 });

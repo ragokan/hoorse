@@ -5,14 +5,11 @@
 import type { SessionInfo, SessionSyntheticInput } from "@opencode/client";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { createHash, randomUUID } from "node:crypto";
-import { Effect } from "effect";
 import { isNativeError, isSessionNotFound } from "../delegation/native-errors";
 import { automaticInput } from "../runtime/input-provenance";
 import { ownService, OwnServiceError } from "../runtime/own-service";
 import { reportProblemOnce } from "../runtime/problems";
-import { scopedPromise } from "../runtime/promise";
-import { pluginService } from "../runtime/service";
-import { serviceRole } from "../runtime/service-role";
+import { startProcessLoop, unrefSleep } from "../runtime/process-loop";
 import { FAILURE_BACKOFF_MS } from "./cache";
 import { ghStatus as realGhStatus } from "./gh";
 import { WorkError } from "./ops";
@@ -548,21 +545,6 @@ function numberFromEnv(name: string): number | undefined {
     : undefined;
 }
 
-/** Sleeps that never keep the process alive and end early when `signal` aborts. */
-function unrefSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve();
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    timer.unref();
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
-
 export type WatchStorage = Pick<Context, "storage">;
 
 /** The poller's deps over the real own service, gh and writer. */
@@ -597,12 +579,6 @@ export function realWatchDeps(storage: WatchStorage): WatchPollerDeps {
 }
 
 const pollerKey = Symbol.for("opencode-improved.work.watch-poller.v1");
-interface Running {
-  /** The storages of the Locations that started it, newest last; the loop uses the newest. */
-  holders: Set<{ storage: WatchStorage["storage"] }>;
-  stop(): void;
-}
-const globals = globalThis as typeof globalThis & { [pollerKey]?: Running };
 
 /**
  * Start this process's poller, once, on the service that owns the process. Every Location calls it;
@@ -610,40 +586,14 @@ const globals = globalThis as typeof globalThis & { [pollerKey]?: Running };
  * release. Harmless without gh or git, and never throws.
  */
 export function startWatchPoller(ctx: WatchStorage): () => void {
-  if (serviceRole(process.argv) !== "owner") return () => undefined;
-  const holder = { storage: ctx.storage };
-  let running = globals[pollerKey];
-  if (!running) {
-    const holders = new Set<{ storage: WatchStorage["storage"] }>();
+  return startProcessLoop(pollerKey, ctx, (current, signal) => {
     // The newest Location's storage: an older one may be on its way out.
-    const current = (): WatchStorage => ({ storage: [...holders].at(-1)!.storage });
     const storage: WatchStorage["storage"] = {
       get: (key) => current().storage.get(key),
       set: (key, value) => current().storage.set(key, value),
       remove: (key) => current().storage.remove(key),
       scan: (options) => current().storage.scan(options),
     };
-    const controller = new AbortController();
-    const poller = createWatchPoller(realWatchDeps({ storage }));
-    running = { holders, stop: () => controller.abort() };
-    holders.add(holder);
-    try {
-      pluginService().fork(
-        scopedPromise((owned) => poller.run(AbortSignal.any([owned, controller.signal]))).pipe(
-          Effect.catch(() => Effect.void),
-        ),
-      );
-    } catch {
-      // The plugin service is shutting down: there is nothing to start.
-      return () => undefined;
-    }
-    globals[pollerKey] = running;
-  } else running.holders.add(holder);
-  const started = running;
-  return () => {
-    started.holders.delete(holder);
-    if (started.holders.size > 0) return;
-    started.stop();
-    if (globals[pollerKey] === started) delete globals[pollerKey];
-  };
+    return createWatchPoller(realWatchDeps({ storage })).run(signal);
+  });
 }

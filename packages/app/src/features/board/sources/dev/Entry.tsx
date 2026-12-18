@@ -1,6 +1,6 @@
 // Dev entry for the Board Sources sheet: the sheet over the fake Board source (made-up orgs only), open on start.
 //   nsh test src/features/board/dev/sources.test.tsx
-// Storage "@hoorse:dev/board-sources" JSON options: { sources?, outdated?, scope?, gh?, twoHosts?, stale?, open? }.
+// Storage "@hoorse:dev/board-sources" JSON options: { sources?, owners?, outdated?, scope?, gh?, twoHosts?, stale?, open? }.
 // Storage "@hoorse:dev/board-sources-calls": every board.* RPC the app sent, JSON [{ host, method, input }].
 import { mount, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -18,6 +18,8 @@ export const CALLS_KEY = "@hoorse:dev/board-sources-calls";
 
 interface DevConfig {
   sources?: Partial<Pick<BoardSources, "project" | "mine">>;
+  /** The owners the host limits the Board to. */
+  owners?: string[];
   outdated?: boolean;
   scope?: "ok" | "missing";
   gh?: GhStatus;
@@ -132,6 +134,7 @@ void Storage.getItem(CONFIG_KEY)
       scope: config.scope,
       gh: config.gh,
       sources: config.sources,
+      owners: config.owners,
     });
     if (config.twoHosts) {
       const remote = fixtureTransport(core, "buildbox");

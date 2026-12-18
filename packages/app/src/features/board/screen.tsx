@@ -30,6 +30,7 @@ import { TODAY_RAIL_MIN_WIDTH, TodayRail } from "./mine/rail";
 import { boardPrefs, updateBoardPrefs } from "./prefs";
 import { ProjectView } from "./project/view";
 import { sessionsByRef } from "./sessions";
+import { OwnersLine } from "./owners-line";
 import { SourcesSheet } from "./sources/sheet";
 import {
   BOARD_POLL_MS,
@@ -311,7 +312,12 @@ function MineTab(props: { hostId: string | null; hostName: string; items: Return
         <Note text={boardGhNote(gh(), props.hostName) ?? ""} testID="board-gh" />
       </If>
       <If when={state() === "empty"}>
-        <Note text="Nothing assigned to you, no open pull requests and no reviews" testID="board-mine-empty" />
+        <>
+          <Note text="Nothing assigned to you, no open pull requests and no reviews" testID="board-mine-empty" />
+          <View class="px-6 pt-2">
+            <OwnersLine owners={sourcesReading(props.hostId)?.value?.owners} testID="board-mine-owners" />
+          </View>
+        </>
       </If>
       <If when={state() === "list"}>
         <MineList hostId={props.hostId ?? ""} items={props.items} compact={props.compact} onOpen={props.onOpen} />

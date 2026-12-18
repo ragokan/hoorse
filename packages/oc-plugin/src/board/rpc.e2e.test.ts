@@ -44,12 +44,15 @@ async function scratch(prefix: string) {
   return root;
 }
 
-async function serviceWith(env: Record<string, string>): Promise<OpenCodeService> {
+async function serviceWith(
+  env: Record<string, string>,
+  options?: Record<string, string>,
+): Promise<OpenCodeService> {
   const model = startFakeModel({ turns: [{ text: "ok" }] });
   models.push(model);
   const service = await startOpenCode({
     config: model.config,
-    plugins: [improvedPlugin],
+    plugins: [options ? { package: improvedPlugin, options } : improvedPlugin],
     plain: { env },
   });
   services.push(service);
@@ -226,11 +229,16 @@ function data(over: Partial<BoardGhData> = {}): BoardGhData {
   };
 }
 
-async function rig(prefix: string, board: BoardGhData = data(), auth: "ok" | "signed-out" = "ok") {
+async function rig(
+  prefix: string,
+  board: BoardGhData = data(),
+  auth: "ok" | "signed-out" = "ok",
+  options?: Record<string, string>,
+) {
   const root = await scratch(prefix);
   const gh = installBoardGh(join(root, "bin"), board, { auth });
   ghs.push(gh);
-  const service = await serviceWith(gh.env);
+  const service = await serviceWith(gh.env, options);
   const folder = join(service.root, "acme");
   await createFixtureRepo(folder, "next", { origin: `https://github.com/${REPO}.git` });
   await createFixtureRepo(folder, "api", { origin: "git@github.com:acme-co/acme-api.git" });
@@ -450,6 +458,52 @@ test("a token without read:project: My work still reads, the Project view says t
     columns: [],
     items: [],
   });
+}, 90_000);
+
+test("the settings file's token reads the Board with gh signed out: no gh auth token, no gh auth status, and the token stays out of the answers", async () => {
+  const token = "ghp_fake_board_token";
+  const root = await scratch("board-env-");
+  const file = join(root, ".env");
+  await Bun.write(file, `# the Board's settings\nexport BOARD_TOKEN="${token}"\n`);
+  const { gh, call } = await rig(
+    "board-token-",
+    data({ token, printedToken: "gho_not_this" }),
+    "signed-out",
+    { boardEnvFile: file, boardTokenKey: "BOARD_TOKEN", boardOwnersKey: "BOARD_OWNERS" },
+  );
+  const read = await call<BoardMineResponse>("board.mine", { since: MIDNIGHT });
+  expect(read).toMatchObject({ gh: "ok", login: "octo" });
+  expect(read.entries.length).toBeGreaterThan(0);
+  const project = await call<BoardProjectResponse>("board.project", {
+    project: "acme-co/projects/1",
+  });
+  expect(project).toMatchObject({ gh: "ok", scope: "ok" });
+  const item = await call<BoardItemResponse>("board.item", { ref: `${REPO}#691` });
+  expect(item.item).not.toBeNull();
+  expect(gh.ops()).not.toContain("auth");
+  expect(gh.tokenReads()).toBe(0);
+  expect(gh.refusals()).toBe(0);
+  expect(JSON.stringify([read, project, item])).not.toContain(token);
+}, 90_000);
+
+test("the settings file's owners limit board.mine to their items, and board.sources.get answers them", async () => {
+  const root = await scratch("board-owners-");
+  const file = join(root, ".env");
+  await Bun.write(file, "BOARD_OWNERS=Acme-Co, bad name\n");
+  const { call } = await rig("board-owners-rig-", data(), "ok", {
+    boardEnvFile: file,
+    boardOwnersKey: "BOARD_OWNERS",
+  });
+  const sources = await call<BoardSourcesResponse>("board.sources.get", {});
+  expect(sources).toMatchObject({ owners: ["acme-co"], suggested: "acme-co/projects/1" });
+  const read = await call<BoardMineResponse>("board.mine", { since: MIDNIGHT });
+  // The fixture's one other owner (a review request in mailco/relay) is gone, and the count with it.
+  expect(read.entries.map((entry) => entry.item.number)).not.toContain(730);
+  expect(new Set(read.entries.map((entry) => entry.item.repo.split("/")[0]))).toEqual(
+    new Set(["acme-co"]),
+  );
+  expect(read).toMatchObject({ gh: "ok", repos: 1 });
+  expect(read.entries.length).toBeGreaterThan(0);
 }, 90_000);
 
 test("gh signed out or missing answers its status on every read", async () => {

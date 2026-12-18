@@ -40,15 +40,30 @@ function classify(stderr: string, code: number, stdout: string): GhFailure {
   return failure("failed", message || `gh exited with code ${code}`, stdout);
 }
 
-/** Run `gh` with a timeout. Never throws when gh is missing; maps the usual failures. */
+/**
+ * Run `gh` with a timeout. Never throws when gh is missing; maps the usual failures. `env` is merged over
+ * the fixed variables below and the process's own, for this child only.
+ */
 export async function runGh(
   args: string[],
-  opts: { cwd?: string; signal?: AbortSignal; timeoutMs?: number; input?: string } = {},
+  opts: {
+    cwd?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    input?: string;
+    env?: Record<string, string>;
+  } = {},
 ): Promise<GhOk<string> | GhFailure> {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const result = await spawnCapture(["gh", ...args], {
     cwd: opts.cwd,
-    env: { GH_PROMPT_DISABLED: "1", NO_COLOR: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_PAGER: "cat" },
+    env: {
+      GH_PROMPT_DISABLED: "1",
+      NO_COLOR: "1",
+      GH_NO_UPDATE_NOTIFIER: "1",
+      GH_PAGER: "cat",
+      ...opts.env,
+    },
     stdin: opts.input === undefined ? "ignore" : new TextEncoder().encode(opts.input),
     signal: opts.signal,
     timeoutMs,

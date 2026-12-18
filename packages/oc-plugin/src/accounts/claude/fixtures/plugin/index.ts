@@ -15,6 +15,7 @@ import { archive, ArchiveError } from "../../../../delegation/archive";
 import { locked } from "../../../../runtime/locks";
 import { edges } from "../../../../delegation/state";
 import { runtime } from "../../../../delegation/runtime";
+import { POOL_HOLD_NAME } from "../../../../delegation/pool-hold";
 import { Effect, Fiber } from "effect";
 
 function safeKeys(read: () => object) {
@@ -55,6 +56,16 @@ export default Plugin.define({
         const call = client.rpc.call;
         const marker = process.env.S1_LOG! + ".retired";
         const restarted = existsSync(marker);
+        // The pool hold creates and deletes its own wake through this context too. It is not the
+        // retirement under test and must not spend the fault; its ids outlive a restart in a file.
+        const wakes = process.env.S1_LOG! + ".pool-hold-wakes";
+        const wake = (id: string) => existsSync(wakes) && readFileSync(wakes, "utf8").includes(id);
+        const create = automation.create;
+        automation.create = async (input) => {
+          const row = await create(input);
+          if (input.name === POOL_HOLD_NAME) appendFileSync(wakes, row.id + "\n");
+          return row;
+        };
         client.rpc.call = async (input, options) => {
           if (!restarted && existsSync(marker) && input.method === "claude.auto_resume.reconcile")
             return { output: {} };
@@ -62,7 +73,7 @@ export default Plugin.define({
         };
         automation.delete = async (input) => {
           await remove(input);
-          if (!existsSync(marker)) {
+          if (!wake(input.automationID) && !existsSync(marker)) {
             writeFileSync(marker, "{}\n");
             throw new NativeTransportError("Private retirement acknowledgement loss");
           }

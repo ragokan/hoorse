@@ -14,6 +14,7 @@ import {
 } from "./fixtures";
 import { knownGhStatus } from "./gql";
 import { parseProject, projectKey, readProject } from "./project";
+import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
 import { BOARD, type BoardItem } from "./shared";
 
 const harness = fakeGhHarness();
@@ -21,9 +22,18 @@ beforeEach(() => {
   clearWorkCache();
   resetProjectScope();
 });
-afterEach(() => harness.cleanup());
+afterEach(async () => {
+  await cleanupBoardSettings();
+  await harness.cleanup();
+});
 
 const PROJECT = "acme-co/projects/1";
+
+/** What plugin storage holds as kept readings (it also holds when each slot was last asked for). */
+const keptValues = (storage: ReturnType<typeof memoryStorage>) =>
+  [...storage.values.keys()].filter((key) => key.startsWith("board/kept/"));
+const keptWrites = (storage: ReturnType<typeof memoryStorage>) =>
+  storage.writes.filter((key) => key.startsWith("board/kept/"));
 
 const projectOf = syntheticProject;
 
@@ -448,11 +458,11 @@ test("a write forgets the kept reading with the cached one, so the read after it
   const deps = boardDeps({ now: () => t, reuse: REUSE, keep: storage });
   await readProject(deps, { project: PROJECT });
   await Bun.sleep(0);
-  expect(storage.values.size).toBe(1);
+  expect(keptValues(storage)).toHaveLength(1);
   gh.set(data(projectOf(6)));
   deps.reader.forget(projectKey(PROJECT));
   await Bun.sleep(0);
-  expect(storage.values.size).toBe(0);
+  expect(keptValues(storage)).toHaveLength(0);
   t += 1_000;
   expect(await readProject(deps, { project: PROJECT })).toMatchObject({ stale: false, total: 6 });
   // After a restart the kept reading is the one read after the write, not the one before it.
@@ -518,16 +528,111 @@ test("a kept reading is written again only when it changed, or an hour after it 
   };
   await readProject(deps, { project: PROJECT });
   await Bun.sleep(0);
-  expect(storage.writes).toHaveLength(1);
+  expect(keptWrites(storage)).toHaveLength(1);
   // Ten polls of the same project: read ten times, written none.
   for (let minute = 0; minute < 10; minute++) await poll();
   expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(11);
-  expect(storage.writes).toHaveLength(1);
+  expect(keptWrites(storage)).toHaveLength(1);
   // A change is written at once.
   gh.set(data(projectOf(6)));
   await poll();
-  expect(storage.writes).toHaveLength(2);
+  expect(keptWrites(storage)).toHaveLength(2);
   // Unchanged for an hour: written again, so its age stays within the day it may be shown.
   for (let minute = 0; minute < 60; minute++) await poll();
-  expect(storage.writes).toHaveLength(3);
+  expect(keptWrites(storage)).toHaveLength(3);
+});
+
+// ---- only the listed owners' items ----
+
+const OWNED = "northwind/projects/1";
+const mixed = () => ({
+  login: "octo",
+  projects: {
+    [OWNED]: projectOf(0, 0, [
+      projectEntry({
+        id: "PVTI_n1",
+        option: "opt_progress",
+        content: issueNode({ number: 1, repo: "northwind/web" }),
+      }),
+      projectEntry({
+        id: "PVTI_h1",
+        option: "opt_progress",
+        content: issueNode({ number: 2, repo: "harbor/api" }),
+      }),
+      projectEntry({
+        id: "PVTI_h2",
+        option: "opt_review",
+        content: prNode({ number: 3, repo: "harbor/api", author: "octo" }),
+      }),
+      projectEntry({
+        id: "PVTI_d1",
+        option: "opt_progress",
+        content: draftNode({ assignees: ["octo"] }),
+      }),
+    ]),
+  },
+});
+const refs = (answer: Awaited<ReturnType<typeof readProject>>) =>
+  answer.items.map((entry) => ("ref" in entry.item ? entry.item.ref : "draft"));
+const counts = (answer: Awaited<ReturnType<typeof readProject>>) =>
+  answer.columns.map((column) => [column.option, column.count]);
+
+test("with owners set a project drops the cards of other owners and keeps its drafts; the counts follow what is kept", async () => {
+  await harness.install(mixed());
+  const all = await readProject(boardDeps(), { project: OWNED });
+  expect(refs(all).toSorted()).toEqual([
+    "draft",
+    "harbor/api#2",
+    "harbor/api#3",
+    "northwind/web#1",
+  ]);
+  expect(all.total).toBe(4);
+  await boardSettings("BOARD_OWNERS=northwind\n");
+  const limited = await readProject(boardDeps(), { project: OWNED });
+  expect(refs(limited).toSorted()).toEqual(["draft", "northwind/web#1"]);
+  expect(counts(limited)).toEqual([
+    ["opt_triage", 0],
+    ["opt_progress", 2],
+    ["opt_review", 0],
+    ["opt_done", 0],
+  ]);
+  expect(limited.columns.map((column) => column.mine)).toEqual([0, 1, 0, 0]);
+  // The project's own total is GitHub's less what was dropped.
+  expect(limited.total).toBe(2);
+});
+
+test("a project of an owner that isn't listed reads as unset: no call, and a reason", async () => {
+  const gh = await harness.install({
+    ...mixed(),
+    projects: { "harbor/projects/2": projectOf(3) },
+  });
+  await boardSettings("BOARD_OWNERS=northwind\n");
+  const answer = await readProject(boardDeps(), { project: "harbor/projects/2" });
+  expect(answer).toMatchObject({
+    gh: "ok",
+    project: null,
+    columns: [],
+    items: [],
+    error: "Not in the Board's owners",
+  });
+  expect(gh.ops()).toEqual([]);
+});
+
+test("the owners are part of the project's key: a file change reads it again under the new list", async () => {
+  const gh = await harness.install(mixed());
+  const settings = await boardSettings("BOARD_OWNERS=northwind\n");
+  const deps = boardDeps({ now: () => settings.clock.t });
+  expect(refs(await readProject(deps, { project: OWNED })).toSorted()).toEqual([
+    "draft",
+    "northwind/web#1",
+  ]);
+  await readProject(deps, { project: OWNED });
+  expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(1);
+  await settings.change("");
+  expect(refs(await readProject(deps, { project: OWNED }))).toHaveLength(4);
+  expect(gh.ops().filter((op) => op === "BoardProject")).toHaveLength(2);
+  // Unset is v1's key exactly.
+  expect(projectKey(OWNED)).toBe("board:project:northwind/projects/1");
+  expect(projectKey(OWNED, [])).toBe(projectKey(OWNED));
+  expect(projectKey(OWNED, ["northwind"])).not.toBe(projectKey(OWNED, ["harbor"]));
 });

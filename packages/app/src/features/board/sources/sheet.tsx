@@ -23,6 +23,7 @@ import {
 } from "../../../ui";
 import { isCompact } from "../../../app/platform/form-factor";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
+import { OwnersLine } from "../owners-line";
 import { boardPrefs, updateBoardPrefs } from "../prefs";
 import { chooseReaderHostId, type ReaderHost } from "./host";
 import {
@@ -63,6 +64,7 @@ function SourcesDialog(props: { onClose: () => void }) {
   const core = useCore();
   const model = new SourcesModel();
   const reads = signal<Record<string, BoardMineResponse>>({});
+  const owners = signal<readonly string[] | undefined>(undefined);
   const project = signal<ProjectSummary | null>(null);
   const projectError = signal<{ ref: string; message: string } | null>(null);
   const retryTick = signal(0);
@@ -117,6 +119,7 @@ function SourcesDialog(props: { onClose: () => void }) {
       if (generation === gen) generation++;
     });
     reads.set({});
+    owners.set(undefined);
     project.set(null);
     projectError.set(null);
     model.beginLoad();
@@ -130,6 +133,7 @@ function SourcesDialog(props: { onClose: () => void }) {
         const response = await boardApi(host).sources();
         if (gen !== generation) return;
         model.seed(response);
+        owners.set(response.owners);
         const shown = response.project ?? response.suggested;
         if (shown) void loadProject(host, shown, gen);
       } catch (error) {
@@ -231,6 +235,7 @@ function SourcesDialog(props: { onClose: () => void }) {
           </If>
           <If when={model.loaded() && !model.outdated()}>
             <>
+              <OwnersLine owners={owners()} class="ml-1.5" testID="sources-owners" />
               <View class="gap-2" testID="sources-project-group">
                 <SectionHeader
                   title="Project"

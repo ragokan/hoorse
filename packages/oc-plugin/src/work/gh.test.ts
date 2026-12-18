@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ghStatus, resolveRef, runGh } from "./gh.js";
@@ -30,6 +30,35 @@ test("runGh returns stdout on success and records its arguments", async () => {
   const fake = useFake({ "api repos/x/y": { stdout: '{"ok":true}\n' } });
   expect(await runGh(["api", "repos/x/y"])).toEqual({ ok: true, value: '{"ok":true}\n' });
   expect(fake.calls()).toEqual([["api", "repos/x/y"]]);
+});
+
+test("runGh's env reaches the child over its fixed variables and nothing else", async () => {
+  // A gh that prints a hash of GH_TOKEN, never the token, and the pager it was told to use.
+  const script = join(dir, "env-gh.mjs");
+  await Bun.write(
+    script,
+    'import { createHash } from "node:crypto";\nconsole.log(createHash("sha256").update(process.env.GH_TOKEN ?? "").digest("hex"), process.env.GH_PAGER);\n',
+  );
+  const bin = join(dir, "bin");
+  await mkdir(bin, { recursive: true });
+  await Bun.write(join(bin, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+  await chmod(join(bin, "gh"), 0o755);
+  process.env.PATH = `${bin}:${savedPath}`;
+  const sha = (value: string) => new Bun.CryptoHasher("sha256").update(value).digest("hex");
+  const saved = process.env.GH_TOKEN;
+  delete process.env.GH_TOKEN;
+  try {
+    const bare = await runGh(["api", "user"]);
+    expect(bare).toEqual({ ok: true, value: `${sha("")} cat\n` });
+    const given = await runGh(["api", "user"], { env: { GH_TOKEN: "ghp_fake_board_token" } });
+    expect(given).toEqual({ ok: true, value: `${sha("ghp_fake_board_token")} cat\n` });
+    // Over the fixed variables, and for that child only.
+    const over = await runGh(["api", "user"], { env: { GH_PAGER: "less" } });
+    expect(over).toEqual({ ok: true, value: `${sha("")} less\n` });
+    expect(process.env.GH_TOKEN).toBeUndefined();
+  } finally {
+    if (saved !== undefined) process.env.GH_TOKEN = saved;
+  }
 });
 
 test("runGh keeps the body gh printed before a non-zero exit, and only then", async () => {

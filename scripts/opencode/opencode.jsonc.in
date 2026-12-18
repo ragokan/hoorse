@@ -22,7 +22,10 @@
         "ccProxyRoot": "{home}/.cc-proxy",
         "ccProxyPath": "{home}/.local/bin/cc-proxy",
         "ccProxyUrl": "http://127.0.0.1:7474",
-        "ccProxyHelperHome": "{home}/.cc-proxy/helper"
+        "ccProxyHelperHome": "{home}/.cc-proxy/helper",
+        "boardEnvFile": "{home}/.config/hoorse/.env",
+        "boardTokenKey": "HOORSE_BOARD_GITHUB_TOKEN",
+        "boardOwnersKey": "HOORSE_BOARD_OWNERS"
       }
     }
   ],

@@ -420,11 +420,20 @@ export interface BoardGh {
    * Every call: its operation name (`BoardMine`, `BoardProject`, `BoardCards`, …, `auth`), its variables, and
    * whether it came over HTTP to the fake GitHub or as a `gh` run.
    */
-  calls(): { op: string; vars: Record<string, string>; query: string; via: "http" | "gh" }[];
+  calls(): {
+    op: string;
+    vars: Record<string, string>;
+    query: string;
+    via: "http" | "gh";
+    /** SHA-256 of the `GH_TOKEN` the call ran with (a `gh` run only), never the token. */
+    tokenHash?: string;
+  }[];
   /** The operations only, in order. */
   ops(): string[];
   /** How many times `gh auth token` ran. */
   tokenReads(): number;
+  /** How many requests the fake GitHub refused (401): a token it doesn't accept. */
+  refusals(): number;
   /** Stop the fake GitHub. */
   stop(): void;
 }
@@ -451,7 +460,8 @@ if (args[0] === "auth" && args[1] === "token") {
   process.exit(0);
 }
 const op = args[0] === "auth" ? "auth" : (/^(?:query|mutation)\s+(\w+)/.exec(query) ?? [])[1] ?? "other";
-appendFileSync(callsFile, JSON.stringify({ op, vars, query, via: process.env.BOARD_GH_VIA ?? "gh" }) + "\n");
+const tokenHash = process.env.GH_TOKEN ? new Bun.CryptoHasher("sha256").update(process.env.GH_TOKEN).digest("hex") : undefined;
+appendFileSync(callsFile, JSON.stringify({ op, vars, query, via: process.env.BOARD_GH_VIA ?? "gh", tokenHash }) + "\n");
 const out = async (body, code = 0) => { await new Promise((done) => process.stdout.write(JSON.stringify(body), done)); process.exit(code); };
 const fail = (stderr) => { process.stderr.write(stderr + "\n"); process.exit(1); };
 if (op === "auth") { if (auth === "signed-out") fail("You are not logged in to github.com. Run gh auth login"); process.stdout.write("ok\n"); process.exit(0); }
@@ -464,7 +474,12 @@ const login = data.login ?? "octo";
 const viewer = { login, id: "U_viewer" };
 if (op === "BoardMine" || op === "BoardSuggest") {
   const result = { viewer };
-  for (const m of query.matchAll(/(\w+): search\(/g)) result[m[1]] = { nodes: data.mine?.[m[1]] ?? [] };
+  // The fake search honours user: qualifiers: an item passes when its repository's owner is any of them.
+  for (const m of query.matchAll(/(\w+): search\(type: ISSUE, first: \d+, query: ("(?:[^"\\]|\\.)*")/g)) {
+    const owners = [...JSON.parse(m[2]).matchAll(/(?:^|\s)user:(\S+)/g)].map((entry) => entry[1].toLowerCase());
+    const nodes = data.mine?.[m[1]] ?? [];
+    result[m[1]] = { nodes: owners.length === 0 ? nodes : nodes.filter((node) => owners.includes(String(node.repository?.nameWithOwner ?? "").split("/")[0].toLowerCase())) };
+  }
   await out({ data: result });
 }
 if (op === "BoardProject") {
@@ -541,14 +556,17 @@ export function installBoardGh(
   );
   chmodSync(gh, 0o755);
   const auth = options.auth ?? "ok";
+  let refused = 0;
   // The fake GitHub: GraphQL over HTTP, answered by the same script as a `gh api graphql` run would be.
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
       const token = (JSON.parse(readFileSync(dataFile, "utf8")) as BoardGhData).token ?? "gho_fake";
-      if (request.headers.get("authorization") !== `bearer ${token}`)
+      if (request.headers.get("authorization") !== `bearer ${token}`) {
+        refused++;
         return Response.json({ message: "Bad credentials" }, { status: 401 });
+      }
       const body = (await request.json()) as { query: string; variables?: Record<string, unknown> };
       const args = ["api", "graphql", "-f", `query=${body.query}`];
       for (const [name, value] of Object.entries(body.variables ?? {}))
@@ -597,6 +615,7 @@ export function installBoardGh(
         return 0;
       }
     },
+    refusals: () => refused,
     stop: () => void server.stop(true),
   };
 }

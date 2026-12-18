@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { clearWorkCache } from "../work/cache";
 import { resetProjectScope } from "../work/graphql";
 import { boardDeps, fakeGhHarness, issueNode, prNode } from "./fixtures";
+import { boardSettings, cleanupBoardSettings } from "./settings-fixture";
 import { pickProject, suggestProject, SUGGEST_CACHE_MS } from "./suggest";
 
 const harness = fakeGhHarness();
@@ -9,7 +10,10 @@ beforeEach(() => {
   clearWorkCache();
   resetProjectScope();
 });
-afterEach(() => harness.cleanup());
+afterEach(async () => {
+  await cleanupBoardSettings();
+  await harness.cleanup();
+});
 
 const use = (projects: string[], updated = 0) => ({ projects, updated });
 
@@ -104,4 +108,74 @@ test("items on no project, a token that can't read projects, or a failed read, s
   expect(await suggestProject(boardDeps())).toBeNull();
   gh.set({ mine, down: true });
   expect(await suggestProject(boardDeps())).toBeNull();
+});
+
+test("a project of an owner that isn't listed is never picked", () => {
+  const uses = [
+    use(["harbor/projects/1"], 5),
+    use(["harbor/projects/1"], 5),
+    use(["northwind/projects/2"], 1),
+  ];
+  expect(pickProject(uses)).toBe("harbor/projects/1");
+  expect(pickProject(uses, [])).toBe("harbor/projects/1");
+  expect(pickProject(uses, ["northwind"])).toBe("northwind/projects/2");
+  expect(pickProject(uses, ["Northwind", "aurora"])).toBe("northwind/projects/2");
+  expect(pickProject(uses, ["aurora"])).toBeNull();
+});
+
+test("with owners set the suggestion is searched under them, and a harbor project isn't suggested", async () => {
+  const gh = await harness.install({
+    mine: {
+      assigned: [
+        issueNode({
+          number: 1,
+          repo: "northwind/web",
+          projects: [{ project: "northwind/projects/2" }],
+        }),
+        issueNode({ number: 2, repo: "harbor/api", projects: [{ project: "harbor/projects/1" }] }),
+        // The most items, in a listed owner's repositories, but on another owner's project.
+        issueNode({
+          number: 3,
+          repo: "northwind/web",
+          projects: [{ project: "harbor/projects/1" }],
+        }),
+        issueNode({
+          number: 4,
+          repo: "northwind/web",
+          projects: [{ project: "harbor/projects/1" }],
+        }),
+      ],
+    },
+  });
+  expect(await suggestProject(boardDeps())).toBe("harbor/projects/1");
+  await boardSettings("BOARD_OWNERS=northwind\n");
+  expect(await suggestProject(boardDeps())).toBe("northwind/projects/2");
+  // The search carries the qualifier; the first read didn't.
+  const [before, after] = gh.calls().map((call) => call.query);
+  expect(before).not.toContain("user:");
+  expect(after!.match(/ user:northwind"/g)).toHaveLength(2);
+});
+
+test("the suggestion is kept per owners: a changed list is read again", async () => {
+  const gh = await harness.install({
+    mine: {
+      assigned: [
+        issueNode({
+          number: 1,
+          repo: "northwind/web",
+          projects: [{ project: "northwind/projects/2" }],
+        }),
+        issueNode({ number: 2, repo: "harbor/api", projects: [{ project: "harbor/projects/1" }] }),
+        issueNode({ number: 3, repo: "harbor/api", projects: [{ project: "harbor/projects/1" }] }),
+      ],
+    },
+  });
+  const settings = await boardSettings("BOARD_OWNERS=northwind\n");
+  const deps = boardDeps({ now: () => settings.clock.t });
+  expect(await suggestProject(deps)).toBe("northwind/projects/2");
+  await suggestProject(deps);
+  expect(gh.ops()).toHaveLength(1);
+  await settings.change("BOARD_OWNERS=harbor\n");
+  expect(await suggestProject(deps)).toBe("harbor/projects/1");
+  expect(gh.ops()).toHaveLength(2);
 });

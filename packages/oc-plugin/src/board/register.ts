@@ -5,22 +5,18 @@ import type { Plugin } from "@opencode/plugin";
 import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/promise/rpc";
 import type { RpcContribution } from "../index";
 import { OwnServiceError } from "../runtime/own-service";
-import { workCache, type WorkCache } from "../work/cache";
-import { ghStatus, type GhFailure } from "../work/gh";
-import { folderRepos, type FolderRepos } from "../work/search";
 import { applyWorkOps } from "../work/writer";
-import type { BoardDeps } from "./deps";
+import { createBoardDeps, type BoardDepsOptions } from "./deps";
 import { BoardPolicyError } from "./errors";
+import { configureBoardEnv } from "./env";
 import { readFolders } from "./folders";
-import { knownGhStatus } from "./gql";
 import { readItem } from "./item";
 import { linkItem, type WriteWork } from "./link";
 import { readMine } from "./mine-read";
 import { readProject } from "./project";
+import { boardRefreshRunning } from "./refresh";
 import { boardMethods } from "./rpc";
-import { createReader, KEPT_SLOTS } from "./reader";
 import { getSources, setSources, storedSources } from "./sources";
-import { BOARD } from "./shared";
 import type {
   BoardAssign,
   BoardFoldersRequest,
@@ -31,15 +27,10 @@ import type {
   BoardSourcesSetRequest,
   BoardStatusSet,
   BoardSubscribe,
-  GhStatus,
 } from "./shared";
 import { assignToMe, setStatus, subscribeTo } from "./writes";
 
-export interface BoardRpcOptions {
-  ghStatus?: (signal?: AbortSignal) => Promise<GhStatus>;
-  now?: () => number;
-  cache?: WorkCache;
-  folderRepos?: FolderRepos;
+export interface BoardRpcOptions extends BoardDepsOptions {
   writeWork?: WriteWork;
 }
 
@@ -49,30 +40,13 @@ type PolicyContext = RpcCallContext<{
   errors: (typeof boardMethods)["board.mine"]["errors"];
 }>;
 
-const failuresKey = Symbol.for("opencode-improved.board.failures.v1");
-const globals = globalThis as typeof globalThis & { [failuresKey]?: Map<string, GhFailure> };
-
 export function createBoardRpc(
   ctx: Plugin.Context,
   options: BoardRpcOptions = {},
 ): RpcContribution {
-  const cache = options.cache ?? workCache();
-  // Every Location registers this area; the reason a read failed is remembered for all of them.
-  const failures = (globals[failuresKey] ??= new Map());
-  const deps: BoardDeps = {
-    // Known once it has answered, and across a restart: a read doesn't wait on `gh auth status` (0.7 s).
-    ghStatus: options.ghStatus ?? knownGhStatus(ghStatus, ctx.storage),
-    now: options.now ?? Date.now,
-    // A view polling once a minute gets the last reading at once and a new one behind it.
-    // The last reading of the project and of My work outlives a restart, in plugin storage.
-    reader: createReader(cache, failures, {
-      now: options.now,
-      reuseMs: BOARD.pollMs,
-      keep: { storage: ctx.storage, slots: KEPT_SLOTS },
-    }),
-    cache,
-    folderRepos: options.folderRepos ?? folderRepos(),
-  };
+  // The plugin options may name a settings file with the user's GitHub token (board/env.ts).
+  configureBoardEnv(ctx.options);
+  const deps = createBoardDeps(ctx, options);
   const writeWork: WriteWork =
     options.writeWork ??
     ((sessionID, ops, signal) => applyWorkOps(sessionID, ops, signal, ctx.storage));
@@ -109,7 +83,12 @@ export function createBoardRpc(
       policy(context, () => readItem(deps, input as BoardItemRequest, context.signal)),
     "board.folders": (input, context) =>
       policy(context, () => readFolders(deps, input as BoardFoldersRequest, context.signal)),
-    "board.sources.get": (_input, context) => policy(context, () => getSources(deps, ctx.storage)),
+    "board.sources.get": (_input, context) =>
+      policy(context, async () => ({
+        ...(await getSources(deps, ctx.storage)),
+        // Devices look for the host that keeps the Board fresh (the one that runs the background refresh).
+        ...(boardRefreshRunning() ? { refresh: true } : {}),
+      })),
     "board.sources.set": (input, context) =>
       policy(context, () => setSources(deps, ctx.storage, input as BoardSourcesSetRequest)),
     "board.status.set": (input, context) =>

@@ -260,6 +260,8 @@ const sources = {
     project: nullableText,
     suggested: nullableText,
     mine: minePolicy,
+    owners: { type: "array", maxItems: BOARD.ownersMax, items: name },
+    refresh: { type: "boolean" },
   },
 } as const;
 

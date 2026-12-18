@@ -3,11 +3,13 @@ import { isRecord } from "../shared/record";
 import type { GhFailure, GhOk } from "../work/gh";
 import { isProjectScopeError } from "../work/graphql";
 import type { BoardDeps } from "./deps";
+import { boardOwners, ownersKeyPart } from "./env";
 import { errorText, ghOf, graphql, type GraphAnswer } from "./gql";
 import { parseDraft, parseItem, projectKeyOf, text } from "./parse";
 import { cardsQuery, projectQuery } from "./query";
 import {
   BOARD,
+  boardOwnerAllowed,
   type BoardColumn,
   type BoardDraft,
   type BoardItem,
@@ -193,12 +195,13 @@ function cardReader(login: () => string, signal: AbortSignal) {
 async function loadProject(
   deps: BoardDeps,
   project: { owner: string; number: number },
+  owners: readonly string[] | undefined,
 ): Promise<Loaded> {
   // A page that fails stops the cards already asked for.
   const stop = new AbortController();
   const signal = AbortSignal.any([AbortSignal.timeout(READ_BUDGET_MS), stop.signal]);
   try {
-    return await readPages(deps, project, signal);
+    return await readPages(deps, project, owners, signal);
   } finally {
     stop.abort();
   }
@@ -207,6 +210,7 @@ async function loadProject(
 async function readPages(
   deps: BoardDeps,
   project: { owner: string; number: number },
+  owners: readonly string[] | undefined,
   signal: AbortSignal,
 ): Promise<Loaded> {
   const entries: { id: string; option: string | null }[] = [];
@@ -248,9 +252,17 @@ async function readPages(
   }
   const read = await cards.done();
   if (!read.ok) return read;
+  // A project's items can't be searched by owner: the cards of other owners' repositories are dropped here,
+  // drafts stay, and the project's total is GitHub's less what was dropped.
+  let dropped = 0;
   const items = entries.flatMap((entry) => {
     const item = read.value.get(entry.id);
-    return item ? [{ ...entry, item }] : [];
+    if (!item) return [];
+    if (!boardOwnerAllowed(owners, item.kind === "draft" ? null : item.repo)) {
+      dropped++;
+      return [];
+    }
+    return [{ ...entry, item }];
   });
   return {
     ok: true,
@@ -261,7 +273,7 @@ async function readPages(
       info: found.info,
       options: found.options,
       items,
-      total,
+      total: Math.max(0, total - dropped),
       truncated,
     },
   };
@@ -310,8 +322,37 @@ function slice(
   return { columns, items };
 }
 
-export function projectKey(project: string): string {
-  return `board:project:${project.toLowerCase()}`;
+/** The reading's key: the project and, when set, the owners it was read under. */
+export function projectKey(project: string, owners?: readonly string[]): string {
+  return `board:project:${project.toLowerCase()}${ownersKeyPart(owners)}`;
+}
+
+/** The project of a key `projectKey` made, as `owner/projects/N`; undefined for any other key. */
+export function parseProjectKey(key: string): string | undefined {
+  const prefix = "board:project:";
+  // The owners the reading was read under are the key's last part.
+  const project = key.startsWith(prefix)
+    ? (key.slice(prefix.length).split(":owners=")[0] ?? "")
+    : "";
+  return parseProject(project) ? project : undefined;
+}
+
+/**
+ * The background refresh's read of a project: now, whatever is cached, joining a read already running, and not
+ * an ask, under the owners the host is limited to now. Undefined when `project` isn't a project or is another
+ * owner's (which reads as unset).
+ */
+export async function refreshProject(deps: BoardDeps, project: string) {
+  const parsed = parseProject(project);
+  if (!parsed) return undefined;
+  const owners = await boardOwners();
+  if (!boardOwnerAllowed(owners, `${parsed.owner}/projects/${parsed.number}`)) return undefined;
+  return deps.reader.read(
+    projectKey(project, owners),
+    BOARD.cacheMs,
+    () => loadProject(deps, parsed, owners),
+    { keep: isProjectReading, fresh: true },
+  );
 }
 
 const empty = () => ({ columns: [], items: [], total: 0, truncated: false });
@@ -339,10 +380,14 @@ export async function readProject(
       ...empty(),
       error: "That is not a GitHub project (owner/projects/number)",
     };
+  const owners = await boardOwners();
+  // Another owner's project reads as unset.
+  if (!boardOwnerAllowed(owners, `${parsed.owner}/projects/${parsed.number}`))
+    return { gh, ...base, ...empty(), error: "Not in the Board's owners" };
   const read = await deps.reader.read(
-    projectKey(request.project),
+    projectKey(request.project, owners),
     BOARD.cacheMs,
-    () => loadProject(deps, parsed),
+    () => loadProject(deps, parsed, owners),
     { reuse: true, keep: isProjectReading },
   );
   if (!read.ok) return { gh: ghOf(read.failure), ...base, ...empty(), error: read.failure.message };

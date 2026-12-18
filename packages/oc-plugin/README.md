@@ -544,9 +544,10 @@ has none of them.
 
 The Board reads the user's GitHub work with the host's `gh` and writes three things back. Its RPCs are all
 `opencode-improved` methods on the control folder; the code is `src/board/` and its types, shared with the app, are
-`hoorse-oc-plugin/board` (`board/shared.ts`). Its GraphQL goes over HTTP with `gh auth token`'s token, held in memory
-only, and through `gh api graphql` when that can't carry it. It reuses the Work card's `gh` runner, query text and
-cache and imports nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
+`hoorse-oc-plugin/board` (`board/shared.ts`). Its GraphQL goes over HTTP with the token of a settings file the
+plugin options name ([below](#the-boards-token-and-owners)) or else `gh auth token`'s, held in memory only, and through
+`gh api graphql` when that can't carry it. It reuses the Work card's `gh` runner, query text and cache and imports
+nothing from Hoorse. See [the Board](../../docs/board.md#data) for what is read, cached and stored.
 
 | Method              | Permission       | Answers                                                                                                                                      |
 | ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -575,6 +576,58 @@ was a 10 second call and a 502. A card has check counts and a closing pull reque
 the item page has the full list. Sources are in plugin storage under `board/sources/v1` and are written under a lock
 with the `rev` the caller read. `board.link` writes through the Work card's writer, so it counts toward the record's
 50 links.
+
+### The Board's token and owners
+
+Three options name a dotenv file and the two keys the plugin reads from it. With none of them, the Board reads with
+`gh`'s own token, as it always did.
+
+| Option           | Default | Purpose                                                                            |
+| ---------------- | ------- | ---------------------------------------------------------------------------------- |
+| `boardEnvFile`   | unset   | Absolute path of the file, or `~/` followed by a path under the OS home directory. |
+| `boardTokenKey`  | unset   | The key in the file that holds a GitHub token.                                     |
+| `boardOwnersKey` | unset   | The key that holds the owners the Board is limited to.                             |
+
+Each key is a name (`[A-Za-z_][A-Za-z0-9_]*`), and either may be left out. An invalid option is logged once as
+`board.env_options_invalid` (the option names, never their values) and ignored.
+
+The plugin reads the file on the first Board call and again when its modification time or size changes, looking at
+most once a minute, so an edit needs no restart. Lines are `KEY=value`, with an optional `export `, quotes stripped
+and `#` comments; the first line for a key wins, and a key nobody asked for is never held. A missing file or key is no
+setting, not an error.
+
+Every Board call to GitHub tries, in order:
+
+1. **The file's token,** over HTTP as `Authorization: bearer`. It is skipped when `GH_HOST` names another host (the
+   token is for github.com), and after GitHub refused it, until the file changes (`board.token_rejected`, with no
+   value).
+2. **`gh auth token`'s token,** over HTTP, as before. A refusal here is `signed-out`.
+3. **`gh api graphql`,** when HTTP can't be reached: with the file's token in `GH_TOKEN` for that child only (`gh`
+   prefers it to its keyring), else with `gh`'s own auth.
+
+While the file's token is in use the Board's `gh` status is `ok` with no `gh auth status`, and `gh` needn't be
+installed. The token's scopes decide what the Status picker and the Project view can do. `board.token_source`
+(`file` or `gh`) is logged each time the source changes, only on a host that has the options.
+
+**Owners.** The key named by `boardOwnersKey` holds a comma-separated list of GitHub users or organizations, trimmed,
+lower-cased and de-duplicated; an entry that isn't a GitHub login, or comes after the first ten, is dropped and
+counted in one `board.owners_invalid` line. Unset, every read is as it was. Set, the Board reads only their items, in
+the plugin and on every read, so every device gets it:
+
+- My work's six searches and the project suggestion end in a `user:<owner>` qualifier for each owner. GitHub matches
+  users and organizations alike, several combine as OR, and the cost is the same, so GitHub does the filtering.
+- A project's cards from repositories of other owners are dropped after the read (drafts stay), and its counts and
+  `total` follow. A project of another owner reads as unset: `board.project` answers `Not in the Board's owners`, and
+  `board.sources.get` answers no `project` and a suggestion from the listed owners. The saved value stays stored.
+- `board.sources.get` answers `owners`. The owners are part of every cache key and kept reading, so a reading made
+  under one list is never answered under another. An edit shows on the next read after the file is looked at.
+- An item opened directly (`board.item`) isn't filtered. A single owner that doesn't exist returns nothing, without an
+  error, which is why the app shows the list.
+
+**Why a file.** OpenCode's environment is inherited by every shell an agent runs, so a token there could be read
+with `env`. The plugin holds the token in memory only: never in a process environment, a log line, an answer, an error
+(its text is cleaned of it) or storage. Only Board calls use it; the Work card, its watches and the composer's `#`
+search keep `gh`'s own auth.
 
 ## Delegation tools
 
@@ -874,3 +927,11 @@ call exported **`hasPendingPoolAdmission(ctx, sessionID)`** from
 a native row exists, excluding cancelled/released intents. The existing
 `hasPoolRecovery(ctx, sessionID)` also covers later completion holds and remains used
 by successful-child cleanup; neither check adds polling or performs a native read.
+
+**Background refresh.** The plugin option `boardRefresh: true` (off when absent) makes the service that owns the
+OpenCode process read again, every 5 minutes after a first pass 30 seconds after it starts, the readings of My work and
+the saved project that a device asked for in the last 7 days, so the Board opens from a reading at most a few minutes
+old. A slot read in the last 4 minutes is skipped. A rate limit waits until GitHub's reset, any other failure 10, 20, 40
+and then 60 minutes. The loop lives as long as the process, not a Location (OpenCode unloads an idle Location after
+`location_idle_timeout`); it starts with the first request after a restart. `board.sources.get` answers
+`refresh: true` while it runs.

@@ -4,9 +4,11 @@ import { isRecord } from "../shared/record";
 import { locked } from "../runtime/locks";
 import type { WorkStorage } from "../work/writer";
 import type { BoardDeps } from "./deps";
+import { boardOwners } from "./env";
 import { BoardPolicyError } from "./errors";
 import { parseProject } from "./project";
 import {
+  boardOwnerAllowed,
   DEFAULT_BOARD_SOURCES,
   type BoardSources,
   type BoardSourcesResponse,
@@ -47,13 +49,24 @@ export async function storedSources(storage: SourcesStorage): Promise<BoardSourc
   return readSources(await storage.get(SOURCES_KEY));
 }
 
-/** `board.sources.get`: the stored sources, with the suggested project while none is saved (else null). */
+/**
+ * `board.sources.get`: the stored sources, with the suggested project while none is saved (else null) and the
+ * owners the Board is limited to when set. A saved project of another owner reads as unset, and stays stored:
+ * the suggestion, from the listed owners, shows instead until the owners change.
+ */
 export async function getSources(
   deps: BoardDeps,
   storage: SourcesStorage,
 ): Promise<BoardSourcesResponse> {
   const stored = await storedSources(storage);
-  return { ...stored, suggested: stored.project === null ? await suggestProject(deps) : null };
+  const owners = await boardOwners();
+  const project = boardOwnerAllowed(owners, stored.project) ? stored.project : null;
+  return {
+    ...stored,
+    project,
+    suggested: project === null ? await suggestProject(deps) : null,
+    ...(owners ? { owners } : {}),
+  };
 }
 
 /** `board.sources.set`: refused with `stale_rev` unless `rev` is the revision stored now. */

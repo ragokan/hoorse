@@ -17,6 +17,8 @@ export const BOARD = {
   cacheMs: 55_000,
   navPollMs: 300_000,
   searchFirst: 50,
+  /** At most this many owners limit the Board (the settings file's owners; `boardOwnerAllowed`). */
+  ownersMax: 10,
   projectPage: 100,
   projectMaxItems: 1000,
   columnFirst: 50,
@@ -24,6 +26,15 @@ export const BOARD = {
   bodyMaxBytes: 64 * 1024,
   checksFirst: 100,
   maxFolders: 64,
+  /** The background refresh (opt-in per host, §1.18): a pass this long after the last one ends, the first this long after start. */
+  refreshMs: 300_000,
+  refreshFirstMs: 30_000,
+  /** A reading read this recently (by a view's poll or an earlier pass) is not read again. */
+  refreshSkipMs: 240_000,
+  /** A reading no device asked for this long is no longer refreshed. */
+  refreshAskedMs: 7 * 86_400_000,
+  /** The longest the refresh waits after a failure or a rate limit. */
+  refreshBackoffMaxMs: 3_600_000,
 } as const;
 
 /** A GitHub issue or pull request as the Board shows it. `ref` is canonical `owner/repo#123`. */
@@ -213,6 +224,27 @@ export interface BoardFoldersResponse {
   >;
 }
 
+/**
+ * Whether an item in `repo` ("owner/name", or a project's "owner/projects/N") shows on the Board: when no owners are
+ * set, when there is no repository (a draft), or when the repository's owner (before the first "/", any case) is
+ * listed. One rule for the plugin and the app.
+ */
+export function boardOwnerAllowed(
+  owners: readonly string[] | undefined,
+  repo: string | null | undefined,
+): boolean {
+  if (owners === undefined || owners.length === 0 || repo === null || repo === undefined)
+    return true;
+  const slash = repo.indexOf("/");
+  const owner = (slash < 0 ? repo : repo.slice(0, slash)).toLowerCase();
+  return owners.some((listed) => listed.toLowerCase() === owner);
+}
+
+/** The search qualifiers that limit a GitHub search to the owners: " user:a user:b", or "" when none are set. */
+export function boardOwnerQualifier(owners: readonly string[] | undefined): string {
+  return (owners ?? []).map((owner) => ` user:${owner}`).join("");
+}
+
 /** The Board's sources, stored on the host (plugin storage `board/sources/v1`), so every device sees the same Board. */
 export interface BoardSources {
   v: 1;
@@ -232,11 +264,18 @@ export const DEFAULT_BOARD_SOURCES: BoardSources = {
 /** `board.sources.get`'s and `board.sources.set`'s answer. */
 export interface BoardSourcesResponse extends BoardSources {
   /**
+   * The GitHub owners (users or organizations) the host limits the Board to, lower-cased, from its settings file. Only
+   * their items are read: `boardOwnerAllowed`. Absent when none are set, and from an older plugin.
+   */
+  owners?: string[];
+  /**
    * With no saved `project`: the project the viewer's open assigned or authored items are on most often ("owner/projects/N"),
    * which the Project view shows and the Sources sheet marks "suggested" until it's saved. Null when a project is saved, or
    * none is found.
    */
   suggested: string | null;
+  /** True while this host's plugin keeps the Board's readings fresh in the background (its `boardRefresh` option); absent otherwise. */
+  refresh?: boolean;
 }
 /** `board.sources.set`'s input: refused `stale_rev` when `rev` isn't the stored one. */
 export interface BoardSourcesSetRequest {

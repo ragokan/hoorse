@@ -73,3 +73,24 @@ test("06 Phone: the drawer with Board and its count", async () => {
   await app.wait(500);
   await shot(app, "06-phone-drawer");
 });
+test("07 Mac: My work empty, the host limits the Board to an owner with none of the items", async () => {
+  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, { owners: ["harbor"] }) });
+  await app.waitFor("id:board-mine-owners", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "07-mac-my-work-owners-empty");
+});
+
+test("08 Phone: My work empty, the host limits the Board to an owner with none of the items", async () => {
+  using app = await open(ENTRY, { ...PHONE, storage: storage(BOARD, { owners: ["harbor"] }) });
+  await app.waitFor("id:board-mine-owners", { timeout: 20_000 });
+  await app.waitFor("id:launch-cover", { state: "gone", timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "08-phone-my-work-owners-empty");
+});
+
+test("09 Mac: My work with the owners set to northwind: the same list, no line", async () => {
+  using app = await open(ENTRY, { ...MAC, storage: storage(BOARD, { owners: ["northwind"] }) });
+  await app.waitFor("id:board-today", { timeout: 20_000 });
+  await app.wait(400);
+  await shot(app, "09-mac-my-work-owners-northwind");
+});
