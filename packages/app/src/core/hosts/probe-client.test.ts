@@ -171,7 +171,7 @@ function expectedHello() {
     protocolVersion: 2,
     auth: { kind: "password", password: PASSWORD },
     // APP_VERSION's value (hosts/connection.ts:106), pinned, not imported.
-    appVersion: "nsh-0.1.0",
+    appVersion: "nsh-0.1.1",
     check: true,
   };
 }

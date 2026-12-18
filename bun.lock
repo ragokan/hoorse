@@ -16,22 +16,22 @@
     },
     "packages/cli": {
       "name": "@hoorse/cli",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bin": {
         "hoorse": "bin/hoorse",
       },
       "dependencies": {
-        "@hoorse/client": "0.1.0",
-        "@hoorse/protocol": "0.1.0",
-        "@hoorse/server": "0.1.0",
+        "@hoorse/client": "0.1.1",
+        "@hoorse/protocol": "0.1.1",
+        "@hoorse/server": "0.1.1",
         "commander": "^15.1.0",
       },
     },
     "packages/client": {
       "name": "@hoorse/client",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
-        "@hoorse/protocol": "0.1.0",
+        "@hoorse/protocol": "0.1.1",
         "@noble/ciphers": "2.4.0",
         "@noble/curves": "2.4.0",
         "@noble/hashes": "^2.4.0",
@@ -62,7 +62,7 @@
     },
     "packages/protocol": {
       "name": "@hoorse/protocol",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "arktype": "3.0.5",
         "hoorse-oc-plugin": "workspace:*",
@@ -73,10 +73,10 @@
     },
     "packages/server": {
       "name": "@hoorse/server",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
-        "@hoorse/client": "0.1.0",
-        "@hoorse/protocol": "0.1.0",
+        "@hoorse/client": "0.1.1",
+        "@hoorse/protocol": "0.1.1",
         "arktype": "3.0.5",
         "hoorse-oc-plugin": "workspace:*",
       },
