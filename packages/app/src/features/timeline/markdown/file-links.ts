@@ -324,6 +324,8 @@ function normalizePathForCompare(value: string): string {
 
 // ---- recognition ----
 
+const HTML_CODE = /<code\b[^>]*>([^<]*)<\/code\s*>/gi;
+
 /**
  * The code spans of a text that link (`collectInlineCodePaths`): candidates between consecutive backtick runs
  * of equal length, kept when they name a file (of the folder, or absolute) rather than something external, or a
@@ -337,16 +339,20 @@ export function collectInlineCodePaths(
   sessionIDs?: ReadonlySet<string>,
 ): ReadonlySet<string> {
   const paths = new Set<string>();
-  if (!source.includes("`")) return paths;
+  const values: string[] = [];
   const previousEnds = new Map<number, number>();
-  for (const match of source.matchAll(/`+/g)) {
+  for (const match of source.includes("`") ? source.matchAll(/`+/g) : []) {
     const length = match[0].length;
     const previousEnd = previousEnds.get(length);
     previousEnds.set(length, match.index! + length);
     if (previousEnd === undefined) continue;
-    let value = source.slice(previousEnd, match.index).replace(/\r\n?|\n/g, " ");
+    const value = source.slice(previousEnd, match.index).replace(/\r\n?|\n/g, " ");
     // CommonMark code spans replace line endings and strip one surrounding space.
-    if (value.startsWith(" ") && value.endsWith(" ") && /[^ ]/.test(value)) value = value.slice(1, -1);
+    values.push(value.startsWith(" ") && value.endsWith(" ") && /[^ ]/.test(value) ? value.slice(1, -1) : value);
+  }
+  // A reply's HTML `<code>` is a code span too (TextView reads its HTML).
+  if (source.includes("<")) for (const match of source.matchAll(HTML_CODE)) values.push(match[1]!);
+  for (const value of values) {
     const classification = classifyAssistantFileLink(value, { folderRoot });
     // A code span holding a known session id (or its @session: form) links to that session
     // (linkMetadata's inlineCode alternatives).
@@ -371,7 +377,7 @@ function isLinkedInlineCode(code: string, paths: ReadonlySet<string>): boolean {
 
 /** Whether a code span of the text may link (the cheap test before a parse). */
 export function mayLinkInlineCode(source: string, paths: ReadonlySet<string>): boolean {
-  return paths.size > 0 || /`\s*https?:\/\//.test(source);
+  return paths.size > 0 || /(?:`|<code\b[^>]*>)\s*https?:\/\//i.test(source);
 }
 
 

@@ -1,6 +1,6 @@
-// The text the Markdown engine reads: a reply's source adapted for TextView (its HTML turned into Markdown by
-// source.ts prepareMarkdownSource and html.ts normalizeMarkdownHtml, without the HTML blocks MD4C drops). Line
-// breaks are left as written: TextView's preserveLineBreaks keeps them (MD4C's hardSoftBreaks).
+// The text the Markdown engine reads: a reply's source as TextView reads it (its HTML mended by reply-html.ts, hidden
+// characters in code written out by hidden-code.ts). Line breaks are left as written: TextView's preserveLineBreaks
+// keeps them (MD4C's hardSoftBreaks).
 //
 // Memoised in a small cache keyed by the source text. The transcript's List recycles its cells:
 // scrolling away and back hands a cell a text it rendered before, and a one-entry memo misses on
@@ -13,7 +13,7 @@
 // by entries and by characters (a text and its source), and a text too long for a quarter of the
 // character budget is not kept.
 import { revealHiddenCode } from "./hidden-code";
-import { dropHtmlBlocks, fencedRanges, normalizeMarkdownHtml } from "./normalize-html";
+import { fencedRanges, readableHtml } from "./reply-html";
 
 /** Message sources retained for recycled cells: a screenful of rows and the pages either side of it. */
 export const ENGINE_SOURCE_CACHE_LIMIT = 128;
@@ -29,7 +29,7 @@ let hits = 0;
 let misses = 0;
 
 function preprocess(text: string): string {
-  return revealHiddenCode(dropHtmlBlocks(normalizeMarkdownHtml(text)));
+  return revealHiddenCode(readableHtml(text));
 }
 
 // Streaming only: completed blocks do not change as a reply grows, so the stable prefix (up to the
@@ -65,8 +65,7 @@ function safeStreamingBoundary(text: string, from: number): number {
     const line = text.slice(pos, nl);
     pos = nl + 1;
     // No segment starts at a `<` line, a blank line, or the (not yet known) first line after the
-    // current prefix: normalize reads a leading block/details tag at offset 0 differently from the
-    // same tag after earlier text (its paragraph-break rules), so the tail keeps that tag until a
+    // current prefix: an HTML block there may run on past it, so the tail keeps that tag until a
     // later boundary past it.
     if (line.trim() === "" && !fences.some(([start, end]) => pos > start && pos < end) && pos < text.length && text[pos] !== " " && text[pos] !== "\t" && text[pos] !== ">" && text[pos] !== "<" && text[pos] !== "\n" && !hasUnclosedSpan(text.slice(from, pos))) last = pos;
   }

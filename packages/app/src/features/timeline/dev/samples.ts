@@ -100,7 +100,9 @@ export const HTML_SAMPLE = `Inline <u>under</u> <mark>marked</mark> <sup>sup</su
 
 Converted <b>html bold</b>, <i>html italic</i>, <code>html code</code> and <a href="https://example.com">html link</a>.<!-- hidden comment -->
 
-Literal <?pi?> stays.
+Processing <?pi?>instructions go, and an <custom-tag>unknown</custom-tag> tag keeps its text.
+
+<![CDATA[ raw <data> here ]]>
 
 <h2>Html heading</h2>
 

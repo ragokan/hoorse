@@ -109,3 +109,10 @@ test("only the chosen occurrence is marked; a blank query or an occurrence past 
   expect(markDocumentOccurrence(document, " ", 0)).toEqual({ document, count: 0 });
   expect(countDocumentMatches(document, "")).toBe(0);
 });
+
+test("a mark in a closed disclosure's content opens it; one in its summary or elsewhere leaves it closed", () => {
+  const details: TextViewBlock = { type: "details", summary: [text("retry summary")], children: [paragraph(text("retry body"))] };
+  const document = doc(details, paragraph(text("retry after")));
+  const opened = (occurrence: number) => (markDocumentOccurrence(document, "retry", occurrence).document.blocks[0] as { open?: boolean }).open;
+  expect([0, 1, 2].map(opened)).toEqual([undefined, true, undefined]);
+});
