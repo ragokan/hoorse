@@ -54,12 +54,7 @@ What the controller needs of the Mac (processes, files, `kill(pid, 0)`, uptime, 
 `child_process`. Headless runs get its fake Mac (`app.fake("hoorse-local-daemon", …)`, fake.rs), never a
 real process.
 
-Modules in `local-daemon/`: `local-daemon.ts` (the controller) and `local-daemon-native.ts` (its
-bridge to the nshm and `invokeDesktopCommand`), `daemon-identity.ts`, `daemon-lock.ts`, `owner-store.ts`,
-`service-owner.ts`, `listen-guard.ts`, `user-binary.ts`, `login-shell-env.ts`, `desktop-settings*.ts`,
-`desktop-profile.ts`, `local-daemon-status.ts`, `local-daemon-reachability.ts`,
-`local-daemon-listener.ts`, `LocalDaemonSection.tsx`, `use-is-local-daemon.ts`, and `exec.ts` and `files.ts`
-over the nshm. The boot rule and the start/stop arguments are in `packages/protocol/src/local-daemon.ts`.
+`local-daemon.ts` is the controller and `local-daemon-native.ts` its bridge to the nshm and `invokeDesktopCommand`. The boot rule and the start/stop arguments are in `packages/protocol/src/local-daemon.ts`.
 Launch and quit are wired from `../index.tsx` (`installLocalDaemon`) and src/app's `lifecycle/quit.ts`.
 
 On NSH (no Node, no Electron process):
@@ -87,38 +82,16 @@ On NSH (no Node, no Electron process):
   `@hoorse:system/notifications`. The page asks for permission when it opens if nothing has been decided.
 - **Deep links** (`hoorse://`): the app shell handles them (`ShellServices` → `openSessionDeepLink`); nothing is needed here.
 
-## Verified
+## Testing
 
-- `nsh check` clean; `nsh build` (App.tsx) and the settings dev entry build.
-- The local daemon, headless over the fake Mac (no real process, file or daemon):
-  - `dev/local-daemon.test.tsx` (4, over App.tsx itself): with Run while open on and no daemon, the launch
-    alone runs `hoorse daemon start --home /Users/fake/.hoorse --timeout 60 --json` with the login shell's
-    PATH, records it, and the quit runs `hoorse daemon stop … --expected-pid P --expected-started-at T
-    --timeout 15 --json` and quits; a daemon another launcher started (Hoorse.app's record in its own
-    folder) is adopted as someone else's and never stopped; the daemon an earlier launch started is adopted
-    after a crash and stopped on quit; with the setting off nothing runs. **Regression**: with the launch
-    start or the quit stop of `installLocalDaemon` removed, the tests fail (checked both ways).
-  - `dev/system.test.tsx` (7 local daemon tests over the settings dev entry): off by default; the switch
-    starts the daemon and the quit stops it; the service's daemon with its Localhost, LAN and Tailscale rows
-    and the OpenCode section, never stopped; someone else's daemon and the launchd notice, never stopped; a
-    failed start's first line and Start; no `hoorse` binary; switched off, the app's daemon keeps running.
-  - Logic tests: `local-daemon.test.ts` (21), `owner-store` (16),
-    `desktop-settings` (31), `desktop-settings-commands` (2), `daemon-identity` (4), `daemon-lock` (4),
-    `listen-guard` (6), `service-owner` (5), `user-binary` (2), `login-shell-env` (16),
-    `local-daemon-status` (8: the app's status, reachability rows and the listener's host retry).
-  - native/hoorse-local-daemon `cargo test` (10): `execFile`'s environment, argv0, deadline, signal, output
-    limit and spawn error, files and mode 0600, and the login shell's command under the real zsh with a HOME
-    of its own.
-- `dev/system.test.tsx` (8 more): the Notifications page (granted, the sound setting, the test notification;
-  asking on open; denied, with Refresh; unsupported; undelivered) and the services (a streamed fixture turn
-  notifies once with the right id and title, and the Dock badge is set; the session on screen doesn't
-  notify; a sub-agent's completion doesn't notify).
-- `system-logic.test.ts`: badge counts, the settled rule (a working child or grandchild holds
-  its parent's attention; input and failure never wait; a parent cycle ends), notification ids, which events
-  notify, bodies.
+Run a file with `nsh test <file>` from `packages/app`; [testing](../../../../../docs/testing.md) owns the runners.
+
+- The local daemon is tested headless over the fake Mac (`app.fake("hoorse-local-daemon", …)`): no real process, file or
+  daemon. `dev/local-daemon.test.tsx` runs over App.tsx itself, so a launch start or a quit stop removed from
+  `installLocalDaemon` fails it; `dev/system.test.tsx` runs the settings entry. `cargo test` in
+  native/hoorse-local-daemon covers the nshm.
 - Tests never run real notifications (`configureNotifications`).
-- Screenshots (`--target web`, where `settings/dev/web-mac.ts` stands in for the fake Mac):
-  `artifacts/system/{local-daemon,notifications}.png`, inspected.
+- Under `--target web`, `settings/dev/web-mac.ts` stands in for the fake Mac.
 
 ## Gaps
 

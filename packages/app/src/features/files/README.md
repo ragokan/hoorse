@@ -136,52 +136,10 @@ shows: lists and expands the ancestors (and the folder itself with `expand`), cl
 files when the path is hidden, selects the row and scrolls it to the middle; an unknown path toasts "Could not
 find the entry in Files". `revealInFiles(scope, path)` (the file tab menu) records and opens the tab itself.
 
-## Verified
+## Testing
 
-- `nsh check`: no errors. `nsh build` and `nsh build src/features/files/dev/Entry.tsx -o .nsh/files-out` build.
-- Headless, one file at a time (`nsh test <file>`):
-  - `markdown-images.test.ts`, `markdown-document.test.ts`
-    (4: front matter table, the 64 KiB cap), `tree.test.ts` (3: folders first, then by name), `paths.test.ts` (3:
-    filesystem roots).
-  - `files.test.tsx` (27): tree and its saved state, toolbar without sort or new-entry controls, source with
-    its toolbar, following disk changes and deletion, the Preview | Source control and each view's scroll
-    position, HTML as source, a 2,500-line file in one Editor, a line target, Markdown over 1 MiB on Source, front
-    matter over 64 KiB, the filter (files, folders, the Git note, hidden files), the context menus with Delete
-    last and no create / rename / duplicate, Files and Git as the fixed tabs with New Side chat the only "+" item,
-    and Delete: the permanent confirm dialog with the file and folder wording, the Trash wording from a host that
-    advertises `deleteMovesToTrash`, Cancel keeps the file, confirming removes it through the fixture transport
-    and toasts, the tree drops the row and its subtree, an open tab shows "The file was deleted.", and a failed
-    delete (including a failed Trash command) shows the daemon's message and keeps the row.
-  - `files-links.test.tsx` (6): `files.reveal` (from another tab, a folder with `expand`, a path outside the
-    folder refused), the image panel, a Markdown web link and relative link, a link to a line, and a relative
-    image read from the host and drawn by the preview, with a missing one reading "Old diagram (unavailable)"
-    (fails without `renderImage`).
-  - `files-chat.test.tsx` (4): Add to chat from a row's menu, in the sheet, from a filter result, and none with no session.
-  - `files-download.test.tsx` (2): a row's Download saved (the dev entry records saves instead of writing the disk),
-    a taken name getting " (1)", none for a folder; the binary state's Download button.
-  - `files-reconnect.test.tsx` (6): Files waiting and listing by itself, loading while connecting, a listed tree
-    kept and read again (it fails with the refresh off), the "Reconnecting…" mark, a file tab waiting, the filter.
-- `nsh test --target web` screenshots, saved under `artifacts/files/` and inspected: `files.screenshots.test.tsx`
-  (01 to 08: tree, context menu, filter, source, Markdown preview and source, "+" menu, tab menu),
-- Daemon delete: `packages/server/src/server/file-explorer/service.test.ts` (permanent fallback; refuses the root, outside paths and symlink escapes; moves entries with injected macOS `/usr/bin/trash` and Linux `gio trash` runners, including a stand-in `gio` script without a shell; guards run before the command; a failed Trash command is reported and deletes nothing), `observer.test.ts` (`recheckRemoved`), `session/files/files-session.test.ts` (the response, refusals and Trash command through the handler) and `daemon-e2e/filesystem.e2e.test.ts` (delete over the socket, `server_info.deleteMovesToTrash`, Trash command failure and success; a watched file under a deleted folder reports `missing`).
-- `logic/filter-keyboard.test.ts` (4): `releaseFilterKeyboard` blurs a focused filter on native only, leaves an unfocused one
-  alone, and tolerates no field yet.
-- `dev/mobile.test.tsx` (13, headless): Android 412 × 915, iPad 834 × 1194 and 1194 × 834, Split View 375 × 1194 and
-  the Mac. Touch-sized toolbars (44 tall, 44 pt buttons; 36 and 20 on the Mac), the file's toolbar and the header's
-  file actions in the sheet (copy path reaches the clipboard; Download for the share sheet; no Finder or default app), a long press
-  selecting a row and opening its menu (no Finder or default app; Delete in the menu, 44 pt tall, and its
-  confirm sheet cancel/delete flow), a filter result opening its file in the
-  sheet, a line target scrolled to, the Markdown preview's 12 pt margins at 412 and 375, and the Mac's pointer
-  sizes with Reveal in Finder, Open in default app and a folder's Open in Zed (none of them under
-  `platform: "android"`, which failed while the gates read `process.platform`). It fails with the touch sizing or the sheet's actions
-  taken out. Not checked headless: the viewer keeping the reader's place after a drag (the first application of
-  a line target is), and `releaseFilterKeyboard` end to end (the shell unmounts the Files pane when a file opens, so
-  the field is gone either way; the function has its own test).
-- Real rendering (`dev/mobile.screens.test.tsx`, one run each on the Android emulator and the iPad simulator):
-  `artifacts/mobile/android/files-*.png` and `artifacts/mobile/ios/files-*.png`: the file in the sheet, the "…" menu,
-  a `.mjs` file coloured by the Editor (`files-native-colors.png`, Android emulator only: keywords, strings and
-  the comment have colors; `src/retry/index.mjs` is in `dev/fixture-files.ts` for it), the tree with 44 pt toolbar buttons, a row's long-press menu (Open file, Copy path, Copy relative path, Add to
-  chat: no Finder or default app) and the Markdown preview (12 pt margins on the phone, 16 pt on the iPad).
+Run a file with `nsh test <file>` from `packages/app`; [testing](../../../../../docs/testing.md) owns the runners. The suites are `files.test.tsx`, `files.entry.test.tsx`, `logic/logic.test.ts`, `state/state.test.ts` and `dev/` (`file-views*.test.tsx`, `mobile.test.tsx`, and the `*.screens` and `*.device` frame tests). The daemon's delete is tested in `packages/server/src/server/file-explorer/service.test.ts` and `daemon-e2e/filesystem.e2e.test.ts`.
+
 - Not checked by a test through `press`: the headless `press` delivers a press to the view it names wherever the position falls (the same result with the slop taken out), and no ancestor of the toolbar hears presses to aim at it from beside the button. The resolved `hitSlop` values are checked in `src/ui/controls/icon-button.test.ts`; it is NSH's documented `Button` `hitSlop`, passed through; typed and built.
 - Dev entries: `dev/Entry.tsx` runs the fixture app with extra files from `dev/fixture-files.ts`. Open a session
   route, then press ⌘L. A test plays the host app: `app.host.send("files.touch", { path, content })` (`content:

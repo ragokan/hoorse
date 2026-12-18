@@ -1,5 +1,4 @@
-// Unit tests of the pasted-session parser and lookup (logic/session-id.ts). The NSH app has no web address
-// of its own, so app-address cases pass one.
+// Unit tests of the pasted-session parser and lookup (logic/session-id.ts).
 //   nsh test src/features/palette/logic/session-id.test.ts
 import { expect, test } from "nsh/test";
 import type { SessionInfo } from "../../../core";
@@ -9,7 +8,6 @@ import {
   sameSessionIdQuery,
   sessionIdHosts,
   sessionIdNotice,
-  type AppAddress,
   type SessionIdHost,
   type SessionIdQuery,
 } from "./session-id";
@@ -18,7 +16,6 @@ import {
 const ID = "ses_dc3a145dbffep3gixHZdhNevce";
 const FIXTURE_ID = `ses_${"0123456789abcdef".repeat(2)}`;
 const LONGEST_ID = `ses_${"a".repeat(252)}`;
-const WEB: AppAddress = { protocol: "http:", host: "localhost:8081" };
 const anyHost = (sessionID: string): SessionIdQuery => ({ sessionID, serverId: null });
 
 function session(id = ID): SessionInfo {
@@ -44,12 +41,9 @@ test("takes an ID, a mention, an OpenCode link and a Hoorse link, alone in the q
   for (const [text, expected] of cases) expect(parseSessionIdQuery(text)).toEqual(expected);
 });
 
-test("the app's own address counts only where the app has one; NSH has none", () => {
-  const link = `http://localhost:8081/h/srv_one/s/${ID}`;
-  expect(parseSessionIdQuery(link, WEB)).toEqual({ sessionID: ID, serverId: "srv_one" });
-  expect(parseSessionIdQuery(`${link}?archived=1`, WEB)).toEqual({ sessionID: ID, serverId: "srv_one" });
-  expect(parseSessionIdQuery(link)).toBeNull();
-  expect(parseSessionIdQuery(`https://hoorse.example/h/srv_one/s/${ID}`, WEB)).toBeNull();
+test("a web link is not a session reference: NSH serves no pages of its own", () => {
+  expect(parseSessionIdQuery(`http://localhost:8081/h/srv_one/s/${ID}`)).toBeNull();
+  expect(parseSessionIdQuery(`https://hoorse.example/h/srv_one/s/${ID}`)).toBeNull();
 });
 
 test("refuses partial IDs, text around a reference and links the URL parser would repair", () => {

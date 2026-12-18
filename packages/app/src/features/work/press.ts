@@ -2,7 +2,7 @@
 // size and gets hit slop up to the floor (ui/controls/hit-slop.ts, as icon-button.tsx does).
 //   Contract: ~/.local/state/hoorse/work-card/INTERFACES.md §1, §9.2
 import type { Edges } from "nsh";
-import { floorSlop, rowIconHitSlop, verticalHitSlop } from "../../ui/controls/hit-slop";
+import { rowIconHitSlop, verticalHitSlop } from "../../ui/controls/hit-slop";
 import type { ControlSizing } from "../../ui/mobile/sizing";
 
 /** The dismiss ✓'s visible square: 22 pt on the desktop, 30 pt on touch. */
@@ -24,9 +24,4 @@ export function answerHitSlop(sizing: ControlSizing): Partial<Edges> {
 /** A text action's hit slop: its height reaches the floor. */
 export function actionHitSlop(sizing: ControlSizing): Partial<Edges> {
   return verticalHitSlop(ACTION_HEIGHT, sizing);
-}
-
-/** The press-area side a frame resolves to with its slop (for tests). */
-export function pressSide(frame: number, sizing: ControlSizing): number {
-  return frame + 2 * floorSlop(frame, sizing);
 }

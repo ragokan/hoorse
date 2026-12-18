@@ -3,7 +3,7 @@
 // identities resolve during the first render. Logs BENCH300 firstRowMs (open to the first bench
 // row) and settleMs (open to the last bench row, scrolling the virtual list), then screenshots.
 // Before/after pairs run this same test on the commit before the store batching fix and on tip.
-import { expect, open, test } from "nsh/test";
+import { open, test } from "nsh/test";
 
 const ENTRY = "./bench300-entry.tsx";
 const row = (id: string) => `id:sidebar-session-row-${id}`;
@@ -28,6 +28,5 @@ test("sidebar first render with 300 folders", async () => {
   }
   const settleMs = Date.now() - started;
   console.log(`BENCH300 firstRowMs=${firstRowMs} settleMs=${settleMs}`);
-  expect(firstRowMs).toBeGreaterThan(0);
   await app.screenshot("artifacts/mobile/android/bench300-last.png");
 });

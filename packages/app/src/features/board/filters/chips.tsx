@@ -5,7 +5,7 @@ import { View, type JSX } from "nsh";
 import type { BoardFacets } from "@hoorse/protocol/board";
 import { isCompact } from "../../../app";
 import { cx, Icon, Menu, MenuItem, MenuSeparator, Pressable, ScrollArea, sizingClass, UiText, verticalHitSlop } from "../../../ui";
-import { TABULAR } from "../project/tab";
+import { TABULAR } from "../../work/text";
 import { assigneeRows, labelRows, toggled, type FacetRow } from "./facet-rows";
 import { boardFilter, setBoardFilter } from "./state";
 

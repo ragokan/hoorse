@@ -3,7 +3,7 @@
 // requests each map their columns to chips.
 import { View, type JSX } from "nsh";
 import { cx, Pressable, ScrollArea, StatusDot, UiText, verticalHitSlop, type ColorToken } from "../../ui";
-import { TABULAR } from "./project/tab";
+import { TABULAR } from "../work/text";
 
 const CHIP_HEIGHT = 32;
 

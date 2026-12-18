@@ -21,10 +21,10 @@ import {
 import { isCompact } from "../../../app/platform/form-factor";
 import { BOARD_OUTDATED, boardApi, boardFailure } from "../api";
 import { OwnersLine } from "../owners-line";
+import { localMidnight } from "../mine";
 import { boardReaderHost, hostRefreshes } from "../store";
 import { DeviceGroup } from "./device-group";
 import {
-  localMidnight,
   mineCounts,
   mineHint,
   projectSummary,

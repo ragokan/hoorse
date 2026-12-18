@@ -95,8 +95,8 @@ Run from `packages/app` with `nsh test`:
   presentation, binary / too-large / empty / error diff states, repository and status errors with
   Retry, truncated discovery, hide-whitespace refetch, the pill landing on the one changed repo and
   Track C's history opening a commit diff.
-- `src/features/git/dev/changes.screens.test.tsx` — Mac frames (`nsh test --target macos`, sidebar open
-  and hidden; frames in `artifacts/git-changes/`).
+- `src/features/git/dev/changes.screens.test.tsx` — Mac frames (sidebar open and
+  hidden; frames in `artifacts/git-changes/`).
 - `src/features/git/dev/changes-phone.screens.test.tsx` — phone frames (`scripts/device-test.sh android …`;
   frames in `artifacts/mobile/android/changes-phone-*.png`).
 - `src/features/git/dev/pill-reads.test.tsx` — the read counts for a folder of 30 repositories under a

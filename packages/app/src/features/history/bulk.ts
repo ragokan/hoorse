@@ -13,7 +13,8 @@ import {
   type BulkHost,
   type BulkOutcome,
 } from "./logic/bulk-actions";
-import { historySessionKey, type HistorySelection } from "./logic/selection";
+import { sessionRowKey } from "../sidebar/logic";
+import type { HistorySelection } from "./logic/selection";
 
 export interface BulkPhase {
   action: BulkAction;
@@ -72,7 +73,7 @@ export function createHistoryBulk(input: { selectedNodes: () => readonly Session
     input.selection.replace(outcome.failed.map((entry) => entry.key));
     if (outcome.failed.length || outcome.stopped || outcome.skipped.length) {
       const failed = new Set(outcome.failed.map((entry) => entry.key));
-      reported.set({ outcome, failedNodes: nodes.filter((node) => failed.has(historySessionKey(node))) });
+      reported.set({ outcome, failedNodes: nodes.filter((node) => failed.has(sessionRowKey(node))) });
     } else toast.show(describeOutcome(outcome), { testID: "history-bulk-toast" });
   }
 
@@ -86,10 +87,10 @@ export function createHistoryBulk(input: { selectedNodes: () => readonly Session
       const current = reported();
       if (!current) return;
       // The live node when the selection still holds it, the one the run was given otherwise.
-      const live = new Map(input.selectedNodes().map((node) => [historySessionKey(node), node]));
+      const live = new Map(input.selectedNodes().map((node) => [sessionRowKey(node), node]));
       void run(
         current.outcome.action,
-        current.failedNodes.map((node) => live.get(historySessionKey(node)) ?? node),
+        current.failedNodes.map((node) => live.get(sessionRowKey(node)) ?? node),
       );
     },
   };

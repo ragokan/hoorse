@@ -2,6 +2,7 @@
 import type { BoardCheck, BoardItem, BoardReview } from "@hoorse/protocol/board";
 import { REVIEW_LABEL } from "@hoorse/protocol/work";
 import type { WorkNeed } from "@hoorse/protocol/work";
+import { formatNumber } from "../../../core/ext/format";
 
 /** "Issue" or "Pull request": the line under a page's title. */
 export function kindWord(kind: BoardItem["kind"]): string {
@@ -102,15 +103,10 @@ export function newestNeed(needs: readonly WorkNeed[]): WorkNeed | undefined {
   return newest;
 }
 
-/** 2320 → "2,320" (QuickJS has no dependable `Intl`). */
-export function thousands(count: number): string {
-  return String(Math.round(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-}
-
 /** "+1,156 −1,065", or null when the pull request has no counts. */
 export function diffWords(item: Pick<BoardItem, "added" | "removed">): { added: string; removed: string } | null {
   if (item.added === undefined && item.removed === undefined) return null;
-  return { added: `+${thousands(item.added ?? 0)}`, removed: `−${thousands(item.removed ?? 0)}` };
+  return { added: `+${formatNumber(item.added ?? 0, 0)}`, removed: `−${formatNumber(item.removed ?? 0, 0)}` };
 }
 
 /** The most "From the PR" shows of a closing PR's description. */

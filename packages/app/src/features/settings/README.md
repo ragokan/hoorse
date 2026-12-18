@@ -22,8 +22,6 @@ Host settings has no Subscriptions page; see `../usage`.
 
 ## Dev and tests
 
-From `packages/app`, build the isolated entry with `nsh build src/features/settings/dev/Entry.tsx -o .nsh/settings-out`. Run the headless tests with `nsh test dev/settings.test.tsx`.
-
 `dev/Entry.tsx` installs this package, `hosts` and `system` over `createFixtureCore()` or a non-connecting `createCore` (`registry` or `saved` mode). In `saved` mode, tests seed hosts in `core.hosts.v1`. The entry header documents storage keys and fakes for the probe, `hoorse` CLI and notifications.
 
 ## Gaps

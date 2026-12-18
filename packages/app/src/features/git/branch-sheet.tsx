@@ -33,14 +33,13 @@ import {
   type BranchSheetState,
 } from "./branch-logic";
 import { askDirtySwitch, cancelDirtySwitch } from "./dialogs";
+import { errorMessage, folderName } from "../../core";
 import {
   bumpGitRevision,
   buttonSize,
-  errorText,
   gitSource,
   hostOnline,
   matchesSource,
-  repoName,
   ROW_MIN_HEIGHT_CLASS,
   inSheet,
   SHEET_ROW_SLOP,
@@ -59,7 +58,7 @@ export function BranchButton(props: BranchButtonProps) {
   const read = computed(() => matchesSource(branches(), props)?.answer ?? null);
   const open = signal(false);
   const current = () => read()?.current ?? null;
-  const repo = () => repoName(props.selectedRepoRoot());
+  const repo = () => folderName(props.selectedRepoRoot());
   // Only a successful read with no current branch means a detached HEAD; a failed or pending read
   // keeps the neutral "Branch" label instead of claiming a state we do not know.
   const label = () => {
@@ -132,9 +131,9 @@ export function BranchSheet(props: BranchSheetProps) {
   }));
   const read = computed(() => matchesSource(branches(), ctx)?.answer ?? null);
   /** A refusal comes back in the payload's `error` (resolved, not thrown); a transport failure in `branches.error()`. */
-  const readError = () => (branches.error() !== undefined ? errorText(branches.error()) : (read()?.error ?? null));
+  const readError = () => (branches.error() !== undefined ? errorMessage(branches.error()) : (read()?.error ?? null));
   const rows = computed<BranchRow[]>(() => (read()?.branches ?? []) as BranchRow[]);
-  const repo = () => repoName(props.selectedRepoRoot());
+  const repo = () => folderName(props.selectedRepoRoot());
   const online = () => hostOnline(props.host());
   const state = signal<BranchSheetState>(initialBranchSheetState(null));
   const switching = signal<string | null>(null);
@@ -234,7 +233,7 @@ export function BranchSheet(props: BranchSheetProps) {
     try {
       await runSwitch(host, root, branch, create);
     } catch (err) {
-      setError(errorText(err));
+      setError(errorMessage(err));
     } finally {
       switching.set(null);
       state.update((s) => ({ ...s, pending: false }));

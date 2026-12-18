@@ -16,6 +16,11 @@ export function isViewer(login: string, viewer: string | null): boolean {
   return viewer !== null && login.toLowerCase() === viewer.toLowerCase();
 }
 
+/** Whether `login` names a bot or an app (`name[bot]`, `name-bot`). */
+export function isBot(login: string): boolean {
+  return login.endsWith("[bot]") || login.endsWith("-bot");
+}
+
 export function BoardAvatar(props: {
   login: string;
   /** Side in pt; default 18. */

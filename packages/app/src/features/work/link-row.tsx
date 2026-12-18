@@ -13,12 +13,11 @@ import {
   type WorkStateResponse,
 } from "@hoorse/protocol/work";
 import { Icon, Pressable, cx, workFontSizes } from "../../ui";
-import { WorkText, WorkTooltip } from "./text";
+import { TABULAR, WorkText, WorkTooltip } from "./text";
 import { indicatorPhase, indicatorSteps, MOTION, playOnSharedClock } from "../../ui/motion";
 import { failingCount, linkStatus, linkedLabel, statusText, watchLabel, type LinkRowStatus, type StatusFigures } from "./format";
 import { actionHitSlop } from "./press";
 
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
 /** The `xs` size the 21 pt detail row was drawn for: the Mac's default. */
 const DETAIL_ROW_XS = 12.5;

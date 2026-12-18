@@ -9,7 +9,7 @@ import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
-import { olderPageMarker } from "./older-page-fixture";
+import { type MarkerRow, olderPageMarker, sample, type Sample } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
@@ -30,43 +30,6 @@ const TODOS = { [OLDER_PAGES_KEY]: TURNS + ":todos" };
 const DESKTOP_TODOS = { ...DESKTOP, storage: storage("160", { [SIDEBAR_KEY]: "1", ...TODOS }) };
 await warmUp(ENTRY, DESKTOP);
 await warmUp(ENTRY, PHONE);
-
-interface MarkerRow {
-  marker: string;
-  turn: number;
-  y: number;
-  height: number;
-}
-
-interface Sample {
-  rows: MarkerRow[];
-  /** The most blank space between two neighbouring mounted rows that lies inside the viewport, in pt (a row not bound). */
-  hole: number;
-  listHeight: number;
-}
-
-/** The mounted stream rows with a PG-####-X marker, top first, relative to the list's top; and any hole between rows. */
-function sample(app: App): Sample {
-  const list = app.layout(LIST);
-  const top = list?.y ?? 0;
-  const all: { y: number; height: number; marker: string | null }[] = [];
-  for (let i = 0; i < app.count("id:stream-row"); i++) {
-    const box = app.layout("id:stream-row >> nth=" + i);
-    if (!box || box.hidden) continue;
-    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(/PG-\d{4}-[A-Z0-9]+/);
-    all.push({ y: box.y - top, height: box.height, marker: match ? match[0] : null });
-  }
-  all.sort((a, b) => a.y - b.y);
-  const listHeight = list?.height ?? 0;
-  let hole = 0;
-  for (let i = 1; i < all.length; i++) {
-    const from = Math.max(all[i - 1]!.y + all[i - 1]!.height, 0);
-    const to = Math.min(all[i]!.y, listHeight);
-    hole = Math.max(hole, to - from);
-  }
-  const rows = all.filter((row) => row.marker !== null).map((row) => ({ marker: row.marker!, turn: Number(row.marker!.slice(3, 7)), y: row.y, height: row.height }));
-  return { rows, hole, listHeight };
-}
 
 /** The anchor's row in a later sample: a marker can sit in two rows (a reply and its footer), so its height tells them apart. */
 const find = (rows: MarkerRow[], anchor: MarkerRow) => rows.find((row) => row.marker === anchor.marker && Math.abs(row.height - anchor.height) <= 1);

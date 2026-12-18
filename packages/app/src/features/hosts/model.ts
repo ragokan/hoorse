@@ -1,8 +1,6 @@
 // What the settings and hosts screens show about a Core host: its name, connection status, address and
 // daemon version (the host profile and host runtime snapshot, read from core's HostStore).
 import type { ConnectionStatus, Core, HostStore } from "../../core";
-
-export { hostAddress } from "../../core";
 import { appVersion, formatConnectionStatus } from "../../app";
 
 export type HostConnectionStatus = "online" | "connecting" | "offline" | "error";
@@ -12,8 +10,6 @@ export function hostConnectionStatus(status: ConnectionStatus): HostConnectionSt
   if (status === "online" || status === "connecting" || status === "error") return status;
   return "offline";
 }
-
-export { formatConnectionStatus };
 
 export function isLocalHost(host: HostStore): boolean {
   return host.entry().kind === "local";

@@ -1,6 +1,6 @@
 // The screen's view of hosts and lists (`AutomationHost`, `useAutomationList`), over src/core/ext's
 // `hostAutomations`.
-import type { HostStore } from "../../core";
+import { errorMessage, type HostStore } from "../../core";
 import { automationListView, hostAutomations, type AutomationInfo } from "../../core/ext";
 import { hostLabel } from "../hosts";
 
@@ -72,5 +72,5 @@ export function refreshPoolResume(host: HostStore, sessionID: string | undefined
 }
 
 export function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return error instanceof Error ? errorMessage(error) : fallback;
 }

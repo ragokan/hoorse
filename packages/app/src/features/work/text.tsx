@@ -4,6 +4,9 @@ import { View, type JSX } from "nsh";
 import { TooltipContent, TOOLTIP_DELAY, UiText, type UiTextProps, workFontSizes } from "../../ui";
 import type { WorkFontSizes } from "../../ui/appearance/theme";
 
+/** Tabular figures: counts and numbers keep their width as they change. */
+export const TABULAR = { fontVariant: ["tabular-nums" as const] };
+
 /** The steps the card draws (`WorkFontSizes`): its rows ask for these, never the shared ramp's other steps. */
 export type WorkTextSize = keyof WorkFontSizes;
 

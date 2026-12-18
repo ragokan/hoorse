@@ -71,54 +71,10 @@ macOS; Help row "Pin chat" after "Archive session") toggles the selected chat, r
 other session actions. An archived chat is never pinned (the plugin clears the pin on the archive event; the row
 ignores one it reads before that).
 
-## Verified
+## Testing
 
-- `nsh check`: no errors in this folder.
-- `nsh build src/features/sidebar/dev/Entry.tsx -o .nsh/sidebar-out` passes.
-- Headless tests (each run on its own):
-  - `logic.test.ts` (11): group preview (seven rows, active roots, the selected row hoisted), active roots,
-    meta items, project initials, nav layout, session
-    targets (order, collapsed groups, jumps, wrap), collapsed group accessibility labels, branch (the settled rule, `withDescendants`, the Dock badge
-    count, host badges and availability are the Core's now, tested there); the list's status lines, the row
-    backdrop.
-  - `dev/list.test.tsx` (16): sessions under the nav rows and header, press → route and
-    selected state, top-level only (no disclosure chip or subagent rows; the parent
-    row reads "Waiting" while its subagent works), row hover (kebab), Done collapsed at
-    start with its count, the selected chat's row kept under it, and one tap opening / closing it while other
-    groups stay open; a collapsed group's count position, style and 12 pt floor.
-  - `dev/menus.test.tsx` (10): the kebab menu (Copy session ID), the context menu (Mark as read clears
-    Ready to review), Mark as done, Mark as unread (before Mark as done; the row turns Ready to review and the
-    menu offers Mark as read), Rename in ui's `InlineTextField` (Enter saves, Escape cancels), Archive with nothing running (no
-    question) and with running work (Cancel keeps, Archive removes); descendants archive with the session; Rename from the kebab and from the context menu takes the focus with the title selected.
-  - display preferences (two tests in `dev/states.test.tsx` below): no display menu (Sessions is its label alone); a saved grouping, sort, filters, manual order
-    and display settings change nothing (Status grouping, the row items, the timestamp and the session title).
-    `src/core/stores/small-stores.test.ts` and `src/app/settings/device-settings.test.ts` cover clearing the stored
-    values on load; `small-stores.test.ts` also covers Done starting collapsed and a toggle flipping the effective state.
-  - `dev/nav.test.tsx` (14): nav rows route and selected state, hover shortcut,
-    strip layout under 600 pt and back, footer (Add project opens the flow and the chosen folder's
-    route; Settings, Hosts falling back to Settings › Saved hosts), the Usage pin (one line at a constant 32 pt on every platform, with a 44 pt touch press area --- mark and figure per source, the window name and bar only for a single source; opens the Usage modal, as the Usage icon does),
-    Cmd+1…9 and Cmd+[ / ], Cmd+Shift+D / Cmd+Shift+A, shortcuts while the sidebar is collapsed; Cmd+N
-    on a session route (that host and folder), off a host's route with two hosts (the chooser, then the
-    chosen host) and with one (at once); the New session row in the route's folder, and off a host's route on the oldest host
-    or, with one saved, Usage's host.
-  - `dev/states.test.tsx` (6): skeleton while loading, No projects yet + Add project (the flow), the sync-error
-    callout (Retry, Host settings), no callout for a disconnected host, Show more / Show less, the
-    selected row hoisted past the preview.
-  - `dev/virtual.test.tsx` (6), over the "large" fixture (538 sessions): only rows near the viewport
-    are laid out (under 40 of 440 idle), scrolling binds and releases rows, Cmd+] and Cmd+1 bring
-    the selected row into view, a row opened while scrolled away comes back, Show more on an 80-row
-    group lays out only what is in reach, a session created above the viewport leaves the visible rows
-    where they were.
-  - `dev/hovercard.test.tsx` (4): the card's title, host, branch and folder (`~/code/aurora`), right of
-    the row; Copy path; closes when the pointer leaves; stays shut while the context menu is open.
-  - `dev/pins.test.tsx` (8; one checks that a Pinned group folds no row): Move above and Move below from a pinned row's menu (only toward a neighbour; a lone pin and a daemon without ranked pins neither; `mobile.test.tsx` does it from the phone sheet); Pin from the row menu (the Pinned group first, the pin on the row, the rows below in
-    their order; a second pin of another status leads; Unpin from the menu and the hover control), the Pinned
-    group collapsing like any other, the pinned row leading the Cmd+1 numbering, the Cmd+Ctrl+Shift+P
-    shortcut toggling the selected chat, and a refusing daemon (no Pin item, no pin button, the shortcut inert,
-    the list unchanged). The Core's `src/core/stores/session-pins.test.ts` (7) covers the ordering, the archive rule,
-    the status / project / host groupings of the row list, set and unset through the daemon, the refusing daemon, a reconnect's
-    re-subscribe, and the pinned rows keeping their array across a catalog change.
-  - Command Center: `src/features/palette/dev/palette.test.tsx` (15) and `integrated.test.tsx` pass.
+Run a file with `nsh test <file>` from `packages/app` (`logic.test.ts` and `dev/`); [testing](../../../../../docs/testing.md) owns the runners.
+
 - Dev entry: `dev/Entry.tsx` is the shell over the fixture Core. Storage key
   `@hoorse:dev/sidebar-scenario` picks "default", "sync-error", "loading", "empty", "many" or "large"
   (`dev/large-fixture.ts`; in it, the host event `dev.sidebar.insert` creates a session).

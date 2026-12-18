@@ -4,7 +4,7 @@
 // `hostLogs(host)` for every saved host.
 import { cleanup, Clipboard, effect, List, signal, View, type JSX } from "nsh";
 import { formatProblemAsText, type ProblemEntry } from "@hoorse/protocol/problem-log";
-import { useCore, type HostStore } from "../../core";
+import { errorMessage, useCore, type HostStore } from "../../core";
 import {
   clearProblems,
   clearTargets,
@@ -40,7 +40,6 @@ import {
   StatusBadge,
   UiText,
 } from "../../ui";
-import { errorMessage } from "./shared";
 
 const LEVEL_OPTIONS = [
   { value: "all" as const, label: "All", testID: "logs-level-all" },

@@ -22,7 +22,7 @@ import { LinkRow } from "./link-row";
 import { NeedRow } from "./need-row";
 import { RepoRows } from "./repo-rows";
 import { TaskRow } from "./task-row";
-import { WorkText } from "./text";
+import { TABULAR, WorkText } from "./text";
 import { repositoryHeading } from "./format";
 
 export type WorkVariant = "column" | "popover" | "tab" | "sheet";
@@ -71,7 +71,7 @@ function SectionHeader(props: { section: WorkSection; label: string; note?: stri
       </If>
       <If when={props.note}>
         {(note) => (
-          <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto" style={{ fontVariant: ["tabular-nums"] }}>
+          <WorkText size="xs" color="foreground-muted" numberOfLines={1} class="ml-auto" style={TABULAR}>
             {note()}
           </WorkText>
         )}

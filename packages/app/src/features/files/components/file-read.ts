@@ -1,6 +1,7 @@
 // A file's text or URL, read for a panel.
 import { cleanup, signal } from "nsh";
-import { errorMessage, FileDeletedError, type PanelFile } from "../logic/file-handle";
+import { errorMessage } from "../../../core";
+import { FileDeletedError, type PanelFile } from "../logic/file-handle";
 
 export type FileReadState<Value> = { status: "loading" } | { status: "ready"; value: Value } | { status: "error"; error: string };
 

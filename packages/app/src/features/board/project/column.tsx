@@ -7,7 +7,7 @@ import { openRepositoryUrl } from "../../work/actions";
 import type { BoardSession } from "../sessions";
 import { ProjectCard } from "./card";
 import { columnMenu, columnSlug, statusColor, type ProjectColumnModel } from "./model";
-import { TABULAR } from "./tab";
+import { TABULAR } from "../../work/text";
 
 export function ProjectColumn(props: {
   hostId: string;

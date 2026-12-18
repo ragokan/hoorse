@@ -2,10 +2,9 @@
 import { View } from "nsh";
 import type { BoardItem } from "@hoorse/protocol/board";
 import type { ColorToken, IconName } from "../../ui";
-import { WorkText } from "../work/text";
+import { TABULAR, WorkText } from "../work/text";
 import { diffWords } from "./item/format";
 import { boardLine } from "./line";
-import { TABULAR } from "./project/tab";
 
 /** The glyph and color of an item's kind and state. */
 export function kindGlyph(item: Pick<BoardItem, "kind" | "state">): { name: IconName; color: ColorToken } {

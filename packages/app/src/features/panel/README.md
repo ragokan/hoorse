@@ -46,7 +46,7 @@ wide Mac and iPad layouts, a sheet on phones, in iPad Split View and in narrow M
 ## Verified
 
 Use `app.host.send("files.side-chat", { reason })` to register the Files fixture action for `dev/new-tab-menu.test.tsx`.
-`src/features/files/files.test.tsx` covers preview replacement; `files-reconnect.test.tsx` covers a tab waiting for the host.
+`src/features/files/files.test.tsx` covers preview replacement; the `files-reconnect.test` tests in `src/features/files/files.entry.test.tsx` cover a tab waiting for the host.
 
 Use `dev/mobile.test.tsx` on the Files fixture to check the Split View handover and the close cross's frame and press.
 Headless styles do not report class opacity. To verify the cross is drawn on both active and inactive file tabs,

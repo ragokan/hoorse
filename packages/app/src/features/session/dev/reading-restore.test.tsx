@@ -10,7 +10,7 @@ import { fixtureIds } from "../../../core/fixtures";
 import { warmUp } from "../../../testing/warm-up";
 import { READING_POSITIONS_KEY, readingPositionKey } from "../../timeline/stream/reading-memory";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
-import { olderPageMarker } from "./older-page-fixture";
+import { olderPageMarker, sample, type Sample, shown } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
@@ -24,33 +24,7 @@ const PHONE = { platform: "web" as const, width: 390, height: 844, clock: {}, st
 await warmUp(ENTRY, DESKTOP);
 await warmUp(ENTRY, PHONE);
 
-interface MarkerRow {
-  marker: string;
-  turn: number;
-  y: number;
-  height: number;
-}
-interface Sample {
-  rows: MarkerRow[];
-  listHeight: number;
-}
-
-/** The mounted stream rows with a PG-####-X marker, top first, relative to the list's top. */
-function sample(app: App): Sample {
-  const list = app.layout(LIST);
-  const top = list?.y ?? 0;
-  const rows: MarkerRow[] = [];
-  for (let i = 0; i < app.count("id:stream-row"); i++) {
-    const box = app.layout("id:stream-row >> nth=" + i);
-    if (!box || box.hidden) continue;
-    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(/PG-\d{4}-[A-Z0-9]+/);
-    if (match) rows.push({ marker: match[0], turn: Number(match[0].slice(3, 7)), y: box.y - top, height: box.height });
-  }
-  rows.sort((a, b) => a.y - b.y);
-  return { rows, listHeight: list?.height ?? 0 };
-}
 const round = (value: number) => Math.round(value * 100) / 100;
-const shown = (s: Sample) => s.rows.filter((row) => row.y + row.height > 0 && row.y < s.listHeight);
 const oldestTurn = (s: Sample) => Math.min(...s.rows.map((row) => row.turn));
 
 /** Frames on the manual clock until `done` holds. */

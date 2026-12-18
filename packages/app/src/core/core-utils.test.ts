@@ -196,6 +196,8 @@ describe("error formatting", () => {
     expect(errorMessage(error)).toBe("OpenCode is unavailable");
     expect(errorMessage(new Error("plain"))).toBe("plain");
     expect(errorMessage("string failure")).toBe("string failure");
+    expect(errorMessage({ message: "object failure" })).toBe("object failure");
+    expect(errorMessage(null)).toBe("Something went wrong.");
   });
 
   test("OpenCode-unavailable detection walks the error's causes", () => {

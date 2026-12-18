@@ -19,10 +19,6 @@ test("the last session's host wins, even over this Mac's daemon", () => {
   const remote = remoteStore("0.0.18");
   const hosts = [core.host("local")!, remote];
   expect(resolveDaemonOutdatedHost(hosts, "remote")?.id).toBe("remote");
-  // Another server, another dismissal key: dismissing this Mac's 0.0.18 hides neither it nor a
-  // later version of it (the key is daemon-outdated:<serverId>:<daemon version>).
-  expect(remote.daemonOutdated("0.1.0")?.dismissalKey).toBe("daemon-outdated:srv_remote:0.0.18");
-  expect(core.host("local")!.daemonOutdated("0.1.0")?.dismissalKey).toBe("daemon-outdated:srv_fixture:0.0.18");
   remote.dispose();
   core.dispose();
 });

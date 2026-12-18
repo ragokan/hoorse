@@ -2,7 +2,7 @@
 // Running counts come from the Core's status, which is the set of active sessions.
 import { isNotFound, type SessionInfo, type SessionNode, type SessionStatus } from "../../../core";
 import type { ConfirmDialogInput } from "../../../ui";
-import { historySessionKey } from "./selection";
+import { sessionRowKey } from "../../sidebar/logic";
 
 /** How many native calls one bulk action keeps in flight. */
 export const BULK_CONCURRENCY = 4;
@@ -253,7 +253,7 @@ async function inspectRoots(store: BulkStore, roots: readonly SessionNode[], sig
 /** Counts what a delete takes: a selected parent takes its native children, archived ones included. */
 export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, signal?: AbortSignal): Promise<DeletePlan> {
   const { roots, covered } = branchRoots(nodes, host);
-  const groups = new Map(roots.map((root) => [historySessionKey(root), [root]]));
+  const groups = new Map(roots.map((root) => [sessionRowKey(root), [root]]));
   let total = 0;
   let parents = 0;
   let running = 0;
@@ -295,7 +295,7 @@ export async function planDelete(nodes: readonly SessionNode[], host: BulkHost, 
     for (const root of mine) {
       const below = descendants(catalog, root.session.id);
       for (const node of covered)
-        if (node.serverId === serverId && below.has(node.session.id)) groups.get(historySessionKey(root))?.push(node);
+        if (node.serverId === serverId && below.has(node.session.id)) groups.get(sessionRowKey(root))?.push(node);
     }
   }
   return { selected: nodes.length, total, childSessions: total - nodes.length, parents, running, runningUnknown, archiveUnknown, roots, groups };
@@ -329,7 +329,7 @@ export async function runDelete(plan: DeletePlan, host: BulkHost, options: BulkR
     plan.roots,
     options.concurrency ?? BULK_CONCURRENCY,
     async (node) => {
-      const group = plan.groups.get(historySessionKey(node)) ?? [node];
+      const group = plan.groups.get(sessionRowKey(node)) ?? [node];
       const store = host.store(node.serverId);
       try {
         if (!store) throw new Error("Host is disconnected.");
@@ -338,9 +338,9 @@ export async function runDelete(plan: DeletePlan, host: BulkHost, options: BulkR
         await store.deleteSession(node.session.id).catch((error: unknown) => {
           if (!isNotFound(error)) throw error;
         });
-        outcome.succeeded.push(...group.map(historySessionKey));
+        outcome.succeeded.push(...group.map(sessionRowKey));
       } catch (error) {
-        for (const member of group) outcome.failed.push({ key: historySessionKey(member), title: title(member), message: messageOf(error) });
+        for (const member of group) outcome.failed.push({ key: sessionRowKey(member), title: title(member), message: messageOf(error) });
       }
       done += group.length;
       options.onProgress?.({ done, total: plan.selected });
@@ -374,7 +374,7 @@ export async function restoreBranch(
   for (const child of node.children) await restoreBranch(host, child, touched, failures);
 }
 function failBranch(node: SessionNode, error: unknown, failures: Map<string, unknown>) {
-  failures.set(historySessionKey(node), error);
+  failures.set(sessionRowKey(node), error);
   for (const child of node.children) failBranch(child, error, failures);
 }
 
@@ -382,7 +382,7 @@ export async function runUnarchive(nodes: readonly SessionNode[], host: BulkHost
   const outcome = emptyOutcome("unarchive", nodes.length);
   const archived = nodes.filter((node) => node.session.time.archived);
   for (const node of nodes)
-    if (!node.session.time.archived) outcome.skipped.push({ key: historySessionKey(node), title: title(node), reason: "Not archived" });
+    if (!node.session.time.archived) outcome.skipped.push({ key: sessionRowKey(node), title: title(node), reason: "Not archived" });
   const roots = archived.filter((node) => !archived.some((other) => other !== node && containsSession(other, node)));
   let done = outcome.skipped.length;
   const hosts = new Set<string>();
@@ -394,7 +394,7 @@ export async function runUnarchive(nodes: readonly SessionNode[], host: BulkHost
       const failures = new Map<string, unknown>();
       await restoreBranch(host, node, hosts, failures);
       for (const member of group) {
-        const key = historySessionKey(member);
+        const key = sessionRowKey(member);
         if (failures.has(key)) outcome.failed.push({ key, title: title(member), message: messageOf(failures.get(key)) });
         else outcome.succeeded.push(key);
       }

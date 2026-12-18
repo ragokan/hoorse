@@ -258,9 +258,8 @@ uncommitted row already says it. A nested checkout, and a worktree with a full r
 their own branch. The pill also counts an untracked file over 1 MiB, which the card does not (above); the
 TUI sidebar shows no total. `branch-total.e2e.test.ts` checks the two against each other on one repository.
 
-A Repository row focuses the Git tab on that checkout through `openRepository`
-(`features/work/open-repository.ts`), which calls the git feature's own. A seam that declines falls
-back to the checkout's linked pull request.
+A Repository row focuses the Git tab on that checkout through the git feature's `openRepository`
+(`openCheckout` in `features/work/actions.ts`).
 
 A session in a work tree that holds other checkouts (a clone of another repository, a worktree of one) lists
 them too: the plugin answers the folder's checkouts (`kind: "checkouts"`, the same scan and bounds as a folder

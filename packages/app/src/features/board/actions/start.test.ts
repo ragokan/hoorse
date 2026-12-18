@@ -14,7 +14,6 @@ import { ISSUE, installActionsFixture, PULL, type ActionsFixtureOptions } from "
 import { boardPrefs, updateBoardPrefs } from "../prefs";
 import { askedFolders, ensureFolders, foldersLoading, repoOfRef } from "../folders";
 import {
-  bindStartCore,
   parentLabel,
   rankStartFolders,
   sessionTitle,
@@ -41,7 +40,6 @@ async function ready(options?: ActionsFixtureOptions) {
     return undefined;
   });
   const board = installActionsFixture(fake, options);
-  bindStartCore(core);
   updateBoardPrefs({ startFolders: {} });
   return { core, host, fake, board, atLink };
 }

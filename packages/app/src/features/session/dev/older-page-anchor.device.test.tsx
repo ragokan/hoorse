@@ -8,39 +8,14 @@
 import { type App, expect, open, test } from "nsh/test";
 import { fixtureIds } from "../../../core/fixtures";
 import { OLDER_PAGES_KEY, ROUTE_KEY, SIDEBAR_KEY, SYNC_KEY } from "./Entry";
+import { type MarkerRow, sample } from "./older-page-fixture";
 
 const ENTRY = "./Entry.tsx";
 const LIST = "id:agent-stream-list";
 const COMPOSER = "id:session-composer";
-const MARKER = /PG-(\d{4})-[A-Z0-9]+/;
 const HOLE = 8;
 const storage = (extra: Record<string, string> = {}) => ({ [ROUTE_KEY]: fixtureIds.longTimeline, [OLDER_PAGES_KEY]: "80", [SYNC_KEY]: "160", ...extra });
 const round = (value: number) => Math.round(value * 100) / 100;
-
-interface MarkerRow {
-  marker: string;
-  turn: number;
-  y: number;
-  height: number;
-}
-
-function sample(app: App) {
-  const list = app.layout(LIST);
-  const top = list?.y ?? 0;
-  const listHeight = list?.height ?? 0;
-  const all: { y: number; height: number; marker: string | null }[] = [];
-  for (let i = 0; i < app.count("id:stream-row"); i++) {
-    const box = app.layout("id:stream-row >> nth=" + i);
-    if (!box || box.hidden) continue;
-    const match = (app.accessibility("id:stream-row >> nth=" + i)?.name ?? "").match(MARKER);
-    all.push({ y: box.y - top, height: box.height, marker: match ? match[0] : null });
-  }
-  all.sort((a, b) => a.y - b.y);
-  let hole = 0;
-  for (let i = 1; i < all.length; i++) hole = Math.max(hole, Math.min(all[i]!.y, listHeight) - Math.max(all[i - 1]!.y + all[i - 1]!.height, 0));
-  const rows: MarkerRow[] = all.filter((row) => row.marker !== null).map((row) => ({ marker: row.marker!, turn: Number(row.marker!.slice(3, 7)), y: row.y, height: row.height }));
-  return { rows, hole, listHeight };
-}
 
 /** The anchor's row in a later sample: a marker can sit in two rows, so its height tells them apart. */
 const find = (rows: MarkerRow[], anchor: MarkerRow) => rows.find((row) => row.marker === anchor.marker && Math.abs(row.height - anchor.height) <= 1);
